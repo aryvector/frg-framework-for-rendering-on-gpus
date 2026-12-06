@@ -16,7 +16,7 @@ Outputs: OUT/step-0.txt (nothing written yet), OUT/step-K.txt for each step K th
 step), OUT/upto.txt ("TestEngine.sh N upto" with every step: the earlier lessons still pass), OUT/chunks.json (each
 step's code, per file, exactly as compiled), OUT/summary.json (per step: passing, total, the tests that passed).
 """
-import json, os, re, shutil, subprocess, sys, tempfile
+import hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
@@ -38,6 +38,48 @@ def test_engine(v, *args):
                               env=bat_env({'FRG_NO_RECORD': '1'}))
     return sh('FRG_NO_RECORD=1 ./TestEngine.sh' + ''.join(' ' + a for a in args), v)
 
+def write_whole(path, text):
+    """path written whole or not at all: concurrent checkstage and resim runs share KIT/cache, and one must never read
+    another's half-written or missing file (AUDIT-TOOLS 4, 6 December)."""
+    tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+    try:
+        tmp.write_text(text)
+        for i in range(50):         # Windows refuses the replace while another run has path open to read it
+            try: os.replace(tmp, path); return
+            except PermissionError:
+                if i == 49: raise
+                time.sleep(0.2)
+    finally:
+        tmp.unlink(missing_ok=True)     # KIT/cache is tracked (reference/): no .tmp may stay (TR2 S1)
+
+def read_whole(path):
+    """path's text, retried as write_whole retries: a reader can get PermissionError while a replace is in progress."""
+    for i in range(50):
+        try: return path.read_text()
+        except PermissionError:
+            if i == 49: raise
+            time.sleep(0.2)
+
+def sha1(text):
+    return hashlib.sha1(text.encode()).hexdigest()
+
+def src_hash(frg):
+    """sha1 of frg/tests and frg/include (paths and bytes), the inputs of the function table; build/ left out, as
+    workdir() leaves it out."""
+    h = hashlib.sha1()
+    for rel, f in sorted((f.relative_to(frg).as_posix(), f) for d in ('tests', 'include') for f in (Path(frg) / d).rglob('*')):
+        if f.is_file() and 'build' not in rel.split('/'):
+            data = f.read_bytes(); h.update(f'{rel}\0{len(data)}\0'.encode()); h.update(data)
+    return h.hexdigest()
+
+def every_stale(course):
+    """True when the function table is missing, or was not built from the course's frg/tests and frg/include as they
+    are now: every.tsv.sha1 holds the hash of the inputs every() copied and the table's own hash. A touch-only change
+    is not stale; an edit made while every() ran is (TR2 E3)."""
+    t, s = CACHE / 'every.tsv', CACHE / 'every.tsv.sha1'
+    if not (t.exists() and s.exists()): return True
+    return read_whole(s).split() != [src_hash(Path(course) / 'frg'), sha1(read_whole(t))]
+
 def sh(cmd, cwd, env=None, check=False):
     r = subprocess.run(cmd, cwd=cwd, shell=True, capture_output=True, text=True, env={**os.environ, **(env or {})})
     if check and r.returncode: raise SystemExit(f'{cmd}: {r.stderr[-2000:]}')
@@ -58,6 +100,7 @@ def every(course):
     """lesson, file, shown name for every function the tests need, as MissingReport attributes them."""
     w = workdir(course)
     v = w / 'frg'
+    src = src_hash(v)               # what this rebuild copied, before it runs: a later edit leaves the table stale
     r = test_engine(v)
     log = v / 'build' / 'build.log'
     if not any(w in log.read_text(errors='replace') for w in ('undefined reference', 'unresolved external')):
@@ -70,7 +113,8 @@ def every(course):
         r = sh('build/MissingReport build/build.log include 0 ./TestEngine.sh --every-lesson', v, check=True)
     rows = [l.split('\t') for l in r.stdout.splitlines() if l.count('\t') == 2]
     CACHE.mkdir(exist_ok=True)
-    (CACHE / 'every.tsv').write_text(r.stdout)
+    write_whole(CACHE / 'every.tsv', r.stdout)
+    write_whole(CACHE / 'every.tsv.sha1', f'{src} {sha1(r.stdout)}\n')   # after the table: a reader between sees stale
     shutil.rmtree(w)
     return rows
 
@@ -206,25 +250,25 @@ def prune(v, rows, lesson, provided=frozenset()):
         if les.isdigit(): lesson_of.setdefault(qualified(shown), int(les))
     shaderc = '-DFRG_HAS_SHADERC=1' if Path('/usr/include/shaderc/shaderc.hpp').exists() else ''
     full = CACHE / 'fullref.syms'
-    if full.exists() and (REF / 'refimpl.cpp').stat().st_mtime > full.stat().st_mtime: full.unlink()
-    if not full.exists() and WIN:
+    stale = not full.exists() or (REF / 'refimpl.cpp').stat().st_mtime > full.stat().st_mtime
+    if stale and WIN:
         tmp = Path(tempfile.mkdtemp())
         shutil.copytree(v / 'include', tmp / 'include')
         for h in (REF / 'include').rglob('*.hpp'): shutil.copy(h, tmp / 'include' / h.relative_to(REF / 'include'))
         shutil.copy(REF / 'refimpl.cpp', tmp / 'refimpl.cpp')
         msvcobj.compile(v, tmp / 'refimpl.cpp', tmp / 'full.obj', [tmp / 'include'])
-        full.write_text('\n'.join(sorted(msvcobj.Obj(tmp / 'full.obj').defined)))
+        write_whole(full, '\n'.join(sorted(msvcobj.Obj(tmp / 'full.obj').defined)))
         shutil.rmtree(tmp)
-    if not full.exists():
+    elif stale:
         tmp = Path(tempfile.mkdtemp())
         shutil.copytree(v / 'include', tmp / 'include')
         for h in (REF / 'include').rglob('*.hpp'): shutil.copy(h, tmp / 'include' / h.relative_to(REF / 'include'))
         shutil.copy(REF / 'refimpl.cpp', tmp / 'refimpl.cpp')
         sh(f'g++ -std=c++20 -g {shaderc} -I {tmp}/include -I third_party -I tests -c {tmp}/refimpl.cpp -o {tmp}/full.o', v, check=True)
         r = sh(f'nm --defined-only {tmp}/full.o', v, check=True)
-        full.write_text('\n'.join(l.split()[-1] for l in r.stdout.splitlines() if l.split() and l.split()[-2] in 'TtWwVv'))
+        write_whole(full, '\n'.join(l.split()[-1] for l in r.stdout.splitlines() if l.split() and l.split()[-2] in 'TtWwVv'))
         shutil.rmtree(tmp)
-    engine_syms = set(full.read_text().split())
+    engine_syms = set(read_whole(full).split())
     src = v / 'src' / 'Reference.cpp'
     inversions = set()
     for round_ in range(30):
@@ -288,7 +332,7 @@ def run(course, lesson, answer, out):
     lesson, answer, out = int(lesson), Path(answer), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     table = CACHE / 'every.tsv'
-    rows = [l.split('\t') for l in table.read_text().splitlines() if l.count('\t') == 2] if table.exists() else every(course)
+    rows = every(course) if every_stale(course) else [l.split('\t') for l in read_whole(table).splitlines() if l.count('\t') == 2]
     # A row without a parameter list is a class's vtable (MissingReport names it by the class: "App"), needed because
     # its key function (the first virtual one not defined in the header) is missing: removing that function is enough,
     # and removing "App" would also match "~App(" (found 13 November).

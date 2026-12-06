@@ -60,7 +60,7 @@ Everything else is Markdown. The page refuses to build if a build step lacks any
 target, or the test table and the simulation disagree.
 """
 from PIL import Image as _Image
-import html, json, re, sys
+import html, json, os, re, sys, time
 from pathlib import Path
 import markdown
 
@@ -1015,6 +1015,19 @@ def dedent_block(text):
     lines = text.strip('\n').splitlines()
     pad = min((len(l) - len(l.lstrip()) for l in lines if l.strip()), default=0)
     return '\n'.join(l[pad:] for l in lines)
+def write_page(out, page):
+    """out written whole or not at all: other agents' checks read every page, never a half-written one. Windows refuses
+    the replace while one of them has out open, so it is retried for up to 10 s; the .tmp never stays (TR2 E2)."""
+    tmp = out.with_name(f'{out.name}.{os.getpid()}.tmp')
+    try:
+        tmp.write_text(page, encoding='utf-8', newline='\n')   # the same bytes on Windows as on Linux
+        for i in range(200):
+            try: os.replace(tmp, out); return
+            except PermissionError:
+                if i == 199: raise
+                time.sleep(0.05)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 if __name__ == '__main__':
     src, course = sys.argv[1], sys.argv[2]
@@ -1023,5 +1036,5 @@ if __name__ == '__main__':
     except Fail as e:
         print(f'  lesson page not built: {e}'); sys.exit(1)
     out = Path(sys.argv[sys.argv.index('--out') + 1]) if '--out' in sys.argv else Path(course) / 'lessons' / name
-    out.write_text(page, encoding='utf-8', newline='\n')   # the same bytes on Windows as on Linux
+    write_page(out, page)
     print(f'  wrote {out}')
