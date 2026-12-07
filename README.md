@@ -29,6 +29,7 @@ ambient light, a diffuse term and a specular highlight, rendered by shadertool o
 - [How the course is organised](#how-the-course-is-organised)
 - [The scripts](#the-scripts)
 - [How to work through a lesson](#how-to-work-through-a-lesson)
+- [The hub](#the-hub)
 - [The reference bundle](#the-reference-bundle)
 - [Status and how batches land](#status-and-how-batches-land)
 - [Troubleshooting](#troubleshooting)
@@ -108,12 +109,14 @@ lavapipe has known limits: see [Troubleshooting](#troubleshooting).
 
 ## What is in the repo
 
-Git tracks two folders and three files: `course/`, `reference/`, `README.md`, `.gitignore` and `.gitattributes`.
+Git tracks three folders and three files: `course/`, `reference/`, `hub/`, `README.md`, `.gitignore` and
+`.gitattributes`.
 
 ```mermaid
 flowchart LR
     root["repo root"] --> course["course/<br/>the course you work in"]
     root --> ref["reference/<br/>maintainer bundle: answers and checks"]
+    root --> hub["hub/<br/>FRG Hub, the desktop app"]
     course --> pages["lessons/ math-weekends/ reviews/<br/>practice/ catalogues/ docs/"]
     course --> code["frg/ the engine you build<br/>Apps/ the apps you write"]
     course --> tools["shadertool/ shader-specs/<br/>fixit/ testing/"]
@@ -263,6 +266,27 @@ This is the shape of Lessons 01 to 40. Lessons 41 to 154 keep an earlier page sh
 *Lesson 40, image-based lighting: the sphere in its surroundings, lit by the lesson's model. The diffuse light blends
 smoothly round it; the mirror term shows a rounded square in the middle, where the face behind you ends. File:
 `course/lessons/images/40-right.png`.*
+
+## The hub
+
+FRG Hub, in `hub/`, is a desktop app for taking the course. It shows the lesson pages in one window, runs each check
+with a button in a panel under the lesson, and shows the output, the result, your picture beside the lesson's, and
+your progress. It changes no course file and opens no network port. You still write your code in VS Code, and
+`OpenCourse.bat` keeps working as before.
+
+To install it, build its setup program once. This needs Rust and `tauri-cli`; `hub/README.md` says how to install
+them. In a Command Prompt, from the repo folder:
+
+```
+cd hub\src-tauri
+set "RUSTFLAGS=--remap-path-prefix=%USERPROFILE%=~"
+cargo tauri build
+```
+
+Then run `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.1.0_x64-setup.exe`. It installs FRG Hub for you only (no
+administrator prompt) and adds it to the Start menu. Start **FRG Hub** from the Start menu. On the first start it asks
+for the course folder: pick `course`. [hub/README.md](hub/README.md) describes what the app does, where it keeps its
+settings, how to build and test it, and how to uninstall it.
 
 ## The reference bundle
 

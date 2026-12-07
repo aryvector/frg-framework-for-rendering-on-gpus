@@ -2,6 +2,8 @@
 rem frgcourse.bat <command> ... - the course helper (server, recording, check dispatch).
 rem Builds it on first use, like shadertool.bat, then runs it from YOUR current directory.
 setlocal
+rem CMake takes an RC variable as the resource compiler; the scripts that call this one keep an exit code in RC.
+set "RC="
 set "TOOL=%~dp0"
 rem It builds again when its source differs from the copy kept beside the exe at the last build: a new course zip
 rem unpacked over an old one then never runs the old helper.

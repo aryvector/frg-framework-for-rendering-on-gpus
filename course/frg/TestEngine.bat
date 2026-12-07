@@ -9,6 +9,15 @@ REM   TestEngine.bat 1 sanitize built with AddressSanitizer: an out-of-bounds
 REM                           write names the line that did it
 REM   TestEngine.bat list       which lessons have tests
 cd /d "%~dp0"
+REM "01" and "1" name the same lesson: drop leading zeros first, or 01 pads to 001 and finds no suite
+REM (and "01 upto" runs every lesson). The goto keeps the exit code for a cmd /c caller.
+echo %~1| findstr /R /X "0[0-9][0-9]*" >nul
+if errorlevel 1 goto :lesson_number_ok
+for /f "tokens=* delims=0" %%a in ("%~1") do set "NOZERO=%%a"
+if not defined NOZERO set "NOZERO=0"
+call "%~f0" !NOZERO! %2 %3
+exit /b !errorlevel!
+:lesson_number_ok
 REM Lessons and test sources are discovered from the files present, never listed by hand:
 REM a hand-written list once stopped at lesson 94 and left eight later lessons untested.
 REM cmd has no [0-9] wildcard and no regex capture: try three digits after "Test", then two

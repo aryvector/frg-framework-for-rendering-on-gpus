@@ -143,12 +143,39 @@ static std::string Header(const std::string& head, const std::string& name)
 /// machine (the browser lets it, and only hides the answer), so a request must name this server, with its own port, as
 /// its Host and, when the browser says where it came from, as its Origin. That also turns away a site whose name was
 /// pointed at 127.0.0.1, which could otherwise read the answers too.
+static bool HostIsThisServer(const std::string& head)
+{
+    const std::string port = std::to_string(g_port.load());
+    const std::string host = Header(head, "host");
+    return host == "localhost:" + port || host == "127.0.0.1:" + port;
+}
+
 static bool FromCourse(const std::string& head)
 {
     const std::string port = std::to_string(g_port.load());
-    const std::string host = Header(head, "host"), origin = Header(head, "origin");
-    if (host != "localhost:" + port && host != "127.0.0.1:" + port) return false;
+    const std::string origin = Header(head, "origin");
+    if (!HostIsThisServer(head)) return false;
     return origin.empty() || origin == "http://localhost:" + port || origin == "http://127.0.0.1:" + port;
+}
+
+/// The file a static request names, or an empty path when it is not a file inside the course folder. On Windows a
+/// path such as "/Windows/win.ini" or "\Windows\win.ini" is not absolute (it has no drive), yet root / it is the root
+/// of the drive: so a path with any root or drive is refused, and the file's real path must still lie inside the course.
+static fs::path StaticFile(const fs::path& root, const std::string& path)
+{
+    std::error_code ec;
+    const fs::path rel = fs::path(path.substr(1)).lexically_normal();
+    const std::string rs = rel.generic_string();
+    if (rel.has_root_name() || rel.has_root_directory() || rs.find(':') != std::string::npos || rs.rfind("..", 0) == 0)
+        return {};
+    fs::path file = root / rel;
+    if (fs::is_directory(file, ec)) file /= "index.html";
+    if (!fs::is_regular_file(file, ec)) return {};
+    std::error_code e1, e2, e3;
+    const fs::path real = fs::weakly_canonical(file, e1), realRoot = fs::weakly_canonical(root, e2);
+    const fs::path inside = fs::relative(real, realRoot, e3);
+    if (e1 || e2 || e3 || inside.empty() || inside.is_absolute() || inside.generic_string().rfind("..", 0) == 0) return {};
+    return file;
 }
 
 static void Handle(Socket c, fs::path root)
@@ -175,7 +202,10 @@ static void Handle(Socket c, fs::path root)
     std::string path = UrlDecode(target.substr(0, target.find('?')));
     const fs::path progress = ProgressDir();   // the same place the tools record to (FRG_PROGRESS_DIR, or <course>/progress)
 
-    if ((method == "POST" || path.rfind("/api/", 0) == 0) && !FromCourse(head)) { Send(c, 400, "text/plain", "not from the course's own pages"); }
+    // Every request must name this server as its Host (a site whose name was pointed at 127.0.0.1 is turned away);
+    // a write or an /api/ request must also come from the course's own pages.
+    if (!HostIsThisServer(head) || ((method == "POST" || path.rfind("/api/", 0) == 0) && !FromCourse(head)))
+    { Send(c, 400, "text/plain", "not from the course's own pages"); }
     else if (path == "/api/progress") { Send(c, 200, "application/json; charset=utf-8", ProgressJson(progress)); }
     else if (method == "POST" && path.rfind("/api/mark/", 0) == 0)
     {
@@ -242,14 +272,9 @@ static void Handle(Socket c, fs::path root)
     else
     {
         // Static files, never outside the course folder.
-        std::error_code ec;
-        fs::path rel = fs::path(path.substr(1)).lexically_normal();
-        const std::string rs = rel.generic_string();
-        if (rs.rfind("..", 0) == 0 || rel.is_absolute()) { Send(c, 404, "text/plain", "not found"); CloseSocket(c); return; }
-        fs::path file = root / rel;
-        if (fs::is_directory(file, ec)) file /= "index.html";
-        if (!fs::is_regular_file(file, ec)) { Send(c, 404, "text/plain", "not found"); CloseSocket(c); return; }
-        Send(c, 200, Mime(file), ReadFile(file, size_t(64) << 20));
+        const fs::path file = StaticFile(root, path);
+        if (file.empty()) Send(c, 404, "text/plain", "not found");
+        else Send(c, 200, Mime(file), ReadFile(file, size_t(64) << 20));
     }
     CloseSocket(c);
 }
@@ -369,8 +394,10 @@ static std::vector<RecordError> ErrorsOf(const std::string& json)
 static int LessonOfHeader(const fs::path& h)
 {
     const std::string t = ReadFile(h, 8192);
-    const size_t k = t.find("Design discussion: lessons/");
-    return k == std::string::npos ? 0 : std::atoi(t.c_str() + k + 27);
+    // the first lessons/NN after "Design discussion", which may wrap to the next comment line (UniqueHandle.hpp)
+    const size_t d = t.find("Design discussion");
+    const size_t k = d == std::string::npos ? d : t.find("lessons/", d);
+    return k == std::string::npos || k - d > 200 ? 0 : std::atoi(t.c_str() + k + 8);
 }
 
 static int CheckCmd(const std::string& arg)

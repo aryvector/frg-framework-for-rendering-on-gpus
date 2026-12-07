@@ -11,6 +11,8 @@ REM The build log goes to a file, not to nul: Visual Studio prints its compile
 REM errors on standard output, so a build sent to nul failed with no message at all.
 REM Labels rather than ( ) blocks, so a ")" in the course's path cannot end a block.
 setlocal
+REM CMake takes an RC variable as the resource compiler; the scripts that call this one keep an exit code in RC.
+set "RC="
 set "TOOL=%~dp0shadertool"
 if exist "%TOOL%\build\Release\shadertool.exe" goto :run
 if exist "%TOOL%\build\shadertool.exe" goto :run

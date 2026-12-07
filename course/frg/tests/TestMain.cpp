@@ -386,8 +386,9 @@ struct PlainReporter : public doctest::IReporter
         std::printf("\n\n");
     }
 
-    /// Your code for a lesson: the headers whose design-discussion link names it, the
-    /// matching frg/src/<Name>.cpp, and any source file that includes one of them.
+    /// Your code for a lesson: the headers whose design-discussion link names it
+    /// (frg/include/<Module>/<Name>.hpp), the matching frg/src/<Module>/<Name>.cpp, and any
+    /// source file that includes one of them (#include <Module/Name.hpp>).
     static std::vector<std::string> CodeFor(int lesson)
     {
         namespace fs = std::filesystem;
@@ -396,16 +397,21 @@ struct PlainReporter : public doctest::IReporter
         if (root.empty()) return out;
         char tag[32]; std::snprintf(tag, sizeof tag, "lessons/%02d-", lesson);
         std::error_code ec;
-        std::vector<std::string> headers;
-        for (const auto& e : fs::directory_iterator(root / "frg" / "include" / "frg", ec))
-            if (e.path().extension() == ".hpp" && FRG::Course::ReadFile(e.path(), 4096).find(tag) != std::string::npos) {
-                out.push_back(e.path().string()); headers.push_back(e.path().filename().string());
+        const fs::path include = root / "frg" / "include", src = root / "frg" / "src";
+        std::vector<std::string> headers;   // "Module/Name.hpp", as an #include names it
+        for (auto it = fs::recursive_directory_iterator(include, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+            if (it->path().extension() == ".hpp" && FRG::Course::ReadFile(it->path(), 4096).find(tag) != std::string::npos) {
+                out.push_back(it->path().string());
+                headers.push_back(it->path().lexically_relative(include).generic_string());
             }
-        for (const auto& e : fs::directory_iterator(root / "frg" / "src", ec)) {
-            if (e.path().extension() != ".cpp") continue;
-            const std::string text = FRG::Course::ReadFile(e.path());
+        if (headers.empty()) return out;
+        ec.clear();
+        for (auto it = fs::recursive_directory_iterator(src, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+            if (it->path().extension() != ".cpp") continue;
+            const std::string rel = fs::path(it->path().lexically_relative(src)).replace_extension(".hpp").generic_string();
+            const std::string text = FRG::Course::ReadFile(it->path());
             for (const std::string& h : headers)
-                if (e.path().stem() == fs::path(h).stem() || text.find("frg/" + h) != std::string::npos) { out.push_back(e.path().string()); break; }
+                if (rel == h || text.find(h) != std::string::npos) { out.push_back(it->path().string()); break; }
         }
         return out;
     }

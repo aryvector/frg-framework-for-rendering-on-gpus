@@ -42,6 +42,11 @@ def prepare(md):
                 dropped = True            # the page title replaces it
                 continue
             line = '#' + line             # any further top-level heading becomes a section
+        # Markdown starts a list only after a blank line; without one, "Checked ...:" and its "- " items ran together
+        # into one paragraph
+        if (not fenced and re.match(r'(- |\* |\d+\. )', line) and out and out[-1].strip()
+                and not re.match(r'(\s|- |\* |\d+\. |\||#)', out[-1])):
+            out.append('')
         out.append(line)
     text = '\n'.join(out)
     # links between docs point at their HTML versions
