@@ -64,7 +64,7 @@ struct FormatFeatures final
  * @details A format with no features at all with that tiling is one message: no image of it can be made. Otherwise,
  *          in the order of the usage bits: TRANSFER_SRC (VUID-vkCmdCopyImageToBuffer-srcImage-01998), TRANSFER_DST
  *          (VUID-vkCmdCopyBufferToImage-dstImage-01997), SAMPLED (VUID-VkImageViewCreateInfo-usage-02274), STORAGE
- *          (02275), COLOR_ATTACHMENT (08931; 02276 in a specification built without VK_NV_linear_color_attachment),
+ *          (02275), COLOR_ATTACHMENT (08931),
  *          DEPTH_STENCIL_ATTACHMENT (02277), and INPUT_ATTACHMENT, which needs
  *          COLOR_ATTACHMENT or DEPTH_STENCIL_ATTACHMENT (the table; no VUID of its own). The VUIDs are where Vulkan
  *          states each need: at a copy, or at a view of the image. @p features is for desc.format.

@@ -7,7 +7,7 @@ gives one copy region for each slice of level 0, each from its own part of a buf
 another, with your Lesson 48 `MakeBufferImageCopy`. `main.cpp` makes a fog volume of 4 by 4 texels and 4 slices, one
 density a slice (10 at the bottom, then 70, 130 and 190), clears it to 0, fills it with `SliceCopies`' regions, copies
 the whole of it back and reads each slice. It passes when every slice holds its own density and the validation layer
-reports nothing. It builds on your Lesson 48, so FixIt runs it only once `TestEngine 48` has passed. Fix `Volume.hpp`;
+reports nothing. It builds on your Lesson 48, so FixIt runs it only once `TestEngine.bat 48` has passed. Fix `Volume.hpp`;
 leave `main.cpp` as it is.
 
 @output

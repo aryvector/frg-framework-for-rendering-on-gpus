@@ -1,7 +1,7 @@
 // Lesson 47, Step 7: vkCreatePipelineCache with EXTERNALLY_SYNCHRONIZED on a device without pipelineCreationCacheControl,
 // under the validation layer, once with a messenger that returns VK_FALSE (as FRG's own does: the call goes on) and once
 // with one that returns VK_TRUE (as the tests' StopReportedCalls does: the layer skips the call). Plain Vulkan, no FRG.
-//   bash messenger47.sh > messenger47.out
+//   python messenger47.py > messenger47.out
 #include <vulkan/vulkan.h>
 #include <cstdio>
 #include <cstring>

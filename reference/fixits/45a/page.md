@@ -9,7 +9,7 @@ Lesson 45 engine: the first rendering clears the target to the sky, the second c
 and down, inside it; then it reads the picture back. It passes when the window is in the middle and the sky all round
 it, the first rendering keeps its samples for the second (`storeOp` `STORE`), the second starts from them (`loadOp`
 `LOAD`), and the validation layer reports nothing. It builds on your Lesson 45, so FixIt runs it only once
-`TestEngine 45` has passed. Fix `Frame.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 45` has passed. Fix `Frame.hpp`; leave `main.cpp` as it is.
 
 @output
 The window is right; pixel (1, 1) is black, 0 0 0, where the sky belongs, and all 192 pixels round the window are
@@ -45,5 +45,4 @@ inline VkRenderingAttachmentInfo WindowAttachment(VkImageView samples, VkImageVi
 }
 ```
 
-The first rendering keeps its samples and resolves nothing: the picture is made once, by the last rendering. Resolving
-in the first as well would not be wrong, only work that the second overwrites.
+The first rendering keeps its samples and resolves nothing: the picture is made once, by the last rendering.

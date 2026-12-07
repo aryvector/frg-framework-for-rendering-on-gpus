@@ -1,6 +1,7 @@
-// Lesson 49's measurements on the course's GPU, built against the reference engine (make.sh): formats from the table;
+// Lesson 49's measurements on the course's GPU, built against the reference engine (make.py): formats from the table;
 // the conversions at their edges; how the GPU rounds a float into UNORM, SNORM and half-float bytes when it clears, beside
 // FloatToUnorm, FloatToSnorm and FloatToSmallFloat; what a shader reads from UNORM bytes; and a depth image's bytes.
+// Not in your copy: the reference engine and make.py, which build and run this file; make.out is what it printed.
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include "RawCompute.hpp"

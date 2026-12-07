@@ -2,7 +2,8 @@ lesson: 50
 title: Format support: ask before you use
 emoji: 🧾
 kind: Engine
-time: about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each checked.
+time: about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
+shape: 4
 
 # Warm-up
 
@@ -14,17 +15,11 @@ hint, say which component is in the first byte of a `B8G8R8A8_UNORM` texel.
 # Before you start
 
 @outcome
-What a device can do with a format, and how to ask before an image is made: a format's features with each tiling and in
-buffers, what each usage of an image needs of them, the formats and features every device must have, and the limits of
-one kind of image. Measured on the course's GPU: five formats' features, how many of the table's 215 formats it can
-make images of, what Vulkan 1.0's 32-bit answer leaves out, the limits of six kinds of image, and four images it cannot
-make, asked for anyway through plain `vkCreateImage`, with what the validation layer says of each and does with it.
-The framework gains `FormatSupport.hpp`'s eight functions: the features read and named, what a usage needs and what a format lacks, the
-limits read and checked, and one call that says whether an image can be made, and if not, every reason. 9 tests, 5 of
-which need a GPU.
+What a device can do with a format, asked before an image is made of it: the format's features, what each usage of an
+image needs of them, and the limits of one kind of image. The framework gains `FormatSupport.hpp`'s eight functions,
+ending in one call that says whether an image can be made, and if not, every reason. 9 tests, 5 of which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
-checked.
+**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
 
 @figure route
 
@@ -34,156 +29,195 @@ checked.
 
 ## Step 1 · Three answers for one format {background}
 
-Lesson 49 read a format's bytes as if every device could hold them. It cannot: whether a device can make an image of a
-format, sample it, draw into it or put it in a buffer is the device's to say, and it says so for each format with
-three sets of features, one for each place a format is used:
+Lesson 49 read a format's bytes as if every device could hold them. Whether a device can make an image of a format,
+sample it, draw into it or put it in a buffer is the device's to say, format by format.
+
+It answers in three places, because an image's memory comes in two arrangements, and a buffer is the third: a vertex
+buffer, which a draw reads its vertices from ([Lesson 21](lesson:21), Step 26), or a texel buffer, a buffer a shader
+reads as texels ([Lesson 31](lesson:31), Step 1). An image's *tiling* is how its texels lie in memory.
+`VK_IMAGE_TILING_LINEAR` is rows one after another, which the CPU can address: texel (x, y) of a 4-byte format sits at
+y times the row's bytes, plus 4x. `VK_IMAGE_TILING_OPTIMAL` is the driver's own arrangement, which only the GPU reads,
+and it is `ImageDesc`'s default ([Lesson 26](lesson:26), Step 16).
 
 @figure three_sets
 
 A {{format feature|format-feature|format feature,format features|One thing a device can do with a format in one place it is used: SAMPLED_IMAGE, COLOR_ATTACHMENT, TRANSFER_DST and so on, one bit each of VkFormatFeatureFlags2, given separately for images of optimal tiling, images of linear tiling and buffers.}}
-is one bit of those sets. An image's tiling says how its texels are laid out in memory: `VK_IMAGE_TILING_OPTIMAL` is
-the driver's own arrangement, and `ImageDesc`'s default (Lesson 26); `VK_IMAGE_TILING_LINEAR` is rows one after
-another, which the CPU can address. Asked, the course's GPU (lavapipe, Mesa's software GPU, which runs on the CPU; no hardware
-GPU was measured for this lesson's figures) says this of five formats:
+is one bit of those sets: `SAMPLED_IMAGE` (a shader may sample it), `COLOR_ATTACHMENT` (a draw may write colours into
+it), `TRANSFER_DST` (a copy may write into it), and so on.
+
+This machine's GPU is lavapipe: Mesa 25.2.8's software GPU, `llvmpipe (LLVM 21.1.7, 256 bits)`, which runs on the CPU.
+No hardware GPU was measured for this lesson's figures. Asked about five formats, it says:
 
 @terminal renders/make.out 2-31
 
-Here, `R8G8B8A8_UNORM` can do nearly everything; its sRGB twin cannot be a storage image; `R8G8B8_UNORM`, three bytes
-a texel, cannot be an image at all, but can be a vertex buffer; `D32_SFLOAT` is a depth format with optimal tiling
-only; and `ETC2_R8G8B8_UNORM_BLOCK`, a compressed format (Lesson 51), has nothing. These five give linear tiling the
-same features as optimal, but for the depth format; Step 4 counts the whole table. The specification requires nothing
-of linear tiling, and a device may give it far fewer. 
+`R8G8B8A8_UNORM` can do nearly everything. Its sRGB twin cannot be a storage image (`STORAGE_IMAGE` is missing).
+`R8G8B8_UNORM`, three bytes a texel, cannot be an image at all, but can be a vertex buffer. `D32_SFLOAT`, a depth
+format, has features with optimal tiling only. `ETC2_R8G8B8_UNORM_BLOCK`, a compressed format (Lesson 51), has none.
+Each name is one feature bit; a bit with no Vulkan 1.3 name is shown as a number, and Step 3 says what those two are.
 
 ## Step 2 · What a usage needs {background}
 
-An image is made with a usage, the ways it will be used, and most of them need a feature of its format with the
-image's tiling. The specification's "[[Format Feature]] Dependent Usage Flags" table says which: "Certain resource usage flags
-depend on support for the corresponding format feature flag for the format in question". The copy commands add the
-transfer bits:
+An image is made with a *usage*: the ways it will be used, one bit each of `VkImageUsageFlags`, which `ImageDesc` keeps
+in `usage` (Lesson 26). Most usages need one feature of the image's format, with the image's tiling. The
+specification's "Format Feature Dependent Usage Flags" table says which, and the copy commands add the transfer bits:
 
 @figure usage_table
 
-The table's rules come back at a view of the image: "If usage contains VK_IMAGE_USAGE_SAMPLED_BIT, then the format
-features of the resultant image view must contain VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"
-(VUID-VkImageViewCreateInfo-usage-02274), and the same for storage, colour and depth attachments. (The colour rule is
-08931 in a specification built with all extensions, as the validation layer's is; one built for the core alone calls it
-02276.) An input attachment is the one with a choice: colour or depth-stencil, either. `vkCmdCopyImage` states the
-transfer rules too (01995, 01996); the figure names the buffer copies because those are the ones the framework uses
-(Lessons 26 and 48). Lesson 10's `FindSupportedFormat` already asked one such
-question, for a list of candidate formats; this lesson asks it of every usage of an image at once.
+Two of these usages are taught later, so here is the minimum. A *storage* image is read and written by a shader at
+whole-texel coordinates, with no sampler ([Lesson 56](lesson:56)). An *input attachment* is read by a fragment shader
+at its own pixel, from an attachment drawn earlier in the same render pass ([Lesson 67](lesson:67)); it is the one
+usage with a choice of features. A third is in [Lesson 45](lesson:45), Step 6's Deeper box: a *transient*
+attachment is meant for contents that last only while it is drawn, so a GPU that draws in tiles may never give it
+memory of its own. It needs no feature of its own.
+
+Vulkan states each rule where the image is used: at a copy, or when a view of the image is made (the figure's last
+column).
+
+@details Deeper: the rules' own words, and two more numbers
+For `SAMPLED`: "If usage contains VK_IMAGE_USAGE_SAMPLED_BIT, then the format features of the resultant image view must
+contain VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT" (VUID-VkImageViewCreateInfo-usage-02274). The colour rule is 08931,
+the number SDK 1.4.357's registry and validation layer give it; its text also accepts an NVIDIA extension's feature,
+`VK_FORMAT_FEATURE_2_LINEAR_COLOR_ATTACHMENT_BIT_NV`, which the figure leaves out. `vkCmdCopyImage` states the
+transfer rules too, as VUID-vkCmdCopyImage-srcImage-01995 and VUID-vkCmdCopyImage-dstImage-01996. The figure names the
+copies to and from a buffer, because those are the ones the framework records (Lessons 26 and 48).
+@end
 
 ## Step 3 · 32 bits, and 64 {background}
 
 `vkGetPhysicalDeviceFormatProperties`, Vulkan 1.0's question, which Lesson 10's `FindSupportedFormat` asks, answers in
-`VkFormatFeatureFlags`: a 32-bit word, but only 31 flags, bits 0 to 30. The specification's rule for every flag type:
-"Only the low-order 31 bits (bit positions zero through 30) are available for use as flag bits", and its note gives the
-reason: "This restriction is due to poorly defined behavior by C compilers given a C enumerant value of `0x80000000`. In
-some cases adding this enumerant value may increase the size of the underlying Vk*FlagBits type, breaking the ABI."
-The appendix of the extension that brought the 64-bit flags, `VK_KHR_format_feature_flags2`, calls
-`VkFormatFeatureFlagBits` "limited to 31 flags". Vulkan 1.3
-added features at bit 31 and above, and answers in `VkFormatFeatureFlags2`, 64 bits, through
-`vkGetPhysicalDeviceFormatProperties2` with a `VkFormatProperties3` in its chain:
+`VkFormatFeatureFlags`: a 32-bit word with room for only 31 flags, bits 0 to 30. Vulkan 1.3 added features at bit 31
+and above, so it answers in `VkFormatFeatureFlags2`, 64 bits:
 
 @figure bits
 
+The 64-bit answer comes back through a chain. Every Vulkan structure of this kind begins with `sType`, a number saying
+which structure it is, and `pNext`, a pointer to one more structure, or null ([Lesson 06](lesson:6), Step 5). The
+newer call, `vkGetPhysicalDeviceFormatProperties2`, fills a `VkFormatProperties2`, whose own sets are still the 32-bit
+ones. A `VkFormatProperties3` chained behind it gets the 64-bit sets:
+
+| The driver reads | its `sType` | its `pNext` | what it fills in |
+|---|---|---|---|
+| the `VkFormatProperties2` | `VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2` | the `VkFormatProperties3` | `formatProperties`: the three sets, 32 bits each |
+| the `VkFormatProperties3` | `VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3` | null: the end | the three sets, 64 bits each |
+
+The two answers side by side, for optimal tiling:
+
 @terminal renders/make.out 39-44
 
-The two answers agree on every bit 1.0 has ("must include the bits reported in the corresponding fields of
-VkFormatProperties2::formatProperties", says the specification of `VkFormatProperties3`); the rest only 1.3 gives.
-`STORAGE_READ_WITHOUT_FORMAT` is bit 31. `D16_UNORM`'s `SAMPLED_IMAGE_DEPTH_COMPARISON`,
-which "specifies that image views created with this format can be used for depth comparison performed by
-`OpImage*Dref*` instructions", as a shadow map's reads are, is bit 33, so the 1.0 answer cannot hold it. Bit 46, shown as
-`0x400000000000`, is `VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT`: an extension's (`VK_EXT_host_image_copy`, which
-names it `VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT_EXT`) that Vulkan 1.4 took in, and the course's GPU is a
-1.4 device. The buffer's `0x20000000` in Step 1 is `VK_FORMAT_FEATURE_2_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR`,
-ray tracing's. `FormatFeatureNames` names only Vulkan 1.3's own bits, and shows the others, an extension's or a later
-version's, as a number. The framework accepts no instance below Vulkan 1.3
-(Lessons 05 and 10) and no GPU below it (Lesson 06), so it can always ask the 64-bit question.
+They agree on every bit 1.0 has. The rest only the 64-bit answer holds. `STORAGE_READ_WITHOUT_FORMAT` is bit 31.
+`D16_UNORM`'s `SAMPLED_IMAGE_DEPTH_COMPARISON` is bit 33: it says a shader may compare against the texels' depths, as a
+shadow map's reads do (the comparison sampler of Lesson 26, Step 10). So the 1.0 answer cannot say a depth format can
+be a shadow map.
+
+Two bits here have no 1.3 name: bit 46, `0x400000000000`, which Vulkan 1.4 added (this GPU is a 1.4 device), and the
+buffer's bit 29, `0x20000000` in Step 1, an extension's. The framework accepts no GPU below Vulkan 1.3 (Lesson 06), so
+it can always ask the 64-bit question.
+
+@details Deeper: why bit 31 was never a flag
+The specification's rule for every flag type: "Only the low-order 31 bits (bit positions zero through 30) are
+available for use as flag bits". Its note gives the reason: "This restriction is due to poorly defined behavior by C
+compilers given a C enumerant value of `0x80000000`. In some cases adding this enumerant value may increase the size of
+the underlying Vk*FlagBits type, breaking the ABI." The extension that brought the 64-bit flags,
+`VK_KHR_format_feature_flags2`, calls `VkFormatFeatureFlagBits` "limited to 31 flags". Bit 46 is
+`VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT`, from the extension `VK_EXT_host_image_copy`, which Vulkan 1.4 took in.
+Bit 29 is ray tracing's `VK_FORMAT_FEATURE_2_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR`.
+@end
 
 ## Step 4 · What every device must have {background}
 
 A few formats are promised everywhere. The specification's "Required Format Support": "Implementations must support
-at least the following set of features on the listed formats". Its tables list features of optimal tiling and of
-buffers only, so nothing is required of linear tiling. Among them: `R8G8B8A8_UNORM` can be sampled with linear
-filtering, stored to, drawn into with blending, blitted and copied, and be a vertex buffer and a texel buffer;
-`D16_UNORM` can be sampled and be a depth attachment; and for 24 or 32 bits of depth, "must be supported for at least
-one of VK_FORMAT_X8_D24_UNORM_PACK32 and VK_FORMAT_D32_SFLOAT", so a renderer that wants more depth than D16 must ask
-which. Of the depth formats' buffers: "bufferFeatures must not support any features for these formats". (On the learner's AMD Radeon
-RX 9070 XT, under Windows, on 9 November, the depth formats' buffers reported two there, `STORAGE_READ_WITHOUT_FORMAT`
-and `STORAGE_WRITE_WITHOUT_FORMAT`, bits that only qualify a storage texel buffer, which these formats cannot be; that
-run cannot be repeated here. So the test checks only the bits a buffer can use.)
-For the
-compressed ones, a device must give `SAMPLED_IMAGE`, `BLIT_SRC` and `SAMPLED_IMAGE_FILTER_LINEAR`, with optimal tiling,
-to every format of at least one [[family]]: BC, ETC2 and EAC, or ASTC's LDR formats (its 28 UNORM and SRGB ones; the 14
-SFLOAT ones, ASTC HDR, are not required). Across the whole table, the course's GPU:
+at least the following set of features on the listed formats". Its tables give features of optimal tiling and of
+buffers only, so nothing is required of linear tiling. Among them:
+
+- `R8G8B8A8_UNORM` can be sampled with linear filtering, stored to, drawn into with blending, blitted and copied, and
+  be a vertex buffer and a texel buffer (Step 1).
+- `D16_UNORM` can be sampled and be a depth attachment.
+- For 24 or 32 bits of depth: "must be supported for at least one of VK_FORMAT_X8_D24_UNORM_PACK32 and
+  VK_FORMAT_D32_SFLOAT". A renderer that wants more depth than `D16` must ask which.
+- Of the depth formats' buffers: "bufferFeatures must not support any features for these formats".
+- Of the compressed formats, every format of at least one [[family]]: BC, ETC2 and EAC, or ASTC's LDR formats.
+
+Across the whole table of Lesson 49, this machine's GPU:
 
 @terminal renders/make.out 32-38
 
-So 95 of the 215 formats have no image features here, with either tiling; linear tiling has the same features as
-optimal for 209, and none for any of the 7 depth and stencil formats. Among the compressed, this GPU has the BC [[family]]
-and no other, which the rule allows; the PVRTC formats are an extension's (`VK_IMG_format_pvrtc`), and none of them is
-here. Lesson 51 is the compressed formats.
+So 95 of the 215 formats have no image features here, with either tiling. Linear tiling has the same features as
+optimal for 209 (two empty sets count as the same), and none for any of the 7 depth and stencil formats. Among the
+compressed, this GPU has the BC [[family]] and no other, which the rule allows.
+
+@details Deeper: the compressed formats' rule in full
+A device gives `SAMPLED_IMAGE`, `BLIT_SRC` and `SAMPLED_IMAGE_FILTER_LINEAR`, with optimal tiling, to every format of
+at least one [[family]]: BC, ETC2 and EAC, or ASTC's LDR formats (its 28 UNORM and SRGB ones; the 14 SFLOAT ones, ASTC
+HDR, are not required). The PVRTC formats are an extension's (`VK_IMG_format_pvrtc`), and none of them is here.
+@end
+
+@details Deeper: the depth formats' buffers on another GPU
+On an AMD Radeon RX 9070 XT (a run of yours on 9 November, not kept), the depth formats' buffers reported two features,
+`STORAGE_READ_WITHOUT_FORMAT` and `STORAGE_WRITE_WITHOUT_FORMAT`. Those bits only qualify a storage texel buffer, which
+these formats cannot be, so they give a buffer nothing. That run cannot be repeated here (lavapipe reports none). So the
+test of the required formats checks only the buffer bits a buffer can use.
+@end
 
 ## Step 5 · The limits of one kind of image {background}
 
-A format's features say whether a usage is possible; they do not say how large an image may be.
-`vkGetPhysicalDeviceImageFormatProperties2` answers that for one kind of image, a format, type, tiling, usage and set
-of flags, with a `VkImageFormatProperties`: the largest extent, how many mip levels and [[layers]], which sample counts,
-and a limit on the bytes. Lesson 45's `ImageSampleCounts` asked its 1.0 form,
-`vkGetPhysicalDeviceImageFormatProperties`, for the sample counts alone. Six kinds of image,
-beside the device's own limits:
+A format's features say whether a usage is possible. They do not say how large an image may be.
+`vkGetPhysicalDeviceImageFormatProperties2` answers that for one kind of image: a format, type, tiling, usage and set of
+flags. Its answer, a `VkImageFormatProperties`, holds the largest extent, the most mip levels and [[layers]], the
+sample counts allowed (one bit each: [Lesson 45](lesson:45), Step 13's `ImageSampleCounts` read them), and a limit on
+the bytes. Seven kinds of image, six the device can make and one it cannot, beside the device's own limits:
 
 @terminal renders/make.out 45-58
 
-The limits differ by kind: a 2D image of `R8G8B8A8_UNORM` may have 4 samples, sampled or drawn into (0x5 is 1 and 4);
-a cube-compatible, a linear or a 3D one only one, as the specification says: "sampleCounts will be
-VK_SAMPLE_COUNT_1_BIT if at least one of the following conditions is true", and among its conditions are linear
-tiling, a type other than 2D, and the cube-compatible flag. A 3D image has one layer, which the specification allows: "maxArrayLayers must be no less
-than VkPhysicalDeviceLimits::maxImageArrayLayers, except when ... tiling is VK_IMAGE_TILING_OPTIMAL and type is
-VK_IMAGE_TYPE_3D". The device's limits are a floor: "maxExtent.width ≥ VkPhysicalDeviceLimits::maxImageDimension2D",
-and so on for each type. The cube line shows a disagreement on this driver: a cube-compatible image's maxExtent is
-16384, below `maxImageDimensionCube`, 32768, though the specification asks it to be at least that. The framework goes by
-the query, which is what Vulkan's rule for `vkCreateImage` names: "extent.width must be less than or equal to
-imageCreateMaxExtent.width (as defined in Image Creation Limits)" (VUID-VkImageCreateInfo-extent-02252), the query's
-answer. `maxResourceSize` is no rule
-to check before: "If the size of the resultant image would exceed maxResourceSize, then vkCreateImage must fail and
-return VK_ERROR_OUT_OF_DEVICE_MEMORY", so the call itself says so. A kind the device cannot make at all is
-`VK_ERROR_FORMAT_NOT_SUPPORTED`, the last lines, and then "all members of imageFormatProperties will be filled with
-zero".
+The limits differ by kind. A 2D image of `R8G8B8A8_UNORM` may have 4 samples (`0x5` is the bits for 1 and 4). A
+cube-compatible, a linear or a 3D one may have only one. A 3D image has one layer. A kind the device cannot make at all
+is `VK_ERROR_FORMAT_NOT_SUPPORTED`, the last lines. The byte limit, `maxResourceSize`, is not checked before
+`vkCreateImage`: no query gives an image's size in bytes to compare with it, and past it "vkCreateImage must fail and
+return VK_ERROR_OUT_OF_DEVICE_MEMORY", says the specification.
 
 A format's features do not promise every kind of image either. `BC1_RGB_UNORM_BLOCK` has `SAMPLED_IMAGE` with optimal
 tiling here, and the query gives limits for a sampled 2D or 3D image of it, but refuses a 1D one:
 
 @terminal renders/make.out 59-59
 
-Step 11's `CheckImageSupport` has to catch that case too, where the features say yes and the limits say no.
+So Step 11's check has to catch that case too, where the features say yes and the limits say no.
+
+@details Deeper: what the specification promises of these limits
+"sampleCounts will be VK_SAMPLE_COUNT_1_BIT if at least one of the following conditions is true", and among its
+conditions are linear tiling, a type other than 2D, and the cube-compatible flag. "maxArrayLayers must be no less than
+VkPhysicalDeviceLimits::maxImageArrayLayers, except when ... tiling is VK_IMAGE_TILING_OPTIMAL and type is
+VK_IMAGE_TYPE_3D". The device's limits are a floor: "maxExtent.width ≥ VkPhysicalDeviceLimits::maxImageDimension2D",
+and so on for each type. The cube line above breaks that: a cube-compatible image's `maxExtent` is 16384, below
+`maxImageDimensionCube`, 32768. The framework goes by the query, which is what Vulkan's rule for `vkCreateImage` names:
+"extent.width must be less than or equal to imageCreateMaxExtent.width (as defined in Image Creation Limits)"
+(VUID-VkImageCreateInfo-extent-02252). For a kind the device cannot make, "all members of imageFormatProperties will be
+filled with zero".
+@end
 
 ## Step 6 · What happens if you do not ask {background}
 
-Four images the course's GPU cannot make, each asked for anyway through plain `vkCreateImage` with the validation
-layer on (version 1.4.357, the first line of the run, set up as the tests set it up: their messenger answers `VK_TRUE`,
-which tells the layer to skip a call it reports), with what the layer said, what the call returned, and what
-this lesson's `CheckImageSupport` says of the same description. Then the storage rule at a view:
+Four images this machine's GPU cannot make, each asked for anyway through plain `vkCreateImage`, with the validation
+layer on. The layer's version is the run's first line:
 
 @terminal renders/make.out 1-1
 
+The run is set up as the tests set theirs up: their messenger's callback, the function the layer calls with each message
+(Lesson 10, Step 9), answers `VK_TRUE`, which tells the layer to stop a call it reports. Beside each image, what this
+lesson's `CheckImageSupport` (Step 11) says of the same description. Then the storage rule at a view:
+
 @terminal renders/make.out 60-82
 
-`vkCreateImage` returned `VK_ERROR_VALIDATION_FAILED` every time here. That code is the validation layer's own: it
-found the call invalid, said why, and, because the tests' messenger answered `VK_TRUE`, stopped it. For a usage the format cannot serve, it reported
-VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251, "Each of the following values (as described in Image Creation
-Limits) must not be undefined": the limits of that kind of image are undefined, because the device has no such kind.
-With the layer on, the SRGB storage image is never made (the layer stops it), so the last two lines ask the other way
-round: an `R8G8B8A8_UNORM`
-storage image, which this device can make, with `VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT`, which lets a view of it use
-another format of the same size. The layer says nothing of the image. Its view in `R8G8B8A8_SRGB` keeps the image's
-storage usage, and there the layer reported the table's own rule, 02275, and stopped that call too.
+For each of the four images, `vkCreateImage` returned `VK_ERROR_VALIDATION_FAILED`: the layer reported the call and,
+because the callback answered `VK_TRUE`, stopped it. For a usage the format cannot serve, layer 1.4.357 reported
+02251, "Each of the following values (as described in Image Creation Limits) must not be undefined": the device has
+no such kind of image, so its limits are undefined. The last two entries are a storage image the device can make, with
+`VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT` (a view may use another format of the same size): its view in `R8G8B8A8_SRGB`
+broke the table's own rule, 02275. The first entry's two answers differ on purpose: the layer reports that the device
+has no such kind of image (02251), while `CheckImageSupport` asks the features first (Step 11) and names the usage the
+format lacks (02275).
 
-Without the layer, or with FRG's own messenger, which answers `VK_FALSE` ([Lesson 48](lesson:48), Step 12), nothing
-stops such a call: it reaches the driver. It is invalid, and Vulkan does not say what it
-does; what this driver or another does with it was not measured. So the framework asks first, on every machine, with
-or without the validation layer, and gives the reason in words: `CheckImageSupport` names the rule at the image's own
-usage (02275), where the validation layer, at the image, can only say the limits are undefined (02251).
+Without the layer, or with FRG's own messenger, whose callback answers `VK_FALSE` ([Lesson 10](lesson:10#step-24),
+Step 24), nothing stops such a call: it reaches the driver. It is invalid, and Vulkan does not say what it does;
+what a driver does with it was not measured. So the framework asks first, and gives the reason in words.
 
 # Part 2 · Where the code goes
 
@@ -193,382 +227,308 @@ usage (02275), where the validation layer, at the image, can only say the limits
 |---|---|---|
 | `frg/src/Formats/FormatSupport.cpp` (new) | the eight functions of `FormatSupport.hpp` | 8 to 11 |
 
-`FormatSupport.hpp` is new and given, with `FormatFeatures` and `ImageLimits`, in `namespace FRG::Formats`.
-
+`FormatSupport.hpp` is given, with its two structures, `FormatFeatures` and `ImageLimits`, in `namespace FRG::Formats`.
 The new file starts as `frg/src/README.md` shows: the module's `Pch.hpp`, the file's own header and the headers it uses,
 a `using namespace` line for `FRG::Core` (for `Result`, `Error` and `NameOf`) and one for `FRG::Resources` (for
-`ImageDesc`, Lesson 26), then its definitions inside `namespace FRG::Formats`.
+`ImageDesc`), then its definitions inside `namespace FRG::Formats`.
 
-Run `TestEngine.bat 50` (Linux: `./TestEngine.sh 50`) before writing anything. All 9 tests wait, for eight functions:
+Run `TestEngine.bat 50` from the `frg` folder before writing anything. All 9 tests wait, for eight functions:
 
-@terminal sim/step-0.txt 24-39
-
-Four of the tests need no GPU; five need one.
+@terminal sim/step-0.txt 25-40
 
 # Part 3 · Build it
 
-## Step 8 · A format's features {quick} `FormatFeatures QueryFormatFeatures(VkPhysicalDevice physical, VkFormat format) noexcept;   VkFormatFeatureFlags2 TilingFeatures(const FormatFeatures& features, VkImageTiling tiling) noexcept;   std::string FormatFeatureNames(VkFormatFeatureFlags2 features);`
+## Step 8 · A format's features {quick sim=8} `FormatFeatures QueryFormatFeatures(VkPhysicalDevice physical, VkFormat format) noexcept;   VkFormatFeatureFlags2 TilingFeatures(const FormatFeatures& features, VkImageTiling tiling) noexcept;   std::string FormatFeatureNames(VkFormatFeatureFlags2 features);`
 
-@job
-The new file `frg/src/Formats/FormatSupport.cpp` starts here, inside `namespace FRG::Formats`, with three functions about a
-format's features (Step 1). `QueryFormatFeatures` asks the device for a format's three sets, in Vulkan 1.3's 64 bits.
-`TilingFeatures` picks the set that applies to an image of a given tiling. `FormatFeatureNames` turns a set of feature
-bits into words, for the messages of Steps 9 and 11. None of them can fail.
+`QueryFormatFeatures` asks the device for one format's three sets (Step 1), in 64 bits (Step 3), and keeps them in a
+`FormatFeatures`: `format`, then `linear`, `optimal` and `buffer`. `TilingFeatures` picks the set an image of a given
+tiling uses. `FormatFeatureNames` turns bits into words, for the messages of Steps 9 and 11. `physical` is the GPU,
+which a `Device` gives with `PhysicalHandle()` (Lesson 10, Step 28):
 
-@idea
-1. **The 64-bit answer is in a chained structure.** `vkGetPhysicalDeviceFormatProperties2` fills a
-   `VkFormatProperties2`, but the sets inside it are Vulkan 1.0's 32-bit ones, which cannot hold bit 31 or any above
-   it (Step 3). The 64-bit sets come back only in a `VkFormatProperties3` chained behind it through its `pNext`, the
-   same kind of chain as the feature structures of [Lesson 06](lesson:6). So: chain one, ask, and read the chained one.
-2. **Three sets, kept apart.** The format asked about and its three sets go into a `FormatFeatures` (given, in the
-   header): images of linear tiling, images of optimal tiling, and buffers.
-3. **The tiling picks the set.** An image is checked against the features of its own tiling: the same format can have
-   features with optimal tiling and none with linear, as `D32_SFLOAT` has here (Step 1). Any other tiling (an
-   extension's DRM format modifier) has features of its own that these sets do not describe, so its honest answer is
-   none.
-4. **Names, from a table in bit order.** A table of Vulkan 1.3's 27 feature bits, each with its name, lowest bit first:
-   walking it in order gives the names in the order of the bits, joined by a space, a bar and a space.
-5. **Clear each bit as it is named; what is left is a number.** Each bit found is named and then cleared from a copy of
-   the set, so what is left at the end is exactly the bits without a name, an extension's or a later version's, shown
-   as one hexadecimal number, last. No bits at all is the word `none`: an empty string in a message reads as a mistake.
+```
+FormatFeatures d16 = QueryFormatFeatures(physical, VK_FORMAT_D16_UNORM);
+    // d16.format VK_FORMAT_D16_UNORM; d16.optimal 0x20001de01, bit 33 among them; d16.linear 0; d16.buffer 0
+VkFormatFeatureFlags2 optimal = TilingFeatures(d16, VK_IMAGE_TILING_OPTIMAL);   // 0x20001de01: d16.optimal
+VkFormatFeatureFlags2 linear = TilingFeatures(d16, VK_IMAGE_TILING_LINEAR);     // 0: d16.linear
+std::string names = FormatFeatureNames(optimal);
+    // "SAMPLED_IMAGE | DEPTH_STENCIL_ATTACHMENT | BLIT_SRC | BLIT_DST | SAMPLED_IMAGE_FILTER_LINEAR |
+    //  TRANSFER_SRC | TRANSFER_DST | SAMPLED_IMAGE_FILTER_MINMAX | SAMPLED_IMAGE_DEPTH_COMPARISON"
+```
 
-@plan
-1. `QueryFormatFeatures`: make a `VkFormatProperties3` with its `sType` set and everything else zero, and a
-   `VkFormatProperties2` the same way, whose `pNext` points at the first.
-2. Call `vkGetPhysicalDeviceFormatProperties2` with the physical device, the format and the `VkFormatProperties2`.
-3. Return a `FormatFeatures` holding the format asked about, and the `VkFormatProperties3`'s `linearTilingFeatures`,
-   `optimalTilingFeatures` and `bufferFeatures` as its `linear`, `optimal` and `buffer`.
-4. `TilingFeatures`: for `VK_IMAGE_TILING_OPTIMAL` return the optimal set, for `VK_IMAGE_TILING_LINEAR` the linear set,
-   and for any other tiling `0u`.
-5. `FormatFeatureNames`: in an unnamed namespace, a table of Vulkan 1.3's 27 feature bits in the order of their values,
-   each with its name as the header spells it without the prefix and the ending: `VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT`
-   is `"SAMPLED_IMAGE"`. The 27 are bits 0 to 23 (`SAMPLED_IMAGE` to `COSITED_CHROMA_SAMPLES`, with
-   `SAMPLED_IMAGE_FILTER_CUBIC`, bit 13, among them) and bits 31, 32 and 33 (Step 3's figure). The header lists
-   `VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT`, bit 46, beside them without a suffix, but Vulkan 1.4 added it: leave
-   it out. The header's order is not the order of the bits either: it lists `SAMPLED_IMAGE_FILTER_CUBIC` after bit 33.
-6. Walk the table with a copy of the bits. For each bit that is set, add its name to the text, with `" | "` before it
-   unless the text is still empty, and clear that bit from the copy.
-7. If any bits are left, add them the same way, as one number: `"0x"` and the bits in lowercase hexadecimal, with no
-   padding (`std::snprintf` with `"0x%llx"`, the value cast to unsigned long long, which is what that format reads).
-8. Return the text, or `"none"` when it is empty.
+**The contract.** `QueryFormatFeatures` returns the format asked about and the three 64-bit sets; `TilingFeatures` the
+set of that tiling, and 0 for any other tiling. `FormatFeatureNames` names Vulkan 1.3's 27 bits, lowest first, joined by
+`" | "`, then any other bits as one hexadecimal number, last; no bits at all is `none`.
 
-@rules
-the features come from `vkGetPhysicalDeviceFormatProperties2` with a `VkFormatProperties3` in its chain, and the three sets are read from the `VkFormatProperties3` | the header; Step 3: only it holds bit 31 and the bits above; the call fills both, and the 1.0 structure inside `VkFormatProperties2` is not read. The test checks every bit of the 1.0 call is in each set, and that `D16_UNORM`'s optimal set has `SAMPLED_IMAGE_DEPTH_COMPARISON`, bit 33. Reading the 1.0 structure, or leaving out the chain, fails it (renders/mutations.out).
-`format` is the format asked about; `linear`, `optimal` and `buffer` are `linearTilingFeatures`, `optimalTilingFeatures` and `bufferFeatures` | the header's fields. The test checks the format, and each set against the 1.0 call's own; swapping linear and optimal, or losing the buffer set, fails it, and the formats test, which checks the features Vulkan requires of every device (Step 4), fails too (renders/mutations.out).
-`TilingFeatures`: `OPTIMAL` gives `optimal`, `LINEAR` gives `linear`, any other tiling 0 | the header: "none for any other tiling (the DRM format modifier tiling of VK_EXT_image_drm_format_modifier has features of its own)". The test asks for all three; the linear set for optimal tiling fails three tests, and the optimal set for any other tiling fails one (renders/mutations.out).
-`FormatFeatureNames`: each of Vulkan 1.3's 27 bits by its name, the header's `VK_FORMAT_FEATURE_2_..._BIT` without the prefix and `_BIT`, from the lowest bit up, joined by a space, a bar and a space; the 27 are bits 0 to 23 and 31 to 33, and not `HOST_IMAGE_TRANSFER`, bit 46, which Vulkan 1.4 added | the header: "SAMPLED_IMAGE | TRANSFER_SRC", "in the order of the bits". A refusal that says "0x10000" sends the reader to the headers; one that says SAMPLED_IMAGE_FILTER_MINMAX does not. The test checks `TRANSFER_DST | SAMPLED_IMAGE` is `SAMPLED_IMAGE | TRANSFER_DST`, and names bits above 31: `STORAGE_WRITE_WITHOUT_FORMAT`, bit 32, and `SAMPLED_IMAGE_DEPTH_COMPARISON`, bit 33. Names run together without the separator fail it (renders/mutations.out).
-each named bit is cleared; the bits left without a name are one hexadecimal number, lowercase, with `0x` and no padding, last | the header: "A bit Vulkan 1.3 does not name (an extension's) is its hexadecimal value, "0x400000000000"". A driver sets extension bits too; a number says something is there without guessing a name. The test expects `0x400000000000` alone (bit 46: a table that names it fails here), and `VERTEX_BUFFER | 0x400020000000`: bit 29, ray tracing's, is not one of 1.3's own 27. A bit not cleared shows twice, as a name and in the number; leaving the number out fails too (renders/mutations.out).
-no bits at all is `none` | the header: ""none" for none". The test asks for it; an empty string fails it (renders/mutations.out).
+The 27 are bits 0 to 23 and 31 to 33, each named as the header spells it without `VK_FORMAT_FEATURE_2_` and `_BIT`:
+`VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT` is `SAMPLED_IMAGE`. The header lists them out of the order of their values
+(bit 13, `SAMPLED_IMAGE_FILTER_CUBIC`, comes after bit 33), and lists bit 46 beside them.
+Further cases:
 
-@checks
+| Call | Result |
+|---|---|
+| `FormatFeatureNames(0u)` | `none`: an empty string in a message reads as a mistake |
+| `FormatFeatureNames(VK_FORMAT_FEATURE_2_TRANSFER_DST_BIT | VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT)` | `SAMPLED_IMAGE | TRANSFER_DST`: the order of the bits, not of the code |
+| `FormatFeatureNames(VK_FORMAT_FEATURE_2_STORAGE_WRITE_WITHOUT_FORMAT_BIT)` | `STORAGE_WRITE_WITHOUT_FORMAT`, bit 32 |
+| `FormatFeatureNames(0x400000000000)`, bit 46 | `0x400000000000`: not one of the 27 |
+| `FormatFeatureNames(VK_FORMAT_FEATURE_2_VERTEX_BUFFER_BIT | 0x400020000000)` | `VERTEX_BUFFER | 0x400020000000`: bits 29 and 46 together, as one number, lowercase, no padding |
+| `TilingFeatures(d16, VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT)` | 0: that tiling, an extension's, has features of its own, which these sets do not describe |
 
-@hint
-Both structures are value-initialised (`{}`) with their `sType`, and the outer one's `pNext` points at the inner.
-The table can be an array of `std::pair<VkFormatFeatureFlags2, const char*>` in an unnamed namespace. The held part
-"Compare with mine" lists all 27 in order. For the number, `std::snprintf` with `"0x%llx"` and the value cast to
-`unsigned long long`, which is what `%llx` reads on every platform (a `uint64_t` is `unsigned long` on Linux).
+@byhand
+Q: A `QueryFormatFeatures` that reads the three sets of the `VkFormatProperties2` itself. What is `d16.optimal`, and which name leaves `names`?
+A: `0x1de01`, Step 3's 1.0 answer: `SAMPLED_IMAGE_DEPTH_COMPARISON`, bit 33, is gone. The test of the 64-bit features fails on `D16_UNORM`.
+Q: A `QueryFormatFeatures` that never sets the outer structure's `pNext`. What is `d16.optimal`?
+A: 0. Nothing was chained, so nothing fills the `VkFormatProperties3`, and it keeps the zeros it was made with.
+Q: A `FormatFeatureNames` that adds each name but never clears its bit from the copy. `FormatFeatureNames(VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT)`?
+A: `SAMPLED_IMAGE | 0x1`: the bit is still in the copy at the end, so it is shown a second time, as a number.
+Q: A table that also names bit 46, `HOST_IMAGE_TRANSFER`. What does `FormatFeatureNames(0x400000000000)` give?
+A: `HOST_IMAGE_TRANSFER`. The test expects `0x400000000000`: the names are Vulkan 1.3's, and anything newer is a number.
 
-@pseudo
-QueryFormatFeatures(physical, format):
-    three = zeroed VkFormatProperties3, sType set
-    two   = zeroed VkFormatProperties2, sType set, pNext = &three
-    vkGetPhysicalDeviceFormatProperties2(physical, format, &two)
-    return { format, linear = three.linearTilingFeatures,
-             optimal = three.optimalTilingFeatures,
-             buffer = three.bufferFeatures }
+**Write** the three functions, in the new file.
 
-TilingFeatures(features, tiling):
-    OPTIMAL -> features.optimal;  LINEAR -> features.linear;  else 0
+@details Need a reminder? An array of pairs, and std::snprintf
+`const std::pair<VkFormatFeatureFlags2, const char*> table[] = {{bit, "NAME"}, ...};` is a fixed array of pairs, and
+`for (const auto& [bit, name] : table)` walks it, naming each pair's two halves. `std::snprintf(text, sizeof text,
+"0x%llx", static_cast<unsigned long long>(value))` writes a 64-bit value in lowercase hexadecimal: `%llx` reads an
+`unsigned long long`, and the cast gives it one.
+@end
 
-kFeatureNames: the 27 bits of Vulkan 1.3, lowest first, each with its
-               name ("SAMPLED_IMAGE" ... "SAMPLED_IMAGE_DEPTH_COMPARISON")
-FormatFeatureNames(features):
-    out = ""
-    for each (bit, name) in kFeatureNames:
-        if features has bit: out += " | " (unless out is empty) + name
-                             clear bit in features
-    if features is not 0: out += " | " (unless empty) + "0x" + its hex
-    return "none" if out is empty, else out
+@nudge
+Two structures, one chained to the other. Which one does the call take, and which one holds the answer you keep?
+
+@nudge
+`FormatFeatureNames` walks a table in the order of the bits. What must happen to a bit once it is named, so that only
+the unnamed ones are left at the end?
 
 @mine
 
 @seen Three: `FormatFeatureNames`, and the two GPU tests of the features: the 64-bit one, and the formats every device
 must have. `TilingFeatures` shares its test with Step 9's `FeaturesForImageUsage`, and waits for it.
 
-## Step 9 · What a usage needs, and what a format lacks {think} `VkFormatFeatureFlags2 FeaturesForImageUsage(VkImageUsageFlags usage) noexcept;   std::vector<std::string> ImageFormatProblems(const Resources::ImageDesc& desc, const FormatFeatures& features);`
+## Step 9 · What a usage needs, and what a format lacks {think sim=9} `VkFormatFeatureFlags2 FeaturesForImageUsage(VkImageUsageFlags usage) noexcept;   std::vector<std::string> ImageFormatProblems(const Resources::ImageDesc& desc, const FormatFeatures& features);`
 
-@job
-`FeaturesForImageUsage` says which format features an image's usage needs: the specification's table of Step 2, as
-one set of bits. `ImageFormatProblems` checks an image description against a format's features and lists every usage
-the format cannot serve with the image's tiling, one sentence each, ending with the rule it breaks. An empty list
-means the features allow every usage. Neither calls Vulkan: the features come in as a parameter.
+`FeaturesForImageUsage` gives the features a usage needs. `ImageFormatProblems` checks an image against its format's
+features, and lists every usage they cannot serve with the image's tiling, one sentence each. Neither calls Vulkan:
+the features come in as a parameter, so the trace makes them by hand. An `ImageDesc` (Lesson 26, Step 16) describes an
+image; a new one is 2D, `R8G8B8A8_UNORM`, optimal tiling, one mip level, one layer, one sample, and no usage.
 
-@idea
-1. **The table is a lookup.** Step 2's table: six usage bits each need one feature, of the same name or a near one
-   (SAMPLED needs SAMPLED_IMAGE, STORAGE needs STORAGE_IMAGE). TRANSIENT_ATTACHMENT needs nothing of its own, and
-   INPUT_ATTACHMENT needs either of two features, which one set of bits that must all be there cannot say: so
-   `FeaturesForImageUsage` leaves it out, and `ImageFormatProblems` checks it on its own.
-2. **The image's own tiling.** The description (`ImageDesc`, [Lesson 26](lesson:26)) carries the format, the usage and
-   the tiling. Step 8's `TilingFeatures` gives the features of that tiling, and only those count.
-3. **Nothing at all is one sentence.** A format with no features with this tiling can make no image of it. That is one
-   sentence, with 02251, the rule the validation layer reported for such an image (Step 6), not one per usage, which
-   would hide what is really wrong.
-4. **Every usage, one sentence each.** Otherwise each of the six usages the image has whose feature is missing gets a
-   sentence: the usage, the feature (named by Step 8's `FormatFeatureNames`), the format (`NameOf`, `Core/VkNames.hpp`,
-   given, names any `VkFormat`), the tiling, and the VUID where Vulkan states the need. Every one, in the order of the
-   bits, not just the first: an image broken twice is then fixed once, as with [Lesson 45](lesson:45)'s
-   `ResolveProblems` and [Lesson 48](lesson:48)'s `ImageViewProblems`.
-5. **Then the input attachment.** Last, the either-or check: an input attachment needs the colour or the depth-stencil
-   attachment feature, and is a problem only when the format has neither.
+```
+VkFormatFeatureFlags2 need = FeaturesForImageUsage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    // need: SAMPLED_IMAGE | TRANSFER_DST
+ImageDesc desc;                         // 2D, R8G8B8A8_UNORM, OPTIMAL tiling, no usage yet
+desc.format = VK_FORMAT_R8G8B8A8_SRGB;
+desc.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+FormatFeatures srgb;                    // linear, optimal and buffer: no features
+srgb.format = VK_FORMAT_R8G8B8A8_SRGB;
+srgb.optimal = VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT;   // optimal: SAMPLED_IMAGE only
+std::vector<std::string> problems = ImageFormatProblems(desc, srgb);
+    // problems[0]: "TRANSFER_SRC usage needs the format feature TRANSFER_SRC, which VK_FORMAT_R8G8B8A8_SRGB
+    //               with OPTIMAL tiling does not have (VUID-vkCmdCopyImageToBuffer-srcImage-01998)"
+    // problems[1]: "STORAGE usage needs the format feature STORAGE_IMAGE, which VK_FORMAT_R8G8B8A8_SRGB
+    //               with OPTIMAL tiling does not have (VUID-VkImageViewCreateInfo-usage-02275)"
+    // SAMPLED: nothing, the format has SAMPLED_IMAGE
+```
 
-@figure problems_flow
+**The contract.** `FeaturesForImageUsage` adds, for each of the six usages of Step 2's figure that `usage` holds, its
+feature; `INPUT_ATTACHMENT` and `TRANSIENT_ATTACHMENT` add nothing. `ImageFormatProblems` checks the features of
+`desc.tiling` and returns one sentence per usage they cannot serve, in the order of the usage bits; empty is none.
 
-@plan
-1. `FeaturesForImageUsage`: start with no bits. For each of the six usages the usage flags hold, add its feature:
-   `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` adds `VK_FORMAT_FEATURE_2_TRANSFER_SRC_BIT`, `VK_IMAGE_USAGE_TRANSFER_DST_BIT` adds
-   `VK_FORMAT_FEATURE_2_TRANSFER_DST_BIT`, `VK_IMAGE_USAGE_SAMPLED_BIT` adds `VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT`,
-   `VK_IMAGE_USAGE_STORAGE_BIT` adds `VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT`, and the colour and depth-stencil
-   attachment usages add the features of the same names. Return the bits.
-2. `ImageFormatProblems`: take the features of the description's tiling with `TilingFeatures`. Make the words for
-   where: the format's `NameOf`, `" with "`, the tiling's name (`"OPTIMAL"`, `"LINEAR"` or `"another"`, a small helper
-   in an unnamed namespace) and `" tiling"`.
-3. If those features are none, return a list of the one sentence: where, then `" has no features on this device: no
-   image of it can be made (VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)"`.
-4. Otherwise, for each of the six usages in the order of their bits, with its name, its feature and its VUID: if the
-   description's usage has it and the features lack its feature, add the sentence: the usage's name, `" usage needs
-   the format feature "`, the feature by `FormatFeatureNames`, `", which "`, where, `" does not have ("`, the VUID and
-   `")"`.
-5. Then, if the usage has `VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT` and the features have neither
-   `VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BIT` nor `VK_FORMAT_FEATURE_2_DEPTH_STENCIL_ATTACHMENT_BIT`, add the input
-   attachment's sentence (the rules give it whole). Return the list.
+Each sentence is the usage without `VK_IMAGE_USAGE_` and `_BIT`, ` usage needs the format feature `, the feature by
+`FormatFeatureNames`, `, which `, the format by `NameOf` (`Core/VkNames.hpp`, given: it names any `VkFormat`), ` with `,
+the tiling (`OPTIMAL`, `LINEAR` or `another`), ` tiling does not have (`, the VUID of Step 2's figure, and `)`. Further
+cases:
 
-@rules
-`FeaturesForImageUsage`: `TRANSFER_SRC`, `TRANSFER_DST`, `COLOR_ATTACHMENT` and `DEPTH_STENCIL_ATTACHMENT` need the feature of the same name, `SAMPLED` needs `SAMPLED_IMAGE`, `STORAGE` needs `STORAGE_IMAGE`; `INPUT_ATTACHMENT` and `TRANSIENT_ATTACHMENT` add nothing | the header, from the specification's "Format Feature Dependent Usage Flags" table and the copies' transfer rules (Step 2). The test asks each usage alone, two together, and none; a usage left out, one mapped to the wrong feature, or an input attachment that adds the colour feature, fails it (renders/mutations.out).
-the features checked are the image's own tiling's: `TilingFeatures(features, desc.tiling)` | the header: "that its format cannot serve with its tiling". The same format can have features with optimal tiling and none with linear, as `D32_SFLOAT` here (Step 1). The test gives a format features with linear tiling only: an optimal image of it has none, and a linear one passes. Checking the optimal set always fails it (renders/mutations.out).
-no features with that tiling: the one message `FORMAT with TILING tiling has no features on this device: no image of it can be made (VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)`, FORMAT by `NameOf` and TILING `OPTIMAL`, `LINEAR` or `another`, and nothing else | the header: "A format with no features at all with that tiling is one message". Step 6: a format with nothing can make no image; a message per usage would hide that, and 02251 is what the validation layer reported for such an image. The test expects exactly one message, with 02251; without the check it fails (renders/mutations.out).
-each of the six usages the image has, in the order of the bits, whose feature is missing, every one: `USAGE usage needs the format feature FEATURE, which FORMAT with TILING tiling does not have (VUID)`, USAGE being the usage bit's name without `VK_IMAGE_USAGE_` and `_BIT` (`TRANSFER_SRC`, `TRANSFER_DST`, `SAMPLED`, `STORAGE`, `COLOR_ATTACHMENT`, `DEPTH_STENCIL_ATTACHMENT`), FEATURE by `FormatFeatureNames` | the header. The test reads, for example, "SAMPLED usage needs the format feature SAMPLED_IMAGE" and "VK_FORMAT_R8G8B8A8_SRGB with OPTIMAL tiling" in the same sentence; with two usages missing, both, `TRANSFER_SRC`'s before `STORAGE`'s. Reporting only the first fails it (renders/mutations.out).
-the VUIDs are where Vulkan states each need: `TRANSFER_SRC` `VUID-vkCmdCopyImageToBuffer-srcImage-01998`, `TRANSFER_DST` `VUID-vkCmdCopyBufferToImage-dstImage-01997`, `SAMPLED` `VUID-VkImageViewCreateInfo-usage-02274`, `STORAGE` `-usage-02275`, `COLOR_ATTACHMENT` `-usage-08931`, `DEPTH_STENCIL_ATTACHMENT` `-usage-02277` | the header; Step 2: the rule lives at the copy or the view; Step 6 measured that the validation layer names it there (02275), and at the image only 02251. The test finds each by its number followed by `)`; the colour rule is 08931 in the specification the validation layer is built from (Step 2). The storage rule given 02274's number fails two tests (renders/mutations.out).
-then an input attachment, when the features have neither `COLOR_ATTACHMENT` nor `DEPTH_STENCIL_ATTACHMENT`: `INPUT_ATTACHMENT usage needs the format feature COLOR_ATTACHMENT or DEPTH_STENCIL_ATTACHMENT, which FORMAT with TILING tiling does not have (the specification's Format Feature Dependent Usage Flags table)` | the header: "INPUT_ATTACHMENT, which needs COLOR_ATTACHMENT or DEPTH_STENCIL_ATTACHMENT (the table; no VUID of its own)". The test passes a depth format with only the depth feature and a colour format with only the colour one, and refuses a format with neither. Asking for the colour feature only, or not checking at all, fails it (renders/mutations.out).
+| The image, and the format's features | `problems` |
+|---|---|
+| `R8G8B8_UNORM`, sampled; features with linear tiling only | one sentence: `VK_FORMAT_R8G8B8_UNORM with OPTIMAL tiling has no features on this device: no image of it can be made (VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)`, Step 6's rule, and nothing per usage |
+| the same, with `LINEAR` tiling | empty: those features are its own |
+| `D32_SFLOAT`, an input attachment; only `DEPTH_STENCIL_ATTACHMENT` | empty |
+| `R8G8B8A8_UNORM`, an input attachment; only `COLOR_ATTACHMENT` | empty |
+| `R8G8B8A8_UNORM`, an input attachment; only `SAMPLED_IMAGE` | `INPUT_ATTACHMENT usage needs the format feature COLOR_ATTACHMENT or DEPTH_STENCIL_ATTACHMENT, which VK_FORMAT_R8G8B8A8_UNORM with OPTIMAL tiling does not have (the specification's Format Feature Dependent Usage Flags table)`, last |
+| each of the six usages alone, its feature missing | one sentence, ending in that usage's VUID and `)` |
 
-@checks
+@byhand
+Q: A version that, finding a usage the format cannot serve, stops there. In the trace, what is `problems`?
+A: Only the `TRANSFER_SRC` sentence. The test asks for both, `TRANSFER_SRC`'s first, so that one run shows every fault, as Lesson 48's `ImageViewProblems` reports every rule a view breaks.
+Q: A version that checks `features.optimal` whatever the tiling. The `R8G8B8_UNORM` rows: what does the `LINEAR` image get?
+A: The "has no features" sentence, for a format that has the feature with the image's own tiling.
+Q: A `FeaturesForImageUsage` that adds `COLOR_ATTACHMENT` for an input attachment. What does `FeaturesForImageUsage(VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)` give, and why is that wrong?
+A: `COLOR_ATTACHMENT`. A depth input attachment needs only the depth feature: one set of bits that must all be there cannot say "either", which is why `ImageFormatProblems` checks it on its own.
+Q: A version without the "no features" sentence. The first further case?
+A: `SAMPLED usage needs the format feature SAMPLED_IMAGE, which VK_FORMAT_R8G8B8_UNORM with OPTIMAL tiling does not have (VUID-VkImageViewCreateInfo-usage-02274)`: one sentence per usage, when the real trouble is that no image of it can be made at all.
 
-@hint
-A small struct inside the function, `{usage bit, usage name, feature, VUID}`, and an array of the six in order, make
-the check one loop. The tiling's name is a helper in an unnamed namespace. `NameOf(format)` gives a `std::string_view`:
-make the start of the sentence a `std::string` once, and the rest adds to it.
+**Write** `FeaturesForImageUsage` and `ImageFormatProblems`.
 
-@pseudo
-FeaturesForImageUsage(usage):
-    need = 0
-    TRANSFER_SRC -> TRANSFER_SRC;  TRANSFER_DST -> TRANSFER_DST
-    SAMPLED -> SAMPLED_IMAGE;      STORAGE -> STORAGE_IMAGE
-    COLOR_ATTACHMENT, DEPTH_STENCIL_ATTACHMENT -> the same name
-    (for each usage bit set, add its feature to need)
-    return need
+@details Need a reminder? A struct inside a function, and std::string from a string_view
+A function may declare a small struct for its own use, `struct Need { VkImageUsageFlagBits usage; const char* name;
+... };`, then an array of them, and walk it in one loop. `NameOf(format)` gives a `std::string_view`: `+` does not join
+two of those, so make the first piece a `std::string` (`std::string(NameOf(format))`), and add the rest to it.
+@end
 
-ImageFormatProblems(desc, features):
-    have  = TilingFeatures(features, desc.tiling)
-    where = NameOf(desc.format) + " with " + TilingName + " tiling"
-    if have == 0:
-        return [ where + " has no features on this device: no image of
-                 it can be made (VUID-...-02251)" ]
-    needs = the six { usage, its name, feature, VUID }, in bit order
-    for each need whose usage desc.usage has and feature have lacks:
-        add name + " usage needs the format feature "
-            + FormatFeatureNames(feature) + ", which " + where
-            + " does not have (" + VUID + ")"
-    if desc.usage has INPUT_ATTACHMENT and have has neither
-       COLOR_ATTACHMENT nor DEPTH_STENCIL_ATTACHMENT:
-        add the input attachment sentence
-    return problems
+@nudge
+Six usages, each with a name, a feature and a VUID, in the order of their bits. What shape of data lets one loop check
+all six?
+
+@nudge
+The input attachment needs one of two features. Where in the function does that check go, so that its sentence comes
+last?
 
 @mine
 
 @seen Five: what each usage needs, with `TilingFeatures`, and every usage a format cannot serve.
 
-## Step 10 · The limits of a kind of image {quick} `Core::Result<ImageLimits> QueryImageLimits(VkPhysicalDevice physical, const Resources::ImageDesc& desc);   std::vector<std::string> ImageLimitProblems(const Resources::ImageDesc& desc, const ImageLimits& limits);`
+## Step 10 · The limits of a kind of image {quick sim=10} `Core::Result<ImageLimits> QueryImageLimits(VkPhysicalDevice physical, const Resources::ImageDesc& desc);   std::vector<std::string> ImageLimitProblems(const Resources::ImageDesc& desc, const ImageLimits& limits);`
 
-@job
-`QueryImageLimits` asks the device for the limits of the kind of image a description makes: its format, type, tiling,
-usage and flags (Step 5). It gives an `ImageLimits`, or `NotSupported` when the device makes no such kind of image,
-saying which kind. `ImageLimitProblems` compares a description with those limits and lists every one it goes past,
-one sentence each with its VUID.
+`QueryImageLimits` asks the device for the limits of the kind of image a description makes (Step 5), and keeps them in
+an `ImageLimits`: `maxExtent`, `maxMipLevels`, `maxArrayLayers`, `sampleCounts`, `maxResourceSize`. `ImageLimitProblems`
+compares the image with them. `Result<T>` is [Lesson 10](lesson:10)'s: a value, or an `Error` with a code and a
+detail; `*answer` is the value.
 
-@idea
-1. **One kind of image, five things.** The limits are not the device's general ones but those of one kind of image,
-   made of five things: the format, the type, the tiling, the usage and the flags, all in the `ImageDesc`. Leave one
-   out of the question and the answer is for another kind: an attachment may have samples a cube cannot (Step 5).
-2. **No such kind is an answer.** `VK_ERROR_FORMAT_NOT_SUPPORTED` means the device makes no image of that kind. That
-   is an answer, not a broken call, as [Lesson 45](lesson:45)'s `ImageSampleCounts` treats it: `NotSupported`, with a
-   message that names all five things, so the reader knows what to change. Any other failure is a failed call. Asking
-   is not failing, so nothing is logged (Step 11 says why).
-3. **The answer's five numbers.** An `ImageLimits` (given, in the header) takes the five fields of the
-   `VkImageFormatProperties` inside the answer.
-4. **Five "at most" checks and one "one of".** The width, height and depth against the largest extent, the mip levels
-   and the [[layers]] against theirs: each must be at most its limit, so an image exactly at a limit is valid. The samples
-   are one bit, which must be among the allowed counts: not a maximum. One sentence each, with its VUID, in that order,
-   every one.
-5. **No size check.** `maxResourceSize` is no valid-usage rule: past it, `vkCreateImage` must itself fail, and no
-   query gives the size it would be compared with (Step 5).
+```
+ImageDesc desc;                                     // 2D, R8G8B8A8_UNORM, OPTIMAL tiling, 1 level, 1 layer, 1 sample
+desc.extent = {16u, 16u};
+desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+Result<ImageLimits> answer = QueryImageLimits(physical, desc);
+    // answer: maxExtent 16384 x 16384 x 1, maxMipLevels 15, maxArrayLayers 2048,
+    //         sampleCounts 0x5 (1 and 4), maxResourceSize 4294967295
+desc.extent.width = 16385u;                         // one texel wider than maxExtent allows
+std::vector<std::string> past = ImageLimitProblems(desc, *answer);
+    // past: "the width 16385 is more than this kind of image can have, 16384 (VUID-VkImageCreateInfo-extent-02252)"
+desc.format = VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK;     // no features at all here (Step 1)
+Result<ImageLimits> none = QueryImageLimits(physical, desc);
+    // NotSupported: "the device makes no 2D image of VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK with OPTIMAL tiling,
+    //   usage SAMPLED and flags 0x0 (vkGetPhysicalDeviceImageFormatProperties2: VK_ERROR_FORMAT_NOT_SUPPORTED)"
+```
 
-@plan
-1. `QueryImageLimits`: make a `VkPhysicalDeviceImageFormatInfo2` with its `sType`, and the description's format, type,
-   tiling, usage and flags; make a `VkImageFormatProperties2` with its `sType`.
-2. Call `vkGetPhysicalDeviceImageFormatProperties2` with the physical device and both.
-3. If it returns `VK_ERROR_FORMAT_NOT_SUPPORTED`, return `NotSupported` with the message the rules give, naming the
-   type, the format, the tiling, the usage (by the names of Vulkan 1.0's eight usage bits, in a helper in an unnamed
-   namespace, made as Step 8 names features) and the flags in hexadecimal.
-4. If it returns any other negative result, return `VulkanCallFailed` with the call's name and the result.
-5. Otherwise return an `ImageLimits` holding the answer's `maxExtent`, `maxMipLevels`, `maxArrayLayers`,
-   `sampleCounts` and `maxResourceSize`. Log nothing.
-6. `ImageLimitProblems`: compare, in this order, the width and the height of the description's `extent` and its own
-   `depth` field (an `ImageDesc` keeps the depth outside its two-dimensional extent) with the largest extent's,
-   its `mipLevels` with `maxMipLevels`, and its `arrayLayers` with `maxArrayLayers`. Each that is more than its limit
-   adds its sentence (a small lambda keeps each comparison to a line).
-7. Last, if the description's sample count is not one of the bits of `sampleCounts`, add the samples' sentence. Return
-   the list.
+**The contract.** `QueryImageLimits` asks with the description's format, type, tiling, usage and flags; no such kind of
+image is `NotSupported`, with the sentence above. `ImageLimitProblems` returns one sentence per value past its limit,
+in the order below, then the samples; equal to a limit is allowed.
 
-@rules
-the query is `vkGetPhysicalDeviceImageFormatProperties2` with the description's `format`, `type`, `tiling`, `usage` and `flags` | the header: "with desc's format, type, tiling, usage and flags". The limits are of that kind of image, and change with each (Step 5). The test asks for a linear image and a cube-compatible one and expects the 1.0 call's answer for the same five; dropping the tiling or the flags fails it (renders/mutations.out).
-the `ImageLimits` is the five fields of `properties.imageFormatProperties`: `maxExtent`, `maxMipLevels`, `maxArrayLayers`, `sampleCounts`, `maxResourceSize` | the header's fields. The test checks each against what Vulkan promises: the extent at least `maxImageDimension2D`, the full mip chain, [[layers]] at least `maxImageArrayLayers`, one sample, and a size of at least 2^31. Losing the mip levels, the [[layers]] or the size fails it (renders/mutations.out).
-`VK_ERROR_FORMAT_NOT_SUPPORTED` is `Error(ErrorCode::NotSupported, "the device makes no TYPE image of FORMAT with TILING tiling, usage USAGE and flags FLAGS (vkGetPhysicalDeviceImageFormatProperties2: VK_ERROR_FORMAT_NOT_SUPPORTED)")` | the header: "NotSupported when the device cannot make that kind of image at all ... naming the format, type, tiling, usage and flags". A device that has no such kind of image has answered; only another error is a failed call. A refusal that names all five says which of them to change: the test looks for each. Treating the refusal as a failed call fails two tests (renders/mutations.out).
-TYPE is `1D`, `2D`, `3D` (`unknown` otherwise); TILING is `OPTIMAL`, `LINEAR` or `another`, as in Step 9; USAGE is Vulkan 1.0's eight usage bits by name, joined as in Step 8 by a space, a bar and a space, any other bits as one hexadecimal number, `none` for none; FLAGS is `0x` and the flags in hexadecimal | as in `TRANSFER_DST | SAMPLED`, in the order of the bits. The eight are `TRANSFER_SRC`, `TRANSFER_DST`, `SAMPLED`, `STORAGE`, `COLOR_ATTACHMENT`, `DEPTH_STENCIL_ATTACHMENT`, `TRANSIENT_ATTACHMENT`, `INPUT_ATTACHMENT`, in the order of their bits. The test looks for `2D`, `OPTIMAL`, `SAMPLED` and `flags 0x10` in a cube-compatible image's refusal; the flags in decimal fail it (renders/mutations.out).
-any other negative result is `Error(ErrorCode::VulkanCallFailed, "vkGetPhysicalDeviceImageFormatProperties2", result)` | the header: "VulkanCallFailed for any other failure". No test can make the call fail otherwise: one that calls it `NotSupported` passes every test (renders/mutations.out), so this is checked only by reading it.
-nothing is logged | asking is not failing; the header says of `CheckImageSupport`, which calls this, "What to log: Nothing". No test listens to the log while this refuses: a version that logs its refusal passes every test (renders/mutations.out), so this is checked only by reading it.
-`ImageLimitProblems`, in this order: the width and height of `desc.extent` and `desc.depth` against `maxExtent` (`VUID-VkImageCreateInfo-extent-02252`, `-02253`, `-02254`), `mipLevels` against `maxMipLevels` (`-mipLevels-02255`), `arrayLayers` against `maxArrayLayers` (`-arrayLayers-02256`), each as `WHAT VALUE is more than this kind of image can have, MOST (VUID)`, WHAT being `the width`, `the height`, `the depth`, `mipLevels` or `arrayLayers` | the header's order and VUIDs. The test breaks each limit alone and expects its VUID, and both the width and the [[layers]] at once, in that order, with the 65 and the 64 in the width's sentence. The height compared with the width's limit, or the depth or the [[layers]] not checked, fails it (renders/mutations.out).
-equal is allowed | the rules say "less than or equal to", and an image at exactly the largest size is valid: the test sets every value at its limit and expects nothing. Refusing equal fails three tests (renders/mutations.out).
-the samples last: when `desc.samples` is not in `sampleCounts`, `S samples is not one of the counts this kind of image can have, 0xCOUNTS (VUID-VkImageCreateInfo-samples-02258)` | the header: "samples, which must be one of sampleCounts (02258)". The rule asks for one of the counts, not at most; the test asks for 2 where 1 and 4 are allowed. Without the check it fails (renders/mutations.out).
-no `maxResourceSize` check | the header: "maxResourceSize is not checked: it is no valid-usage rule, for past it "vkCreateImage must fail and return VK_ERROR_OUT_OF_DEVICE_MEMORY", and no query gives the size it is compared with". The test's limits leave `maxResourceSize` at 0, so a check of an estimated size refuses its images and fails it (renders/mutations.out).
+The refusal names the type (`1D`, `2D`, `3D`, or `unknown`), the tiling as in Step 9, the usage as Vulkan 1.0's eight
+usage bits by name, lowest first, joined by `" | "` (as Step 8 names features, `none` for none), and the flags as `0x`
+and hexadecimal. Further cases, with the test's limits: `maxExtent` 64 x 32 x 1, 7 levels, 4 [[layers]], samples 1
+or 4:
 
-@checks
+| The image | `problems` |
+|---|---|
+| 64 x 32, depth 1, 7 levels, 4 [[layers]], 4 samples: every value at its limit | empty |
+| 65 wide | `the width 65 is more than this kind of image can have, 64 (VUID-VkImageCreateInfo-extent-02252)` |
+| 33 high | `the height 33 ...`, 32, `extent-02253` |
+| depth 2 | `the depth 2 ...`, 1, `extent-02254` |
+| 8 levels | `mipLevels 8 ...`, 7, `mipLevels-02255` |
+| 5 layers | `arrayLayers 5 ...`, 4, `arrayLayers-02256` |
+| 2 samples | `2 samples is not one of the counts this kind of image can have, 0x5 (VUID-VkImageCreateInfo-samples-02258)`: one of, not at most |
+| 65 wide and 5 layers | both, the width's first, holding 65 and 64 |
 
-@hint
-`VkPhysicalDeviceImageFormatInfo2` and `VkImageFormatProperties2`, each value-initialised with its `sType`. Step 8's
-way of naming bits works for the usage too, with a table of eight, and Step 9's tiling name serves here too. `std::snprintf(buffer, size, "0x%x", value)` writes a
-32-bit number in hexadecimal. A lambda taking the name, the value, the limit and the VUID's tail keeps the five
-comparisons to a line each.
+And on the GPU: a linear sampled image of `R8G8B8A8_UNORM` gets `sampleCounts` `0x1` (Step 5's table). A
+cube-compatible one of `ETC2_R8G8B8_UNORM_BLOCK`, a transfer destination and sampled, is refused with `the device makes
+no 2D image of VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK with OPTIMAL tiling, usage TRANSFER_DST | SAMPLED and flags 0x10
+(vkGetPhysicalDeviceImageFormatProperties2: VK_ERROR_FORMAT_NOT_SUPPORTED)` (`0x10` is
+`VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT`).
 
-@pseudo
-QueryImageLimits(physical, desc):
-    info = zeroed, sType, format/type/tiling/usage/flags from desc
-    properties = zeroed VkImageFormatProperties2, sType set
-    r = vkGetPhysicalDeviceImageFormatProperties2(physical, &info,
-                                                  &properties)
-    if r == VK_ERROR_FORMAT_NOT_SUPPORTED:
-        return Error(NotSupported, "the device makes no " TYPE
-            " image of " FORMAT " with " TILING " tiling, usage " USAGE
-            " and flags 0x.. (vkGetPhysicalDeviceImageFormatProperties2:
-            VK_ERROR_FORMAT_NOT_SUPPORTED)")
-    if r < 0: return Error(VulkanCallFailed,
-                           "vkGetPhysicalDeviceImageFormatProperties2", r)
-    return the five fields of properties.imageFormatProperties
+@byhand
+Q: An `ImageLimitProblems` that refuses a value equal to its limit. The first row of the table?
+A: Five sentences: the width 64, the height 32, the depth 1, mipLevels 7 and arrayLayers 4. The samples are not compared by size, so 4 still passes. Three tests fail.
+Q: A `QueryImageLimits` that always asks with optimal tiling. The linear image's `sampleCounts`?
+A: `0x5`, the optimal image's answer: the limits of another kind of image.
+Q: A `QueryImageLimits` that writes the flags with `%u`. The cube-compatible refusal?
+A: It ends `and flags 16 (...)`. The test looks for `flags 0x10`.
+Q: A `QueryImageLimits` that turns every negative result into `VulkanCallFailed`. What is `none`?
+A: `VulkanCallFailed`: a device that has answered "no such kind" is reported as a broken call.
 
-ImageLimitProblems(desc, limits):
-    over(what, value, most, vuid): if value > most, add
-        what " " value " is more than this kind of image can have, "
-        most " (VUID-VkImageCreateInfo-" vuid ")"
-    over("the width",  width,  maxExtent.width,  "extent-02252")
-    over("the height", height, maxExtent.height, "extent-02253")
-    over("the depth",  depth,  maxExtent.depth,  "extent-02254")
-    over("mipLevels",  mipLevels,   maxMipLevels,   "mipLevels-02255")
-    over("arrayLayers", arrayLayers, maxArrayLayers, "arrayLayers-02256")
-    if sampleCounts does not have desc.samples: add
-        S " samples is not one of the counts this kind of image can
-        have, 0x" COUNTS " (VUID-VkImageCreateInfo-samples-02258)"
-    return problems
+**Also required.** Any other negative result is `Error(ErrorCode::VulkanCallFailed,
+"vkGetPhysicalDeviceImageFormatProperties2", result)`. Nothing is logged: asking is not failing. No `maxResourceSize`
+check (Step 5). No test causes that error, watches the log, or reaches `unknown`, `none` or a usage bit past the
+eight: these are checked only by reading.
+
+**Write** `QueryImageLimits` and `ImageLimitProblems`.
+
+@details Need a reminder? A lambda that captures
+`auto over = [&](const char* what, uint32_t value, uint32_t most) { ... };` is a small function written inside
+another. `[&]` lets its body use the outer function's variables, by reference: it can add to a list declared before
+it. Each call is then one line.
+@end
+
+@nudge
+Five fields of the description go into the question. Which of them would change the answer for the same format?
+
+@nudge
+Which result of the call is an answer, not a failure, and what must the refusal name so its reader knows what to
+change?
 
 @mine
 
 @seen Seven: the limit problems, and `QueryImageLimits` on the GPU, a kind it can make and one it cannot.
 
-## Step 11 · One question: can this image be made? {think} `Core::Result<void> CheckImageSupport(VkPhysicalDevice physical, const Resources::ImageDesc& desc);`
+## Step 11 · One question: can this image be made? {think sim=11} `Core::Result<void> CheckImageSupport(VkPhysicalDevice physical, const Resources::ImageDesc& desc);`
 
-@job
-`CheckImageSupport` answers one question before `vkCreateImage` is asked: can this device make this image? Success
-means yes. Otherwise it is one `NotSupported` error that lists every reason, from the format's features or from the
-limits of that kind of image. It logs nothing: a refusal is an answer. Its answer must be the validation layer's: an
-image it passes draws no error, and one it refuses draws one.
+`CheckImageSupport` answers one question before `vkCreateImage` is asked: can this device make this image? It puts
+Steps 8 to 10 together, and gives every reason at once, as [Lesson 48](lesson:48), Step 12's `ImageView::Create` does
+with its rules: `the image view 'name' breaks 2 rules:`, then each rule on a line of its own, after two spaces.
 
-@idea
-1. **The features first.** Step 8's `QueryFormatFeatures` gives the format's features, and Step 9's
-   `ImageFormatProblems` the usages they cannot serve, as sentences. If there are any, they are the answer: a device
-   that has no such kind of image has no limits for it either, and the query would only say "not supported".
-2. **Then the limits.** Only when the features allow everything, Step 10's `QueryImageLimits` is asked. Its limits go
-   to Step 10's `ImageLimitProblems`. Its `NotSupported` is one reason like any other: it is the case where
-   `vkCreateImage` would break 02251 (Step 6), so the reason is its message with that VUID. Any other error is a failed
-   call, and is returned as it is.
-3. **Every reason in one error.** All the reasons found go into one `NotSupported` error, each on a line of its own
-   under a first line that names the image and counts them, as [Lesson 48](lesson:48)'s `ImageView::Create` does: the
-   reader sees all of it at once. No reasons is success.
-4. **Nothing logged.** A refusal is an answer, not a failure: the caller decides to log it, to try another format, or,
-   in a test, to skip (the header's "What to log").
-5. **The same answer as Vulkan's own checks.** The last test asks for images through plain `vkCreateImage` and counts
-   the validation layer's errors: every image this passes must draw none, and every one it refuses at least one.
+```
+ImageDesc desc;
+desc.extent = {16u, 16u};
+desc.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+Result<void> yes = CheckImageSupport(physical, desc);   // success: the device can make it
+desc.debugName = "wide";
+desc.extent.width = 65536u;                             // four times maxImageDimension2D, 16384
+Result<void> no = CheckImageSupport(physical, desc);
+    // NotSupported: "the image 'wide' cannot be made on this device: 1 reason:\n  the width 65536 is more than
+    //   this kind of image can have, 16384 (VUID-VkImageCreateInfo-extent-02252)"
+    // nothing is logged
+```
 
-@figure check_flow
+**The contract.** The features' problems (Step 9) first; only when there are none, the limits (Step 10), a
+`NotSupported` from the query being one reason. No reasons is success; otherwise one `NotSupported` error listing them.
 
-@plan
-1. Ask `QueryFormatFeatures` for the description's format, and give its answer with the description to
-   `ImageFormatProblems`: these are the reasons so far.
-2. Only if there are none, ask `QueryImageLimits` with the description. If it failed with any code but `NotSupported`,
-   return its error as it is.
-3. If it failed with `NotSupported`, the one reason is its error's `Detail()`, a space, and
-   `"(VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)"`. If it gave limits, the reasons are `ImageLimitProblems`
-   of the description and those limits.
-4. No reasons: return success.
-5. Otherwise build the text: `"the image"`, then, when the description's `debugName` is not empty, a space and the name
-   in single quotes; then `" cannot be made on this device: "`, the number of reasons, and `" reason:"` for one or
-   `" reasons:"` for more. After that, each reason after a line break and two spaces.
-6. Return an `Error` with `NotSupported` and that text. Log nothing.
+The error's text is `the image`, then ` 'NAME'` when `desc.debugName` is not empty, then ` cannot be made on this
+device: `, the count, and ` reason:` for one or ` reasons:` for more; then each reason after a line break and two
+spaces. A refusal by the query becomes the reason: its detail, a space, and
+`(VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)`, the rule `vkCreateImage` would break (Step 6). Further cases:
 
-@rules
-the features' problems first: `ImageFormatProblems(desc, QueryFormatFeatures(physical, desc.format))`, and the limits only when there are none | the header: "When the format's features already rule the image out, the limits are not asked for". The test's storage image of a format without `STORAGE_IMAGE` must give exactly one reason, 02275; asking the limits anyway changes that answer, and the test catches it (renders/mutations.out).
-a `NotSupported` from `QueryImageLimits` is one reason: its `Detail()` followed by a space and `(VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251)` | the header: "When only QueryImageLimits refuses, its reason is the one given, with VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251, the rule vkCreateImage then breaks" (Step 6). The test's 1D image of BC1 (on the course's GPU, BC1 has `SAMPLED_IMAGE`, and the query gives limits for 2D and 3D images of it but refuses 1D: Step 5) expects the text to begin `the image cannot be made on this device: 1 reason:` then a new line, two spaces and `the device makes no 1D image`, with 02251 in it. Leaving that reason out fails it (renders/mutations.out).
-any other error from `QueryImageLimits` is returned as it is | the header: "VulkanCallFailed when a query fails". It is a failed call, not a reason. No test can cause one: a version that makes it a reason passes every test (renders/mutations.out), so this is checked only by reading it.
-with the limits, the reasons are `ImageLimitProblems(desc, limits)` | the header. The test's image four times the device's `maxImageDimension2D` wide, when that is past the query's `maxExtent`, is refused with 02252; ignoring the limits' problems fails it and the agreement test (renders/mutations.out).
-no reasons is success | the header: "Nothing when it can". The test's sampled, copied-into, drawn-into R8G8B8A8_UNORM image must pass; an error with no reasons fails it (renders/mutations.out).
-reasons are one `Error(ErrorCode::NotSupported, TEXT)`, TEXT being `the image 'NAME' cannot be made on this device: N reasons:` (`reason:` for one; no `'NAME'` and its space when `desc.debugName` is empty), then each reason on a line of its own, after a line break and two spaces | the header: ""the image 'name' cannot be made on this device: 2 reasons:" and each reason on a line of its own". The test checks the text begins `the image 'wide' cannot be made on this device: 1 reason:`; leaving out the name or the count fails it (renders/mutations.out).
-nothing is logged | the header's "What to log": "Nothing: a refusal is an answer, not a failure". The test listens to the log through a refusal by the features (the storage image) and one by the limits (the wide image again), and expects nothing; logging the refusal fails it (renders/mutations.out).
-its answer agrees with the validation layer's | the last test asks for 43 images through plain `vkCreateImage` (its run prints `43 images, 24 refused`, renders/make.out), gives each one made its memory and a view, and counts the layer's errors for each: every image `CheckImageSupport` passes must draw none, and every one it refuses at least one error, or a failed `vkCreateImage`. It is skipped, saying why, without the validation layer.
+| The image | `CheckImageSupport` |
+|---|---|
+| 16 x 16 `R8G8B8A8_SRGB`, storage | `the image cannot be made on this device: 1 reason:`, then `STORAGE usage needs the format feature STORAGE_IMAGE, which VK_FORMAT_R8G8B8A8_SRGB with OPTIMAL tiling does not have (VUID-VkImageViewCreateInfo-usage-02275)` |
+| a 16-texel 1D image of `BC1_RGB_UNORM_BLOCK`, sampled (Step 5) | `... 1 reason:`, then the refusal of Step 10 for a 1D image of `VK_FORMAT_BC1_RGB_UNORM_BLOCK`, a space, and the VUID above |
+| 65536 x 16, 4096 [[layers]], sampled, named `wide` | `the image 'wide' cannot be made on this device: 2 reasons:`, then the width's sentence, then `arrayLayers 4096 is more than this kind of image can have, 2048 (VUID-VkImageCreateInfo-arrayLayers-02256)` |
 
-@checks The agreement test needs the validation layer; without it, it is reported as skipped.
+@byhand
+Q: A version with no "no reasons is success" check: it always builds the text. What is `yes`?
+A: `NotSupported`, with `the image cannot be made on this device: 0 reasons:`: an image the device can make, refused.
+Q: A version that asks the limits even when the features have already given reasons, and keeps the limits' answer. The storage image of `R8G8B8A8_SRGB`?
+A: `2 reasons:`: the STORAGE one, then the query's refusal, `the device makes no 2D image of VK_FORMAT_R8G8B8A8_SRGB with OPTIMAL tiling, usage STORAGE ...`, with 02251: the same fault twice.
+Q: A version that leaves out the query's refusal. The 1D image of BC1?
+A: Success: the features allow a sampled image of BC1, and the one thing that says "no 1D image" was dropped. The test of that refusal fails.
+Q: A version that ignores `ImageLimitProblems`. What are `yes` and `no`?
+A: Both success. The image four times too wide passes, and so would the agreement test's image one texel too wide.
 
-@hint
+**Also required.** Nothing is logged: a refusal is an answer, and the caller decides to log it, try another format, or
+skip a test (the header's "What to log"). Any error from the query but `NotSupported` is returned as it is; no test can
+cause one, so that part is checked only by reading it.
+
+**Write** `CheckImageSupport`.
+
+@nudge
 `Result<ImageLimits>` tells an error from a value with `if (!limits)`, and `limits.GetError().Code()` says which
-error. Keep the problems in one `std::vector<std::string>` that either Step 9 or Step 10 fills. `std::to_string`
-gives N.
+error. Which codes are a reason, and which are returned as they are?
 
-@pseudo
-problems = ImageFormatProblems(desc,
-                               QueryFormatFeatures(physical, desc.format))
-if problems is empty:
-    limits = QueryImageLimits(physical, desc)
-    if limits failed, not with NotSupported: return its error
-    if limits failed with NotSupported:
-        problems = [ its Detail() + " (VUID-VkImageCreateInfo-"
-                     + "imageCreateMaxMipLevels-02251)" ]
-    else:
-        problems = ImageLimitProblems(desc, limits)
-if problems is empty: return success
-text = "the image" + (" 'NAME'" if named) + " cannot be made on this
-       device: " + N + (" reason:" if N is 1, else " reasons:")
-for each problem: text += "\n  " + problem
-return Error(NotSupported, text)          (nothing is logged)
+@nudge
+One list of reasons, filled by Step 9 or by Step 10. What decides which one fills it?
 
 @mine
 
-@seen All nine: an image the device can make passes, one too wide and one of a usage its format lacks are refused with
-their reasons, and every one of 43 images gets the same answer from `CheckImageSupport` as from the validation layer.
+@seen All nine: an image the device can make passes, and one too wide and one of a usage its format lacks are refused
+with their reasons.
 
 # Run the tests
 
 ## Step 12 · Run the tests {quick}
 
+From the `frg` folder, the first line runs this lesson's tests, and the second this lesson's and every one before it.
+
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 50)
 TestEngine.bat 50
-REM this lesson and every one before it
 TestEngine.bat 50 upto
 ```
 
@@ -583,25 +543,35 @@ QueryImageLimits gives a kind of image's limits, or says there are none | the li
 CheckImageSupport passes what the device can make and names why not | yes, or every reason
 CheckImageSupport refuses what the validation layer would object to | the same answer as Vulkan's checks
 
-**Done when** all 9 pass, and `TestEngine.bat 50 upto` passes too. Five need a GPU; on a machine without one they are
-skipped, and say so. The last is skipped, saying why, when the validation layer is not installed.
+**Done when** all 9 pass, and `TestEngine.bat 50 upto` passes too. Five need a GPU, and say they are skipped on a
+machine without one. The last makes each of its 43 images with plain `vkCreateImage`: an image `CheckImageSupport`
+passes must draw no error from the validation layer, and one it refuses at least one, or fail. It is skipped, saying
+why, when the validation layer is not installed.
+
+@details Deeper: how the tests themselves were tested
+43 wrong versions of the reference engine's code for this lesson were run, each with one mistake against a rule of
+Steps 8 to 11, through `TestEngine.bat 50` (`renders/mutations.py`, `renders/mutations.out`). 40 of them fail at least
+one of the 9 tests. 3 pass all 9, and the steps say so where they belong: a `QueryImageLimits` that reports another
+failed call as `NotSupported`, and one that logs its refusal (Step 10), and a `CheckImageSupport` that takes a failed
+query as a reason (Step 11).
+@end
 
 @box At work
 Ask before you make: an engine that loads a texture in a format the device may lack, or makes a render target of one,
 calls `CheckImageSupport` first and picks another format, from a list in order of preference, when it says no, as
 Lesson 10's `FindSupportedFormat` does for depth. A test that needs a format asks the same way, and skips rather than
-fails when the device does not have it: the device is not wrong, and the test has nothing to check. Lesson 52 is about
-that choice.
+fails when the device does not have it: the device lacks the format, which is no fault, and the test has nothing to
+check. Lesson 52 is about that choice.
 @end
 
 # Going deeper
 
 @details Why linear tiling has no promises
 Linear tiling lays the texels out row by row so that the CPU can read and write them through a mapping. The
-specification promises it nothing (Step 4), so a device may support it for few formats and uses, or none; the course's
-GPU, which runs on the CPU, gives it what it gives optimal tiling for colour formats and nothing for depth (Step 4), and
-no hardware GPU was measured for this lesson's figures. The framework fills its images by copies from a buffer (Lessons 26 and 48) and keeps
-them optimal, so it asks nothing of linear tiling.
+specification promises it nothing (Step 4), so a device may support it for few formats and uses, or none. This
+machine's GPU, which runs on the CPU, gives it what it gives optimal tiling for colour formats and nothing for depth
+(Step 4). The framework fills its images by copies from a buffer (Lessons 26 and 48), so its own images are optimal,
+and it never needs linear features.
 @end
 
 # Where this shows up next

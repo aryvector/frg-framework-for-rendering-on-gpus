@@ -473,6 +473,12 @@ int main(int argc, char** argv)
         linkerNames[raw].insert(linked);
     }
     if (firstLesson.empty()) return 1;
+    // A function written in an earlier lesson than the first test that calls it: named for the lesson that writes it.
+    // Lesson 26 writes Image::Create (its tests make images through ImageBuilder::Build); Lesson 48's are the first to call it.
+    static const std::pair<const char*, int> kWrittenIn[] = {{"FRG::Resources::Image::Create(", 26}};
+    for (auto& [raw, lesson] : firstLesson)
+        for (const auto& [name, writer] : kWrittenIn)
+            if (raw.find(name) != std::string::npos) lesson = writer;
 
     // One line per function, however many instantiations, in the earliest lesson any of them is needed by: Result's members
     // are Lesson 10's to write, even when Lesson 15's tests are the first to use them with a vector.

@@ -5,9 +5,9 @@ whose: a colleague's code
 A colleague's `Readback.hpp` turns a pixel read back from the GPU into numbers: "a pixel read back is its components as
 numbers". `PixelAt` takes one texel's bytes apart with your Lesson 49 `ExtractComponents` and turns each component into
 a number from 0 to 1, red first. `main.cpp` clears a 1 by 1 image to the red of a warning light, (1, 0.1, 0.05, 1),
-once in `R8G8B8A8_UNORM` and once in `B8G8R8A8_UNORM`, the format most swapchains use, copies each out and reads it
+once in `R8G8B8A8_UNORM` and once in `B8G8R8A8_UNORM`, copies each out and reads it
 with `PixelAt`. It passes when both read as that red, to one step of 255, and the validation layer reports nothing. It
-builds on your Lesson 49, so FixIt runs it only once `TestEngine 49` has passed. Fix `Readback.hpp`; leave `main.cpp`
+builds on your Lesson 49, so FixIt runs it only once `TestEngine.bat 49` has passed. Fix `Readback.hpp`; leave `main.cpp`
 as it is.
 
 @output

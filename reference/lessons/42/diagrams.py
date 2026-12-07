@@ -2,9 +2,9 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
-INK, SOFT, RED, GREEN = '#2D3748', '#718096', '#C53030', '#2F855A'
+INK = '#2D3748'
 
 
 def route():
@@ -36,29 +36,3 @@ def parts():
     return s.html()
 
 
-def flags_flow():
-    """Step 8: GroupWrites (RequiredBindingFlags is one line: the four flags ORed)."""
-    return flow('l42-groupwrites-flow', [
-        ('start', ['GroupWrites(updates)', 'the updates a frame collected, in any order']),
-        ('if', ['no updates at all?'], ['no runs'], 'green', 'exit'),
-        ('do', ['sort by index', 'neighbours in the table become neighbours in the list']),
-        ('do', ['the first update opens a run of one element']),
-        ('do', ['each later update is one of three:',
-                'the run\'s last element again (a duplicate): skip it',
-                'the element just after the run: the run grows by one',
-                'anything further (a gap): this run is done, a new one of one opens']),
-        ('end', ['after the last update: the run still open is done too', 'return the runs']),
-    ], main_w=520, side_w=150, size=12)
-
-
-def create_flow():
-    """Step 10: Create."""
-    return flow('l42-create-flow', [
-        ('start', ['Create(device, capacity, framesInFlight)', 'the table\'s one way in']),
-        ('if', ['the device lacks descriptor indexing?'], ['FeatureUnsupported', 'name SetDescriptorIndexing'], 'red', 'exit'),
-        ('if', ['a capacity of 0?', 'an empty table'], ['InvalidArgument'], 'red', 'exit'),
-        ('do', ['Lesson 41\'s slots, made with the capacity and the frames in flight']),
-        ('do', ['the layout: binding 0, capacity combined image samplers,', 'the four binding flags, the UPDATE_AFTER_BIND_POOL layout flag']),
-        ('do', ['the allocator: 1 set per pool,', 'capacity combined image samplers per set,', 'the UPDATE_AFTER_BIND pool flag']),
-        ('end', ['the one set, allocated with a variable count of capacity', 'an error from the layout, the allocator or here', 'is returned as it is']),
-    ], main_w=490, side_w=200, size=12)

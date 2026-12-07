@@ -1,7 +1,8 @@
-// Lesson 50's measurements on the course's GPU, built against the reference engine (make.sh): a few formats' features
+// Lesson 50's measurements on the course's GPU, built against the reference engine (make.py): a few formats' features
 // with each tiling and in buffers; how many of the table's formats have any; what Vulkan 1.0's VkFormatProperties
 // leaves out; the limits of a few kinds of image beside the device's limits; and images the device cannot make, asked for
 // through plain vkCreateImage, with what the validation layer says beside CheckImageSupport.
+// Not in your copy: the reference engine and make.py, which build and run this file; make.out is what it printed.
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include <Formats/FormatSupport.hpp>

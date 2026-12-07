@@ -7,7 +7,7 @@ texture's slot is free again for the one that replaces it, so the table holds wh
 textures in a table made by `MakeTextureTable`, with 2 frames in flight, and for 8 frames replaces one every frame:
 `Remove` the oldest, `Add` the new one, `EndFrame`. It passes when every `Add` succeeds, 4 textures are in the table at
 the end, and the validation layer reports nothing. It builds on your Lesson 42, so FixIt runs it only once
-`TestEngine 42` has passed. Fix `TextureTable.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 42` has passed. Fix `TextureTable.hpp`; leave `main.cpp` as it is.
 
 @output
 The table has 4 slots, and the first frame's `Add` already fails: 3 textures in the table and 1 removed and waiting,

@@ -13,6 +13,7 @@ The headers are the ones docs/OBJECT-LAYER-PLAN.md lists.  Usage: check_object_l
 import concurrent.futures as cf, glob, html, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import msvc
+from readpage import read_page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRG = os.path.join(ROOT, 'frg')
@@ -83,7 +84,7 @@ def called_by_tests():
     return called, sources
 
 def main():
-    pages = '\n'.join(html.unescape(re.sub(r'<[^>]+>', ' ', open(p, encoding='utf-8').read())) for p in glob.glob(os.path.join(ROOT, 'lessons', '*.html')))
+    pages = '\n'.join(html.unescape(re.sub(r'<[^>]+>', ' ', read_page(p, encoding='utf-8'))) for p in glob.glob(os.path.join(ROOT, 'lessons', '*.html')))
     called, sources = called_by_tests()
     untested, untaught, total = [], [], 0
     for h in headers():

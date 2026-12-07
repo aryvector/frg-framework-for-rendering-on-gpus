@@ -1,12 +1,19 @@
 """Lesson 43's shader of your own: each variant is one mistake made in the answer, shaders/step-11.frag; the lesson's
 checks must fail on each one the page names, or the page says it passes. Each picture is compared with the answer's,
-pixel by pixel. python3 variants.py COURSE > variants.out"""
-import os, re, subprocess, sys
+pixel by pixel.
+Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`; shadertool
+runs through the course's shadertool.bat, as a learner runs it.
+Not in your copy: it reads the answer, and imports the maintainer's tools.
+    python3 variants.py COURSE > variants.out
+Last: the validation layer of every run, and the GPU."""
+import re, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
-ENV = {**os.environ, 'FRG_NO_RECORD': '1'}   # no learner progress is written
-C = Path(sys.argv[1]); H = Path(__file__).resolve().parent
+sys.path.insert(0, 'C:/home/you/frgtools')
+from wintools import bat_env
+ENV = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as a learner runs it; no progress is written
+C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent; WD = H / 'variants'; WD.mkdir(exist_ok=True)
 REF = (H.parent / 'shaders' / 'step-11.frag').read_text()
 SPEC = C / 'shader-specs' / 'lesson43.spec'
 A_B = """    float a = reversed ? -kNear / (kFar - kNear) : kFar / (kFar - kNear);              // reversed: 1 at the near plane,
@@ -44,18 +51,24 @@ V = [
 ]
 SPECS = [SPEC] + sorted(p for p in (C / 'shader-specs').glob('lesson43-*.spec'))
 PIX = [(244, 216), (456, 180), (40, 60), (40, 180)]
+RUNS = []     # one entry per shadertool run: (kind, without the layer?, validation errors it reported, exit code)
+def st(*args, kind):
+    """shadertool.bat with these arguments, run from the variants folder; the run's result, recorded in RUNS."""
+    r = subprocess.run(['cmd', '/c', str(C / 'shadertool.bat'), *map(str, args)], cwd=WD, capture_output=True,
+                       text=True, encoding='utf-8', errors='replace', env=ENV)
+    out = r.stdout + r.stderr
+    errs = re.search(r'(\d+) validation error\(s\)', out)
+    RUNS.append((kind, 'validation layers not installed' in out, int(errs.group(1)) if errs else 0, r.returncode))
+    return r
 def run(src, tag):
-    f = H / 'variants' / (re.sub(r'[^a-z0-9]+', '_', tag.lower()).strip('_') + '.frag')
+    f = WD / (re.sub(r'[^a-z0-9]+', '_', tag.lower()).strip('_') + '.frag')
     f.write_text(src)
     png = f.with_suffix('.png')
-    subprocess.run([str(C / 'shadertool.sh'), '--file', str(f), '--headless', '--size', '512', '256', '--out', str(png)],
-                   cwd=H / 'variants', capture_output=True, text=True, env=ENV)
+    st('--file', f, '--headless', '--strict', '--size', '512', '256', '--out', png, kind='render')
     img = np.asarray(Image.open(png).convert('RGB')).astype(int)
     res = []
     for spec in SPECS:
-        r = subprocess.run([str(C / 'shadertool.sh'), '--file', str(f), '--check', str(spec)],
-                           cwd=H / 'variants', capture_output=True, text=True, env=ENV)
-        out = r.stdout.splitlines()
+        out = st('--file', f, '--check', spec, kind='check').stdout.splitlines()
         count = next((l.strip().split('passing.')[0] + 'passing.' for l in out if 'passing' in l), '?')
         failed = [l.strip()[6:].strip() for l in out if l.strip().startswith('FAIL')]
         res.append((spec.name, count, failed))
@@ -76,3 +89,16 @@ for name, pairs in V:
         src = src.replace(a, b)
     res, p, img = run(src, name)
     show(name, res, p, '\n' + ' ' * 49 + against(ans, img))
+# every run above, with the validation layer? (shadertool prints "validation layers not installed; continuing without"
+# when it cannot load it, and "N validation error(s)" when the layer reported any)
+print(f'== shadertool runs: {len(RUNS)}, of which it ran without the validation layer: {sum(r[1] for r in RUNS)}')
+ren = [r for r in RUNS if r[0] == 'render']; chk = [r for r in RUNS if r[0] == 'check']
+print(f'  {len(ren)} renders with --strict (exit non-zero on any validation error): '
+      f'{"all exit 0" if all(r[3] == 0 for r in ren) else "NOT all exit 0"}')
+print(f'  {len(chk)} --check runs (a validation error adds a failing check); validation errors reported: '
+      f'{sum(r[2] for r in chk)}')
+print('== the GPU (shadertool --info)')
+info = st('--info', kind='info').stdout.splitlines()
+for key in ('device ', 'api version'):
+    print('  ' + next(l.strip() for l in info if l.startswith(key)))
+(WD / '.frg_check.png').unlink(missing_ok=True)   # what shadertool --check leaves in its folder

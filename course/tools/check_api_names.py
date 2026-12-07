@@ -10,9 +10,18 @@ Stages(), Groups(), MaxRecursionDepth() (none exist) — an older builder. Three
 Names in capitals (macros, constants) and Vulkan's own (Vk..., vk...) are left alone.
 Usage: check_api_names.py [--list]      exit 1 if anything is flagged
 """
-import glob, html, os, re, sys
+import glob, html, os, re, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+def read_page(path):
+    """path's text. While lesson.py replaces a page, Windows refuses to open it for a moment (PermissionError): try
+    again, for up to 10 s."""
+    for i in range(50):
+        try: return open(path).read()
+        except PermissionError:
+            if i == 49: raise
+            time.sleep(0.2)
 
 def strip_comments(t):
     t = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), t, flags=re.S)
@@ -65,7 +74,7 @@ def documents():
         t = open(path).read()
         yield path, re.findall(r'```[a-z]*\n(.*?)```', t, re.S) + re.findall(r'`([^`\n]+)`', re.sub(r'```.*?```', '', t, flags=re.S))
     for path in sorted(glob.glob(os.path.join(ROOT, 'lessons/*.html'))):
-        t = open(path).read()
+        t = read_page(path)
         yield path, [html.unescape(re.sub(r'<[^>]+>', '', x)) for x in re.findall(r'<code[^>]*>(.*?)</code>', t, re.S)]
 
 def main():

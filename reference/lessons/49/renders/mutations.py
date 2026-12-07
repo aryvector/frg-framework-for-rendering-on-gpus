@@ -1,17 +1,26 @@
-"""Lesson 49's mutations: each one change to the reference framework's Lesson 49 code (refimpl.cpp), a mistake against
+"""Lesson 49's mutations: each one change to the reference engine's Lesson 49 code (refimpl.cpp), a mistake against
 one of the page's rules, named with its step. Test49Formats.cpp must catch every one, except those marked (passes): the
 ones the page says no test can see ("checked only by reading it").
-    python3 mutations.py COURSE > mutations.out
-The tests, TestMain and TestCraft are compiled once; refimpl.cpp is compiled as lessonkit/fastref.py's pieces, so a
-mutation recompiles only the piece it changed, then links. ONLY='name|name' runs only those (and "unchanged").
-DRYRUN=1 checks every search string and stops before any compile. Each search string must occur exactly once."""
-import os, shutil, subprocess, sys, tempfile
+    python mutations.py <your course folder> > mutations.out      (Git Bash or cmd; TestEngine.bat finds cl)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy).
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 and Mesa's lavapipe,
+`llvmpipe (LLVM 21.1.7, 256 bits)`, as TestEngine.bat builds: cl, /W3, no optimization.
+Each mutation edits refimpl.cpp, puts it in a copy of the course's frg/ as its only source (src/Reference.cpp), and
+runs TestEngine.bat 49 there, as the learner runs it from a Windows prompt (Git's Unix tools off PATH). TestEngine.bat
+builds every file again on each run. A run still going after LIMIT seconds is ended with taskkill /T /F, and what it
+printed up to then is reported. ONLY='name|name' runs only those (a name that matches none runs only "unchanged").
+PART=k/n runs every n-th mutation from the k-th (part 1 also runs "unchanged"). DRYRUN=1 checks every search string
+and stops before any compile. Each search string must occur exactly once in refimpl.cpp.
+Verdicts: CAUGHT (a test fails or crashes, or the whole run crashes), MISSED (every test passes), WAITS (a function is
+still to write), NOT BUILT (the mutation itself is wrong), NO COUNT (no summary line: nothing to count). Under a
+mutation whose test crashed, indented, the lines that say how."""
+import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, '/tmp/bundle/lessonkit')
-import fastref  # noqa: E402
 
-C = Path(sys.argv[1]); H = Path(os.environ.get('FRG_REF', '/tmp/bundle/engine_reference'))   # FRG_REF: a patched copy
-REF = (H / 'refimpl.cpp').read_text()
+C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
+LIMIT = 900   # seconds: a run builds every file again first
+# (name, search, replacement)
 M = [
     # Step 9: normalized numbers
     ('9 unorm read: not over 2^b - 1', 'return float(double(value) / double((uint64_t(1) << bits) - 1u));', 'return float(double(value) / double(uint64_t(1) << bits));'),
@@ -79,47 +88,63 @@ M = [
     ('13 encode not packed: offset not advanced', '        WriteLittle(out, at, n, raw[i]);\n        at += n;', '        WriteLittle(out, at, n, raw[i]);'),
     ('13 encode: by position', 'const double x = value.rgba[Slot(c.name)];', 'const double x = value.rgba[i];'),
 ]
-for name, a, b in M: assert REF.count(a) == 1, (name, REF.count(a))
+for name, a, b in M: assert REF.count(a) == 1, (name, REF.count(a), a[:60])
 if os.environ.get('DRYRUN'):
     print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
+W = Path(tempfile.mkdtemp(prefix='mut49-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+for d in ('lessons', 'apps', 'progress'): (W / d).mkdir()
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')
+for f in (C / 'lessons').glob('*.html'): (W / 'lessons' / f.name).touch()
+for f in (W / 'frg' / 'src').rglob('*.cpp'): f.unlink()
+for f in (H / 'include').rglob('*.hpp'):                       # the reference's headers, its templates written in
+    (W / 'frg' / 'include' / f.relative_to(H / 'include')).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(f, W / 'frg' / 'include' / f.relative_to(H / 'include'))
+# As from a Windows prompt: Git's Unix folders off PATH, or `find` and `sort` in the .bat resolve to the Unix tools.
+PATH = [p for p in os.environ['PATH'].split(os.pathsep)
+        if not any(s in p.lower().replace('\\', '/') + '/' for s in ('/git/usr/', '/git/mingw64/', '/git/bin/'))]
+env = {**os.environ, 'PATH': os.pathsep.join(PATH), 'FRG_NO_RECORD': '1'}
+CRASH = re.compile(r'(?i)crash|exception|violation|divide|0xc0|sigsegv')
 
-F = C / 'frg'
-W = Path(tempfile.mkdtemp())
-shutil.copytree(F / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-FLAGS = ['-std=c++20', '-O1', '-I', str(W / 'include'), '-I', str(F / 'third_party'), '-I', str(F / 'tests'), '-DFRG_HAS_SHADERC=1']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
-TESTS = []
-for t in ('TestMain.cpp', 'TestCraft.cpp', 'Test49Formats.cpp'):          # compiled once, before the loop
-    o = W / (t[:-4] + '.o')
-    subprocess.run(['g++', *FLAGS, '-c', str(F / 'tests' / t), '-o', str(o)], check=True)
-    TESTS.append(str(o))
 
-
-def run(src):
+def run(ref):
+    (W / 'frg' / 'src' / 'Reference.cpp').write_text(ref, encoding='utf-8')
+    p = subprocess.Popen(['cmd', '/c', str(W / 'frg' / 'TestEngine.bat'), '49'], cwd=W / 'frg', stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors='replace', env=env)
+    stopped = False
     try:
-        objs = fastref.objects(src, FLAGS, cwd=str(F))
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', [l for l in (e.stderr or '').splitlines() if 'error' in l][:2]
-    b = subprocess.run(['g++', *TESTS, *objs, '-lshaderc', '-o', str(W / 't'), '-pthread', '-lvulkan'], capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', [l for l in b.stderr.splitlines() if 'error' in l or 'undefined' in l][:2]
-    r = subprocess.run([str(W / 't'), '-r=plain'], cwd=F, capture_output=True, text=True, env=env)
-    lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if 'passing' in l), None)
-    failed = [l.strip() for l in lines if l.strip().startswith('FAILED')]
-    if passing is None: return f'CRASHED (exit {r.returncode})', failed or [f'CRASHED (exit {r.returncode})']
-    return passing, failed
+        out, _ = p.communicate(timeout=LIMIT)
+    except subprocess.TimeoutExpired:
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)   # the run and every process it started
+        stopped = True
+        out, _ = p.communicate()
+    lines = out.splitlines()
+    failed = [l.strip() for l in lines if l.startswith('  FAILED') or l.startswith('  CRASHED')]
+    if 'BUILD FAILED' in lines:      # cl's first error, without its folder: "file(line): error Cnnnn: ..."
+        err = next((re.sub(r'^.*\\frg\\', '', l.strip()) for l in lines if re.search(r'error C\d', l)), 'see build.log')
+        return 'NOT BUILT', 'BUILD FAILED', [err[:200]], lines
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), 'no summary')
+    if passing == 'no summary' and any('they crashed' in l for l in lines):   # the whole run died: TestEngine.bat says so
+        return 'CAUGHT', 'the run crashed, no summary', failed, lines
+    if stopped: passing = f'stopped with taskkill after {LIMIT} s; {passing}'
+    verdict = 'CAUGHT' if failed else 'WAITS' if any('waiting for functions' in l for l in lines) else \
+              'MISSED' if passing != 'no summary' else 'NO COUNT'
+    return verdict, passing.split('.')[0], failed, lines
 
 
-p, f = run(REF)
-print(f'{"unchanged":50s} {p.split(".")[0]}  {f}', flush=True)
 ONLY = os.environ.get('ONLY', '')
-for name, a, b in M:
-    if ONLY and name not in ONLY.split('|'): continue
-    p, f = run(REF.replace(a, b))
-    verdict = 'BUILD FAILED' if p == 'BUILD FAILED' else 'CAUGHT' if f else 'MISSED'
-    print(f'{name:50s} {verdict} {p.split(".")[0] if verdict != "BUILD FAILED" else ""}  {f}', flush=True)
-shutil.rmtree(W)
-shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(FLAGS) + '|' + str(F)), ignore_errors=True)   # this run's objects
-print("(unorm write: NaN not 0 cannot be caught here: converting a NaN to an integer is undefined in C++, and on the "
-      "course's x86-64 machine it gives 0, the answer the check asks for.)")
+k, n = (int(x) for x in os.environ.get('PART', '1/1').split('/'))
+JOBS = [(name, a, b) for i, (name, a, b) in enumerate(M) if i % n == k - 1 and (not ONLY or name in ONLY.split('|'))]
+if k == 1:
+    v, p, f, _ = run(REF)
+    print(f'{"unchanged":52s} {p}  {f}', flush=True)
+for name, a, b in JOBS:
+    v, p, f, lines = run(REF.replace(a, b))
+    print(f'{name:52s} {v} {p}  {f}', flush=True)
+    show = '.' if os.environ.get('SHOWALL') or v == 'NO COUNT' else \
+           CRASH if p.startswith('the run crashed') or any(x.startswith('CRASHED') for x in f) else None
+    if show:
+        for l in lines:
+            if re.search(show, l) and not l.startswith('  FAILED') and not l.startswith('  CRASHED'):
+                print(f'    | {l.strip()}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

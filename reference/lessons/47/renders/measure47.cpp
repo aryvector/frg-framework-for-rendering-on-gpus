@@ -1,7 +1,7 @@
-// Lesson 47's measurements on the course's GPU, built against the reference engine (make.sh): a pipeline cache's blob
+// Lesson 47's measurements on the course's GPU, built against the reference engine (make.py): a pipeline cache's blob
 // and its header; twenty pipelines built with no cache, into an empty cache, through the same cache again, and through
 // a cache loaded from the saved blob, timed; what InspectCache says of altered blobs; and what Vulkan does with a blob
-// from another driver.
+// from another driver. It needs the reference engine, which is not in your copy; its output is make.out.
 #include "TestSupport.hpp"
 #include "GpuDevice.hpp"
 #include "Test21Spirv.hpp"
@@ -108,6 +108,13 @@ TEST_CASE("Lesson 47 measurements")
     std::string ascii;
     for (uint8_t b : p.pipelineCacheUUID) ascii += (b >= 32 && b < 127) ? char(b) : '.';
     std::printf("  pipelineCacheUUID %s\n    read as ASCII text: \"%s\"\n", uuid.c_str(), ascii.c_str());
+    VkPhysicalDeviceDriverProperties driverProps{};
+    driverProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+    VkPhysicalDeviceProperties2 p2{};
+    p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+    p2.pNext = &driverProps;
+    vkGetPhysicalDeviceProperties2(gpu.device.PhysicalHandle(), &p2);
+    std::printf("  driverInfo \"%s\"\n", driverProps.driverInfo);
 
     std::printf("== twenty pipelines, milliseconds to build them all, three rounds\n");
     std::printf("  round  no cache  empty cache  same cache again  loaded from its blob\n");
@@ -157,7 +164,7 @@ TEST_CASE("Lesson 47 measurements")
     VkResult r = VK_SUCCESS;
     VkPipelineCache foreign = Make(d, u, &r);
     std::printf("== vkCreatePipelineCache given the uuid-altered blob, not through the engine\n");
-    std::printf("  result %d (VK_SUCCESS); the cache then holds %zu bytes; validation: %s\n", int(r),
+    std::printf("  result %d (%s); the cache then holds %zu bytes; validation: %s\n", int(r), r == VK_SUCCESS ? "VK_SUCCESS" : "not VK_SUCCESS",
                 foreign ? Blob(d, foreign).size() : size_t(0), Messages().c_str());
     if (foreign) {
         const double t = BuildAll(gpu.device, foreign);
@@ -172,7 +179,7 @@ TEST_CASE("Lesson 47 measurements")
         VkResult r2 = VK_SUCCESS;
         VkPipelineCache junk = Make(d, xs, &r2);
         std::printf("== vkCreatePipelineCache given 100 bytes of the letter x, not through the engine\n");
-        std::printf("  result %d (VK_SUCCESS); the cache then holds %zu bytes; validation: %s\n", int(r2),
+        std::printf("  result %d (%s); the cache then holds %zu bytes; validation: %s\n", int(r2), r2 == VK_SUCCESS ? "VK_SUCCESS" : "not VK_SUCCESS",
                     junk ? Blob(d, junk).size() : size_t(0), Messages().c_str());
         if (junk) vkDestroyPipelineCache(d, junk, nullptr);
     }

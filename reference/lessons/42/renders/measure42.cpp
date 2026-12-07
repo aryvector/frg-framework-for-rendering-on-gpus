@@ -1,6 +1,7 @@
-// Lesson 42's measurements on the course's GPU, built against the reference engine (make.sh): a bindless table's set
+// Lesson 42's measurements on the course's GPU, built against the reference engine (make.py): a bindless table's set
 // made with all four binding flags and with each one left out, used the ways a renderer uses it, with what the validation
-// layer reports at each moment; and a descriptor rewritten while a dispatch that reads it is still pending.
+// layer reports at each moment; and a descriptor rewritten while a dispatch that reads it is still pending. make.py and
+// the reference engine are not in your copy; make.out is the run.
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include <Descriptors/BindlessTable.hpp>
@@ -28,9 +29,9 @@ namespace {
 std::shared_ptr<MemorySink> gSink;
 
 // The validation messages since the last call, by VUID (or the layer's UNASSIGNED id), with the call they came from,
-// each counted once; or "nothing". Only the layer's messages (the log category "Validation") are read. Two formats:
-// the 1.3.275 layer puts the id in brackets at the start and the call after "| "; the 1.4.357 layer starts with the call
-// ("vkEndCommandBuffer(): ...") and names the VUID only in the specification link at the end, on a line of its own.
+// each counted once; or "nothing". Only the layer's messages (the log category "Validation") are read.
+// The 1.4.357 layer starts with the call ("vkEndCommandBuffer(): ...") and names the VUID only in the specification
+// link at the end, on a line of its own. A message that names its call after "| " instead is read too.
 // A message with neither id is shown by its first 100 characters.
 std::string Messages()
 {

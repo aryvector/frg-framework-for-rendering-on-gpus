@@ -1,4 +1,4 @@
-// Lesson 45's measurements on the course's GPU, built against the reference engine (make.sh): what the device says it
+// Lesson 45's measurements on the course's GPU, built against the reference engine (make.py): what the device says it
 // can draw with several samples; an edge at 1 and 4 samples; which run of the fragment shader writes which sample, read
 // back after the resolve; an integer colour image and a depth image resolved; the resolve rules broken, with what the
 // validation layer reports; the memory a multisampled image takes; and alpha to coverage. The canvas is the tests'
@@ -28,14 +28,14 @@ using namespace FRG::Pipelines;
 using namespace FRG::Rasterizer;
 
 namespace {
-const std::string kDir = "/tmp/bundle/lessons/45/renders/glsl/";
+const std::string kDir = "C:/tmp/bundle/lessons/45/renders/glsl/";
 std::shared_ptr<MemorySink> gSink;
 using Tri = std::array<FramebufferPosition, 3>;
 
 // The validation messages since the last call, by VUID (or the layer's UNASSIGNED id), each counted once; or "nothing".
-// Only the layer's messages (the log category "Validation") are read. Two formats: the 1.3.275 layer puts the id in
-// brackets at the start; the 1.4.357 layer names the VUID only in the specification link at the end, on a line of its
-// own. A message with neither id is shown by its first 100 characters.
+// Only the layer's messages (the log category "Validation") are read. Layer 1.4.357 names the VUID only in the
+// specification link at the end of its message, on a line of its own. A message with no id is shown by its first 100
+// characters.
 std::string Messages()
 {
     std::vector<std::string> seen;
@@ -326,6 +326,19 @@ TEST_CASE("Lesson 45 measurements")
         const auto r = q.Build(plain->gpu.device);
         std::printf("  SetSampleShading(true) there: Build %s\n", r ? "succeeds" : ("fails: " + r.GetError().Detail()).c_str());
         gSink->Clear();
+        // An input declared with the `sample` qualifier, there and on the canvas made with SetSampleRateShading(true).
+        auto SampleIn = [](const Device& device) {
+            GraphicsPipelineBuilder b;
+            b.AddShader(std::filesystem::path(kDir + "uv.vert")).AddShader(std::filesystem::path(kDir + "sampleq.frag"))
+             .AddVertexBinding(0u, 16u).AddVertexAttribute(0u, 0u, VK_FORMAT_R32G32B32A32_SFLOAT, 0u).SetCullMode(CullMode::None)
+             .AddColorAttachment(VK_FORMAT_R8G8B8A8_UNORM, BlendMode::Opaque).SetSampleCount(VK_SAMPLE_COUNT_4_BIT);
+            const auto p = b.Build(device);
+            return p ? std::string("succeeds") : "fails: " + p.GetError().Detail();
+        };
+        const std::string without = SampleIn(plain->gpu.device);
+        std::printf("  a `sample in` input there: Build %s\n    (validation: %s)\n", without.c_str(), Messages().c_str());
+        const std::string with = SampleIn(c->gpu.device);
+        std::printf("  the same on a device made with SetSampleRateShading(true): Build %s\n    (validation: %s)\n", with.c_str(), Messages().c_str());
     }
     // ----------------------------------------------------------------------------------------- integer colour
     {

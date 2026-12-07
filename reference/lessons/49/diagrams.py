@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -35,7 +35,7 @@ def layout():
     s.text(400, 50, 'B8G8R8A8_UNORM, bytes 0 to 3', 12, INK, bold=True)
     for i, (n, c) in enumerate((('B', 'blue'), ('G', 'green'), ('R', 'red'), ('A', 'grey'))):
         s.box(400 + i * 90, 58, 84, 30, [f'byte {i}: {n}'], c, 11)
-    s.text(20, 124, 'A2B10G10R10_UNORM_PACK32: one 32-bit word, bit 31 on the left', 12, INK, bold=True)
+    s.text(20, 124, 'A2B10G10R10_UNORM_PACK32: one 32-bit word, bit 31 on the left; A is bits 31-30', 12, INK, bold=True)
     x0, w32 = 20, 720 / 32
     for bits, label, col, start in ((2, 'A', 'grey', 0), (10, 'B 29-20', 'blue', 2), (10, 'G 19-10', 'green', 12), (10, 'R 9-0', 'red', 22)):
         s.box(x0 + start * w32, 132, bits * w32 - 2, 30, [label], col, 11)
@@ -49,8 +49,8 @@ def layout():
     s.text(20, 340, 'R10X6_UNORM_PACK16: X last, so the unused bits are at the bottom', 12, INK, bold=True)
     for bits, label, col, start in ((10, 'R 15-6', 'red', 0), (6, 'X 5-0, unused', 'grey', 10)):
         s.box(x0 + start * w16, 348, bits * w16 - 2, 30, [label], col, 11)
-    s.text(20, 400, 'Each word, and each component of more than a byte, is in the machine\'s own byte order: little-endian on', 12, INK)
-    s.text(20, 418, 'every machine this course runs on, so the word\'s lowest byte comes first in memory.', 12, INK)
+    s.text(20, 400, 'Each word, and each component of more than a byte, is in the CPU\'s own byte order: little-endian on the', 12, INK)
+    s.text(20, 418, 'x86-64 CPU here, so the word\'s lowest byte comes first in memory.', 12, INK)
     return s.html()
 
 
@@ -95,7 +95,7 @@ def floats():
         for bits, label, col in fields:
             s.box(x0 + at * u, y, bits * u - 2, 28, [f'{label}, {bits}'] if bits > 1 else ['sign'], col, 11)
             at += bits
-    s.text(480, 116, 'm mantissa bits, each its own exponent:', 11, INK, bold=True)
+    s.text(480, 116, 'the value, with m mantissa bits:', 11, INK, bold=True)
     s.text(480, 134, 'exponent 1 to 30: (1 + mantissa / 2^m)', 11, INK)
     s.text(480, 150, 'times 2^(exponent - 15)', 11, INK)
     s.text(480, 170, 'exponent 0: mantissa / 2^m times 2^-14,', 11, INK)
@@ -109,21 +109,6 @@ def floats():
     return s.html()
 
 
-def small_flow():
-    """Step 10: FloatToSmallFloat."""
-    return flow('l49-small', [
-        ('start', ['FloatToSmallFloat(value, e, m, hasSign)']),
-        ('if', ['not a number?', 'NaN'], ['exponent all ones,', 'the mantissa\'s top bit'], 'red', 'exit'),
-        ('if', ['negative, and no sign bit?', 'an 11- or 10-bit float'], ['0'], 'red', 'exit'),
-        ('if', ['infinity, or zero?', 'the two ends'], ['exponent all ones, mantissa 0;', 'or just the sign'], 'amber', 'exit'),
-        ('do', ['split |value| into a fraction and a power of two;', 'the exponent field is that power, biased']),
-        ('do', ['large enough to be normal: the exponent, then the', 'mantissa rounded, a tie to even (a carry is the next power)',
-                'too small: a denormal, counted in the smallest steps, rounded']),
-        ('if', ['did the exponent reach all ones?', 'past the largest (65520 for a half float)'], ['infinity'], 'amber', 'exit'),
-        ('end', ['the sign, the exponent and the mantissa']),
-    ], main_w=470, side_w=220, size=12).html()
-
-
 def extract_walk():
     """Step 11: the packed word read from its last component up."""
     s = Svg(760, 150, 'l49-extract')
@@ -135,29 +120,3 @@ def extract_walk():
         s.text(x, 96, t, 12, INK, bold=True)
     s.text(20, 126, 'Each component is the bits at its shift, as many as it has; the next one starts past them. R comes first.', 12, INK)
     return s.html()
-
-
-def pack_walk():
-    """Step 13: the packed word built the same way."""
-    s = Svg(760, 150, 'l49-pack')
-    s.text(20, 22, 'The same walk, building the word: each component masked, then shifted into place', 13, INK, bold=True)
-    x0, w32 = 20, 720 / 32
-    for bits, label, col, start in ((2, 'A', 'grey', 0), (10, 'B << 20', 'blue', 2), (10, 'G << 10', 'green', 12), (10, 'R << 0', 'red', 22)):
-        s.box(x0 + start * w32, 40, bits * w32 - 2, 30, [label], col, 11)
-    s.text(20, 96, 'Each component, cut to its own bits, goes in at its shift; the next starts past it: R, G, B, then A at bit 30.', 12, INK)
-    s.text(20, 120, 'Without the mask, a negative SNORM or SINT number, all ones above its bits, would spill into the next.', 12, INK)
-    return s.html()
-
-
-def decode_flow():
-    """Step 12: DecodeTexel."""
-    return flow('l49-decode', [
-        ('start', ['DecodeTexel(format, texel)']),
-        ('if', ['a format this does not cover?', 'not in the table, compressed, shared exponent, padded,', '64-bit integers, depth and stencil together'],
-         ['that NotSupported error'], 'red', 'exit'),
-        ('if', ['not one texel\'s bytes?', 'too few or too many'], ['InvalidArgument'], 'red', 'exit'),
-        ('do', ['take the components out of the bytes (Step 11)']),
-        ('do', ['each component by its kind: UNORM, SRGB (not A),', 'SNORM, the integers, the floats',
-                'into the slot of its name: R G B A, D and S into 0']),
-        ('end', ['the TexelValue: missing components 0, alpha 1']),
-    ], main_w=470, side_w=220, size=12).html()

@@ -12,6 +12,7 @@ import html, json, re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from navigation import reading_order, label
+from readpage import read_page
 
 def chapter_of():
     syl = Path('docs/SYLLABUS.md').read_text(); out = {}
@@ -34,7 +35,7 @@ def text_of(fragment):
     return ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', fragment)).split())
 
 def sections(path):
-    s = path.read_text()
+    s = read_page(path)
     body = s[s.find('<main'):] if '<main' in s else s
     body = re.sub(r'<nav class="toc">.*?</nav>', ' ', body, flags=re.S)
     parts = re.split(r'(<h[23][^>]*>.*?</h[23]>)', body, flags=re.S)
@@ -53,7 +54,7 @@ def build():
         url = f.as_posix(); t = label(f)
         if f.parent.name == 'lessons':
             n = int(f.name.split('-')[0]); pn, wk = chapters.get(n, (0, 0))
-            eb = re.search(r'<div class="eyebrow">([^<]*)</div>', f.read_text())
+            eb = re.search(r'<div class="eyebrow">([^<]*)</div>', read_page(f))
             last = eb.group(1).split('·')[-1].strip() if eb else ''
             typ = {'Engine': 'engine', 'Shader': 'shader', 'Engine and shader': 'both', 'Testing': 'testing'}.get(last, 'shader')
             items.append({'key': f'L{n:02d}', 'num': n, 'kind': 'lesson', 'type': typ, 'url': url, 'title': t, 'part': pn, 'chapter': wk, 'requires': requires(n)})
@@ -72,7 +73,7 @@ def build():
             items.append({'key': f'M{m}', 'num': m, 'kind': 'maths', 'type': 'maths', 'url': url, 'title': t, 'part': (m - 1) // 4 + 1, 'chapter': (m - 1) % 4 + 1, 'requires': []})
     docs = []
     for d in sorted(Path('docs').glob('*.html')):
-        tt = re.search(r'<title>([^<]*)</title>', d.read_text())
+        tt = re.search(r'<title>([^<]*)</title>', read_page(d))
         docs.append({'url': d.as_posix(), 'title': re.sub(r'\s+—\s+(FRG|GPU Depth)\s*$', '', tt.group(1)) if tt else d.stem})
     parts = {}
     for p in re.split(r'\n## Part ', Path('docs/SYLLABUS.md').read_text())[1:]:

@@ -28,21 +28,22 @@ this device's, removes a file that does not match, and then loads with your <cod
 your Lesson 47 engine twice over one file, as a program run twice would: each start calls <code>LoadCache</code>, and the first
 shutdown saves with <code>SaveToFile</code>. It passes when the file is still there after the second start's <code>LoadCache</code>, the
 second start loads it (the Info line "Pipeline cache loaded", and no Warning), and the validation layer reports nothing.
-It builds on your Lesson 47, so FixIt runs it only once <code>TestEngine 47</code> has passed. Fix <code>CacheFile.hpp</code>; leave
-<code>main.cpp</code> as it is.</p><pre><code>Fixit 47a · Every start is a first start
+It builds on your Lesson 47, so FixIt runs it only once <code>TestEngine.bat 47</code> has passed. Fix <code>CacheFile.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 47a - Every start is a first start
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-12:12:51.235  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
-12:12:51.236  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
-12:12:51.247  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
+20:01:33.066  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+20:01:33.068  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+20:01:33.105  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
 -- the first start, and its shutdown
-  the engine: Warning Pipeline cache /tmp/fixit47a.cache does not exist yet: starting empty
-  the engine: Info    Pipeline cache saved: /tmp/fixit47a.cache (32 bytes)
+  the engine: Warning Pipeline cache %TEMP%/fixit47a.cache does not exist yet: starting empty
+  the engine: Info    Pipeline cache saved: %TEMP%/fixit47a.cache (32 bytes)
 after the first shutdown, the file is there: yes
 -- the second start
-  the engine: Warning Pipeline cache /tmp/fixit47a.cache does not exist yet: starting empty
+  the engine: Warning Pipeline cache %TEMP%/fixit47a.cache does not exist yet: starting empty
 after the second start's LoadCache, the file is still there: no
 the second start loaded the saved cache (an Info line "Pipeline cache loaded"): no
 warnings at the second start: 1
@@ -51,7 +52,9 @@ FAIL
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The first shutdown saves the file, and the second start removes it: the engine then says it "does not exist yet",
-exactly as at the first start. The cache this program saved, on this GPU, with this driver, is judged stale.</p><p>Run it from the course folder: <code>FixIt.bat 47a</code> on Windows, <code>./FixIt.sh 47a</code> on Linux. The code is in <code>fixit/47a-every-start-is-a-first-start</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 47, Step 3: in what order are the five fields of a cache's header? Compare it with <code>SavedHeader</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>SavedHeader</code> puts <code>headerVersion</code> first, so the copy reads the blob's first four bytes, the header's size 32, as the
+exactly as at the first start. The cache this program saved, on this GPU, with this driver, is judged stale. The file
+is in your temporary folder, <code>std::filesystem::temp_directory_path()</code>; above it is written <code>%TEMP%</code>, and on your
+machine the log names the folder in full.</p><p>Run it from the course folder: <code>FixIt.bat 47a</code>. The code is in <code>fixit/47a-every-start-is-a-first-start</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 47, Step 3: in what order are the five fields of a cache's header? Compare it with <code>SavedHeader</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>SavedHeader</code> puts <code>headerVersion</code> first, so the copy reads the blob's first four bytes, the header's size 32, as the
 version, and the next four, version 1, as the size. 1 is not 32, so every file is stale, on every GPU. The engine's own
 <code>InspectCache</code> (Lesson 47, Step 9) reads the fields in the header's order and would have said <code>Usable</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>struct SavedHeader
 {
@@ -74,27 +77,28 @@ gives one copy region for each slice of level 0, each from its own part of a buf
 another, with your Lesson 48 <code>MakeBufferImageCopy</code>. <code>main.cpp</code> makes a fog volume of 4 by 4 texels and 4 slices, one
 density a slice (10 at the bottom, then 70, 130 and 190), clears it to 0, fills it with <code>SliceCopies</code>' regions, copies
 the whole of it back and reads each slice. It passes when every slice holds its own density and the validation layer
-reports nothing. It builds on your Lesson 48, so FixIt runs it only once <code>TestEngine 48</code> has passed. Fix <code>Volume.hpp</code>;
-leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 48a · All the fog is in the bottom slice
+reports nothing. It builds on your Lesson 48, so FixIt runs it only once <code>TestEngine.bat 48</code> has passed. Fix <code>Volume.hpp</code>;
+leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 48a - All the fog is in the bottom slice
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-02:25:47.172  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
-02:25:47.173  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
-02:25:47.184  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
-02:25:47.184  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
-02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+21:31:20.474  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+21:31:20.476  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+21:31:20.505  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+21:31:20.505  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+21:31:20.510  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5467
                                          The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
-02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 2 layers are being requested).  Reference.cpp:5469
+21:31:20.510  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[1].imageSubresource.baseArrayLayer is 1 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 2 layers are being requested).  Reference.cpp:5467
                                          The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
-02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+21:31:20.510  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5467
                                          The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
-02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 3 layers are being requested).  Reference.cpp:5469
+21:31:20.510  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[2].imageSubresource.baseArrayLayer is 2 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 3 layers are being requested).  Reference.cpp:5467
                                          The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
-02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5469
+21:31:20.510  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1. For VK_IMAGE_TYPE_3D images baseArrayLayer must be 0 and layerCount must be 1.  Reference.cpp:5467
                                          The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions, imageSubresource.baseArrayLayer must be 0 and imageSubresource.layerCount must be 1 (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07983)
-02:25:47.187  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 4 layers are being requested).  Reference.cpp:5469
+21:31:20.511  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[3].imageSubresource.baseArrayLayer is 3 and layerCount is 1, but provided VkImage 0x30000000003[fog] has 1 array layers (and 4 layers are being requested).  Reference.cpp:5467
                                          The Vulkan spec states: If imageSubresource.layerCount is not VK_REMAINING_ARRAY_LAYERS, imageSubresource.baseArrayLayer + imageSubresource.layerCount of each element of pRegions must be less than or equal to the arrayLayers specified in VkImageCreateInfo when dstImage was created (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-imageSubresource-07968)
 slice 0: texel 0 is 190 (the slice's density is  10), 16 of its 16 texels wrong
 slice 1: texel 0 is   0 (the slice's density is  70), 16 of its 16 texels wrong
@@ -105,7 +109,7 @@ FAIL
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The bottom slice holds 190, the top slice's density, and the three above it hold 0: everything landed in one slice,
-the last copy over the others. The layer reports six errors, two for each of the regions 1, 2 and 3.</p><p>Run it from the course folder: <code>FixIt.bat 48a</code> on Windows, <code>./FixIt.sh 48a</code> on Linux. The code is in <code>fixit/48a-all-the-fog-is-in-the-bottom-slice</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 48, Step 7: how many layers does a 3D image have, and which field of a copy region says where in depth it
+the last copy over the others. The layer reports six errors, two for each of the regions 1, 2 and 3.</p><p>Run it from the course folder: <code>FixIt.bat 48a</code>. The code is in <code>fixit/48a-all-the-fog-is-in-the-bottom-slice</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 48, Step 7: how many layers does a 3D image have, and which field of a copy region says where in depth it
 starts?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>MakeBufferImageCopy(volume, 0u, z, 1u, ...)</code> asks for layer z, and a 3D image has one layer: its slices are depth, so
 a region names a slice with <code>imageOffset.z</code>, and its <code>imageSubresource</code> is always layer 0, one layer
 (VUID-vkCmdCopyBufferToImage-dstImage-07983: "If dstImage is of type VK_IMAGE_TYPE_3D, for each element of pRegions,
@@ -123,18 +127,19 @@ buffer holding them one after another, as Lesson 48, Step 7 says.</p></div></det
 <p>A colleague's <code>Readback.hpp</code> turns a pixel read back from the GPU into numbers: "a pixel read back is its components as
 numbers". <code>PixelAt</code> takes one texel's bytes apart with your Lesson 49 <code>ExtractComponents</code> and turns each component into
 a number from 0 to 1, red first. <code>main.cpp</code> clears a 1 by 1 image to the red of a warning light, (1, 0.1, 0.05, 1),
-once in <code>R8G8B8A8_UNORM</code> and once in <code>B8G8R8A8_UNORM</code>, the format most swapchains use, copies each out and reads it
+once in <code>R8G8B8A8_UNORM</code> and once in <code>B8G8R8A8_UNORM</code>, copies each out and reads it
 with <code>PixelAt</code>. It passes when both read as that red, to one step of 255, and the validation layer reports nothing. It
-builds on your Lesson 49, so FixIt runs it only once <code>TestEngine 49</code> has passed. Fix <code>Readback.hpp</code>; leave <code>main.cpp</code>
-as it is.</p><pre><code>Fixit 49a · The red warning light shows blue
+builds on your Lesson 49, so FixIt runs it only once <code>TestEngine.bat 49</code> has passed. Fix <code>Readback.hpp</code>; leave <code>main.cpp</code>
+as it is.</p><pre><code>Fixit 49a - The red warning light shows blue
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-02:26:26.200  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
-02:26:26.201  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
-02:26:26.213  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
-02:26:26.213  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
+10:45:41.471  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+10:45:41.473  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+10:45:41.495  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+10:45:41.495  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
 R8G8B8A8_UNORM  bytes 255  26  13 255: red 1.000, green 0.102, blue 0.051, alpha 1.000
   the warning red
 B8G8R8A8_UNORM  bytes  13  26 255 255: red 0.051, green 0.102, blue 1.000, alpha 1.000
@@ -144,7 +149,7 @@ FAIL
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The R8G8B8A8 image reads as the warning red. The B8G8R8A8 one holds the same colour, and reads as blue: red 0.051 and
-blue 1.000, swapped.</p><p>Run it from the course folder: <code>FixIt.bat 49a</code> on Windows, <code>./FixIt.sh 49a</code> on Linux. The code is in <code>fixit/49a-the-red-warning-light-shows-blue</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 49, Step 2: in a format that is not packed, which component is in the lowest address? And in what order does
+blue 1.000, swapped.</p><p>Run it from the course folder: <code>FixIt.bat 49a</code>. The code is in <code>fixit/49a-the-red-warning-light-shows-blue</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 49, Step 2: in a format that is not packed, which component is in the lowest address? And in what order does
 <code>ExtractComponents</code> give them?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>ExtractComponents</code> gives the components in the order of the format's name, so for B8G8R8A8 its first is blue.
 <code>PixelAt</code> puts the first into <code>red</code> whatever its name is. Lesson 49's <code>DecodeTexel</code> puts each component into the slot
 of its own name (Step 12), and converts it by its kind as well: an SRGB or SNORM image would be read wrongly by
@@ -166,14 +171,15 @@ and D16_UNORM that the device can draw depth into, sample, and compare in a shad
 shadows off, and the bug report says shadows are off on every machine. <code>main.cpp</code> asks your Lesson 50
 <code>QueryFormatFeatures</code> which of the three has all three features, asks <code>ShadowFormat</code> for its choice, and passes when
 the two agree and <code>CheckImageSupport</code> allows a 2048 by 2048 shadow map of it. It builds on your Lesson 50, so FixIt
-runs it only once <code>TestEngine 50</code> has passed. Fix <code>ShadowFormat.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 50a · Shadows are off on every machine
+runs it only once <code>TestEngine.bat 50</code> has passed. Fix <code>ShadowFormat.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 50a - Shadows are off on every machine
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-02:27:05.404  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
-02:27:05.404  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
-02:27:05.415  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
+11:36:35.945  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+11:36:35.946  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+11:36:35.969  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
 D32_SFLOAT           has all a shadow map needs
 X8_D24_UNORM_PACK32  has all a shadow map needs
 D16_UNORM            has all a shadow map needs
@@ -183,7 +189,7 @@ FAIL
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>All three formats have everything a shadow map needs, by <code>QueryFormatFeatures</code>, yet <code>ShadowFormat</code> chose nothing:
-"ShadowFormat chose: nothing, so shadows are off".</p><p>Run it from the course folder: <code>FixIt.bat 50a</code> on Windows, <code>./FixIt.sh 50a</code> on Linux. The code is in <code>fixit/50a-shadows-are-off-on-every-machine</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 50, Step 3: which call does <code>ShadowFormat</code> ask, and how many bits does its answer hold? Which bit is
+"ShadowFormat chose: nothing, so shadows are off".</p><p>Run it from the course folder: <code>FixIt.bat 50a</code>. The code is in <code>fixit/50a-shadows-are-off-on-every-machine</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 50, Step 3: which call does <code>ShadowFormat</code> ask, and how many bits does its answer hold? Which bit is
 <code>SAMPLED_IMAGE_DEPTH_COMPARISON</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>vkGetPhysicalDeviceFormatProperties</code> answers in Vulkan 1.0's 32-bit <code>VkFormatFeatureFlags</code>.
 <code>VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT</code> is bit 33, so no 1.0 answer can hold it: the 32-bit
 <code>properties.optimalTilingFeatures</code>, widened to 64 bits for the <code>&amp;</code>, has bit 33 zero, and <code>(properties.optimalTilingFeatures
@@ -197,8 +203,9 @@ FAIL
     return VK_FORMAT_UNDEFINED;
 }
 </code></pre>
-<p>with <code>#include &lt;Formats/FormatSupport.hpp&gt;</code> at the top. Dropping the comparison bit from <code>need</code> would pass here too, and
-would choose a format that cannot be compared on a device where one lacks it.</p></div></details>
+<p>with <code>#include &lt;Formats/FormatSupport.hpp&gt;</code> at the top. Dropping the comparison bit from <code>need</code> is a mistake <code>main.cpp</code>
+does not catch on this machine, where all three formats have the bit (the output above): on a device where one lacks
+it, <code>ShadowFormat</code> would choose a format that cannot be compared.</p></div></details>
 </div>
 <p class="review-from">From the warm-up of <a href="../lessons/52-testing-ask-before-you-test.html#fixit-51a">52. Testing: ask before you test</a>.</p>
 <div id="fixit-51a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 51a: The last mip level is garbage</strong><span class="fixit-who">a colleague's code</span></div>

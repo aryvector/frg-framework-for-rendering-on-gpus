@@ -52,9 +52,9 @@ def states():
     s.arrow(466, 88, 568, 88)
     s.text(517, 80, 'Release', 12, INK, 'middle')
     s.path('M 655 127 C 655 175, 105 175, 105 128')
-    s.text(380, 190, 'EndFrame, once framesInFlight frames have passed since the release', 12, INK, 'middle')
+    s.text(380, 190, 'EndFrame, once the deferral (framesInFlight) has passed since the release', 12, INK, 'middle')
     s.text(20, 214, 'With frames in flight, skipping pending, or leaving it too soon, is the bug of Step 3;', 12, INK)
-    s.text(20, 232, 'with 0 frames in flight, Release frees at once (Step 10).', 12, INK)
+    s.text(20, 232, 'with a deferral of 0, Release frees at once (Step 10).', 12, INK)
     return s.html()
 
 

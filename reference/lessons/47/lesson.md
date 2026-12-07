@@ -2,7 +2,8 @@ lesson: 47
 title: Pipeline caching
 emoji: 🗃️
 kind: Engine
-time: about two hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each checked.
+time: about two hours: ten minutes of warm-up, thirty of reading with measurements, then five build steps. Step 10 is a good place to stop.
+shape: 4
 
 # Warm-up
 
@@ -14,13 +15,13 @@ you open a hint, say whether the number the shader writes is a stored number or 
 # Before you start
 
 @outcome
-Keeping the driver's compiling between two runs of a program, with a pipeline cache saved to a file and loaded from it.
-Measured on the course's GPU: what building pipelines costs with a cache and without one, what the saved file holds,
-what Vulkan does with a file from another driver or with bytes that are no cache at all, and what the framework logs
-at each start. Your FRG gains `InspectCache`, which judges a file before it is used, `PipelineCache` (create, save,
-load) and the builder's two `SetCache`: nine functions, and 15 tests, 7 of which need a GPU.
+A pipeline cache, saved to a file at the end of one run of a program and loaded at the start of the next, so that a
+driver which keeps its compiled pipelines can skip that work. Your FRG gains `InspectCache`, which judges a cache file
+before it is used, `PipelineCache` (create, save, load) and the builder's two `SetCache`: nine functions, and 15
+tests, 7 of which need your GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each checked.
+**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then five build steps. Step 10
+is a good place to stop.
 
 @figure route
 
@@ -30,142 +31,133 @@ load) and the builder's two `SetCache`: nine functions, and 15 tests, 7 of which
 
 ## Step 1 · What a pipeline cache is for {background}
 
-When a pipeline is built, the driver turns its SPIR-V into the GPU's own instructions (Lesson 02, Step 6). That work is
-done again at every start of the program, for every pipeline, unless the driver can find it from an earlier run. A
-`VkPipelineCache` is the driver's store for that work: pipelines built through it may leave their compiled code in it,
-and a pipeline built later through the same cache may take it from there instead of compiling again. The cache lives in
-memory, so it is gone when the program ends, unless the program saves it.
+**What it is for.** A *pipeline* ([Lesson 21](lesson:21), Step 1) is the Vulkan object that holds a draw's shaders and
+fixed settings. Building one is when the *driver*, the graphics card maker's software, turns the shaders' SPIR-V (the
+binary form a shader is compiled to for Vulkan) into the GPU's own instructions
+([Lesson 02, Step 6](lesson:2#step-6)). A program does that again for every pipeline at every start. A
+{{pipeline cache|pipeline-cache|pipeline caches,VkPipelineCache|The driver's store of compiled pipeline code, a VkPipelineCache. Pipelines built through it may leave their code in it and later ones take it from there; saved with vkGetPipelineCacheData and loaded with vkCreatePipelineCache, it lasts from one run of a program to the next. What a driver keeps in it is the driver's choice: the course's GPU keeps nothing.}}
+is a place for that work: a pipeline built through it may leave its compiled code there, and a later pipeline built
+through the same cache may take it from there instead of compiling again. Saved to a file, it lasts until the next run.
 
-A {{pipeline cache|pipeline-cache|pipeline caches,VkPipelineCache|The driver's store of compiled pipeline code, a VkPipelineCache. Pipelines built through it may leave their code in it and later ones take it from there; saved with vkGetPipelineCacheData and loaded with vkCreatePipelineCache, it lasts from one run of a program to the next. What a driver keeps in it is the driver's choice: the course's GPU keeps nothing.}}
-is the name for both: the object, and the file it is saved to. A program keeps one through its runs like this:
+**Where it sits.** Between two runs of one program:
 
 @figure lifecycle
 
-The bytes saved are the driver's own, and only the driver that saved them can use them: Steps 3 and 4 are about how a
-program tells. Lesson 21, Step 1 showed a pipeline built in under a millisecond on the course's GPU, and said a hardware
-GPU's driver does more work at that point. That work is what a cache keeps.
+**One pipeline, by numbers.** Lesson 21's test pipeline took 0.8 ms to build on the course's GPU
+([Lesson 21, Step 1](lesson:21#step-1)). That is the work a cache could keep. Step 2 measures whether it does here.
 
 ## Step 2 · Measured: nothing is faster here {background}
 
-Twenty pipelines, from the same two shaders with four blend modes and five depth tests, built four ways: with no cache;
-through a new, empty cache; through that same cache again; and through a cache created from the first one's saved bytes.
-Three rounds of each, on the course's GPU with the course's reference code for FRG, under validation layer 1.4.357
-(wall-clock milliseconds, measured on 23 November 2026 with nothing else running on the machine):
+Twenty pipelines, from the same two shaders with four blend modes and five depth tests, built four ways, in three
+rounds. The columns: no cache; through a new, empty cache; through that same cache again; through a cache made from
+the bytes that cache saved after its second pass. Wall-clock milliseconds for all twenty, on the course's GPU, with the
+course's reference code and validation layer 1.4.357, the checking layer between a program and the driver (Lesson 05).
+`renders/make.out` holds the run; the program that made it needs the reference engine, which is not in your copy:
 
-@terminal renders/make.out 5-11
+@terminal renders/make.out 6-11
 
-No column is faster than the others beyond the spread between rounds of one column. Here the first number, the first
-twenty pipelines the program builds, is the largest; it comes before any cache is used, so it says nothing for or
-against one. The saved bytes are 32 every time, however many pipelines went through the cache: the course's GPU keeps nothing in a
-pipeline cache. So on this GPU a pipeline cache saves no time at all, and nothing in this lesson can show it saving
-time. What a hardware GPU's driver keeps, and how much time that saves, was not measured here. What this lesson can
-measure, and test, is everything around the saving: the file, its header, what happens when it is foreign, and what
-the framework says.
+No column is faster than the others beyond the spread between rounds. The first number of all, the program's first
+twenty pipelines, is the largest, and it comes before any cache is used. The last line holds the reason: the saved
+bytes are 32 every time, however many pipelines went through the cache. The course's GPU keeps nothing in a pipeline
+cache, so on it a cache saves no time. What a hardware GPU's driver keeps, and what that saves, was not measured here.
+This lesson measures and tests the file around the cache instead, what it says about the GPU that wrote it, and what a
+program does when that GPU is not its own.
 
 ## Step 3 · The saved bytes and their header {background}
 
-What `vkGetPipelineCacheData` gives is a
-{{cache blob|cache-blob|cache blob,cache blobs|The bytes vkGetPipelineCacheData gives for a pipeline cache: a 32-byte header naming the GPU and driver that saved them (size, version, vendorID, deviceID, pipelineCacheUUID), then whatever the driver keeps, in its own format.}}:
-a header that Vulkan defines, then the driver's own data in a format only it knows. The header is 32 bytes, five fields
-in this order:
+`vkGetPipelineCacheData` gives a cache's bytes: a
+{{cache blob|cache-blob|cache blob,cache blobs|The bytes vkGetPipelineCacheData gives for a pipeline cache: a 32-byte header naming the GPU and driver that saved them (size, version, vendorID, deviceID, pipelineCacheUUID), then whatever the driver keeps, in its own format.}}.
+It starts with a header that Vulkan defines, 32 bytes in five fields, then the driver's own data in a format only it
+knows:
 
 @figure header
 
-The course's GPU's own properties (`VkPhysicalDeviceProperties`: `vendorID`, `deviceID`, `driverVersion`,
-`pipelineCacheUUID`), and the header read back from the bytes Step 2 saved:
+Each 4-byte field is written "with the least significant byte first, regardless of host byte-order" (the
+specification, 1.4.357): the vendor 0x10005 is the bytes 05 00 01 00. The last three fields are the GPU's own
+`VkPhysicalDeviceProperties` (`vendorID`, `deviceID`, `pipelineCacheUUID`), as `Device::Properties()` gives them
+([Lesson 10, Step 28](lesson:10#step-28)). The course's GPU, and the 32 bytes Step 2 saved, read as the header:
 
-@terminal renders/make.out 1-4
+@terminal renders/make.out 1-5
 
-@terminal renders/make.out 12-14
+@terminal renders/make.out 13-15
 
-The vendor, the device and the UUID in the header are the device's own. The UUID here is text: the first 16
-characters of the driver package's version, 25.2.8-0ubuntu0.24.04.4 (the installed Mesa), cut off after "0ubuntu0.".
-So on this GPU the UUID changes when Mesa's own version, 25.2.8, changes, and every cache saved before such an update
-becomes foreign; an update that changes only what follows "0ubuntu0.", to 24.04.5 say, would leave it as it is, and
-one to a new Ubuntu revision, 0ubuntu1, would not. Neither kind of update was made here. The specification calls the UUID "a universally unique identifier for the device"; what a driver
-puts in it, and when it changes, is the driver's choice, and only this one was looked at.
+The UUID ("universally unique identifier") is the field that names the driver. Read as text, this one is
+`t-766909b321)aaa`: the last 13 characters of `(git-766909b321)`, the git commit named in the driver's own
+description, its `driverInfo`, then the letter a three times. So a lavapipe built from another commit would have
+another UUID, and every cache saved before would become foreign to it; no other build was run here. What a driver puts
+in its UUID, and when it changes, is
+the driver's choice.
 
 ## Step 4 · Bytes from somewhere else {background}
 
-The specification says what happens when the saved bytes do not fit the device: "If the [[pipeline]] cache data is
-incompatible (as defined below) with the device, the [[pipeline]] cache will be initially empty." Measured, with the saved
-bytes' last UUID byte changed, standing in for another driver's UUID, and with 100 bytes of the letter x, given
-straight to `vkCreatePipelineCache`, with the course's validation layer (1.4.357):
+What does Vulkan do with bytes that do not fit the device? The specification (1.4.357): "If the pipeline cache data is
+incompatible (as defined below) with the device, the pipeline cache will be initially empty." Measured with the saved
+bytes' last UUID byte changed, standing in for another driver's bytes, and with 100 bytes of the letter x, each given
+straight to `vkCreatePipelineCache` under validation layer 1.4.357. The layer reports to a *messenger*, the function it
+calls with each report ([Lesson 10, Step 9](lesson:10#step-9)). This program's messenger returns `VK_TRUE`, as the
+tests' does, so a call the layer reported would fail ([Lesson 10, Step 5](lesson:10#step-5), the Deeper box):
 
-@terminal renders/make.out 23-24
+@terminal renders/make.out 24-27
 
-@terminal renders/make.out 27-28
+@terminal renders/make.out 28-29
 
-Both succeed, the layer says nothing, and the cache holds 32 bytes, the header alone. On this GPU every cache does, so
-whether the driver used the bytes or threw them away cannot be seen here. The first stands in for bytes another driver
-saved, which a program may give (the specification says what then happens); the second is not allowed: Vulkan asks that the bytes given "must have been retrieved from
-a previous call to `vkGetPipelineCacheData`" (VUID-VkPipelineCacheCreateInfo-initialDataSize-00769), and a file of x's
-never was. That nothing goes wrong is not luck: the specification adds, in a note, that "providing invalid [[pipeline]]
-cache data as input to any Vulkan API commands will result in the provided [[pipeline]] cache data being ignored". It is
-still not allowed, and the layer does not check it, so the framework looks at the header first, with `InspectCache`, and
-hands Vulkan only bytes whose header is this device's. It also gives a reason. Measured on the saved bytes, on copies
-with one field changed, on one cut short, and on 100 x's:
-
-@terminal renders/make.out 15-22
-
-A {{cache verdict|cache-verdict|cache verdict,cache verdicts|What InspectCache says of a cache blob against the device that would load it: Usable, or why not (TooSmall, BadHeaderSize, BadVersion, WrongVendor, WrongDevice, WrongUuid).}}
-is FRG's name for that answer. Without it, a cache that stopped working after a driver update would just be a
-slower start, with nothing in the log to say why.
+Both succeed, and the layer reports nothing. The first is allowed: a program may give another driver's bytes, and gets
+an empty cache. The x's are not: Vulkan requires that the bytes "must have been retrieved from a previous call to
+`vkGetPipelineCacheData`" (`VUID-VkPipelineCacheCreateInfo-initialDataSize-00769`), and a file of x's never was. So
+FRG looks at the header first and hands Vulkan only bytes whose header is this device's. Its answer, a
+{{cache verdict|cache-verdict|cache verdict,cache verdicts|What InspectCache says of a cache blob against the device that would load it: Usable, or why not (TooSmall, BadHeaderSize, BadVersion, WrongVendor, WrongDevice, WrongUuid).}},
+also says why: Step 9's `InspectCache` gives it.
 
 ## Step 5 · Never a reason to stop {background}
 
-A program's first run has no cache file. A driver update can make every old one foreign (Step 3). A crash while saving can leave
-one cut short. None of these is a reason for a program not to start: each only costs the time the cache would have
-saved, once. So `PipelineCache::FromFile` never fails because of the file. It says what it found, as a Warning, and
-starts with an empty cache. Measured with the reference code, a cache saved and then loaded, then loaded from two altered
-copies, from a file of 100 x's, and from a file that is not there (validation layer 1.4.357):
-
-@terminal renders/make.out 35-42
+A program's first run has no cache file. A driver update can make every old one foreign (Step 3). A crash while saving
+can leave one cut short. None of these is a reason for a program not to start: each only costs, once, the time the
+cache would have saved. So `PipelineCache::FromFile` never fails because of the file. It says what it found, as a
+Warning, and starts with an empty cache; Step 12's trace shows each Warning.
 
 Only `SaveToFile` can fail because of a file: a folder that does not exist, or one the program may not write to. That
-is an error, logged once where it happens: the next run will start empty, and the person reading the log should know
-why.
+is an error, logged once where it happens, so that whoever reads the log knows why the next run starts empty.
 
 ## Step 6 · The driver's own cache {background}
 
-Mesa, the driver of the course's GPU, can also keep compiled shaders of its own in a folder on disk, whatever the
-program does. That could hide what a [[pipeline]] cache saves: a pipeline already in Mesa's folder might be quick with or
-without one. So the same three rounds were run twice more, each as a program of its own: once with Mesa's cache in a
-new, empty folder (`MESA_SHADER_CACHE_DIR`), and once with it turned off (`MESA_SHADER_CACHE_DISABLE=true`):
+Mesa, the open-source [[family]] of drivers lavapipe belongs to, can keep compiled shaders in a folder of its own,
+whatever the program does. Such a cache could hide what a pipeline cache saves. On the course's GPU it hid nothing in
+Step 2. On another driver, time a cold start and a warm one with that driver's own cache in mind.
 
-@terminal renders/make.out 43-54
+@details Deeper: Mesa's folder, measured
+The variable `MESA_SHADER_CACHE_DIR` names that folder. Step 2's rounds, run again with the variable set to a new,
+empty folder:
 
-Mesa did use its folder: 6 files were written into it. But still no column is faster than another beyond the spread
-between rounds, and the runs vary more than the columns: in this run the slowest number in these two tables, 8.5 ms, is the last
-round of the cache loaded from its blob with Mesa's cache turned off, whose other two rounds took 4.0 and 4.4 ms. On this GPU these small pipelines are quick to compile in any case, twenty in 3.5 to 8.5 ms in these rounds. What
-Mesa's own cache saves them was not looked into further.
+@terminal renders/make.out 44-49
+
+Lavapipe wrote nothing to that folder, and the times stay within Step 2's spread, 2.3 to 3.3 ms, so nothing hid a
+pipeline cache there.
+@end
 
 ## Step 7 · One thread at a time, or many {background}
 
-A [[pipeline]] cache may be used by several threads at once: the specification says its use "is internally synchronized,
-and the same [[pipeline]] cache object can be used in multiple threads simultaneously". A program that uses each cache from one
-thread at a time can say so with the flag `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`, and "the
-implementation may skip any unnecessary processing needed to support simultaneous modification from multiple threads
-where allowed". The flag needs Vulkan 1.3's `pipelineCreationCacheControl` feature, which FRG's `DeviceBuilder` never asks for:
+A pipeline cache may be used by several threads at once: the specification (1.4.357) says its use "is internally
+synchronized, and the same pipeline cache object can be used in multiple threads simultaneously". A program that uses
+a cache from one thread at a time can say so with the flag `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`:
+then "the implementation may skip any unnecessary processing needed to support simultaneous modification from multiple
+threads where allowed". The flag needs Vulkan 1.3's `pipelineCreationCacheControl`, a *feature*: an optional
+capability a device must be asked for when it is made ([Lesson 06](lesson:6)). FRG's `DeviceBuilder` never asks for
+this one. Under the tests' messenger (Step 4), first without the feature, then with it asked for by a
+`VkPhysicalDeviceVulkan13Features` of your own given to `DeviceBuilder::AddExtensionStruct` (Lesson 06):
 
-@terminal renders/make.out 29-34
+@terminal renders/make.out 30-35
 
-The layer (1.4.357, the course's) reports VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892 when the
-feature is not enabled, and nothing when it is, asked for with a `VkPhysicalDeviceVulkan13Features` of your own given to
-`DeviceBuilder::AddExtensionStruct` ([Lesson 06](lesson:6)).
+FRG's `Create` takes the flag; its default, 0, needs no feature.
 
-Is a cache still made without the feature? That is decided by the program's messenger, not by the layer alone. The run
-above made its device the way the tests do, with the tests' own messenger, which returns `VK_TRUE` so that the layer
-skips every call it reports: there `vkCreatePipelineCache` returns `VK_ERROR_VALIDATION_FAILED`, no cache is made, and
-`Create` returns that as a `VulkanCallFailed` error. FRG's own messenger returns `VK_FALSE`: the layer reports 02892
-and lets the call go on to the driver. Measured with a small plain-Vulkan program (renders/messenger47.cpp), the same
-flag on a device without the feature, once with a messenger of each kind:
+@details Deeper: the same flag under FRG's own messenger
+The tests' messenger returns `VK_TRUE`, so the layer stops every call it reports: `vkCreatePipelineCache` returns
+`VK_ERROR_VALIDATION_FAILED_EXT`, and no cache is made. FRG's own messenger returns `VK_FALSE`: the call goes on to the
+driver. A small plain-Vulkan program, the flag on a device without the feature, once with a messenger of each kind:
 
-@terminal renders/messenger47.out 2-6
+@terminal renders/messenger47.out 1-5
 
-With `VK_FALSE`, the course's GPU made the cache and returned `VK_SUCCESS`; what another driver does there was not
-measured. FRG's `Create` and `MakePipelineCacheCreateInfo` take the flag;
-the default, 0, is right on every device.
+With `VK_FALSE`, the course's GPU made the cache; what another driver does there was not measured.
+@end
 
 # Part 2 · Where the code goes
 
@@ -174,434 +166,335 @@ the default, 0, is right on every device.
 | File | What goes in it | Steps |
 |---|---|---|
 | `frg/src/Pipelines/Pipeline.cpp` (yours, from Lesson 21) | `InspectCache`, `MakePipelineCacheCreateInfo`, and `PipelineCache`'s five: `Create`, `Handle`, its deleter, `SaveToFile`, `FromFile` | 9 to 12 |
-| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 21; Lesson 45 last added to it) | the two `SetCache` | 13 |
+| `frg/src/Pipelines/GraphicsPipelineBuilder.cpp` (yours, from Lesson 21) | the two `SetCache` | 13 |
 
-Both files are Lesson 21's, so both already have the module's namespace, `FRG::Pipelines`, which every function of
-this lesson goes inside (frg/src/README.md: every `.cpp` puts its definitions in its module's namespace and names
-the other modules it uses with `using namespace` lines above it). `Pipeline.cpp` names only `FRG::Core` so far;
-Step 10's functions take a `Device` and log, and Step 10 says what that adds at the top of the file.
+Both files already open the module's namespace, `FRG::Pipelines`, and every function of this lesson goes inside it.
+`Pipeline.hpp` declares all of it, with `CacheHeader`, `CacheVerdict` and `PipelineCache`. `CacheDeleter`, declared
+inside `PipelineCache`, is the cache's deleter, as Lesson 21's `PipelineDeleter` is the pipeline's. Run
+`TestEngine.bat 47` before writing anything. All 15 tests wait, for nine functions:
 
-`Pipeline.hpp` already declares all of it, with `CacheHeader`, `CacheVerdict` and `PipelineCache`; nothing in it is
-new to you except what this lesson writes. Run `TestEngine.bat 47` (Linux: `./TestEngine.sh 47`) before writing
-anything. All 15 tests wait, for nine functions:
+@terminal sim/step-0.txt 37-53
 
-@terminal sim/step-0.txt 36-54
-
-`CacheDeleter`, declared inside `PipelineCache`, is the cache's deleter, as Lesson 21's `PipelineDeleter` is the
-pipeline's. Eight of the
-tests need no GPU; seven need one, and none of them draws.
+Eight of the tests need no GPU; seven need one, and none of them draws. From Step 10 on, the GPU traces run as those
+tests do: `device` is a `Device` made with validation layer 1.4.357, under a messenger that returns `VK_TRUE`, and each
+trace's files are written in the folder the program runs in, `<this folder>` in the comments.
 
 # Part 3 · Build it
 
-## Step 9 · The verdict {quick} `CacheVerdict InspectCache(std::span<const std::byte> blob, const CacheHeader& device) noexcept;`
+## Step 9 · The verdict {quick sim=9} `CacheVerdict InspectCache(std::span<const std::byte> blob, const CacheHeader& device) noexcept;`
 
-@job
-`InspectCache` goes in `Pipeline.cpp`, after Lesson 21's functions. It is given a blob, bytes of any length that may be
-a cache file cut short or no cache at all, and `device`, the `CacheHeader` this device writes. It answers with a
-`CacheVerdict`: `Usable`, or the first reason the blob cannot be used here (Step 4's table has one of each). It cannot
-fail, calls no Vulkan function, and logs nothing.
+`InspectCache` reads a blob's header and says whether this device can use it. `CacheHeader` holds Step 3's five fields
+as numbers: `headerSize`, `headerVersion`, `vendorId`, `deviceId` and `uuid`. On Step 3's 32 bytes:
 
-@idea
-1. **The length, before anything is read.** The header is 32 bytes (Step 3). A blob with fewer cannot hold one, and
-   reading a field from it would read past its end, so the length is checked first, before a single byte is touched.
-   Exactly 32 is fine: a header with no driver data after it is what an empty cache saves, and Step 2 measured 32 bytes
-   every time on the course's GPU.
-2. **The fields, copied out.** The five fields sit at fixed places: the size at byte 0, the version at 4, the vendor at
-   8, the device at 12, the 16-byte UUID from 16 to 31. Copy each into a `CacheHeader` of your own with `std::memcpy`,
-   rather than reading it through a pointer cast to `uint32_t*`: the bytes of a file need not sit where a `uint32_t`
-   may be read, and copying bytes is always allowed. The specification writes the fields "with the least significant
-   byte first, regardless of host byte-order", which is how every machine the course runs on stores a `uint32_t`, so the
-   copy reads them as they are.
-3. **Compared in the header's own order.** Size, then version, then vendor, device and UUID, stopping at the first that
-   differs. Size and version come first because they say how to read the rest: under another header version the later
-   fields may mean something else, so a blob in another [[layout]] is called that, not "another GPU". The vendor comes
-   before the device because another manufacturer's card is always another model too, and "another vendor" is the more
-   useful thing to tell. The figure is that order.
-4. **All of the UUID.** The UUID is the field that changes with the driver (Step 3: on this GPU it is the start of the
-   driver package's version), and a driver may change any of its 16 bytes. `std::memcmp` compares all 16 in one call:
-   it gives 0 when they are the same.
-5. **Only a judge.** `InspectCache` says what it found and nothing more: no Vulkan call, no log line. What to do about
-   the verdict is `FromFile`'s choice (Step 12). That is also why the tests can try it with made-up headers and no GPU,
-   and why it can be `noexcept`, as the header declares it.
+```
+const uint8_t saved[32] = {0x20, 0, 0, 0,  0x01, 0, 0, 0,  0x05, 0, 0x01, 0,  0, 0, 0, 0,     // Step 3's header
+                           't', '-', '7', '6', '6', '9', '0', '9', 'b', '3', '2', '1', ')', 'a', 'a', 'a'};
+std::span<const std::byte> blob = std::as_bytes(std::span(saved));   // the same 32 bytes, as std::byte
+CacheHeader here;                          // the header this GPU writes: every field 0 so far
+here.headerSize = 32u;
+here.headerVersion = 1u;
+here.vendorId = 0x10005u;
+here.deviceId = 0x0u;
+std::memcpy(here.uuid, "t-766909b321)aaa", 16u);
+CacheVerdict v1 = InspectCache(blob, here);              // Usable
+CacheVerdict v2 = InspectCache(blob.first(31u), here);   // TooSmall: 31 bytes cannot hold the header
+here.uuid[15] = 'b';                                     // a driver whose UUID ends in b
+CacheVerdict v3 = InspectCache(blob, here);              // WrongUuid
+```
 
-@figure inspect_flow
+**The contract.** Fewer than 32 bytes is `TooSmall`: such a blob holds no whole header. Otherwise the five fields
+(Step 3) are compared with `device`'s in the header's order, and the first that differs names the verdict; none:
+`Usable`.
 
-@plan
-1. If the blob holds fewer than `32u` bytes, return `CacheVerdict::TooSmall`.
-2. Make a `CacheHeader` of your own (it starts zeroed) and copy the five fields out of the blob with `std::memcpy`: the
-   header size from byte `0u`, the version from byte `4u`, the vendor from byte `8u` and the device from byte `12u`,
-   4 bytes each, then the 16 bytes of the UUID from byte `16u`.
-3. Compare them with the device's header, in this order, and return at the first that differs: the header size
-   (`CacheVerdict::BadHeaderSize`), the version (`CacheVerdict::BadVersion`), the vendor (`CacheVerdict::WrongVendor`),
-   the device (`CacheVerdict::WrongDevice`), and all 16 bytes of the UUID with `std::memcmp`
-   (`CacheVerdict::WrongUuid`).
-4. If nothing differs, return `CacheVerdict::Usable`.
+The order is size, version, vendor, device, UUID: size and version say how to read the rest, and another
+manufacturer's card is always another model too, so "another vendor" is the more useful thing to say. Further cases,
+the tests' own, each a variation of Step 3's blob:
 
-@rules
-fewer than 32 bytes is `TooSmall`, checked before any byte is read; exactly 32 bytes is `Usable` | the header is 32 bytes, and a file cut short must not be read past its end. The test tries 0, 8 and 31 bytes; another test gives exactly 32, a header with no driver data after it, which is what an empty cache saves. A limit of 8 bytes, and a limit that also refuses exactly 32, are each caught (renders/mutations.out).
-the [[layout]]: size at byte 0, version at 4, vendor at 8, device at 12, then the 16-byte UUID at 16; each 4-byte field a `uint32_t`, least significant byte first | the specification's `VkPipelineCacheHeaderVersionOne` (Step 3's figure); the tests build their blobs that way. The vendor and the device read from each other's place is caught (renders/mutations.out).
-each field is compared with `device`'s, in the header's order: size `BadHeaderSize`, version `BadVersion`, vendor `WrongVendor`, device `WrongDevice`, UUID `WrongUuid`; nothing different is `Usable` | size and version say how to read the rest, so they come first. A test sets the size, the version, the vendor and the UUID wrong and expects `BadHeaderSize`, then puts the size right and expects `BadVersion`. The size not checked, and the vendor compared before the version, are each caught (renders/mutations.out).
-vendor before device | so that another manufacturer's card is named as that, not as another model: the test changes both and expects `WrongVendor`. The device compared first is caught (renders/mutations.out).
-all 16 bytes of the UUID are compared | a driver may change any of them; the test changes the first, the eighth and the last in turn. Comparing only 8, or none, is caught (renders/mutations.out).
+| The blob | Verdict |
+|---|---|
+| 0 bytes, or 8 | `TooSmall` |
+| 64 bytes: the header, then 32 more | `Usable` |
+| vendor 0x20005 | `WrongVendor` |
+| vendor 0x20005 and device 1 | `WrongVendor`: the vendor is named |
+| device 1 | `WrongDevice` |
+| byte 0, 7 or 15 of the UUID changed | `WrongUuid` |
+| size 16, version 99, vendor and UUID changed | `BadHeaderSize`; with the size put back to 32, `BadVersion` |
+| 100 bytes of the letter x (Step 4) | `BadHeaderSize`: the size field reads 0x78787878 |
 
-@checks
+@byhand
+Q: A version that says `TooSmall` for 32 bytes or fewer. What is `v1`?
+A: `TooSmall`: every cache the course's GPU saves (32 bytes, Step 2) is refused.
+Q: A version that compares the device before the vendor. What does it say of the blob with vendor 0x20005 and device 1?
+A: `WrongDevice`, where the test expects `WrongVendor`.
+Q: A version that compares only the first 8 bytes of the UUID. What is `v3`?
+A: `Usable`: the byte that changed is the 16th, and it is never looked at.
+Q: A version that reads the vendor from byte 12 and the device from byte 8. What is `v1`?
+A: `WrongVendor`: it reads the vendor as 0, and this GPU's is 0x10005.
 
-@hint
-`blob.data()` is a `const std::byte*`, so `blob.data() + 8u` is the vendor's first byte, and `std::memcpy(&field,
-that, 4u)` copies a field out. `std::memcmp(a, b, 16u)` compares the two UUIDs and is 0 when they are the same. A
-`CacheHeader` made with `CacheHeader saved;` starts zeroed (the header gives every field a default).
+**Also required.** Copy each field out of the blob with `std::memcpy`, not through a pointer cast to `uint32_t*`: the
+bytes of a file need not sit where a `uint32_t` may be read, and copying bytes is always allowed. On x64 a version
+with casts gives the same verdicts, even for a blob at an odd address, so this is checked only by reading it.
+`noexcept` again on the definition.
 
-@pseudo
-if blob has fewer than 32 bytes: return TooSmall
-saved = a CacheHeader, copied out of the blob:
-    bytes 0..3 headerSize, 4..7 headerVersion, 8..11 vendorId,
-    12..15 deviceId, 16..31 uuid
-if saved.headerSize    != device.headerSize:    return BadHeaderSize
-if saved.headerVersion != device.headerVersion: return BadVersion
-if saved.vendorId      != device.vendorId:      return WrongVendor
-if saved.deviceId      != device.deviceId:      return WrongDevice
-if the 16 uuid bytes differ (memcmp != 0):      return WrongUuid
-return Usable
+**Write** `InspectCache` in `Pipeline.cpp`, after Lesson 21's functions.
+
+@details Need a reminder? std::span, memcpy and memcmp
+`blob.size()` is its number of bytes and `blob.data()` a pointer to the first; `blob.data() + 8` points at byte 8.
+`std::memcpy(&x, p, 4u)` copies 4 bytes from `p` into `x`. `std::memcmp(a, b, n)` compares `n` bytes and gives 0 when
+they are all equal. `blob.first(n)` is a span of its first `n` bytes. `CacheHeader` starts with every field 0.
+@end
+
+@nudge
+What must you know about the blob before you read its byte 8?
+
+@nudge
+At which byte does each field start, by Step 3's figure?
+
+@nudge
+How many bytes does the UUID have, and how many of them can a driver change?
 
 @mine
 
 @seen Seven: every verdict, and the size checks at 0, 8, 31 and exactly 32 bytes.
 
-## Step 10 · Create, and what it is made from {think} `VkPipelineCacheCreateInfo MakePipelineCacheCreateInfo(std::span<const std::byte> initialData, VkPipelineCacheCreateFlags flags = 0u) noexcept;   static Core::Result<PipelineCache> Create(const Devices::Device& device, VkPipelineCacheCreateFlags flags = 0u);   VkPipelineCache Handle() const noexcept;`
+## Step 10 · Create, and what it is made from {think sim=10} `VkPipelineCacheCreateInfo MakePipelineCacheCreateInfo(std::span<const std::byte> initialData, VkPipelineCacheCreateFlags flags = 0u) noexcept;   static Core::Result<PipelineCache> Create(const Devices::Device& device, VkPipelineCacheCreateFlags flags = 0u);   VkPipelineCache Handle() const noexcept;`
 
-@job
-Three functions and a deleter, all in `Pipeline.cpp`. `MakePipelineCacheCreateInfo` turns a blob and the flags into
-the `VkPipelineCacheCreateInfo` that `vkCreatePipelineCache` reads. `PipelineCache::Create` makes an empty cache with
-those flags, ready to build pipelines through; it fails only when Vulkan does, and then logs the error once and
-returns it. `Handle` gives the `VkPipelineCache`. `CacheDeleter::operator()`, the function `UniqueHandle` calls,
-destroys the cache when its owner goes.
+`vkCreatePipelineCache` makes a cache from a `VkPipelineCacheCreateInfo`: its flags, and the bytes to start from.
+`MakePipelineCacheCreateInfo` fills one; `Create` makes an empty cache with it, and `Handle` gives the cache's
+`VkPipelineCache`. Like every FRG object, the cache is held in a `UniqueHandle` ([Lesson 01](lesson:1)): it calls its
+deleter, here `CacheDeleter::operator()`, once, when it is destroyed holding a handle, and a move leaves the source
+empty. `std::move(cache).Value()` takes the cache out of its `Result` (Lesson 10).
 
-@idea
-1. **One create info for both ways in.** An empty cache is a create info with no initial data: the specification says
-   "If initialDataSize is zero, the pipeline cache will initially be empty". So `MakePipelineCacheCreateInfo` takes a
-   span of bytes and the flags, `Create` gives it an empty span, and Step 12 gives it a file's bytes. An empty span has
-   a size of 0 and a null `data()`, which is exactly "no initial data".
-2. **It points; it does not copy.** The create info holds the span's own pointer, so the bytes must live until
-   `vkCreatePipelineCache` has read them, as the header says ("keep it alive"). In `FromFile` they do: they are a local
-   of the same function.
-3. **The flags go through.** `Create`'s flags reach the create info as they are. The default, 0, is right on every
-   device; `EXTERNALLY_SYNCHRONIZED` needs a feature FRG's devices do not ask for (Step 7). The test uses exactly that:
-   on such a device, flags that reach Vulkan give one validation error, and flags that are lost give none.
-4. **Owned like every object FRG makes.** `vkCreatePipelineCache` gives the handle. It goes into the cache's
-   `UniqueHandle` ([Lesson 01](lesson:1)), which calls its deleter once, when it holds a handle and is destroyed, and
-   which moves the handle and empties its source, so `PipelineCache`'s moves are the header's `= default`. The deleter
-   is a `CacheDeleter` that knows the device. The device's handle is kept a second time, in `device_`, because
-   `SaveToFile` (Step 11) needs it and the deleter's copy is private to `UniqueHandle`. `PipelineCache`'s constructor
-   is private, but `Create` is a member, so it may make one.
-5. **A failure, logged where it happens.** When `vkCreatePipelineCache` fails, `Create` is the one place that knows what
-   was being made, so it logs the error and returns it: FRG's rule, from [Lesson 10](lesson:10#step-6), Step 6, that an
-   error is logged once, where it is found. Its log line needs `LogCategory()`, which the file gets from
-   `FRG_LOG_CATEGORY_FILE` ([Lesson 05](lesson:5#step-5), Step 5); Lesson 21 gave `Pipeline.cpp` none, because its
-   functions there log nothing. `PipelineCache` declares no category of its own, so its functions find the file's.
-6. **A deleter that only destroys what is there.** `CacheDeleter::operator()` calls `vkDestroyPipelineCache` with its
-   device and the handle, and only when it has both: a default-made deleter has no device, and Vulkan needs a valid one.
+```
+const std::byte blob[48]{};
+VkPipelineCacheCreateInfo info = MakePipelineCacheCreateInfo(blob, VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT);
+                                 // sType PIPELINE_CACHE_CREATE_INFO, flags EXTERNALLY_SYNCHRONIZED,
+                                 // initialDataSize 48, pInitialData blob itself: nothing is copied
+VkPipelineCacheCreateInfo empty = MakePipelineCacheCreateInfo({});   // initialDataSize 0, pInitialData null, flags 0
+{
+    auto cache = PipelineCache::Create(device);              // a cache: cache->Handle() is not VK_NULL_HANDLE
+    size_t bytes = 0;
+    VkResult r = vkGetPipelineCacheData(device.Handle(), cache->Handle(), &bytes, nullptr);  // VK_SUCCESS, bytes 32
+    PipelineCache moved = std::move(cache).Value();          // moved holds the handle
+}   // moved, then the device, destroyed: the layer reports nothing
+```
 
-@figure create_flow
+**The contract.** The create info points at the bytes given (an empty span: none, so the cache starts empty) and
+carries the flags. `Create` makes an empty cache with its flags, owned by a `UniqueHandle` with a `CacheDeleter`.
 
-@plan
-1. At the top of `Pipeline.cpp`, beside what Lesson 21 put there: include `Devices/Device.hpp` and `Core/Log.hpp`, and
-   add a using line for `FRG::Devices` next to the one for `FRG::Core` (`Create` takes a `Device`). Inside
-   `FRG::Pipelines`, above the first function, give the file its log category with `FRG_LOG_CATEGORY_FILE`, named
-   `Pipeline`, if it has none yet.
-2. `MakePipelineCacheCreateInfo`: make a value-initialised `VkPipelineCacheCreateInfo` with the sType
-   `VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO`. Set its flags to the flags given, its initial data size to the span's
-   size and its initial data pointer to the span's data. Return it.
-3. `CacheDeleter::operator()`: if both the handle and the deleter's device (its `owner`) are set, destroy the cache
-   with `vkDestroyPipelineCache`.
-4. `Handle()`: return the handle the cache's `UniqueHandle` holds.
-5. `Create`: make the create info from an empty span and the flags given, and call `vkCreatePipelineCache` with the
-   device's handle.
-6. If the result is negative, make an `Error` with `ErrorCode::VulkanCallFailed`, the name `"vkCreatePipelineCache"`
-   and the result; log it with `LogError()` in the file's category, and return it.
-7. Otherwise make a `PipelineCache`, put the handle into its `UniqueHandle` with a `CacheDeleter` holding the device's
-   handle, store the device's handle in `device_` too, and return the cache.
+"If initialDataSize is zero, the pipeline cache will initially be empty" (the specification, 1.4.357), and an empty
+span has a size of 0 and a null `data()`. The create info holds the span's own pointer, so the bytes must live until
+`vkCreatePipelineCache` has read them. One further case, the tests': `EXTERNALLY_SYNCHRONIZED` on this device, whose
+feature is off (Step 7), under the tests' messenger. `Create` returns an error, `VulkanCallFailed` from
+`vkCreatePipelineCache` with `VK_ERROR_VALIDATION_FAILED_EXT`; the layer reports 02892 once, and `Create` logs one
+Error record.
 
-@rules
-the create info has the sType, the flags given, `initialDataSize` the span's size and `pInitialData` the span's own data pointer; `pNext` is null | the test checks all four for a 48-byte blob (the pointer must be the blob's own: the create info copies nothing), and for an empty span a size of 0, a null pointer and flags 0. `pNext` must be null (VUID-VkPipelineCacheCreateInfo-pNext-pNext): a value-initialised structure has it so. The flags dropped, and a size of 0, are each caught (renders/mutations.out).
-`Create` passes its flags on to the create info | the test creates a cache with `EXTERNALLY_SYNCHRONIZED` on a device without `pipelineCreationCacheControl` (Step 7), and expects exactly one validation error, and that it names 02892 (VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892); flags that never reach Vulkan give none. `Create` giving 0 instead is caught (renders/mutations.out).
-a failed `vkCreatePipelineCache` (a negative result) is `Error(ErrorCode::VulkanCallFailed, "vkCreatePipelineCache", result)`, logged once with `LogError()`, and returned | the failure is Vulkan's, and `Create` is the one place that knows what was being made ([Lesson 10](lesson:10#step-6), Step 6). One test does make the call fail: in the tests, whose messenger returns `VK_TRUE` so that the layer skips every call it reports, `EXTERNALLY_SYNCHRONIZED` on a device without the feature returns `VK_ERROR_VALIDATION_FAILED` under the layer (1.4.357); with FRG's own messenger the call goes on and the course's GPU makes the cache (Step 7). That test counts validation errors, not Error records, so without the log line every test passes (renders/mutations.out), and this is checked only by reading it.
-the handle goes into the cache's `UniqueHandle` with `CacheDeleter{device.Handle()}`, and `Handle()` returns it | the test needs a handle that is not null, asks Vulkan for the new cache's data through it (an empty cache holds at least its 32-byte header), and moves the cache and expects the new owner to hold a handle. A `Handle()` that returns null is caught (renders/mutations.out).
-the device's handle is kept in `device_` as well | the header: `SaveToFile` needs it, and the deleter's copy is private to `UniqueHandle`. Left unset, the identity test of Step 11 crashes (renders/mutations.out).
-the deleter calls `vkDestroyPipelineCache`, and only when it has both a device and a handle | a cache never destroyed is still alive when the device is destroyed, and the layer (1.4.357) reports it, naming the `VkPipelineCache`: `vkDestroyDevice(): VkDevice 0x559ece401570 has 1 leaked objects that have not been destroyed.` (the VkDevice's handle differs from run to run; VUID-vkDestroyDevice-device-05137). The `Create` test expects only the one error it asked for and finds `got: 2 == 1`; five of the six other GPU tests fail on the same report; the seventh, SetCache's, counts no validation errors and passes (renders/deleter.out, that mutation run alone with its whole output kept). The guard: `vkDestroyPipelineCache` needs a valid device (VUID-vkDestroyPipelineCache-device-parameter); a null handle would be allowed (VUID-vkDestroyPipelineCache-pipelineCache-parameter), but then there is nothing to destroy. `UniqueHandle` calls its deleter only when it holds a handle (`UniqueHandle.hpp`), and every deleter here is made with a device, so no test reaches the guard: without it every test passes (renders/mutations.out), and it is checked only by reading it.
+@byhand
+Q: A `MakePipelineCacheCreateInfo` that never sets the flags. What does `info.flags` hold, and what does the further case give?
+A: 0. The further case then makes a cache, with no validation error: the test expects exactly one, 02892.
+Q: A deleter that destroys nothing. What happens when the device is destroyed?
+A: Layer 1.4.357 reports `VUID-vkDestroyDevice-device-05137`, a device destroyed while an object made from it is still alive, and names the `VkPipelineCache`. The `Create` test finds 2 validation errors where it expects 1 (renders/deleter.out).
+Q: A `Create` that returns the failure without logging it. What does the further case show, and does a test notice?
+A: No Error record in the Pipeline category. The test counts validation errors, not log records, so it passes (renders/mutations.out): checked only by reading it.
 
-@checks Part of the `Create` test runs only with the validation layer: without it there is no error to count, and the test checks the rest. With the layer, that part expects the one validation error, 02892 (Step 7); the test keeps that error out of the console, so What you see now shows only the test passing.
+**Also required.**
 
-@hint
-`vkCreatePipelineCache(device.Handle(), &info, nullptr, &handle)`. `PipelineCache`'s constructor is private, but
-`Create` is a member, so `PipelineCache out;` works there, and so do `out.cache_` and `out.device_`. A new
-`UniqueHandle<VkPipelineCache, CacheDeleter>(handle, CacheDeleter{device.Handle()})` is assigned to `out.cache_`. For
-the log line: `LogError() << LogCategory() << error << End();` (Lessons 05 and 10).
+- `Create`'s failure, the further case's error, is logged once and returned: a function that builds something logs its
+  failure where it finds it ([Lesson 10, Step 6](lesson:10#step-6)).
+- The log line's category is `Pipeline`, given once per file with `FRG_LOG_CATEGORY_FILE`
+  ([Lesson 05, Step 5](lesson:5#step-5)). Lesson 21 gave `Pipeline.cpp` none.
+- `Create` keeps the device's handle a second time, in `device_`: Step 11's `SaveToFile` needs it, and the deleter's
+  copy is private to `UniqueHandle`.
+- The deleter calls `vkDestroyPipelineCache` only when it has both a device and a handle. `UniqueHandle` calls it only
+  when it holds a handle, and every deleter here has a device, so no test reaches the guard: checked only by reading it.
 
-@pseudo
-MakePipelineCacheCreateInfo(initialData, flags):
-    info = zeroed, sType = PIPELINE_CACHE_CREATE_INFO, flags
-    initialDataSize = initialData.size()     (0 for an empty span)
-    pInitialData    = initialData.data()     (null for an empty span)
-    return info
+**Write** `FRG_LOG_CATEGORY_FILE`, `MakePipelineCacheCreateInfo`, the deleter, `Handle` and `Create`, in `Pipeline.cpp`.
 
-CacheDeleter(handle): if handle and owner: vkDestroyPipelineCache(owner,
-                      handle)
-Handle: the UniqueHandle's handle
+@details Need a reminder? A private constructor and a static member
+`PipelineCache()` is private, so other code cannot make an empty one. `Create` is a `static` member of the class, so it
+may: inside a member, a local object of the class can be made and its private members set, which code outside the
+class cannot do.
+@end
 
-Create(device, flags):
-    info = MakePipelineCacheCreateInfo(empty span, flags)
-    result = vkCreatePipelineCache(device, info) into handle
-    if result < 0:
-        error = Error(VulkanCallFailed, "vkCreatePipelineCache", result)
-        log it with LogError(); return it
-    out = a PipelineCache
-    out.cache_  = handle, with CacheDeleter{device's handle}
-    out.device_ = device's handle
-    return out
+@nudge
+What does an empty span give for its size and its data pointer, and what does Vulkan make of a size of 0?
+
+@nudge
+`UniqueHandle` needs a handle and a deleter. Where does each come from in `Create`?
+
+@nudge
+Which member does Step 11 need that the deleter cannot share?
 
 @mine
 
 @seen Nine: the create info, and a cache made, holding its 32-byte header, moved and destroyed; `Create`'s flags reach
-Vulkan (`EXTERNALLY_SYNCHRONIZED` gives the one validation error, 02892), and there is no other.
+Vulkan (`EXTERNALLY_SYNCHRONIZED` gives the one validation error, 02892), and there is no other. A good place to stop.
 
-## Step 11 · Save {quick} `Core::Result<void> SaveToFile(const std::filesystem::path& path) const;`
+## Step 11 · Save {quick sim=11} `Core::Result<void> SaveToFile(const std::filesystem::path& path) const;`
 
-@job
-`SaveToFile` writes the cache's bytes, as the driver gives them, to the file at `path`, replacing what was there. On
-success it logs one Info line naming the file in full and its size. When it cannot (Vulkan fails to give the bytes, or
-the file cannot be opened or written) it logs one Error and returns it. This is the one function of the lesson that
-can fail because of a file (Step 5).
+`SaveToFile` writes the cache's bytes, as the driver gives them, to a file. Vulkan gives a cache's bytes the way it
+gives every list ([Lesson 10, Step 23](lesson:10#step-23)): `vkGetPipelineCacheData` with a null pointer says how many
+there are, and the same call with a [[buffer]] of that many fills it.
 
-@idea
-1. **Ask twice.** Vulkan gives a cache's bytes the way it gives every answer of unknown size: `vkGetPipelineCacheData`
-   with a null pointer says how many bytes there are; you make room for that many; the same call with the buffer fills
-   it. The second call also writes back how many bytes it wrote, and that is the number that goes to the file.
-2. **A cache that grew is still good.** If another thread built through the cache between the two calls, the cache grew,
-   and the second call returns `VK_INCOMPLETE`. That is a success (positive), not an error: the specification says "Any
-   data written to pData is valid and can be provided as the pInitialData member" of a later create info. So only a
-   negative result is a failure.
-3. **The bytes, unchanged.** The file is opened as a binary stream, because the bytes are not text: on Windows a text
-   stream writes each byte 10 as two bytes, 13 and 10, and everything after it would move.
-4. **One way out for every failure.** Three things can fail: either call, or the file (it did not open, or the write
-   failed). Each becomes an `Error`, logged once, here, the only place that knows which step failed and the full path,
-   and then returned. A small lambda that logs an error and returns it keeps each failure to one line. The figure is
-   that path.
-5. **Say where.** Success logs one Info line with the full path: `std::filesystem::absolute` of the path given (a
-   relative path in a log does not say which folder the program ran in), written with `generic_string`, which uses `/`
-   on every system.
+```
+auto cache = PipelineCache::Create(device);
+auto saved = cache->SaveToFile("saved.cache");
+            // success. Info "Pipeline cache saved: <this folder>/saved.cache (32 bytes)"
+            // saved.cache holds the 32 bytes, Step 3's header
+auto failed = cache->SaveToFile("no_such_folder/x.cache");
+            // FileNotFound: "could not write the pipeline cache to <this folder>/no_such_folder/x.cache"
+            // and one Error record, in the Pipeline category
+```
 
-@figure save_flow
+**The contract.** The bytes go to the file unchanged, and one Info line names the file in full with its size. A
+failure (either call, or the file) is one Error, logged once and returned.
 
-@plan
-1. Work out the full path: `std::filesystem::absolute` of the path given, as a generic string.
-2. Call `vkGetPipelineCacheData` with the device in `device_`, the cache's handle, a size of `0u` to be filled in, and a
-   null data pointer. If the result is negative, return an `Error` with `ErrorCode::VulkanCallFailed`, the name
-   `"vkGetPipelineCacheData"` and the result.
-3. Make a buffer of that many chars, and call `vkGetPipelineCacheData` again with it; the size is written back. A
-   negative result is the same error.
-4. Open the file at the path as an output stream with `std::ios::binary`, and write the buffer's bytes, as many as the
-   second call said. If the file did not open or the write failed, return an `Error` with `ErrorCode::FileNotFound`
-   and the text `"could not write the pipeline cache to "` followed by the full path.
-5. Log every error of steps 2 to 4 once, with `LogError()` in the file's category, before returning it.
-6. On success, log at Info `"Pipeline cache saved: "`, the full path, and the size in brackets with the word bytes
-   (Step 5 shows such a line), then return success.
+The full path is `std::filesystem::absolute(path).generic_string()`: a relative path in a log does not say which folder
+the program ran in, and `generic_string` writes `/` on every system. The second call writes back how many bytes it
+wrote, and that is the number that goes to the file. It may return `VK_INCOMPLETE` if the cache grew between the
+calls (another thread building through it): a success, since "Any data written to pData is valid and can be provided
+as the pInitialData member" (the specification, 1.4.357). Only a negative result is a failure.
 
-@rules
-the bytes come from `vkGetPipelineCacheData` called twice, the second time with a buffer as large as the first said; the size it writes back is what goes to the file | as every Vulkan query of unknown size works. The test reads the saved file back and checks that its header is this device's: the first 32 bytes are the header Vulkan itself wrote. A save of the first 16 bytes only is caught (renders/mutations.out).
-only a negative result from either call is a failure, `Error(ErrorCode::VulkanCallFailed, "vkGetPipelineCacheData", result)`; `VK_INCOMPLETE` is a success | the specification: `VK_INCOMPLETE` says the cache grew between the calls, and "Any data written to pData is valid and can be provided as the pInitialData member". No test can make either call fail, or the cache grow between them: treating `VK_INCOMPLETE` as a failure passes every test (renders/mutations.out), so this is checked only by reading it.
-the file is opened with `std::ios::binary` | on Windows a text stream writes each byte 10 as two bytes, 13 and 10: the file would no longer hold the bytes the driver gave. This is the Windows C runtime's text mode (the C++ standard leaves it to the platform), not measured here: on Linux the two modes write the same bytes, so a text stream passes every test (renders/mutations.out), and this is checked only by reading it.
-a file that did not open, or a write that failed, is `Error(ErrorCode::FileNotFound, "could not write the pipeline cache to " + the full path)` | `FileNotFound` is the nearest code FRG has: "A shader or cache file could not be opened" (`Result.hpp`); a write that fails after the file opened gets it too. The test saves into a folder that does not exist, and checks the code and that the error's text names the folder. The write not checked, and another code, are each caught (renders/mutations.out).
-every failure is logged once, with `LogError()`, here | the header ("A failure ... once"): this is the only place that knows which step failed, and the full path. The test counts the Error records of the failed save: exactly one. Logged twice is caught (renders/mutations.out).
-the full path is `std::filesystem::absolute(path).generic_string()` | the header's `<full path>`. The test saves to an absolute path, so the path written as given passes every test (renders/mutations.out): here it is checked only by reading it (Step 12's Warning, which a test checks, uses the same full path).
-success logs, at Info, `Pipeline cache saved: FULLPATH (N bytes)`, N the size written | the header's What to log. The test looks for an Info record that starts with `"Pipeline cache saved: "`, its space included, and has `" bytes)"` in it. Another wording is caught (renders/mutations.out).
+@byhand
+Q: Open the file as a text stream, `std::ofstream out(path)`. What would a blob byte of 10 become in the file?
+A: Two bytes, 13 and 10: on Windows a text stream writes every 10 that way. Step 3's 32 bytes hold no 10, so the tests pass with a text stream (renders/mutations.out): checked only by reading it.
+Q: A version that writes `path.generic_string()` in its Info line. What does `saved`'s line say?
+A: `Pipeline cache saved: saved.cache (32 bytes)`, with no folder. The tests save to a full path, so they pass (renders/mutations.out); this trace's check catches it.
+Q: A version that never checks whether the file opened and the write worked. What is `failed`?
+A: A success, with an Info line for a file that was never written. The test of the folder that does not exist fails.
+Q: A version that logs the failure again before returning it. How many Error records does `failed` leave?
+A: 2. The test expects exactly one.
 
-@checks
+**Also required.**
 
-@hint
-`vkGetPipelineCacheData(device_, cache_.Get(), &size, nullptr)` asks for the size, a `size_t`. A `std::vector<char>`
-of that size takes the bytes, because `std::ofstream::write` takes a `const char*` and a `std::streamsize`, which is
-signed: `static_cast<std::streamsize>(size)`. A lambda that logs an `Error` and returns it keeps the three failures to
-one line each. `write` returns the stream, which tests false when the write failed.
+- Open the file with `std::ios::binary`.
+- A failed call is `Error(ErrorCode::VulkanCallFailed, "vkGetPipelineCacheData", result)`; a file that did not open,
+  or a write that failed, is `Error(ErrorCode::FileNotFound, "could not write the pipeline cache to " + full)`,
+  `FileNotFound` being the nearest code FRG has ("A shader or cache file could not be opened", `Result.hpp`).
+- No test can make either call fail, or the cache grow between them: `VK_INCOMPLETE` taken as a failure passes every
+  test (renders/mutations.out), so it is checked only by reading it.
 
-@pseudo
-full = absolute(path), as a generic string
-fail(error): log error with LogError(); return error
+**Write** `SaveToFile`, in `Pipeline.cpp`.
 
-size = 0
-result = vkGetPipelineCacheData(device_, cache, &size, null)
-if result < 0:
-    return fail(Error(VulkanCallFailed, "vkGetPipelineCacheData",
-                      result))
-bytes = size chars
-result = vkGetPipelineCacheData(device_, cache, &size, bytes)
-if result < 0: return fail(the same Error)
-out = the file at path, opened binary for writing
-if it did not open, or writing size bytes failed:
-    return fail(Error(FileNotFound,
-                      "could not write the pipeline cache to " + full))
-log Info: "Pipeline cache saved: " full " (" size " bytes)"
-return success
+@details Need a reminder? Writing bytes, and a lambda
+`std::ofstream out(path, std::ios::binary)` tests false when the file did not open. `out.write(p, n)` takes a
+`const char*` and a signed `std::streamsize`, and returns the stream, which tests false when the write failed. A lambda,
+`[&](int x) { return x + n; }`, is a function written inside another; `[&]` lets it use that function's variables.
+@end
 
 @mine
 
 @seen Eleven: a saved file whose header is this device's, with its Info line; and a save into a folder that does not
 exist, which fails with one Error naming the file.
 
-## Step 12 · Load {think} `[[nodiscard]] static Core::Result<PipelineCache> FromFile(const Devices::Device& device, const std::filesystem::path& path);`
+## Step 12 · Load {think sim=12} `[[nodiscard]] static Core::Result<PipelineCache> FromFile(const Devices::Device& device, const std::filesystem::path& path);`
 
-@job
-`FromFile` makes a cache from a file that `SaveToFile` wrote, on this run or an earlier one. When the file is this
-device's, the new cache starts with its bytes, and an Info line says so. When the file is missing, will not open, is
-not this device's, or the driver refuses it, the program still gets a working cache, an empty one, and a Warning that
-says why (Step 5). The only error it returns is `Create`'s own. Two [[helpers]] go in an unnamed namespace above it:
-`HeaderOf`, the header this device writes, and `WhyNot`, a verdict's reason in words.
+`FromFile` makes a cache from a file `SaveToFile` wrote, on this run or an earlier one. Step 11's `saved.cache` is
+there; `driver.cache` is a copy with the UUID's last byte changed to b, and `junk.cache` holds 100 x's:
 
-@idea
-1. **Every problem costs only time.** A missing, foreign or damaged file only makes this run start empty, once (Step 5).
-   So every problem ends the same way: a Warning that says why, then `Create(device)` (Step 10), which gives an empty
-   cache, or Vulkan's own error. That error is the only one `FromFile` returns. What differs is only the reason, and
-   it is worth getting right, because each reason tells the reader something different to do. The figure is the
-   order of the three questions below.
-2. **Can the file be opened?** Open it as a binary stream: on Windows a text stream would turn each 13 10 back into 10,
-   and the blob would come out shorter than it was saved. If it does not open, there are two cases worth telling
-   apart: it is not there ("does not exist yet": a first run, nothing to do), or it is there and will not open ("could
-   not be read": worth a look). `std::filesystem::exists`, in its form that takes a `std::error_code`, says which
-   without throwing.
-3. **Is it this device's?** Read every byte, then judge them with `InspectCache` (Step 9: `Usable`, or the first
-   reason not) against `HeaderOf(device)`: the header this device writes, made of the size 32, the version
-   `VK_PIPELINE_CACHE_HEADER_VERSION_ONE`, and the vendor, device and UUID from the device's `Properties()` (its GPU's
-   `VkPhysicalDeviceProperties`, [Lesson 10](lesson:10#step-28), Step 28). It must match what `SaveToFile` wrote, or
-   the file just saved would be refused. Only bytes that pass reach Vulkan: Vulkan allows only bytes that came from
-   `vkGetPipelineCacheData`, and nothing else checks that (Step 4).
-4. **Why not, in words.** A verdict that is not `Usable` becomes one short reason by `WhyNot`: "was saved by another
-   driver version" (`WrongUuid`: nothing to do after a driver update), "was saved on another GPU" (`WrongVendor`,
-   `WrongDevice`), or "is not a [[pipeline]] cache this driver can read" (`TooSmall`, `BadHeaderSize`, `BadVersion`: look
-   at the file).
-5. **Does the driver take it?** The bytes go to `vkCreatePipelineCache` through `MakePipelineCacheCreateInfo`
-   (Step 10), which points into them: they are a local of this function, so they live long enough. A driver that
-   refuses them also only costs time: a Warning, "was refused by the driver", then `Create(device)`.
-6. **Made as `Create` makes one.** The handle with its deleter, and `device_` set, since `SaveToFile` needs it on a
-   loaded cache as on a new one. Then one Info line, with the full path and the number of bytes read.
+```
+auto loaded = PipelineCache::FromFile(device, "saved.cache");
+             // a cache. Info "Pipeline cache loaded: <this folder>/saved.cache (32 bytes)"
+auto missing = PipelineCache::FromFile(device, "none.cache");
+             // a cache. Warning "Pipeline cache <this folder>/none.cache does not exist yet: starting empty"
+auto foreign = PipelineCache::FromFile(device, "driver.cache");
+             // a cache. Warning "Pipeline cache <this folder>/driver.cache was saved by another driver version: starting empty"
+auto junk = PipelineCache::FromFile(device, "junk.cache");
+             // a cache. Warning "Pipeline cache <this folder>/junk.cache is not a pipeline cache this driver can read: starting empty"
+```
 
-@figure fromfile_flow
+**The contract.** A file whose header is this device's seeds the new cache, with one Info line. Anything else is one
+Warning saying why, then `Create(device)`'s empty cache: the only error `FromFile` returns is `Create`'s.
 
-@plan
-1. Above `FromFile`, in an unnamed namespace, write `HeaderOf`: a `CacheHeader` with the header size `32u`, the version
-   `VK_PIPELINE_CACHE_HEADER_VERSION_ONE`, and the vendor, the device and the 16 UUID bytes from the device's
-   `Properties()` (its `vendorID`, `deviceID` and `pipelineCacheUUID`).
-2. Beside it, `WhyNot`: for `CacheVerdict::WrongUuid` return `"was saved by another driver version"`; for
-   `CacheVerdict::WrongVendor` and `CacheVerdict::WrongDevice`, `"was saved on another GPU"`; for any other,
-   `"is not a pipeline cache this driver can read"`.
-3. In `FromFile`, work out the full path as `SaveToFile` does. Each Warning below is `"Pipeline cache "`, the full
-   path, a space, the reason, then `": starting empty"`, logged with `LogWarning()` in the file's category; after each
-   one, return what `Create` gives for the device.
-4. Open the file as an input stream with `std::ios::binary`. If it did not open, the reason is `"could not be read"`
-   when `std::filesystem::exists` (its form with an error code) says the path is there, and `"does not exist yet"`
-   when not: warn, and return `Create`'s cache.
-5. Read every byte of the file into a buffer of chars, and [[view]] it as a span of `std::byte` with `std::as_bytes`.
-6. Judge the span with `InspectCache` against `HeaderOf` the device. If the verdict is not `CacheVerdict::Usable`, warn
-   with `WhyNot` of the verdict, and return `Create`'s cache.
-7. Make the create info with `MakePipelineCacheCreateInfo` from the span, and call `vkCreatePipelineCache`. If the
-   result is negative, warn with `"was refused by the driver"`, and return `Create`'s cache.
-8. Otherwise make the `PipelineCache` as `Create` does (the handle with its `CacheDeleter`, and `device_`). Log at Info
-   `"Pipeline cache loaded: "`, the full path, and the number of bytes read, as Step 11's line gives its size; return
-   the cache.
+The file is judged with `InspectCache` (Step 9) against `HeaderOf(device)`: the header this device writes, size 32,
+version `VK_PIPELINE_CACHE_HEADER_VERSION_ONE`, and the vendor, device and UUID of `device.Properties()`. Only bytes
+that pass reach Vulkan, through `MakePipelineCacheCreateInfo` (Step 10), which points into them. `WhyNot` turns a
+verdict into its reason, each telling the reader what to do:
 
-@rules
-`HeaderOf(device)` is size `32u`, version `VK_PIPELINE_CACHE_HEADER_VERSION_ONE`, `vendorID` and `deviceID` from `device.Properties()`, and its 16-byte `pipelineCacheUUID` | the header: a blob is judged "against this device's own header (Device::Properties: vendorID, deviceID, pipelineCacheUUID)". Loading the file just saved must give no Warning, so `HeaderOf` must match what `SaveToFile` wrote; the vendor left out is caught (renders/mutations.out).
-every problem is a Warning, then `return Create(device)`: never an error of its own | the header: "a stale or damaged cache is a performance loss, never a reason to refuse to start". The test loads a missing file and a file of 100 x's, expects a cache from each, at least two Warnings between them, and no record at Error or above (the next test checks each file's own Warning). A missing file, and a rejected file, each made an error, are caught (renders/mutations.out).
-each Warning reads `Pipeline cache FULLPATH WHY: starting empty`, FULLPATH being `std::filesystem::absolute(path).generic_string()` | the header's What to log. The test looks for each reason followed by `: starting empty`, and loads one file by a relative name to check that the Warning names it in full: a relative path in a log does not say which folder the program ran in. The path as given is caught (renders/mutations.out).
-a file that does not open: WHY is `does not exist yet` when it is not there, `could not be read` when it is | the header. The test checks the first. The second is checked only by reading it: on the course's machine the tests run as root, who can open every file, so a copy that always says "does not exist yet" passes every test (renders/mutations.out). Run as another user, a file with no read permission gives "could not be read": checked here not with the tests but with a copy of those two lines, run as root and as the user nobody on a file of mode 0 (renders/perm47.cpp; the run is renders/perm47.out, where root gets `locked: opened` and nobody `locked: could not be read`).
-the file is read whole, with `std::ios::binary` | a text stream on Windows would turn 13 10 back into 10, and the blob would come out shorter than it was saved (the Windows C runtime's text mode, not measured here). On Linux the two modes read the same bytes, so a text stream passes every test (renders/mutations.out): this is checked only by reading it.
-the bytes are judged with `InspectCache(blob, HeaderOf(device))` before Vulkan sees them | the header's What must hold: Vulkan's rules allow only bytes that came from `vkGetPipelineCacheData` (VUID-VkPipelineCacheCreateInfo-initialDataSize-00769), and nothing checks that; and only this check can say why a file was not used. Without the check, the foreign files and the file of x's go to Vulkan and no Warning gives a reason, which is caught (renders/mutations.out).
-a verdict that is not `Usable` gives WHY by `WhyNot`: `WrongUuid` is `was saved by another driver version`; `WrongVendor` and `WrongDevice` `was saved on another GPU`; `TooSmall`, `BadHeaderSize` and `BadVersion` `is not a pipeline cache this driver can read` | the header's What to log; each says what to do: nothing after a driver update or on another GPU, and look at the file when it is not a cache at all. The test writes five files, the UUID's last byte changed, the vendor, the device, cut to 16 bytes, and 100 x's, which are `WrongUuid`, `WrongVendor`, `WrongDevice`, `TooSmall` and `BadHeaderSize` (the letter x is the byte 0x78, so the size field reads 0x78787878, not 32: renders/make.out line 22 gives `BadHeaderSize`), and checks each Warning's words. `WrongDevice` called not a cache, `TooSmall` called another driver, and one message for all are each caught (renders/mutations.out). None of the files has another header version, so `BadVersion`'s words are checked only by reading it.
-a usable blob is handed to Vulkan, through `MakePipelineCacheCreateInfo(blob)` | the header's What must hold: a cache made from it holds what the driver kept last time. This is checked only by reading it: on the course's GPU a cache made from the file and an empty one hold the same 32 bytes, so a copy that hands Vulkan an empty span instead passes every test (renders/mutations.out).
-a negative result from that `vkCreatePipelineCache` is the Warning with WHY `was refused by the driver`, then `Create(device)` | the header's What to log: the bytes were this device's and the driver still would not take them, which also only costs time. Vulkan accepted even 100 x's here (Step 4), so no test reaches this: refused bytes made an error pass every test (renders/mutations.out), and it is checked only by reading it.
-a cache made from the file logs, at Info, `Pipeline cache loaded: FULLPATH (N bytes)`, N the number of bytes read | the header's What to log. The end-to-end test (Step 13) looks for an Info record that starts with `"Pipeline cache loaded: "`, its space included, and has the file's size in it, as `(32 bytes)` here. Another wording, and a wrong count, are each caught (renders/mutations.out).
-the cache made from the file is built as `Create` builds one: the handle with its deleter, and `device_` | `SaveToFile` needs `device_` on a loaded cache as on a new one (the header: "SaveToFile needs it"). No test saves a loaded cache, so `device_` left unset there passes every test (renders/mutations.out): checked only by reading it.
+| What happened | WHY in "Pipeline cache FULLPATH WHY: starting empty" |
+|---|---|
+| the file does not open, and is not there | `does not exist yet` (a first run: nothing to do) |
+| the file is there and does not open | `could not be read` (look at the file) |
+| `WrongUuid` | `was saved by another driver version` (nothing to do) |
+| `WrongVendor`, `WrongDevice` (a test changes each) | `was saved on another GPU` |
+| `TooSmall`, `BadHeaderSize`, `BadVersion` (a test cuts a file to 16 bytes) | `is not a pipeline cache this driver can read` |
+| `vkCreatePipelineCache` fails on usable bytes | `was refused by the driver` |
 
-@checks The Info line "[[Pipeline]] cache loaded" is checked by the end-to-end test, which builds a pipeline through the cache and so passes at Step 13.
+No test makes a file that is there and cannot be opened. On a file whose reading is denied to everyone, a copy of the
+answer's two lines says `could not be read`, and of a missing one `does not exist yet` (renders/perm47.out); in your
+code that row is checked only by reading it. Vulkan took even the 100 x's (Step 4), so no run here reaches "refused":
+that row is checked only by reading it too.
 
-@hint
-`std::ifstream in(path, std::ios::binary)` tests false when the file did not open. `std::filesystem::exists(path, ec)`,
-with a `std::error_code ec`, is the overload that does not throw. Read the whole file with two
-`std::istreambuf_iterator<char>`, the first `(in)`, the second default-made, into a `std::vector<char>`; wrap the first
-in an extra pair of parentheses, or the compiler reads the line as a function declaration (g++ says "parentheses were
-disambiguated as a function declaration"; what MSVC says was not checked). `std::as_bytes(std::span(bytes))` turns it into the
-`std::span<const std::byte>` that `InspectCache` takes. `WhyNot` is a `switch` that returns a `const char*`.
+@byhand
+Q: A version that hands the bytes to Vulkan without `InspectCache`. What does `junk` log?
+A: Info `Pipeline cache loaded: <this folder>/junk.cache (100 bytes)`: Vulkan accepts the x's here (Step 4), and no Warning gives a reason.
+Q: A `HeaderOf` that leaves out the vendor. What does `loaded` log?
+A: A Warning, `... saved.cache was saved on another GPU: starting empty`: the file just saved is refused.
+Q: A version that returns an error for a file that does not open. What is `missing`?
+A: An error, where the program should have started with an empty cache. The test of the missing file fails.
+Q: A `WhyNot` with one sentence for every verdict, `is not a pipeline cache this driver can read`. What does `foreign`'s Warning say?
+A: That sentence, where a driver update needs nothing done. The test of each Warning's words fails.
 
-@pseudo
-HeaderOf(device):                               (unnamed namespace)
-    props = device.Properties()
-    { size 32, VK_PIPELINE_CACHE_HEADER_VERSION_ONE, props.vendorID,
-      props.deviceID, the 16 bytes of props.pipelineCacheUUID }
-WhyNot(verdict):                                (unnamed namespace)
-    WrongUuid               -> "was saved by another driver version"
-    WrongVendor, WrongDevice -> "was saved on another GPU"
-    anything else -> "is not a pipeline cache this driver can read"
+**Also required.**
 
-FromFile(device, path):
-    full = absolute(path), as a generic string
-    (Warning(why) below is the line, at Warning:
-     "Pipeline cache " full " " why ": starting empty")
-    in = the file at path, opened binary
-    if it did not open:
-        why = "could not be read" if path exists,
-              else "does not exist yet"
-        Warning(why); return Create(device)
-    bytes = every byte of in;  blob = bytes as std::byte
-    verdict = InspectCache(blob, HeaderOf(device))
-    if verdict is not Usable:
-        Warning(WhyNot(verdict)); return Create(device)
-    info = MakePipelineCacheCreateInfo(blob)
-    if vkCreatePipelineCache(device, info) into handle < 0:
-        Warning("was refused by the driver"); return Create(device)
-    out = a PipelineCache: cache_ = handle with its deleter,
-          device_ = device's handle
-    log Info: "Pipeline cache loaded: " full " (" bytes.size() " bytes)"
-    return out
+- `HeaderOf` and `WhyNot` go in an unnamed namespace above `FromFile`.
+- The file is read whole with `std::ios::binary`: on Windows a text stream would turn each 13 10 back into 10. The
+  saved 32 bytes hold neither, so this is checked only by reading it.
+- "Does it exist?" uses `std::filesystem::exists(path, ec)`, the form with a `std::error_code` that does not throw.
+- The cache made from the file is made as `Create` makes one, `device_` included. No test saves a loaded cache, so
+  `device_` left unset there passes every test: checked only by reading it.
+- That a usable blob reaches Vulkan is checked only by reading it: on the course's GPU a cache made from the file and an
+  empty one hold the same 32 bytes (renders/mutations.out).
+
+**Write** `HeaderOf`, `WhyNot` and `FromFile`, in `Pipeline.cpp`.
+
+@details Need a reminder? Reading a whole file, and a function only this file sees
+`std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());` reads every char of `in`.
+Without the extra parentheses MSVC 19.51 reads the line as a function declaration, and the first use of `text` says
+`error C2228: left of '.size' must have class/struct/union`. Step 9's trace made a `std::span<const std::byte>` with
+`std::as_bytes`. A function inside `namespace { }` is seen only in its own file.
+@end
+
+@nudge
+Which questions does the file have to pass, and in what order, before Vulkan may see its bytes?
+
+@nudge
+After every Warning, the program still needs a cache. Which function you have already written gives one?
+
+@nudge
+`HeaderOf` must match what `SaveToFile` wrote. Where did each of its fields come from there?
 
 @mine
 
 @seen Thirteen: a missing file and a file of x's each only warn and give a cache, and each rejected file's Warning
 says why.
 
-## Step 13 · The builder's cache {quick} `GraphicsPipelineBuilder& SetCache(VkPipelineCache cache);   GraphicsPipelineBuilder& SetCache(const PipelineCache& cache);`
+## Step 13 · The builder's cache {quick sim=13} `GraphicsPipelineBuilder& SetCache(VkPipelineCache cache);   GraphicsPipelineBuilder& SetCache(const PipelineCache& cache);`
 
-@job
-Two setters, in `GraphicsPipelineBuilder.cpp`, that say which cache the builder's pipelines are built through: a
-`VkPipelineCache` handle, or FRG's own `PipelineCache`. Each returns the builder, so calls chain. Nothing else
-changes: Lesson 21's `Build` already reads the cache from the description.
+Lesson 21's `Build` already hands the description's `cache` to `vkCreateGraphicsPipelines`; until now it was always
+`VK_NULL_HANDLE`, no cache. The two setters fill it, from a `VkPipelineCache` or from FRG's own `PipelineCache`. Below,
+`cache` is a `PipelineCache` from `Create` (Step 10), and `raw` is a made-up handle, 0x47, only to see it stored: no
+pipeline is built with it.
 
-@idea
-1. **`Build` already reads it.** Lesson 21's `Build` hands the description's `cache` to `vkCreateGraphicsPipelines`;
-   until now it was always `VK_NULL_HANDLE`, no cache. So setting a cache is storing one handle in the description, and
-   returning the builder so that calls chain.
-2. **One setter does the work.** The form that takes FRG's `PipelineCache` has nothing of its own to do: it passes the
-   cache's `Handle()` (Step 10) to the other. A `VkPipelineCache` a program made some other way goes straight to the
-   first.
-3. **The handle, not the cache.** The description holds a `VkPipelineCache`, not the `PipelineCache` that owns it: the
-   program keeps its `PipelineCache` alive for as long as it builds through it, and saves it at the end.
+```
+GraphicsPipelineBuilder b;                       // b.Desc().cache: VK_NULL_HANDLE, no cache
+b.SetCache(*cache);                              // b.Desc().cache: cache->Handle()
+auto raw = reinterpret_cast<VkPipelineCache>(uintptr_t(0x47));
+GraphicsPipelineBuilder c;
+c.SetCache(raw).SetCullMode(CullMode::None);     // c.Desc().cache: 0x47, and the calls chain
+```
 
-@plan
-1. In `GraphicsPipelineBuilder.cpp`, the `SetCache` that takes a `VkPipelineCache`: store it in the description's
-   `cache` field, and return the builder.
-2. The `SetCache` that takes a `PipelineCache`: call the other `SetCache` with the cache's `Handle()`, and return what
-   it returns.
+**The contract.** `SetCache(VkPipelineCache)` stores the handle in `desc_.cache` and returns the builder.
+`SetCache(const PipelineCache&)` passes its cache's `Handle()` to the other.
 
-@rules
-`SetCache(VkPipelineCache)` stores the handle in `desc_.cache` and returns `*this` | the test sets a made-up handle and reads it back with `Desc().cache`; a builder never given one keeps `VK_NULL_HANDLE`. The end-to-end test chains it into `Build`. A setter that stores nothing is caught (renders/mutations.out).
-`SetCache(const PipelineCache&)` passes its cache's `Handle()` on to the other `SetCache` | the test checks that the description then holds the cache's `Handle()`. A setter that ignores the cache is caught (renders/mutations.out).
+The description holds the handle, not the `PipelineCache` that owns it: the program keeps its `PipelineCache` alive for
+as long as it builds through it, and saves it at the end.
 
-@checks
+@byhand
+Q: A `SetCache(VkPipelineCache)` that stores nothing. What does `b.Desc().cache` hold after `b.SetCache(*cache)`?
+A: `VK_NULL_HANDLE`: the `PipelineCache` form passes its handle to the one that stores nothing.
 
-@hint
-`desc_` is the builder's `GraphicsPipelineDesc` (Lesson 21), and `cache` is one of its fields. The second setter can
-`return` the first one's result.
-
-@pseudo
-SetCache(handle):  desc_.cache = handle; return *this
-SetCache(cache):   return SetCache(cache.Handle())
+**Write** the two `SetCache`, in `GraphicsPipelineBuilder.cpp`.
 
 @mine
 
@@ -612,11 +505,11 @@ built through again.
 
 ## Step 14 · Run the tests {quick}
 
+From the `frg` folder, the first line runs this lesson's tests, and the second this lesson's and every one before it:
+
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 47)
 TestEngine.bat 47
-REM this lesson and every one before it
 TestEngine.bat 47 upto
 ```
 
@@ -637,7 +530,7 @@ A rejected cache file's warning says why | one sentence a verdict
 SetCache records the cache a pipeline is built through | both `SetCache`
 A cache is saved, loaded, and used again | all of it, end to end, but the bytes reaching Vulkan
 
-**Done when** all 15 pass, and `TestEngine.bat 47 upto` passes too. Seven need a GPU; on a machine without one they
+**Done when** all 15 pass, and `TestEngine.bat 47 upto` passes too. Seven need your GPU; on a machine without one they
 are skipped, and say so.
 
 @box At work
@@ -653,9 +546,9 @@ cache costs time there and not in the middle of play.
 @details Merging caches, and a cache per thread
 `vkMergePipelineCaches` adds the contents of other caches into one. A program can give each thread that builds
 pipelines its own cache, created with `EXTERNALLY_SYNCHRONIZED` on a device with the feature (Step 7), and merge them
-into one before saving. FRG does not do this: its `PipelineCache` is one cache that any thread may build
-through, which the specification allows. Neither way was timed here: on the course's GPU there is nothing in the caches
-to merge.
+into one before saving. FRG does not do this: its `PipelineCache` is one cache that any thread may build through,
+which the specification allows. Neither way was timed here: on the course's GPU there is nothing in the caches to
+merge.
 @end
 
 # Where this shows up next

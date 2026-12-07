@@ -7,7 +7,7 @@ and D16_UNORM that the device can draw depth into, sample, and compare in a shad
 shadows off, and the bug report says shadows are off on every machine. `main.cpp` asks your Lesson 50
 `QueryFormatFeatures` which of the three has all three features, asks `ShadowFormat` for its choice, and passes when
 the two agree and `CheckImageSupport` allows a 2048 by 2048 shadow map of it. It builds on your Lesson 50, so FixIt
-runs it only once `TestEngine 50` has passed. Fix `ShadowFormat.hpp`; leave `main.cpp` as it is.
+runs it only once `TestEngine.bat 50` has passed. Fix `ShadowFormat.hpp`; leave `main.cpp` as it is.
 
 @output
 All three formats have everything a shadow map needs, by `QueryFormatFeatures`, yet `ShadowFormat` chose nothing:
@@ -36,5 +36,6 @@ inline VkFormat ShadowFormat(VkPhysicalDevice physical)
 }
 ```
 
-with `#include <Formats/FormatSupport.hpp>` at the top. Dropping the comparison bit from `need` would pass here too, and
-would choose a format that cannot be compared on a device where one lacks it.
+with `#include <Formats/FormatSupport.hpp>` at the top. Dropping the comparison bit from `need` is a mistake `main.cpp`
+does not catch on this machine, where all three formats have the bit (the output above): on a device where one lacks
+it, `ShadowFormat` would choose a format that cannot be compared.

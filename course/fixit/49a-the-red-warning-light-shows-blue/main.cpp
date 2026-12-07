@@ -1,7 +1,7 @@
 // fixit 49a - "A pixel read back is its components as numbers." Run it, read what it reports, and fix Readback.hpp;
 // leave main.cpp as it is.
 // main.cpp clears a 1 x 1 image to the red of a warning light, (1, 0.1, 0.05, 1), on your Lesson 49 engine, once in
-// R8G8B8A8_UNORM and once in B8G8R8A8_UNORM (the format most swapchains use), copies each out, and reads the pixel with
+// R8G8B8A8_UNORM and once in B8G8R8A8_UNORM, copies each out, and reads the pixel with
 // PixelAt. It passes when both read as that red, to one step of 255, and the validation layer reports nothing.
 #include "Readback.hpp"
 #include <Resources/Buffer.hpp>

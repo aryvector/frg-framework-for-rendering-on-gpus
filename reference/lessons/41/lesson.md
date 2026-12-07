@@ -2,7 +2,8 @@ lesson: 41
 title: Bindless descriptor indexing
 emoji: 🎟️
 kind: Engine
-time: about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.
+time: about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
+shape: 4
 
 # Warm-up
 
@@ -14,14 +15,12 @@ before you open a hint, say which way the eye's ray arrives at the surface.
 # Before you start
 
 @outcome
-How a renderer gives every texture a numbered slot in one big table, and why a slot given back cannot be handed out
-again at once. Measured (the first two on the course's GPU): a slot reused one frame too early, read wrong by almost
-every frame with two frames in flight and the validation layer (version 1.4.357, through FRG's own messenger) silent,
-synchronization validation included; deferring the reuse by the frames in flight, and no wrong frame; what the
-deferral costs in slots; and a slot released twice, given to two textures. Your FRG gains the 7 functions
-of `BindlessIndexAllocator`; all 8 tests run without a GPU.
+How a renderer gives every texture a numbered slot in one table, and why a slot given back waits before it is handed
+out again. Measured: a slot reused too early, read wrong by 15 frames of 16 with the validation layer silent; what the
+waiting costs in slots; a slot released twice. Your FRG gains the 7 functions of `BindlessIndexAllocator`; its 8 tests
+need no GPU.
 
-**Time:** about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then four steps,
+**Time:** about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then four steps,
 each checked.
 
 @figure route
@@ -32,108 +31,114 @@ each checked.
 
 ## Step 1 · An index instead of a binding {background}
 
-Up to now a draw that wants a texture binds a descriptor set holding it (Lessons 30 and 31). With hundreds of
-materials that is hundreds of sets, bound one draw at a time, and the draws sorted so that the binds are few. The
-other way, called bindless, puts every texture in one table, one large array of descriptors in one set, bound once,
-and gives each draw just the number of its texture's slot, in a push constant:
+**What it is for.** Up to now a draw that wants a texture binds a descriptor set holding it (Lesson 30, Steps 1 and
+2). A *descriptor* is a small record that tells a shader where one resource is; a *descriptor set* is a group of them,
+bound together for a draw. A scene with hundreds of textures then binds hundreds of sets, one draw at a time.
+
+**Where it sits.** The other way, called *bindless*, puts every texture in one table: one large array of descriptors
+in one set, bound once.
+
+A texture's place in the array is its *slot*, numbered from 0: in the figure, slot 0 holds the brick texture and slot
+1 the grass. A draw carries only its texture's slot number, in a push constant (Lesson 04, Step 1: a small block of
+data handed to a draw directly). The wall's draw carries 0:
 
 @figure table
 
-Lesson 42 builds that table. This lesson is the bookkeeping beside it: which slot is free, who holds which, and when
-a slot given back may be given out again. A number in a push constant is only a number. When the GPU runs the draw,
-it reads whatever the slot holds at that moment, and with frames in flight (Lesson 37, Step 1) that moment comes
-after the CPU has [[moved]] on to the next frame.
+Lesson 42 builds the table. This lesson is the bookkeeping beside it: which slot is free, and when a slot given back
+may be handed out again.
+
+**One slot, by numbers.** The GPU reads whatever slot 0 holds when it runs the wall's draw, and with frames in flight
+that is late (Lesson 37, Step 1): the CPU records frame k + 1 while the GPU still runs frame k. A frame whose work is
+submitted but not finished is *in flight*.
 
 ## Step 2 · Three states for every slot {background}
 
-A slot is free, in use by a texture, or pending: given back, but perhaps still read by a frame in flight.
+A slot is *free*, *in use* by a texture, or *pending*: given back, but perhaps still read by a frame in flight. Giving
+a slot back is called *releasing* it.
 
 @figure states
 
-The rule for pending is Lesson 37's, applied to a number. Lesson 37, Step 2 found that anything the CPU writes for a
-frame must not be written again until the frame that read it has finished. A slot's contents are written when a
-texture is given the slot, so the slot must not be given to another texture until every frame that could read it
-has finished. With frames counted by `EndFrame`, a slot released during frame N may be handed out again at frame
-N + framesInFlight.
+Pending is Lesson 37's rule applied to a number. Lesson 37, Step 2: what the CPU writes for a frame is not written
+again until the frame that read it has finished. A slot is written when a texture is given it, so a slot given back
+goes to no other texture until then. With frames counted once a frame, by a function called `EndFrame`, the rule is:
+**a slot released during frame N may be handed out again from frame N + D**, D being how many frames a released slot
+waits: its *deferral*. The class's header calls D `framesInFlight`, but it is a wait, not a count of frames in flight.
+Steps 3 and 4 measure how large D must be with 2 frames in flight.
 
 ## Step 3 · Reused too early, measured {background}
 
-A frame loop like Lesson 37's, two frames in flight, each frame waiting for its frame slot's fence before it starts
-(a frame slot, from Lessons 36 and 37: one of the two sets of command buffer and fence that the frames use in turn,
-not a table slot). The
-table is a stand-in for Lesson 42's: a host-visible buffer of numbers, where what a slot holds is written by the CPU
-when a texture is given the slot, as a descriptor would be. Each frame streams a texture in: it acquires a slot from
-this lesson's allocator, writes the texture's number into it, records some GPU work that takes a while (clears of a
-1024 by 1024 image) and then a draw, here a copy of what the slot holds into the frame's own result. Each texture is
-drawn in one frame only and released at the end of that frame, after its draw is submitted. The allocator defers
-reuse by 0, 1 or 2 frames (it is made with framesInFlight 0, 1 or 2; the loop itself always keeps 2 frames in flight):
+A small program, `renders/measure41.cpp`, runs two frames in flight; each frame first waits for the fence of the frame
+two before it (Lesson 37, Step 1; a fence is what the GPU signals when a submission has finished). Its table is a
+stand-in for Lesson 42's: a host-visible buffer of numbers, one per slot, mapped so the CPU writes it through a
+pointer (Lesson 11, Step 5). Frame k takes a slot with `Acquire`, writes k into it, records slow GPU work, then a
+"draw" that copies the slot's number into frame k's result, submits, and releases the slot. The allocator defers a
+released slot's reuse by 0, 1 or 2 frames:
 
 @terminal renders/make.out 1-15
 
 @figure timeline
 
-Deferred by 0 or by 1, every frame's texture got slot 0, and almost every frame drew the texture of the frame after
-it: frame k + 1 wrote its texture into slot 0 before frame k's draw had run. How many is a matter of timing: a frame
-reads wrong whenever the next frame's write lands before its draw, so another run or another machine need not give the
-same count (a second run here gave 15 of 16 again, deferred by 0 and by 1). Deferred by 1, a slot released in frame
-k comes free at that frame's own `EndFrame`, and frame k + 1 takes it while frame k is still in flight: one frame of
-deferral is one too few when the release comes in the frame of the draw. The last frame, with no frame after it,
-always read its own. Deferred by 2, the frames take slots 0 and 1 in turn, and every frame drew its own texture. These runs are on the course's software GPU; a real GPU was not measured
-here.
+Deferred by 0 or 1, every texture got slot 0, and 15 frames of 16 drew the next frame's texture: frame k + 1 wrote into
+slot 0 before frame k's draw ran. Deferred by 1, a slot released in frame k is free as frame k ends, while frame k is
+still in flight. Deferred by 2, the frames took slots 0 and 1 in turn, and each drew its own texture. So a slot
+released in the frame of its last draw needs a deferral of 2.
 
-The validation layer reported nothing, with synchronization validation on, as in Lesson 37, Step 2. The program makes
-its instance with FRG's own messenger (Lesson 10, Step 24): it asks the layer for warnings and errors, puts each one in
-the log, and returns `VK_FALSE`, so it stops no call; the program counts the layer's messages in the log after each
-run. That synchronization validation was on, checked in the same program with a hazard made on purpose, and which
-layer the loader found, printed at the end of the same run:
+The validation layer 1.4.357 reported nothing to FRG's messenger, which takes its warnings and errors and stops no
+call, with synchronization validation on (Lesson 26, Step 2: the part of the layer that reports two GPU accesses
+nothing orders). The early write is the CPU's, through mapped memory: not a GPU access, as Lesson 37, Step 2 found.
+
+@details Deeper: the program, and what its runs show
+Each frame takes one of two frame slots in turn (Lesson 36, Step 4: a command buffer and a fence that every second
+frame uses). The slow work is 12 clears of a 1024 by 1024 image. The program needs the reference engine, which is not
+in your copy; its output is `renders/make.out`.
+
+Which frames read wrong is a matter of timing. A second run gave the same lines (`renders/make.run2.out`); another
+machine need not. Only the course's GPU, lavapipe, was measured.
+
+The program makes its instance with FRG's own messenger (Lesson 10, Step 24): it asks the layer for warnings and
+errors, puts each message in the log under "Validation", and returns `VK_FALSE`, so it stops no call. It counts those
+records after each run. That synchronization validation was on is shown by a hazard made on purpose in the same
+program; the second line is the layer the loader found:
 
 @terminal renders/make.out 31-31
 
 @terminal renders/make.out 40-40
 
-The layer checks the GPU's accesses against each other; the write that comes too early is the CPU's, through mapped
-memory. With a real table, Lesson 42's, the write is a descriptor update, and Lesson 42 says what the layer checks
-there.
+Lesson 42, Step 4 reuses a slot too early with a real descriptor.
+@end
 
 ## Step 4 · Counted from the release {background}
 
-The rule counts from the frame in which the slot was released, not from the frame that last drew with it. Released a
-frame after its draw, at the start of the next frame before that frame's `Acquire`, the same textures:
+The rule counts from the release, not from the last draw. The same runs, each texture released a frame after its draw,
+before the next frame's `Acquire`:
 
 @terminal renders/make.out 16-30
 
-Now a deferral of 1 is enough: texture k was last read by frame k, released in frame k + 1, and handed out again in
-frame k + 2, which waited for frame k's fence before it began. A deferral of 2 is safe too, one frame longer than it
-needs. So N + framesInFlight is safe whenever the release comes in the frame of the last draw or later, and the
-allocator need not know which. Two things the rule relies on, which the frame loop must keep: `EndFrame` is called
-once a frame, after the frame's last `Release`; and a frame's `Acquire` comes after that frame has waited for its
-frame slot's fence. Deferred by 0, even the later release goes wrong: frame k + 1 releases texture k's slot and takes it
-straight back, while frame k is still in flight.
+Now deferring by 1 is enough: texture k, last read by frame k and released in frame k + 1, is handed out again in frame
+k + 2, which first waited for frame k's fence. So with 2 frames in flight a deferral of 2 is safe whenever the release
+comes in the frame of the last draw or later, and a release a frame later needs only 1. The frame loop calls
+`EndFrame` once a frame, after the frame's last release, and a frame's `Acquire` only after that frame's fence wait.
 
 ## Step 5 · What waiting costs {background}
 
-A slot that waits is a slot nobody can use. 100 textures live, 5 of them replaced every frame, for 1,000 frames, the
-allocator alone with no GPU:
+100 textures live, 5 of them replaced every frame, for 1,000 frames: the
+allocator alone, no GPU, in the same program:
 
 @terminal renders/make.out 32-36
 
-The table needs 5 more slots for every frame of deferral: the 5 released each frame wait that many frames. So a
-table is sized for the textures live at once plus those replaced per frame times the frames in flight, and the cost
-is small next to drawing the wrong texture.
+Each frame of deferral costs 5 slots, the 5 released in each frame. So a table is sized for the textures live at once,
+plus those replaced per frame times the deferral.
 
 ## Step 6 · A slot released twice {background}
 
-Releasing a slot twice is an easy mistake: two pieces of code that both think they own a texture. With a plain free
-list, both releases are taken, the slot is on the list twice, and the next two textures are given the same slot.
-This lesson's class keeps, per slot, whether it is handed out, and refuses the second release. Released twice, then
-two textures given slots, with 0 frames in flight so that a release frees at once:
+Two owners of one texture both give its slot back. The same program, with a deferral of 0, so a release frees at once:
 
 @terminal renders/make.out 37-39
 
-The second line is a model, a few lines of plain free list in the measuring program, not a GPU run: with it, both
-textures get slot 0. With one slot for both, the second texture's write would replace the first's, and the first
-texture's draws would show the second's picture (reasoned, not run). The class says `false` to the second release and
-the two textures get slots 0 and 1. A slot outside the table, or never handed out, is refused the same way.
+The heading's "0 frames in flight" is that deferral of 0. This lesson's class remembers, per slot, whether it is
+handed out, and refuses the second release. The last line is a model, a plain *free list* (Lesson 11, Step 2: the
+record of what is free) in the same program: the slot goes on the list twice, and the next two textures get the same
+slot. With one slot for two textures, the second's write replaces the first's (reasoned, not run).
 
 # Part 2 · Where the code goes
 
@@ -143,253 +148,207 @@ the two textures get slots 0 and 1. A slot outside the table, or never handed ou
 |---|---|---|
 | `frg/src/Descriptors/BindlessIndex.cpp` (new) | the 7 functions of `BindlessIndexAllocator` | 8 to 11 |
 
-The class is declared in `frg/include/Descriptors/BindlessIndex.hpp`, with its members: `capacity_` and `framesInFlight_`,
-the two numbers it is made with; `nextUnused_`, the first slot never handed out; `frame_`, the frame count `EndFrame`
-advances; `free_`, the slots given back and safe again; `pending_`, the slots given back and still waiting, each with
-`releasedOnFrame`; `held_`, one `bool` per slot, true while it is handed out; and `inUse_`, the count of those. The
-file's functions go inside `namespace FRG::Descriptors`, the module's namespace (`frg/src/README.md`); they name nothing
-from another module, so the file needs no `using namespace` line. Run `TestEngine.bat 41` (Linux:
-`./TestEngine.sh 41`) before writing anything (output from Linux; MSVC prints the parameter types in its own words,
-not run here):
+The class is declared in `frg/include/Descriptors/BindlessIndex.hpp`, with its members and their starting values:
 
-@terminal sim/step-0.txt 22-36
+| Member | What it holds | Starts at |
+|---|---|---|
+| `capacity_` | the number of slots in the table | 0 |
+| `framesInFlight_` | how many frames a released slot waits | 2 |
+| `nextUnused_` | the first slot never handed out | 0 |
+| `frame_` | the frame count, which `EndFrame` adds 1 to; 64 bits | 0 |
+| `free_` | slots given back and safe again | empty |
+| `pending_` | slots given back and still waiting, each a `PendingSlot` of `index` and `releasedOnFrame` | empty |
+| `held_` | a `std::vector<bool>`, one entry per slot, true while the slot is handed out | empty |
+| `inUse_` | how many slots are handed out now | 0 |
+
+The file starts with its module's `Pch.hpp`, then `<Descriptors/BindlessIndex.hpp>`, and puts its functions in
+`namespace FRG::Descriptors` (`frg/src/README.md` shows the shape). It names nothing from another module, so it needs
+no `using namespace` line. Run `TestEngine.bat 41` before writing anything. Every test waits for the constructor, and
+the list at the end names all seven functions:
+
+@terminal sim/step-0.txt 23-37
 
 # Part 3 · Build it
 
-## Step 8 · The constructor and the counts {quick} `BindlessIndexAllocator(uint32_t capacity, uint32_t framesInFlight);   uint32_t Capacity() const noexcept;   uint32_t InUse() const noexcept;   uint32_t Pending() const noexcept;`
+## Step 8 · The constructor and the counts {quick sim=8} `BindlessIndexAllocator(uint32_t capacity, uint32_t framesInFlight);   uint32_t Capacity() const noexcept;   uint32_t InUse() const noexcept;   uint32_t Pending() const noexcept;`
 
-@job
 The constructor makes the bookkeeping for a table of `capacity` slots, whose slots, once given back, wait
-`framesInFlight` frames before they are handed out again (Step 2). Nothing is handed out yet. `Capacity` says how many
-slots the table has, `InUse` how many are handed out now, and `Pending` how many were given back and are still
-waiting. They go in `BindlessIndex.cpp`, a new file (Step 7).
+`framesInFlight` frames. Three counts report it.
 
-@idea
-1. **Most of the starting state is written already.** The header gives every member its starting value: no slot
-   handed out (`nextUnused_` 0, `inUse_` 0), frame 0, both lists empty. So the constructor keeps only the two numbers
-   it is given: the capacity, which `Capacity` reports, and the frames in flight, which `Release` and `EndFrame`
-   (Steps 10 and 11) wait by.
-2. **One member's size depends on them.** `held_`, one `bool` per slot, all false: nothing is handed out yet.
-   `Acquire` writes it and `Release` reads it for any slot below the capacity, so it needs exactly that many entries.
-   `std::vector<bool>` has a constructor that takes a count and a value, and only round brackets call it: braces ask
-   for a list of two `bool`s.
-3. **Each count is read from where it is already kept.** The pending slots are the entries of `pending_`, so its size
-   is the count, and nothing can let the two disagree. The slots in use are spread over `held_`, and counting its
-   trues would read the whole table each time; so `Acquire` and `Release` keep a counter, `inUse_`, as they go
-   (Steps 9 and 10), and `InUse` reads it.
+```
+BindlessIndexAllocator slots{4u, 2u};   // a table of 4 slots; a slot given back waits 2 frames
+uint32_t c = slots.Capacity();          // c: 4
+uint32_t u = slots.InUse();             // u: 0: nothing handed out yet
+uint32_t p = slots.Pending();           // p: 0: nothing given back yet
+```
 
-@plan
-1. In `BindlessIndex.cpp`, inside `FRG::Descriptors`, the constructor: in its initialiser list, keep the capacity in
-   `capacity_` and the frames in flight in `framesInFlight_`, and make `held_` with round brackets, the capacity's
-   count of `false`. The body stays empty.
-2. `Capacity` returns `capacity_`; `InUse` returns `inUse_`.
-3. `Pending` returns the number of entries in `pending_`, converted to `uint32_t`.
+**The contract.** The constructor keeps both numbers and makes `held_` one `false` per slot; every other member keeps
+its starting value. `Capacity` is the capacity, `InUse` the slots handed out now, `Pending` the entries of `pending_`.
 
-@rules
-the two numbers given are kept: the capacity in `capacity_`, the frames in flight in `framesInFlight_` | `Capacity()` reports the first: the test expects 4 from an allocator made with 4. The second is what Steps 10 and 11 wait by: with the header's starting value of 2 left in its place, two tests fail (renders/mutations.out): "Zero frames in flight reuses immediately", made with 0, and "Reclaimed slots are preferred over unused space", made with 1, whose slot then waits a frame longer.
-`held_` has one entry per slot, all false, made with round brackets | `Acquire` and `Release` read and write it for any slot below the capacity (Steps 9 and 10). Braces ask for a list of two `bool`s: g++ warns that the count is narrowed and builds a vector of 2, clang refuses it (both checked here, g++ 13.3 and clang 18.1; MSVC not run here). With the braces, all 8 tests still pass (renders/mutations.out): no test hands out a slot above 1, and the one read past the vector's end, `Release(3)`'s, is undefined behaviour that happened to give the `false` the test expects. So this rule is checked only by reading it, and by g++'s warning.
-`Pending()` is the number of entries in `pending_` | the header: the slots "released but not yet eligible for reuse". "A released slot is not reused immediately" expects 1 after one release with 2 frames in flight; counting the free list instead fails it.
-`InUse()` is the number of slots handed out now | "In-use and pending counts stay honest" expects 2, then 1 after one of the two is given back, and 1 still after two `EndFrame`s; the number of slots ever handed out fails it.
+@byhand
+Q: A constructor that keeps only the capacity. What does an allocator made with a deferral of 0 then wait?
+A: 2 frames, the header's starting value of `framesInFlight_`. "Zero frames in flight reuses immediately" fails, and so does "Reclaimed slots are preferred over unused space", made with 1.
+Q: `held_{capacity, false}` in place of round brackets?
+A: Braces ask for a list of two `bool`s, and `capacity` cannot become a `bool` in braces. MSVC 19.51 refuses it: `error C2398: Element '1': conversion from 'uint32_t' to 'bool' requires a narrowing conversion`.
+Q: Two of four slots handed out, one given back with a deferral of 2. What do `InUse` and `Pending` say? And an `InUse` that returns `nextUnused_`?
+A: 1 and 1. `nextUnused_` is 2, the slots ever handed out: "In-use and pending counts stay honest" expects 1.
 
-@checks
+**Write** the constructor and the three counts in `BindlessIndex.cpp`.
 
-@hint
-`std::vector<bool>` has a constructor that takes a count and a value; in the initialiser list, `held_(capacity, false)`
-calls it, and `held_{capacity, false}` would not. `pending_.size()` is a `std::size_t`: a `static_cast<uint32_t>` turns
-it into the type `Pending` returns.
+@details Need a reminder? The member initialiser list
+The part after the constructor's colon gives each member its value before the body runs, so the body can be empty.
+Lesson 01, Step 5 wrote one for `UniqueHandle`.
+@end
 
-@pseudo
-constructor(capacity, framesInFlight):
-    capacity_ = capacity;  framesInFlight_ = framesInFlight
-    held_ = capacity entries, each false      (round brackets)
-    every other member keeps its starting value from the header
+@nudge
+Which members does the header leave without the value this table needs? Which of them depend on the two numbers given?
 
-Capacity = capacity_
-InUse    = inUse_
-Pending  = the number of entries in pending_, as a uint32_t
+@nudge
+`held_` is a `std::vector<bool>`. Which of its constructors makes a given number of entries, all one value, and in
+which order does it take the two?
+
+@nudge
+`pending_.size()` is a `std::size_t`. What does `Pending` return?
 
 @mine
 
-@seen None of 8 yet: every test also asks for `Acquire`, and the waiting lines now name it instead of the constructor.
+@seen Every test also calls `Acquire`, so each now waits for it.
 
-## Step 9 · Acquire {quick} `std::optional<uint32_t> Acquire();`
+## Step 9 · Acquire {quick sim=9} `std::optional<uint32_t> Acquire();`
 
-@job
-Hand a texture a slot nobody holds, and mark the slot as handed out. When there is no slot to give, answer with
-nothing, `std::nullopt`: a full table is an ordinary answer, not an error.
+`Acquire` hands a texture a slot nobody holds. A slot comes from one of two places: the free list, `free_` (given
+back, and safe again), or `nextUnused_` (never handed out). When neither has one, the table is full.
 
-@idea
-1. **Two places a slot can come from.** One given back and safe again, on `free_`; or one never handed out, from
-   `nextUnused_` up to the capacity.
-2. **The free list first.** The header's rule: a slot that came back is handed out before a new one, so the table
-   stays as small as it can. Otherwise a long run creeps through the whole table while freed slots sit idle. A slot
-   taken from the free list comes off it: left there, it would be handed out twice.
-3. **New slots in order, from 0.** The number goes into a push constant (Step 1), so small and dense is best:
-   `nextUnused_` is the next one, and goes up by 1 each time.
-4. **Full is an answer, not an error.** With nothing on the free list and no slot left below the capacity, the answer
-   is `std::nullopt`, which the caller must handle. A slot past the end would make the shader read outside the array.
-5. **Whatever it was, the slot is now out.** `held_` says so for that slot, and `inUse_` goes up by 1: `Release`
-   (Step 10) asks `held_` whether a slot is really out, and `InUse` reads the counter. The figure is the two checks.
+```
+BindlessIndexAllocator slots{2u, 0u};          // a table of 2 slots
+std::optional<uint32_t> a = slots.Acquire();   // a: 0, the first slot never handed out.   InUse(): 1
+std::optional<uint32_t> b = slots.Acquire();   // b: 1.   InUse(): 2
+std::optional<uint32_t> c = slots.Acquire();   // c: empty: the table is full
+```
 
-@figure acquire_flow
+**The contract.** A slot from `free_` first, taken off the list; else `nextUnused_`, which then goes up by 1; else
+`std::nullopt`. The slot handed out is marked in `held_` and counted in `inUse_`.
 
-@plan
-1. In `BindlessIndex.cpp`, `Acquire`: if `free_` is not empty, take its last entry and remove it from the list.
-2. Otherwise, if `nextUnused_` is below `capacity_`, take `nextUnused_` and add 1 to it.
-3. Otherwise return `std::nullopt`.
-4. Set the slot's entry in `held_` to true, add 1 to `inUse_`, and return the slot.
+One more case: slot 0 given back and safe again (Steps 10 and 11), slot 1 never handed out. `Acquire` gives 0. A slot
+given back comes first, or a long run creeps through the whole table while freed slots sit idle (the header's rule).
 
-@rules
-a slot from `free_` first, and only then one never handed out | the header's rule. "Reclaimed slots are preferred over unused space", which passes in Step 11, gives slot 0 back in a table of 100 and expects 0, not 1, from the next `Acquire`: with a new slot taken first it gets 1.
-slots never handed out go in order, from 0 | the test expects 0, then 1; slots counted from 1 fail it.
-a slot taken from `free_` comes off it | left on the list, it would be handed out twice: "A slot that is not in use cannot be released" gives one slot back with no frames in flight and expects the next two slots to differ, and fails when the slot stays on the list. Which freed slot is taken first does not matter, and no test has two on the list at once.
-full: `std::nullopt` | the header: "the index, or nothing when the table is full". The test makes a table of 2 and expects two slots, then none; handing out the slot past the end fails it.
-the slot given: `held_` true for it, and `inUse_` one more | `Release` asks `held_` whether the slot is really out: not marked, every release is refused, and all six tests that give a slot back fail (renders/mutations.out). The test expects `InUse()` 2 after two slots.
+@byhand
+Q: A version that reads the free list's last slot and leaves it there. A table of 4, a deferral of 0: slot 0 handed out and given back, then two `Acquire`s?
+A: 0 and 0: one slot for two textures. "A slot that is not in use cannot be released" expects two different slots.
+Q: A version that answers a full table with `capacity_` instead of nothing. What is `c`?
+A: 2: a slot past the end of the table, so the shader would read outside the array (reasoned, not run). "A full table refuses rather than overflowing" fails.
+Q: A version that never sets `held_` for the slot it hands out. What does `Release` (Step 10) say of every slot?
+A: `false`: not handed out. All six tests that give a slot back fail.
 
-@checks
+**Write** `Acquire`.
 
-@hint
-A function returning `std::optional<uint32_t>` can `return index;` with a plain `uint32_t`, and `return std::nullopt;`
-for none. `free_.back()` reads the last entry and `free_.pop_back()` removes it: the end of a vector is the cheap end
-to take from. A slot never handed out is `nextUnused_` itself: take it, then add 1 to `nextUnused_`. The test compares
-`allocator.Acquire() == 0u`: an optional equals a value only when it holds it.
+@details Need a reminder? std::optional
+`std::optional<uint32_t>` holds a number, or nothing (Lesson 11, Step 2). `return 5u;` gives one that holds 5, and
+`return std::nullopt;` one that holds nothing. `if (a)` asks which; `a == 0u` is true only when it holds 0.
+@end
 
-@pseudo
-Acquire():
-    if free_ is not empty:
-        index = the last entry of free_; remove it from free_
-    else if nextUnused_ < capacity_:
-        index = nextUnused_;  nextUnused_ += 1
-    else:
-        return nothing (std::nullopt)
-    held_[index] = true;  inUse_ += 1
-    return index
+@nudge
+Which of the two places do you look in first, and why does the header care?
+
+@nudge
+A slot taken from `free_` is out now. What must happen to its entry on the list?
 
 @mine
 
-@seen Two of 8: slots come from the start, 0 then 1, and a full table refuses.
+@seen
 
-## Step 10 · Release {think} `bool Release(uint32_t index);`
+## Step 10 · Release {think sim=10} `bool Release(uint32_t index);`
 
-@job
-Take a slot back from a texture that no longer needs it, and answer `true`. Refuse a slot that is not handed out,
-whether outside the table, never handed out, or released already (Step 6): answer `false` and change nothing. A slot
-taken back waits, pending, until every frame that could still read it has finished (Step 2), unless no frame is in
-flight: then it is free at once.
+`Release` takes a slot back from a texture that no longer needs it. It refuses a slot that is not handed out: outside
+the table, never handed out, or released already (Step 6).
 
-@idea
-1. **Is this slot out at all?** `held_` knows, but only for a slot inside the table: so the range is asked first, and
-   the vector is never read past its end. A slot that is not out (outside the table, never handed out, or released
-   already) is refused, with `false`, and nothing changes: a second release would put the slot on the free list
-   twice, and two textures would get it (Step 6).
-2. **Take it back.** `held_` false for it, and `inUse_` one less.
-3. **Is it safe to hand out again already?** That is the question `EndFrame` asks of every pending slot (Step 11),
-   counted from the frame of the release (Step 4): safe once the frame count reaches the release frame plus the frames
-   in flight. Released now, the release frame is `frame_` itself, so the answer is yes exactly when there are no frames
-   in flight. Asking `EndFrame`'s own question, rather than writing a special case for 0, keeps the two agreeing; the
-   header says so ("Release applies the same rule"). `frame_` is 64-bit (the header), so the sum cannot wrap.
-4. **Free now, or pending.** Safe: onto `free_`. Otherwise onto `pending_`, as a `PendingSlot` (the header's small
-   struct) of the slot and the frame of its release, which `EndFrame` compares against.
-5. **The answer is a `bool`.** The header marks `Release` `[[nodiscard]]`, so the compiler warns a caller who ignores
-   it: the caller learns of its own bug. The figure is this order.
+```
+BindlessIndexAllocator slots{4u, 2u};          // a slot given back waits 2 frames
+std::optional<uint32_t> a = slots.Acquire();   // a: 0.   InUse(): 1
+bool ok = slots.Release(*a);                   // ok: true.   InUse(): 0, Pending(): 1
+bool again = slots.Release(*a);                // again: false: slot 0 is not handed out. Nothing changes
+std::optional<uint32_t> b = slots.Acquire();   // b: 1: slot 0 still waits
+```
 
-@figure release_flow
+**The contract.** A slot handed out: `true`, no longer held, one fewer in use, and onto `pending_` with `frame_` as its
+release frame, or straight onto `free_` when it is already safe. Any other slot: `false`, and nothing changes.
 
-@plan
-1. In `BindlessIndex.cpp`, `Release`: if the index is not below `capacity_`, or its entry in `held_` is false, return
-   `false`. Ask the range first.
-2. Set the slot's entry in `held_` to false and take 1 from `inUse_`.
-3. If `frame_` is at least `frame_` plus `framesInFlight_`, add the slot to `free_`; otherwise add a `PendingSlot` of
-   the slot and `frame_` to `pending_`.
-4. Return `true`.
+"Already safe" is `EndFrame`'s own test (Step 11): `frame_` has reached the release frame plus `framesInFlight_`.
 
-@rules
-a slot not in use is refused: `false`, and nothing changes | the header's rule: a second release would put one slot on the free list twice. The test releases one slot twice and expects `false` the second time, then two slots that differ; then `false` for slot 3 (never handed out) and slot 4 (outside a table of 4), and `InUse()` still 2. Without asking `held_`, it fails.
-`index >= capacity_` is asked before `held_[index]` | so that the vector is never read past its end: the test's slot 4 is one past it, and a read there is undefined behaviour, not a sure failure. Asked the other way round, every test still passes (renders/mutations.out): checked only by reading it.
-a slot taken back: `held_` false for it, and `inUse_` one less | "A slot that is not in use cannot be released" acquires one slot, gives it back, acquires two, and expects `InUse()` 2 (3 if `Release` did not count down). The counts test, which passes in Step 11, also expects `InUse()` 1 and `Pending()` 1 after giving back one of two slots, with 2 frames in flight.
-safe at once exactly when `frame_ >= frame_ + framesInFlight_`: then onto `free_`; otherwise onto `pending_` | the header: "Release applies the same rule, so with 0 frames in flight a slot is free the moment it is released". "Zero frames in flight reuses immediately" expects `Pending()` 0 and the same slot back from `Acquire`, and fails when every slot goes to `pending_`. With 2 frames in flight the test expects `Pending()` 1 and a different slot from the next `Acquire`.
-the slot's `releasedOnFrame` is `frame_` | the header: a slot released during frame N is reusable at frame N + framesInFlight, so the count starts at the frame of the release (Step 4). Every test releases on frame 0, so writing 0 there passes them all (renders/mutations.out): checked only by reading it.
+Further cases, each from a new table of 4:
 
-@checks
+| What happens first | The call | Gives |
+|---|---|---|
+| a deferral of 0; slot 0 handed out | `Release(0)`, then `Acquire()` | `true`, `Pending()` 0, then slot 0 again |
+| nothing handed out | `Release(3)` | `false`: never handed out |
+| nothing handed out | `Release(4)` | `false`: outside the table |
 
-@hint
-`PendingSlot` is the header's small struct of `index` and `releasedOnFrame`; `PendingSlot{index, frame_}` makes one.
-`||` asks its left side first and stops there when it is true, which is what lets the range check guard the read of
-`held_`.
+@byhand
+Q: Released now, the release frame is `frame_` itself. With what deferral is the slot already safe?
+A: Only 0: `frame_` is at least `frame_ + framesInFlight_` only when `framesInFlight_` is 0. So asking `EndFrame`'s test gives "free at once" with a deferral of 0, and needs no special case: "Release applies the same rule" (the header).
+Q: A version with no `held_` check, a deferral of 0: slot 0 handed out, released twice, then two `Acquire`s?
+A: Both `true`; then 0 and 0, Step 6's bug. "A slot that is not in use cannot be released" fails.
+Q: A version that forgets to take 1 from `inUse_`. One slot handed out and given back, then two handed out: `InUse()`?
+A: 3 where it should be 2. "In-use and pending counts stay honest" fails, and so does "A slot that is not in use cannot be released".
+Q: A version that writes 0 as the release frame. A slot released during frame 5, a deferral of 2: from which frame is it free?
+A: From frame 6, the next `EndFrame`, where the rule says 7. Every test releases during frame 0, so all 8 pass: this one is checked only by reading it.
 
-@pseudo
-Release(index):
-    if index >= capacity_ or not held_[index]: return false
-    held_[index] = false;  inUse_ -= 1
-    if frame_ >= frame_ + framesInFlight_:    (EndFrame's rule)
-        add index to free_                    (only with 0 in flight)
-    else:
-        add PendingSlot{index, frame_} to pending_
-    return true
+**Also required.** Ask whether the index is inside the table before reading `held_[index]`: for `Release(4)` that read
+would be past the vector's end, which C++ leaves undefined (reasoned, not run). Asked the other way round, all 8 tests
+still pass (`renders/mutations.out`): this one is checked only by reading it.
+
+**Write** `Release`.
+
+@nudge
+Two things decide whether a slot is out: is the index inside the table, and what does `held_` say. Which one must be
+asked first, and how does `||` let one guard the other?
+
+@nudge
+Where does a slot go when it is safe at once, and where otherwise? What does `pending_` need to remember about it?
 
 @mine
 
-@seen Five of 8: a released slot is not reused at once, 0 frames in flight reuses at once, and a slot not in use cannot be released.
+@seen
 
-## Step 11 · EndFrame {think} `void EndFrame();`
+## Step 11 · EndFrame {think sim=11} `void EndFrame();`
 
-@job
 The frame loop calls `EndFrame` once a frame, after the frame's last `Release` and before the next frame's first
-`Acquire` (Step 4). It counts one more frame, and puts every pending slot that is now safe on the free list; the slots
-still waiting stay pending, and the slots in use are not touched.
+`Acquire` (Step 4). It counts one more frame and frees the pending slots that are now safe.
 
-@idea
-1. **Count the frame first.** `EndFrame` ends frame N and starts N + 1, so the count goes up first, and the pending
-   slots are compared against the new count: a slot released in frame N with 1 frame in flight is free from the frame
-   that starts now.
-2. **Each pending slot: safe yet?** A slot released in frame N is safe from frame N + framesInFlight (Step 2): at
-   exactly that frame the frames that could read it have finished (Steps 3 and 4), so the test is "at least", and
-   "more than" would keep it one frame longer than needed. `releasedOnFrame + framesInFlight_` adds a 32-bit number to
-   the 64-bit one, so the sum is 64-bit too. The header keeps the frame count 64-bit: at 60 frames a second a 32-bit
-   count wraps to 0 after about 828 days ([Lesson 37, Step 6](lesson:37#step-6)), and near the wrap a slot would come
-   free too early, Step 3's bug, or never.
-3. **The safe ones to the free list, the rest stay.** `inUse_` is not touched: `Release` counted these slots out
-   already.
-4. **Not erasing while walking.** Entries removed from a vector while a loop goes through it shift under the loop,
-   and the one after each removed entry is skipped (it waits a frame longer). Gather the ones that stay in a new
-   vector, and swap it in: one pass, and none skipped. No test has two slots pending at once, so a skipping walk passes
-   them all (renders/mutations.out). The figure is the walk.
+```
+BindlessIndexAllocator slots{4u, 2u};          // a slot given back waits 2 frames
+std::optional<uint32_t> a = slots.Acquire();   // a: 0
+bool ok = slots.Release(*a);                   // released during frame 0.   Pending(): 1
+slots.EndFrame();                              // frame 1.   Pending(): 1: frame 0 may still be in flight
+slots.EndFrame();                              // frame 2 = 0 + 2.   Pending(): 0: slot 0 is free
+std::optional<uint32_t> b = slots.Acquire();   // b: 0, from the free list.   InUse(): 1
+```
 
-@figure endframe_flow
+**The contract.** `frame_` goes up by 1 first. Then each pending slot with `frame_` at least its release frame plus
+`framesInFlight_` [[moves]] to `free_`; the others stay pending, and `inUse_` is not touched.
 
-@plan
-1. In `BindlessIndex.cpp`, `EndFrame`: add 1 to `frame_`.
-2. Make an empty vector of `PendingSlot` for the slots that stay.
-3. For each entry of `pending_`: if `frame_` is at least its release frame plus `framesInFlight_`, add its slot to
-   `free_`; otherwise add the entry to the new vector.
-4. Swap `pending_` with the new vector.
+@byhand
+Q: A version that compares first and counts the frame after. In the trace, what is `Pending()` after the second `EndFrame`?
+A: 1: every slot waits a frame longer. Three tests fail, among them "A released slot becomes reusable after enough frames", which expects 0 there.
+Q: The same trace with `>` in place of `>=`?
+A: 1 again: at exactly frame 2 the frames that could read slot 0 have finished (Steps 3 and 4), and `>` keeps it a frame longer. The same three tests fail.
+Q: A version that also takes 1 from `inUse_` for each slot it frees. Two slots handed out, one given back, two `EndFrame`s: `InUse()`?
+A: 0 where it should be 1: `Release` already counted that slot out. "In-use and pending counts stay honest" fails.
+Q: A walk that erases each freed entry from `pending_` as it goes and then steps on. Three slots released in one frame, all safe at once: how many stay pending?
+A: 1: after each erase the next entry moves into the place just walked, and the step skips it. No test has two slots pending at once, so all 8 pass (`renders/mutations.out`): checked only by reading it.
 
-@rules
-the frame count goes up first | the header: a slot released during frame N is reusable at frame N + framesInFlight. Counted after the comparison, every slot waits a frame longer: "A released slot becomes reusable after enough frames" expects `Pending()` 0 after the second `EndFrame`, and "Reclaimed slots are preferred over unused space" (1 frame in flight) the slot back after one; both fail, and so does the counts test, which expects `Pending()` 0 after two `EndFrame`s (renders/mutations.out).
-a pending slot is safe when `frame_ >= releasedOnFrame + framesInFlight_` | the header: reusable at N + framesInFlight, and "anything sooner risks a draw in flight holding it". The test releases a slot with 2 frames in flight, and expects `Pending()` 1 after one `EndFrame`, 0 after two, and the same slot from the next `Acquire`; `>` in place of `>=` fails it.
-a safe slot goes onto `free_`; the others stay in `pending_`; `inUse_` is not touched | the header: `EndFrame` [[moves]] "eligible slots to free". The counts test expects `Pending()` 0 and `InUse()` still 1 after two `EndFrame`s, and fails when `EndFrame` counts a freed slot out of `inUse_` again; "A released slot becomes reusable after enough frames" expects the slot back from `Acquire`, and fails when a safe slot is dropped instead of freed.
+**Write** `EndFrame`.
 
-@checks
+@nudge
+The frame that starts now is the one a slot is compared against. So which comes first, the count or the comparison?
 
-@hint
-A range-for over `pending_` with `const PendingSlot&`, a local `std::vector<PendingSlot>` for the slots that stay, and
-`std::vector::swap` at the end. `slot.releasedOnFrame + framesInFlight_` adds a 32-bit number to a 64-bit one, so the
-sum is 64-bit.
-
-@pseudo
-EndFrame():
-    frame_ += 1
-    still = an empty vector of PendingSlot
-    for each slot in pending_:
-        if frame_ >= slot.releasedOnFrame + framesInFlight_:
-            add slot.index to free_
-        else:
-            add slot to still
-    swap pending_ with still
+@nudge
+Removing entries from a vector while walking it skips some. Where else could the slots that stay go, so that the walk
+removes nothing?
 
 @mine
 
-@seen All 8.
+@seen
 
 # Run the tests
 
@@ -397,32 +356,28 @@ EndFrame():
 
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 41)
 TestEngine.bat 41
-REM this lesson and every one before it
 TestEngine.bat 41 upto
 ```
 
+The first line runs this lesson's tests, the second this lesson's and every one before it.
+
 @tests
-Slots are handed out from the start | `nextUnused_`, `Capacity`, `InUse`
-A full table refuses rather than overflowing | `std::nullopt`
-A released slot is not reused immediately | `pending_`
-A released slot becomes reusable after enough frames | `EndFrame`, `>=`
+Slots are handed out from the start | 0, then 1, and the capacity
+A full table refuses rather than overflowing | nothing from a full table
+A released slot is not reused immediately | `Pending()` 1, and another slot handed out
+A released slot becomes reusable after enough frames | free from frame N + 2, not before
 Reclaimed slots are preferred over unused space | the free list first
-In-use and pending counts stay honest | `inUse_`, `Pending`
-Zero frames in flight reuses immediately | the rule applied in `Release`
-A slot that is not in use cannot be released | `held_`
+In-use and pending counts stay honest | `InUse` and `Pending` through a release and two frames
+Zero frames in flight reuses immediately | free at once, in `Release`
+A slot that is not in use cannot be released | twice, never handed out, outside the table
 
 **Done when** all 8 pass, and `TestEngine.bat 41 upto` passes too. None needs a GPU.
 
 @box At work
-Handing out numbers for things that come and go is everywhere in a renderer and its tests: texture slots, mesh [[ids]],
-query indices, entity [[handles]]. The bug of Step 3 is the kind a test suite misses: every count is right and every
-number in range, and each wrong picture lasts one frame, and comes only when the GPU runs behind the CPU (here, in
-15 frames of 16). A test for it checks when a
-number may come back, not just that it does, as this lesson's tests do with `Pending` and the frame count. A common
-next step is a generation count kept beside each slot and handed out with the number, so that a draw holding a stale
-number can be caught rather than drawing the wrong texture.
+Texture slots, query indices and entity [[handles]] are all numbers handed out and given back. Step 3's bug passes a
+test that checks only counts and ranges, since both stay right, and each wrong picture lasts one frame. A test for it
+checks when a number may come back, as this lesson's tests do with `Pending`.
 @end
 
 # Going deeper
@@ -430,8 +385,14 @@ number can be caught rather than drawing the wrong texture.
 @details A generation per slot
 Keep a counter per slot, add 1 to it each time the slot is released, and hand out the pair (slot, generation). Whoever
 holds an old pair can be told that its texture is gone, because the slot's counter has [[moved]] on. The GPU still reads
-by slot alone, so this catches CPU-side mistakes, such as using a handle after its release; the deferral of this
-lesson is still what keeps the frames in flight safe.
+by slot alone, so this catches CPU-side mistakes only, such as using a slot after its release.
+@end
+
+@details Why the frame count is 64 bits
+At 60 frames a second a 32-bit count wraps to 0 after 2^32 / 60 seconds, about 828 days (arithmetic; Lesson 37, Step
+6). Near the wrap, a release frame plus the deferral would pass the top and come back small: a slot would come free
+too early, Step 3's bug, or never. `releasedOnFrame + framesInFlight_` adds a 32-bit number to a 64-bit one, so the
+sum is 64-bit too. Both are reasoned, not run: no trace here makes a 32-bit count.
 @end
 
 # Where this shows up next

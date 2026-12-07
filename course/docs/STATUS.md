@@ -7,6 +7,26 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 41 TO 50 ON WINDOWS, 7 December
+
+Lessons 41 to 50 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to
+40 below, their fixits and shipped files included, and are in the fourth shape (the shader Lessons 43, 44 and 46 keep
+their "Work it out" part). Each lesson was redone by one agent and reviewed by another that did not write it; every
+finding was fixed and re-checked. Lessons 51 to 154 are not redone yet.
+
+Checked 7 December, each run here:
+- traces: 10 of 10 lessons hold every check; page code blocks against the traces: 10 of 10;
+- answer lines outside the held parts: 0 in every engine lesson (41, 42, 45, 47, 48, 49, 50);
+- shipped files (`lessons/renders/41` to `50`, 60 files): no trace program and no answer; the lines the answer-line
+  scan flags in 43, 46 and 50 are given constants or a bare declaration, each judged so;
+- pictures on pages 41 to 50: 8, each identical to a render made here;
+- fixits 41a to 50a: each broken version fails, each fixed version passes;
+- pages: `tools/check_pages.py` all ok; 13996 links and anchors, 0 broken; terms, navigation, site index and reviews
+  rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (7 December, 27 minutes): its report the same, line
+  for line, as the run for Lessons 01 to 40, times aside.
+Not checked here: a hardware GPU.
+
 ## LESSONS 21 TO 40 ON WINDOWS, 4 December
 
 Lessons 21 to 40 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to

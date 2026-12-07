@@ -1,17 +1,34 @@
 """Lesson 44's measurements: Porter and Duff's over, worked out in numpy for three half-covering layers in each order
 and grouped through a layer of its own, with straight and premultiplied alpha; and the lesson's two panels drawn by
-shadertool with the lesson's shader and with each wrong one, read back from the PNG."""
-import subprocess, sys, tempfile
+shadertool with the lesson's shader and with each wrong one, read back from the PNG.
+Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`; shadertool
+runs through the course's shadertool.bat, as a learner runs it, from a temporary folder.
+Not in your copy: it holds the answer's lines (head.glsl and PRE and RIGHT below), and imports the maintainer's tools.
+    python3 measure44.py COURSE > make.out      (pictures the page shows go to COURSE/lessons/images)"""
+import json, re, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image
+sys.path.insert(0, 'C:/home/you/frgtools')
+from wintools import bat_env
+ENV_VARS = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as a learner runs it; no progress is written
 
-COURSE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/home/you/gpud-course')
+COURSE = Path(sys.argv[1]).resolve()
 HERE = Path(__file__).resolve().parent
-ST = COURSE / 'shadertool' / 'build' / 'shadertool'
 IMAGES = COURSE / 'lessons' / 'images'
-WORK = Path(tempfile.mkdtemp())
+WORK = Path(tempfile.mkdtemp(prefix='m44-'))
 HEAD = (HERE / 'head.glsl').read_text()
+LAST = ['']   # the output of the last shadertool run
+RUNS = []     # one entry per shadertool run: (kind, without the layer?, validation errors it reported, exit code)
+
+def st(*args, kind, extra=None):
+    """shadertool.bat with these arguments, run from WORK; the run's result, recorded in RUNS."""
+    r = subprocess.run(['cmd', '/c', str(COURSE / 'shadertool.bat'), *map(str, args)], cwd=WORK, capture_output=True,
+                       text=True, encoding='utf-8', errors='replace', env={**ENV_VARS, **(extra or {})})
+    LAST[0] = r.stdout + r.stderr
+    errs = re.search(r'(\d+) validation error\(s\) were reported', LAST[0])
+    RUNS.append((kind, 'validation layers not installed' in LAST[0], int(errs.group(1)) if errs else 0, r.returncode))
+    return r
 
 far, mid, near = np.array([1, 0, 0, .5]), np.array([0, 1, 0, .5]), np.array([0, 0, 1, .5])
 black = np.array([0, 0, 0, 1.])
@@ -30,7 +47,7 @@ lay_p = over(over(np.zeros(4), pm(mid)), pm(near))
 print('== mid and near into a transparent layer first, then the layer over far over black')
 print('  the layer, drawn straight      ', show(lay_s), f'alpha {lay_s[3]:.2f}')
 print('  the layer, drawn premultiplied ', show(lay_p), f'alpha {lay_p[3]:.2f}')
-print('  the two equal in all four channels:', bool(np.allclose(lay_s, lay_p)))
+print('  the two equal in all four channels:', 'yes' if np.allclose(lay_s, lay_p) else 'no')
 print('  put over straight              ', show(straight(straight(black, far), lay_s)))
 print('  put over premultiplied         ', show(over(over(black, pm(far)), lay_p)))
 print('  drawn straight, put over premultiplied:', show(over(over(black, pm(far)), lay_s)))
@@ -82,8 +99,9 @@ def render(body, name, size=('512', '256')):
     f = WORK / f'{name}.frag'
     f.write_text(HEAD + body)
     out = WORK / f'{name}.png'
-    r = subprocess.run([str(ST), str(f), '--headless', '--strict', '--size', *size, '--out', str(out)], capture_output=True, text=True)
-    if r.returncode: print(r.stdout, r.stderr); sys.exit(1)
+    r = st('--file', f, '--headless', '--strict', '--size', *size, '--out', out, kind='render')
+    if r.returncode != 0:
+        print(r.stdout, r.stderr); sys.exit(1)
     return Image.open(out).convert('RGB'), out
 ref, path = render(RIGHT, 'right')
 IMAGES.mkdir(parents=True, exist_ok=True)
@@ -106,8 +124,35 @@ SPEC = COURSE / 'shader-specs' / 'lesson44.spec'
 def checks(body, name):
     f = WORK / f'{name}-check.frag'
     f.write_text(HEAD + body)
-    r = subprocess.run([str(ST), str(f), '--check', str(SPEC)], capture_output=True, text=True, cwd=WORK)
+    r = st('--file', f, '--check', SPEC, kind='check')
     return next(l for l in r.stdout.splitlines() if 'passing' in l).strip().split('.')[0]
 print('== lesson44.spec on the right model, and on each wrong one')
 for key, body in [('right', RIGHT)] + list(WRONG.items()):
     print(f'  {key:20s} {checks(body, key.replace(" ", ""))}')
+
+# the layer every run above loaded (the loader's own report, from one more render, and the layer's manifest), and
+# whether shadertool loaded it in every one: it prints "validation layers not installed; continuing without" when not
+print('== the validation layer of the runs above')
+assert st('--file', WORK / 'right.frag', '--headless', '--strict', '--size', 2, 2, '--out', WORK / 'layer.png',
+          kind='render', extra={'VK_LOADER_DEBUG': 'layer'}).returncode == 0, LAST[0]
+lib = next((l.split('Loading layer library ')[1].strip() for l in LAST[0].splitlines()
+            if 'Loading layer library' in l and 'khronos_validation' in l), None)
+if lib:
+    man = Path(re.sub(r'\.dll$', '.json', lib.replace('\\.\\', '\\')))
+    layer = json.loads(man.read_text())['layer']
+    where = "the Vulkan SDK's" if 'VulkanSDK' in man.parts else str(man.parent)   # the folder the loader found it in
+    print(f"  {layer['name']} {layer['api_version']}, {man.name} ({where})")
+else:
+    print('  the loader loaded no validation layer')
+ren = [r for r in RUNS if r[0] == 'render']; chk = [r for r in RUNS if r[0] == 'check']
+print(f'  shadertool runs: {len(RUNS)}, of which it ran without the validation layer: {sum(r[1] for r in RUNS)}')
+print(f'    {len(ren)} renders with --strict (exit non-zero on any validation error), '
+      f'{"all exit 0" if all(r[3] == 0 for r in ren) else "NOT all exit 0"}')
+print(f'    {len(chk)} --check runs (a validation error adds a failing check); validation errors reported: '
+      f'{sum(r[2] for r in chk)}')
+
+# the GPU all the runs above ran on, as shadertool --info names it
+print('== the GPU (shadertool --info)')
+info = st('--info', kind='info').stdout.splitlines()
+for key in ('device ', 'api version'):
+    print('  ' + next(l.strip() for l in info if l.startswith(key)))

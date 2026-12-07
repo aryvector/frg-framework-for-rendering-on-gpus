@@ -13,9 +13,17 @@ rendered picture contradicting an earlier version of this script.
 # (DejaVu Sans), its size and anchor resolved as the browser resolves them —
 # attribute, inline style, class rule from the page's <style> blocks, enclosing
 # group, then the page's 17px — and each rectangle by its edges.
-import re, html, subprocess
+import re, html, subprocess, time
 from pathlib import Path
 from PIL import ImageFont
+def read_page(p):
+    """p's text. While lesson.py replaces a page, Windows refuses to open it for a moment (PermissionError): try again,
+    for up to 10 s."""
+    for i in range(50):
+        try: return p.read_text()
+        except PermissionError:
+            if i == 49: raise
+            time.sleep(0.2)
 FONT = subprocess.run(['fc-match', '-f', '%{file}', 'sans-serif'], capture_output=True, text=True).stdout.strip()
 BODY_PX = 17.0
 # Renderers and platform fonts differ: measured here, the renderer drew text about 5% wider
@@ -94,7 +102,7 @@ def texts(svg_open, body, rules):
 def scan(pages):
     out = []
     for p in pages:
-        s = p.read_text(); rules = class_rules(s)
+        s = read_page(p); rules = class_rules(s)
         for m in re.finditer(r'<svg([^>]*viewBox="([-0-9. ]+)"[^>]*)>(.*?)</svg>', s, re.S):
             vx, vy, vw, vh = [float(x) for x in m.group(2).split()]
             for a, inner, txt, x, y, fs, anc in texts(m.group(1), m.group(3), rules):
@@ -114,7 +122,7 @@ def collisions(pages, pad=1.0):
     """Pairs of texts in the same diagram whose boxes overlap."""
     out = []
     for p in pages:
-        s = p.read_text(); rules = class_rules(s)
+        s = read_page(p); rules = class_rules(s)
         for m in re.finditer(r'<svg([^>]*viewBox="([-0-9. ]+)"[^>]*)>(.*?)</svg>', s, re.S):
             boxes = []
             for a, inner, txt, x, y, fs, anc in texts(m.group(1), m.group(3), rules):

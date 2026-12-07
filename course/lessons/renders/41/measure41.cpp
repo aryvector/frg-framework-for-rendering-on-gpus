@@ -1,5 +1,6 @@
-// Lesson 41's measurements on the course's GPU, built against the reference engine (make.sh): a slot reused too early,
-// shown with a table the GPU reads while frames are in flight; and what deferring the reuse costs in slots.
+// Lesson 41's measurements on the course's GPU: a slot reused too early, shown with a table the GPU reads while frames
+// are in flight; what deferring the reuse costs in slots; and a slot released twice.
+// It needs the reference engine, which is not in your copy; its output is make.out.
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include <Descriptors/BindlessIndex.hpp>
@@ -187,9 +188,8 @@ TEST_CASE("Lesson 41 measurements")
         (void)rig.device->GraphicsQueue().Submit(si, VK_NULL_HANDLE);
         REQUIRE(rig.device->WaitIdle());
         uint32_t hazards = 0u;
-        for (const auto& r : sink->Records())   // layer 1.3.275 names it "SYNC-HAZARD-...", layer 1.4.357 "... hazard detected."
-            hazards += r.category == "Validation" && (r.message.find("SYNC-HAZARD") != std::string::npos ||
-                                                      r.message.find(" hazard detected.") != std::string::npos) ? 1u : 0u;
+        for (const auto& r : sink->Records())   // layer 1.4.357's message for it ends "... hazard detected."
+            hazards += r.category == "Validation" && r.message.find(" hazard detected.") != std::string::npos ? 1u : 0u;
         std::printf("== the check that synchronization validation is on: two copies into one place, no barrier: %s\n",
                     hazards ? "reported as a hazard" : "NOT reported");
         sink->Clear();
@@ -239,7 +239,7 @@ TEST_CASE("Lesson 41 measurements")
         std::printf("  without the check:    both releases taken; the two textures get slots %u and %u\n", x, y);
     }
 
-    // ---- which validation layer the runs above loaded (the loader finds it through VK_LAYER_PATH, set by env.sh)
+    // ---- which validation layer the runs above loaded (the one the Vulkan loader found)
     {
         uint32_t layerCount = 0u;
         vkEnumerateInstanceLayerProperties(&layerCount, nullptr);

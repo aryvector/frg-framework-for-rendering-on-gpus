@@ -157,7 +157,7 @@ std::optional<Error> Unsupported(VkFormat format, const FormatInfo* f)
         return Error(ErrorCode::NotSupported, name + " is compressed: it is decoded a block at a time, not a texel (Lesson 51)");
     if (f->format == VK_FORMAT_E5B9G9R9_UFLOAT_PACK32)
         return Error(ErrorCode::NotSupported, name + " shares one exponent between its components, which this does not decode");
-    if (f->format == VK_FORMAT_R16G16_S10_5_NV)                          // the table, from the 1.3.275 registry, calls it SINT
+    if (f->format == VK_FORMAT_R16G16_S10_5_NV)                          // the table, from an older registry (Vulkan 1.3), calls it SINT
         return Error(ErrorCode::NotSupported, name + " is fixed point, its last 5 bits a fraction, which this does not decode");
     for (size_t i = 0; i + 2 < name.size(); ++i)            // R10X6, R12X4: padding bits beside a component (the YCbCr family)
         if ((name[i] == 'R' || name[i] == 'G' || name[i] == 'B' || name[i] == 'A') && std::isdigit(static_cast<unsigned char>(name[i + 1])))

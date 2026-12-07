@@ -1,13 +1,21 @@
 """Lesson 43's measurements: what a depth value can tell apart at each distance, standard and reversed, in a 32-bit
 float depth buffer and in a 24-bit one, worked out with the arithmetic the GPU does (numpy's float32), and the picture
 the lesson's shader draws, read back from shadertool's PNG.
+Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`; shadertool
+runs through the course's shadertool.bat, as a learner runs it, from a temporary folder.
+Not in your copy: it holds the answer's lines (the bodies below), and imports the maintainer's tools.
+    python3 measure43.py COURSE > make.out      (the pictures the page shows go to COURSE/lessons/images)
 
 The projection: near 0.1, far 1000, Vulkan's depth range 0 to 1. Standard depth is f/(f-n) - f n/((f-n) d) for a
-surface at distance d: 0 at the near plane, 1 at the far one. Reversed, n/d (f-d)/(f-n)... computed as A + B/d with
-its own A and B: 1 at the near plane, 0 at the far one."""
-import sys
+surface at distance d: 0 at the near plane, 1 at the far one. Reversed is computed as A + B/d with its own A and B:
+1 at the near plane, 0 at the far one."""
+import json, re, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
+from PIL import Image
+sys.path.insert(0, 'C:/home/you/frgtools')
+from wintools import bat_env
+ENV_VARS = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as a learner runs it; no progress is written
 
 f32 = np.float32
 N, F = f32(0.1), f32(1000.0)
@@ -56,15 +64,24 @@ for d in (1.0, 10.0, 100.0, 500.0, 900.0):
 # ---- the lesson's picture, drawn by shadertool: two halves, standard (left) and reversed (right); across each half the
 # distance d from kNear to kFar on a log axis, up the picture the separation eps from 1e-8 (bottom) to 0.1 (top);
 # white where the depth of d and of d (1 + eps) differ, black where a depth buffer could not tell the two apart
-import subprocess, tempfile
-from PIL import Image
-COURSE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/home/you/gpud-course')
+COURSE = Path(sys.argv[1]).resolve()
 HERE = Path(__file__).resolve().parent
-ST = COURSE / 'shadertool' / 'build' / 'shadertool'
 IMAGES = COURSE / 'lessons' / 'images'
-WORK = Path(tempfile.mkdtemp())
+WORK = Path(tempfile.mkdtemp(prefix='m43-'))
 HEAD = (HERE / 'head.glsl').read_text()
 W, H = 512, 256
+LAST = ['']   # the output of the last shadertool run
+RUNS = []     # one entry per shadertool run: (kind, without the layer?, validation errors it reported, exit code)
+
+def st(*args, kind, extra=None):
+    """shadertool.bat with these arguments, run from WORK; the run's result, recorded in RUNS."""
+    r = subprocess.run(['cmd', '/c', str(COURSE / 'shadertool.bat'), *map(str, args)], cwd=WORK, capture_output=True,
+                       text=True, encoding='utf-8', errors='replace', env={**ENV_VARS, **(extra or {})})
+    LAST[0] = r.stdout + r.stderr
+    errs = re.search(r'(\d+) validation error\(s\)', LAST[0])
+    RUNS.append((kind, 'validation layers not installed' in LAST[0], int(errs.group(1)) if errs else 0, r.returncode))
+    return r
+
 PRE = '''
 void main()
 {
@@ -104,9 +121,8 @@ def render(body, name):
     f = WORK / f'{name}.frag'
     f.write_text(HEAD + body)
     out = WORK / f'{name}.png'
-    r = subprocess.run([str(ST), str(f), '--headless', '--strict', '--size', str(W), str(H), '--out', str(out)],
-                       capture_output=True, text=True)
-    if r.returncode: print(r.stdout, r.stderr); sys.exit(1)
+    r = st('--file', f, '--headless', '--strict', '--size', W, H, '--out', out, kind='render --strict')
+    if r.returncode: print(LAST[0]); sys.exit(1)
     return Image.open(out).convert('L'), out
 ref, path = render(RIGHT, 'right')
 IMAGES.mkdir(parents=True, exist_ok=True)
@@ -171,8 +187,8 @@ SPEC = COURSE / 'shader-specs' / 'lesson43.spec'
 def checks(body, name):
     f = WORK / f'{name}-check.frag'
     f.write_text(HEAD + body)
-    r = subprocess.run([str(ST), str(f), '--check', str(SPEC)], capture_output=True, text=True, cwd=WORK)
-    return next(l for l in r.stdout.splitlines() if 'passing' in l).strip().split('.')[0]
+    st('--file', f, '--check', SPEC, kind='check')
+    return next(l for l in LAST[0].splitlines() if 'passing' in l).strip().split('.')[0]
 print('== lesson43.spec on the right model, and on each wrong one')
 for key, body in [('right', RIGHT)] + list(WRONG.items()):
     print(f'  {key:26s} {checks(body, key.replace(" ", "").replace("-", ""))}')
@@ -180,3 +196,28 @@ print('== the distance and the separation at the check pixels (pixel centres)')
 for x, y in CHECKS:
     u = ((x % (W // 2)) + 0.5) / (W // 2)
     print(f'  ({x:3d}, {y:3d})  {"reversed" if x >= W // 2 else "standard"}: d = {0.1 * 10000 ** u:7.1f} m, eps = {10 ** (-8 + 7 * (1 - (y + 0.5) / H)):.1e}')
+
+# ---- the runs above, and the GPU they ran on: which validation layer (the library the loader loaded for one more
+# --strict render, and its manifest), and whether shadertool loaded it in every run: it prints "validation layers not
+# installed; continuing without" when it cannot
+print('== the validation layer of the runs above')
+r = st('--file', WORK / 'right.frag', '--headless', '--strict', '--size', 2, 2, '--out', WORK / 'layer.png',
+       kind='render --strict', extra={'VK_LOADER_DEBUG': 'layer'})
+assert r.returncode == 0, LAST[0]
+lib = next((l.split('Loading layer library ')[1].strip() for l in LAST[0].splitlines()
+            if 'Loading layer library' in l and 'khronos_validation' in l), None)
+if lib:
+    man = Path(re.sub(r'\.dll$', '.json', lib.replace('\\.\\', '\\')))
+    layer = json.loads(man.read_text())['layer']
+    where = "the Vulkan SDK's" if 'VulkanSDK' in man.parts else 'not the SDK\'s'
+    print(f"  {layer['name']} {layer['api_version']}, {man.name} ({where})")
+else:
+    print('  the loader loaded no validation layer')
+for kind in sorted({k for k, *_ in RUNS}):
+    rs = [r for r in RUNS if r[0] == kind]
+    print(f'  {kind}: {len(rs)} runs, {sum(r[1] for r in rs)} without the layer, {sum(r[2] for r in rs)} validation errors,'
+          f' {sum(r[3] != 0 for r in rs)} with a non-zero exit')
+st('--info', kind='info')
+print('== the GPU (shadertool --info)')
+for key in ('device ', 'api version'):
+    print('  ' + next((l.strip() for l in LAST[0].splitlines() if l.strip().startswith(key)), f'{key.strip()}: not printed'))

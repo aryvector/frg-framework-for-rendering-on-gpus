@@ -12,6 +12,7 @@ Prints each finding as file:line: text; exit 0 only if there are none.
 """
 import html, re, sys
 from pathlib import Path
+from readpage import read_page
 
 ROOT = Path(__file__).resolve().parent.parent
 MACRO = re.compile(r'\bFRG_[A-Z][A-Z0-9_]*')
@@ -27,7 +28,7 @@ def scan(name, lines, first=1):
 
 
 def readme_blocks(p):
-    found, text = [], p.read_text().splitlines()
+    found, text = [], read_page(p).splitlines()
     inside = False
     for i, line in enumerate(text, 1):
         if line.startswith('```'):
@@ -38,7 +39,7 @@ def readme_blocks(p):
 
 
 def page_blocks(p):
-    found, s = [], p.read_text()
+    found, s = [], read_page(p)
     for m in re.finditer(r'<pre[^>]*>(.*?)</pre>', s, re.S):
         code = html.unescape(re.sub(r'<[^>]+>', '', m.group(1)))
         line0 = s.count('\n', 0, m.start()) + 1
@@ -66,7 +67,7 @@ def main(args):
         for p in sorted(Path(d).rglob('*.[ch]pp')):
             if not app_file(p.resolve()): continue
             files += 1
-            found += scan(str(p), p.read_text().splitlines())
+            found += scan(str(p), read_page(p).splitlines())
     for f in found: print(f'  {f}')
     print(f'app sources: {len(found)} findings in {len(readmes)} READMEs, {len(pages)} app pages and {files} source files')
     return 1 if found else 0

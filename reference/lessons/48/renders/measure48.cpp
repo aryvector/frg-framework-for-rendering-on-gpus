@@ -1,6 +1,7 @@
-// Lesson 48's measurements on the course's GPU, built against the reference engine (make.sh): the image limits; mip
+// Lesson 48's measurements on the course's GPU, built against the reference engine (make.py): the image limits; mip
 // chains of a 3D image and of an array of the same size, and their memory; each view rule broken through plain
 // vkCreateImageView, with what the validation layer says beside ImageViewProblems; and each image type sampled.
+// make.py and the reference engine it builds this against are not in your copy; what it printed is make.out.
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include "RawCompute.hpp"
@@ -244,7 +245,7 @@ TEST_CASE("Lesson 48 measurements")
     std::printf("  validation: %s\n", Vuids().c_str());
 }
 
-// A view of no mip levels: run by make.sh (-tc) in a process of its own, so that a crash in that call cannot stop the rest.
+// A view of no mip levels: run by make.py (-tc) in a process of its own, so that a crash in that call cannot stop the rest.
 TEST_CASE("Lesson 48 measurements: a view of no mip levels")
 {
     FRG_REQUIRE_GPU();

@@ -66,8 +66,8 @@ enum class CacheVerdict
  * @par What to check
  * Size first, then each header field in turn, in the header's order, returning
  * at the first mismatch. The UUID is the interesting one: it changes with the
- * driver (on the course's GPU it is the first 16 characters of Mesa's package
- * version), which is why a cache
+ * driver (on the course's GPU it is 16 characters of text from the git commit of
+ * the Mesa build, filled up with the letter a: Lesson 47, Step 3), which is why a cache
  * that worked yesterday can be foreign today.
  */
 [[nodiscard]] CacheVerdict InspectCache(std::span<const std::byte> blob,

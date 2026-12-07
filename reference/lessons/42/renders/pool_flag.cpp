@@ -2,7 +2,7 @@
 // made without VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT (VUID-VkDescriptorSetAllocateInfo-pSetLayouts-03044)?
 // Plain Vulkan, no engine: the table's layout (binding 0, 8 combined image samplers, the four binding flags, the
 // UPDATE_AFTER_BIND_POOL layout flag) and a pool of 8 samplers for 1 set, made once with the pool flag and once without.
-//   bash pool_flag.sh > pool_flag.out
+//   python pool_flag.py > pool_flag.out
 #include <vulkan/vulkan.h>
 #include <cstdio>
 #include <cstring>

@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -21,7 +21,7 @@ def route():
     s.arrow(583, 47, 593, 47)
     s.box(594, 22, 76, 50, ['Step 12', 'load'], 'blue', 11, bold_first=True)
     s.arrow(671, 47, 681, 47)
-    s.box(682, 22, 70, 50, ['13, 14', 'SetCache'], 'green', 11, bold_first=True)
+    s.box(682, 22, 70, 50, ['Step 13', 'SetCache'], 'green', 11, bold_first=True)
     return s.html()
 
 
@@ -53,7 +53,7 @@ def header():
     s.text(20, 22, 'a cache blob: a 32-byte header, then whatever the driver keeps (nothing, on the course\'s GPU)', 13, INK, bold=True)
     x, y, unit = 20, 46, 18.5          # one byte, in figure units
     parts = [(4, ['size', '32'], 'grey'), (4, ['version', '1'], 'grey'), (4, ['vendor', '0x10005'], 'blue'),
-             (4, ['device', '0x0'], 'blue'), (16, ['pipelineCacheUUID, 16 bytes', '"25.2.8-0ubuntu0."'], 'amber')]
+             (4, ['device', '0x0'], 'blue'), (16, ['pipelineCacheUUID, 16 bytes', '"t-766909b321)aaa"'], 'amber')]
     at = 0
     for n, lines, col in parts:
         s.box(x + at * unit, y, n * unit, 50, lines, col, 11, bold_first=True, rx=0)
@@ -62,58 +62,6 @@ def header():
     s.text(x + 32 * unit - 2, y + 66, '32', 10, SOFT, 'end')
     s.box(x + 32 * unit + 8, y, 760 - 20 - (x + 32 * unit + 8), 50, ['driver\'s', 'data'], 'grey', 11, dashed=True, rx=0)
     s.text(20, 146, 'The last three fields are the device\'s own: VkPhysicalDeviceProperties vendorID, deviceID, pipelineCacheUUID.', 12, INK)
-    s.text(20, 164, 'Here the UUID is the first 16 characters of the driver\'s version text: a new Mesa version makes every saved', 12, INK)
-    s.text(20, 182, 'cache foreign. The values are the course\'s GPU\'s, measured.', 12, INK)
+    s.text(20, 164, 'Here the UUID is text: part of the git commit the driver names in its description (Step 3). A driver', 12, INK)
+    s.text(20, 182, 'with another UUID finds every saved cache foreign. The values are the course\'s GPU\'s, measured.', 12, INK)
     return s.html()
-
-
-def inspect_flow():
-    """Step 9: InspectCache, a field at a time."""
-    return flow('l47-inspect', [
-        ('start', ['InspectCache(blob, device)']),
-        ('if', ['fewer than 32 bytes?', 'not even a header'], ['TooSmall'], 'red', 'exit'),
-        ('do', ['copy the five fields out of the first 32 bytes']),
-        ('if', ['the header size differs?', 'another layout'], ['BadHeaderSize'], 'red', 'exit'),
-        ('if', ['the header version differs?', 'another version'], ['BadVersion'], 'red', 'exit'),
-        ('if', ['the vendor differs?', 'another manufacturer'], ['WrongVendor'], 'red', 'exit'),
-        ('if', ['the device differs?', 'another model'], ['WrongDevice'], 'red', 'exit'),
-        ('if', ['any of the 16 UUID bytes differs?', 'another driver version'], ['WrongUuid'], 'red', 'exit'),
-        ('end', ['Usable']),
-    ], main_w=420, side_w=200, size=13).html()
-
-
-def create_flow():
-    """Step 10: Create, one call to Vulkan and one way to fail."""
-    return flow('l47-create', [
-        ('start', ['PipelineCache::Create(device, flags)']),
-        ('do', ['MakePipelineCacheCreateInfo(empty span, flags)', 'no initial data: the cache starts empty']),
-        ('do', ['vkCreatePipelineCache with the device\'s handle']),
-        ('if', ['the result is negative?', 'Vulkan made no cache'], ['Error, logged once:', 'VulkanCallFailed'], 'red', 'exit'),
-        ('do', ['the handle into its UniqueHandle, with CacheDeleter{device}', 'the device\'s handle into device_ as well']),
-        ('end', ['the cache; when its owner goes,', 'the deleter destroys it']),
-    ], main_w=490, side_w=200, size=13).html()
-
-
-def fromfile_flow():
-    """Step 12: FromFile never fails because of the file."""
-    return flow('l47-fromfile', [
-        ('start', ['PipelineCache::FromFile(device, path)']),
-        ('if', ['the file did not open?', 'missing, or not readable'], ['Warning: does not exist yet,', 'or could not be read', 'then an empty cache'], 'amber', 'exit'),
-        ('do', ['read every byte']),
-        ('if', ['not this device\'s?', 'InspectCache against this device\'s header'],
-         ['Warning: the verdict\'s reason', 'then an empty cache'], 'amber', 'exit'),
-        ('if', ['the driver refused the bytes?', 'a cache made from them failed'], ['Warning: refused', 'then an empty cache'], 'amber', 'exit'),
-        ('end', ['Info: loaded, with the size; the cache']),
-    ], main_w=420, side_w=230, size=13).html()
-
-
-def save_flow():
-    """Step 11: SaveToFile, every failure the same way out."""
-    return flow('l47-save', [
-        ('start', ['PipelineCache::SaveToFile(path)']),
-        ('if', ['asking how many bytes failed?', 'the first call'], ['Error, logged once:', 'VulkanCallFailed'], 'red', 'exit'),
-        ('do', ['make room for that many']),
-        ('if', ['asking for the bytes failed?', 'the second call'], ['Error, logged once:', 'VulkanCallFailed'], 'red', 'exit'),
-        ('if', ['the file did not open, or the write failed?', 'opened as binary'], ['Error, logged once:', 'FileNotFound'], 'red', 'exit'),
-        ('end', ['Info: saved, with the size']),
-    ], main_w=490, side_w=200, size=13).html()

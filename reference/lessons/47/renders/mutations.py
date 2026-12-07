@@ -1,21 +1,21 @@
-"""Lesson 47's mutations: each one change to the reference engine's Lesson 47 code; Test47Cache.cpp must catch every one
-not marked "(passes)".
-    python3 mutations.py COURSE > mutations.out
-The tests (TestMain, TestCraft, Test47Cache) are compiled once, before the loop; refimpl.cpp is compiled as
-lessonkit/fastref.py's pieces, so a mutation recompiles only the piece it changed, then everything is linked and run.
-The flags are the earlier runner's. ONLY='name|name' runs only those (with "unchanged"); DRYRUN=1 only counts the
-search strings (python3 /home/you/frgtools/mutcheck.py 47 does the same without running anything).
-Each name starts with the build step whose rule it breaks (FRG edition, 13 November 2026); the first thirty are the
-earlier edition's, renamed.
-A name ending "(passes)" breaks a rule no test of this lesson can see: the page says "checked only by reading it", and
-the run shows that the tests pass."""
+"""Lesson 47's mutations: each one change to the reference engine's Lesson 47 code (refimpl.cpp), the mistake a rule of
+the page talks about, and whether Test47Cache.cpp catches it. A name ending "(passes)" breaks a rule the page says no
+test here can see; the rest are expected CAUGHT.
+    python mutations.py <course folder> > mutations.out      (in a shell where cl runs: a VS Developer prompt)
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (validation layer 1.4.357,
+shaderc) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, with cl and TestEngine.bat's flags.
+The tests (TestMain.cpp, TestCraft.cpp and Test47Cache.cpp: 19 tests, 4 of them TestCraft's) are compiled once, before
+the loop, against the reference's headers copied over the course's; each mutation compiles the changed refimpl.cpp
+again, links, and runs the tests. In cmd, `set "ONLY=name|name"` first runs only those (with "unchanged");
+`set KEEP=file` keeps the whole test output of the last run in that file; `set DRYRUN=1` only checks that every search
+string occurs exactly once in refimpl.cpp.
+A run that ends before the tests' summary (the whole program crashed) is CAUGHT, with its exit code and last line.
+Each name starts with the build step whose rule it breaks."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, '/tmp/bundle/lessonkit')
-import fastref
 
-C = Path(sys.argv[1]); H = Path('/tmp/bundle/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     # ---- the earlier edition's thirty, renamed with their step
     ('09 inspect: fewer than 8 bytes is TooSmall', 'if (blob.size() < 32u) return CacheVerdict::TooSmall;', 'if (blob.size() < 8u) return CacheVerdict::TooSmall;'),
@@ -74,44 +74,57 @@ M = [
     ('12 load: no device kept (passes)', 'out.device_ = device.Handle();\n    LogInfo() << LogCategoryName{"Pipeline"} << "Pipeline cache loaded: "',
      'LogInfo() << LogCategoryName{"Pipeline"} << "Pipeline cache loaded: "'),
 ]
+
 for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
 if os.environ.get('DRYRUN'):
     print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
 
-W = Path(tempfile.mkdtemp())
-shutil.copytree(C / 'frg' / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-FRG = C / 'frg'
-FLAGS = ['-std=c++20', '-O1', '-I', str(W / 'include'), '-I', 'third_party', '-I', 'tests', '-DFRG_HAS_SHADERC=1']
-LIBS = ['-lshaderc', '-pthread', '-lvulkan']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
+SDK = os.environ['VULKAN_SDK']
+W = Path(tempfile.mkdtemp(prefix='mut47-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')                  # TestMain.cpp reads Progress.hpp
+shutil.copytree(H / 'include', W / 'frg' / 'include', dirs_exist_ok=True)       # the reference's headers over the course's
+F = W / 'frg'
+FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
+         '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1',          # TestEngine.bat's, with shaderc
+         '/I', 'include', '/I', 'third_party', '/I', 'tests', '/I', SDK + '\\Include']
+LINK = ['/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib', 'shaderc_shared.lib']
+env = {**os.environ, 'FRG_NO_RECORD': '1', 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
 TESTS = []                                            # compiled once: no mutation touches them
-for t in ('tests/TestMain.cpp', 'tests/TestCraft.cpp', 'tests/Test47Cache.cpp'):
-    o = W / (Path(t).stem + '.o')
-    subprocess.run(['g++', *FLAGS, '-c', t, '-o', str(o)], cwd=FRG, check=True)
-    TESTS.append(str(o))
+for t in ('TestMain', 'TestCraft', 'Test47Cache'):
+    subprocess.run(['cl'] + FLAGS + ['/c', f'tests\\{t}.cpp', f'/Fo:{t}.obj'], cwd=F, check=True, capture_output=True)
+    TESTS.append(f'{t}.obj')
 
 
 def errors(text):
-    return [l for l in (text or '').splitlines() if 'error' in l][:2]
+    return [l.strip() for l in (text or '').splitlines() if re.search(r'error (C|LNK)\d', l)][:2]
 
 
 def run(src):
+    (F / 'refimpl.cpp').write_text(src, encoding='utf-8')
+    c = subprocess.run(['cl'] + FLAGS + ['/c', 'refimpl.cpp', '/Fo:refimpl.obj'], cwd=F, capture_output=True, text=True,
+                       errors='replace')
+    if c.returncode: return 'BUILD FAILED', errors(c.stdout)
+    b = subprocess.run(['cl', '/nologo', *TESTS, 'refimpl.obj', '/Fe:t.exe'] + LINK, cwd=F, capture_output=True,
+                       text=True, errors='replace')
+    if b.returncode: return 'BUILD FAILED', errors(b.stdout)
     try:
-        objs = fastref.objects(src, FLAGS, cwd=FRG)    # only the piece a mutation changed is compiled again
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', errors((e.output or '') + (e.stderr or ''))
-    b = subprocess.run(['g++', *TESTS, *objs, '-o', str(W / 't'), *LIBS], cwd=FRG, capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr)
-    try:
-        r = subprocess.run([str(W / 't'), '-r=plain'], cwd=FRG, capture_output=True, text=True, env=env, timeout=600)
+        r = subprocess.run([str(F / 't.exe'), '-r=plain'], cwd=F, capture_output=True, text=True, errors='replace',
+                           env=env, timeout=600)
     except subprocess.TimeoutExpired:
         return 'TIMED OUT after 600 s', ['(timed out)']
     if os.environ.get('KEEP'):                        # KEEP=file: the whole test output of the last run, kept
-        Path(os.environ['KEEP']).write_text(r.stdout + r.stderr)
+        t = tempfile.gettempdir()                     # the temporary folder holds the account's name: shown as %TEMP%
+        Path(os.environ['KEEP']).write_text((r.stdout + r.stderr).replace(t.replace('\\', '/'), '%TEMP%').replace(t, '%TEMP%'),
+                                            encoding='utf-8')
     lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), '?')
-    return passing, [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), None)
+    named = [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]
+    if passing is None:                               # the whole program crashed before its summary: caught
+        last = next((l.strip() for l in reversed(lines) if l.strip()), '(nothing printed)')
+        return f'no summary: the test program ended with exit code 0x{r.returncode & 0xFFFFFFFF:08X}', named + [
+            'last line: ' + last]
+    return passing, named
 
 
 p, f = run(REF)
@@ -120,10 +133,9 @@ ONLY = os.environ.get('ONLY', '')
 for name, a, b in M:
     if ONLY and name not in ONLY.split('|'): continue
     p, f = run(REF.replace(a, b))
-    print(f'{name:56s} {"CAUGHT" if f else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
-shutil.rmtree(W)
-shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(FLAGS) + '|' + str(FRG)), ignore_errors=True)   # this run's objects
+    print(f'{name:56s} {"CAUGHT" if f or p == "BUILD FAILED" or p.startswith("no summary") else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
+shutil.rmtree(W, ignore_errors=True)
 print('(Every "(passes)" mutation breaks a rule no test of this lesson can reach on the course\'s machine: the page says '
       '"checked only by reading it" for each. "12 load: the blob not passed" cannot be caught on this GPU: a cache made '
-      'from the saved bytes and an empty one hold the same 32 bytes. "12 load: an unreadable file called missing": the '
-      'tests run as root, who can open every file.)')
+      'from the saved bytes and an empty one hold the same 32 bytes. "12 load: an unreadable file called missing": no '
+      'test makes a file that is there and cannot be opened.)')

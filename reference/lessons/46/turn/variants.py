@@ -1,12 +1,19 @@
 """Lesson 46's shader of your own: each variant is one mistake made in the answer, shaders/step-11.frag; the lesson's
 checks must fail on each one the page names, or the page says it passes. Each picture is compared with the answer's,
-pixel by pixel. python3 variants.py COURSE > variants.out"""
-import os, re, subprocess, sys
+pixel by pixel.
+Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`; shadertool
+runs through the course's shadertool.bat, as a learner runs it.
+Not in your copy: it reads the answer, and imports the maintainer's tools.
+    python3 variants.py COURSE > variants.out
+Last: the validation layer of every run, and the GPU."""
+import re, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
-ENV = {**os.environ, 'FRG_NO_RECORD': '1'}   # no learner progress is written
-C = Path(sys.argv[1]); H = Path(__file__).resolve().parent
+sys.path.insert(0, 'C:/home/you/frgtools')
+from wintools import bat_env
+ENV = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as a learner runs it; no progress is written
+C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent
 REF = (H.parent / 'shaders' / 'step-11.frag').read_text()
 SPEC = C / 'shader-specs' / 'lesson46.spec'
 ENC = "vec3 Encode(vec3 l) { return mix(12.92 * l, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }"
@@ -31,17 +38,26 @@ V = [
 ]
 SPECS = [SPEC] + sorted(p for p in (C / 'shader-specs').glob('lesson46-*.spec'))
 PIX = [(0, 32), (2, 32), (256, 32), (84, 96), (85, 96), (256, 96), (256, 160), (128, 160)]
-def run(src, tag):
+RUNS = []   # one entry per shadertool run: (kind, without the layer?, validation errors it reported, exit code)
+def st(*args, kind):
+    r = subprocess.run(['cmd', '/c', str(C / 'shadertool.bat'), *map(str, args)], cwd=H / 'variants', capture_output=True,
+                       text=True, encoding='utf-8', errors='replace', env=ENV)
+    out = r.stdout + r.stderr
+    errs = re.search(r'(\d+) validation error\(s\) were reported', out)
+    RUNS.append((kind, 'validation layers not installed' in out, int(errs.group(1)) if errs else 0, r.returncode))
+    return r
+def render(src, tag):
     f = H / 'variants' / (re.sub(r'[^a-z0-9]+', '_', tag.lower()).strip('_') + '.frag')
     f.write_text(src)
     png = f.with_suffix('.png')
-    subprocess.run([str(C / 'shadertool.sh'), '--file', str(f), '--headless', '--size', '512', '256', '--out', str(png)],
-                   cwd=H / 'variants', capture_output=True, text=True, env=ENV)
-    img = np.asarray(Image.open(png).convert('RGB')).astype(int)
+    png.unlink(missing_ok=True)
+    st('--file', f, '--headless', '--strict', '--size', '512', '256', '--out', png, kind='render')
+    return f, np.asarray(Image.open(png).convert('RGB')).astype(int)
+def run(src, tag):
+    f, img = render(src, tag)
     res = []
     for spec in SPECS:
-        r = subprocess.run([str(C / 'shadertool.sh'), '--file', str(f), '--check', str(spec)],
-                           cwd=H / 'variants', capture_output=True, text=True, env=ENV)
+        r = st('--file', f, '--check', spec, kind='check')
         out = r.stdout.splitlines()
         count = next((l.strip().split('passing.')[0] + 'passing.' for l in out if 'passing' in l), '?')
         failed = [l.strip()[6:].strip() for l in out if l.strip().startswith('FAIL')]
@@ -63,3 +79,25 @@ for name, pairs in V:
         src = src.replace(a, b)
     res, p, img = run(src, name)
     show(name, res, p, '\n' + ' ' * 49 + against(ans, img))
+# why kGreen has a blue of 0.2: with a kGreen made only of 0 and 1, "no Decode" against the answer, picture against picture
+G010 = ('const vec3 kGreen = vec3(0.0, 1.0, 0.2);', 'const vec3 kGreen = vec3(0.0, 1.0, 0.0);')
+NOD = ('Encode(mix(Decode(kRed), Decode(kGreen), x))', 'Encode(mix(kRed, kGreen, x))')
+assert REF.count(G010[0]) == 1 and REF.count(NOD[0]) == 1
+_, g_ans = render(REF.replace(*G010), 'kGreen 0 1 0 the answer')
+_, g_nod = render(REF.replace(*G010).replace(*NOD), 'kGreen 0 1 0 no Decode')
+d = np.abs(g_ans - g_nod).max(axis=2)
+print(f'{"with a kGreen of (0, 1, 0), no Decode":48s} {int((d > 0).sum())} of {d.size} pixels differ from the answer '
+      f'with that kGreen')
+# every run above, with the validation layer? (shadertool prints "validation layers not installed; continuing without"
+# when it cannot load it, and "N validation error(s) were reported" when the layer reported any)
+print(f'== shadertool runs: {len(RUNS)}, of which it ran without the validation layer: {sum(r[1] for r in RUNS)}')
+ren = [r for r in RUNS if r[0] == 'render']; chk = [r for r in RUNS if r[0] == 'check']
+print(f'  {len(ren)} renders with --strict (exit non-zero on any validation error): '
+      f'{"all exit 0" if all(r[3] == 0 for r in ren) else "NOT all exit 0"}')
+print(f'  {len(chk)} --check runs (a validation error adds a failing check); validation errors reported: '
+      f'{sum(r[2] for r in chk)}')
+print('== the GPU (shadertool --info)')
+info = st('--info', kind='info').stdout.splitlines()
+for key in ('device ', 'api version'):
+    print('  ' + next(l.strip() for l in info if l.startswith(key)))
+(H / 'variants' / '.frg_check.png').unlink(missing_ok=True)   # the picture each --check run leaves in its folder

@@ -96,8 +96,8 @@ FRG_TEST("A blob from a different model of the same vendor is rejected",
 FRG_TEST("A blob from an older driver on the same device is rejected",
          "The rejection that surprises: the hardware is identical and the cache "
          "is still foreign, because the driver that produced it is another "
-         "version. On the course's GPU the UUID is the start of the driver's "
-         "version text.",
+         "version. On the course's GPU the UUID is text taken from the driver's "
+         "git commit (Lesson 47, Step 3).",
          "The UUID is 16 bytes and differs across driver versions. Compare all "
          "of it.")
 {

@@ -18,9 +18,9 @@ light written into it?
 
 @hint2
 The mix is light, and an `_UNORM` image stores the number written as it is: the middle's green is light 0.217, and
-written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is almost one
-colour alone, the colour went through `Decode` and never came back: the designer's 0.55 green is written as its light,
-0.263, stored 67. The mix needs encoding once more on the way out.
+written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is
+almost one colour alone, the colour went through `Decode` and never came back: the designer's 0.55 green is written as
+its light, 0.263, stored 67. The mix needs encoding once more on the way out.
 
 @answer
 ```
@@ -30,7 +30,7 @@ colour alone, the colour went through `Decode` and never came back: the designer
 Decode, mix, encode: the two colours become light, the light is mixed, and the mix becomes a number again. Lesson 46,
 Steps 9 and 11 are the same three steps.
 
-`pow(light, vec3(1.0 / 2.2))` in place of `Encode` passes these three checks too: on this fade, measured over the whole
-picture, it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4. It is still the shortcut,
-not the curve: Lesson 46, Step 2, shows it 8 above at light 1/255, far darker than anything in this fade, whose darkest
-channel is the number 0.2, light 0.033.
+`pow(light, vec3(1.0 / 2.2))` in place of `Encode` passes these three checks too: on this fade, drawn by `shadertool`
+and compared over the whole picture, it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4.
+It is still the shortcut, not the curve: Lesson 46, Step 2, shows it 8 above at light 1/255, far darker than anything
+in this fade, whose darkest channel is the number 0.2, light 0.033.

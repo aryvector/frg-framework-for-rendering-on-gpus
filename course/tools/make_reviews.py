@@ -34,6 +34,7 @@ every page but the ones holding such a fixit, and says which it skipped.
 """
 import hashlib, html, json, os, re, sys
 from pathlib import Path
+from readpage import read_page
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'reviews'
@@ -59,7 +60,7 @@ def lesson_files():
 
 def label(f):
     """'12. SIMT execution', as tools/navigation.py labels a lesson."""
-    t = re.search(r'<title>([^<]*)</title>', f.read_text(encoding='utf-8')).group(1)
+    t = re.search(r'<title>([^<]*)</title>', read_page(f, encoding='utf-8')).group(1)
     t = html.unescape(re.sub(r'\s+—\s+(FRG|GPU Depth)\s*$', '', t).strip())
     return t if re.match(r'\d+\.', t) else f"{f.name.split('-')[0]}. {t}"
 
@@ -96,7 +97,7 @@ def fixit_kinds():
 
 def page_fixits(f):
     """[(id, block html)] for every fixit a lesson page shows, in page order."""
-    s = f.read_text(encoding='utf-8'); out = []
+    s = read_page(f, encoding='utf-8'); out = []
     for m in re.finditer(r'<div id="fixit-([^"]+)"></div>(?=<div class="fixit">)', s):
         out.append((m.group(1), s[m.end():element_end(s, m.end())]))
     return out
@@ -104,7 +105,7 @@ def page_fixits(f):
 
 def page_questions(f):
     """[block html] for every question answered with a number on a lesson page, in page order."""
-    s = f.read_text(encoding='utf-8')
+    s = read_page(f, encoding='utf-8')
     return [s[m.start():element_end(s, m.start())] for m in re.finditer(r'<div class="practice frg-question"', s)]
 
 

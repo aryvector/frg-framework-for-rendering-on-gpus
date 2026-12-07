@@ -14,11 +14,12 @@ hint, say what each rendering does to the samples when it starts and when it end
 # Before you start
 
 @outcome
-Why the number a shader writes is not the amount of light the screen gives, and what to do about it. Measured: what a
-stored 0.5 means, the sRGB curve beside its 2.2 shortcut, how the curve spends its 256 numbers, mixing colours as
-numbers and as light, what an `_SRGB` image does when it is written, blended and read, and what a browser does to a
-picture it scales. Then you work the curve with numbers, and write the shader yourself, the curve and a mix done as
-light, with no lines given, until the eight checks in `shader-specs/lesson46.spec` pass.
+Why the number a shader writes is not the amount of light the screen gives, and what to do about it. Worked out in
+numbers: what a stored 0.5 means, the sRGB curve beside its 2.2 shortcut, how the curve spends its 256 numbers, mixing
+colours as numbers and as light. Measured on the course's GPU: what an `_SRGB` image does when it is cleared, blended
+and copied out, and the lesson's picture beside wrong ones; and, in a browser, what it does to a picture it scales.
+Then you work the curve with numbers, and write the shader yourself, the curve and a mix done as light, with no lines
+given, until the eight checks in `shader-specs/lesson46.spec` pass.
 
 **Time:** about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then five
 questions and one shader of your own, with no lines given.
@@ -31,21 +32,33 @@ questions and one shader of your own, with no lines given.
 
 ## Step 1 · A stored number is not an amount of light {background}
 
-Every picture of this course so far was a grid of numbers from 0 to 255 that a shader wrote. `shadertool` renders into
-an `R8G8B8A8_UNORM` image, where a shader's 0.5 is stored as 128, and writes the numbers into a PNG as they are; the PNG
-says nothing about its colours (it has no colour chunk). A page shows such a picture as sRGB: the CSS Color
-specification, Level 4, says "For compatibility, colors specified in HTML, and untagged images must be treated as being
-in the sRGB color space unless otherwise specified". And a stored number in sRGB is not the light: worked out from the
-standard's curve,
+Every picture of this course so far was a grid of numbers from 0 to 255 that a shader wrote. An image's format, chosen
+when the image is made (`SetFormat`, Lesson 26, Step 16), says how its bytes hold a colour. `shadertool` renders into
+an `R8G8B8A8_UNORM` image: four bytes a pixel, red, green, blue and alpha, each a whole number from 0 to 255 read as a
+fraction of 255, so a shader's 0.5 is stored as 128 (formats are Lesson 49's subject; its Step 3 has the rule).
+
+What the screen gives for a pixel is light. In this lesson an amount of light is how much of the screen's white a pixel
+gives: 0 is black, 1 is white, and amounts add up, so two pixels side by side at light 0.5 give as much light as one
+at 1 beside one at 0 (Step 6 shows it). The stored number is not that amount: a page turns it into light through a
+curve, the sRGB curve (why a page does, below). Worked out from the standard's curve in numpy (a Python library for
+arrays of numbers: arithmetic, with no GPU),
 
 @terminal renders/make.out 1-3
 
 A stored 0.5 is only 0.214 of the light. To show half the light, the number must be 188.
 {{sRGB encoding|srgb-encoding|sRGB curve,sRGB-encoded|The curve that turns an amount of light, 0 to 1, into the number stored for it, and back: a straight line near black and, above it, 1.055 times a power of 1/2.4, less 0.055. A stored 0.5 is 0.214 of the light; half the light is stored as 0.735 (188 of 255).}}
 is the name for that curve, and every colour that goes to the screen through an `_UNORM` image needs it, written by the
-shader. Lesson 40's cube map faces were read as they are stored: there they were taken as numbers, not as light, and
-its lighting summed those numbers as if they were light. To sum light, they would be decoded first, or the faces
-uploaded as an `_SRGB` format (Step 5). That is this lesson's rule applied; Lesson 40's picture was not measured for it.
+shader.
+
+Why a page uses that curve for this course's pictures: `shadertool` writes the numbers into a PNG file as they are. A
+PNG file is a list of named parts, its chunks; some chunks say what light its numbers stand for, its colour space, and
+`shadertool`'s PNG has none of them: it is untagged. The CSS Color specification, Level 4 (section 3.5), says "For
+compatibility, colors specified in HTML, and untagged images must be treated as being in the sRGB color space ([SRGB])
+unless otherwise specified".
+
+Lesson 40's cube map faces were read as they are stored: there they were taken as numbers, not as light, and its
+lighting summed those numbers as if they were light. To sum light, they would be decoded first, or the faces uploaded
+as an `_SRGB` format (Step 5). That is this lesson's rule applied; Lesson 40's picture was not measured for it.
 
 ## Step 2 · The curve, and the 2.2 shortcut {background}
 
@@ -76,84 +89,98 @@ course measured; what is measured is that it is where the curve puts them.
 
 ## Step 4 · Mixing numbers and mixing light {background}
 
-Blending (Lesson 44), filtering a texture, averaging samples (Lesson 45): each is a mix of colours, and the light is
-what mixes. A mix done on the stored numbers is a different answer:
+Blending (Lesson 44, Step 2), filtering a texture (Lesson 28, Step 1), averaging samples (Lesson 45, Step 5): each is a
+mix of colours, and it is the light that mixes (Step 6's stripes show it). A mix done on the stored numbers is a
+different answer:
 
 @terminal renders/make.out 12-13
 
 @figure mixing
 
 In a million random mixes of two stored numbers, the mix of numbers was never brighter than the mix of light, and up
-to 73 of 255 darker. Red and green half and half is 128 128 0 mixed as numbers, a dark olive, and 188 188 0 mixed as
-light. So: decode, mix, encode.
+to 73 of 255 darker: the curve bends the same way everywhere. So a mix is done in three steps: decode, mix, encode.
 
 ## Step 5 · What an _SRGB format does {background}
 
 An image of an `_SRGB` format, `R8G8B8A8_SRGB` say, holds encoded numbers, and the GPU does the curve for you at its
-edges. Measured on the course's software GPU, lavapipe (llvmpipe; Vulkan 1.4.318), with the reference engine and the
-validation layer, version 1.4.357, which reported no error (the last line); no hardware GPU was measured. Beside
-`R8G8B8A8_UNORM`: a clear, then a draw of white at alpha 0.5 blended with Lesson 21's `AlphaBlend` over black.
-Each image's bytes were copied out as they are, "stored", and the image was also blitted into an `_UNORM` one and that
-copied out, "blitted":
+edges. To see it, an `_SRGB` image and an `R8G8B8A8_UNORM` one, 16 by 16, were each filled in one of two ways:
 
-@terminal renders/gpu.out 1-8
+- cleared: an attachment's `loadOp` `CLEAR` fills it with one value as the rendering starts (Lesson 45, Step 5);
+- cleared to black, then drawn over with white at alpha 0.5, blended with `AlphaBlend` (Lesson 21, Step 12).
+
+Then each image was read twice. "stored" is its bytes, copied out as they are. "blitted" is the bytes of a copy made
+by a blit: `vkCmdBlitImage` copies one image into another and converts each pixel from the one format to the other on
+the way, here into an `_UNORM` image.
+
+It ran on the course's software GPU, Mesa's lavapipe on Windows 11, `llvmpipe (LLVM 21.1.7, 256 bits)`, with the
+maintainer's reference engine (not in your copy) and the validation layer 1.4.357 on, which reported no error (the
+last line); no other GPU was measured:
+
+@terminal renders/gpu.out 1-9
 
 @figure srgb
 
-Cleared to 0.5, the `_SRGB` image stores 188: written as light, encoded on the way in. The blend of white at 0.5 over
-black stores 187: the black already there was decoded, the two mixed as light, the result encoded again (the `_UNORM`
-image mixes the numbers: 128). It is 187, not the clear's 188. Worked out exactly, the blend is light 0.5, 187.52 of
-255, which rounds to 188; but that is only 0.02 above the edge between the two, and the GPU's blend came out below it.
-Why, and how much error the Vulkan specification allows here, was not checked. Blitted into an `_UNORM` image, 188 comes out as 128: decoded on the way out,
-0.5 of the light, then stored in the `_UNORM` image as the number 0.5.
+In the rows: cleared to 0.5, the `_SRGB` image stores 188, and blitted out it comes back as 128, the number 0.5. The
+blend of white at 0.5 over black stores 187 in the `_SRGB` image, one step under light 0.5's 188 (the Deeper box
+below), and 128 in the `_UNORM` one, which mixes the numbers.
 
-The two rows cleared to 0.214041, about the light of a stored 0.5, show what rounding does to a number that falls
-just under a half. The `_UNORM` image stores 55 (0.214 is 54.58 of 255). The `_SRGB` image encodes it to 127.49996, just under 127.5, and stores 127; 127
-decodes to 54.12 of 255, so the blit gives 54, one less than the `_UNORM` image's 55:
+@details Deeper: 187, not 188, and a round trip one step off
+Worked out exactly, the blend is light 0.5, 187.52 of 255, which rounds to 188; but that is only 0.02 above the edge
+between the two, and this GPU's blend came out below it. Why, and how much error the Vulkan specification allows here,
+was not checked.
+
+The two rows cleared to 0.214041, about the light of a stored 0.5, show what rounding does to a number that falls just
+under a half. The `_UNORM` image stores 55 (0.214 is 54.58 of 255). The `_SRGB` image encodes it to 127.49996, just
+under 127.5, and stores 127; 127 decodes to 54.12 of 255, so the blit gives 54, one less than the `_UNORM` image's 55:
 
 @terminal renders/make.out 17-18
 
-So a round trip through 8 bits can come back one step off where the number falls near the half. A texture of an
-`_SRGB` format is decoded when it is sampled the same way, by the Vulkan specification (1.4.357, "Image Reads":
-"sRGB to linear conversion is performed on the converted (R,G,B) components"); sampling was not measured here. And by
-the same rules (a swapchain image was not measured here), that is what Lesson 36's `_SRGB` swapchain format does on
-write: the shader writes light, and the screen gets numbers. Alpha is never encoded: the Vulkan specification (1.4.357,
-"Blending") says "The value of A is never sRGB encoded". (Every alpha stored here is 255, the number 1: `AlphaBlend` adds the drawn 0.5 to
-half of the 1 already there. The curve leaves 1 as it is, so this measurement cannot show it.)
+So a round trip through 8 bits can come back one step off where the number falls near the half.
+@end
+
+@details Deeper: sampling, the swapchain and alpha, not measured here
+Reading goes the same way. A texture of an `_SRGB` format is decoded when it is sampled, by the Vulkan specification
+(1.4.357, "Image Reads": "sRGB to linear conversion is performed on the converted (R,G,B) components"); sampling was
+not measured here. By the same rules, that is what an `_SRGB` swapchain format does on write (Lesson 36, Step 2: the
+course's GPU offered its window two formats, the `_SRGB` one first): the shader writes light, and the screen gets
+numbers. A swapchain image was not measured here. Alpha is never encoded: the specification (1.4.357, "Blending")
+says "The value of A is never sRGB encoded". Every alpha stored here is 255, the number 1, which the curve leaves as
+it is, so this measurement cannot show it.
+@end
 
 ## Step 6 · Looking at the picture {background}
 
 This lesson's picture (Step 7 shows it; it is also at the top of the page) has black and white stripes a pixel wide
 beside a solid grey: at its own size, the stripes give half the light, and the grey that matches them is 188, not 128.
-A browser that smooths the picture mixes the stripes' numbers, not their light. Measured in Chromium run by a script,
-with no window and no screen: the script sets how many device pixels each page pixel gets, one (DPR 1) or two (DPR 2),
-and reads the pixels Chromium draws, on a plain page and on this lesson's page:
+A browser that smooths the picture mixes the stripes' numbers, not their light. Measured in Microsoft Edge 158 (a
+Chromium browser) on Windows 11, run by a script with no window and no screen: the script sets how many device pixels
+each page pixel gets, one (DPR 1) or two (DPR 2), and reads the pixels Edge draws, on a plain page and on this
+lesson's page:
 
 @terminal renders/make.out 47-56
 
 On a plain page, shown at half size, the stripes become 127, the number half way, 0.212 of the light: darker than the
 solid beside them. A plain page smooths the picture even at its own size when there are two device pixels for each
-page pixel, as on a high-density screen: the stripes become 63 and 191, 0.285 of the light instead of 0.5. This page draws its pictures pixel by
-pixel (`image-rendering: pixelated`), which mixes nothing: shrunk on a narrow screen, the stripes only become uneven in
-width, still black and white (0.545 of the light). So look at the picture here, from a little way off, and the stripes
-and the 188 beside them should look about the same. Whether they do on your screen depends on the screen too, and on the
-browser: only Chromium was measured.
+page pixel, as on a high-density screen: the stripes become 63 and 191, 0.285 of the light instead of 0.5. This page
+draws its pictures pixel by pixel (`image-rendering: pixelated`), which mixes nothing: shrunk on a narrow screen, the
+stripes only become uneven in width, still black and white (0.505 of the light). So look at the picture here, from a
+little way off, and the stripes and the 188 beside them should look about the same. Whether they do on your screen
+depends on the screen too, and on the browser: only Edge was measured.
 
 ## Step 7 · The checks, measured {background}
 
-The lesson's picture, four bands from top to bottom: light from 0 to 1 across, encoded; the stripes, then light 0.5
-encoded, then the number 0.5; red to green mixed as light; the same mixed as numbers. Where the bands and the thirds
-are, and the seven pixels the checks read:
+The lesson's picture: its four bands, numbered from 0 at the top, the thirds of band 1, and the seven pixels the checks
+read.
 
 @figure bands
 
 @image 46-right.png The lesson's picture, top to bottom: a grey ramp from black to white; fine black and white stripes on the left third, a light grey in the middle third, a darker grey on the right third; red to green through a bright yellow; red to green through a dark olive.
 
-The checks read seven pixels, each where the 7 pixels from 3 above to 3 below are one colour (a `*` would mark one
-that is not): the first column of the ramp, near black and at its middle; two neighbouring columns of the stripes, the
-middle third of the second band, and the middle of the third. At each, the lesson's picture and four wrong ones: no
-encoding at all, the 2.2 shortcut, the curve without its straight line near black ("no line"), and red and green mixed
-as numbers:
+Each picture here, and each pixel read from one, was drawn with `shadertool` on the same GPU as Step 5. The checks read
+seven pixels, each where the 7 pixels from 3 above to 3 below are one colour (a `*` would mark one that is not): the
+first column of the ramp, near black and at its middle; two neighbouring columns of the stripes, the middle third of
+band 1, and the middle of band 2. At each, the lesson's picture and four wrong ones: no encoding at all, the 2.2
+shortcut, the curve without its straight line near black ("no line"), and red and green mixed as numbers:
 
 @terminal renders/make.out 19-28
 
@@ -163,47 +190,58 @@ pixels wide:
 
 @terminal renders/make.out 29-37
 
-Run through the checks, with an eighth that looks for `pow` in the SPIR-V:
+Run through the checks, with an eighth that looks for `pow` in the compiled shader, its SPIR-V (Lesson 17, Step 2: the
+binary form a shader is compiled to for Vulkan):
 
 @terminal renders/make.out 38-46
 
 The curve without its straight line, `1.055 l^(1/2.4) - 0.055` all the way down, changes 22,336 pixels by at most 3 of
-255, in the first column of the top band and in 348 columns of the third. Only one check can tell: the first column of
-the ramp, where the line stores 3 and the power alone 1, and the check allows 1 either side. The two checks on the
-stripes are there for the two stripe mistakes, "no floor" and two pixels wide: each of those pictures has the lesson's
-colours at every other pixel the checks read. Without the line the curve misses 0:
+255, in the first column of band 0 and in 348 columns of band 2. Only one check can tell: the first column of
+the ramp, where the line stores 3 and the power alone 1, and that check allows 1 either side. Every other check allows
+3 either side, so the 2.2 shortcut's 186 at the middle of the ramp passes "half the light", and only its two checks
+near black fail. The two checks on the stripes are there for the two stripe mistakes, "no floor" and two pixels wide:
+each of those pictures has the lesson's colours at every other pixel the checks read. Without the line the curve
+misses 0:
 
 @terminal renders/make.out 14-16
 
 It is below 0 for light under 0.00083 (written out as 0), and a stored 0 decodes to light 0.00083, not black (Going
-deeper). "No Decode" changes 32,768 pixels, every pixel of band 2, and fails the check on band 2's middle: Step 9 says
-why.
+deeper).
+
+@details Deeper: how the measurements were made
+Six of the maintainer's scripts (not in your copy) made the numbers on this page. `make.py` builds `measure46.cpp`
+against the maintainer's reference engine with MSVC 19.51 and runs it on the GPU: Step 5, `gpu.out`. `measure46.py`
+works out the curve in numpy, draws the lesson's picture and the wrong ones with `shadertool`, runs the checks on each,
+and opens the picture in Edge (through `edge46.mjs`): `make.out`. `turn/variants.py` makes each mistake Step 11's
+answer lists, one at a time, and runs the checks on it; `turn/questions.py` works Step 10's answers; `turn/f32.py`
+works Step 11's float notes; `commands.py` types the page's two commands as printed, compares `mine.png` with the
+checks' own picture and reads the compiled answer: `commands.out`. Each script that runs `shadertool` records that
+every run had the validation layer (Lesson 10, Step 5: the layer that checks every call against Vulkan's rules). A
+render with `--strict` exits with an error on any validation error; a run with `--check` counts a validation error as
+one more failing check, so its total would not read "of 8". Every render of `measure46.py` and `turn/variants.py` was
+made with `--strict` and exited without an error, every total reads "of 8", and the page's two commands, typed as
+printed, reported no validation error. `make.out`'s sections "the validation layer of the shadertool runs above" and
+"the GPU (shadertool --info)" name the layer, 1.4.357, and the GPU.
+@end
 
 # Part 2 · Where the code goes
 
 ## Step 8 · The task {background}
 
-**Draw the four bands: light 0 to 1 across, encoded with the sRGB curve; then black and white stripes a pixel wide,
-light 0.5 encoded, and the number 0.5, a third each; then `kRed` to `kGreen` mixed as light and encoded; then the two
-mixed as numbers.** Part 3 puts the maths together, has you work it with numbers, and then leaves the shader to you.
-The checks draw `shadertool`'s [[quad]], 512 by 256, read the seven pixels of Step 7, and look for `pow` in the SPIR-V.
-To look at your own picture exactly as the checks see it, write the same picture to a file and open `mine.png`:
+**Draw the lesson's picture, Step 7's four bands; Step 9 has the maths of each.** The checks draw `shadertool`'s
+[[quad]], the flat square that fills the picture, 512 by 256, read the seven pixels of Step 7, and look for `pow` in
+the compiled shader; Step 12 has the command that runs them. To look at your own picture exactly as the checks see it,
+write it to a file and open `mine.png`:
 
 ```
 shadertool.bat --file yours.frag --headless --size 512 256 --out mine.png
 ```
 
-(On Linux, `./shadertool.sh` in place of `shadertool.bat`, here and below.) Run the checks with:
-
-```
-shadertool.bat --file yours.frag --check shader-specs/lesson46.spec --verbose
-```
-
 # Part 3 · Work it out
 
-From here this lesson gives no lines. It gives the maths whole, asks you to work it with numbers first, then asks for
-the shader, and the checks say whether it draws what the maths says. A hint and the answer wait behind each question
-and the task.
+From here this lesson gives no lines. Step 9 has the maths whole and Step 10 five questions to work with numbers;
+then you write the shader, and the checks say whether it draws what the maths says. A hint and the answer wait behind
+each question and the task.
 
 ## Step 9 · The curve and the bands, whole {background}
 
@@ -227,8 +265,6 @@ band 2   encode(mix(decode(kRed), decode(kGreen), x)): decode, mix as light, enc
 band 3   mix(kRed, kGreen, x): the numbers mixed, to compare
 ```
 
-@figure bands
-
 Every symbol:
 
 | Symbol | What it is | In this lesson |
@@ -245,23 +281,22 @@ Every symbol:
 Each part, and what it does to the picture:
 
 - **Two parts, chosen by an edge**: the straight line below 0.0031308 and the power from there on, for each channel on
-  its own. At the edge itself it does not matter which is taken: the two agree there to 0.00000003 (Step 2's
-  terminal), and decoding at 0.04045 the same. Working out both parts and choosing afterwards is fine: at light 0,
-  `0^(1/2.4)` is 0 and harmless.
+  its own. At the edge itself it does not matter which is taken: the two agree there (Step 2), and decoding at 0.04045
+  the same. Working out both parts and choosing afterwards is fine: at light 0, `0^(1/2.4)` is 0 and harmless.
 - **The two edges differ**: 0.0031308 is a light, for encoding; 0.04045 is a stored number, the same point of the curve
   seen from the other side (`12.92 × 0.0031308 = 0.04045`).
 - **Band 0 is light, encoded**: the image is `_UNORM` and stores the number written as it is (Step 1), so the shader
   writes the number for the light. The middle, light 0.5, is 188.
-- **The stripes**: the column's whole number, even or odd, gives 0 or 1, so every other column is white: half the
-  pixels black and half white, half the light on average. `gl_FragCoord.x` is the column with its centre at .5, so it
-  is rounded down first.
+- **The stripes**: the column's whole number, even or odd, gives 0 or 1, so every other column is white (Step 6 has
+  what they show). `gl_FragCoord` (Lesson 02, Step 3) gives the pixel's position measured to its centre, so
+  `gl_FragCoord.x` is the column plus .5, and it is rounded down first.
 - **The three thirds** put side by side the stripes, half the light; `encode(0.5)`, the number for half the light; and
   the number 0.5, which is not. Step 6 says how to look at them. The thirds' edges are at pixel x 170.7 and 341.3.
 - **Decode first**: `kRed` and `kGreen` are colours as stored, the numbers a colour picker gives. Decoded, they are
   light, which can be mixed (Step 4). The curve leaves 0 and 1 where they are, so decoding changes nothing in red's
   and green's own channels; it matters for every number between, such as `kGreen`'s blue, 0.2, which is light 0.033.
-  Mixed without decoding, that blue counts six times its share: measured in Step 7, the picture without `decode`
-  differs in every pixel of band 2, and band 2's middle stores a blue of 89 where 35 is right.
+  Mixed without decoding, that blue counts six times its share: band 2's middle stores a blue of 89 where 35 is right
+  (Step 7's "no Decode").
 - **Encode last**: the mix is light, and the image is `_UNORM`: the number written is the encoded light, as in band 0.
 - **Band 3 is kept**: it shows what band 2's check rules out, the dark olive in the middle.
 
@@ -282,16 +317,13 @@ is 130.4; written unencoded, 0.2 is stored as 51.
 @end
 
 @question 0.2633 0.003
-**A stored 0.55, as light.** The designer of the fade in fixit 46a, Lesson 47's warm-up, picked a green of 0.55,
-as stored. How much light is that?
+**A stored 0.55, as light.** A designer picks a green of 0.55, as stored. How much light is that?
 @hint
 0.55 is above 0.04045, so it is the power part of `decode`: `((0.55 + 0.055) / 1.055)^2.4`.
 @worked
 `(0.55 + 0.055) / 1.055 = 0.5735`, and `0.5735^2.4 = e^(2.4 × ln 0.5735) = e^-1.3344 = 0.2633`. A stored 0.55 is only
-about a quarter of the light, not 55 per cent: mixed as a number, it would count more than twice its share. That is
-why `decode` comes first, and why leaving it out matters for every number between 0 and 1: `kGreen`'s blue, 0.2, is
-light 0.033, and mixed as a number it would count six times its share. The shortcut, `0.55^2.2`, gives 0.2684, outside the tolerance; taken as light, unencoded, it would
-be 0.55.
+about a quarter of the light, not 55 per cent: mixed as a number, it would count more than twice its share. The
+shortcut, `0.55^2.2`, gives 0.2684, outside the tolerance; taken as light, unencoded, it would be 0.55.
 @end
 
 @question 2 0.5
@@ -300,10 +332,9 @@ pixel's centre. How many columns of it does the straight part of the curve draw?
 @hint
 The line is for light up to 0.0031308. Which columns have `(column + 0.5) / 512` that small?
 @worked
-`(column + 0.5) / 512 ≤ 0.0031308` gives `column + 0.5 ≤ 1.603`: columns 0 and 1, two of the 512. That is why the
-check for the line reads column 0, where the line stores `12.92 × 0.00098 × 255 = 3.2`, stored 3, and the power part
-alone 1; at column 1 the two round to the same number, 10. Taking the decoding edge 0.04045 for encoding instead gives
-21 columns: the two edges are the same point of the curve, one in light and one in stored numbers.
+`(column + 0.5) / 512 ≤ 0.0031308` gives `column + 0.5 ≤ 1.603`: columns 0 and 1, two of the 512. Taking the decoding
+edge 0.04045 for encoding instead gives 21 columns: the two edges are the same point of the curve, one in light and one
+in stored numbers.
 @end
 
 @question 22.5 0.6
@@ -315,9 +346,8 @@ Decode the two blues first: 0, and the stored 0.2. Mix them with `x`. Then encod
 `decode(0) = 0`, and `decode(0.2) = ((0.2 + 0.055) / 1.055)^2.4 = 0.2417^2.4 = 0.0331`. The mix is
 `0 × 0.75 + 0.0331 × 0.25 = 0.00828` of the light, above the join, so `encode(0.00828) = 1.055 × 0.00828^(1/2.4) -
 0.055 = 1.055 × 0.13568 - 0.055 = 0.0881`, and `× 255 = 22.5`: stored 22 or 23. Measured, pixel (128, 160), where
-`x` is 0.2510, stores 23. Without `decode` the mix is `0.2 × 0.25 = 0.05`, encoded 63.2: almost three times as blue,
-the mistake the check on band 2's middle catches, where it gives 89 and 35 is right. Mixed as numbers, band 3, it is
-`0.05 × 255 = 12.75`; mixed as light and not encoded again, 2.1; the middle's blue, `x = 0.5`, is 34.7.
+`x` is 0.2510, stores 23. Other answers: without `decode`, `0.2 × 0.25 = 0.05` encoded, 63.2; mixed as numbers, band
+3, `0.05 × 255 = 12.75`; mixed as light and not encoded again, 2.1; the middle's blue, `x = 0.5`, 34.7.
 @end
 
 @question 222.7 1
@@ -327,19 +357,16 @@ the way in (Step 5). What number is stored, out of 255, before rounding?
 Encode 0.7354 as if it were light: the power part again.
 @worked
 `0.7354^(1/2.4) = e^(ln 0.7354 / 2.4) = e^-0.1281 = 0.8798`, `× 1.055 = 0.9282`, `- 0.055 = 0.8732`, `× 255 =
-222.7`: stored 223 where 188 is right. Encoded twice, everything is lighter and greyer, the washed-out look of the box
-at the end of this lesson. Measured, a shader that encodes the light a second time before writing it gives rgb(223,
-223, 223) at the middle of the ramp, and fails five of the eight checks.
+222.7`: stored 223 where 188 is right. The same arithmetic, measured in `shadertool`'s `_UNORM` image: a shader that
+encodes the light a second time before writing it stores 223 at the middle of the ramp (Step 11's "encoded twice").
 @end
 
 ## Step 11 · Your shader {think}
 
 @practice
-**Draw Step 9's four bands.** The curve both ways, each as a function of a `vec3` with its two parts chosen by the
-edge, for each channel on its own; band 0 the ramp of light, encoded; band 1 the stripes a pixel wide,
-light 0.5 encoded and the number 0.5, a third each; band 2 decoded, mixed as light and encoded again; band 3 mixed as
-numbers. The input is the [[quad]]'s `v_uv`, as Lesson 03, Step 7 declared it, the push-constant block is Lesson 04's,
-and the lesson's two colours follow; start a file with them:
+**Draw Step 9's four bands**, Step 8's task, every line of Step 9's maths in GLSL. The input is the [[quad]]'s
+`v_uv`, as Lesson 03, Step 7 declared it, the push-constant block is Lesson 04's (this shader reads none of its
+members), and the lesson's two colours follow; start a file with them:
 
 ```
 #version 450
@@ -363,30 +390,17 @@ const vec3 kRed   = vec3(1.0, 0.0, 0.0);
 const vec3 kGreen = vec3(0.0, 1.0, 0.2);
 ```
 
-Then write the rest yourself, and run:
+Then write the rest yourself, and run the checks with Step 12's command.
 
-```
-shadertool.bat --file yours.frag --check shader-specs/lesson46.spec --verbose
-```
-
-(On Linux, `./shadertool.sh` in place of `shadertool.bat`.)
-
-The checks test the places where this picture goes wrong, each at one pixel or in the compiled shader:
-
-- **the first column of the ramp**, light 0.001: the straight line near black;
-- **near black, two columns on**: the standard's curve, not the 2.2 shortcut;
-- **the middle of the ramp**: half the light is 188;
-- **two neighbouring columns of the stripes**: black, then white, a pixel each;
-- **the middle third of band 1**: the solid that matches the stripes is 188;
-- **the middle of band 2**: decoded, mixed as light, encoded again;
-- **the compiled shader**: a `pow`.
-
-**Done when** all eight pass. Step 12 lists every check and what it measures.
+**Done when** all eight pass: Step 7's seven pixels, which test the straight line near black, the curve against the
+shortcut, half the light, the stripes, the solid that matches them and the mix as light; and a `pow` in the compiled
+shader. Step 12 lists them.
 @hint
 Write the curve first, encoding and decoding, each one line: both parts worked out, and a built-in that turns "is this
-channel past the edge?" into 0 or 1 to choose between them. Then in `main`: how far across, which band, each band's
-colour, and the pixel takes the one its band names. For the stripes, start from the pixel's column, rounded down. If
-the middle of the ramp is 128, look at where the light is encoded; if the stripes are grey, at the rounding.
+channel past the edge?" into 0 or 1 to choose between them (Lesson 04, Step 5's table has it). Then in `main`: how far
+across, which band, each band's colour, and the pixel takes the one its band names. For the stripes, start from the
+pixel's column, rounded down (`floor` and `mod`, Lesson 07, Step 2). If the middle of the ramp is 128, look at where
+the light is encoded; if the stripes are grey, at the rounding.
 @answer
 ```
 // Light to the sRGB encoding, which a page assumes for a PNG without colour chunks:
@@ -414,31 +428,28 @@ Each line, and why it is written that way:
 
 - **`mix(..., ..., step(...))`**: `step(edge, x)` is 0 below the edge and 1 from it on, so the mix picks the straight
   line below 0.0031308 and the power from it on, for each channel on its own: the curve of Step 2 in one line. At
-  0.0031308 itself Step 2 takes the line and this takes the power; the two agree there to 0.00000003.
+  0.0031308 itself Step 2 takes the line and this takes the power, where the two agree (Step 2).
 - **`vec3(1.0 / 2.4)`**: `pow` of a `vec3` wants a `vec3` exponent; `1.0 / 2.4` divides two constants, which the
-  compiler works out once. **`* (1.0 / 12.92)`, `* (1.0 / 1.055)`**: multiplications by constants worked out once, and close
-  to dividing but not the same to the last bit. Worked out in float32 on the CPU (numpy; the maintainer's
-  `turn/f32.py`, not in your copy), with the constants as the compiler folds them,
-  `e * (1.0 / 12.92)` differs from `e / 12.92` by one unit in the last place for 20 of the 256 stored numbers, and
-  `(e + 0.055) * (1.0 / 1.055)` from `(e + 0.055) / 1.055` by one or two for 224 of them: far below a level of 255. A
-  division on the GPU is itself allowed 2.5 units in the last place (the precision table of the Vulkan specification,
-  1.4.357).
-- **`int(v_uv.y * 4.0)`**: `v_uv.y` runs 0 to 1 down the picture, so this is 0, 1, 2 or 3, a band of 64 rows each.
-- **`floor(x * 3.0)`**: 0, 1 or 2, which third; `third < 1.0 ? ... : third < 2.0 ? ...` picks the first third, else
-  the second, else the last.
-- **`mod(floor(gl_FragCoord.x), 2.0)`**: the column's whole number, 0 for even and 1 for odd.
-- **`Encode(mix(Decode(kRed), Decode(kGreen), x))`**: decode, mix, encode.
+  compiler works out once: the compiled answer has no division left in it (`commands.out`). **`* (1.0 / 12.92)`,
+  `* (1.0 / 1.055)`**: multiplications by constants worked out once, and close to dividing but not the same to the
+  last bit. Worked out in float32 on the CPU (numpy; the maintainer's `turn/f32.py`, not in your copy), with the
+  constants as the compiler folds them, `e * (1.0 / 12.92)` differs from `e / 12.92` by one unit in the last place for
+  20 of the 256 stored numbers, and `(e + 0.055) * (1.0 / 1.055)` from `(e + 0.055) / 1.055` by one or two for 224 of
+  them: far below a level of 255. A division on the GPU is itself allowed 2.5 units in the last place (the precision
+  table of the Vulkan specification, 1.4.357).
+- **`main`**: Step 9's bands, line for line; `int(v_uv.y * 4.0)` is the band, 0 to 3, and `floor(x * 3.0)` the third,
+  0 to 2.
 
 The mistakes the checks were measured against, each made in this answer alone (the maintainer's
 `turn/variants.py` and `turn/variants.out`, not in your copy):
 
 - **not encoded**, the curve left out both ways: 2 of 8, only the stripes pass. The middle of the ramp is 128.
 - **the 2.2 shortcut**, both ways: 6 of 8. Column 0 is 11 and column 2 is 23, where the curve gives 3 and 15.
-- **no straight line near black**, both ways: 7 of 8. Only column 0 shows it, 1 where the line gives 3. That check was
-  added to the spec for this mistake: without it, all the others passed.
+- **no straight line near black**, both ways: 7 of 8, the check on column 0 (Step 7). That check was added to the
+  spec for this mistake: without it, all the others passed.
 - **the line and the power swapped**, the power below the edge: 4 of 8. Half the light comes out 255.
 - **the exponent 2.4, not 1 / 2.4, in `Encode`**: 4 of 8. Half the light comes out 37: darker, not lighter.
-- **encoded twice**: 3 of 8. The middle of the ramp is 223, and band 2's middle rgb(223, 223, 103).
+- **encoded twice**: 3 of 8. Band 2's middle is rgb(223, 223, 103).
 - **band 2 mixed as numbers**, `mix(kRed, kGreen, x)`: 7 of 8, rgb(127, 128, 26) at its middle. **Mixed as light
   and not encoded again**: 7 of 8, rgb(127, 128, 4).
 - **the middle third the number 0.5**: 7 of 8, 128 where 188 is right.
@@ -448,7 +459,8 @@ The mistakes the checks were measured against, each made in this answer alone (t
 - **the bands upside down**: 1 of 8.
 - **no `Decode`**, `Encode(mix(kRed, kGreen, x))`: 7 of 8. Band 2's middle is rgb(187, 188, 89) where 187 188 35
   is right: red and green, made of 0 and 1, come out the same, and only `kGreen`'s blue, 0.2, shows the mistake. The
-  blue is in `kGreen` for this: with a kGreen of (0, 1, 0), no pixel differed and no check could see it.
+  blue is in `kGreen` for this: with a `kGreen` of (0, 1, 0), the answer and its "no `Decode`" drew the same picture,
+  not one pixel different, so no check could see it.
 @end
 
 # Run the checks
@@ -460,13 +472,13 @@ shadertool.bat --file yours.frag --check shader-specs/lesson46.spec --verbose
 ```
 
 @tests
-At light 0.001, the curve's straight line stores 3 | pixel (0, 32): 3 3 3, within 1; without the line, 1
-Near black, the curve and not the 2.2 shortcut | pixel (2, 32): 15 15 15
-Half the light is stored as 188 | pixel (256, 32): 188 188 188
-The stripes: an even column is black | pixel (84, 96): 0 0 0
-The stripes: the odd column next to it is white | pixel (85, 96): 255 255 255
-A solid half of the light matches the stripes beside it | pixel (256, 96): 188 188 188
-Red and green mixed as light | pixel (256, 160): 187 188 35; without `Decode`, 187 188 89
+At light 0.001, the curve's straight line stores 3 | pixel (0, 32): 3 3 3, within 1
+Near black, the curve and not the 2.2 shortcut | pixel (2, 32): 15 15 15, within 3
+Half the light is stored as 188 | pixel (256, 32): 188 188 188, within 3
+The stripes: an even column is black | pixel (84, 96): 0 0 0, within 3
+The stripes: the odd column next to it is white | pixel (85, 96): 255 255 255, within 3
+A solid half of the light matches the stripes beside it | pixel (256, 96): 188 188 188, within 3
+Red and green mixed as light | pixel (256, 160): 187 188 35, within 3
 The curve uses pow | `pow` in the SPIR-V
 
 **Done when** all eight pass.
@@ -474,11 +486,11 @@ The curve uses pow | `pow` in the SPIR-V
 @box At work
 A picture that is too dark in the shadows and too strong in its colours, or a blend that goes muddy in the middle, is
 usually the curve missing once; one that looks washed out and grey is usually the curve applied twice, by a shader and
-by an `_SRGB` image both. The test that finds either is this lesson's: draw half the light in a known way and check it:
-white drawn at alpha 0.5 over black in an `_SRGB` image reads back as 187 or 188 (light 0.5 is 187.52 of 255; Step 5
-measured 187), and stripes a pixel wide, seen at their own size, match a solid 188 (Step 6). Textures are the other half of it: a colour
-texture is stored encoded and read through an `_SRGB` format, and a texture of data (normals, Lesson 33; roughness) is
-`_UNORM`, because its numbers are not light.
+by an `_SRGB` image both. The test that finds either is this lesson's: draw half the light in a known way and check
+it: white drawn at alpha 0.5 over black in an `_SRGB` image reads back as 187 or 188 (light 0.5 is 187.52 of 255;
+Step 5 measured 187), and stripes a pixel wide, seen at their own size, match a solid 188 (Step 6). Textures are the
+other half of it: a colour texture is stored encoded and read through an `_SRGB` format, and a texture of data
+(normals, Lesson 33; roughness) is `_UNORM`, because its numbers are not light.
 @end
 
 # Going deeper
@@ -487,11 +499,20 @@ texture is stored encoded and read through an `_SRGB` format, and a texture of d
 Of the two power curves that come to mind, neither works alone. The scaled one of the standard,
 `1.055 l^(1/2.4) - 0.055`, does not go through 0: it is 0 at light 0.00083 and below 0 under it (Step 7). The pure
 power `l^(1/2.4)` goes through 0, but rises infinitely steeply there: light 0.0001 would already be stored as 5 of 255
-and light 0.0003 as 9, where the line stores 0 and 1 (worked out, not measured). The straight line `12.92 l` does both: it starts at 0 with slope 12.92 and meets the power part at
-0.0031308, where both give 0.04045. Step 7 measured what leaving it out of the first one changes here: 22,336 pixels by
-at most 3 of 255. Why the standard's authors chose it was not looked up; this is the maths, not their reasons.
+and light 0.0003 as 9, where the line stores 0 and 1 (worked out, not measured). The straight line `12.92 l` does
+both: it starts at 0 with slope 12.92 and meets the power part at 0.0031308, where both give 0.04045. Step 7 measured
+what leaving it out of the first one changes here. Why the standard's authors chose it was not looked up; this is the
+maths, not their reasons.
 @end
 
 # Where this shows up next
 
-- [Lesson 47](lesson:47) is about pipeline caching.
+- [Lesson 47](lesson:47) is about pipeline caching; its warm-up, fixit 46a, is a colleague's fade that mixes its two
+  colours as light and still comes out too dark.
+- [Lesson 49](lesson:49) is about formats: its Step 7 calls an `_SRGB` format UNORM bytes holding this lesson's
+  encoding, and its Steps 12 and 13 decode and encode such texels through this lesson's curve.
+- [Lesson 56](lesson:56), Step 3: its shader encodes with this curve itself, because neither `_SRGB` format there may
+  be a storage image (an image a shader writes by its texel coordinates, rather than drawing into it) on the course's
+  GPU.
+- [Lesson 62](lesson:62), Step 17: an `_SRGB` image does the encoding on every write, and on the course's GPU its
+  resolve averages the samples as light.

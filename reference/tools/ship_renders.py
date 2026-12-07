@@ -16,9 +16,20 @@ SKIP_SUFFIX = {'.png', '.rgba', '.raw', '.err', '.pyc', '.spv', '.o'}
 # The style-4 trace files are the maintainer's: variants.py holds lines of the answer, traces.cpp and traces.out check
 # the page against the answer and lesson.md (frgtools/traces.py). They never go to the learner, in any lesson.
 NEVER_SHIP = {'traces.cpp', 'variants.py', 'traces.out'}
+# The last line sh2py writes into every .py it converts (frgtools/sh2py.py's STAMP; not imported: the bundle's tools do
+# not depend on frgtools). A maintainer's line, and false after any edit: it never goes to the learner.
+SH2PY_STAMP = '# sh2py: sha1 of the text above, so a rerun knows this file is unchanged: '
+# The last sentence of the docstring sh2py writes (frgtools/sh2py.py's CONVERTED_BY): false for a learner, who has no
+# script of the same name. sh2py's selftest holds both copies equal (TR3 S1, G2).
+SH2PY_SENTENCE = 'Converted by sh2py.py from the script of the same name.'
+# the sentence as the docstring's end, wrapped or not, with the whitespace before it
+SH2PY_SENTENCE_RE = re.compile(r'\s*' + r'\s+'.join(map(re.escape, SH2PY_SENTENCE.split())) + r'(?=\s*""")')
 
 
 def rewrite(text, name, lesson):
+    if name.endswith('.py'):   # sh2py's trailer stays in the bundle copy (drop_stale reads it; TR2-RECHECK NEW-S2)
+        text = re.sub(r'^' + re.escape(SH2PY_STAMP) + r'.*\n?\Z', '', text, flags=re.M)
+        text = SH2PY_SENTENCE_RE.sub('', text)
     # The course folder as this machine names it (a usage line, a run's echo), either slash: the learner's own (3 December).
     text = re.sub(r'(?:\b[A-Za-z]:)?[\\/]home[\\/]you[\\/]gpud-course\b', '<your course folder>', text)
     # cl's backslash scratch paths (C:\tmp\work-0\comp05-x\w.cpp): SCRATCH as below, keeping the last part, so the

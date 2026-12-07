@@ -23,10 +23,11 @@
 Lesson 46: "a fade mixes light, not numbers", so it decodes the two colours and mixes them. The designer says the middle
 is too dark, and that the ends are not their colours either. The checks draw the fade 256 by 64 and expect, at three
 pixels near the left end, in the middle and near the right end, the fade mixed as light and stored correctly. Fix
-<code>fade.frag</code>.</p><pre><code>Fixit 46a · The fade is dark, and so are its ends
+<code>fade.frag</code>.</p><pre><code>Fixit 46a - The fade is dark, and so are its ends
 
 [1/2] checking fade.frag with shadertool
 
+building shadertool (first run only; GLFW is built too if it is not installed)...
 
 Lesson 46 · The fade is dark, and so are its ends
 
@@ -69,40 +70,42 @@ Lesson 46 · The fade is dark, and so are its ends
   0 of 3 passing.   Add --verbose to see the checks that passed.
 
 
-  The picture the checks read: fixit/46a-the-fade-is-dark-and-so-are-its-ends/build/picture.png
+  The picture the checks read: fixit\46a-the-fade-is-dark-and-so-are-its-ends\build\picture.png
 
 [2/2] judging
   Not yet. Read the checks above against the shader, then try again.</code></pre><p>All three checks fail: near the left end 253 67 10 where 254 140 56 is expected, in the middle 131 55 93 where 190 128
-163 is, near the right end 11 44 175 where 58 115 216 is.</p><p>Run it from the course folder: <code>FixIt.bat 46a</code> on Windows, <code>./FixIt.sh 46a</code> on Linux. The code is in <code>fixit/46a-the-fade-is-dark-and-so-are-its-ends</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 46, Steps 1 and 9: the colours were decoded into light. What does <code>shadertool</code>'s <code>_UNORM</code> image do with the
+163 is, near the right end 11 44 175 where 58 115 216 is.</p><p>Run it from the course folder: <code>FixIt.bat 46a</code>. The code is in <code>fixit/46a-the-fade-is-dark-and-so-are-its-ends</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 46, Steps 1 and 9: the colours were decoded into light. What does <code>shadertool</code>'s <code>_UNORM</code> image do with the
 light written into it?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The mix is light, and an <code>_UNORM</code> image stores the number written as it is: the middle's green is light 0.217, and
-written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is almost one
-colour alone, the colour went through <code>Decode</code> and never came back: the designer's 0.55 green is written as its light,
-0.263, stored 67. The mix needs encoding once more on the way out.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    out_color = vec4(Encode(light), 1.0);                       // the image is _UNORM: the number for that light
+written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is
+almost one colour alone, the colour went through <code>Decode</code> and never came back: the designer's 0.55 green is written as
+its light, 0.263, stored 67. The mix needs encoding once more on the way out.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    out_color = vec4(Encode(light), 1.0);                       // the image is _UNORM: the number for that light
 </code></pre>
 <p>Decode, mix, encode: the two colours become light, the light is mixed, and the mix becomes a number again. Lesson 46,
 Steps 9 and 11 are the same three steps.</p>
-<p><code>pow(light, vec3(1.0 / 2.2))</code> in place of <code>Encode</code> passes these three checks too: on this fade, measured over the whole
-picture, it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4. It is still the shortcut,
-not the curve: Lesson 46, Step 2, shows it 8 above at light 1/255, far darker than anything in this fade, whose darkest
-channel is the number 0.2, light 0.033.</p></div></details>
+<p><code>pow(light, vec3(1.0 / 2.2))</code> in place of <code>Encode</code> passes these three checks too: on this fade, drawn by <code>shadertool</code>
+and compared over the whole picture, it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4.
+It is still the shortcut, not the curve: Lesson 46, Step 2, shows it 8 above at light 1/255, far darker than anything
+in this fade, whose darkest channel is the number 0.2, light 0.033.</p></div></details>
 </div>
 <p class="review-from">8 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/42-the-bindless-table.html#fixit-41a">42. Engine: The bindless table</a>.</p>
 <div id="fixit-41a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 41a: The texture of the frame after</strong><span class="fixit-who">a colleague's code</span></div>
 <p>A colleague's texture streamer, <code>Streamer.hpp</code>, gives each texture a slot of one table with your Lesson 41
 <code>BindlessIndexAllocator</code>, and gives the slot back when the texture goes: "A texture is given back after its draw is
-submitted, so one frame of waiting is plenty." <code>main.cpp</code> runs 16 frames with a <code>FrameRing</code> of 2 slots, with no window
-and the validation layer on: each frame waits for its slot's fence, loads one texture, records some GPU work and then
-a draw (here, a copy of what the texture's slot holds into the frame's own result), submits, unloads the texture and
-ends the frame. It passes when every frame drew its own texture and the layer reports nothing. It builds on your
-Lesson 41, so FixIt runs it only once <code>TestEngine 41</code> has passed. Fix <code>Streamer.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 41a · The texture of the frame after
+submitted, so one frame of waiting is plenty." <code>main.cpp</code> runs 16 frames with a <code>FrameRing</code> of 2 frame slots, with no
+window and the validation layer on: each frame waits for its frame slot's fence, loads one texture, records some GPU
+work and then a draw (here, a copy of what the texture's slot holds into the frame's own result), submits, unloads
+the texture and ends the frame. It passes when every frame drew its own texture and the layer reports no error. It
+builds on your Lesson 41, so <code>FixIt.bat</code> runs it only once <code>TestEngine.bat 41</code> has passed. Fix <code>Streamer.hpp</code>; leave
+<code>main.cpp</code> as it is.</p><pre><code>Fixit 41a - The texture of the frame after
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-12:10:40.446  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
-12:10:40.447  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
-12:10:40.461  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
-12:10:40.461  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
+12:08:10.445  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+12:08:10.446  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+12:08:10.469  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+12:08:10.469  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
 the table slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 the texture each frame's draw read:      1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15
 
@@ -112,17 +115,19 @@ FAIL
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Every texture got slot 0, and every frame but the last drew the texture of the frame after it (15 of 16 wrong in the
-run shown; how many varies from run to run). The validation layer reported nothing.</p><p>Run it from the course folder: <code>FixIt.bat 41a</code> on Windows, <code>./FixIt.sh 41a</code> on Linux. The code is in <code>fixit/41a-the-texture-of-the-frame-after</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 41, Steps 3 and 4: from which frame does the wait count, and how many frames can still be reading a slot when
+run shown; how many varies from run to run). <code>validation errors: 0</code>: the validation layer 1.4.357, through FRG's
+messenger, reported no error.</p><p>Run it from the course folder: <code>FixIt.bat 41a</code>. The code is in <code>fixit/41a-the-texture-of-the-frame-after</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 41, Steps 3 and 4: from which frame does the wait count, and how many frames can still be reading a slot when
 it is given back?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Submitted is not finished. Texture k's slot is given back at the end of frame k, while frame k's draw has only been
 submitted: with 2 frames in flight it may run while the CPU records frame k + 1. Deferred by 1, the slot is free at
 frame k + 1, which takes it at once and writes texture k + 1 into it before frame k's draw has read it. A slot given
 back in frame N is safe from frame N + 2, the first frame that waits for frame N's fence: as many frames as the ring
-has slots. The layer is silent because the early write is the CPU's, through mapped memory (Lesson 41, Step 3).</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    // A slot given back waits as many frames as are in flight: submitted is not finished.
+has slots. The layer reports no error because the early write is the CPU's, through mapped memory (Lesson 41, Step 3).</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    // A slot given back waits as many frames as are in flight: submitted is not finished.
     FRG::Descriptors::BindlessIndexAllocator slots{capacity, ring.Slots()};
 </code></pre>
 <p>The deferral is the ring's slot count, taken from the ring so that it stays right when someone changes the number of
-frames in flight. Writing 2 would pass here; with a ring of 3 slots it would hand a slot given back in frame N out
-again at frame N + 2, which waits only for frame N − 1's fence (Lesson 37, Step 1).</p></div></details>
+frames in flight. Writing 2 gives the same allocator here, since this ring has 2 slots. With a ring of 3 slots it
+would hand a slot given back in frame N out again at frame N + 2, which waits only for frame N − 1's fence (Lesson 37,
+Step 1; reasoned, not run).</p></div></details>
 </div>
 <p class="review-from">15 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/35-why-blinn-phong-is-not-physical.html#fixit-34a">35. Why Blinn-Phong is not physical</a>.</p>
 <div id="fixit-34a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 34a: The side wall smears</strong><span class="fixit-who">a colleague's shader</span></div>

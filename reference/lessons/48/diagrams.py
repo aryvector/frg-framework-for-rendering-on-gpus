@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -22,8 +22,8 @@ def route():
 
 def kinds():
     """Step 1: the shapes an image can have."""
-    s = Svg(760, 250, 'l48-kinds')
-    s.text(20, 22, 'one image, five shapes: what x, y, z and the layer number mean', 13, INK, bold=True)
+    s = Svg(760, 232, 'l48-kinds')
+    s.text(20, 22, 'the shapes of an image, in four groups: what x, y, z and the layer number mean', 13, INK, bold=True)
     # 1D: a row
     for i in range(6):
         s.rect(20 + i * 18, 70, 18, 18, 'blue', rx=0)
@@ -48,8 +48,7 @@ def kinds():
     s.text(540, 150, 'cube, and cube array', 12, INK, bold=True)
     s.text(540, 166, 'six layers made one, read by', 11, SOFT)
     s.text(540, 182, 'a direction; arrays: by cube too', 11, SOFT)
-    s.text(20, 222, 'An array\'s layers are never mixed by filtering; a 3D image\'s slices are (Step 3). The limits of the course\'s', 12, INK)
-    s.text(20, 240, 'GPU: 16384 texels for 1D and 2D, 4096 for 3D, 32768 for a cube\'s side, 2048 layers.', 12, INK)
+    s.text(20, 222, 'An array\'s layers are never mixed by filtering; a 3D image\'s slices are (Step 3).', 12, INK)
     return s.html()
 
 
@@ -104,29 +103,3 @@ def copy():
     s.box(20, 124, 720, 56, ['imageSubresource = {aspect, mipLevel 0, baseArrayLayer 2, layerCount 2}',
                              'imageExtent = MipExtent(ExtentOf(desc), 0); bufferRowLength = bufferImageHeight = 0: packed'], 'grey', 11)
     return s.html()
-
-
-def problems_flow():
-    """Step 10: ImageViewProblems, the rules in order."""
-    return flow('l48-problems', [
-        ('start', ['ImageViewProblems(image, view, enabled)']),
-        ('do', ['the type: compatible with the image type? (01021)', 'a cube: CUBE_COMPATIBLE (01003), and for arrays imageCubeArray (01004)',
-                'a 2D view of a 3D image: 2D_ARRAY_COMPATIBLE (06728, 06723)']),
-        ('do', ['the levels: the first (01478), a count of 0 (01720),', 'the last (01718); a 2D view of a 3D image: levelCount 1 (04970)']),
-        ('do', ['the layers, or the slices at the first level:', 'the first (06724, 02724), the last (06725, 02725)']),
-        ('do', ['how many each type sees: 1D, 2D, 3D one (04973, 04974);', 'CUBE 6 (02960, 02962); CUBE_ARRAY 6 n (02961, 02963)']),
-        ('do', ['samples: 2D or 2D_ARRAY only (04972)', 'another format: MUTABLE_FORMAT (12397)']),
-        ('end', ['every rule broken, in this order']),
-    ], main_w=520, side_w=200, size=12).html()
-
-
-def mipchain():
-    """Step 14: RecordMipChain, level by level."""
-    return flow('l48-mipchain', [
-        ('start', ['every level in TRANSFER_DST; level 0 holds the picture', '(RecordBufferToImage, final layout TRANSFER_DST)']),
-        ('do', ['for each level i from 1:', 'level i-1 from TRANSFER_DST to TRANSFER_SRC (one level, every layer)']),
-        ('do', ['blit level i-1 into level i: MipExtent of each,', 'every layer, VK_FILTER_LINEAR (each texel the average of four)']),
-        ('do', ['level i-1 from TRANSFER_SRC to the final layout:', 'it is finished, and never touched again']),
-        ('end', ['after the loop: the last level, only ever written, from TRANSFER_DST', 'to the final layout (none when that is TRANSFER_DST)']),
-    ], main_w=520, side_w=200, size=12).html()
-

@@ -74,37 +74,30 @@ def curve():
 
 def steps():
     """Step 3: what one step of the stored number is in light, in the dark and in the bright."""
-    s = Svg(760, 200, 'l46-steps')
+    s = Svg(760, 120, 'l46-steps')
     s.text(20, 22, 'one step of the stored number, in light: in the dark, and in the bright', 13, INK, bold=True)
     s.box(20, 44, 340, 60, ['from 1 to 2', 'light 0.000304 more'], 'blue', 12, bold_first=True)
     s.box(400, 44, 340, 60, ['from 254 to 255', 'light 0.008898 more: 29 times as much'], 'amber', 12, bold_first=True)
-    s.text(20, 136, 'The encoding spends its 256 numbers unevenly: 128 of them, half, on the darkest 0.216 of the light.', 12, INK)
-    s.text(20, 154, 'Stored as light itself, 8 bits would step by 1/255 = 0.0039 everywhere: 13 times the curve\'s step from', 12, INK)
-    s.text(20, 172, '1 to 2, and 0.44 of its step from 254 to 255.', 12, INK)
     return s.html()
 
 
 def mixing():
     """Step 4: mixing as numbers and mixing as light."""
-    s = Svg(760, 218, 'l46-mix')
+    s = Svg(760, 136, 'l46-mix')
     s.text(20, 22, 'red and green, half and half', 13, INK, bold=True)
-    s.box(20, 44, 340, 76, ['as stored numbers', 'mix(red, green, 0.5) = 0.5 0.5 0', 'shown as light 0.214 0.214 0: dark'], 'red', 12, bold_first=True)
+    s.box(20, 44, 340, 76, ['as stored numbers', 'mix(red, green, 0.5) = 0.5 0.5 0', 'shown as light 0.214 0.214 0: a dark olive'], 'red', 12, bold_first=True)
     s.box(400, 44, 340, 76, ['as light', 'decode, mix, encode', 'light 0.5 0.5 0, stored 188 188 0'], 'green', 12, bold_first=True)
-    s.text(20, 150, 'The curve bends one way everywhere, so mixing the numbers always comes out darker than mixing the light,', 12, INK)
-    s.text(20, 168, 'or the same: never brighter (1,000,000 random mixes, above). Blending, filtering and averaging samples are', 12, INK)
-    s.text(20, 186, 'all mixing, and are right only on light.', 12, INK)
     return s.html()
 
 
 def srgb():
     """Step 5: what an _SRGB image does."""
-    s = Svg(760, 236, 'l46-srgb')
+    s = Svg(760, 200, 'l46-srgb')
     s.text(20, 22, 'an image of an _SRGB format holds encoded numbers, and the GPU converts at its edges', 13, INK, bold=True)
     s.box(20, 46, 220, 70, ['written (a draw, a clear)', 'light in, encoded on the way', '0.5 is stored as 188'], 'blue', 11, bold_first=True)
     s.box(270, 46, 220, 70, ['blended', 'what is there is decoded,', 'mixed as light, encoded again'], 'green', 11, bold_first=True)
-    s.box(520, 46, 220, 70, ['read (sampled, blitted)', 'decoded on the way out', '188 is read as 0.5'], 'blue', 11, bold_first=True)
+    s.box(520, 46, 220, 70, ['read (blitted)', 'decoded on the way out', '188 is read as 0.5'], 'blue', 11, bold_first=True)
     s.box(20, 140, 720, 46, ['an _UNORM image converts nothing: the numbers are the shader\'s own, encoded or not'], 'grey', 11)
-    s.text(20, 216, 'By the same rules (not measured here), an _SRGB swapchain image encodes what the shader writes.', 12, INK)
     return s.html()
 
 

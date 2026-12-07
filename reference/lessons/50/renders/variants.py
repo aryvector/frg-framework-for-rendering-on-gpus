@@ -1,0 +1,93 @@
+# Lesson 50: the page blocks that are not run, and the wrong versions its By-hand answers and further cases describe.
+# Read by frgtools/traces.py 50. Each wrong version is one change to the lesson's answer,
+# answer/src/Formats/FormatSupport.cpp, which traces.py links before the reference engine.
+F = 'answer:src/Formats/FormatSupport.cpp'
+
+NOT_CODE = {
+    'cd frg': 'commands for the terminal',
+}
+
+VARIANTS = [
+    # Step 8
+    ('read_10', F,
+     '    f.linear = three.linearTilingFeatures;\n    f.optimal = three.optimalTilingFeatures;\n    f.buffer = three.bufferFeatures;',
+     '    f.linear = two.formatProperties.linearTilingFeatures;\n    f.optimal = two.formatProperties.optimalTilingFeatures;\n'
+     '    f.buffer = two.formatProperties.bufferFeatures;'),
+    ('no_chain', F,
+     'two.pNext = &three;',
+     'two.pNext = nullptr;'),
+    ('tiling_linear_for_optimal', F,
+     'case VK_IMAGE_TILING_OPTIMAL: return features.optimal;',
+     'case VK_IMAGE_TILING_OPTIMAL: return features.linear;'),
+    ('tiling_others_optimal', F,
+     'default: return 0u;',
+     'default: return features.optimal;'),
+    ('names_not_cleared', F,
+     'out += (out.empty() ? "" : " | ") + std::string(name);\n            features &= ~bit;',
+     'out += (out.empty() ? "" : " | ") + std::string(name);'),
+    ('names_no_separator', F,
+     'out += (out.empty() ? "" : " | ") + std::string(name);\n            features &= ~bit;',
+     'out += std::string(name);\n            features &= ~bit;'),
+    ('names_host_transfer', F,
+     '    {VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT, "SAMPLED_IMAGE_DEPTH_COMPARISON"},\n',
+     '    {VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT, "SAMPLED_IMAGE_DEPTH_COMPARISON"},\n'
+     '    {VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT, "HOST_IMAGE_TRANSFER"},\n'),
+    ('names_rest_dropped', F,
+     'if (features != 0u)                          // an extension',
+     'if (false)                          // an extension'),
+    # Step 9
+    ('input_as_colour', F,
+     '    return need;                                 // INPUT_ATTACHMENT',
+     '    if ((usage & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT) != 0u) need |= VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BIT;\n'
+     '    return need;                                 // INPUT_ATTACHMENT'),
+    ('always_optimal', F,
+     'const VkFormatFeatureFlags2 have = TilingFeatures(features, desc.tiling);',
+     'const VkFormatFeatureFlags2 have = features.optimal;'),
+    ('no_features_check_gone', F,
+     '    if (have == 0u)\n    {',
+     '    if (false)\n    {'),
+    ('first_only', F,
+     '            problems.push_back(std::string(n.usageName) + " usage needs the format feature "',
+     '            if (problems.empty()) problems.push_back(std::string(n.usageName) + " usage needs the format feature "'),
+    ('storage_vuid_02274', F,
+     '"VUID-VkImageViewCreateInfo-usage-02275"',
+     '"VUID-VkImageViewCreateInfo-usage-02274"'),
+    ('input_colour_only', F,
+     '(have & attachment) == 0u)',
+     '(have & VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BIT) == 0u)'),
+    # Step 10
+    ('refusal_as_failure', F,
+     'if (r == VK_ERROR_FORMAT_NOT_SUPPORTED)',
+     'if (false)'),
+    ('tiling_not_passed', F,
+     'info.tiling = desc.tiling;',
+     'info.tiling = VK_IMAGE_TILING_OPTIMAL;'),
+    ('flags_decimal', F,
+     '"0x%x", desc.flags',
+     '"%u", desc.flags'),
+    ('equal_refused', F,
+     'if (value > most)',
+     'if (value >= most)'),
+    # Step 11
+    ('limits_always_asked', F,
+     'if (problems.empty())                        // the features',
+     'if (true)                        // the features'),
+    ('refusal_not_a_reason', F,
+     'problems.push_back(limits.GetError().Detail()',
+     '{} // problems.push_back(limits.GetError().Detail()'),   # the line's rest commented out: the else stays with if (!limits)
+    ('limit_problems_ignored', F,
+     'problems = ImageLimitProblems(desc, *limits);',
+     ';'),
+    ('no_reasons_still_error', F,
+     '    if (problems.empty())\n        return {};\n',
+     ''),
+    ('no_debug_name', F,
+     '(desc.debugName.empty() ? std::string() : " \'" + desc.debugName + "\'")',
+     'std::string()'),
+    ('no_count', F,
+     'std::to_string(problems.size()) + (problems.size() == 1u ? " reason:" : " reasons:");',
+     '"reasons:";'),
+    ('refusal_logged', F,
+     '    return Error(ErrorCode::NotSupported, all);',
+     '    LogError() << std::string_view(all) << End();\n    return Error(ErrorCode::NotSupported, all);'),
+]

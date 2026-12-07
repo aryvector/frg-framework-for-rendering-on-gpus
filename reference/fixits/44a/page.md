@@ -5,8 +5,8 @@ whose: a colleague's shader
 A colleague's `ui.frag` puts a menu over a sky, the way a renderer puts a user interface over a game: the menu, a white
 panel at alpha 0.6 with an opaque orange button on it, is drawn with over into a transparent layer of its own, and the
 layer then goes over the sky with "the usual alpha blend, the UI's colour by its alpha": `mix(scene, ui.rgb, ui.a)`.
-The white panel should be a light wash over the sky; it comes out a dull grey-blue. The checks draw the picture 256 by 256 and expect, at
-three pixels, the colours of the menu put over the sky correctly. Fix `ui.frag`.
+The white panel should be a light wash over the sky; it comes out a dull grey-blue. The checks draw the picture 256 by
+256 and expect, at three pixels, the colours of the menu put over the sky correctly. Fix `ui.frag`.
 
 @output
 One check fails: on the panel the pixel is 112 133 173 where 173 194 235 is expected, 0.6 of white and 0.4 of the sky
@@ -28,4 +28,5 @@ multiplying by 1 twice changes nothing.
 ```
 
 The layer goes over the scene as it is, with the same premultiplied over that drew it: Lesson 21's
-`PremultipliedAlpha` in a renderer. Lesson 44, Step 4 measured the same mistake: 32 48 96 where 32 64 128 belongs.
+`PremultipliedAlpha` in a renderer. Lesson 44, Step 4 worked out the same mistake in numbers: 32 48 96 where
+32 64 128 belongs.

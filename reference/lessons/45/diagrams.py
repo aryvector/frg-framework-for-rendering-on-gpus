@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT, RED, GREEN, BLUE = '#2D3748', '#718096', '#C53030', '#2F855A', '#2B6CB0'
 SAMPLES4 = [(0.375, 0.125), (0.875, 0.375), (0.125, 0.625), (0.625, 0.875)]   # Lesson 25's table, sample 0 first
@@ -53,33 +53,31 @@ def pixel():
 def shading():
     """Step 3: one run a pixel, or one run a sample."""
     s = Svg(760, 250, 'l45-shading')
-    s.text(20, 22, 'the same pixel, samples 0 and 2 covered: who runs, and what gl_SampleMaskIn holds', 13, INK, bold=True)
+    s.text(20, 22, 'pixel (8, 8), inside the triangle, all 4 samples covered: who runs, and what gl_SampleMaskIn holds', 13, INK, bold=True)
     s.text(20, 52, 'without sample shading', 12, INK, bold=True)
-    _pixel(s, 20, 64, 110, {0, 2})
-    s.box(150, 70, 200, 98, ['one run for the pixel', 'gl_SampleMaskIn: bits 0 and 2', 'at the pixel\'s centre', 'its colour to both samples'], 'blue', 11, bold_first=True)
+    _pixel(s, 20, 64, 110, {0, 1, 2, 3}, edge=False)
+    s.box(150, 70, 200, 98, ['one run for the pixel', 'gl_SampleMaskIn: bits 0 to 3', 'at the pixel\'s centre', 'its colour to all 4 samples'], 'blue', 11, bold_first=True)
     s.text(400, 52, 'with sample shading, or gl_SampleID read', 12, INK, bold=True)
-    _pixel(s, 400, 64, 110, {0, 2})
-    s.box(530, 70, 210, 98, ['one run for each sample', 'run 1: sample 0, mask bit 0', 'run 2: sample 2, mask bit 2', 'each at its own sample\'s place'], 'green', 11, bold_first=True)
-    s.text(20, 206, 'Each covered sample gets a run of its own: measured inside the triangle, one bit of gl_SampleMaskIn a run. Colour', 12, INK)
-    s.text(20, 224, 'that changes inside a pixel (a fine pattern, a sharp highlight) is then worked out at each sample, not once.', 12, INK)
+    _pixel(s, 400, 64, 110, {0, 1, 2, 3}, edge=False)
+    s.box(530, 70, 210, 98, ['one run for each sample', 'gl_SampleMaskIn: one bit', 'at its own sample\'s place', 'its colour to that sample'], 'green', 11, bold_first=True)
+    s.text(20, 206, 'Measured at this pixel: 4 bits of gl_SampleMaskIn in the one run, 1 bit in each of 4 runs. Colour that changes', 12, INK)
+    s.text(20, 224, 'inside a pixel (a fine pattern, a sharp highlight) is then worked out at each sample, not once.', 12, INK)
     return s.html()
 
 
 def support():
     """Step 4: the limits, a floor for a kind of format; one format's own counts; the choice."""
-    s = Svg(760, 268, 'l45-support')
+    s = Svg(760, 230, 'l45-support')
     s.text(20, 22, 'two answers to "how many samples?", and how ChooseSampleCount uses one of them', 13, INK, bold=True)
     s.box(20, 44, 350, 84, ['the limits, for every format of a kind', 'framebufferColorSampleCounts: 1 4', 'framebufferIntegerColorSampleCounts: 1',
                             'framebufferDepthSampleCounts: 1 4'], 'grey', 11, bold_first=True)
     s.box(390, 44, 350, 84, ['one format, one usage', 'R8G8B8A8_UNORM, colour attachment: 1 4', 'R32_UINT, colour attachment: 1 4',
                              'D32_SFLOAT, depth attachment: 1 4'], 'blue', 11, bold_first=True)
-    s.text(20, 148, 'The specification makes each format\'s counts a superset of its kind\'s limit: R32_UINT may have 4 here though the', 12, INK)
-    s.text(20, 166, 'integer limit is 1. The limit is what every integer format can have; the query is the truth for this one.', 12, INK)
-    s.box(20, 186, 220, 56, ['each attachment\'s counts', 'ImageSampleCounts'], 'blue', 11, bold_first=True)
-    s.box(270, 186, 200, 56, ['ANDed together', 'what all of them can have'], 'grey', 11, bold_first=True)
-    s.box(500, 186, 240, 56, ['HighestSampleCount', 'the largest, at most the wanted'], 'green', 11, bold_first=True)
-    s.arrow(241, 214, 268, 214)
-    s.arrow(471, 214, 498, 214)
+    s.box(20, 148, 220, 56, ['each attachment\'s counts', 'ImageSampleCounts'], 'blue', 11, bold_first=True)
+    s.box(270, 148, 200, 56, ['ANDed together', 'what all of them can have'], 'grey', 11, bold_first=True)
+    s.box(500, 148, 240, 56, ['HighestSampleCount', 'the largest, at most the wanted'], 'green', 11, bold_first=True)
+    s.arrow(241, 176, 268, 176)
+    s.arrow(471, 176, 498, 176)
     return s.html()
 
 
@@ -98,27 +96,3 @@ def resolve():
         s.text(492, y + 23, why, 11, INK)
     s.text(20, 242, 'And always: the attachment has several samples, the image it goes into has one, and the two share a format.', 12, INK)
     return s.html()
-
-
-def choose_flow():
-    """Step 13: ChooseSampleCount."""
-    return flow('l45-choose', [
-        ('start', ['ChooseSampleCount(physical, attachments, wanted)']),
-        ('if', ['no attachments at all?'], ['InvalidArgument'], 'red', 'exit'),
-        ('do', ['for each format: has it depth or stencil?', 'then depth-stencil usage, otherwise colour usage']),
-        ('if', ['the format\'s counts with that usage: refused?', 'ImageSampleCounts failed'], ['return its error'], 'red', 'exit'),
-        ('do', ['keep its counts; then back to the top for the next format,', 'and after the last one:']),
-        ('end', ['the counts every attachment allows,', 'and the highest of them not above the one wanted']),
-    ], main_w=440, side_w=250, size=13).html()
-
-
-def problems_flow():
-    """Step 14: ResolveProblems, the rules in order."""
-    return flow('l45-problems', [
-        ('start', ['ResolveProblems(desc, limits)']),
-        ('if', ['is the mode NONE?', 'nothing is resolved'], ['no problems'], 'green', 'exit'),
-        ('do', ['1 sample? (06861)', 'resolve target not 1 sample? (06864)', 'formats differ? (06865)']),
-        ('do', ['colour: integer and not SAMPLE_ZERO (06130),', 'or not integer and not AVERAGE (06129)']),
-        ('do', ['a format with depth: mode not in depthResolveModes (06102)', 'with stencil: mode not in stencilResolveModes (06103)']),
-        ('end', ['every broken rule, in this order']),
-    ], main_w=450, side_w=200, size=13).html()

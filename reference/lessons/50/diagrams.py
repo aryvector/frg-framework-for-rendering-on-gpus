@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -31,7 +31,7 @@ def three_sets():
                           (520, ['bufferFeatures', 'vertex and texel buffers', 'of this format', 'here: UNIFORM_TEXEL_BUFFER,', 'VERTEX_BUFFER'], 'green')):
         s.arrow(380, 76, x + 110, 112)
         s.box(x, 114, 220, 96, lines, col, 11, bold_first=True)
-    s.text(20, 232, 'Three bytes a texel: no image of it on the course\'s GPU, but a vertex buffer of it, yes (the terminal below).', 12, INK)
+    s.text(20, 232, 'Three bytes a texel: no image of it on this machine\'s GPU, but a vertex buffer of it, yes (the terminal below).', 12, INK)
     return s.html()
 
 
@@ -77,34 +77,8 @@ def bits():
     s.text(424, 98, 'bit 31: never a 1.0 flag', 11, INK, bold=True)
     s.text(486, 152, 'bit 32: STORAGE_WRITE_WITHOUT_FORMAT', 11, INK)
     s.text(486, 168, 'bit 33: SAMPLED_IMAGE_DEPTH_COMPARISON', 11, INK)
-    s.text(486, 184, 'bit 46: HOST_IMAGE_TRANSFER (an EXT)', 11, INK)
+    s.text(486, 184, 'bit 46: HOST_IMAGE_TRANSFER (Vulkan 1.4)', 11, INK)
     s.text(20, 202, 'vkGetPhysicalDeviceFormatProperties2 with a VkFormatProperties3 gives all of them.', 12, INK)
     return s.html()
 
 
-def problems_flow():
-    """Step 9: ImageFormatProblems."""
-    return flow('l50-problems', [
-        ('start', ['ImageFormatProblems(desc, features)']),
-        ('do', ['take the features of the image\'s own tiling']),
-        ('if', ['none at all?', 'the format has nothing with this tiling'], ['one message: no image of it', 'can be made (02251)'], 'red', 'exit'),
-        ('do', ['for each of the six usage bits, in order, that the image has:', 'TRANSFER_SRC, TRANSFER_DST, SAMPLED, STORAGE,',
-                'COLOR_ATTACHMENT, DEPTH_STENCIL_ATTACHMENT:', 'if the features lack its feature, a message (the usage, the',
-                'feature, the format, the tiling, the VUID); then the next bit']),
-        ('if', ['an input attachment, and neither', 'COLOR_ATTACHMENT nor DEPTH_STENCIL_ATTACHMENT?'], ['a message: either', 'would do (the table)'], 'amber', 'join'),
-        ('end', ['every message, in that order; empty: it can serve them all']),
-    ], main_w=440, side_w=250, size=12).html()
-
-
-def check_flow():
-    """Step 11: CheckImageSupport."""
-    return flow('l50-check', [
-        ('start', ['CheckImageSupport(physical, desc)']),
-        ('do', ['ask the format\'s features, and what the', 'image\'s usage needs of them (Step 9)']),
-        ('if', ['any usage it cannot serve?', 'the format lacks a feature'], ['NotSupported, listing them'], 'red', 'exit'),
-        ('do', ['ask the limits of this kind of image (Step 10)']),
-        ('if', ['no limits?', 'no such kind of image (NotSupported)'], ['NotSupported: its message', 'and 02251; another error:', 'returned as it is'], 'red', 'exit'),
-        ('do', ['compare the image with the limits (Step 10)']),
-        ('if', ['past any limit?', 'the image goes past a limit'], ['NotSupported, listing them'], 'red', 'exit'),
-        ('end', ['success: the device can make it']),
-    ], main_w=440, side_w=250, size=12).html()

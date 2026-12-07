@@ -8,7 +8,7 @@ from PIL import Image
 V = Path(__file__).resolve().parent / 'variants'
 def img(name): return np.asarray(Image.open(V / f'{name}.png').convert('RGB')).astype(int)
 def rgb(a, x, y): return 'rgb(' + ', '.join(str(int(v)) for v in a[y, x]) + ')'
-def patch(a, x, y): return bool((a[y - 3:y + 4, x - 3:x + 4].reshape(-1, 3) == a[y, x]).all())
+def patch(a, x, y): return 'yes' if (a[y - 3:y + 4, x - 3:x + 4].reshape(-1, 3) == a[y, x]).all() else 'no'
 ans = img('answer')
 again = img('the_layer_premultiplied_again_when_put_over')
 blend = img('alphablend_s_arithmetic_throughout_colours_not_premultiplied')

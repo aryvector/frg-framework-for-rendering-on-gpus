@@ -11,6 +11,7 @@ unreachable by "next" and two dead ends. This makes that impossible to recreate.
 """
 import re, sys
 from pathlib import Path
+from readpage import read_page
 
 def review_placement():
     """Where tools/make_reviews.py placed its pages: {('after', lesson): [file], ('chapter', part, chapter): file}."""
@@ -51,7 +52,7 @@ def reading_order():
     return order
 
 def label(f):
-    t = re.sub(r'\s+—\s+(FRG|GPU Depth)\s*$', '', re.search(r'<title>([^<]*)</title>', f.read_text()).group(1)).strip()
+    t = re.sub(r'\s+—\s+(FRG|GPU Depth)\s*$', '', re.search(r'<title>([^<]*)</title>', read_page(f)).group(1)).strip()
     if f.parent.name == 'math-weekends' and not re.match(r'M\d+\.', t): return f"{f.name.split('-')[0]}. {t}"
     if f.parent.name == 'lessons' and not re.match(r'\d+\.', t): return f"{f.name.split('-')[0]}. {t}"   # a few titles lack their number
     return t
@@ -59,14 +60,14 @@ def label(f):
 def href(src, dst): return dst.name if src.parent == dst.parent else f'../{dst.parent.name}/{dst.name}'
 
 def links(f):
-    s = f.read_text(); a = s.find('<div class="bottom-nav">'); nav = s[a:s.find('</div>', a)]
+    s = read_page(f); a = s.find('<div class="bottom-nav">'); nav = s[a:s.find('</div>', a)]
     ls = re.findall(r'<a href="([^"]+)"( class="next")?', nav)
     return ([h for h, c in ls if not c] or [None])[0], ([h for h, c in ls if c] or [None])[0]
 
 def write(order):
     n = 0
     for i, f in enumerate(order):
-        s = f.read_text(); a = s.find('<div class="bottom-nav">'); b = s.find('</div>', a) + 6
+        s = read_page(f); a = s.find('<div class="bottom-nav">'); b = s.find('</div>', a) + 6
         prev = (f'<a href="{href(f, order[i-1])}"><span class="arrow">←</span> {label(order[i-1])}</a>' if i
                 else '<a href="../START-HERE.html"><span class="arrow">←</span> Map</a>')
         nxt = (f'<a href="{href(f, order[i+1])}" class="next">{label(order[i+1])} <span class="arrow">→</span></a>' if i + 1 < len(order)

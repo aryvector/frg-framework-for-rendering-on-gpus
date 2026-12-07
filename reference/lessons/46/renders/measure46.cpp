@@ -1,4 +1,4 @@
-// Lesson 46's measurements on the course's GPU, built against the reference engine (make.sh): what an _SRGB image does
+// Lesson 46's measurements on the course's GPU, built against the reference engine (make.py): what an _SRGB image does
 // with the numbers written into it, cleared into it, blended into it and copied out of it, beside the same with _UNORM.
 #include "TestSupport.hpp"
 #include "GpuCanvas.hpp"
@@ -16,7 +16,7 @@ using namespace FRG::Commands;
 using namespace FRG::Pipelines;
 
 namespace {
-const std::string kDir = "/tmp/bundle/lessons/46/renders/glsl/";
+const std::string kDir = "C:/tmp/bundle/lessons/46/renders/glsl/";
 std::shared_ptr<MemorySink> gSink;
 uint64_t Errors() { uint64_t n = 0; for (const auto& r : gSink->Records()) n += r.level == LogLevel::Error; gSink->Clear(); return n; }
 
@@ -80,6 +80,15 @@ TEST_CASE("Lesson 46 measurements")
     gSink = std::make_shared<MemorySink>();
     Log::AddSink(gSink);
     auto c = FRG::Test::MakeCanvas();
+    uint32_t nl = 0u;
+    vkEnumerateInstanceLayerProperties(&nl, nullptr);
+    std::vector<VkLayerProperties> layers(nl);
+    vkEnumerateInstanceLayerProperties(&nl, layers.data());
+    uint32_t layer = 0u;
+    for (const auto& l : layers) if (std::string(l.layerName) == "VK_LAYER_KHRONOS_validation") layer = l.specVersion;
+    std::printf("== the course's GPU: %s; validation layer %u.%u.%u, %s\n", c->gpu.device.Properties().deviceName,
+                VK_API_VERSION_MAJOR(layer), VK_API_VERSION_MINOR(layer), VK_API_VERSION_PATCH(layer),
+                FRG::Test::ValidationLayerAvailable() ? "on" : "not found");
     std::printf("== pixel (8, 8) as stored (r g b a), and after a blit into R8G8B8A8_UNORM\n");
     uint64_t errors = 0u;
     for (const VkFormat f : {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SRGB}) {

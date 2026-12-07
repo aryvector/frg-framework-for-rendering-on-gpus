@@ -17,8 +17,17 @@ def session_positions():
             for i, n in enumerate((int(x) for x in re.findall(r'^\| (\d+) \|', c, re.M)), 1): pos[n] = (pn, int(c[0]), i)
     return pos
 
-import sys
+import sys, time
 from pathlib import Path
+
+def read_page(f):
+    """f's text. While lesson.py replaces a page, Windows refuses to open it for a moment (PermissionError): try again,
+    for up to 10 s."""
+    for i in range(50):
+        try: return f.read_text()
+        except PermissionError:
+            if i == 49: raise
+            time.sleep(0.2)
 
 RULES = [("an 'In one line' summary", re.compile(r'In one line'))]
 
@@ -53,7 +62,7 @@ def page_rules(f, s):
 if __name__ == '__main__':
     faults = []
     for f in sorted(list(Path('lessons').glob('*.html')) + list(Path('math-weekends').glob('*.html'))):
-        s = f.read_text()
+        s = read_page(f)
         for name, rx in RULES:
             n = len(rx.findall(s))
             if n: faults.append(f"{f}: {n} x {name}")
@@ -61,13 +70,13 @@ if __name__ == '__main__':
     # How far the harder-problem rewrite has got: answers with a hint, then the full answer.
     staged = total = 0
     for f in sorted(Path('lessons').glob('*.html')):
-        s = f.read_text(); i = s.find('Harder problems</span>')
+        s = read_page(f); i = s.find('Harder problems</span>')
         if i < 0: continue
         seg = s[i:]; total += seg.count('<div class="practice-q">H'); staged += seg.count('<div class="frg-hint">')
     print(f"  harder problems with a hint and a full answer: {staged} of {total}")
     if staged != total:     # every harder problem opens in two holds: a hint, then the full answer
         for f in sorted(Path('lessons').glob('*.html')):
-            s = f.read_text(); i = s.find('Harder problems</span>')
+            s = read_page(f); i = s.find('Harder problems</span>')
             if i < 0: continue
             seg = s[i:]; n, h = seg.count('<div class="practice-q">H'), seg.count('<div class="frg-hint">')
             if n != h: faults.append(f"{f}: {n - h} harder problem(s) without a hint and full answer")

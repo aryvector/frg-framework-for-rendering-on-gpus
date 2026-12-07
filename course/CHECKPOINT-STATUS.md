@@ -1,4 +1,12 @@
-# Status, 4 December 2026: the course as delivered
+# Status, 7 December 2026: the course as delivered
+
+## 7 December: Lessons 41 to 50 redone on Windows
+
+- Lessons 41 to 50, their fixits and the files they ship show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK
+  1.4.357 and lavapipe, as Lessons 01 to 40 do, and are in the fourth shape (the shader Lessons 43, 44 and 46 keep
+  their "Work it out" part). Each was reviewed by an agent that did not write it.
+- Checks run, their results and what is still open: the tag `lessons-41-50` in the course's git repository, and
+  `docs/STATUS.md`.
 
 ## 4 December, later: Lessons 21 to 40 redone on Windows
 

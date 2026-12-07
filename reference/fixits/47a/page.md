@@ -8,12 +8,14 @@ this device's, removes a file that does not match, and then loads with your `Pip
 your Lesson 47 engine twice over one file, as a program run twice would: each start calls `LoadCache`, and the first
 shutdown saves with `SaveToFile`. It passes when the file is still there after the second start's `LoadCache`, the
 second start loads it (the Info line "Pipeline cache loaded", and no Warning), and the validation layer reports nothing.
-It builds on your Lesson 47, so FixIt runs it only once `TestEngine 47` has passed. Fix `CacheFile.hpp`; leave
+It builds on your Lesson 47, so FixIt runs it only once `TestEngine.bat 47` has passed. Fix `CacheFile.hpp`; leave
 `main.cpp` as it is.
 
 @output
 The first shutdown saves the file, and the second start removes it: the engine then says it "does not exist yet",
-exactly as at the first start. The cache this program saved, on this GPU, with this driver, is judged stale.
+exactly as at the first start. The cache this program saved, on this GPU, with this driver, is judged stale. The file
+is in your temporary folder, `std::filesystem::temp_directory_path()`; above it is written `%TEMP%`, and on your
+machine the log names the folder in full.
 
 @hint1
 Lesson 47, Step 3: in what order are the five fields of a cache's header? Compare it with `SavedHeader`.

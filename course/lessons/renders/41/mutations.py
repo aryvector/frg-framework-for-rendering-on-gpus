@@ -1,130 +1,140 @@
 # Needs files from the course maintainers' folder, MAINTAINERS, which is not part of the course: see lessons/renders/README.md.
-"""Lesson 41's mutations: each one change to the reference engine's BindlessIndexAllocator, the mistake a rule of the
-page talks about, and whether Test41Bindless.cpp catches it.
-    python3 mutations.py COURSE > mutations.out
-Each mutation edits refimpl.cpp, puts it in a copy of the course's frg/ as its only source (cut into pieces by
-lessonkit/fastref.py, so that only the piece a mutation changed is compiled again), and runs ./TestEngine.sh 41 there.
-A name ending "(passes)" is a mistake the page says no test can see; the rest are expected CAUGHT. A run still going
-after LIMIT seconds is sent SIGINT and reported as stopped (none is meant to hang). ONLY='name|name' runs only those (a
-name that matches none runs only "unchanged"). Each search string must occur exactly once in refimpl.cpp."""
-import os, re, shutil, signal, subprocess, sys, tempfile
+"""Lesson 41's mutations: each one change to the reference engine's BindlessIndexAllocator (refimpl.cpp), the mistake a
+rule of the page talks about, and whether Test41Bindless.cpp catches it.
+    python mutations.py <your course folder> > mutations.out      (Git Bash or cmd; TestEngine.bat finds cl)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy).
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 and Mesa's lavapipe,
+`llvmpipe (LLVM 21.1.7, 256 bits)`, as TestEngine.bat builds: cl, /W3.
+Each mutation edits refimpl.cpp, puts it in a copy of the course's frg/ as its only source (src/Reference.cpp), and
+runs TestEngine.bat 41 there, as the learner runs it from a Windows prompt (Git's Unix tools off PATH). TestEngine.bat
+builds every file again on each run. A run still going after LIMIT seconds is ended with taskkill /T /F, and what it
+printed up to then is reported. ONLY='name|name' runs only those (a name that matches none runs only "unchanged").
+PART=k/n runs every n-th mutation from the k-th (part 1 also runs "unchanged"). DRYRUN=1 checks every search string
+and stops before any compile. Each search string must occur exactly once in refimpl.cpp.
+Verdicts: CAUGHT (a test fails or crashes, or the whole run crashes), MISSED (every test passes), WAITS (a function is
+still to write), NOT BUILT (cl refuses the mutation; its first error follows), NO COUNT (no summary line: nothing to
+count). A name ending "(passes)" is a mistake the page says no test can see: the page says "checked only by reading
+it", and the run shows that the tests pass. Moved to Windows on 7 December 2026, the list of mutations unchanged."""
+import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'MAINTAINERS/lessonkit'); import fastref
+
 C = Path(sys.argv[1]); H = Path('MAINTAINERS/engine_reference')
-SRC = {'refimpl.cpp': (H / 'refimpl.cpp').read_text(), 'ApiVersion.hpp': (H / 'include' / 'Devices' / 'ApiVersion.hpp').read_text()}
-LIMIT = 900          # one piece compiled again, the link, and the 8 tests, on a busy machine
-FIRST_LIMIT = 3600   # the first run compiles every piece and every test file
-
-
-def pad(a, b):
-    """b, with blank lines added so it has as many lines as a: the lines after it keep their numbers, and so every piece
-    of fastref's after the one changed keeps its text (its #line) and is not compiled again."""
-    assert b.count('\n') <= a.count('\n'), b
-    return b + '\n' * (a.count('\n') - b.count('\n'))
-
-
-# (name, [(search, replacement), ...], regex of output lines to show under the result, or None)
+SRC = (H / 'refimpl.cpp').read_text(encoding='utf-8')
+LIMIT = 900   # seconds: a run builds every file again first
+# (name, [(search, replacement), ...])
 M = [
     # ---- Step 8: the constructor and the counts
     ('constructor: framesInFlight not kept (the header\'s 2 stays)',
-     [('    : capacity_{cap}, framesInFlight_{fif}, held_(cap, false) {}', '    : capacity_{cap}, held_(cap, false) {}')], None),
-    ('constructor: held_ in braces, a vector of two bools',
-     [('    : capacity_{cap}, framesInFlight_{fif}, held_(cap, false) {}', '    : capacity_{cap}, framesInFlight_{fif}, held_{cap, false} {}')],
-     r'narrow|error|warning'),
+     [('    : capacity_{cap}, framesInFlight_{fif}, held_(cap, false) {}', '    : capacity_{cap}, held_(cap, false) {}')]),
+    ('constructor: held_ in braces, a list of two bools',
+     [('    : capacity_{cap}, framesInFlight_{fif}, held_(cap, false) {}', '    : capacity_{cap}, framesInFlight_{fif}, held_{cap, false} {}')]),
     ('Pending counts the free list',
      [('uint32_t BindlessIndexAllocator::Pending() const noexcept {\n    return static_cast<uint32_t>(pending_.size()); }',
-       'uint32_t BindlessIndexAllocator::Pending() const noexcept {\n    return static_cast<uint32_t>(free_.size()); }')], None),
+       'uint32_t BindlessIndexAllocator::Pending() const noexcept {\n    return static_cast<uint32_t>(free_.size()); }')]),
     ('InUse counts the slots ever handed out',
      [('uint32_t BindlessIndexAllocator::InUse() const noexcept { return inUse_; }',
-       'uint32_t BindlessIndexAllocator::InUse() const noexcept { return nextUnused_; }')], None),
+       'uint32_t BindlessIndexAllocator::InUse() const noexcept { return nextUnused_; }')]),
     # ---- Step 9: Acquire
     ('Acquire: a slot never handed out before the free list',
      [('    if (!free_.empty()) { i = free_.back(); free_.pop_back(); }\n    else if (nextUnused_ < capacity_) { i = nextUnused_++; }\n',
-       '    if (nextUnused_ < capacity_) { i = nextUnused_++; }\n    else if (!free_.empty()) { i = free_.back(); free_.pop_back(); }\n')], None),
-    ('Acquire: new slots from 1', [('{ i = nextUnused_++; }', '{ i = ++nextUnused_; }')], None),
-    ('Acquire: a freed slot left on the free list', [('{ i = free_.back(); free_.pop_back(); }', '{ i = free_.back(); }')], None),
+       '    if (nextUnused_ < capacity_) { i = nextUnused_++; }\n    else if (!free_.empty()) { i = free_.back(); free_.pop_back(); }\n')]),
+    ('Acquire: new slots from 1', [('{ i = nextUnused_++; }', '{ i = ++nextUnused_; }')]),
+    ('Acquire: a freed slot left on the free list', [('{ i = free_.back(); free_.pop_back(); }', '{ i = free_.back(); }')]),
     ('Acquire: a full table hands out the slot past the end',
-     [('    else return std::nullopt;\n    held_[i] = true;', '    else return capacity_;\n    held_[i] = true;')], None),
+     [('    else return std::nullopt;\n    held_[i] = true;', '    else return capacity_;\n    held_[i] = true;')]),
     ('Acquire: the slot not marked as held',
-     [('    held_[i] = true;\n    ++inUse_;\n    return i;', '    ++inUse_;\n    return i;')], None),
+     [('    held_[i] = true;\n    ++inUse_;\n    return i;', '    ++inUse_;\n    return i;')]),
     # ---- Step 10: Release
     ('Release: a slot not in use accepted',
-     [('    if (index >= capacity_ || !held_[index]) return false;', '    if (index >= capacity_) return false;')], None),
+     [('    if (index >= capacity_ || !held_[index]) return false;', '    if (index >= capacity_) return false;')]),
     ('Release: held_ asked before the range (passes)',
-     [('    if (index >= capacity_ || !held_[index]) return false;', '    if (!held_[index] || index >= capacity_) return false;')], None),
-    ('Release: InUse not counted down', [('    held_[index] = false;\n    --inUse_;', '    held_[index] = false;')], None),
+     [('    if (index >= capacity_ || !held_[index]) return false;', '    if (!held_[index] || index >= capacity_) return false;')]),
+    ('Release: InUse not counted down', [('    held_[index] = false;\n    --inUse_;', '    held_[index] = false;')]),
     ('Release: always pending, even with 0 frames in flight',
      [('    if (frame_ >= frame_ + framesInFlight_) free_.push_back(index);   // the rule EndFrame applies: true only for 0\n    else pending_.push_back(PendingSlot{index, frame_});',
-       '    pending_.push_back(PendingSlot{index, frame_});')], None),
+       '    pending_.push_back(PendingSlot{index, frame_});')]),
     ('Release: released on frame 0, whatever the frame (passes)',
-     [('pending_.push_back(PendingSlot{index, frame_});', 'pending_.push_back(PendingSlot{index, 0u});')], None),
+     [('pending_.push_back(PendingSlot{index, frame_});', 'pending_.push_back(PendingSlot{index, 0u});')]),
     # ---- Step 11: EndFrame
     ('EndFrame: the frame counted after the comparison',
      [('    ++frame_;\n    std::vector<PendingSlot> still;\n    for (const auto& p : pending_) {\n        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);\n        else still.push_back(p);\n    }\n    pending_.swap(still);\n',
-       '    std::vector<PendingSlot> still;\n    for (const auto& p : pending_) {\n        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);\n        else still.push_back(p);\n    }\n    pending_.swap(still);\n    ++frame_;\n')], None),
+       '    std::vector<PendingSlot> still;\n    for (const auto& p : pending_) {\n        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);\n        else still.push_back(p);\n    }\n    pending_.swap(still);\n    ++frame_;\n')]),
     ('EndFrame: > in place of >=',
      [('        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);',
-       '        if (frame_ > p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);')], None),
+       '        if (frame_ > p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);')]),
     ('EndFrame: a safe slot lost, not put on the free list',
      [('        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);',
-       '        if (frame_ >= p.releasedOnFrame + framesInFlight_) {}')], None),
+       '        if (frame_ >= p.releasedOnFrame + framesInFlight_) {}')]),
     ('EndFrame: inUse_ counted down again for a freed slot',
      [('        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);',
-       '        if (frame_ >= p.releasedOnFrame + framesInFlight_) { free_.push_back(p.index); --inUse_; }')], None),
+       '        if (frame_ >= p.releasedOnFrame + framesInFlight_) { free_.push_back(p.index); --inUse_; }')]),
     ('EndFrame: erasing while walking skips the next entry (passes)',
      [('    std::vector<PendingSlot> still;\n    for (const auto& p : pending_) {\n        if (frame_ >= p.releasedOnFrame + framesInFlight_) free_.push_back(p.index);\n        else still.push_back(p);\n    }\n    pending_.swap(still);\n',
        '    for (auto it = pending_.begin(); it != pending_.end(); ++it)          // the entry after an erased one is skipped\n'
-       '        if (frame_ >= it->releasedOnFrame + framesInFlight_) { free_.push_back(it->index); it = pending_.erase(it); if (it == pending_.end()) break; }\n')], None),
+       '        if (frame_ >= it->releasedOnFrame + framesInFlight_) { free_.push_back(it->index); it = pending_.erase(it); if (it == pending_.end()) break; }\n')]),
 ]
-for name, pairs, _ in M:
-    for a, b in pairs:
-        assert SRC['refimpl.cpp'].count(a) == 1, (name, SRC['refimpl.cpp'].count(a), a[:60])
-        assert b.count('\n') <= a.count('\n'), (name, 'the replacement has more lines than the search string')
-W = Path(tempfile.mkdtemp())
+for name, pairs in M:
+    for a, b in pairs: assert SRC.count(a) == 1, (name, SRC.count(a), a[:60])
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
+W = Path(tempfile.mkdtemp(prefix='mut41-'))
 shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
 for d in ('lessons', 'apps', 'progress'): (W / d).mkdir()
 shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')
+for f in (C / 'lessons').glob('*.html'): (W / 'lessons' / f.name).touch()
 for f in (W / 'frg' / 'src').rglob('*.cpp'): f.unlink()
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'frg' / 'include' / f.relative_to(H / 'include'))
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
+for f in (H / 'include').rglob('*.hpp'):                       # the reference's headers, its templates written in
+    (W / 'frg' / 'include' / f.relative_to(H / 'include')).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(f, W / 'frg' / 'include' / f.relative_to(H / 'include'))
+# As from a Windows prompt: Git's Unix folders off PATH, or `find` and `sort` in the .bat resolve to the Unix tools.
+PATH = [p for p in os.environ['PATH'].split(os.pathsep)
+        if not any(s in p.lower().replace('\\', '/') + '/' for s in ('/git/usr/', '/git/mingw64/', '/git/bin/'))]
+env = {**os.environ, 'PATH': os.pathsep.join(PATH), 'FRG_NO_RECORD': '1'}
+CRASH = re.compile(r'(?i)crash|exception|violation|divide|0xc0|sigsegv')
 
 
-def run(files, limit=LIMIT):
-    fastref.write_sources(files['refimpl.cpp'], W / 'frg' / 'src')   # only the pieces whose text changed are rewritten
-    api = W / 'frg' / 'include' / 'Devices' / 'ApiVersion.hpp'
-    if api.read_text() != files['ApiVersion.hpp']: api.write_text(files['ApiVersion.hpp'])   # a newer header rebuilds all
-    p = subprocess.Popen('./TestEngine.sh 41', cwd=W / 'frg', shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         text=True, env=env, start_new_session=True)
+def run(ref):
+    (W / 'frg' / 'src' / 'Reference.cpp').write_text(ref, encoding='utf-8')
+    p = subprocess.Popen(['cmd', '/c', str(W / 'frg' / 'TestEngine.bat'), '41'], cwd=W / 'frg', stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors='replace', env=env)
     stopped = False
     try:
-        out, _ = p.communicate(timeout=limit)
+        out, _ = p.communicate(timeout=LIMIT)
     except subprocess.TimeoutExpired:
-        os.killpg(p.pid, signal.SIGINT)                         # Ctrl+C: SIGINT to every process of the run
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)   # the run and every process it started
         stopped = True
-        try:
-            out, _ = p.communicate(timeout=60)
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL); out, _ = p.communicate()
+        out, _ = p.communicate()
     lines = out.splitlines()
-    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), 'BUILD FAILED' if not stopped else 'no summary')
-    if stopped: passing = f'stopped with SIGINT after {limit} s; {passing}'
-    return passing, [l.strip() for l in lines if l.startswith('  FAILED') or l.startswith('  CRASHED')], lines
+    failed = [l.strip() for l in lines if l.startswith('  FAILED') or l.startswith('  CRASHED')]
+    if 'BUILD FAILED' in lines:      # cl's first error, without its folder: "file(line): error Cnnnn: ..."
+        log = W / 'frg' / 'build' / 'build.log'
+        text = log.read_text(errors='replace').splitlines() if log.exists() else []
+        err = next((re.sub(r'^.*\\frg\\', '', l.strip()) for l in lines + text if re.search(r'error C\d', l)), 'see build.log')
+        return 'NOT BUILT', 'BUILD FAILED', [err[:240]], lines
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), 'no summary')
+    if passing == 'no summary' and any('they crashed' in l for l in lines):   # the whole run died: TestEngine.bat says so
+        return 'CAUGHT', 'the run crashed, no summary', failed, lines
+    if stopped: passing = f'stopped with taskkill after {LIMIT} s; {passing}'
+    verdict = 'CAUGHT' if failed else 'WAITS' if any('waiting for functions' in l for l in lines) else \
+              'MISSED' if passing != 'no summary' else 'NO COUNT'
+    return verdict, passing.split('.')[0], failed, lines
 
 
-p, f, _ = run(SRC, FIRST_LIMIT)
-print(f'{"unchanged":64s} {p.split(".")[0]}  {f}', flush=True)
 ONLY = os.environ.get('ONLY', '')
-for name, pairs, show in M:
-    if ONLY and name not in ONLY.split('|'): continue
-    text = SRC['refimpl.cpp']
-    for a, b in pairs: text = text.replace(a, pad(a, b))
-    p, f, lines = run({**SRC, 'refimpl.cpp': text})
-    verdict = 'CAUGHT' if f else 'WAITS' if any('waiting for functions' in l for l in lines) else 'MISSED'
-    print(f'{name:64s} {verdict} {p.split(".")[0]}  {f}', flush=True)
-    if os.environ.get('SHOWALL'): show = '.'
+k, n = (int(x) for x in os.environ.get('PART', '1/1').split('/'))
+JOBS = [(name, pairs) for i, (name, pairs) in enumerate(M) if i % n == k - 1 and (not ONLY or name in ONLY.split('|'))]
+if k == 1:
+    v, p, f, _ = run(SRC)
+    print(f'{"unchanged":64s} {p}  {f}', flush=True)
+for name, pairs in JOBS:
+    text = SRC
+    for a, b in pairs: text = text.replace(a, b)
+    v, p, f, lines = run(text)
+    print(f'{name:64s} {v} {p}  {f}', flush=True)
+    show = '.' if os.environ.get('SHOWALL') or v == 'NO COUNT' else \
+           CRASH if p.startswith('the run crashed') or any(x.startswith('CRASHED') for x in f) else None
     if show:
-        seen = set()
         for l in lines:
-            if re.search(show, l) and not l.startswith('  FAILED') and not l.startswith('  CRASHED') and l.strip() not in seen:
-                seen.add(l.strip()); print(f'    | {l.strip()}', flush=True)
-shutil.rmtree(W)
+            if re.search(show, l) and not l.startswith('  FAILED') and not l.startswith('  CRASHED'):
+                print(f'    | {l.strip()}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

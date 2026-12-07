@@ -9,6 +9,7 @@ src/ShaderCheck.cpp, an app's main.cpp) are left alone.
 """
 import re, sys
 from pathlib import Path
+from readpage import read_page
 root = Path(__file__).resolve().parent.parent
 inc = root / 'frg' / 'include'
 ENGINE = {p.stem for p in inc.glob('*/*.hpp')}
@@ -24,7 +25,7 @@ found = []
 for p in sorted(root.rglob('*')):
     if not p.is_file() or p.suffix not in EXT and p.name != 'CMakeLists.txt': continue
     if SKIP_DIRS & set(p.relative_to(root).parts) or p.name in SKIP_FILES: continue
-    text = p.read_text(encoding='utf-8', errors='replace')
+    text = read_page(p, encoding='utf-8', errors='replace')
     for n, line in enumerate(text.split('\n'), 1):
         for pat in PATTERNS:
             for m in pat.finditer(line):
