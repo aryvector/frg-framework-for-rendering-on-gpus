@@ -39,10 +39,9 @@ TEST_SUITE("L53")
 
 //@@ step 8
 FRG_TEST("TonemapToUnorm8 writes the code nearest the exact one",
-         "packUnorm4x8 is round(c x 255): the nearest code. A check of plus or minus one code passes a shader that "
-         "truncates, wrong for every value whose exact code has a fraction of a half or more.",
-         "The exact code r in double; the GPU's code must be within 0.5 of r, plus the float arithmetic's error: a few "
-         "ULP of r, far less than a code.")
+         "packUnorm4x8 is round(c x 255): the nearest code, and only at a tie may it go either way.",
+         "The exact code r in double: how far from r may the GPU's code be, and what does its float arithmetic add? "
+         "(Steps 3 and 8)")
 {
     FRG_REQUIRE_GPU();
     const FRG::Test::ValidationWatch watch;
@@ -90,11 +89,8 @@ FRG_TEST("TonemapToUnorm8 writes 0 and 255 exactly at the ends",
 
 //@@ step 10
 FRG_TEST("MeanOnGpu is as close as a sum in order can be",
-         "A sum of n floats in order is off by at most (n - 1) x 2u times the sum of their sizes, u = 2^-24 (each add "
-         "under 1 ULP, either way): a bound from arithmetic, not a guess. A 1 percent tolerance would pass a mean divided "
-         "by n - 1.",
-         "256 values; the exact mean in double; the GPU's must be within (n - 1) x 2u times the mean of |x|, plus the "
-         "division's 2.5 ULP.")
+         "A sum of n floats in order has an error bound worked out from arithmetic: a guessed tolerance can hide a bug.",
+         "256 values; the exact mean in double; the bound of Step 4, worked out each run.")
 {
     FRG_REQUIRE_GPU();
     const FRG::Test::ValidationWatch watch;

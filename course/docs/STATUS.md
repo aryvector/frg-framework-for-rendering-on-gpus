@@ -7,6 +7,29 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 51 TO 60 ON WINDOWS, 8 December
+
+Lessons 51 to 60 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to
+50 below, their fixits and shipped files included, and are in the fourth shape. In the app Lessons 56, 57 and 58 every
+build step, the shader's included, is in that shape (a trace of the arithmetic on the CPU), not "Work it out". Each
+lesson was redone by one agent and reviewed by another that did not write it; every finding was fixed and re-checked.
+Lessons 61 to 154 are not redone yet.
+
+Checked 8 December, each run here:
+- traces: 10 of 10 lessons hold every check; page code blocks against the traces: 10 of 10;
+- answer lines outside the held parts: 0 in every lesson;
+- shipped files (`lessons/renders/51` to `60`, 206 files): no trace program and no answer; the lines the answer-line
+  scan flags are the wrong versions of the app lessons' code (`variants/*.patch`, 56 to 58) and a bare
+  `vkEndCommandBuffer(cb);` in 56 to 58's `measureNN.cpp`, each judged so;
+- pictures on pages 51 to 60: 25 (the app lessons' step pictures), each identical, every channel of every pixel, to a
+  render made here;
+- pages: `tools/check_pages.py` all ok; 14119 links and anchors, 0 broken; terms (131), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (8 December, 26 minutes): its report the same, line
+  for line, as the run for Lessons 41 to 50, times aside, but for one clang-tidy warning in `Compressed.hpp`, now one
+  line lower (a comment above it was rewrapped).
+Not checked here: a hardware GPU.
+
 ## LESSONS 41 TO 50 ON WINDOWS, 7 December
 
 Lessons 41 to 50 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to

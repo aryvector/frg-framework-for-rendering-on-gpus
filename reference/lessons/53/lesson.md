@@ -3,12 +3,13 @@ title: Testing: checking results
 emoji: 🎯
 kind: Testing
 time: about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each judged.
+shape: 4
 
 # Warm-up
 
-One fixit from Lesson 52, about ten minutes. A colleague's anisotropy test never fails, and has never checked
-anything: it is skipped everywhere. Before you open a hint, write down the two questions Lesson 52 asks about a feature, and which one their
-skip asks.
+One fixit from Lesson 52, about ten minutes. A colleague's two anisotropy tests never fail, and one of them has never
+checked anything: it is skipped on every GPU. Before you open a hint, write down the two questions Lesson 52 asks about
+a feature, and which one their skip asks.
 
 @fixit 52a
 
@@ -16,10 +17,9 @@ skip asks.
 
 @outcome
 Tests that check a GPU's result against what is known of the right answer, and no more loosely: exactly, for counts;
-the nearest code, for a rounded colour; within a bound worked out from the arithmetic, for a float sum. In this lesson you
-write four tests of `ImageStats`, three small GPU computations given to you. Measured on the course's GPU: how close
-its codes and its sums come to the exact answers, and which planted bugs two loose checks, one code either way and
-one percent, let through. Then the judge runs your tests on the correct code and on seven planted bugs.
+the nearest code, for a rounded colour; within a bound worked out from the arithmetic, for a float sum. You write four
+tests of `ImageStats`, three small GPU computations given to you. Then the judge runs your tests on the correct code
+and on seven planted bugs.
 
 **Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
 judged.
@@ -32,415 +32,380 @@ judged.
 
 ## Step 1 · Three kinds of right answer {background}
 
-A test that reads back what the GPU computed must say what counts as right. There are three kinds of answer, and each
-asks for its own check:
-
 @figure kinds
 
-- **Exact.** A count, an integer, a bit pattern: the GPU's answer equals the expected one, or it is wrong. One count
-  off is a bug, never noise.
-- **The nearest.** A colour rounded to an 8-bit code: the right code is the one nearest the exact value, and a test
-  can work out the exact value on the CPU, in `double`, and accept only what the rounding allows.
-- **Within a bound.** Arithmetic in 32-bit floats: each operation rounds, by an amount the specification limits, so the
-  error of a whole computation has a bound that can be worked out, not guessed.
+A test that reads back what the GPU computed must say what counts as right. There are three kinds of answer:
 
-A tolerance is the check's statement of what the code may get wrong. Too tight, and correct code fails on another GPU;
-too loose, and a bug passes. This lesson works each tolerance out from the specification and the arithmetic.
+- **Exact.** A count, an integer, a bit pattern. One off is a bug, never noise.
+- **The nearest.** A colour rounded to an 8-bit code. The test works out the exact value on the CPU and accepts only
+  the codes the rounding allows.
+- **Within a bound.** Arithmetic in 32-bit floats. Each operation rounds, by an amount the specification limits, so the
+  error of a whole computation has a bound that can be worked out.
+
+A {{tolerance|tolerance|tolerance,tolerances|How far from the expected value a check still accepts a result.}} is how
+far from the expected value a check still accepts a result. Too tight, and correct code fails on another GPU; too
+loose, and a bug passes. This lesson works each tolerance out.
 
 ## Step 2 · Reading back, and the reference {background}
 
-Each of `ImageStats`'s functions runs one compute shader on the kit's device and reads the result back from a
-host-visible buffer, after a barrier that makes the shader's writes visible to the host: the same barrier as Lesson 26,
-Step 15's read-back barrier, recorded here as a plain `vkCmdPipelineBarrier` from the compute shader stage to the host.
-The buffer is `MemoryUsage::HostCached`, which the framework's allocator takes coherent where the GPU has such memory, as the course's
-GPU does, but not coherent where that is all it has; so `ImageStats` flushes its own writes to the buffer and
-invalidates it before reading (Lesson 16). On the course's GPU the memory is coherent, and the path where those calls
-matter has not been run here. The test then compares what came back with a reference: the same
-computation done on the CPU, in `double`, where the rounding of 32-bit floats does not happen. Two rules keep that
-comparison fair:
+**Where it sits.** Each of `ImageStats`'s three functions runs one *compute shader*: a shader that runs on its own,
+not as part of a draw, once for each item of work ([Lesson 30](lesson:30#step-1) ran one; Lesson 55 builds them).
+It writes into a buffer the CPU can map, and a barrier from the compute shader stage to the host makes those writes
+visible to the CPU's reads: [Lesson 26](lesson:26#step-15), Step 15's read-back barrier. Then the function copies the
+result out.
 
-- **The same inputs every run.** Random values, from a fixed seed: a failure can be run again, and a run compared with
-  yesterday's. They are made from `std::mt19937`'s own numbers, which the C++ standard fixes, and not through
-  `std::uniform_real_distribution`, whose way of making floats each standard library chooses for itself: 24 random
-  bits, exactly a float, give the same values with every compiler.
-- **The reference is not the code under test.** It is written from the specification, in a different precision, so a
+The test compares that result with a
+{{reference|reference|reference,references|The same computation done another way, on the CPU and in higher precision, whose result a test compares with the code under test.}}:
+the same computation done on the CPU, in `double`, where the rounding of 32-bit floats does not happen. Two rules keep
+that comparison fair:
+
+- **The same inputs every run.** Random values from a fixed seed, so a failure can be run again. They are made from
+  `std::mt19937`'s own 32-bit numbers, which the C++ standard fixes for each seed, and not through
+  `std::uniform_real_distribution`, whose way of making floats each standard library chooses for itself.
+- **The reference is not the code under test.** It is written from the specification, in another precision, so a
   mistake in the shader is not repeated in the check.
+
+@details Deeper: the flush and the invalidate
+The result buffer is `MemoryUsage::HostCached`. For it the framework's allocator takes the first memory type that is
+host visible, cached and coherent; failing that, one visible and cached but not coherent; failing that, one visible and
+coherent. This GPU has one memory type, with every one of those flags (vulkaninfo):
+
+@terminal renders/make.out 16-17
+
+`ImageStats` still flushes its own writes to the buffer and invalidates it before reading
+([Lesson 16](lesson:16#step-1)), because on a GPU of the second kind those two calls matter. Here the memory is
+coherent, so that path has not been run.
+@end
 
 ## Step 3 · The nearest code, and the ties {background}
 
-`TonemapToUnorm8`'s shader writes `packUnorm4x8(x / (1 + x))`. GLSL defines `packUnorm4x8`'s conversion as
-`round(clamp(c, 0, +1) * 255.0)`, and `round` as the nearest whole number, with a half going "in a direction chosen by
-the implementation". So the code must be the one nearest the exact value; only at a half may it go either way. The
-course's GPU is lavapipe, Mesa's software GPU, which runs the shaders on the CPU; no hardware GPU was measured. On it,
-65536 random values:
-
-@terminal renders/make.out 1-10
-
-Every one of the 65536 is the nearest (line 2), and the largest distance from the exact value is just under a half
-(line 3). The value 1, at exposure 1 (lines 5 to 10 are run at exposure 1), gives exactly 127.5 and became 128 (line
-8): a tie, gone up to 128, which is also the even code, so one tie cannot tell the two ways apart. Seven values have an
-exact code within 0.0001 of a half (line 4): there the shader's own float arithmetic, not the rounding, decides. The
-specification's precision table bounds it: adds and multiplies are "Correctly rounded" (the exact result, rounded to a
-float: Step 4 says which way), a division within 2.5 ULP for a divisor from 2^-126 to 2^126 (or 0), with no bound given
-outside that range. A ULP, a unit in the last place, is the gap between a float and the next one up. A few ULP of a
-value under 256 is under a thousandth of a code, so the check is "within 0.5 of the exact value, plus a few ULP of
-it".
+A *tone map* turns a brightness, which can be any size from 0 up, into a number from 0 to 1 that fits a colour code.
+`TonemapToUnorm8`'s is x / (1 + x): 0 gives 0, 1 gives a half, and a large x comes close to 1. The *exposure* is a
+factor each value is multiplied by first, as a camera's exposure makes a picture lighter: the value 2 at exposure 1.5
+is x = 3, and 3 / 4 of 255 is 191.25.
 
 @figure nearest
 
-That is narrower than the rule for what an image store or a clear writes, Vulkan's conversion to a normalized value,
-which promises only "one of the two ... values ... closest" (Lesson 49, Step 5 measured a clear, and why either of two
-roundings is allowed there). Lesson 49, Step 5 then allowed one step either way of its own rounded reference, which is
-simpler, and looser than either rule: it admits a third code, the one beyond the two around the exact value. The tight
-form of Vulkan's rule is "one of the two codes around f × 255"; of `packUnorm4x8`'s, "the nearest, or either at a
-half".
+The shader writes `packUnorm4x8(vec4(x / (1.0 + x), 0.0, 0.0, 0.0))` and keeps the first component's 8-bit code. GLSL
+defines `packUnorm4x8`'s conversion as `round(clamp(c, 0, +1) * 255.0)`, and `round` as the nearest whole number,
+except that "The fraction 0.5 will round in a direction chosen by the implementation". A value exactly halfway between
+two codes is a *tie*. So the right code is the nearest one, and only at a tie may it go either way.
+
+The course's GPU is lavapipe, Mesa's software GPU, `llvmpipe (LLVM 21.1.7, 256 bits)`, on Windows 11; no hardware GPU
+was measured. A plain Vulkan program gave it 65536 random values from 0 to 8, at exposure 1.5, then five chosen values
+at exposure 1 (`renders/make.out`; the program is not in your copy, because it makes its values the way your test
+will):
+
+@terminal renders/make.out 1-10
+
+Every one of the 65536 got the nearest code (line 2). The value 1 at exposure 1 is exactly 127.5, a tie, and became
+128 (line 8). Seven values have an exact code within 0.0001 of a half (line 4): there the shader's own float arithmetic
+decides which side it falls.
+
+That arithmetic is bounded by the precision table of the Vulkan specification (1.4.357, "Precision of Core SPIR-V
+Instructions"), which counts in ULP. A
+{{ULP|ulp|ULP,ULPs|A unit in the last place: the gap between a float and the next float up. For a float from 128 to 256 it is 2^-16.}}
+is the gap between a float and the next float up: for a float from 128 to 256 it is 2^-16. An add and a multiply are
+"Correctly rounded": the exact result, rounded to a float. A division is within 2.5 ULP for a divisor from 2^-126 to
+2^126 (or 0), and has no bound outside that range. A few ULP of a code under 256 is under a thousandth of a code. So
+the check is "within 0.5 of the exact value, plus a few ULP of it".
+
+@details Deeper: why not one code either way
+Vulkan's own conversion to a normalized number, used by a clear or an image store, promises less than `packUnorm4x8`:
+"one of the two unsigned binary integer values with exactly b bits which are closest to the floating-point value r"
+(specification 1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point"). [Lesson 49](lesson:49#step-5),
+Step 5 measured a clear, and its checks allow one step for each normalized component. One step either way of a rounded
+reference is looser than either rule: it also accepts the code beyond the two around the exact value.
+@end
 
 ## Step 4 · A bound from arithmetic {background}
 
-`MeanOnGpu`'s shader adds the values one at a time, in order, in 32-bit floats, then divides by the count. The
-precision table calls an add "Correctly rounded": the exact sum, rounded to a float. To the nearest float only if the
-shader declares the `RoundingModeRTE` execution mode; otherwise the specification leaves the direction to the GPU,
-"either the floating-point value closest to and no less than x or the value closest to and no greater than x". This
-shader declares no rounding mode: its only execution mode is its workgroup size (the last two lines below). So each add
-is off by less than one ULP of its result, either way, and one ULP of a float is at most 2u of its value, with
-u = 2^-24. Rounded to the nearest, it would be half a ULP, at most u, and the bound half as large; a test built on that
-is not promised to pass on a GPU that rounds toward zero.
+`MeanOnGpu`'s shader adds the values one at a time, in order, in 32-bit floats, then divides by the count. Each add is
+"Correctly rounded". Rounded which way? To the nearest float only if the shader declares the `RoundingModeRTE`
+execution mode (a SPIR-V setting for the whole shader); otherwise the specification allows "either the floating-point
+value closest to and no less than x or the value closest to and no greater than x". This shader's only execution mode
+is its workgroup size, 1: one invocation does all the adding (the last two lines below). So each add may be off by up
+to one ULP of its result, either way.
 
-The sum of n values is then off by at most (n - 1) × 2u times the sum of their sizes, |x|, to first order: leaving out
-the terms in u², which are far smaller. Kept in, they make the bound (n - 1) 2u / (1 - (n - 1) 2u) times the sum of the
-sizes, larger by a factor of 1 + 3.0e-5 at 256 values, which the tests leave out. The division adds 2.5 ULP, at most 5u.
-Measured on the course's GPU, for 256, 4096 and 65536 values (the error and the bound as fractions of the exact mean):
+One ULP of a float is at most 2u of its value, with u = 2^-24. The sum of n values is then off by at most
+(n - 1) × 2u times the sum of their sizes, Σ|x|, leaving out the terms in u², which are far smaller. The division adds
+2.5 ULP, at most 5u.
+
+One mean by hand: 1, 2, 3 and 4, so n = 4 and Σ|x| = 10. The three adds give 3, 6 and 10, each at most Σ|x|, so each
+is off by at most 2u × 10, and the sum by 3 × 2u × 10 = 60u: 15u of the mean, once divided by 4. The division adds at
+most 5u of the mean 2.5, 12.5u. In all 27.5u, about 1.64e-6 (arithmetic). This GPU gives exactly 2.5 (Step 10): the
+bound is what a GPU may do, not what this one does.
+
+The same program measured three means (the error and the bound as fractions of the exact mean):
 
 @terminal renders/make.out 11-15
 
-The error is far inside the bound every time. But look at the last column: a mean divided by n - 1 instead of n is off by
-about 1 / n, and at 4096 values the bound is twice that, so the bug would pass. A test can only see a bug whose error is
-larger than what it allows: at 256 values the bound is about 127 times smaller than 1 / n, so the test uses 256.
+The error is far inside the bound every time. Now the last column: a mean divided by n - 1 instead of n is off by
+about 1 / n. At 4096 values the bound is twice 1 / n, so that bug would pass. At 256 values the bound is about 127
+times smaller than 1 / n. A test can see only a bug whose error is larger than what it allows, so the test uses 256.
+
+@details Deeper: the terms in u²
+Kept in, they make the bound (n - 1) 2u / (1 - (n - 1) 2u) times Σ|x|: larger by a factor of 1 + 3.0e-5 at 256
+values (arithmetic). The tests leave it out. Rounded to the nearest, each add would be off by at most u, and the adds'
+part of the bound would halve; a test built on that half is not promised to pass on a GPU that rounds toward zero.
+@end
 
 ## Step 5 · When a tolerance hides a bug {background}
 
-The same four tests, with two checks loosened the way they often are: a code may be one either way of the rounded
-exact value, and a mean may be within one percent. The judge, on the planted bugs:
+In Part 3 you write four tests: the nearest code, the ends, the mean, and the histogram. The judge (Step 7) runs them on
+the correct code and on seven planted bugs, each a small change to one of the three shaders, and says for each bug
+whether a test failed on it. Here are the four tests with two checks loosened the way they often are: a code may be one
+either way of the rounded exact value, and a mean may be within one percent. The judge, on the planted bugs
+(`renders/judged.out`, "loose"):
 
-@terminal renders/loose.txt 14-32
+@terminal renders/judged.out 5-31
 
-Three bugs go through. Bug 01 truncates every code instead of rounding it, so every code whose exact value has a
-fraction of a half or more comes out one too low: one code either way allows it. Bugs 03 and 04 are each a fraction of a percent off at 256 values, one dividing by 255
-instead of 256 (0.39 percent, Step 4's 1 / n), one leaving the last value out of the sum: inside one percent. Both
-checks are tolerances chosen so that a test "is not flaky"; neither was worked out, and each hides a real bug.
+Three bugs go through. Bug 01 truncates every code instead of rounding it, so a code whose exact value has a fraction of
+a half or more comes out one too low: one code either way allows it. Bug 03 divides by 255 instead of 256 (0.39
+percent off, Step 4's 1 / n), and bug 04 leaves the last value out of the sum. Both are inside one percent. Checks like
+these are often chosen so that a test "is not flaky"; neither was worked out, and each hides a real bug.
 
 ## Step 6 · The ends are exact {background}
 
-Some values have no rounding at all. Vulkan's conversion says so of 0 and 1: "if f is equal to 0.0 or 1.0, then c must
-be assigned 0 or 2^b - 1", and `round` agrees. Lines 6, 7 and 10 above: 0 and a value too small to matter give 0, and one
-so large that x / (1 + x) is 1 in a float gives 255. A test of the ends needs no tolerance, and it catches what random
-values from 0 to 8 never reach: at exposure 1.5 they reach x = 12 at most, code 235 (12 / 13 × 255 = 235.4), and 255
-needs x / (1 + x) of 254.5 / 255 or more, x of 509 or more. The large value stays below 2^126 (1e30 is about 2^100):
-past it, 1 + x is a divisor the precision table does not bound (Step 3), and a GPU that divides through a reciprocal
-may [[flush]] 1 / (1 + x) to 0 and write code 0.
+Some values have no rounding at all. Vulkan's conversion: "if f is equal to 0.0 or 1.0, then c must be assigned 0 or
+2^b - 1", and `round` agrees. In Step 3's run, 0 and 1e-30 gave 0, and 1e30, so large that x / (1 + x) is 1 in a
+float, gave 255 (lines 6, 7 and 10). A test of the ends needs no tolerance.
+
+Random values from 0 to 8 never reach the top. At exposure 1.5 they reach x = 12, code 235 (12 / 13 × 255 = 235.4);
+255 needs x / (1 + x) of 254.5 / 255 or more, which is x of 509 or more (arithmetic). The large value also stays below
+2^126: 1e30 is about 2^100.
+
+@details Deeper: why not 3e38
+Past 2^126, 1 + x is a divisor the precision table does not bound (Step 3). This GPU still gave 255 for 3e38, but
+another GPU that divides through a reciprocal may replace 1 / (1 + x), about 3.3e-39 and so below the smallest normal
+float, 1.18e-38 (arithmetic), by 0, and write code 0. No GPU here does that: checked only by reading.
+@end
 
 # Part 2 · Where the code goes
 
 ## Step 7 · Your file, and the judge as shipped {background}
 
-Everything is in `testing/53-checking-results/`:
+Everything is in `testing\53-checking-results\`:
 
-- `subject/ImageStats.hpp`: the three functions and what each promises. Read it: its promises are what your tests
-  check, and no more. `ImageStats.cpp` and `ImageStatsSpirv.hpp`: the code and its shaders, with the GLSL above each.
-- `MyTests.cpp`: yours. Four tests, each with its title, why it matters, and a hint, and an empty body. Keep the
-  titles as they are: the judge's report and this page name the tests by them.
-- `judge.txt` and `planted/`: one world, this GPU, and seven bugs, each one shader replaced. Read them after the judge has
-  named them.
+| File | What it is |
+|---|---|
+| `subject\ImageStats.hpp` | the three functions and what each promises: your tests check those promises, and no more |
+| `subject\ImageStats.cpp`, `ImageStatsSpirv.hpp` | the code and its shaders, with each shader's GLSL above it. Given; you do not change them |
+| `MyTests.cpp` | yours: four tests, each with its title, why it matters, a hint, and an empty body |
+| `judge.txt`, `planted\` | one world, this GPU, and seven bugs, each one shader replaced. Read them after the judge has named them |
+
+Keep the titles: the judge's report and this page name the tests by them.
 
 @figure judge_tests
 
-As shipped, every test is empty, so every test passes, and the judge says what that misses:
+Every test here is a GPU test, with the frame of [Lesson 52](lesson:52#step-7), Step 7. `FRG_REQUIRE_GPU()` skips the
+test where there is no GPU at all. A `FRG::Test::ValidationWatch` counts the validation errors from where it is made,
+and `FRG_CHECK_NO_VALIDATION_ERRORS` fails the test if there were any. `FRG::Test::MakeKit()` gives a kit, your device,
+allocator and command pool, held by a `std::unique_ptr`. Made inside a block, it is destroyed before the watch is read,
+so an error reported when the device is destroyed is counted too:
 
 ```
-REM Linux: ./JudgeTests.sh 53
+FRG_TEST("title", "why", "hint")
+{
+    FRG_REQUIRE_GPU();
+    const FRG::Test::ValidationWatch watch;
+    {
+        auto kit = FRG::Test::MakeKit();
+        // the test's work, with *kit
+    }
+    FRG_CHECK_NO_VALIDATION_ERRORS(watch);
+}
+```
+
+Inside, `CHECK(condition)` records a failure and goes on; `CHECK_MESSAGE(condition, message)` prints a message too;
+`REQUIRE_MESSAGE` and `REQUIRE` end the test where they fail. `ImageStats` calls your framework, so the judge runs only
+once `TestEngine.bat 51` has passed. As shipped, every test is empty. From the course folder:
+
+```
 JudgeTests.bat 53
 ```
 
-@terminal sim/step-0.txt 6-12
-
-@terminal sim/step-0.txt 14-24
+@terminal sim/step-0.txt 4-25
 
 No problem on the correct code: none of these tests needs something a device may lack, so passing everywhere is right
 for them. But an empty test passes on every bug too, so none of the seven is caught.
 
 # Part 3 · Write the tests
 
-## Step 8 · The nearest code {think}
+## Step 8 · The nearest code {think sim=8}
 
-@job
-Write "TonemapToUnorm8 writes the code nearest the exact one" in `MyTests.cpp`. It tonemaps many values on the GPU at
-one exposure, works out on the CPU the exact value each code was rounded from, and checks that every code is the
-nearest one, allowing only what `packUnorm4x8`'s definition allows (Step 3) and no more. When codes are wrong, it
-fails once, saying how many and naming the first: its value, its code, and the exact value.
+"TonemapToUnorm8 writes the code nearest the exact one" checks Step 3's rule on many values. `TonemapToUnorm8`
+(`ImageStats.hpp`) takes the kit, the values and the exposure, and returns a `Result` holding one code for each value:
 
-@idea
-1. **The frame of a GPU test.** The same frame as Lesson 52, Step 8. `FRG_REQUIRE_GPU()` records the test as skipped
-   and returns where there is no GPU at all, which never happens under the judge. A `FRG::Test::ValidationWatch` counts
-   the validation errors from the moment it is made. `FRG::Test::MakeKit()` (GpuKit.hpp, given) gives a kit, your
-   device, allocator and command pool, held by a `std::unique_ptr`; made inside a block, it is destroyed before
-   `FRG_CHECK_NO_VALIDATION_ERRORS` reads the watch, so an error reported when the device is destroyed is counted too.
-2. **Many values, the same every run.** Many values reach every fraction of a code, so a rounding mistake shows
-   wherever it is: 65536 of them, from 0 to 8. They come from a `std::mt19937` with a fixed seed, so a failure can be
-   run again; and from its own numbers, which the C++ standard fixes, so they are the same with every compiler (Step
-   2): 24 of its bits times 2^-24 are exactly a float in [0, 1). A small function above the tests makes them: Step 10
-   uses it again.
-3. **An exposure that is not 1.** A shader that applies the exposure after the curve instead of before it (bug 02)
-   multiplies the curve by the exposure. Multiplying by 1 changes nothing, so at exposure 1 the two shaders write the
-   same codes and the bug passes. At 1.5 they differ.
-4. **The GPU's codes.** `TonemapToUnorm8` (ImageStats.hpp) runs the shader and gives back a `Result` holding one code
-   for each value, or an error. Reading the value of a `Result` that holds an error is a bug (Result.hpp, Lesson 10), and
-   reading past the end of the codes is undefined, so the test stops first if there are no codes, or too few.
-5. **The exact value each code was rounded from.** r = x / (1 + x) × 255, with x = value × exposure, worked out in
-   `double`, from the header's formula and not from the shader's code: double's 53 bits make the reference's own
-   rounding about 10^-13 of a code, so the check measures the shader and not itself, and a mistake in the shader is not
-   repeated in the check (Step 2). A second small function works out r.
-6. **A distance from r, not a code either way.** The nearest code is within 0.5 of r: Step 3's figure is that window.
-   The shader's own float arithmetic can move r by a few ULP of it, so the window grows by a sliver, the slack, on each
-   side; where r is within the slack of a half, both codes around it pass, as `round` allows. One code either way would
-   let a truncating shader through (bug 01, Step 5).
-7. **Count, then report once.** Count the codes outside the window and remember the first; at the end, one check that
-   the count is 0, whose message says how many and shows the first. One message with an example says more than 65536
-   failed checks.
+```
+std::vector<float> some = {0.0f, 0.25f, 1.0f, 2.0f, 8.0f};
+Result<std::vector<uint8_t>> got = TonemapToUnorm8(*kit, some, 1.5f);
+    // got: 0, 70, 153, 191, 235. Exactly: 0, 69.55, 153, 191.25, 235.38
+```
 
-@plan
-1. Above the tests, in an unnamed namespace, write a function that makes a number of values from 0 up to a largest,
-   from a seed: a `std::mt19937` made with the seed; each value is its next number shifted right by 8 bits (24 bits
-   left), made a `float`, times 2^-24, times the largest.
-2. Beside it, a function that gives r for a value and an exposure: the value times the exposure, each made a `double`,
-   is x; return x over 1 plus x, times 255.
-3. In the test's body, first `FRG_REQUIRE_GPU()`, then a `FRG::Test::ValidationWatch`, then a block for the rest of
-   the work, and after the block `FRG_CHECK_NO_VALIDATION_ERRORS` with the watch.
-4. In the block, make the kit with `FRG::Test::MakeKit()`. Make 65536 values up to 8 with the seed `53u`. Call
-   `TonemapToUnorm8` with the kit, the values and the exposure `1.5f`.
-5. `REQUIRE_MESSAGE` that the result holds codes, with the error's detail as the message; then `REQUIRE` that there
-   are as many codes as values.
-6. For each value, work out its r, and the slack, r times 8 times 2^-23. If the distance between its code and r is more
-   than 0.5 plus the slack, count it as wrong, and if it is the first, remember its index.
-7. After the loop, one `CHECK_MESSAGE` that the count of wrong codes is 0. Its message: how many, of how many, then
-   the first wrong one's value, its code (made an `int`, or the stream prints a character) and its r.
+"Exactly" is r = x / (1 + x) × 255, with x = value × exposure, worked out in `double`: the reference of Step 2. Each
+code is within 0.5 of its r.
 
-@rules
-`FRG_REQUIRE_GPU()` first, a `FRG::Test::ValidationWatch` next, the kit inside a block, `FRG_CHECK_NO_VALIDATION_ERRORS` last | `judge.txt` names one world, this GPU, and no "needs" line, so the judge expects every test to pass there, and counts a skip or a failure on the correct code as a problem. The watch made first and checked last is GpuSupport.hpp's rule: "A GPU test makes one first, and checks it last". No planted bug causes a validation error, so the watch is checked only by reading it.
-the exposure is not 1 (mine is 1.5) | bug 02 multiplies the curve by the exposure instead of the value; at exposure 1 it writes the same codes as the correct shader, and passes. This follows from the arithmetic (multiplying by 1 is exact); the judge's run shows bug 02 caught at 1.5 (What you see now).
-the test stops (`REQUIRE_MESSAGE`, `REQUIRE`) unless the codes came back, as many as the values | Result.hpp: reading the value of a `Result` that holds an error is a bug; reading past the end of the codes is undefined. The subject never fails under the judge, so this is checked only by reading it.
-a code is wrong when its distance from r is more than 0.5 plus a slack of at least 8 ULP of r (r × 8 × 2^-23; r × 2^-23 is one ULP of a float near r, or more) | GLSL defines `packUnorm4x8` as `round(clamp(c, 0, +1) * 255.0)`, the nearest code, a half either way (Step 3). The shader's own arithmetic changes r a little first: the specification's precision table bounds its multiply and its add to under 1 ULP each, at most 2u of the result (u = 2^-24, Step 4), and its division to 2.5 ULP, at most 5u; neither of its tables lists `packUnorm4x8`, whose ×255 GLSL defines as a float multiply, taken here as one more ULP, 2u. Together at most 11u of r, to first order; the slack, r × 8 × 2^-23, is 16u of r, and still under a thousandth of a code. 0.5, not 1: one code either way lets bug 01, the truncating shader, through (Step 5's loose run); 0.5 catches it (What you see now).
-not `code == std::lround(r)` | it would pass this judge, because every code here is the nearest and none is a tie (Step 3, line 2); but on a GPU whose float arithmetic sends a value within the slack of a half the other way, it fails correct code, which the specification allows. The judge has one GPU and planted bugs only, so it cannot tell a check that is too tight (Step 12): checked only by reading it.
+**The contract.** On 65536 values from 0 to 8, made from a fixed seed, at an exposure that is not 1, the test fails
+unless every code is within 0.5 of its r, plus a slack of a few ULP of r. It fails once, saying how many codes are
+wrong and naming the first: its value, its code and its r.
 
-@checks
+Further cases, the same five values, measured on this GPU:
 
-@hint
-`TonemapToUnorm8(*kit, values, exposure)` takes a `std::span<const float>` (a `std::vector<float>` converts to it)
-and returns a `Result<std::vector<uint8_t>>`. `0x1p-24f` is a hexadecimal float literal, exactly 2^-24, and `0x1p-23`
-a double. A `uint8_t` written to a message stream prints as a character: write `int(code)`. Two small functions
-above the tests, in an unnamed namespace, keep the test short: one that makes the values from a seed, which Step 10
-uses again, and one that works out r.
+| Version | Exposure 1.5 | Exposure 1 |
+|---|---|---|
+| correct | 0, 70, 153, 191, 235 | 0, 51, 128, 170, 227 |
+| bug 01, truncates | 0, **69**, 153, 191, 235 | 0, 51, **127**, 170, **226** |
+| bug 02, the exposure after the curve | 0, **76**, **191**, **255**, **255** | 0, 51, 128, 170, 227: the same as correct |
 
-@pseudo
-Values(count, most, seed):
-    rng = std::mt19937(seed)
-    count values, each float(rng() >> 8) * 0x1p-24f * most
+The slack is r × 8 × 2^-23. One ULP of a float near r is r × 2^-24 or more, up to r × 2^-23, so the slack is at least
+8 ULP of r.
 
-ExactCode(value, exposure):
-    x = double(value) * double(exposure)
-    return x / (1 + x) * 255
+@details Deeper: why 8 ULP is enough
+The shader multiplies, adds and divides, and `packUnorm4x8` multiplies by 255, which the precision table does not
+list: taken as one more multiply. To first order that is 2u + 2u + 5u + 2u = 11u of r (Step 4's u, 2^-24); the slack
+is 16u of r.
+@end
 
-test "TonemapToUnorm8 writes the code nearest ...":
-    FRG_REQUIRE_GPU(); watch = a ValidationWatch
-    in a block:
-        kit = MakeKit()
-        values = Values(65536, 8, 53)
-        codes = TonemapToUnorm8(kit, values, 1.5)
-        REQUIRE_MESSAGE codes, with the error's detail
-        REQUIRE codes' size == values' size
-        wrong = 0, first = 0
-        for each i:
-            r = ExactCode(values[i], 1.5)
-            slack = r * 8 * 0x1p-23
-            if |codes[i] - r| > 0.5 + slack:
-                if wrong is 0: first = i
-                wrong += 1
-        CHECK_MESSAGE wrong == 0: "<wrong> of <count> codes are not
-            the nearest; the first: <value> x 1.5 gave <code>,
-            exactly <r>"
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
+@byhand
+Q: The check "within one code of std::round(r)" instead. Which planted bug goes through?
+A: Bug 01. Truncating gives a code at most one below the nearest, always inside one code either way. Measured: `renders/judged.out`, "loose", bug 01 NOT CAUGHT.
+Q: The test at exposure 1 instead of 1.5. What does the judge say about bug 02?
+A: NOT CAUGHT (`renders/judged.out`, "exposure1"). Bug 02 multiplies the curve by the exposure; at exposure 1 that changes nothing, as the table's last column shows.
+Q: For the value 8 at exposure 1.5, r = 235.38. How large is the slack, in codes?
+A: 235.38 × 8 × 2^-23 = 0.000224 of a code (arithmetic). A float near 235 has a ULP of 2^-16, so this is 14.7 ULP.
+Q: The check `code == std::lround(r)`, with no slack. Does the judge pass it?
+A: Yes: PASS (`renders/judged.out`, "lround"). On this GPU every code is the nearest and none of the 65536 is a tie (Step 3, line 2). On a GPU whose float arithmetic sends a value within the slack of a half the other way, the check fails correct code. The judge has one GPU and cannot see that: checked only by reading.
+
+**Also required.**
+- The test stops (`REQUIRE_MESSAGE`, `REQUIRE`) unless the codes came back, as many as the values: checked only by
+  reading, since the subject never fails here.
+- The message prints each code as a number.
+
+@details Deeper: why stop there
+Reading the value of a `Result` that holds an error is a bug ([Lesson 10](lesson:10)), and reading past the end of the
+codes is undefined, so the checks after them must not run.
+@end
+
+**Write** the test in `MyTests.cpp`.
+
+@details Need a reminder? Random numbers that repeat, and a float written in hexadecimal
+`std::mt19937 rng(53u);` (header `<random>`) makes a generator from the seed 53; each `rng()` gives its next 32-bit
+number, the same sequence for that seed with every compiler. `0x1p-3f` is a float literal in hexadecimal: 1 times
+2^-3, exactly 0.125. A `uint8_t` written to a message with `<<` prints as a character: `int(code)` prints the number.
+@end
+
+@nudge
+Two small functions above the tests, in an unnamed namespace, keep this test short. One makes the values; what does
+the other work out? Which of the two does Step 10 use again?
+
+@nudge
+A float has 24 bits of precision. How many bits of `rng()`'s 32 can become a float from 0 to 1 exactly, and what do
+you multiply them by?
+
+@nudge
+65536 failed checks say less than one. What do you count in the loop, what do you remember, and what does the one
+check after the loop say?
 
 @mine
 
 @seen
 
-## Step 9 · The ends {quick}
+## Step 9 · The ends {quick sim=9}
 
-@job
-Write "TonemapToUnorm8 writes 0 and 255 exactly at the ends": three values whose curve is 0, as good as 0, and 1 in a
-float, tonemapped at exposure 1. Their codes must be 0, 0 and 255, exactly, each checked on its own.
+"TonemapToUnorm8 writes 0 and 255 exactly at the ends" checks Step 6's rule, which Step 8's values never reach:
 
-@idea
-1. **The frame of Step 8.** The same start and end: a GPU test, a watch, the kit in a block.
-2. **Values of their own.** Step 8's random values do not reach the top: at exposure 1.5 they give code 235 at most
-   (Step 6), so a shader that never writes 255 passes Step 8. The ends need values chosen for them.
-3. **As near the ends as the curve gets.** 0, whose curve is 0; 1e-30, whose curve is so small that its code is 0
-   too; and 1e30, so large that x / (1 + x) is 1 in a float. A shader that clamps, scales or offsets wrongly shows
-   there. Exposure 1 leaves the values as they are.
-4. **Large, but not too large.** 1 + x must stay below 2^126, where the specification's precision table bounds the
-   division (Step 6): 1e30 is about 2^100. Past it (3e38, say), correct code could write 0 on another GPU.
-5. **No tolerance.** At 0 and 1 nothing is rounded (Step 6), so the check is plain equality, one check for each value:
-   a failure then names which end. `TonemapToUnorm8` (ImageStats.hpp) gives the codes, in a `Result`, as in Step 8.
+```
+std::vector<float> far = {0.0f, 1e-30f, 1.0f, 100.0f, 1e30f};
+Result<std::vector<uint8_t>> atOne = TonemapToUnorm8(*kit, far, 1.0f);   // 0, 0, 128, 252, 255
+```
 
-@plan
-1. The frame of Step 8: `FRG_REQUIRE_GPU()`, a watch, a block making the kit, and the watch checked after the block.
-2. In the block, make a vector of three floats: 0, 10^-30 and 10^30 (written as float literals: the hint shows how).
-3. Call `TonemapToUnorm8` with the kit, those three values and the exposure `1.0f`; `REQUIRE_MESSAGE` that the result
-   holds codes, with the error's detail as the message.
-4. Three `CHECK`s, one for each code, each made an `int` so that a failure prints a number: the first is `0`, the
-   second `0`, the third `255`.
+**The contract.** At exposure 1, the values 0, 1e-30 and 1e30 must give the codes 0, 0 and 255, exactly, each
+checked on its own so that a failure names which end.
 
-@rules
-the frame of Step 8, and the test stops unless the codes came back | Step 8's rules for the frame and for the result, for the same reasons: the judge expects the test to pass on this GPU, and reading a failed `Result` is a bug. The answer leaves out Step 8's count check (as many codes as values): the header promises one code for each value, and Step 8's test checks the count; add it if you want the three reads guarded too.
-a value whose curve is 1 in a float, its code compared with 255 exactly | Vulkan's conversion: "if f is equal to 0.0 or 1.0, then c must be assigned 0 or 2^b - 1", and `round(1.0 * 255.0)` is 255 (Step 6). Bug 07 holds the curve just below 1, so it never writes 255; a test sees that only with a value whose code should be 255, which none of Step 8's values is (235 at most), and this check catches it (What you see now). Measured on the course's GPU: 1e30 gives 255 (Step 3's run, line 10).
-that value below 2^126 (1e30, not 3e38) | the specification's precision table bounds a division only for a divisor from 2^-126 to 2^126 (Step 3): past it, correct code could write 0 on another GPU. The judge has one GPU and cannot tell a check that is too tight (Step 12): checked only by reading it.
-values whose curve is 0 (0, and 1e-30), their codes compared with 0 exactly | the same rule of Vulkan's at 0; measured on the course's GPU: codes 0 and 0 (Step 3's run, lines 6 and 7). No planted bug changes the bottom end, so this is checked only by reading it.
+Further cases, the same five values: bug 07, which holds the curve just below 1, gives 0, 0, 128, 252, **254**; bug
+01 gives 0, 0, **127**, 252, 255. Only a value whose code should be 255 shows bug 07, and none
+of Step 8's values is one. 3e38 is no better top end than 1e30: it is past 2^126 (Step 6's Deeper box).
 
-@checks
+**Also required.** The test stops unless the codes came back, as in Step 8. Comparing `int(code)` makes a failure print
+a number.
 
-@hint
-Three values in a `std::vector<float>`: write them as float literals, `1e-30f` and `1e30f`. Compare `int(code)` with
-the number, so that a failure prints a number and not a character.
-
-@pseudo
-test "TonemapToUnorm8 writes 0 and 255 exactly at the ends":
-    the frame of Step 8
-    ends = { 0, 1e-30, 1e30 }
-    codes = TonemapToUnorm8(kit, ends, 1)
-    REQUIRE_MESSAGE codes, with the error's detail
-    CHECK int(codes[0]) == 0
-    CHECK int(codes[1]) == 0
-    CHECK int(codes[2]) == 255
+**Write** the test.
 
 @mine
 
 @seen
 
-## Step 10 · A bound worked out {think}
+## Step 10 · A bound worked out {think sim=10}
 
-@job
-Write "MeanOnGpu is as close as a sum in order can be": 256 values from a fixed seed, their exact mean worked out on
-the CPU, and the GPU's mean, which must be within the bound Step 4 works out for a sum in order and one division, and
-no further. A failure names the GPU's mean, the exact one and the bound.
+"MeanOnGpu is as close as a sum in order can be" checks Step 4's bound. `MeanOnGpu` (`ImageStats.hpp`) returns the
+mean in a `Result<float>`:
 
-@idea
-1. **The frame of Step 8, and its values.** The same start and end; the values from Step 8's function, with a seed of
-   their own.
-2. **Few values, so a small bug is large.** A mean divided by n − 1 (bug 03) is off by about 1 / n. The bound grows with
-   n, and 1 / n shrinks: at 256 values the bound is about 127 times smaller than 1 / n, at 4096 it is twice 1 / n
-   (Step 4's three runs). So 256.
-3. **A last value that is not near 0.** A sum that leaves the last value out (bug 04) is off by that value / n. The
-   bound sees it only when the last value is well above n times the bound, about 0.031 here; with most seeds it is, but
-   not with all of them (seed 54's last value is 0.970).
-4. **The exact mean, with no rounding.** Add the values in `double`, and their sizes, |x|, beside them. Here the sum is
-   exact: each value is k × 2^-21 with k below 2^24, so a sum of 256 of them needs at most 32 bits, which a double
-   holds, and dividing by 256 is exact too.
-5. **The bound, computed each run.** Not chosen: (n − 1) × 2u times the sum of the sizes, over n, for the adds, plus
-   the division's 2.5 ULP, at most 5u, with u = 2^-24 (Step 4). Then the check is exactly as loose as the arithmetic can make correct
-   code, and no looser. It is in sizes, not in the sum: for values of both signs the sum can be small while the error is
-   not.
-6. **The GPU's mean, and one check.** `MeanOnGpu` (ImageStats.hpp) gives the mean in a `Result`, or an error. One check
-   that it is within the bound of the exact mean, whose message names all three numbers.
+```
+std::vector<float> four = {1.0f, 2.0f, 3.0f, 4.0f};
+Result<float> average = MeanOnGpu(*kit, four);   // 2.5
+```
 
-@plan
-1. The frame of Step 8.
-2. In the block, make 256 values up to 8 with Step 8's function and the seed `54u`.
-3. Two `double`s from 0: the exact sum and the sum of sizes. For each value, add it to the first, and its absolute value
-   to the second.
-4. Divide the exact sum by the count, n: that is the exact mean.
-5. The bound: n − 1, times 2u (u = 2^-24), times the sum of sizes, divided by n; plus 2.5 times 2u times the absolute
-   value of the exact mean.
-6. Call `MeanOnGpu` with the kit and the values; `REQUIRE_MESSAGE` that the result holds a mean, with the error's
-   detail as the message.
-7. One `CHECK_MESSAGE` that the distance between the GPU's mean and the exact mean is no more than the bound; its
-   message: the GPU's mean, the exact mean and the bound.
+**The contract.** On 256 values from 0 to 8, made by Step 8's function from a fixed seed, the test fails unless the
+GPU's mean is within (n - 1) × 2u × Σ|x| / n + 2.5 × 2u × |exact| of the exact mean, u = 2^-24, worked out each run.
+Its message names the GPU's mean, the exact mean and the bound.
 
-@rules
-the frame of Step 8, and the test stops unless the mean came back | Step 8's rules for the frame and for the result, for the same reasons.
-256 values | at 256 values the bound is about 127 times smaller than the 1 / n of a mean divided by n − 1 (bug 03), so the bug can be seen; at 4096 it is twice 1 / n, and the bug passes (Step 4's run). The judge catches bug 03 with 256 (What you see now).
-the last of the 256 values is well above n × bound, about 0.031 here; use my seed, 54 | bug 04 is off by the last value / 256, so the bound sees it only when that value is above about 256 × bound: 0.0311 for seed 54, 0.0326 for seed 53. With seed 54 the last value is 0.970, and bug 04's error 31 times the bound; with 53 it is 4.56, 140 times. Of seeds 1 to 100000, 408 (about 1 in 245) make a last value below it, and with one of those bug 04 is not caught by a test that looks right. Measured on the CPU, from the values and the bound alone (the GPU's own rounding left out), in this lesson's renders/seeds.out; the judge catches bug 04 with seed 54 (What you see now).
-the GPU's mean is within (n − 1) × 2u × sizes / n + 2.5 × 2u × |exact| of the exact mean, u = 2^-24, sizes = Σ|x| | the bound of a sum in order (Step 4): each add is "Correctly rounded" in the specification's precision table, and the shader declares no `RoundingModeRTE`, so the GPU may round it either way: off by less than one ULP of its result, at most 2u, since one ULP of a float is at most 2u of its value. The division is within 2.5 ULP, so at most 5u. With the terms in u² kept, the bound is larger by a factor of 1 + 3.0e-5 at 256 values, which the test leaves out (Step 4). A computed bound and nothing looser: one percent lets bugs 03 and 04 through (Step 5's loose run); this bound catches both (What you see now). None of the values here is negative, so the sum and the sizes are the same and the judge cannot tell them apart: the sizes are checked only by reading it.
+Further cases, the same four values, measured on this GPU: bug 03 gives 3.33333325 (10 / 3 as a float), and bug 04
+gives 1.5 (6 / 4, the last value left out). No values at all is an `InvalidArgument` error, "the mean of no values".
 
-@checks
+The exact mean here has no rounding. Each value is k × 2^-21 with k below 2^24, so a sum of 256 of them needs at most
+32 bits, which a `double` holds, and dividing by 256 is exact.
 
-@hint
-`MeanOnGpu(*kit, values)` returns a `Result<float>`. Add in `double`: `exact += x` with `exact` a `double` converts
-each float exactly. `0x1p-24` is 2^-24 as a double, and `std::abs` takes the size of a `double`.
+@byhand
+Q: The bound for 256 values all equal to 1, in units of u? Compare it with Step 4's run at 256 values.
+A: 255 × 2u × 256 / 256 + 2.5 × 2u × 1 = 510u + 5u = 515u, about 3.07e-5 (arithmetic): the bound on the 256-value line of Step 4's run. With every value positive, Σ|x| / n is the mean, so the bound as a fraction of the mean is (n - 1) × 2u + 5u, whatever the values.
+Q: The same test on 4096 values. Is bug 03 caught?
+A: No: at 4096 values the bound is twice 1 / n (Step 4). Bug 04 hides too: its error, the last value / 4096, is under 8 / 4096 = 0.00195, and with seed 54 the bound is 0.00196 (arithmetic). The judge says bugs 03 and 04 NOT CAUGHT (`renders/judged.out`, "n4096").
+Q: Bug 04 is off by the last value / 256. With seed 209, the last value is 0.019. Is bug 04 caught?
+A: No. The bound is 0.000125 here, so bug 04's error hides under it when the last value is under 256 × 0.000125, 0.0319 (`renders/seeds.out`, line 3: arithmetic, on the CPU). The judge says bug 04 NOT CAUGHT with seed 209 (`renders/judged.out`, "seed209"). With seed 54 the last value is 0.970, and bug 04's error is 31.2 times the bound. Of seeds 1 to 100000, 408 (1 in 245) hide bug 04 (the same arithmetic, line 4).
+Q: Why the sum of sizes, Σ|x|, and not the size of the sum?
+A: With values of both signs the sum can be near 0 while each add still rounds by up to 2u of its own result. All the values here are positive, so the two are equal and the judge cannot tell them apart: checked only by reading.
 
-@pseudo
-test "MeanOnGpu is as close as a sum in order can be":
-    the frame of Step 8
-    values = Values(256, 8, 54)
-    exact = 0, sizes = 0                       (doubles)
-    for each x: exact += x; sizes += |x|
-    n = 256; exact = exact / n
-    u = 0x1p-24
-    bound = (n - 1) * 2 * u * sizes / n + 2.5 * 2 * u * |exact|
-    mean = MeanOnGpu(kit, values)
-    REQUIRE_MESSAGE mean, with the error's detail
-    CHECK_MESSAGE |mean - exact| <= bound: "the GPU's mean <mean>,
-        exactly <exact>, allowed <bound>"
+**Also required.** The test stops unless the mean came back. Use seed 54: some seeds hide bug 04.
+
+**Write** the test.
+
+@nudge
+Two sums in `double` from one loop over the values. Which two, and which one does the bound use?
+
+@nudge
+The bound has two parts. Which comes from the adds, and which from the one division?
 
 @mine
 
 @seen
 
-## Step 11 · Counts are exact {quick}
+## Step 11 · Counts are exact {quick sim=11}
 
-@job
-Write "HistogramOnGpu counts every code exactly": a list of codes in which you know how many of each there are,
-counted on the GPU into 256 bins. Every bin must hold exactly its count; a wrong bin is named, with what it held and
-what it should have.
+"HistogramOnGpu counts every code exactly" checks Step 1's first kind. A *histogram* counts how often each value
+occurs, in one counter per value; each counter is a *bin*. `HistogramOnGpu` (`ImageStats.hpp`) has 256 bins, and bin c
+counts the codes equal to c:
 
-@idea
-1. **The frame of Step 8.** The same start and end.
-2. **Every code, the edges too.** Codes 0 to 255, every one of them: a mistake at an edge bin only shows if the edge has
-   codes in it.
-3. **A count you know, different from its neighbours'.** Code c, (c % 7) + 1 times. A code counted in the wrong bin,
-   or not counted, or counted twice, changes a number the test knows; and because neighbouring counts differ, two bins
-   that swapped their codes would show too, which with the same count everywhere they would not.
-4. **The GPU's counts, and no tolerance.** `HistogramOnGpu` (ImageStats.hpp) gives the 256 bins in a `Result`, or an
-   error. Counts are integers: each bin is compared exactly, one check for each, whose message names the code.
+```
+std::vector<uint8_t> few = {0, 255, 255, 7};
+Result<std::array<uint32_t, 256>> counted = HistogramOnGpu(*kit, few);
+    // counted: bin 0 holds 1, bin 7 1, bin 255 2; the other 253 bins 0
+```
 
-@plan
-1. The frame of Step 8.
-2. In the block, make an empty vector of 8-bit codes. For each code c from 0 to 255, append c to it (c % 7) + 1 times.
-3. Call `HistogramOnGpu` with the kit and the codes; `REQUIRE_MESSAGE` that the result holds bins, with the error's
-   detail as the message.
-4. For each code c from 0 to 255, one `CHECK_MESSAGE` that bin c holds exactly (c % 7) + 1; its message: the code,
-   what its bin held, and what it should have held.
+**The contract.** The input holds every code from 0 to 255, code c (c % 7) + 1 times, 1018 codes in all. The test
+fails unless bin c holds exactly (c % 7) + 1, with one `CHECK_MESSAGE` for each bin naming the code, what its bin held
+and what it should hold.
 
-@rules
-the frame of Step 8, and the test stops unless the bins came back | Step 8's rules for the frame and for the result, for the same reasons.
-every code from 0 to 255 is in the input, 0 and 255 too | a histogram that counts 255 as 254 (bug 06) is right for every list without a 255. The judge catches bug 06 with it (What you see now).
-each bin is compared with its count exactly, one `CHECK_MESSAGE` for each, naming the code, its count and the expected count | the header: "how many of the codes are each of 0 to 255: integers, so exactly". A histogram that leaves the last code of the input uncounted (bug 05) is one short in a single bin, which only an exact count sees; the judge catches it (What you see now).
+Further cases, measured on this GPU: on `few`, bug 05 (the last code not counted) leaves bin 7 at 0, and bug 06 (255
+counted as 254) puts 2 in bin 254 and 0 in bin 255. The test with codes 0 to 254 only lets bug 06 through
+(`renders/judged.out`, "no255"): bug 06 is right on every input without a 255.
 
-@checks
+Codes 1 apart have different counts, so a swap of neighbouring bins would show. Codes 7 apart have the same count (bins
+0 and 7 both 1), so a swap of those would not. No planted bug swaps bins: checked only by reading.
 
-@hint
-`HistogramOnGpu(*kit, codes)` takes a `std::span<const uint8_t>` and returns a `Result<std::array<uint32_t, 256>>`.
-Two loops make the input: for each c, push `uint8_t(c)` (c % 7) + 1 times.
+**Also required.** The test stops unless the bins came back.
 
-@pseudo
-test "HistogramOnGpu counts every code exactly":
-    the frame of Step 8
-    codes = empty
-    for c from 0 to 255:
-        append c, (c % 7) + 1 times
-    bins = HistogramOnGpu(kit, codes)
-    REQUIRE_MESSAGE bins, with the error's detail
-    for c from 0 to 255:
-        CHECK_MESSAGE bins[c] == (c % 7) + 1:
-            "code <c>: <bins[c]>, not <(c % 7) + 1>"
+**Write** the test.
 
 @mine
 
@@ -451,7 +416,6 @@ test "HistogramOnGpu counts every code exactly":
 ## Step 12 · Run the judge {quick}
 
 ```
-REM Linux: ./JudgeTests.sh 53
 JudgeTests.bat 53
 ```
 
@@ -461,36 +425,34 @@ TonemapToUnorm8 writes 0 and 255 exactly at the ends | exact at the ends; bug 07
 MeanOnGpu is as close as a sum in order can be | a bound; bugs 03, 04
 HistogramOnGpu counts every code exactly | exact; bugs 05, 06
 
-**Done when** the judge says PASS. The bounds here are the arithmetic as the specification limits it, not as the
-course's GPU happens to do it; a GPU that rounds differently within those limits (toward zero, say) passes too, which is the point of working them out. The judge cannot
-tell a check that is too tight: it has one world, this GPU, and planted bugs only. A check of `code == std::lround(r)`,
-with no slack, passes it, because every code here is the nearest and none is a tie (Step 3, line 2); on a GPU whose
-float arithmetic sends a value within the slack of a half the other way, it would fail correct code. Only the reasoning
-of Steps 3 and 4 keeps a check from being too tight. JudgeTests was run here on Linux; on Windows, `JudgeTests.bat` has been run only on a course whose framework was still empty, where it stops before your tests (10 November).
+**Done when** the judge says PASS. The bounds here are the arithmetic as the specification limits it, not as this GPU
+happens to do it, so a GPU that rounds differently within those limits passes too. The judge cannot tell a check that
+is too tight: it has one world, this GPU, and planted bugs only.
 
 @box At work
-Conformance tests are written this way: the Vulkan conformance suite checks each shader operation against the precision
-table, and a format conversion against the conversion rules, with a threshold derived for each. The question to ask of
-every tolerance in a test: where does this number come from, and which bug would it let through?
+A larger test suite meets the same question for every result it reads back. Each tolerance in it can be worked out as
+this lesson's are, from the precision table and the conversion rules, and then tried against a bug it must still
+catch, as the judge does here.
 @end
 
 # Going deeper
 
 @details A planted bug that changed nothing
-An early version of planted bug 04 added the values in 16-bit floats, through `unpackHalf2x16(packHalf2x16(...))`. On
-the course's GPU its means came out the same as the correct ones. Rebuilt for this page, a mean shader whose running sum
-goes through a 16-bit float after every add (`halfmean.comp`), beside the subject's `mean.comp`:
+An early version of planted bug 04 added the values in 16-bit floats, through `unpackHalf2x16(packHalf2x16(...))`, and
+its means came out the same as the correct ones (that version was not run again here). Rebuilt for this page: a mean
+shader whose running sum goes through a 16-bit float after every add (`renders/halfmean.comp`), beside the subject's
+own mean shader, on this GPU:
 
 @terminal renders/halfmean.out 1-11
 
-The SPIR-V the GPU was given still holds both instructions. Kept in 16 bits, a sum of 256 values (1063.387 here, the
-exact sum each line shows) would move in steps of 0.5 from 512 and of 1 from 1024, and a sum of 65536 values (261961.144)
-cannot be held at all: the largest 16-bit float is 65504.
-The means came out with the same errors as the correct ones, so the round trip never ran: the driver's own compiler
-dropped it. A planted bug must be checked to change the result before it is used to judge tests; this one was replaced
-by the one above.
+The SPIR-V the GPU was given still holds both instructions (lines 2 and 3). Kept in 16 bits, a sum of 256 values
+(1063.387 here) would move in steps of 0.5 from 512 and of 1 from 1024, and a sum of 65536 values (261961.144) cannot
+be held at all: the largest 16-bit float is 65504 (arithmetic). Yet the means came out with the same errors as the
+correct ones: the round trip had no effect on them. Where it went was not looked into. A planted bug must be checked to
+change the result before it judges tests; this one was replaced.
 @end
 
 # Where this shows up next
 
-- [Lesson 54](lesson:54) sweeps tests over formats, sizes, layers and levels, and the edge cases this lesson's Step 6 began.
+- [Lesson 54](lesson:54) sweeps tests over formats, sizes, layers and levels, and the edge cases this lesson's Step 6
+  began.

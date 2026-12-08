@@ -1,5 +1,7 @@
 // Lesson 53's measurements, in plain Vulkan: what the GPU writes for values whose exact answer is known, and how far
-// it is from that answer. measure53 TONEMAP.spv MEAN.spv: the subject's own shaders, generators/test53/good.
+// it is from that answer. measure53 TONEMAP.spv MEAN.spv: the subject's own shaders, compiled from the GLSL quoted
+// in subject\ImageStatsSpirv.hpp. Built and run by make.py and halfmean.py (not in your copy: they read the
+// maintainer's files).
 #include <vulkan/vulkan.h>
 
 #include <algorithm>

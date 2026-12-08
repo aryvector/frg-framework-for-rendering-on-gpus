@@ -5,10 +5,11 @@
  * @details Design discussion: lessons/51-compressed-formats.html
  *
  *          A compressed format stores a block of texels, 4 by 4 for BC and ETC2, from 4 by 4 to 12 by 12 for ASTC, in
- *          a fixed number of bytes (FormatInfo::blockExtent and ::blockBytes, Lesson 49). Sizes and copies are counted
- *          in blocks. Every device has at least one family whole (the specification's Required Format Support): BC,
- *          ETC2 and EAC, or ASTC's LDR formats. The decoding rules of BC1 are the Khronos Data Format Specification's
- *          "S3TC Compressed Texture Image Formats", in exact arithmetic; a GPU's own decoder may round differently.
+ *          a fixed number of bytes (FormatInfo::blockExtent and ::blockBytes, given in FormatTable.hpp). Sizes and
+ *          copies are counted in blocks. Every device has at least one family whole (the specification's Required
+ *          Format Support): BC, ETC2 and EAC, or ASTC's LDR formats. The decoding rules of BC1 are the Khronos Data
+ *          Format Specification's "S3TC Compressed Texture Image Formats", in exact arithmetic; a GPU's own decoder may
+ *          round differently.
  */
 #pragma once
 

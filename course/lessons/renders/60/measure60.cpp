@@ -1,11 +1,11 @@
 // Lesson 60's measurements, in plain Vulkan: two threads recording from one command pool and from a pool each, with the
 // validation layer's thread checks on; a pool reset while a buffer from it is pending; how long recording takes on one
-// thread and on two; and a thousand buffers reset one by one against their pool reset once. Each case runs in a child
-// process of its own, in a new device, so that a crash or a hang is reported as one and the next case starts clean.
+// thread, two and four; and a thousand buffers reset one by one against their pool reset once. Each case runs in a child
+// process of its own (childprobe.hpp starts this program again for it), in a new device, so that a crash or a hang is
+// reported as one and the next case starts clean.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -21,7 +21,7 @@
 namespace
 {
 std::vector<std::string> g_ids;                                  // the layer's errors in this process, in order
-bool g_quiet = false;                                            // repeat.sh's runs: count the errors, print nothing
+bool g_quiet = false;                                            // repeat.py's runs: count the errors, print nothing
 std::vector<std::pair<std::string, std::string>> g_words;        // each VUID once, with the specification's words
 
 VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
@@ -310,26 +310,7 @@ VkFence MakeFence(const Gpu& gpu, bool signalled)
     return f;
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 // Records `fills` fills of t into cb, begun with no flags.
 void Record(VkCommandBuffer cb, const Target& t, uint32_t fills)
@@ -359,8 +340,8 @@ void OnePoolRace()
     vkDestroyCommandPool(gpu.device, pool, nullptr);
 }
 
-// repeat.sh: the one-pool race five more times, each in a child process of its own with a new device. Each child sends
-// its count of the layer's errors through a pipe, and whether every one was the thread error. The counts themselves
+// repeat.py: the one-pool race five more times, each in a child process of its own with a new device. Each child sends
+// its count of the layer's errors as its exit code, and whether every one was the thread error. The counts themselves
 // change from run to run, which is the point, so what is printed is what stays the same: whether every run reported
 // the error, and only it, and whether the count changed between runs. (How much it changes depends on how busy the
 // machine is.)
@@ -371,31 +352,17 @@ int Repeat()
     bool everyRun = true, onlyThat = true;
     for (int run = 0; run < 5; ++run)
     {
-        int fd[2];
-        if (pipe(fd) != 0) return 1;
-        std::fflush(stdout);
-        const pid_t child = fork();
-        if (child == 0)
-        {
-            close(fd[0]);
-            alarm(60u);
+        // The child's count and flag come back as its exit code: count * 2 + flag.
+        const childprobe::Ended e = childprobe::Run([] {
             g_quiet = true;
             OnePoolRace();
-            size_t n = g_ids.size();
             bool same = true;
             for (const std::string& id : g_ids) same = same && id == "UNASSIGNED-Threading-MultipleThreads-Write";
-            const char flag = same ? 1 : 0;
-            if (write(fd[1], &n, sizeof n) != ssize_t(sizeof n) || write(fd[1], &flag, 1) != 1) _exit(1);
-            _exit(0);
-        }
-        close(fd[1]);
-        size_t n = 0u;
-        char flag = 0;
-        const bool got = read(fd[0], &n, sizeof n) == ssize_t(sizeof n) && read(fd[0], &flag, 1) == 1;
-        close(fd[0]);
-        int status = 0;
-        waitpid(child, &status, 0);
-        if (!got || !WIFEXITED(status) || WEXITSTATUS(status) != 0) { std::printf("    run %d did not finish\n", run + 1); return 1; }
+            _exit(int(g_ids.size() * 2u + (same ? 1u : 0u)));
+        }, 60u);
+        if (e.hung || e.crashed || e.missed) { std::printf("    run %d did not finish\n", run + 1); return 1; }
+        const size_t n = e.code / 2u;
+        const char flag = char(e.code % 2u);
         counts.push_back(n);
         everyRun = everyRun && n > 0u;
         onlyThat = onlyThat && flag == 1;

@@ -4,9 +4,8 @@
 // on with nothing to signal it. Each case runs in a child process of its own, in a new device, so that a crash or a hang
 // is reported as one and the next case starts clean.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <chrono>
 #include <csignal>
@@ -287,26 +286,7 @@ VkFence MakeFence(const Gpu& gpu, bool signalled)
     return f;
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 } // namespace
 
 int main(int argc, char** argv)

@@ -52,29 +52,30 @@ and frame 1 cannot begin: before you open a hint, say which pools hold the buffe
 record: "every pool is reset, so that no frame starts with stale commands". <code>main.cpp</code> makes your Lesson 60 pools for 2
 threads and 2 frames in flight and runs two frames, each recorded on two threads. Frame 0 is kept running on the GPU
 while frame 1 begins, as a slow frame would be. It passes when every <code>BeginFrame</code> succeeds, the validation layer
-reports nothing, and both frames' fills land. It builds on your Lesson 60, so FixIt runs it only once <code>TestEngine 60</code>
-has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 60a · The next frame resets this one
+reports nothing, and both frames' fills land. It builds on your Lesson 60, so FixIt runs it only once
+<code>TestEngine.bat 60</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 60a - The next frame resets this one
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-02:47:38.067  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5560
-02:47:38.068  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5859
-02:47:38.080  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5836
-02:47:38.080  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5899
-02:47:38.084  ERROR    Validation        vkResetCommandPool(): (VkCommandBuffer 0x7f2a20000c30) is in use.  Reference.cpp:5469
+12:47:43.872  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+12:47:43.873  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+12:47:43.895  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+12:47:43.895  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+12:47:43.899  ERROR    Validation        vkResetCommandPool(): (VkCommandBuffer 0x2a47ec98f60) is in use.  Reference.cpp:5467
                                          The Vulkan spec states: All VkCommandBuffer objects allocated from commandPool must not be in the pending state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkResetCommandPool-commandPool-00040)
 frame 0: recorded on 2 threads and submitted
-frame 1: BeginFrame failed: vkResetCommandPool(device_-&gt;Handle(), pool_.Get(), flags): vkResetCommandPool(): (VkCommandBuffer 0x7f2a20000c
+frame 1: BeginFrame failed: vkResetCommandPool(device_-&gt;Handle(), pool_.Get(), flags): vkResetCommandPool(): (VkCommandBuffer 0x2a47ec98f6
 words: 0 101 0 0 (100 101 102 103 when both frames ran)
 FAIL: a frame could not begin; a fill did not land; the validation layer reported errors
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 1's <code>BeginFrame</code> fails: the layer reports VUID-vkResetCommandPool-commandPool-00040, a pool reset while one of its
-buffers is pending, and <code>CommandPool::Reset</code> returns it. The words end as 0, 101, 0 and 0: frame 1 never ran, and of
-frame 0's two fills only thread 1's landed. Thread 0's buffer was reset while it waited to run: the framework's own
-messenger lets a call the layer reports go on (it returns <code>VK_FALSE</code>), so the reset reached the driver. The handle in
-the layer's message, <code>0x7f2a20000c30</code> here, is an address, and differs on every run.</p><p>Run it from the course folder: <code>FixIt.bat 60a</code> on Windows, <code>./FixIt.sh 60a</code> on Linux. The code is in <code>fixit/60a-the-next-frame-resets-this-one</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 60, Step 2: which pools hold the buffers of the frame still on the GPU, and which ones belong to the frame that
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 1's <code>BeginFrame</code> fails: the validation layer (1.4.357) reports VUID-vkResetCommandPool-commandPool-00040, a
+pool reset while one of its buffers is pending, and <code>CommandPool::Reset</code> returns it. The words end as 0, 101, 0
+and 0: frame 1 never ran, and of frame 0's two fills only thread 1's landed. Thread 0's buffer was reset while it
+waited to run: the framework's own messenger lets a call the layer reports go on (it returns <code>VK_FALSE</code>), so the reset
+reached the driver. The handle in the layer's message, <code>0x1d43e25e430</code> here, is an address, and differs on every run.</p><p>Run it from the course folder: <code>FixIt.bat 60a</code>. The code is in <code>fixit/60a-the-next-frame-resets-this-one</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 60, Step 2: which pools hold the buffers of the frame still on the GPU, and which ones belong to the frame that
 is beginning?</p></details><details><summary>Hint 2: what it means</summary><p>With two frames in flight, frame 1 begins while frame 0 may still be running, and frame 0's buffers came from its own
 row of pools. <code>BeginFrame</code> resets both rows. Only the beginning frame's row is free: your <code>ResetFramePools</code> resets just
 that one.</p></details><details><summary>Answer</summary><pre><code>inline FRG::Core::Result&lt;void&gt; BeginFrame(std::vector&lt;FRG::Commands::CommandPool&gt;&amp; pools, const FRG::Commands::CommandPoolSet&amp; set, uint64_t frame)

@@ -3,9 +3,9 @@ title: Their tolerance is one percent
 whose: a colleague's tests
 
 A colleague's `MyTests.cpp` tests Lesson 53's `MeanOnGpu` against the exact mean of 256 values, with a tolerance of one
-percent "so the test is not flaky". It passes. FixIt judges it as `JudgeTests` judged yours: on the correct
-`ImageStats` and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once `TestEngine 51` has passed.
-Fix `MyTests.cpp`; leave `subject/` and `planted/` as they are.
+percent "so the test is not flaky". It passes. FixIt judges it as `JudgeTests.bat` judged yours: on the correct
+`ImageStats` and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once `TestEngine.bat 51` has
+passed. Fix `MyTests.cpp`; leave `subject\` and `planted\` as they are.
 
 @output
 The test passes on the correct code, and on the planted bug too.

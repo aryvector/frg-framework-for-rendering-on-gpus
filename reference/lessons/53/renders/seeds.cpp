@@ -11,7 +11,7 @@ std::vector<float> Values(size_t count, float most, uint32_t seed)
 }
 int main()
 {
-    for (uint32_t seed : {53u, 54u})
+    for (uint32_t seed : {53u, 54u, 209u})   // 209: the first seed that lets bug 04 through (the last line)
     {
         auto v = Values(256u, 8.0f, seed);
         double exact = 0, sizes = 0;
@@ -25,6 +25,7 @@ int main()
     }
     // How many seeds of the first 100000 give a last value under its own n x bound
     int escape = 0, total = 100000;
+    uint32_t first = 0;   // the first seed that lets bug 04 through
     for (uint32_t seed = 1; seed <= uint32_t(total); ++seed)
     {
         auto v = Values(256u, 8.0f, seed);
@@ -32,7 +33,8 @@ int main()
         for (float x : v) { exact += x; sizes += x; }
         exact /= 256.0;
         const double bound = 255.0 * 2.0 * 0x1p-24 * sizes / 256.0 + 5.0 * 0x1p-24 * exact;
-        if (double(v.back()) / 256.0 <= bound) ++escape;
+        if (double(v.back()) / 256.0 <= bound && escape++ == 0) first = seed;
     }
-    std::printf("seeds 1 to %d: %d let bug 04 through (1 in %.0f)\n", total, escape, double(total) / escape);
+    std::printf("seeds 1 to %d: %d let bug 04 through (1 in %.0f); the first, seed %u: last value %.6g\n", total, escape,
+                double(total) / escape, first, double(Values(256u, 8.0f, first).back()));
 }

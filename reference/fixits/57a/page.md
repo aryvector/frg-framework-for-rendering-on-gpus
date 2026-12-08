@@ -29,6 +29,7 @@ Step 5), which is not promised to be black, nor the same from one machine or run
 
 in place of `tile[65] = Source(p.x + 1);`: off by one, the halo loads column 63, 127 or 191, the group's own last
 column, which is black in these stripes. So the last column of each group averages three blacks, 0, while column 64 is
-untouched. A load left out gives the same picture on the course's GPU, where the unwritten entry read 0 (Lesson 57,
-Step 6), but only by chance, and the report says the bug is the same on every machine: a wrong load is. The left halo is
+untouched. A load left out passes the same five checks on the course's GPU: in three runs of this fixit's checks here,
+the unwritten entry read 0 each time. That is chance, not a promise (Lesson 57, Steps 5 and 6: an unwritten entry there
+held 0, a value an earlier blur left, or bits no blur wrote), and the report says the bug is the same on every machine: a wrong load is. The left halo is
 another matter: a wrong load there shows, `tile[0] = Source(p.x)` (column 64 itself, white) makes x = 64 255, not 170.

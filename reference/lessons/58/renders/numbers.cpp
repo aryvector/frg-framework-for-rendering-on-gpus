@@ -1,6 +1,6 @@
 // Lesson 58's numbers that the page and the two specs quote, worked out on the CPU from the same data the apps make
 // (the sky of App A's MakeSky and the heights of App B's MakeHeights, their lines copied from the answer), with the
-// course's Common/CpuRandom.hpp.   bash numbers.sh > numbers.out
+// course's Common/CpuRandom.hpp.   python numbers.py <your course folder> > numbers.out
 #include <Common/CpuRandom.hpp>
 
 #include <algorithm>

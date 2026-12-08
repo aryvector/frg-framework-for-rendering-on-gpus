@@ -3,22 +3,22 @@ title: Testing: sweeps and edge cases
 emoji: 🧹
 kind: Testing
 time: about two hours: ten minutes of warm-up, twenty-five of reading with measurements, then four steps of tests, each judged.
+shape: 4
 
 # Warm-up
 
-One fixit from Lesson 53, about ten minutes. A colleague's test of a mean allows one percent, "so the test is not flaky".
-Before you open a hint, write down the bound Lesson 53 worked out for a sum of 256 floats in order.
+One fixit from Lesson 53, about ten minutes. A colleague's test of a mean allows one percent, "so the test is not
+flaky". Before you open a hint, write down the bound Lesson 53 worked out for a sum of 256 floats in order.
 
 @fixit 53a
 
 # Before you start
 
 @outcome
-Tests that sweep: one check run over every value of the things that matter, formats, sizes, [[layers]], levels, with the
-sizes chosen for their edges, and the first failure reported by name. In this lesson you write four tests of
-`PlanUpload`, a small function given to you that lays out an image's levels in one upload buffer. Measured: how large
-the sweep is and how long it takes, and which planted bugs a test of one format and one size lets through. Then the
-judge runs your tests on the correct code and on five planted bugs.
+Tests that sweep: one check run over every value of the things the code depends on (formats, sizes, [[layers]], mip
+levels), each value chosen for an edge, and the first failure reported by name. You write four tests of `PlanUpload`,
+a small function given to you that lays out an image's mip levels in one upload buffer. Then the judge runs your tests
+on the correct `PlanUpload` and on five planted bugs.
 
 **Time:** about two hours: ten minutes of warm-up, twenty-five of reading with measurements, then four steps of tests,
 each judged.
@@ -31,510 +31,425 @@ each judged.
 
 ## Step 1 · One check, every case {background}
 
-A [[layout]] that is right for `R8G8B8A8_UNORM` at 256 by 256 can be wrong for a 3-byte format, a depth format, a
-compressed one, a thin image, or six [[layers]]. A test of one case says nothing about the others. A sweep runs the same
-check over every combination of the things the code depends on, its axes:
+**What it is for.** An image's texels reach the GPU through a staging buffer ([Lesson 15](lesson:15#step-1), Step 1):
+the CPU writes every mip level into the buffer, one after another, and one `vkCmdCopyBufferToImage` copies them into
+the image, each region of the copy one mip level ([Lesson 48](lesson:48#step-7), Step 7). `PlanUpload`, this lesson's
+subject, works out that layout, one region per level: where each level starts in the buffer, which part of the image
+it fills, and the buffer's size.
+
+**One case.** A `D16_UNORM` depth image of 13 by 7 texels, with its four levels, 2 bytes a texel:
+
+@figure levels
+
+**Every case.** A layout that is right for that image can be wrong for a 3-byte format, a compressed one, a thin image,
+or six [[layers]]. A test of one case says nothing about the others. A
+{{sweep|sweep|sweep,sweeps|One check run over every combination of the values the code depends on, each value there for a reason.}}
+runs the same check over every combination of the values the code depends on. Each thing it varies is an
+{{axis|sweep-axis|axis,axes|One thing a sweep varies, such as the format or the size, with its list of values.}}. This
+lesson's four:
 
 @figure axes
 
-Each axis is there because `PlanUpload` treats its values differently: the format's block size and kind set the
-alignment and the bytes, the size sets the levels and the blocks, the [[layers]] multiply the bytes, the level count sets
-how many regions there are. An axis whose values the code treats alike adds time and no cases.
+A format stores its texels in texel blocks ([Lesson 49](lesson:49#step-1), Step 1; [Lesson 51](lesson:51#step-1),
+Step 1): one texel in an uncompressed format, a 4 by 4 square of texels in a compressed one, each block a fixed number
+of bytes, `blockBytes`. An image's level takes whole blocks: 13 by 7 texels of a 4 by 4 format are 4 by 2 blocks.
+
+`PlanUpload` treats each axis's values differently: the format sets the bytes of a block and the rule an offset keeps;
+the size sets the levels and the blocks; the [[layers]] multiply the bytes; the level count sets how many regions there
+are. An axis whose values the code treats alike adds time and no cases.
 
 ## Step 2 · The edges, chosen on purpose {background}
 
-A sweep's values are not random. Each size is in the list for an edge the code might get wrong:
+Each size is in the list for an edge the code might get wrong:
 
 @figure edges
 
-The same goes for every axis: one [[layer]] and six; one level, and the whole chain, which reaches 1 by 1. What is left out
-is left out on purpose too: a size of 0 is not an image (Vulkan requires every side to be at least 1), so there is
-nothing to sweep there.
+The same goes for every axis: one [[layer]] and six; one level, and the whole chain, which reaches 1 by 1. What is left
+out is left out on purpose too: a side of 0 is not an image (Vulkan requires every side to be greater than 0,
+VUID-VkImageCreateInfo-extent-00944 for the width, 00945 and 00946 for height and depth), so there is nothing to sweep
+there.
 
 ## Step 3 · Bounded run time {background}
 
-A sweep must be fast enough to run every time the tests run. This one, measured on the course's machine:
+A sweep must be fast enough to run every time the tests run. This one, planned and checked with Lesson 51's
+`CopyRegionProblems` by a measuring program (run on the course's machine; it is not in your copy):
 
 @terminal renders/make.out 1-2
 
-6784 images, 21624 regions, every one checked with Lesson 51's `CopyRegionProblems`, in under a twentieth of a second
-of CPU time: the plans are arithmetic, on the CPU. That measurement is built with `-O1` and does only the check; the
-tests you write are built as `JudgeTests` builds them, with no optimisation, and do more (a name for each image, a
-`REQUIRE` for each plan). Those, timed on their own, the CPU time of each run (other work on the machine does not
-count):
+The four tests, built as `JudgeTests.bat` builds them (no optimisation), each run on its own five times, timed in CPU
+time, the time the test program itself spent on the processor, so other work on the machine does not count. Each time
+is a whole test program, start-up included, so it is more than the measuring program's:
 
-@terminal renders/make.out 22-25
+@terminal renders/make.out 22-26
 
-Under a tenth of a second each, for the whole sweep: nothing here is worth leaving out for time. The GPU part is
-different: each image made, filled and copied takes real work, so the GPU test (Step 11) takes a sample, one format
-of each kind, and leaves the whole sweep to the CPU. The rule of thumb: sweep where it is cheap, sample where it is
-not, and say which is which.
+The plans are arithmetic on the CPU: nothing here is worth leaving out for time. The GPU test makes and copies ten
+images, and takes longer than each sweep of 6784 images. So Step 11's test takes a sample, one format of each kind, and
+leaves the whole sweep to the CPU.
 
 ## Step 4 · The rules being checked {background}
 
-`PlanUpload` keeps the copy's rules, which Lesson 51, Step 6 began. Two are about where a region starts in the buffer.
-VUID-vkCmdCopyBufferToImage-dstImage-07975: if the image does not have a depth/stencil format, "bufferOffset must be a
-multiple of the texel block size". And 07978: "If dstImage has a depth/stencil format, the bufferOffset member of any
-element of pRegions must be a multiple of 4". The levels are laid one after another, so each level's start is the end
-of the one before, rounded up to the rule: for a 3-byte format that is a multiple of 3, which 4 is not; for `D16_UNORM`,
-whose block is 2 bytes, a multiple of 4. And the sizes count whole blocks, so the 2 by 2 and 1 by 1 levels of a
-compressed image still take a block each (Lesson 51, Step 2).
+`PlanUpload` keeps two rules about where a region starts in the buffer, both for `vkCmdCopyBufferToImage`:
+
+| VUID number | The rule |
+|---|---|
+| 07975 | "If dstImage does not have either a depth/stencil format or a multi-planar format, then for each element of pRegions, bufferOffset must be a multiple of the texel block size" |
+| 07978 | "If dstImage has a depth/stencil format, the bufferOffset member of any element of pRegions must be a multiple of 4" |
+
+(The Vulkan 1.4.357 registry's words.) [Lesson 51](lesson:51#step-6), Step 6 met 07975 among a compressed copy's block
+rules. Each level starts at the end of the one before, rounded up to its rule. A level of whole blocks is always a
+multiple of the block's bytes, so for a format without depth or stencil the rounding never shifts a level. For a depth
+or stencil format it can: `D16_UNORM`'s level 0 above ends at byte 182, which is not a multiple of 4, so level 1 starts
+at 184. And sizes count whole blocks: the 2 by 2 and 1 by 1 levels of a compressed image still take a block each
+([Lesson 51](lesson:51#step-2), Step 2).
 
 ## Step 5 · What a test of one case misses {background}
 
-The same four tests, narrowed to `R8G8B8A8_UNORM`, 256 by 256, one [[layer]]:
+This lesson's four tests, narrowed to `R8G8B8A8_UNORM`, 256 by 256, one [[layer]], with the GPU test asking for 1
+format made, not 4 (a script on the course's machine makes them from the full tests; it is not in your copy), judged:
 
-@terminal renders/narrow.txt 14-22
+@terminal renders/narrow.out 9-23
 
-Every bug goes through. The one format is a 4-byte one, so aligning everything to 4 is right for it (bug 01); it is
-not a depth format (bug 02) or a compressed one (bug 03); 256 by 256 is square, so halving without a floor never
-reaches 0 before 1 by 1 (bug 04); and with one [[layer]], counting one [[layer]]'s bytes is right (bug 05). Each bug lives on an
-axis the narrow test does not move along.
+Every bug goes through. Each lives on an axis the narrow test does not move along. The one format has 4-byte texels, so
+a level that is always aligned to 4 is right for it (bug 01); it is neither a depth format (bug 02) nor a compressed one
+(bug 03); 256 by 256 is square, so halving its sides without a floor of 1 never reaches 0 (bug 04); and with one
+[[layer]], counting one [[layer]]'s bytes is right (bug 05).
 
 ## Step 6 · Report the case, not only the count {background}
 
-A sweep checks thousands of cases, so its failure message must say which one failed, or the failure cannot be run
-again. The tests here count the failures and keep the first by name: the format, the size, the [[layers]], the levels,
-and the level that broke, which points straight at one image to debug. A `CHECK` inside the loop would print a line
-for every failing case, thousands of them; one `CHECK` of a count alone would say how many, and not which.
+A sweep checks thousands of cases, so its failure must say which one failed, or the failure cannot be run again. A
+`CHECK` inside the loop would print a line for every failing case, thousands of them; one `CHECK` of a count alone says
+how many, and not which. So each test here keeps going, counts the failures, keeps the first by name (the format, the
+size, the [[layers]], the levels, and the level that broke), and reports once at the end. One message from this
+lesson's tests, on bug 03 (`renders/perbug.out`):
+
+@terminal renders/perbug.out 55-60
+
+That names one image, and one level of it, to look at alone.
 
 # Part 2 · Where the code goes
 
 ## Step 7 · Your file, and the judge as shipped {background}
 
-Everything is in `testing/54-sweeps-and-edge-cases/`:
+Everything is in `testing\54-sweeps-and-edge-cases\`:
 
-- `subject/PlanUpload.hpp` and `.cpp`: the function under test, and the rules it keeps. Read the header.
-- `MyTests.cpp`: yours. Four tests, each with its title, why it matters, and a hint, and an empty body. Keep the
-  titles as they are: the judge's report and this page name the tests by them.
-- `judge.txt` and `planted/`: one world, this GPU, and five bugs. Read them after the judge has named them.
+| File | What it is |
+|---|---|
+| `subject\PlanUpload.hpp` and `.cpp` | `PlanUpload(image)` and the rules it promises. Given; you do not change it. Read the header |
+| `MyTests.cpp` | yours: four tests, each with its title, why it matters, a hint, and an empty body |
+| `judge.txt`, `planted\` | one world, this GPU, and five bugs. Read them after the judge has named them |
 
-As shipped, every test is empty, so every test passes, and the judge says what that misses:
+Keep the titles: the judge's report and this page name the tests by them. A test is `FRG_TEST(title, why, hint)`, and
+inside it `CHECK_MESSAGE(condition, message)` records a failure with its message and goes on, while `REQUIRE_MESSAGE`
+ends the test where it fails ([Lesson 52](lesson:52#step-7), Step 7). The first three tests need no GPU: the plans are
+arithmetic. The fourth is a GPU test, with Lesson 52's frame, shown again in Step 11.
+
+`PlanUpload` calls your framework, so the judge runs only once `TestEngine.bat 51` has passed. As shipped, every test is
+empty. From the course folder:
 
 ```
-REM Linux: ./JudgeTests.sh 54
 JudgeTests.bat 54
 ```
 
-@terminal sim/step-0.txt 6-22
+@terminal sim/step-0.txt 7-23
+
+An empty test passes on the correct code, and on every bug too, so none of the five is caught.
 
 # Part 3 · Write the tests
 
-## Step 8 · Every region keeps the rules {think}
+## Step 8 · Every region keeps the rules {think sim=8}
 
-@job
-Write "PlanUpload keeps every region to the copy rules, for every format" in `MyTests.cpp`. It plans every image of a
-sweep (every format of the table except the combined depth-stencil ones, Step 2's sizes, one and six [[layers]], one
-level and the whole chain) and checks every region of every plan against the copy's rules. If any region breaks one,
-the test fails once, with how many did and the first by name. Then it checks the one promise the sweep leaves out: a
-combined depth-stencil format is refused. The sweep is worth writing once, as a function the next two steps use too.
+"PlanUpload keeps every region to the copy rules, for every format" sweeps every image and checks every region against
+Step 4's two rules. `PlanUpload` takes an `ImageDesc` ([Lesson 26](lesson:26#step-16), Step 16) and returns a `Result`
+holding an `UploadPlan`: `regions`, one `VkBufferImageCopy` per level, and `totalBytes`. One image:
 
-@idea
-1. **No GPU, no kit.** The plans are arithmetic on the CPU (Step 3), and nothing in this test asks a device anything,
-   so it needs neither `FRG_REQUIRE_GPU()` nor a kit. Leaving them out says what the test needs, and lets it run on a
-   machine without a GPU too; under the judge, whose one world has a GPU, it changes nothing.
-2. **One image of the sweep, described.** A small function makes an `ImageDesc` (Resources/Image.hpp, Lesson 26) from
-   a format, a size, a [[layer]] count and whether to have the whole chain. `MipLevelCount` (Lesson 26, Step 12) gives the
-   whole chain's level count for an extent, and `AspectFromFormat` (the same step) the aspect a format is used through.
-   The usage is transfer source and destination, which Step 11's copies need.
-3. **A name for each image.** Step 6: a failure must say which image, so that it can be run again. A second function
-   writes the format's name (`NameOf`, Core/VkNames.hpp, given in Lesson 05, Step 16, gives it as text), the size, the
-   [[layers]] and the levels.
-4. **The axes, as a function.** `AllFormats()` (FormatTable.hpp, given in Lesson 49) lists every format the table
-   knows, each a `FormatInfo` with its components, named by letter, and its `blockBytes`. The sweep takes each of them
-   but the combined depth-stencil ones (the header refuses those), with Step 2's eight sizes, 1 and 6 [[layers]], one
-   level and the whole chain. For each image, `PlanUpload` gives a plan in a `Result`, or an error; the sweep hands the
-   image and its plan to a function it is given. Three tests then share one set of axes, and a size added to the list is
-   added to all three.
-5. **Check each region with what is already written.** `CopyRegionProblems` (Lesson 51, Step 9) gives the list of
-   block rules a region breaks, 07975 among them, empty when it keeps them all. It leaves depth and stencil to 07978
-   (Step 4), so this test adds that one: for a format with a depth or stencil component, an offset that is not a
-   multiple of 4 is a problem too.
-6. **Count, keep the first, report once.** Step 6: a `CHECK` inside the loop would print a line for each of thousands
-   of regions; one check of a count, with the first by name, says how many and which.
-7. **The promise the sweep leaves out.** A combined depth-stencil format must be refused, with `InvalidArgument`: one
-   image of one, planned on its own. Its error's code is read only when it is an error.
+```
+ImageDesc rgb;                                   // 2D, R8G8B8A8_UNORM, 1 layer, 1 level
+rgb.format = VK_FORMAT_R8G8B8_UNORM;             // 3 bytes a texel
+rgb.extent = {13u, 7u};
+rgb.mipLevels = MipLevelCount(rgb.extent);       // 4: 13 x 7, 6 x 3, 3 x 1, 1 x 1
+Result<UploadPlan> plan = PlanUpload(rgb);       // bufferOffset 0, 273, 327, 336; totalBytes 339
+std::vector<std::string> broken = CopyRegionProblems(rgb, plan->regions[2]);   // empty: 327 is a multiple of 3
+```
 
-@plan
-1. Above the tests, in an unnamed namespace, write the function that describes an image: given a format, a width, a
-   height, a [[layer]] count and whether to have the whole chain, an `ImageDesc` with that format, extent and [[layers]];
-   its mip levels `MipLevelCount` of the extent for the whole chain, otherwise 1; its usage
-   `VK_IMAGE_USAGE_TRANSFER_SRC_BIT` and `VK_IMAGE_USAGE_TRANSFER_DST_BIT`; its aspect `AspectFromFormat` of the format.
-2. A function that names an image: `NameOf` of its format, its width and height, its [[layers]] and its levels, in one
-   string (a `std::ostringstream` builds it).
-3. A function that says whether a `FormatInfo` has a component named D or S.
-4. The sweep: a function given what to do with each image and its plan. For each format of `AllFormats()`, skip it if
-   it has both a D and an S component. For each of the eight sizes, for 1 and 6 [[layers]], for one level and the whole
-   chain: describe the image, call `PlanUpload`, and `REQUIRE_MESSAGE` that it gave a plan, the message the image's name
-   and the error's detail. Hand the image and the plan to the function, and count the image. Return the count.
-5. In the test, a count of bad regions and a string for the first. Call the sweep with a lambda that captures both by
-   reference. For each region of the plan, ask `CopyRegionProblems`; find the format's `FormatInfo` with `FindFormat`,
-   and if it has a depth or stencil component and the region's offset is not a multiple of 4, add a problem naming 07978.
-   If the region has problems, count it, and if it is the first, keep the image's name, the level and the first problem.
-6. One `CHECK_MESSAGE` that the count is 0; its message: how many regions, of how many images, and the first.
-7. Then describe `VK_FORMAT_D24_UNORM_S8_UINT`, 16 by 16, one [[layer]], one level, and call `PlanUpload`.
-   `CHECK_MESSAGE` that it is an error; only if it is, `CHECK` that its code is `ErrorCode::InvalidArgument`.
+`MipLevelCount` ([Lesson 26](lesson:26#step-12), Step 12) counts the whole chain. `CopyRegionProblems`
+([Lesson 51](lesson:51#step-9), Step 9) lists the block rules a region breaks, 07975 among them, and leaves depth and
+stencil formats to 07978, which it does not check. `FindFormat` and `AllFormats()` (`FormatTable.hpp`, given in
+[Lesson 49](lesson:49#step-8)) give a format's `FormatInfo`, and the whole table: its `components[i].name` is a letter,
+`'D'` for depth and `'S'` for stencil.
 
-@rules
-the formats: every one of `AllFormats()` except those with both a depth (D) and a stencil (S) component | the header refuses the combined formats, so the sweep leaves them out and the promise is checked once, below. The rules depend on the block size and the kind (Step 4): bug 01 shows only on a format whose block is not 4 bytes, and bug 02 only on a depth or stencil format (Step 5's narrow run lets both through). That leaves 212 formats (Step 3's run).
-the sizes 1 × 1, 3 × 5, 4 × 4, 13 × 7, 64 × 1, 1 × 64, 256 × 4 and 256 × 256; [[layers]] 1 and 6; `mipLevels` 1, or `MipLevelCount` of the extent | each value is there for an edge (Step 2's figure), and the planted bugs show on some of them only: an alignment mistake only from level 1 on (level 0 starts at 0), so only with the whole chain; bug 05 only with more than one [[layer]]; bug 04 only on a size that is not square, with the whole chain (Steps 9 and 10, whose tests share this sweep). 212 formats × 8 sizes × 2 × 2 is Step 3's 6784 images.
-each image's usage is `TRANSFER_SRC` and `TRANSFER_DST`, and its `aspect` is `AspectFromFormat(format)` | the same description serves Step 11, which copies into the image and out of it: a copy needs those usages (VUID-vkCmdCopyBufferToImage-dstImage-00177, VUID-vkCmdCopyImageToBuffer-srcImage-00186). The aspect makes the description the image's own: Lesson 48's `MakeBufferImageCopy`, which `PlanUpload` calls, reads `ImageDesc::aspect`, and a `D16_UNORM` image described as `COLOR` would be wrong for any code that reads it. No view is made from these images (a view needs a usage such as `SAMPLED`, VUID-VkImageViewCreateInfo-image-04441, and `Image::Create` makes one only then), and no test reads the field: `PlanUpload` sets each region's aspect from the format itself. Checked only by reading it.
-every image of the sweep must have a plan: `REQUIRE_MESSAGE`, with the image's name and the error | the header refuses only a format the table lacks and a combined depth-stencil one, and the sweep has neither, so any refusal is a bug; and reading the value of a `Result` that holds an error is a bug (Result.hpp). No planted bug refuses an image of the sweep: checked only by reading it.
-for each region, `CopyRegionProblems(desc, region)`; and when the format has a depth or stencil component, an offset that is not a multiple of 4 is a problem too, naming 07978 | Step 4's two rules: VUID-vkCmdCopyBufferToImage-dstImage-07975 for the block, which `CopyRegionProblems` (Lesson 51, Step 9) checks and leaves depth and stencil to 07978, which the test adds. The judge catches bug 01 with the first and bug 02 with the second (What you see now). The levels test of Step 9 catches bug 02 too, from the other side (a level that starts where the rule does not put it), so the judge passes your tests even without the 07978 check (run here, in this lesson's renders/perbug.out: bug 02 is then named by the levels test); the check is what names the rule, 07978, in the message.
-`D24_UNORM_S8_UINT`, 16 by 16, one [[layer]], one level: `PlanUpload` must return an error, and its code must be `ErrorCode::InvalidArgument`, read only when it is an error | the header's promise: each aspect of a combined format is copied apart. A `Result`'s `GetError()` is undefined when it holds a value (Result.hpp). No planted bug plans a combined format: checked only by reading it.
+**The contract.** Over the whole sweep (every format of the table but the three that hold both depth and stencil, the
+eight sizes, 1 and 6 [[layers]], one level and the whole chain), the test fails unless no region breaks 07975 or, for a
+format with a depth or stencil component, 07978. It fails once, with how many regions did and the first by name. A
+combined depth-stencil format must be refused, with `InvalidArgument`.
 
-@checks
+Further cases, the whole chain, one [[layer]]:
 
-@hint
-`AllFormats()` and `FindFormat(format)` are in `FormatTable.hpp` (given in Lesson 49): a `FormatInfo` has
-`componentCount`, `components[i].name` (a `char`: `'D'`, `'S'`, `'R'` ...), `blockBytes` and `format`. `NameOf(format)`,
-in `VkNames.hpp`, gives a format's name. `CopyRegionProblems(image, region)` (Lesson 51, Step 9) returns a
-`std::vector<std::string>`, empty when the region is fine. A sweep that takes a
-`std::function<void(const ImageDesc&, const UploadPlan&)>` is given a lambda that captures the count and the first
-message by reference, `[&]`.
+| Version | `R8G8B8_UNORM` 13 x 7 | `D16_UNORM` 13 x 7 |
+|---|---|---|
+| correct | 0, 273, 327, 336 | 0, 184, 220, 228 |
+| bug 01, aligns every level to 4 | 0, 276, 332, 344: regions 2 and 3 break 07975 | the same as correct |
+| bug 02, aligns depth and stencil to the block | the same as correct | 0, 182, 218, 224: `CopyRegionProblems` finds nothing; 182 breaks 07978 |
 
-@pseudo
-Shape(format, width, height, layers, fullChain):
-    an ImageDesc: format, extent {width, height}, arrayLayers = layers,
-    mipLevels = MipLevelCount(extent) if fullChain, else 1,
-    usage TRANSFER_SRC | TRANSFER_DST, aspect = AspectFromFormat(format)
+On bug 01's region 2, `CopyRegionProblems` says "bufferOffset 332 is not a multiple of the block's 3 bytes
+(VUID-vkCmdCopyBufferToImage-dstImage-07975)". `PlanUpload` of `D24_UNORM_S8_UINT` gives `InvalidArgument`,
+"VK_FORMAT_D24_UNORM_S8_UINT holds depth and stencil: each aspect is uploaded apart".
 
-Name(desc): "<format name> <w> x <h>, <layers> layer(s), <levels> level(s)"
-DepthOrStencil(info): a component named 'D' or 'S'
+@byhand
+Q: The sweep with one level only, never the whole chain. Which of bugs 01 and 02 does this test still catch?
+A: Neither. A plan of one level has one region, at offset 0, which is a multiple of everything. Only a second level can start in the wrong place.
+Q: Bug 01 on `R8G8B8_UNORM` 13 x 7: why is region 1, at 276, not reported?
+A: 276 is 92 × 3, a multiple of 3 by chance. Regions 2 and 3, at 332 and 344, are not. A sweep over sizes finds what one lucky size hides.
+Q: The 07978 check left out. Does the judge still catch bug 02?
+A: Yes, but Step 9's test names it: its own walk puts `D16_UNORM`'s level 1 at 184, and bug 02's plan says 182 (`renders/perbug.out`, "without Step 8's 07978 check"). The check is what names the rule broken.
+Q: The test reads `GetError().Code()` of the combined format's result without checking that it is an error. When is that wrong?
+A: When `PlanUpload` wrongly returned a plan: a `Result` holding a value has no error to read ([Lesson 10](lesson:10)). Read the code only once the result is known to be an error.
 
-Sweep(each):
-    sizes = 1x1, 3x5, 4x4, 13x7, 64x1, 1x64, 256x4, 256x256
-    for each format f of AllFormats():
-        skip f if it has both a 'D' and an 'S' component
-        for each size, for layers in 1 and 6, for full in no and yes:
-            desc = Shape(f.format, size, layers, full)
-            plan = PlanUpload(desc)
-            REQUIRE_MESSAGE plan: "<Name(desc)>: <the error's detail>"
-            each(desc, plan); images += 1
-    return images
+**Also required.** Every image of the sweep must get a plan (`REQUIRE_MESSAGE`, naming the image and the error's
+detail): the sweep holds only formats the table knows, and no combined one, so a refusal there is a bug. No planted bug
+refuses one: checked only by reading.
 
-test "PlanUpload keeps every region to the copy rules ...":
-    bad = 0, first = ""
-    images = Sweep(for each region k of the plan:
-        problems = CopyRegionProblems(desc, region)
-        if DepthOrStencil and bufferOffset % 4 != 0:
-            add "bufferOffset N is not a multiple of 4 (07978)"
-        if problems: if bad is 0, first = name, level k, problems[0]
-                     bad += 1)
-    CHECK_MESSAGE bad == 0: "<bad> regions break a rule, of
-        <images> images; the first: <first>"
-    refused = PlanUpload(Shape(D24_UNORM_S8_UINT, 16, 16, 1, no))
-    CHECK_MESSAGE refused is an error
-    if it is: CHECK its code == InvalidArgument
+**Write** the test in `MyTests.cpp`. Steps 9 and 10 sweep the same images: write the sweep once.
+
+@details Need a reminder? A function handed to a function
+`std::function<void(const ImageDesc&, const UploadPlan&)>` (header `<functional>`) holds any function of that shape.
+`[&](const ImageDesc& image, const UploadPlan& plan) { ... }` is a lambda: a function with no name, written where it is
+passed; `[&]` lets it change the caller's variables, such as a count. `std::ostringstream` (header `<sstream>`) builds a
+string with `<<`, as `std::cout` prints one; `.str()` gives it.
+@end
+
+@nudge
+Three tests sweep the same images. What would one function above the tests take, so that each test passes in only what
+it does with each image and its plan?
+
+@nudge
+A name for each image is needed by every message. What does it hold, so that the image can be made again from it alone?
+
+@nudge
+`CopyRegionProblems` leaves depth and stencil to 07978. How does the test know an image's format has a depth or stencil
+component?
 
 @mine
 
 @seen
 
-## Step 9 · The levels follow one another {think}
+## Step 9 · The levels follow one another {think sim=9}
 
-@job
-Write "PlanUpload's levels follow one another, and the total is ImageBytes". Over the same sweep, the test works out
-for itself where each level must start and where it ends, from the header's rule, and compares the plan with that.
-Then it checks the plan's `totalBytes` two ways: against the end of the last level, and against Lesson 51's
-`ImageBytes` plus the padding the rounding put between levels. Every problem is counted, and the first named.
+"PlanUpload's levels follow one another, and the total is ImageBytes" works out, for every image of the sweep, where
+each level must start and end, from the header's rule, and compares the plan with that. `D16_UNORM`, Step 1's image:
 
-@idea
-1. **The same sweep.** Step 8's function, given what to do with each image and its plan; the format's `FormatInfo`
-   from `FindFormat` (FormatTable.hpp, given in Lesson 49, Step 8), which gives a pointer to the format's entry in the
-   table, null only for a format the table does not know (every format of the sweep comes from the table).
-2. **The alignment, from the rules.** 4 for a format with a depth or stencil component, the block size for any other
-   (Step 4).
-3. **Lay the levels out yourself.** As the header says: each level starts at the end of the one before, rounded up to
-   the alignment, and holds its bytes for every [[layer]]. `MipExtent` (Lesson 48, Step 9) gives a level's extent from
-   the image's, which `ExtentOf` (the same step) gives; `LevelBytes` (Lesson 51, Step 8) the bytes of one [[layer]] of
-   it, in whole blocks. A plan that starts a level in the wrong place, or counts a level's bytes wrongly, then disagrees
-   with the test's own walk.
-4. **Keep the padding.** The bytes the rounding skipped, added up as the walk goes: the second path below needs them.
-5. **A second, independent path to the size.** `ImageBytes` (Lesson 51, Step 8) gives the image's bytes, every level
-   and [[layer]], in a `Result`, or an error. With the padding added, it must equal the plan's `totalBytes`, and so must
-   the end of the test's own last level.
-6. **One count for every problem.** Starts and totals alike, the first kept by name, and one check at the end (Step
-   6).
+```
+ImageDesc d16;
+d16.format = VK_FORMAT_D16_UNORM;
+d16.extent = {13u, 7u};
+d16.mipLevels = MipLevelCount(d16.extent);          // 4
+d16.aspect = AspectFromFormat(d16.format);          // VK_IMAGE_ASPECT_DEPTH_BIT
+Result<UploadPlan> plan = PlanUpload(d16);          // bufferOffset 0, 184, 220, 228; totalBytes 230
+const FormatInfo* info = FindFormat(d16.format);    // blockBytes 2, one component, 'D'
+VkExtent3D one = MipExtent(ExtentOf(d16), 1u);      // 6 x 3 x 1
+VkDeviceSize levelOne = LevelBytes(*info, one);     // 36: 18 texels of 2 bytes
+Result<VkDeviceSize> bytes = ImageBytes(d16);       // 226: 182 + 36 + 6 + 2, every level, no padding
+```
 
-One image of the sweep, `D16_UNORM` at 13 by 7 with its whole chain, as the correct `PlanUpload` lays it out:
+`MipExtent` and `ExtentOf` are [Lesson 48](lesson:48#step-9)'s, Step 9: a level's size, halved and never below 1.
+`LevelBytes` and `ImageBytes` are [Lesson 51](lesson:51#step-8)'s, Step 8: one [[layer]] of a level, and the whole
+image, in whole blocks. `AspectFromFormat` (Lesson 26, Step 12) gives the part of the image a format is used through:
+depth here. The 4 bytes between `ImageBytes` and `totalBytes` are the padding: 182 rounded up to 184, and 226 to 228.
 
-@terminal renders/make.out 16-21
+**The contract.** For every image of the sweep, the test fails unless each region's `bufferOffset` is the end of the
+level before (0 for the first) rounded up to the alignment, 4 for a depth or stencil format and `blockBytes` for any
+other; each level ends `LevelBytes` × [[layers]] after its start; and `totalBytes` is both the end of the last level
+and `ImageBytes` plus the padding. One count, the first by name.
 
-@figure levels
+Further cases, the whole chain:
 
-@plan
-1. A count of problems and a string for the first; a problem counts one, and keeps its message if it is the first.
-2. Call Step 8's sweep with a lambda. In it, find the format's `FormatInfo` with `FindFormat`. The alignment is 4 if it
-   has a depth or stencil component (Step 8's function), otherwise its `blockBytes`.
-3. Two numbers from 0, both `VkDeviceSize`: the end so far, and the padding.
-4. For each region k: the start is the end rounded up to a multiple of the alignment; add the start less the end to the
-   padding. If the region's offset is not the start, that is a problem, naming the image, the level, the offset and the
-   start. Then the end is the start plus `LevelBytes` of the level's extent (`MipExtent` of `ExtentOf` the image, at
-   level k) times the [[layers]].
-5. After the regions, call `ImageBytes` with the image. If it failed, or the plan's `totalBytes` is not the end, or not
-   the bytes plus the padding, that is a problem, naming the image, `totalBytes`, the end, the bytes (or the error's
-   detail) and the padding.
-6. After the sweep, one `CHECK_MESSAGE` that there are no problems, naming how many and the first.
+| Version | Image | `bufferOffset`s | `totalBytes` | `ImageBytes` |
+|---|---|---|---|---|
+| correct | `BC1_RGB_UNORM_BLOCK` 13 x 7, 1 [[layer]] | 0, 64, 80, 88 | 96 | 96 |
+| bug 03, counts texels, not blocks | the same | 0, 48, 64, 72 | 72 | 96 |
+| correct | `R8G8B8A8_UNORM` 4 x 4, 6 [[layers]] | 0, 384, 480 | 504 | 504 |
+| bug 05, one [[layer]]'s bytes | the same | 0, 64, 80 | 84 | 504 |
+| bug 05 | `R8G8B8A8_UNORM` 4 x 4, 1 [[layer]] | 0, 64, 80 | 84 | 84 |
 
-@rules
-the alignment is 4 for a format with a depth or stencil component, and the format's `blockBytes` for any other | VUID-vkCmdCopyBufferToImage-dstImage-07978 for depth and stencil, 07975 for the rest (Step 4). 07975 is not a rule for depth or stencil formats; 07978 is, and since their block sizes divide 4 (`D16_UNORM` 2, `S8_UINT` 1, the others 4), an offset that keeps 07978 is a multiple of the block too.
-each region's `bufferOffset` must be the end of the level before (0 for the first) rounded up to the alignment | the header: "each starts at the first offset after the one before that keeps the rules". The test computes where a level must start from the rule, not from the plan: a level that starts early overwrites the one before it. This test fails on bugs 01 and 02 too, which Step 8's names first (Step 12's table).
-each level ends `LevelBytes` of its extent, times the [[layers]], after its start | the header: every level of every [[layer]], "counted in whole blocks (Lesson 51's LevelBytes)". A plan that counts one [[layer]] is short by the rest, and only six [[layers]] show it (bug 05); a compressed level counted in texels shows too (bug 03). The judge catches both with this test (What you see now).
-`totalBytes` must equal the end of the last level, and `ImageBytes(desc)` plus the padding; an `ImageBytes` that returns an error is a problem, never read | the header: "totalBytes ends after the last". `ImageBytes` is Lesson 51's own count of the image's bytes, from a different path: the two must agree, apart from the rounding between levels. In the figure: 230 = 226 + 4. Reading the value of a `Result` that holds an error is a bug (Result.hpp), and an image of the sweep that `ImageBytes` cannot size is a disagreement, not a reason to skip the check; no planted bug makes it fail, so that part is checked only by reading it.
+BC1 keeps 8 bytes for each 4 by 4 block, so its level 0, 4 by 2 blocks, takes 64 bytes. Bug 03 counts 91 texels at 8
+bytes per 16 texels, 45 bytes in integer division, and starts level 1 at 48, 45 rounded up to the block's 8.
 
-@checks This test also fails on bugs 01 and 02, which Step 8's test already catches: the judge names only the first test in your file that fails on a bug (Step 12).
+@byhand
+Q: The test checks `totalBytes == ImageBytes` with no padding. What happens on the correct code?
+A: It fails on the correct code: `D16_UNORM` 13 x 7 with its chain gives 230 and 226, and every depth or stencil image whose levels need rounding fails the same way.
+Q: For a format without depth or stencil, how large is the padding?
+A: 0, always: each level is whole blocks, a multiple of `blockBytes`, so the end of one level is already a multiple of the alignment. Checked here over the whole sweep.
+Q: Why must the test compute each start itself, rather than check that each region starts after the one before ends?
+A: Bug 02 starts `D16_UNORM`'s level 1 at 182, right after level 0 ends: after it, but not where the rule puts it. Only the start worked out from the rule, 184, shows it.
+Q: `(end + align - 1) / align * align` with `end` 182 and `align` 4. What is it?
+A: 184: 185 / 4 is 46 in integer division, and 46 × 4 is 184. With `end` 184 it stays 184.
 
-@hint
-`LevelBytes(format, extent)` takes a `FormatInfo` and a `VkExtent3D`; `MipExtent(extent, level)` and `ExtentOf(desc)` are
-Lesson 48, Step 9's. `ImageBytes(desc)` returns a `Result<VkDeviceSize>`. To round `end` up to a multiple of `align`:
-`(end + align - 1) / align * align`, all in `VkDeviceSize`.
+**Also required.** An `ImageBytes` that returns an error counts as a problem, and its value is never read. No planted
+bug makes it fail: checked only by reading.
 
-@pseudo
-test "PlanUpload's levels follow one another ...":
-    bad = 0, first = ""
-    Sweep(for each image desc and its plan:
-        f = FindFormat(desc.format)
-        align = 4 if DepthOrStencil(f) else f.blockBytes
-        end = 0, padding = 0
-        for each region k:
-            start = end rounded up to a multiple of align
-            padding += start - end
-            if region k's bufferOffset != start:
-                a problem: "<name>, level k at <offset>, not <start>"
-            end = start + LevelBytes(f, MipExtent(ExtentOf(desc), k))
-                          * desc.arrayLayers
-        bytes = ImageBytes(desc)
-        if bytes failed, or totalBytes != end,
-           or totalBytes != bytes + padding:
-            a problem: name, totalBytes, end, ImageBytes and padding)
-    CHECK_MESSAGE bad == 0: "<bad> problems; the first: <first>"
-(a problem: if bad is 0 keep its message as first; bad += 1)
+**Write** the test.
+
+@nudge
+Two numbers walk with the regions, both `VkDeviceSize` from 0. One is the end so far. What is the other, and which
+comparison at the end needs it?
+
+@nudge
+The format's `FormatInfo` is needed for both the alignment and `LevelBytes`. Where does it come from, and can it be null
+for an image of the sweep?
 
 @mine
 
 @seen
 
-## Step 10 · The extents, down to 1 x 1 {quick}
+## Step 10 · The extents, down to 1 x 1 {quick sim=10}
 
-@job
-Write "PlanUpload's extents are each level's, down to 1 x 1, for thin images too". Over the same sweep, every plan
-has one region per level, and every region covers its whole level: the extent `MipExtent` gives for it, its own mip
-level, every [[layer]] from the first, and the format's aspect. Every problem is counted, and the first named.
-
-@idea
-1. **The same sweep.** Step 8's function, with a lambda for each image and its plan.
-2. **One region per level.** The header promises one region for each mip level, in level order: count them first.
-3. **What each level should be.** `MipExtent` (Lesson 48, Step 9) gives each level's size, floor of 1 included, from
-   the image's extent (`ExtentOf`, the same step). Each region is compared with it, and with its own level and every
-   [[layer]].
-4. **The edge is any image that is not square.** On a square image both sides reach 1 together, so a halving with no
-   floor never shows; on any other the shorter side runs out first. On 256 by 4 that is from level 3 on (the figure);
-   even 3 by 5 and 13 by 7 have a last level of no rows.
-5. **Where it goes, too.** The aspect must be the format's (`AspectFromFormat`, Lesson 26, Step 12) and the first
-   [[layer]] 0: the header promises both.
-6. **One count, the first by name.** As in Steps 8 and 9.
+"PlanUpload's extents are each level's, down to 1 x 1, for thin images too" checks that every region covers its whole
+level, and the right one. A thin image's levels, with `MipExtent`'s floor of 1 and without it:
 
 @figure floor
 
-@plan
-1. A count of problems and a string for the first, as in Step 9.
-2. Call Step 8's sweep with a lambda. If the plan's regions are not as many as the image's mip levels, that is a
-   problem, naming the image and how many regions it has.
-3. For each region k: the level's extent is `MipExtent` of `ExtentOf` the image, at level k. The region is the level
-   when its extent's width, height and depth are those, its mip level is k, and its [[layer]] count is the image's.
-   If it is not, that is a problem, naming the image, the level, the region's width and height and the level's.
-4. Otherwise, if its aspect is not `AspectFromFormat` of the format, or its first [[layer]] is not 0, that is a problem,
-   naming both, and what they should be.
-5. After the sweep, one `CHECK_MESSAGE` that there are no problems, naming how many and the first.
+In code:
 
-@rules
-as many regions as `mipLevels` | the header: one region per mip level, in level order. No planted bug changes the count: checked only by reading it.
-region k's `imageExtent` is `MipExtent(ExtentOf(desc), k)`, width, height and depth; its `imageSubresource.mipLevel` is k; its `layerCount` is the image's `arrayLayers` | the header: "each region covers its level whole: MipExtent of the image at that level, every layer". A halving without a floor reaches 0 rows on a thin image before the other side reaches 1, and a region of 0 rows copies nothing (bug 04). Every size of the sweep that is not square shows it at its last levels: 3 x 5 (level 2 is 0 x 1), 13 x 7 (level 3 is 1 x 0), 64 x 1, 1 x 64 and 256 x 4; the thin ones, in Step 2's list for this, show it plainest, from level 1 or 3 on. That is also why Step 11's 13 x 7 image fails on bug 04 (Step 12's table). The judge catches bug 04 with this test (What you see now); no planted bug changes the level or the [[layer]] count.
-its `aspectMask` is `AspectFromFormat(format)` and its `baseArrayLayer` 0 | the header promises the format's aspect (Lesson 26's `AspectFromFormat`) and every [[layer]]: a plan that left the aspect `COLOR` for `D16_UNORM`, or started at [[layer]] 1, would otherwise be seen only by the GPU sample of Step 11, and only on a device that can make that format. No planted bug breaks these two: checked only by reading it.
+```
+ImageDesc strip;
+strip.extent = {256u, 4u};
+strip.mipLevels = MipLevelCount(strip.extent);      // 9: 256 halves 8 times to 1
+Result<UploadPlan> plan = PlanUpload(strip);        // 9 regions, levels 0 to 8
+VkExtent3D three = plan->regions[3].imageExtent;    // 32 x 1 x 1
+VkExtent3D want = MipExtent(ExtentOf(strip), 3u);   // 32 x 1 x 1: 4 halved three times is 0, and the floor is 1
+VkImageSubresourceLayers where = plan->regions[3].imageSubresource;
+    // where: aspectMask VK_IMAGE_ASPECT_COLOR_BIT, mipLevel 3, baseArrayLayer 0, layerCount 1
+```
 
-@checks
+**The contract.** For every image of the sweep, the test fails unless the plan has one region per mip level and each
+region k has `MipExtent`'s extent at level k (width, height and depth), mip level k, the format's aspect, and every
+[[layer]] from [[layer]] 0. One count, the first by name.
 
-@hint
-A `VkBufferImageCopy` has `imageExtent` (a `VkExtent3D`) and `imageSubresource`, with `aspectMask`, `mipLevel`,
-`baseArrayLayer` and `layerCount`. `MipExtent` returns a `VkExtent3D`: compare its depth too.
+Further cases, bug 04, which halves each side with no floor: `strip`'s levels 3 to 8 are 32 x 0
+down to 1 x 0; 3 x 5's level 2 is 0 x 1, and 13 x 7's level 3 is 1 x 0. A region of 0 rows copies nothing. Every size
+of the sweep that is not square shows it at its last levels; a square one never does, since both sides reach 1
+together.
 
-@pseudo
-test "PlanUpload's extents are each level's ...":
-    bad = 0, first = ""
-    Sweep(for each image desc and its plan:
-        if the plan has not mipLevels regions: a problem
-        for each region k:
-            want = MipExtent(ExtentOf(desc), k)
-            same = imageExtent == want (width, height, depth)
-                   and mipLevel == k and layerCount == arrayLayers
-            if not same: a problem: "<name>, level k: <w> x <h>,
-                         not <want w> x <want h>"
-            else if aspectMask != AspectFromFormat(format)
-                 or baseArrayLayer != 0: a problem naming both)
-    CHECK_MESSAGE bad == 0: "<bad> regions; the first: <first>"
+**Write** the test.
 
 @mine
 
 @seen
 
-## Step 11 · A sample on the GPU {think}
+## Step 11 · A sample on the GPU {think sim=11}
 
-@job
-Write "A sample of formats goes to the GPU and back unchanged, every level". Eleven formats, one for each of the block
-sizes 1, 2, 3, 4, 8, 12 and 16 bytes and one of each kind, each as an image of 13 by 7 with its whole chain and 2
-[[layers]]. Each one the device can make is planned, its plan checked, then random bytes are copied into the image with
-the plan's regions and out again, and every level's bytes must come back the same. A format the device says it cannot
-make is left out; at least 4 of the 11 must be made, a floor below the five every device is promised (idea 6).
-
-@idea
-1. **Why a GPU at all.** The CPU sweep checks the plans against the rules as this course reads them; the GPU, with
-   the validation layer watching, is the rules themselves. Copies cost real work, so here you sample rather than sweep
-   (Step 3). The frame is Lesson 52, Step 8's: `FRG_REQUIRE_GPU()`, a `FRG::Test::ValidationWatch`,
-   `FRG::Test::MakeKit()` (GpuKit.hpp: your device, allocator and command pool) in a block, and
-   `FRG_CHECK_NO_VALIDATION_ERRORS` after it.
-2. **The sample.** One format of each kind (plain, compressed BC1 and BC7, depth, stencil) and of the block sizes 1,
-   2, 3, 4, 8, 12 and 16 bytes: `R8_UNORM`, `R8G8_UNORM`, `R8G8B8_UNORM`, `R8G8B8A8_UNORM`,
-   `R16G16B16A16_UNORM`, `R32G32B32_SFLOAT`, `R32G32B32A32_UINT`, `BC1_RGB_UNORM_BLOCK`, `BC7_UNORM_BLOCK`, `D16_UNORM`
-   and `S8_UINT`. The table's 6-, 24- and 32-byte formats are left to the CPU sweep. Each is Step 8's image of 13 by 7,
-   its whole chain, 2 [[layers]]: odd sides, levels down to 1 x 1, and more than one [[layer]], in one image.
-3. **Can the device make it?** `CheckImageSupport` (Lesson 50, Step 11) gives a `Result` with nothing in it when the
-   device can make the image, `NotSupported` when it cannot, and `VulkanCallFailed` when one of its queries fails.
-   `NotSupported` is the device's answer: the format is left out, and that is not a failure. Any other error is a query
-   that went wrong, not an answer, so it fails the test rather than hide as "left out".
-4. **Is the plan sane, by the test's own arithmetic?** Before anything reaches the GPU: as many regions as levels, each
-   the whole of its level, each level's bytes inside `totalBytes`, and no copy rule broken. A plan that fails is a
-   problem, kept by name, and is never copied: the GPU only gets a plan the CPU checks pass. "Inside" is two
-   comparisons, the offset against the size and then the level's bytes against what is left after it, because an offset
-   plus a size can wrap round past the largest 64-bit number and look small (Lesson 15, Step 2 checks a write the same
-   way).
-5. **The round trip.** `Image::Create` (Lesson 26, Step 19) makes the image. `FRG::Test::MakeBuffer` (GpuKit.hpp) makes
-   a mapped buffer: one host-visible for the input, filled with random bytes from a `std::mt19937` and flushed; one
-   host-cached for the output, zeroed. Random bytes: a level copied to or from the wrong place brings back other bytes.
-   `FRG::Test::Run` (GpuKit.hpp) records, submits and waits: the image to the copy-in layout, the copy in with the
-   plan's regions, the image to the copy-out layout, the copy out with the same regions, and a barrier for the host's
-   read. `TransitionImage` (Lesson 26, Step 14) records a layout change with its barrier; `RecordHostReadBarrier` (Lesson
-   26, Step 15) makes the copy's writes visible to the host. Then the output is invalidated.
-6. **Every level's bytes, and only those.** Compare each level at its offset, its bytes only: the padding between
-   levels is not copied. One count, the first by name; and at the end, at least 4 formats made. The specification's
-   "Required Format Support" tables promise five of the eleven, on every device, the `SAMPLED_IMAGE` feature with
-   optimal tiling: `R8_UNORM`, `R8G8_UNORM`, `R8G8B8A8_UNORM`, `R32G32B32A32_UINT` and `D16_UNORM`; and from Vulkan 1.1
-   "Formats that are required to support VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT must also support
-   VK_FORMAT_FEATURE_TRANSFER_SRC_BIT and VK_FORMAT_FEATURE_TRANSFER_DST_BIT". Those tables are of the format's
-   features; `CheckImageSupport` also asks the limits of this one kind of image (13 by 7, 4 levels, 2 [[layers]]), which
-   the tables do not cover, so the floor is one below five, a choice of this course. A device that makes fewer than 4
-   refuses most of what every device is promised: the sample then checks too little to mean anything, and the test says
-   so rather than pass.
-
-@figure sample_flow
-
-Which of the eleven the course's GPU (llvmpipe, the CPU device of Lesson 06) can make, asked with `CheckImageSupport`
-as the test asks (the measurement only asks; the test then makes and copies each):
+"A sample of formats goes to the GPU and back unchanged, every level" copies a few images in with their plans and out
+again. The CPU sweep checks the plans against the rules as this course reads them; on the GPU, the validation layer
+checks each copy against its own reading of the rules, and the bytes that come back show where each level went. Copies
+cost more than plans (Step 3), so it samples: eleven formats, one of each block size
+1, 2, 3, 4, 8, 12 and 16 bytes and of each kind, `R8_UNORM`, `R8G8_UNORM`, `R8G8B8_UNORM`, `R8G8B8A8_UNORM`,
+`R16G16B16A16_UNORM`, `R32G32B32_SFLOAT`, `R32G32B32A32_UINT`, `BC1_RGB_UNORM_BLOCK`, `BC7_UNORM_BLOCK`, `D16_UNORM`
+and `S8_UINT`, each 13 x 7 with its whole chain and 2 [[layers]]. Which of them this GPU can make
+(`CheckImageSupport`, [Lesson 50](lesson:50#step-11), Step 11, as the test asks):
 
 @terminal renders/make.out 3-15
 
-The comparison, on one image of the sample: `S8_UINT`, 1 byte a texel, its levels aligned to 4 (07978), in the two
-buffers. The bytes are worked out on the CPU from the header's rule and `std::mt19937` seeded 54, as the test makes
-them (this lesson's renders/padding.out):
+The test has Lesson 52's frame: `FRG_REQUIRE_GPU()` first; a `FRG::Test::ValidationWatch` that counts validation errors
+from where it is made; the kit (`FRG::Test::MakeKit()`: your device, allocator and command pool) inside a block;
+`FRG_CHECK_NO_VALIDATION_ERRORS(watch)` after it. Two functions of `frg/tests/GpuKit.hpp` are new here:
+`FRG::Test::MakeBuffer` makes a mapped buffer, and `FRG::Test::Run` records your commands, submits them and waits. One
+image, `S8_UINT`, 1 byte a texel, its levels aligned to 4 (07978), there and back:
+
+```
+ImageDesc s8;
+s8.format = VK_FORMAT_S8_UINT;
+s8.extent = {13u, 7u};
+s8.arrayLayers = 2u;
+s8.mipLevels = MipLevelCount(s8.extent);            // 4
+s8.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+s8.aspect = AspectFromFormat(s8.format);            // VK_IMAGE_ASPECT_STENCIL_BIT
+Result<void> canMake = CheckImageSupport(kit->gpu.device.PhysicalHandle(), s8);   // nothing in it: it can be made
+Result<UploadPlan> upload = PlanUpload(s8);         // bufferOffset 0, 184, 220, 228; totalBytes 230
+Result<Image> image = Image::Create(kit->gpu.device, *kit->allocator, s8);         // made
+Buffer source = FRG::Test::MakeBuffer(*kit, upload->totalBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, MemoryUsage::HostVisible);
+Buffer back = FRG::Test::MakeBuffer(*kit, upload->totalBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, MemoryUsage::HostCached);
+std::vector<uint8_t> sent(upload->totalBytes);
+std::mt19937 random(54u);
+for (uint8_t& x : sent) x = uint8_t(random());      // sent[182], sent[183]: 240, 109, the padding after level 0
+std::memcpy(source.MappedData(), sent.data(), sent.size());
+std::memset(back.MappedData(), 0, sent.size());
+Result<void> flushed = source.Flush();              // nothing in it
+FRG::Test::Run(*kit, [&](VkCommandBuffer commands) {
+    TransitionImage(commands, image->Handle(), s8.aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    vkCmdCopyBufferToImage(commands, source.Handle(), image->Handle(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                           uint32_t(upload->regions.size()), upload->regions.data());
+    TransitionImage(commands, image->Handle(), s8.aspect, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    vkCmdCopyImageToBuffer(commands, image->Handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, back.Handle(),
+                           uint32_t(upload->regions.size()), upload->regions.data());
+    RecordHostReadBarrier(commands, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+});                                                 // ran, with no validation error
+Result<void> invalidated = back.Invalidate();       // nothing in it
+const uint8_t* got = static_cast<const uint8_t*>(back.MappedData());
+int levelOne = std::memcmp(got + 184, sent.data() + 184, 36);   // 0: level 1's 6 x 3 x 2 bytes came back
+    // got[182], got[183]: 0, 0: the padding is not copied
+```
+
+The usages, the layouts and the barriers are the copy's rules, met in Lesson 26: `TransitionImage` (Step 14)
+[[moves]] the image through its aspect to the layout each copy needs, and its barrier also makes the first copy's writes
+visible to the second; `RecordHostReadBarrier` (Step 15) makes the copy's writes visible to the CPU. `Flush` and
+`Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) are for memory that is not coherent. `MemoryUsage::HostVisible`
+is memory the CPU writes for the GPU to read, `HostCached` memory the CPU reads back ([Lesson 11](lesson:11#step-5),
+Step 5). `std::memset(p, 0, n)` sets `n` bytes to 0, and `std::memcmp(a, b, n)` gives 0 when the `n` bytes match
+(header `<cstring>`). Random bytes: a level copied to or from the wrong place brings back other bytes.
 
 @figure compare
 
-@plan
-1. The frame of a GPU test: `FRG_REQUIRE_GPU()`, a `FRG::Test::ValidationWatch`, a block that makes the kit with
-   `FRG::Test::MakeKit()`, and `FRG_CHECK_NO_VALIDATION_ERRORS` with the watch after the block. In the block, the
-   physical device is the kit's device's `PhysicalHandle()`.
-2. A count of formats made, a count of problems and a string for the first. For each of the eleven formats, describe
-   the image with Step 8's function: 13 by 7, 2 [[layers]], the whole chain.
-3. Ask `CheckImageSupport` with the physical device and the image. If it gives an error, `REQUIRE_MESSAGE` that the
-   error's code is `ErrorCode::NotSupported`, with the image's name and the error's detail; then go on to the next
-   format.
-4. Call `PlanUpload`; `REQUIRE_MESSAGE` that it gave a plan, the message the image's name and the error's detail.
-5. Check the plan: if it has not as many regions as levels, that is what is wrong. Otherwise, for each region k until
-   something is wrong: the level's extent is `MipExtent` of `ExtentOf` the image at level k, and the level's bytes
-   `LevelBytes` of it times the [[layers]] (keep them, for the comparison). The region is wrong if it is not the whole
-   level (its mip level k, the format's aspect, first [[layer]] 0, every [[layer]], that extent, row length and image
-   height 0); or if its offset is past `totalBytes`, or its level's bytes are more than what is left after the offset;
-   or if `CopyRegionProblems` finds a problem, or the 07978 rule of Step 8 is broken.
-6. If something is wrong, it is a problem, named with the image and what was wrong; go on to the next format, without
-   copying.
-7. Make the image with `Image::Create`, and `REQUIRE_MESSAGE` it. Make the input buffer of `totalBytes` with
-   `FRG::Test::MakeBuffer`, usage `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`, `MemoryUsage::HostVisible`; the output buffer of
-   the same size, usage `VK_BUFFER_USAGE_TRANSFER_DST_BIT`, `MemoryUsage::HostCached`.
-8. Make `totalBytes` random bytes from a `std::mt19937` (mine seeded `54u`); copy them into the input's
-   `MappedData()`; zero the output's; `REQUIRE` the input's `Flush()`.
-9. In one `FRG::Test::Run`: `TransitionImage`, through the format's aspect (`AspectFromFormat`, the same aspect the
-   plan's regions carry), from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`;
-   `vkCmdCopyBufferToImage` from the input with the plan's regions; `TransitionImage`, through the same aspect, to
-   `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; `vkCmdCopyImageToBuffer` into the output with the same
-   regions; `RecordHostReadBarrier` with `VK_PIPELINE_STAGE_2_COPY_BIT` and `VK_ACCESS_2_TRANSFER_WRITE_BIT`.
-10. `REQUIRE` the output's `Invalidate()`. For each level, compare the output with the random bytes at the region's
-    offset, for that level's bytes only (`std::memcmp`); a level that differs is a problem, named. Count the format as
-    made.
-11. After the loop: one `CHECK_MESSAGE` that there are no problems, naming how many and the first; a `MESSAGE` saying
-    how many of the 11 were made; a `CHECK` that at least 4 were (idea 6 gives the reason for 4).
+**The contract.** For each of the eleven formats: a format `CheckImageSupport` refuses with `NotSupported` is left out,
+and any other error fails the test; a plan is checked by the test's own arithmetic before any copy (as many regions as
+levels, each the whole of its level and tightly packed, `bufferRowLength` and `bufferImageHeight` 0, each level's
+`LevelBytes` × [[layers]] inside `totalBytes`, no copy rule broken), and a plan that fails is a problem and is not
+copied; each format made is copied there and back, and each level's bytes must come back the same. One count, the first
+by name; a line saying how many of the 11 were made, printed with `MESSAGE(...)`, which fails nothing; at least 4 made.
 
-@rules
-a GPU test: `FRG_REQUIRE_GPU()`, a `FRG::Test::ValidationWatch`, the kit in a block, `FRG_CHECK_NO_VALIDATION_ERRORS` after it | `judge.txt` names one world, this GPU, and no "needs" line, so the test must pass there; the watch made first and checked last is GpuSupport.hpp's rule ("A GPU test makes one first, and checks it last"), and here the validation layer is the judge of the copies: an error it reports during the test fails it. No planted bug causes a validation error. On bugs 02 and 03 the test fails on its own plan checks: the formats whose plan is wrong are not copied (one on bug 02, two on bug 03), and the others are, with no error from the layer. On bugs 04 and 05 every plan is wrong, so nothing is copied ("made >= 4u", got 0 >= 4). On bug 01 it passes, watch and all. That run (this lesson's renders/perbug.out) loaded the validation layer 1.4.357: its first line is what `vulkaninfo --summary` found, "VK_LAYER_KHRONOS_validation Khronos Validation Layer 1.4.357", and no test of it said the layer was not installed. The one line naming a VUID in any bug's run is bug 01's 07975, in the message of Step 8's CPU test, not the layer's. That no planted bug sets the watch off means the watch is checked only by reading it here; the rule on the aspect, below, shows the layer stopping a mistake.
-a format `CheckImageSupport` refuses, with `ErrorCode::NotSupported`, is left out, not failed; any other error it gives fails the test (`REQUIRE_MESSAGE`, by name) | the specification promises image features for only a few formats (Lesson 50, Step 4), and this GPU cannot make `R8G8B8_UNORM` an image at all (Lesson 50, Step 1; the run above): a test that failed there would fail the correct code under the judge. So on the course's GPU no 3-byte image is made, and the 3-byte case is checked by the CPU sweep only; on a GPU that makes it, the sample copies it too. Any other error is not a refusal: the header gives `VulkanCallFailed` "when a query fails", and a format left out for that would hide the failure as an answer. No planted bug makes a query fail: that part is checked only by reading it.
-the plan must exist (`REQUIRE_MESSAGE`, by name), and is checked before anything reaches the GPU: as many regions as levels; each region the whole of its level (its `mipLevel`, the format's aspect, every [[layer]] from 0, `MipExtent`'s extent, `bufferRowLength` and `bufferImageHeight` 0); each level's bytes, `LevelBytes` × [[layers]], from its offset, ending inside `totalBytes`; and no copy rule broken (`CopyRegionProblems`, and 07978 as in Step 8); a plan that fails is a problem, and is not copied | the buffers must hold every byte the regions reach (VUID-vkCmdCopyBufferToImage-pRegions-00171, VUID-vkCmdCopyImageToBuffer-pRegions-00183): a plan whose `totalBytes` is short (bugs 03 and 05) would have the GPU read and write past both buffers, and the comparison read past the bytes kept. What a driver does with a copy that breaks a rule is undefined, so the GPU only ever gets a plan the CPU checks pass. Rows of 0 mean "tightly packed according to the imageExtent" (the specification, `VkBufferImageCopy`), which is what `LevelBytes` counts. This test fails on bugs 02 to 05, after a CPU test (Step 12's table).
-the input buffer has usage `TRANSFER_SRC`, the output `TRANSFER_DST` | VUID-vkCmdCopyBufferToImage-srcBuffer-00174 and VUID-vkCmdCopyImageToBuffer-dstBuffer-00191. Under the judge the correct code must pass with no validation error; no planted bug changes a usage.
-the input is flushed after the CPU writes it, and the output invalidated before the CPU reads it | host-visible memory, host-cached or not, need not be coherent: there, the bytes written by the CPU reach the GPU only after a flush, and the GPU's writes reach the CPU only after an invalidate (Lesson 16). The course's GPU has only coherent memory (Lesson 16, Step 5), so leaving them out passes here: checked only by reading it. The test is for every GPU.
-each copy finds its image in a layout it allows: `TRANSFER_DST_OPTIMAL` for the copy in, `TRANSFER_SRC_OPTIMAL` for the copy out, with a transition before each | VUID-vkCmdCopyBufferToImage-dstImageLayout-01396 and VUID-vkCmdCopyImageToBuffer-srcImageLayout-01397 allow those, `GENERAL`, or `SHARED_PRESENT_KHR`, and the layout named must be the image's when the copy runs (VUID-vkCmdCopyBufferToImage-dstImageLayout-00180, VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189). The image's old contents do not matter, so its first layout may be `UNDEFINED`. The transition between the copies is also the barrier that makes the first copy's writes visible to the second: from `TRANSFER_DST_OPTIMAL` its source half is the transfer stage's writes, and into `TRANSFER_SRC_OPTIMAL` its destination half the transfer stage's reads (Lesson 26, Step 13's table, recorded by Step 14's `TransitionImage`). No planted bug changes a layout: checked only by reading it.
-each transition names the format's aspect, `AspectFromFormat(format)`, the one the plan's regions carry | a barrier's `aspectMask` must be the format's: `COLOR` for a single-plane color format (VUID-VkImageMemoryBarrier2-image-09241), `DEPTH` for a depth-only one (-10749, new in 1.4.357's registry, not in 1.3.275's), `STENCIL` for a stencil-only one (-10750, the same). A barrier through `COLOR` on `D16_UNORM` [[moves]] no depth texel out of `UNDEFINED`, and the copy then finds its image in the wrong layout. Run here, with both transitions given `VK_IMAGE_ASPECT_COLOR_BIT` and everything else as mine, on the correct code under validation layer 1.4.357 (this lesson's renders/perbug.out): the layer stopped the submission of `D16_UNORM`, the first of the two in the sample, with "expects VkImage ... (subresource: aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT, mipLevel = 3, arrayLayer = 1) to be in layout VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED", and the test failed on the correct code. The VUID that message names is the layer's own, VUID-vkCmdDraw-None-09600 (a draw's descriptor rule, though no draw is recorded); the run does not show whether the layer also reported 10749 when the barrier was recorded, because the failed submission ends the test before the watch is read.
-the CPU reads the output only after a host read barrier for the copy's writes, the wait for the submission, and the invalidate | the barrier makes the copy's writes visible to the host (Lesson 26, Step 15); `FRG::Test::Run` waits for the GPU to finish; the invalidate is for memory that is not coherent (the rule above). On the course's GPU the CPU gets the GPU's writes with the barrier or without it (Lesson 26, Step 6), so leaving it out passes here: checked only by reading it.
-each level's bytes are compared at its offset, that level's bytes only | the padding between levels is not copied, so the output keeps zeros there while the input has random bytes: compared whole, the buffers differ wherever a plan has padding, and the correct code would fail under the judge. The sample has such a plan: `S8_UINT`'s level 0 is 13 × 7 × 2 = 182 bytes, level 1 starts at 184 (a multiple of 4, by 07978), and the random bytes at 182 and 183 are 240 and 109, not 0. Worked out on the CPU, from the header's rule and `std::mt19937`'s numbers with seed 54, in this lesson's renders/padding.out; a whole-buffer comparison was not run as a test.
+Further cases, the test on each planted bug (`renders/perbug.out`):
 
-@checks On every bug this test catches (02, 03, 04 and 05), a CPU test above it in your file fails first, and the judge names only the first (Step 12). It is there for what no planted bug does, a CPU test whose reading of the rules is wrong.
+| Version | What the test does |
+|---|---|
+| bug 01 | passes: it also moves `R8_UNORM`'s levels, but onto multiples of 4, which break no rule for 1-byte texels; only the 3-byte format's levels break one, and this GPU cannot make it |
+| bug 02 | `S8_UINT`'s region 1 breaks a copy rule, so it is not copied: 1 problem |
+| bug 03 | 2 problems, the first `BC1_RGB_UNORM_BLOCK`'s level 2, which ends past the plan's `totalBytes` of 128 |
+| bug 04 | 10 problems, the first `R8_UNORM`'s region 3, not the whole of level 3; 0 formats made, `got: 0 >= 4` |
+| bug 05 | 10 problems, the first `R8_UNORM`'s level 0, which ends past the plan's `totalBytes` of 113; 0 made |
 
-@hint
-`CheckImageSupport(physical, desc)` (Lesson 50) returns a `Result<void>`, which converts to false when it holds an
-error; `GetError().Code()` then says which, `ErrorCode::NotSupported` when the device cannot make the image.
-`FRG::Test::MakeBuffer(kit, size, usage, MemoryUsage::HostVisible)` (or `HostCached`) gives a mapped buffer, `MappedData()`
-its bytes; `Flush()` and `Invalidate()` (Lesson 16, Step 13) return a `Result<void>`. `TransitionImage(cb, image, aspect, oldLayout, newLayout)` and
-`RecordHostReadBarrier` (`VK_PIPELINE_STAGE_2_COPY_BIT`, `VK_ACCESS_2_TRANSFER_WRITE_BIT`) are Lesson 26, Steps 14 and
-15; the aspect is `AspectFromFormat(format)`, not `VK_IMAGE_ASPECT_COLOR_BIT`, or the layer stops `D16_UNORM`'s copy (the rules); `FRG::Test::Run(kit, record)` records, submits and waits. The trap: a level's bytes are compared with `memcmp` at the
-region's offset, for that level's bytes only.
+The judge never names this test: on every bug it catches, a test above it in your file fails first (Step 12). It is
+there for what no planted bug does, a CPU test whose reading of the rules is wrong.
 
-@pseudo
-test "A sample of formats goes to the GPU and back ...":
-    FRG_REQUIRE_GPU(); watch; in a block:
-        kit = MakeKit(); made = 0, bad = 0, first = ""
-        for each of the eleven formats:
-            desc = Shape(format, 13, 7, 2, the whole chain)
-            support = CheckImageSupport(physical, desc)
-            if support is an error:
-                REQUIRE_MESSAGE its code == NotSupported, by name
-                next format
-            plan = PlanUpload(desc); REQUIRE_MESSAGE plan, by name
-            f = FindFormat(format); aspect = AspectFromFormat(format)
-            wrong = "<n> regions" if not mipLevels of them, else ""
-            for each region k while wrong is "":
-                want = MipExtent(ExtentOf(desc), k)
-                levelBytes[k] = LevelBytes(f, want) * layers
-                not the whole level  -> wrong = "region k is not ..."
-                offset > total or levelBytes[k] > total - offset
-                                     -> wrong = "level k ends past ..."
-                a copy rule broken   -> wrong = "region k breaks ..."
-            if wrong: a problem (named); next format
-            image = Image::Create(...); REQUIRE_MESSAGE
-            in  = MakeBuffer(totalBytes, TRANSFER_SRC, HostVisible)
-            out = MakeBuffer(totalBytes, TRANSFER_DST, HostCached)
-            bytes = totalBytes random bytes, mt19937(54)
-            copy bytes into in; zero out; REQUIRE in.Flush()
-            Run(kit, record:
-                TransitionImage(aspect) UNDEFINED -> TRANSFER_DST_OPTIMAL
-                vkCmdCopyBufferToImage(in -> image, the regions)
-                TransitionImage(aspect) TRANSFER_DST -> TRANSFER_SRC_OPTIMAL
-                vkCmdCopyImageToBuffer(image -> out, the regions)
-                RecordHostReadBarrier(COPY, TRANSFER_WRITE))
-            REQUIRE out.Invalidate()
-            for each level k: memcmp out and bytes at its offset,
-                levelBytes[k] long; different -> a problem (named)
-            made += 1
-        CHECK_MESSAGE bad == 0: "<bad> problems; the first: <first>"
-        MESSAGE "<made> of 11 formats made and copied on this GPU"
-        CHECK made >= 4
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
+@byhand
+Q: The test compares the two buffers whole, `std::memcmp(got, sent.data(), 230)`. What does that give on the correct code?
+A: Not 0, so the test would fail: bytes 182 and 183 came back 0, 0 where 240, 109 were sent, and 226 and 227 the same way (`renders/padding.out`). The padding is in no region, so the copy never touches it. Compare each level at its offset, its bytes only.
+Q: Both transitions through `VK_IMAGE_ASPECT_COLOR_BIT` instead of the format's aspect. What does the judge say?
+A: The test fails on the correct code, at `D16_UNORM`, the first depth format of the sample: the layer stops the submission, saying that the command buffer expects the depth aspect of mip level 3, array layer 1 to be in `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`, where it is still `VK_IMAGE_LAYOUT_UNDEFINED` (validation layer 1.4.357; the run "with both transitions through VK_IMAGE_ASPECT_COLOR_BIT" in `renders/perbug.out`). A barrier through `COLOR` [[moves]] no depth texel.
+Q: The test fails whenever `CheckImageSupport` refuses a format. What happens here, on the correct code?
+A: It fails: this GPU cannot make `R8G8B8_UNORM` an image ([Lesson 50](lesson:50#step-1), Step 1; the `R8G8B8_UNORM` line above). Only `NotSupported`, the device's answer, means "left out".
+Q: "Inside `totalBytes`" checked as `offset + levelBytes > totalBytes`. Which plan gets through?
+A: One whose offset is near the largest 64-bit number: offset 2^64 - 8 with 16 bytes wraps round to 8, which is not more than 230. Two comparisons cannot wrap: the offset against `totalBytes`, then the level's bytes against what is left after it ([Lesson 15](lesson:15#step-2), Step 2 checks a write the same way).
+
+**Also required.** `canMake`'s error code is read only when it is an error, and a plan, an image and a flush or
+invalidate that fail stop the test (`REQUIRE_MESSAGE`, `REQUIRE`). The course's GPU has only coherent memory
+([Lesson 16](lesson:16#step-5), Step 5), so a missing `Flush` or `Invalidate` passes here: checked only by reading. The
+floor of 4 is this course's choice: Lesson 50, Step 4's tables promise features of some of the eleven on every device
+(`R8G8B8A8_UNORM` and `D16_UNORM` among them), but `CheckImageSupport` also asks the limits of this kind of image, which
+those tables do not cover.
+
+**Write** the test.
+
+@details Need a reminder? Random bytes that repeat
+`std::mt19937 random(54u);` (header `<random>`) is a generator from the seed 54; each `random()` gives its next 32-bit
+number, the same sequence for that seed with every compiler. `uint8_t(random())` keeps its low 8 bits. A failure can
+then be run again with the same bytes.
+@end
+
+@nudge
+What may stop the test, and what is only a problem to count? A format the device cannot make, a plan that is wrong, a
+buffer that could not be made: which is which?
+
+@nudge
+`levelBytes` is worked out while the plan is checked. Where else does the test need each level's bytes?
 
 @mine
 
@@ -545,7 +460,6 @@ test "A sample of formats goes to the GPU and back ...":
 ## Step 12 · Run the judge {quick}
 
 ```
-REM Linux: ./JudgeTests.sh 54
 JudgeTests.bat 54
 ```
 
@@ -555,22 +469,20 @@ PlanUpload's levels follow one another, and the total is ImageBytes | the bytes;
 PlanUpload's extents are each level's, down to 1 x 1, for thin images too | the extents, the aspect and the first [[layer]]; fails on bug 04, the first to fail on it
 A sample of formats goes to the GPU and back unchanged, every level | the GPU and the validation layer agree; fails on bugs 02, 03, 04 and 05, never the first
 
-The judge names, for each bug, only the first test in your file that fails on it, so a bug that several tests catch
-is credited to one of them. The table lists every test that fails on each bug, from a run with my tests (this lesson's renders/perbug.out): JudgeTests
-leaves each bug's own results in `testing/54-sweeps-and-edge-cases/build/bin/`, as `01-this.txt` to `05-this.txt`
-(the bug, then the world). The GPU test is never named, because on every bug it catches a CPU test fails first; it is
-there for what no planted bug does, a CPU test whose reading of the rules is wrong.
+The bugs in the last column are every bug each test fails on (`renders/perbug.out`). The judge names, for each bug, only
+the first test in your file that fails on it, and leaves each bug's whole run in
+`testing\54-sweeps-and-edge-cases\build\bin\`, as `01-this.txt` to `05-this.txt` (the bug, then the world).
 
 **Done when** the judge says PASS. The GPU test makes the formats this GPU can make: 10 of the 11 here (Step 11); on
-another GPU, fewer or more. JudgeTests was run here on Linux; on Windows, `JudgeTests.bat` has been run only on a course whose framework was still empty, where it stops before your tests (10 November).
+another GPU, fewer or more.
 
 @box At work
-Format and size sweeps are how drivers are tested: the Vulkan conformance suite's copy tests run over the formats and
-lists of sizes, each case with a name of its own, so a failure says which. The questions to ask of a sweep: what are its
-axes, why is each value there, and how long does it take?
+Drivers are tested with suites of named cases, so a failure says which case failed. The Vulkan conformance suite has a
+group of buffer-to-image copy tests, `buffer_to_image` (in its source, `vktApiCopiesAndBlittingTests.cpp`); which
+formats and sizes those tests sweep is not checked here.
 @end
 
 # Where this shows up next
 
-- [Lesson 55](lesson:55) begins compute in earnest; Lesson 72, the testing track's next, tests what races and hazards
+- [Lesson 55](lesson:55) starts compute pipelines; Lesson 72, the testing track's next, tests what races and hazards
   do.

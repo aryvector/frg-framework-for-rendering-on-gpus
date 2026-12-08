@@ -81,12 +81,13 @@ Stage 5, the picture, at the default size and options:
 - Each ribbon is one colour
 
 Stage 4 is where a mistake the validation layer sees shows: `RunApps` runs the app with validation and synchronization
-validation on, and fails on any error (16-bit indices bound as 32-bit, say). Four mistakes pass every stage on the
-course's GPU, measured with validation layer 1.4.357 (Lesson 58's page, Step 7): numbering the bands by `gl_LocalInvocationIndex`, which agrees with
-the subgroup numbering here and is not promised to elsewhere; no barrier between the scan and the draw, which the
-layer does not report; the rendering's store op `DONT_CARE`, which this GPU stored all the same; and the scan dispatched
-one column short, whose wrong triangles fan out on the right half, where no check looks. Write all four as above, and
-check them by reading.
+validation on, and fails on any error (16-bit indices bound as 32-bit, say). Five mistakes pass every stage on the
+course's GPU, measured with validation layer 1.4.357 (Lesson 58's page, Step 7): numbering the bands by
+`gl_LocalInvocationIndex`, which agrees with the subgroup numbering here and is not promised to elsewhere; no barrier
+between the scan and the draw, which the layer does not report; the rendering's store op `DONT_CARE`, which this GPU
+stored all the same; back faces culled (the builder's default), which loses nothing here because every triangle faces
+the front; and the scan dispatched one column short, whose wrong triangles fan out on the right half, where no check
+looks. Write all five as above, and check them by reading.
 
 ## Running it
 

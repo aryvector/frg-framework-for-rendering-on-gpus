@@ -106,8 +106,8 @@ Stage 5, the poster:
 - Case 470 x 250: the whole picture
 
 Stage 4 is where a barrier done wrong shows: RunApps runs the app with validation and synchronization validation on,
-and stops on any validation error or synchronization hazard (layer 1.3.275 names one `SYNC-HAZARD-...`, layer
-1.4.357 writes `... hazard detected`). Stage 3 sees a missing barrier only when both are missing; when one is, the
+and stops on any validation error or synchronization hazard (RunApps looks for both `SYNC-HAZARD-...` and
+`... hazard detected`). Stage 3 sees a missing barrier only when both are missing; when one is, the
 sweep's tiles caught it on the course's GPU. Three mistakes passed every stage there, measured: the add into the
 buffer done with `+=` instead of `atomicAdd` (right in three runs, though nothing orders the groups' adds), no barrier
 from the count to the bars' vertex input, and no barrier after the painting (the synchronization checks reported

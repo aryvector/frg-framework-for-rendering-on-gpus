@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import COL, Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -50,17 +50,6 @@ def frames():
     return s.html()
 
 
-def plan_flow():
-    """Step 8: what ValidateRecordingPlan decides for one pair of the plan, in the order the code asks."""
-    return flow('l60-plan-flow', [
-        ('start', ['one pair of the plan', 'every pair is looked at exactly once']),
-        ('if', ['two different pools?', 'they cannot race'], ['nothing: the next pair'], 'grey', 'exit'),
-        ('if', ['one pool: two different threads?', 'they may record at once'], ['"pool P is recorded from two threads"', 'the first rule (Step 1)'], 'red', 'exit'),
-        ('if', ['one thread: two different frame slots?', 'both slots are in flight together'], ['"pool P is reused across frames"', 'the second rule (Step 2)'], 'red', 'exit'),
-        ('end', ['one pool, one thread, one slot: nothing', 'the two recordings follow one another on that thread']),
-    ], main_w=380, side_w=300, size=12).html()
-
-
 def plan_pairs():
     """Step 8: the plan of the test "Every conflicting pair is reported", its ten pairs, and why it gives two messages."""
     s = Svg(760, 300, 'l60-plan-pairs')
@@ -74,5 +63,5 @@ def plan_pairs():
     for k, (l1, l2, col) in enumerate(pairs):
         s.box(330, 40 + k * 62, 410, 50, [l1, l2], col, 11, bold_first=True)
     s.text(330, 236, 'The other seven pairs name two different pools: skipped.', 12, INK)
-    s.text(20, 280, 'Two messages: the two pairs of pool 1 whose threads differ. A check that stopped at the first would give one.', 12, INK)
+    s.text(20, 280, 'Two messages: the two pairs of pool 1 whose threads differ. A check of neighbours only gives one (1 and 2).', 12, INK)
     return s.html()

@@ -124,7 +124,7 @@ REM The manifest names the DLL beside it, so it is written here, in the build fo
     echo         "name": "VK_LAYER_FRG_pretend",
     echo         "type": "GLOBAL",
     echo         "library_path": ".\\VkLayer_frg_pretend.dll",
-    echo         "api_version": "1.3.275",
+    echo         "api_version": "1.4.357",
     echo         "implementation_version": "1",
     echo         "description": "The FRG course's pretend device: hides formats, features and image sizes named in FRG_PRETEND"
     echo     }

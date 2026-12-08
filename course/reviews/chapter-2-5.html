@@ -215,16 +215,17 @@ byte a texel". <code>main.cpp</code> fills a BC1 texture of 16 by 16, with its 5
 wrote one after another, 128, 32, 8, 8 and 8 bytes, using those regions. It copies each level back out to where the
 file has it, and passes when every level comes back as the file holds it, the chain is the size your Lesson 51
 <code>ImageBytes</code> says, and the validation layer reports nothing. It builds on your Lesson 51, so FixIt runs it only once
-<code>TestEngine 51</code> has passed. Fix <code>ChainLayout.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 51a · The last mip level is garbage
+<code>TestEngine.bat 51</code> has passed. Fix <code>ChainLayout.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 51a - The last mip level is garbage
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-12:15:46.861  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5561
-12:15:46.862  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
-12:15:46.874  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
-12:15:46.874  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
-12:15:46.877  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[4].bufferOffset (170) must be a multiple texel block size (8) for VK_FORMAT_BC1_RGBA_UNORM_BLOCK.  Reference.cpp:5470
+11:00:48.138  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+11:00:48.140  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+11:00:48.165  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+11:00:48.165  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+11:00:48.170  ERROR    Validation        vkCmdCopyBufferToImage(): pRegions[4].bufferOffset (170) must be a multiple texel block size (8) for VK_FORMAT_BC1_RGBA_UNORM_BLOCK.  Reference.cpp:5467
                                          The Vulkan spec states: If dstImage does not have either a depth/stencil format or a multi-planar format, then for each element of pRegions, bufferOffset must be a multiple of the texel block size (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyBufferToImage-dstImage-07975)
 Bc1ChainLayout: 170 bytes; ImageBytes: 184
 level 0: the file has it at   0, Bc1ChainLayout at   0: as the file holds it
@@ -237,8 +238,9 @@ FAIL
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Levels 0 to 3 come back as the file holds them. Level 4 does not: the file has it at 176 and <code>Bc1ChainLayout</code> at 170.
-The chain is 170 bytes by the layout and 184 by <code>ImageBytes</code>, and the validation layer reports
-VUID-vkCmdCopyBufferToImage-dstImage-07975: 170 "must be a multiple of" the block's 8 bytes.</p><p>Run it from the course folder: <code>FixIt.bat 51a</code> on Windows, <code>./FixIt.sh 51a</code> on Linux. The code is in <code>fixit/51a-the-last-mip-level-is-garbage</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 51, Step 2: how many bytes is a level of 2 by 2 in BC1? And of 1 by 1?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Half a byte a texel is right only for whole blocks. Level 3, 2 by 2, is one block, 8 bytes, not 2; level 4 is 8 bytes,
+The chain is 170 bytes by the layout and 184 by <code>ImageBytes</code>, and the validation layer (1.4.357) reports
+VUID-vkCmdCopyBufferToImage-dstImage-07975: "pRegions[4].bufferOffset (170) must be a multiple texel block size (8) for
+VK_FORMAT_BC1_RGBA_UNORM_BLOCK."</p><p>Run it from the course folder: <code>FixIt.bat 51a</code>. The code is in <code>fixit/51a-the-last-mip-level-is-garbage</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 51, Step 2: how many bytes is a level of 2 by 2 in BC1? And of 1 by 1?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>Half a byte a texel is right only for whole blocks. Level 3, 2 by 2, is one block, 8 bytes, not 2; level 4 is 8 bytes,
 not 0. Every level after a short one starts too early. Your Lesson 51 <code>LevelBytes</code> counts whole blocks.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>inline ChainLayout Bc1ChainLayout(const FRG::Resources::ImageDesc&amp; image)
 {
     ChainLayout out;
@@ -258,10 +260,12 @@ format of the format table, not only BC1. Not of a combined depth-stencil format
 <p class="review-from">From the warm-up of <a href="../lessons/53-testing-checking-results.html#fixit-52a">53. Testing: checking results</a>.</p>
 <div id="fixit-52a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 52a: Their anisotropy test never runs</strong><span class="fixit-who">a colleague's tests</span></div>
 <p>A colleague's <code>MyTests.cpp</code> holds two tests of Lesson 52's <code>PlanTexture</code>, both of anisotropic filtering, and neither
-ever fails: one passes, and the other is skipped on every GPU. FixIt judges them as <code>JudgeTests</code> judged yours: on the correct <code>PlanTexture</code> and on two planted bugs, on
-this GPU and on one without <code>samplerAnisotropy</code>. It builds on your Lesson 51, so FixIt runs it only once
-<code>TestEngine 51</code> has passed. Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 52a · Their anisotropy test never runs
+ever fails: one passes, and the other is skipped on every GPU. FixIt judges them as <code>JudgeTests.bat 52</code> judged
+yours: on the correct <code>PlanTexture</code> and on two planted bugs, on this GPU and on one without <code>samplerAnisotropy</code>. It
+builds on your Lesson 51, so FixIt runs it only once <code>TestEngine.bat 51</code> has passed. Fix <code>MyTests.cpp</code>; leave
+<code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 52a - Their anisotropy test never runs
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/4] building your tests, against the correct code and each planted bug
 [2/4] building the pretend layer and the judge
 
@@ -288,7 +292,7 @@ a GPU without anisotropic filtering:
 
   Note: "PlanTexture keeps anisotropy within the device's limit" ran in no world here,
   so nothing has checked it yet.
-  Not yet: 1 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The first test is skipped on this GPU, which has <code>samplerAnisotropy</code>, and ran in no world at all; bug 01 goes through.</p><p>Run it from the course folder: <code>FixIt.bat 52a</code> on Windows, <code>./FixIt.sh 52a</code> on Linux. The code is in <code>fixit/52a-their-anisotropy-test-never-runs</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 52, Step 2: which two questions are there about a feature? Which one does their skip ask, and of which device?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>kit-&gt;gpu.device.EnabledFeatures()</code> says what this device was made with, and <code>MakeKit()</code> makes it without
+  Not yet: 1 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The first test is skipped on this GPU, which has <code>samplerAnisotropy</code>, and ran in no world at all; bug 01 goes through.</p><p>Run it from the course folder: <code>FixIt.bat 52a</code>. The code is in <code>fixit/52a-their-anisotropy-test-never-runs</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 52, Step 2: which two questions are there about a feature? Which one does their skip ask, and of which device?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>kit-&gt;gpu.device.EnabledFeatures()</code> says what this device was made with, and <code>MakeKit()</code> makes it without
 <code>samplerAnisotropy</code>, so the answer is false on every GPU and the test always skips. Ask the GPU instead
 (<code>vkGetPhysicalDeviceFeatures</code>), and when it has the feature, make the kit that turns it on, as Lesson 52, Step 11 does.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        VkPhysicalDeviceFeatures has{};   // what the GPU has: a device made without the feature still has a GPU with it
         vkGetPhysicalDeviceFeatures(FRG::Test::MakeKit()-&gt;gpu.device.PhysicalHandle(), &amp;has);
@@ -301,10 +305,11 @@ that does not clamp anisotropy to the device's limit; on the GPU without the fea
 <p class="review-from">From the warm-up of <a href="../lessons/54-testing-sweeps-and-edge-cases.html#fixit-53a">54. Testing: sweeps and edge cases</a>.</p>
 <div id="fixit-53a"></div><div class="fixit"><div class="fixit-head"><span class="chip basics">Tests</span><strong>Fixit 53a: Their tolerance is one percent</strong><span class="fixit-who">a colleague's tests</span></div>
 <p>A colleague's <code>MyTests.cpp</code> tests Lesson 53's <code>MeanOnGpu</code> against the exact mean of 256 values, with a tolerance of one
-percent "so the test is not flaky". It passes. FixIt judges it as <code>JudgeTests</code> judged yours: on the correct
-<code>ImageStats</code> and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once <code>TestEngine 51</code> has passed.
-Fix <code>MyTests.cpp</code>; leave <code>subject/</code> and <code>planted/</code> as they are.</p><pre><code>Fixit 53a · Their tolerance is one percent
+percent "so the test is not flaky". It passes. FixIt judges it as <code>JudgeTests.bat</code> judged yours: on the correct
+<code>ImageStats</code> and on one planted bug. It builds on your Lesson 51, so FixIt runs it only once <code>TestEngine.bat 51</code> has
+passed. Fix <code>MyTests.cpp</code>; leave <code>subject\</code> and <code>planted\</code> as they are.</p><pre><code>Fixit 53a - Their tolerance is one percent
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/4] building your tests, against the correct code and each planted bug
 [2/4] building the pretend layer and the judge
 
@@ -317,7 +322,7 @@ this GPU, as it is:
 
   bug 01: NOT CAUGHT in any world
 
-  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The test passes on the correct code, and on the planted bug too.</p><p>Run it from the course folder: <code>FixIt.bat 53a</code> on Windows, <code>./FixIt.sh 53a</code> on Linux. The code is in <code>fixit/53a-their-tolerance-is-one-percent</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 53, Step 4: what bound does a sum of n floats in order keep to? How large is it for 256 values from 0 to 8,
+  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The test passes on the correct code, and on the planted bug too.</p><p>Run it from the course folder: <code>FixIt.bat 53a</code>. The code is in <code>fixit/53a-their-tolerance-is-one-percent</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 53, Step 4: what bound does a sum of n floats in order keep to? How large is it for 256 values from 0 to 8,
 next to one percent?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The bound is (n - 1) × 2u times the mean of |x|, plus the division's 2.5 ULP: about 3.1e-5 of the mean at 256 values
 (each add may round either way, so up to 2u, u = 2^-24). One percent is about 325 times that, and the planted bug, a
 mean divided by 255 instead of 256, is 0.39 percent off: inside one percent, far outside the bound.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>        double exact = 0.0, sizes = 0.0;

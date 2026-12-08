@@ -146,7 +146,7 @@ void SetFlag(VkCommandPoolCreateFlags& flags, VkCommandPoolCreateFlagBits bit, b
     if (on)
         flags |= bit;
     else
-        flags &= ~VkCommandPoolCreateFlags{bit};
+        flags &= ~VkCommandPoolCreateFlags(bit);
 }
 } // namespace
 

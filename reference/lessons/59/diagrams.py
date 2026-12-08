@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import COL, Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -26,7 +26,7 @@ def families():
     """Steps 1 and 2: the course's one family, and the tests' made-up device of three, with what each Find picks."""
     s = Svg(760, 272, 'l59-families')
     s.text(20, 22, "the course's GPU, measured: one family, one queue", 12, INK, bold=True)
-    s.box(20, 34, 330, 52, ['family 0: GRAPHICS | COMPUTE | TRANSFER', '| SPARSE_BINDING; 1 queue'], 'blue', 11)
+    s.box(20, 34, 330, 52, ['family 0: GRAPHICS | COMPUTE | TRANSFER', '1 queue'], 'blue', 11)
     s.text(20, 110, 'the only family a Find can answer is 0: nothing to choose', 12, INK)
     s.text(400, 22, "a made-up device (the tests' Discrete())", 12, INK, bold=True)
     rows = [('family 0', 'GRAPHICS | COMPUTE | TRANSFER, present', 'FindGraphicsFamily', 'blue'),
@@ -74,25 +74,11 @@ def lifecycle():
     return s.html()
 
 
-def engine_buffer():
-    """Step 16: what CommandBuffer refuses, and what its two Mark calls assert."""
-    return flow('l59-engine-buffer', [
-        ('start', ['CommandBuffer(handle): Initial']),
-        ('do', ['Begin(usage): from Initial only; refused from every other state', 'Executable or Invalid: "Reset it first"',
-                'Recording or Pending: "only an initial one can begin"'], 'blue'),
-        ('do', ['End(): from Recording only; refused from every other state']),
-        ('do', ['after a submission, MarkSubmitted(): Executable to Pending', 'from any other state: an assert, a bug; the state stays'], 'amber'),
-        ('do', ['a fence or semaphore says done, then MarkComplete()', 'Pending to Executable, or to Invalid if Begin had ONE_TIME_SUBMIT',
-                'from any other state: an assert, a bug; the state stays'], 'amber'),
-        ('end', ['Reset(): any state but Pending, back to Initial']),
-    ], main_w=470, side_w=230, size=12, note='A refused step is an error returned, with no Vulkan call and no change of state.').html()
-
-
 def timeline():
     """Step 7: the measured wait-before-signal, as a timeline's value over time."""
     s = Svg(760, 210, 'l59-timeline')
     s.line(40, 150, 730, 150)
-    s.text(735, 154, 'time', 11, SOFT)
+    s.text(730, 142, 'time', 11, SOFT, 'end')
     events = [(60, 'submit: wait for 10,', 'signal 11 when done', 'value 0', 'blue'),
               (230, '200 ms later: the fill', 'has not run; word 0', 'value 0', 'grey'),
               (400, 'the host signals 10', '', 'value 10', 'amber'),
@@ -121,19 +107,6 @@ def submission():
     return s.html()
 
 
-def two_pass():
-    """Step 11: a search with a best answer and a fallback, as two passes over the families."""
-    return flow('l59-two-pass', [
-        ('start', ['FindAsyncComputeFamily, or FindTransferFamily']),
-        ('if', ['a family of the best kind?', 'first pass, over every family'],
-         ['its index'], 'green', 'exit'),
-        ('if', ['a family that can do the work at all?', 'second pass, over every family again'],
-         ['its index: perhaps the', 'graphics family itself'], 'amber', 'exit'),
-        ('end', ['std::nullopt: no family can do it'], 'red'),
-    ], main_w=420, side_w=260, size=12,
-       note='Best kind: compute without graphics; transfer without graphics or compute. Graphics is one pass.').html()
-
-
 def type_chain():
     """Step 12: the pNext chain of a binary semaphore, and of a timeline one."""
     s = Svg(760, 228, 'l59-type-chain')
@@ -150,50 +123,3 @@ def type_chain():
     s.box(540, 132, 200, 48, ['your structures', '(an export one, say)'], 'grey', 12, bold_first=True)
     s.text(20, 214, 'typeStorage is the caller\'s: the create-info points at it, so it must live until vkCreateSemaphore returns.', 12, INK)
     return s.html()
-
-
-def transitions():
-    """Step 15: the lifecycle read by where each step ends: the states each state may be entered from."""
-    s = Svg(760, 356, 'l59-transitions')
-    s.text(20, 22, 'each state, how a buffer enters it, and the states it may enter it from', 13, INK, bold=True)
-    rows = [('Initial', ['a reset'], 'from every state but Pending (Initial too)', 'green'),
-            ('Recording', ['a begin'], 'from Initial only', 'blue'),
-            ('Executable', ['an end, or its execution completes'], 'from Recording, or from Pending', 'blue'),
-            ('Pending', ['a submission'], 'from Executable only', 'amber'),
-            ('Invalid', ['something it uses was destroyed,', 'or a one-time run completed'], 'from Recording, Executable or Pending', 'red')]
-    for k, (state, how, sources, col) in enumerate(rows):
-        y = 40 + k * 56
-        s.box(20, y, 140, 48, [state], col, 12, bold_first=True)
-        s.arrow(162, y + 24, 186, y + 24)
-        s.box(190, y, 250, 48, how, 'grey', 12)
-        s.box(460, y, 280, 48, [sources], 'grey', 12)
-    s.text(20, 340, 'Left out, as FRG never takes them: Begin on an Executable or Invalid buffer, and Pending to Pending.', 12, INK)
-    return s.html()
-
-
-def signal_flow():
-    """Step 17: Signal reads the counter first, and refuses a value that would not raise it."""
-    return flow('l59-signal', [
-        ('start', ['TimelineSemaphore::Signal(value)']),
-        ('if', ['the counter cannot be read?', 'after a lost device, the read fails too'],
-         ['return the read\'s error'], 'red', 'exit'),
-        ('if', ['the value not above the counter?', 'for such a value, this driver lost the device'],
-         ['InvalidArgument: a timeline', 'only rises; Vulkan not called'], 'red', 'exit'),
-        ('end', ['raise the counter from the host: success, or the call\'s error']),
-    ], main_w=420, side_w=260, size=12,
-       note='A GPU signal that lands between the read and the call is not seen: the check cannot catch everything.').html()
-
-
-def second_queue():
-    """Step 20: how Create decides on a second queue, and what ComputeQueue then gives."""
-    return flow('l59-second-queue', [
-        ('start', ['Device::Create(instance, desc): its queues']),
-        ('if', ['desc.asyncCompute', 'the app asked for a compute queue of its own'],
-         ['computeFamily =', 'FindSeparateComputeFamily(the GPU\'s', 'families, desc.queueFamilyIndex)',
-          'here: none. An RX 9070 XT: family 1'], 'blue', 'join'),
-        ('do', ['MakeQueueCreateInfos(desc, computeFamily)', 'one create-info, or two; then vkCreateDevice']),
-        ('if', ['computeFamily has a value', 'the device was made with a queue of it'],
-         ['computeQueue_ = queue 0 of that family', 'the log line ends', '", compute queue family N"'], 'green', 'join'),
-        ('end', ['ComputeQueue(): computeQueue_ if it has a handle,', 'otherwise the graphics queue']),
-    ], main_w=370, side_w=300, size=12,
-       note='HasAsyncComputeQueue() is whether computeQueue_ has a handle: then the two families differ.').html()

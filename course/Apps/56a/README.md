@@ -59,7 +59,7 @@ writes).
 | `--iterations N` | the most steps before a point counts as inside | 200 |
 
 Try `--centre_x -0.75 --centre_y 0.1 --zoom 12`, the valley between the cardioid and the bulb on its left (and
-`--window`, on a machine with a display: this course's machine has none, so no window has been opened here).
+`--window` to watch it in a window: `RunApps.bat 56a window`).
 The checks run with the defaults.
 
 ## The checks (`expected.spec`)
@@ -79,9 +79,9 @@ Stage 5, the picture, at the default size and options:
 - The needle points left
 
 Stage 4 is where a layout or a barrier done wrong shows: RunApps runs the app with validation and synchronization
-validation on, and stops on any validation error or synchronization hazard (validation layer 1.4.357 writes a hazard
-as "... hazard detected", 1.3.275 as `SYNC-HAZARD-...`). On the course's GPU none of those mistakes changes a pixel. A
-missing bounds check changes nothing either: Vulkan says a write outside an image "is discarded" (Vulkan-Docs 1.4.357,
+validation on, and stops on any validation error or synchronization hazard (RunApps looks for both `SYNC-HAZARD-...`
+and `... hazard detected`). On the course's GPU each of those mistakes that was measured stops at stage 4, before the
+picture is checked. A missing bounds check changes nothing: Vulkan says a write outside an image "is discarded" (Vulkan-Docs 1.4.357,
 "Image Writes"). Write it anyway, and check it by reading.
 
 ## Running it

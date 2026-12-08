@@ -1,8 +1,9 @@
-// Lesson 51's measurements on the course's GPU, built against the reference engine (make.sh): sizes in blocks and bytes;
+// Lesson 51's measurements on the course's GPU, built against the reference engine (make.py): sizes in blocks and bytes;
 // the compressed families the GPU has, and which features its compressed formats have; random BC1 blocks sampled by a
 // compute shader beside DecodeBc1Block; and copies that break the block rules, through plain vkCmdCopyBufferToImage,
 // with what the validation layer says beside CopyRegionProblems. The device is the test kit's (FRG::Test::MakeKit), whose
 // messenger returns VK_TRUE (tests/GpuDevice.hpp, StopReportedCalls): a call the layer reports stops in the layer.
+// Not in your copy: the reference engine and make.py, which build and run this file; make.out is what it printed.
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include "RawCompute.hpp"

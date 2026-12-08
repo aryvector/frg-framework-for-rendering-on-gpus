@@ -3,9 +3,10 @@ title: Their anisotropy test never runs
 whose: a colleague's tests
 
 A colleague's `MyTests.cpp` holds two tests of Lesson 52's `PlanTexture`, both of anisotropic filtering, and neither
-ever fails: one passes, and the other is skipped on every GPU. FixIt judges them as `JudgeTests` judged yours: on the correct `PlanTexture` and on two planted bugs, on
-this GPU and on one without `samplerAnisotropy`. It builds on your Lesson 51, so FixIt runs it only once
-`TestEngine 51` has passed. Fix `MyTests.cpp`; leave `subject/` and `planted/` as they are.
+ever fails: one passes, and the other is skipped on every GPU. FixIt judges them as `JudgeTests.bat 52` judged
+yours: on the correct `PlanTexture` and on two planted bugs, on this GPU and on one without `samplerAnisotropy`. It
+builds on your Lesson 51, so FixIt runs it only once `TestEngine.bat 51` has passed. Fix `MyTests.cpp`; leave
+`subject/` and `planted/` as they are.
 
 @output
 The first test is skipped on this GPU, which has `samplerAnisotropy`, and ran in no world at all; bug 01 goes through.

@@ -8,12 +8,13 @@ byte a texel". `main.cpp` fills a BC1 texture of 16 by 16, with its 5 levels, fr
 wrote one after another, 128, 32, 8, 8 and 8 bytes, using those regions. It copies each level back out to where the
 file has it, and passes when every level comes back as the file holds it, the chain is the size your Lesson 51
 `ImageBytes` says, and the validation layer reports nothing. It builds on your Lesson 51, so FixIt runs it only once
-`TestEngine 51` has passed. Fix `ChainLayout.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 51` has passed. Fix `ChainLayout.hpp`; leave `main.cpp` as it is.
 
 @output
 Levels 0 to 3 come back as the file holds them. Level 4 does not: the file has it at 176 and `Bc1ChainLayout` at 170.
-The chain is 170 bytes by the layout and 184 by `ImageBytes`, and the validation layer reports
-VUID-vkCmdCopyBufferToImage-dstImage-07975: 170 "must be a multiple of" the block's 8 bytes.
+The chain is 170 bytes by the layout and 184 by `ImageBytes`, and the validation layer (1.4.357) reports
+VUID-vkCmdCopyBufferToImage-dstImage-07975: "pRegions[4].bufferOffset (170) must be a multiple texel block size (8) for
+VK_FORMAT_BC1_RGBA_UNORM_BLOCK."
 
 @hint1
 Lesson 51, Step 2: how many bytes is a level of 2 by 2 in BC1? And of 1 by 1?

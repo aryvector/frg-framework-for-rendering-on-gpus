@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import COL, Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -30,10 +30,10 @@ def axes():
             (['levels', '2', 'one, and the', 'whole chain'], 'purple')]
     x = 20
     for k, (lines, col) in enumerate(cols):
-        s.box(x, 20, 150, 100, lines, col, 12, bold_first=True)
+        s.box(x, 20, 160, 100, lines, col, 12, bold_first=True)
         if k < 3:
-            s.text(x + 167, 75, 'x', 16, INK, 'middle', bold=True)
-        x += 185
+            s.text(x + 175, 75, 'x', 16, INK, 'middle', bold=True)
+        x += 190
     s.text(380, 142, '212 x 8 x 2 x 2 = 6784 images: planned and checked in under 0.05 s, on the CPU', 12, INK, 'middle')
     return s.html()
 
@@ -52,22 +52,9 @@ def edges():
     return s.html()
 
 
-def sample_flow():
-    """Step 11: the GPU round trip of one format."""
-    return flow('l54-sample', [
-        ('start', ['one format of the sample, 13 x 7, its whole chain, 2 layers']),
-        ('if', ['does the device refuse to make it?', 'asked first, with Lesson 50\'s CheckImageSupport'], ['left out: not a failure'], 'grey', 'exit'),
-        ('do', ['PlanUpload of it']),
-        ('if', ['is the plan wrong?', 'a region is not its whole level, ends past', 'totalBytes, or breaks a copy rule'], ['a problem, kept by name;', 'not copied'], 'red', 'exit'),
-        ('do', ['the image; a buffer of random bytes in, flushed; one out']),
-        ('do', ['copy in with the plan\'s regions, transition,', 'copy out with the same']),
-        ('do', ['invalidate; compare each level\'s bytes, at its offset;', 'the padding is not copied']),
-        ('end', ['the validation layer watches every copy: the rules themselves']),
-    ], main_w=450, side_w=230, size=12).html()
-
-
 def levels():
-    """Step 9: one D16_UNORM image's levels in the buffer, measured (renders/make.out 16-21); not to scale."""
+    """Step 1: one D16_UNORM image's levels in the buffer, measured (renders/make.out 16-21, and Step 9's trace); not to
+    scale."""
     s = Svg(760, 170, 'l54-levels')
     parts = [('level 0', '13 x 7', 0, 182, 'blue', 210), ('pad', '', 182, 184, 'amber', 64),
              ('level 1', '6 x 3', 184, 220, 'blue', 130), ('level 2', '3 x 1', 220, 226, 'blue', 100),

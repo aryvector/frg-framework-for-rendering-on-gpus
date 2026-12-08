@@ -6,10 +6,10 @@ A colleague's `Frame.hpp` records a frame's clear once, "so it is not recorded a
 `CommandBuffer` of your Lesson 59 engine. `main.cpp` then runs three frames: each sets the buffer to 0 from the host,
 submits the clear with a fence, marks the buffer submitted, waits, and marks it complete. It passes when every frame
 cleared the buffer, no `FRG_ASSERT` fired, and the validation layer reported nothing. It builds on your Lesson 59, so
-FixIt runs it only once `TestEngine 59` has passed. Fix `Frame.hpp`; leave `main.cpp` as it is.
+FixIt runs it only once `TestEngine.bat 59` has passed. Fix `Frame.hpp`; leave `main.cpp` as it is.
 
 @output
-Frame 0 clears the buffer. Frame 1's submission draws the validation layer's
+Frame 0 clears the buffer. Frame 1's submission draws the validation layer's (1.4.357)
 `UNASSIGNED-DrawState-CommandBufferSingleSubmitViolation`, "has been submitted 2 times", which `Submit` returns and
 logs, and your `MarkSubmitted` asserts that the buffer was not executable.
 

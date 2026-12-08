@@ -9,7 +9,7 @@ INK, SOFT = '#2D3748', '#718096'
 
 def route():
     s = Svg(760, 92, 'l52-route')
-    boxes = [(150, ['Steps 1 to 6', 'asking, measured'], 'purple'), (84, ['Step 7', 'the judge'], 'grey'),
+    boxes = [(150, ['Steps 1 to 6', 'asking, measured'], 'purple'), (84, ['Step 7', 'the tools'], 'grey'),
              (92, ['Step 8', 'everywhere'], 'blue'), (92, ['Step 9', 'a format'], 'blue'), (92, ['Step 10', 'a feature'], 'blue'),
              (92, ['Step 11', 'a limit'], 'green'), (70, ['Step 12', 'run'], 'green')]
     x = 10
@@ -71,8 +71,8 @@ def matrix():
     worlds = ['this GPU', 'smaller', 'no anisotropy']
     want = [['runs'] * 3, ['runs'] * 3, ['runs', 'skips', 'runs'], ['skips', 'runs', 'skips'], ['runs', 'skips', 'runs'],
             ['runs'] * 3, ['runs', 'runs', 'skips'], ['runs'] * 3]
-    # The bugs caught per world, from the kept run of every build in every world (renders/matrix.sh > matrix.out).
-    text = (Path(__file__).resolve().parent / 'renders' / 'matrix.out').read_text().split('== the bugs caught in each world\n')[1]
+    # The bugs caught per world, from the kept run of every build in every world (renders/matrix.py > matrix.out).
+    text = (Path(__file__).resolve().parent / 'renders' / 'matrix.out').read_text().split('== the bugs caught in each world\n')[1].split('\n==')[0]
     found = dict(line.strip().split(': ', 1) for line in text.splitlines() if ': ' in line)
     caught = [found[w].strip() for w in ('this', 'smaller', 'no-aniso')]
     x0, cw, y0, rh = 300, 150, 40, 26
@@ -93,12 +93,3 @@ def matrix():
     s.text(380, y + rh + 26, 'measured: bugs 02 and 05 are caught only on the smaller GPU', 12, INK, 'middle')
     return s.html()
 
-
-def ask_flow():
-    """Step 10: the first of the two cube array tests."""
-    return flow('l52-ask', [
-        ('start', ['the cube array tests: one feature, two questions']),
-        ('if', ['does the GPU have imageCubeArray?', 'asked of the GPU, before any device has it'], ['a device made with the feature on;', 'two cubes planned as a cube array,', 'and the image made from the plan'], 'green', 'exit'),
-        ('do', ['skipped, with the reason: this GPU has no imageCubeArray'], 'grey'),
-    ], main_w=400, side_w=290, size=12,
-       note='the other test needs no question: on every GPU, PlanTexture refuses two cubes on a device made without it').html()

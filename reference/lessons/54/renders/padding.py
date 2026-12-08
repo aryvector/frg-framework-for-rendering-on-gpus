@@ -1,8 +1,8 @@
 """Lesson 54, Step 11's rule "each level's bytes are compared at its offset, that level's bytes only": where the sample's
 S8_UINT image (13 x 7, the whole chain, 2 layers) has padding, by the header's rule (each level starts at the end of the
-one before rounded up to 4, for a stencil format; one byte a texel), and which random bytes the answer's test puts there
-(std::mt19937 seeded 54, each byte the low 8 bits of one number, as answer/MyTests.cpp makes them). CPU only.
-    python3 padding.py > padding.out
+one before rounded up to 4, for a stencil format; one byte a texel), and which random bytes the lesson's GPU test puts
+there (std::mt19937 seeded 54, each byte the low 8 bits of one number, as that test makes them). CPU only.
+    python padding.py > padding.out
 """
 
 

@@ -131,7 +131,7 @@ def frame_a():
 
 def palette():
     """Step 10: the green of the strip, across it, as the finished app wrote it and as the stops mixed as stored numbers
-    write it (renders/reference-a.png and renders/a07-mixed-as-stored-numbers.png, both from appvariants.sh's runs)."""
+    write it (renders/reference-a.png and renders/a07-mixed-as-stored-numbers.png, both from appvariants.py's runs)."""
     good = Image.open(HERE / 'renders' / 'reference-a.png').convert('RGB')
     bad = Image.open(HERE / 'renders' / 'a07-mixed-as-stored-numbers.png').convert('RGB')
     s = Svg(760, 260, 'l56-palette')

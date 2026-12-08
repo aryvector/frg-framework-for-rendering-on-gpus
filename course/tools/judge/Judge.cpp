@@ -317,7 +317,8 @@ int main(int argc, char** argv)
         std::string a;
         for (const std::string& c : asked)
         {
-            std::getline(answers, a);
+            // The log also holds what the loader and the layers print (VK_LOADER_DEBUG, for one): only 1 or 0 count.
+            while (std::getline(answers, a) && Trim(a) != "1" && Trim(a) != "0") {}
             has[w.id][c] = Trim(a) == "1";
         }
         for (const std::string& name : HiddenLayers(w))

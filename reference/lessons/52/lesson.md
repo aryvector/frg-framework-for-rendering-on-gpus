@@ -3,6 +3,7 @@ title: Testing: ask before you test
 emoji: 🧪
 kind: Testing
 time: about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each judged.
+shape: 4
 
 # Warm-up
 
@@ -15,11 +16,10 @@ Before you open a hint, write down how many bytes a BC1 level of 2 by 2 takes, a
 
 @outcome
 Tests that ask the device before they test: a test that needs a feature, a format feature or a limit asks for it, and
-is skipped, with its reason, where the device lacks it; a test that needs nothing runs everywhere. In this lesson you
-write tests, not framework code: eight tests of `PlanTexture`, a small function given to you that fits a texture to the
-device. Measured on the course's GPU: what it has, what a smaller GPU would lack, and what Vulkan says when a test does
-not ask. Then a judge runs your tests on the correct `PlanTexture` and on seven planted bugs, on this GPU and on two
-pretend smaller ones, and says what they missed.
+is skipped, with its reason, where the device lacks it; a test that needs nothing runs everywhere. You write tests, not
+framework code: eight tests of `PlanTexture`, a small function given to you that fits a texture to the device. Then a
+judge runs your tests on the correct `PlanTexture` and on seven planted bugs, on this GPU and on two pretend smaller
+ones, and says what they missed.
 
 **Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
 judged.
@@ -32,127 +32,135 @@ judged.
 
 ## Step 1 · One test, three endings {background}
 
-A test that needs something of the GPU can end three ways. It **passes**: the GPU had what it needed, and the code
-did the right thing. It **fails**: the GPU had what it needed, and something was wrong, in the code or in the test. Or
-it is **skipped**: the GPU lacks what the test needs, so there is nothing to check here. The course's tests have been
-skipping since Lesson 10, on a machine with no GPU at all, and since Lesson 23 on a GPU without what one test
-needs: Lesson 23, Step 16 says so, "on a GPU without what a test needs, it is skipped, and the reason is printed beside
-it". The macro that does it is `FRG_REQUIRE_GPU_SUPPORT(condition, reason)`, in `frg/tests/GpuSupport.hpp`: unless the
-condition holds, the test is recorded as skipped, with the reason, and returns.
+A test that needs something of the GPU can end three ways.
 
 @figure outcomes
 
-A skip is not a pass. The summary counts the two apart. Lesson 48's tests, run on this GPU with `imageCubeArray`
+It **passes**: the GPU had what it needed, and the code did the right thing. It **fails**: the GPU had what it needed,
+and something was wrong, in the code or in the test. Or it is **skipped**: the GPU lacks what the test needs, so there
+is nothing to check here. The course's GPU tests have been skipped on a machine with no GPU since Lesson 10, and
+[Lesson 23](lesson:23#step-16), Step 16 says the next part: "on a GPU without what a test needs, it is skipped, and the
+reason is printed beside it". The macro that does it is `FRG_REQUIRE_GPU_SUPPORT(condition, reason)`, in
+`frg/tests/GpuSupport.hpp`: unless the condition holds, the test is recorded as skipped, with the reason, and returns.
+
+A skip is not a pass, and the summary counts the two apart. Lesson 48's tests, run on this GPU with `imageCubeArray`
 taken away (Step 5 shows how):
 
 @terminal renders/skip.out 1-3
 
-Lesson 48 has 16 tests: 15 ran and passed, and one, the cube array test, was skipped; the line says plainly that it
-checked nothing here, and why. The two mistakes this lesson is about are the opposite ways of getting it wrong:
+Lesson 48 has 19 tests: 18 ran and passed, and the cube array test was skipped. Its line says that it checked nothing
+here, and why. This lesson is about the two ways of getting a skip wrong:
 
-- A test that **does not ask** fails on a GPU that lacks what it needs: a failure that is not a bug, on every
-  machine without that feature. Or worse, it passes on one that lacks it, checking nothing and saying it checked.
-- A test that **asks the wrong question** skips where it could have run, and a bug it was written for goes through.
+- A test that **does not ask** fails on a GPU that lacks what it needs, which is not a bug. Or it passes there,
+  checking nothing and saying it checked.
+- A test that **asks the wrong question** skips where it could have run, and the bug it was written for goes through.
 
 ## Step 2 · What the GPU has, and what the device was made with {background}
 
-There are two questions about a feature, and they have different answers. What the GPU has is asked of the physical
-device, `vkGetPhysicalDeviceFeatures`, before any device exists. What a device was made with is what its creation turned
-on: FRG keeps it, `Device::EnabledFeatures()`, and turns a feature on only when asked, as Lesson 26, Step 21's
-`DeviceBuilder::SetImageCubeArray` and `SetSamplerAnisotropy` do. On the course's GPU, with plain Vulkan:
+A feature can be asked about twice, and the two answers differ. What the GPU has is asked of the physical device,
+`vkGetPhysicalDeviceFeatures`, before any device exists. What a device was made with is what its creation turned on.
+FRG keeps that in `Device::EnabledFeatures()`, and turns a feature on only when asked, as Lesson 26, Step 21's
+`DeviceBuilder::SetImageCubeArray` and `SetSamplerAnisotropy` do.
+
+This machine's GPU is lavapipe, Mesa's software GPU, `llvmpipe (LLVM 21.1.7, 256 bits)`; no hardware GPU was measured
+for this lesson. A plain Vulkan program (`renders/measure52.cpp`, built and run by `renders/make.py`) asks it:
 
 @terminal renders/make.out 1-12
 
-The validation layer that ran is 1.4.357 (line 2), and the GPU says Vulkan 1.4 (line 3). The GPU has `imageCubeArray`
-and `samplerAnisotropy` (line 5). A device made without `imageCubeArray`, asked for a `CUBE_ARRAY` view anyway: the
-validation layer named the rule, VUID-VkImageViewCreateInfo-viewType-01004 (lines 11 and 12): "If the imageCubeArray feature is not enabled, viewType must not be VK_IMAGE_VIEW_TYPE_CUBE_ARRAY", as
-Lesson 26, Step 7 said. The call still returned 0, `VK_SUCCESS`: this program's messenger returns `VK_FALSE`, which lets
-a reported call go on to the driver, and the driver made the view. The tests' messenger returns `VK_TRUE`
-(`frg/tests/GpuDevice.hpp`), and then the layer stops the call. The same view, with the messenger answering that way:
+The validation layer that ran is 1.4.357 (line 2); the GPU is a Vulkan 1.4 device (line 3) and has `imageCubeArray` and
+`samplerAnisotropy` (line 5). Then a device made without `imageCubeArray` is asked for a `CUBE_ARRAY` view, a view
+that treats several cubes as one array (Lesson 26, Step 7). The layer names the rule,
+VUID-VkImageViewCreateInfo-viewType-01004 (lines 11 and 12): "If the imageCubeArray feature is not enabled, viewType
+must not be VK_IMAGE_VIEW_TYPE_CUBE_ARRAY".
+
+The call still returned 0, `VK_SUCCESS`. The layer hands each report to the program's messenger callback ([Lesson
+10](lesson:10#step-24), Step 24), and the callback's answer decides: `VK_FALSE` lets the call go on to the driver;
+`VK_TRUE` stops it in the layer. The measuring program's callback answers `VK_FALSE`, so the driver made the view.
+The tests' callback answers `VK_TRUE` (`frg/tests/GpuDevice.hpp`). The same view, answered that way:
 
 @terminal renders/make.out 77-78
 
--1000011001 is `VK_ERROR_VALIDATION_FAILED_EXT`: the call never reached the driver. Enabled, not supported.
+-1000011001 is `VK_ERROR_VALIDATION_FAILED_EXT`: the call never reached the driver.
 
 @figure two_questions
 
 So a test of code that uses a feature asks the GPU, and skips without it; with it, it makes a device that turns it on.
-And the code itself must ask the device it was given, not the GPU: a device made without the feature cannot use it,
-however capable the GPU.
+And the code under test must ask the device it was given, not the GPU: a device made without a feature cannot use it.
 
 ## Step 3 · The optional part of a required format {background}
 
-Lesson 50, Step 4 showed what every device must have: a table of formats, each with the features Vulkan requires of
-it. Some features are left out, on purpose. In the specification's "Mandatory Format Support: 32-bit Components" table,
-`VK_FORMAT_R32G32B32A32_SFLOAT` is required to be sampled, but not filtered: its `SAMPLED_IMAGE_FILTER_LINEAR` column is
-empty. In the 16-bit table, `VK_FORMAT_R16G16B16A16_SFLOAT` is required to be both. On the course's GPU both are
-filtered (lines 6 and 7 above: bit 12, `0x1000`, is `SAMPLED_IMAGE_FILTER_LINEAR`, and `0x...dd83` has it).
+Lesson 50, Step 4 showed the formats every device must have, each with the features Vulkan requires of it. Some
+features are left out on purpose. In the Vulkan specification (1.4.357; read there, not run here), in its "Mandatory
+Format Support: 32-bit Components" table, `VK_FORMAT_R32G32B32A32_SFLOAT` must be sampled, but need not be filtered:
+its `SAMPLED_IMAGE_FILTER_LINEAR` column is empty. In the 16-bit table, `VK_FORMAT_R16G16B16A16_SFLOAT` must be both.
+This GPU filters both: lines 6 and 7 above. Bit 12, `0x1000`, is `SAMPLED_IMAGE_FILTER_LINEAR`, and `0x...dd83` has it.
 
-So a texture of floating-point colour has a choice to make on each device: 32-bit floats, which keep every bit, where
-they can be filtered; 16-bit floats, whose filtering is guaranteed, where not. A test of that choice is really two
-tests, one for each kind of device: one that needs the filtering, and one that needs it to be missing.
+So an HDR texture, high dynamic range, whose colours are floating-point numbers that may go beyond 0 to 1, has a choice
+on each device: 32-bit floats, which keep every bit, where they can be filtered; 16-bit floats, whose filtering is
+promised, where not. A test of that choice is two tests, one for each kind of device.
 
 ## Step 4 · The limits, and what they promise {background}
 
-A limit is a number the device reports, with a smallest value the specification allows. On the course's GPU, a 2D
-texture of `R8G8B8A8_UNORM` can be up to 16384 by 16384, with 15 mip levels (line 8): the limits of one kind of image,
-as Lesson 50, Step 5 calls them, and `QueryImageLimits` (Lesson 50, Step 10) asks the same question for any kind of image. The specification's table of required limits says how
-small another device's can be: `maxImageDimension2D` at least 4096 (8192 on a Vulkan 1.4 device), and `maxSamplerAnisotropy` at least 16 on a device
-with `samplerAnisotropy`, and 1 without it.
+A limit is a number the device reports, and the specification sets the smallest value it may have. A 2D texture of
+`R8G8B8A8_UNORM` can be up to 16384 by 16384 here, with 15 mip levels (line 8): the limits of one kind of image, which
+`QueryImageLimits` ([Lesson 50](lesson:50#step-10), Step 10) asks for. Another device may be smaller. The Vulkan SDK's
+minimum-requirements profile (`VP_LUNARG_minimum_requirements.json`, SDK 1.4.357) gives the floors:
+`maxImageDimension2D` at least 4096, and 8192 on a Vulkan 1.4 device.
 
-A test of code that fits a texture to the device must not assume 16384: it asks for the device's own number and asks
-for more than that. Then the same test means the same thing on every device. A test that asks for a fixed 20000 by
-20000 tests nothing on a GPU whose limit is 32768.
+So a test of code that fits a texture to the device must not assume 16384. It asks the device for its own number, and
+asks for more than that. A test that asks for a fixed 20000 by 20000 tests nothing on a GPU whose limit is 32768.
 
 ## Step 5 · A smaller GPU, pretended {background}
 
-The course's GPU has everything this lesson asks about, so a test's skip path, and a bug that only a smaller GPU shows,
-would never run here. The course ships a {{pretend device|pretend-device|pretend device,pretend devices|This GPU, seen through a Vulkan layer that answers the device's questions with less than it has: fewer features, a format feature taken away, a smaller limit. It runs a test's path for a device that lacks something, on one that has it.}}
-for that: a small Vulkan layer, `VK_LAYER_FRG_pretend`, in `tools/pretend-layer`. A layer (Lesson 05, Step 3) sits between the program and
-the driver and sees every call; this one changes the answers to the device questions. The environment variable
-`FRG_PRETEND` says what to take away, for example
+This GPU has everything this lesson asks about, so a test's skip, and a bug only a smaller GPU shows, would never run
+here. The course ships a
+{{pretend device|pretend-device|pretend device,pretend devices|This GPU, seen through a Vulkan layer that answers the device's questions with less than it has: fewer features, a format feature taken away, a smaller limit. It runs a test's path for a device that lacks something, on one that has it.}}
+for that: a small Vulkan layer, `VK_LAYER_FRG_pretend`, in `tools/pretend-layer`. A layer ([Lesson 05](lesson:5#step-3),
+Step 3) is code the loader puts between the program and the driver; it sees every call. This one changes the answers to
+the device questions. The environment variable `FRG_PRETEND` says what to take away, for example
 `no-feature=imageCubeArray;max-image-2d=4096`. The judge's smaller GPU:
 
 @terminal renders/make.out 14-25
 
-The 2D limit is 4096, with 13 levels, `imageCubeArray` is false, and `R32G32B32A32_SFLOAT` has lost bit 12 (`0x...cd83`).
-A device that turns `imageCubeArray` on is refused, -8, `VK_ERROR_FEATURE_NOT_PRESENT`, as a real GPU without it would
-refuse it. And the device says Vulkan 1.3 (line 16), where this GPU says 1.4.318 (Step 2's line 3).
+The 2D limit is 4096, with 13 levels; `imageCubeArray` is false; `R32G32B32A32_SFLOAT` has lost bit 12 (`0x...cd83`). A
+device that turns `imageCubeArray` on is refused with -8, `VK_ERROR_FEATURE_NOT_PRESENT`, as a real GPU without it would
+refuse it. The device also says Vulkan 1.3 (`the device's apiVersion 1.3.0`), on purpose.
 
-The judge's worlds stay inside what the specification allows: a pretend device must still be a Vulkan device. Vulkan
-1.4 requires of every device three things that the judge's two pretend GPUs take away or lower between them: `imageCubeArray`,
-`samplerAnisotropy`, and a 2D limit of at least 8192. Vulkan 1.3 requires none of the three. A 1.4 device without them
-is a device the specification does not allow, so whenever `FRG_PRETEND` takes anything away, the pretend layer also
-says the device is a Vulkan 1.3 device (measured for the GPU without anisotropic filtering too). The two pretend GPUs
-stand for real 1.3 GPUs, which can lack all three. FRG accepts a 1.3 device (its floor, `kApiFloor` in
-`Devices/ApiVersion.hpp`), and the judge runs this lesson's tests on both pretend GPUs as 1.3 devices. For the same
-reason, the judge cannot pretend a smaller `maxSamplerAnisotropy`: 16 is the least a device with the feature may report
-(Step 4). And this GPU's BC formats are never hidden: it
-has no other compression [[family]], and Lesson 51, Step 3 says every device has one whole.
+@details Deeper: why the smaller GPU says Vulkan 1.3
+Vulkan 1.4 requires `imageCubeArray`, `samplerAnisotropy` and a 2D limit of at least 8192 (the same SDK profile);
+Vulkan 1.3 requires none of the three. So whenever `FRG_PRETEND` takes anything away, the pretend layer says the device
+is a 1.3 device, which may lack them, and FRG accepts a 1.3 device (its floor, `kApiFloor` in
+`Devices/ApiVersion.hpp`). The judge never pretends a smaller `maxSamplerAnisotropy`: the Vulkan specification's limits
+table (1.4.357; read there, not run here) makes 16 the least that a device which supports `samplerAnisotropy` may
+report, and 1 the least for one that does not. The pretend layer has no setting for that limit.
+@end
 
-The order of the [[layers]] matters: each sees what the one below it says.
+Each [[layer]] sees what the one below it says, so their order decides which device the validation layer checks against.
 
 @figure layers
 
-With `R16G16B16A16_UNORM`'s sampling taken away, which Vulkan does not require either, the same sampled image twice:
+With `R16G16B16A16_UNORM`'s sampling taken away, the same sampled image twice:
 
 @terminal renders/make.out 40-52
 
 @terminal renders/make.out 54-65
 
-With the validation layer (1.4.357, line 41) above the pretend one (the first run), it sees the pretend device, whose
-`R16G16B16A16_UNORM` cannot be sampled, and the image makes the layer report
-VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251 (line 49). A mip-level rule, for a sampling feature: the
-specification measures an image against the device's answer to `vkGetPhysicalDeviceImageFormatProperties2` for that
-kind of image, and the pretend device answers that question with an error, `VK_ERROR_FORMAT_NOT_SUPPORTED`, for any
-usage that needs a feature it took away (read from `PretendLayer.cpp`). After an error, the specification says, the
-image's creation limits are undefined, and 02251 is the rule that they must not be, named after the first of them, the
-largest number of mip levels. What the layer reports on a real GPU without that feature was not run here: there is no such
-GPU on this machine. With the pretend layer on top, the validation layer
-sees the real GPU, and says nothing about the image (line 63: 0 validation errors); line 64 is Step 2's cube array view
-again. (Both runs return 0: the same messenger as Step 2's, which lets a reported call through.) The judge puts the validation layer first. The real tool
-for this job is the Khronos Profiles layer, `VK_LAYER_KHRONOS_profiles`, in the Vulkan SDK, which reads a whole device
-description from a file; the course's own layer is built from source by the judge, so it needs nothing installed.
+With the validation layer above the pretend one (the first run), it sees the pretend device, and reports the image
+(`validation: VUID-VkImageCreateInfo-imageCreateMaxMipLevels-02251`, then `1 validation error(s)`). With the pretend
+layer on top, the validation layer sees the real GPU, and reports nothing about the image (`0 validation error(s)` on
+the sampled image's line). Both runs return 0: the messenger is Step 2's first one, which lets a reported call
+through. The judge puts the validation layer first.
+
+@details Deeper: the rule the first run breaks, and the real tool
+02251 says an image's creation limits must not be undefined. The specification measures an image against the device's
+answer to `vkGetPhysicalDeviceImageFormatProperties2` for that kind of image, and the pretend layer answers that
+question with `VK_ERROR_FORMAT_NOT_SUPPORTED` for any usage that needs a feature it took away (read in
+`PretendLayer.cpp`). After that error the image's creation limits are undefined, and 02251 is named after the first of
+them, the mip levels. What the layer reports on a real GPU without the feature was not run: there is no such GPU on
+this machine. The real tool for this job is the Khronos Profiles layer, `VK_LAYER_KHRONOS_profiles`, in the Vulkan
+SDK, which reads a whole device description from a file; the course's own layer is built from source by the judge, so
+it needs nothing installed.
+@end
 
 ## Step 6 · The test matrix, and the judge {background}
 
@@ -162,430 +170,355 @@ the tests down one side, the devices across the top, and in each cell what the t
 
 @figure matrix
 
-`JudgeTests` runs that matrix. It builds your tests once against the correct `PlanTexture` and once against each of
-seven planted bugs, and runs every build in three worlds: this GPU as it is, the smaller GPU above, and a GPU without
-`samplerAnisotropy`. Before it runs anything in a world, it asks that world's device, with plain Vulkan, what each
-test needs (the lesson's `judge.txt` says which test needs what), so it knows which tests must skip there. Your tests
-pass the judge when, on the correct code, each one passes or skips exactly as that world's device calls for, and when
-every planted bug makes at least one test fail somewhere. It names a bug only once a test has caught it.
+`JudgeTests.bat` runs that matrix. It builds your tests once against the correct `PlanTexture` and once against each of
+seven planted bugs. It runs every build in three worlds: this GPU as it is, the smaller GPU above, and a GPU without
+`samplerAnisotropy`. In each world it first asks the device, with plain Vulkan, what each test needs (the lesson's
+`judge.txt` says which test needs what), so it knows which tests must skip there.
 
-Two of the seven are caught only on the smaller GPU (the figure, measured with this lesson's reference tests): code
-written on a GPU with 32-bit filtering and a 16384 limit, which never asked, is right there and wrong elsewhere.
+Your tests pass the judge when, on the correct code, each passes or skips exactly as that world's device calls for, and
+every planted bug makes at least one test fail somewhere. Bugs 02 and 05 are caught only on the smaller GPU (the
+figure's last row, measured with this lesson's reference tests: `renders/matrix.out`): code written on a GPU with 32-bit
+filtering and a 16384 limit, which never asked, is right there and wrong elsewhere.
 
 # Part 2 · Where the code goes
 
-## Step 7 · Your file, and the judge as shipped {background}
+## Step 7 · Your file, the tools of a test, and the judge as shipped {background}
 
-Everything is in `testing/52-ask-before-you-test/`:
+Everything is in `testing\52-ask-before-you-test\`:
 
-- `subject/PlanTexture.hpp` and `.cpp`: `PlanTexture(device, request)`, the function under test. It is given, and you do
-  not change it. Read the header: its rules are what your tests check.
-- `MyTests.cpp`: yours. Eight tests, each with its title, why it matters, and a hint, and an empty body. Keep the
-  titles: the judge finds the tests by them. The file starts with `using namespace` lines for the modules it uses
-  (`FRG::Core`, `FRG::Devices`, `FRG::Resources`, `FRG::Formats`) and `using namespace Subject;`: the code under test
-  is in `namespace Subject`.
-- `judge.txt`: the worlds, what each test needs, and the bugs. `planted/`: the bugs. Read them after the judge has
-  named them, not before: your tests are meant to find them.
+| File | What it is |
+|---|---|
+| `subject\PlanTexture.hpp` and `.cpp` | `PlanTexture(device, request)`, the function under test. Given; you do not change it. Its header's promises are what your tests check |
+| `MyTests.cpp` | yours: eight tests, each with its title, why it matters, a hint, and an empty body |
+| `judge.txt` | the worlds, what each test needs, and the bugs |
+| `planted\` | the bugs. Read them after the judge has named them: your tests are meant to find them |
 
-`PlanTexture` calls your FRG (Lessons 10, 26 and 50), so the judge runs only once `TestEngine 51` has passed. As
-shipped, every test is empty, so every test passes everywhere, and the judge says what that misses:
+`MyTests.cpp` starts with `using namespace` lines for `FRG::Core`, `FRG::Devices`, `FRG::Resources`, `FRG::Formats`,
+and `using namespace Subject;` for the code under test. Keep every title: the judge finds the tests by them.
+
+`PlanTexture.hpp` declares two types. A `TextureRequest` is what a material asks for:
+
+- `width` and `height`;
+- `cubes`: 0 for a 2D texture, 1 for a cube map, 2 or more for a cube array of that many cubes;
+- `hdr`: floating-point texels (Step 3);
+- `srgb`: 8-bit texels that hold sRGB-encoded colour ([Lesson 46](lesson:46#step-1), Step 1);
+- `anisotropy`: the anisotropic filtering asked for, where 1 is none (Step 11).
+
+`{1000u, 600u}` fills in the width and height and leaves the rest as they start: a 2D, 8-bit texture, no anisotropy.
+A `TexturePlan` is what `PlanTexture` returns inside a `Result`: `image`, the `ImageDesc` ([Lesson
+26](lesson:26#step-16), Step 16) of the image to make, and `anisotropy`, for its sampler.
+
+This is the course's first lesson in which you write tests. A test is `FRG_TEST(title, why, hint) { ... }`
+(`frg/tests/TestSupport.hpp`): the body runs, and when it fails, TestEngine prints the why and the hint under it. The
+judge does not: it prints only the lines of the failure, so read the hint in `MyTests.cpp`. Inside, a GPU test uses
+these, one each:
+
+- `CHECK(condition)` records a failure when the condition is false, prints the condition and the values it compared,
+  and goes on.
+- `CHECK_MESSAGE(condition, message)` does the same, and prints the message too. The message is built with `<<`, as
+  for `std::cout`.
+- `REQUIRE_MESSAGE(condition, message)` is a `CHECK_MESSAGE` that ends the test where it fails: for a value the rest of
+  the test cannot do without.
+- `FRG_REQUIRE_GPU()` is the first line of every GPU test: with no GPU at all, the test is skipped.
+- `FRG::Test::ValidationWatch watch` counts the validation errors from where it is made, and
+  `FRG_CHECK_NO_VALIDATION_ERRORS(watch)`, the last line, fails the test if there were any.
+- `FRG::Test::MakeKit()` (`frg/tests/GpuKit.hpp`) makes a kit, held by a `std::unique_ptr`: an instance and a device
+  in `kit->gpu`, an allocator in `*kit->allocator`, and a command pool. It turns on no feature, unless you hand it a
+  function that does (Step 10).
+
+Two demonstration tests, added to the shipped `MyTests.cpp` and judged (`renders/judged.out`, "demo"):
 
 ```
-REM Linux: ./JudgeTests.sh 52
+FRG_TEST("Demo: what CHECK, CHECK_MESSAGE and REQUIRE_MESSAGE print",
+         "A demonstration for Lesson 52, Step 7, not one of the lesson's tests.",
+         "Read what the judge says about each line.")
+{
+    FRG_REQUIRE_GPU();
+    const FRG::Test::ValidationWatch watch;
+    {
+        auto kit = FRG::Test::MakeKit();
+        Result<TexturePlan> plan = PlanTexture(kit->gpu.device, {1000u, 600u});
+        REQUIRE_MESSAGE(plan, "1000 x 600: no plan");
+        CHECK(plan->image.mipLevels == 10u);
+        CHECK(plan->image.mipLevels == 11u);
+        CHECK_MESSAGE(plan->image.mipLevels == 11u, "1000 x 600 has " << plan->image.mipLevels << " mip levels");
+        Result<TexturePlan> none = PlanTexture(kit->gpu.device, {0u, 600u});
+        REQUIRE_MESSAGE(none, "0 x 600: no plan: " << none.GetError().Detail());
+        CHECK(plan->image.mipLevels == 12u);
+    }
+    FRG_CHECK_NO_VALIDATION_ERRORS(watch);
+}
+
+FRG_TEST("Demo: what a skip prints",
+         "A demonstration for Lesson 52, Step 7, not one of the lesson's tests.",
+         "Read what the judge says about it.")
+{
+    FRG_REQUIRE_GPU();
+    FRG_REQUIRE_GPU_SUPPORT(false, "a demonstration: this test always skips");
+}
+```
+
+@terminal renders/judged.out 18-31
+
+The first `CHECK` held and printed nothing. Each failure prints its condition and `got:` with the values; the
+`CHECK_MESSAGE` adds its message. The second `REQUIRE_MESSAGE` failed and ended the test, so the last `CHECK`, which
+would have failed, printed nothing: no line of the test after a failed `REQUIRE_MESSAGE` runs. A `Result` ([Lesson
+10](lesson:10)) prints as `an error:` and its detail. The block `{ ... }` ends the kit's life before the watch is read,
+so an error reported when the device is destroyed is counted too.
+
+The judge objected to the skip: `judge.txt` gives that title no "needs" line, so the judge expects it to run. And a
+test that fails on the correct code fails on every bug too: the judge's last part named the first demo as the catcher
+of all seven, and still said "Not yet: 11 problem(s)". Your file has no demos: they were added to a copy of the
+shipped file for this run.
+
+`PlanTexture` calls your framework (Lessons 10, 26 and 50), so the judge runs only once `TestEngine.bat 51` has passed.
+As shipped, every test is empty, so every test passes everywhere. From the course folder:
+
+```
 JudgeTests.bat 52
 ```
 
-@terminal sim/step-0.txt 1-58
+@terminal sim/step-0.txt 4-60
 
-An empty test passes on the bugs too, so none is caught. And the four tests that need something passed, five times in
-all, in worlds where they had nothing to check: five problems. On this GPU, the 16-bit test (which needs 32-bit
-filtering to be missing); on the smaller GPU, the 32-bit test and the cube array test; on the GPU without anisotropic
-filtering, the 16-bit test again and the anisotropy limit test.
+An empty test passes on the bugs too, so none is caught. And the four tests that need something passed five times in
+worlds where they had nothing to check: five problems.
 
 # Part 3 · Write the tests
 
-## Step 8 · Tests that run everywhere {think}
+## Step 8 · Tests that run everywhere {think sim=8}
 
-@job
-Write the first two tests in `MyTests.cpp`, the two that need nothing of the device but a GPU. "PlanTexture fits a
-texture too large for the device, and keeps its shape" asks for textures larger than this device can make, and checks
-the plan that comes back: it fits, it is the same picture (width : height kept), and it has the full mip chain of the
-size it was fitted to. "Every plan PlanTexture makes is an image the device can make" plans a handful of ordinary
-textures and hands each plan to the device, which must make the image. Where a plan is missing, or does not fit, or
-an image cannot be made, the message says which request it was.
+The first two tests. "PlanTexture fits a texture too large for the device, and keeps its shape" checks the header's
+promise for a size the device cannot make: halved, width and height together, until it fits the largest image of that
+kind, and the full mip chain of the size that fits. "Every plan PlanTexture makes is an image the device can make" asks
+the device itself, through `Image::Create` ([Lesson 26](lesson:26#step-19), Step 19). `kit` is a kit from
+`FRG::Test::MakeKit()`; `QueryImageLimits` gives a `Result<ImageLimits>`, and `->` reads its value:
 
-@idea
-The map of this step: two small functions and two tests. Stations 1 and 2 are the frame both tests share. 3 to 6
-are the first test and its two functions, the largest extent and a plan that must exist, which the second test uses
-too. 7 is the second test: the device makes each plan's image.
+```
+ImageDesc ofPlan;                                  // 2D, R8G8B8A8_UNORM, extent 0 x 0: the extent is not asked about
+ofPlan.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+VkExtent3D most = QueryImageLimits(kit->gpu.device.PhysicalHandle(), ofPlan)->maxExtent;   // 16384 x 16384 x 1
+Result<TexturePlan> wide = PlanTexture(kit->gpu.device, {4u * most.width, 2u * most.height});
+    // wide: 16384 x 8192, 15 mip levels: 65536 x 32768 halved twice
+Result<TexturePlan> tall = PlanTexture(kit->gpu.device, {most.width, 4u * most.height});
+    // tall: 4096 x 16384, 15 mip levels
+Result<TexturePlan> thin = PlanTexture(kit->gpu.device, {3u * most.width, 7u});
+    // thin: 12288 x 1, 14 mip levels: 49152 x 7 halved twice, and 7 / 4 rounded down
+Result<Image> image = Image::Create(kit->gpu.device, *kit->allocator, thin->image);   // made
+```
 
-1. **A GPU, and nothing more.** Both tests need a GPU and no feature. `FRG_REQUIRE_GPU()` (`GpuSupport.hpp`) skips
-   only where there is no GPU at all, which never happens under the judge. `judge.txt` gives these two tests no
-   "needs" line, so in the judge's test matrix (Step 6) they must pass in every column: any other skip is a problem.
-2. **The frame of a GPU test.** A `FRG::Test::ValidationWatch` counts the validation errors from the moment it is
-   made. `FRG::Test::MakeKit()` (`GpuKit.hpp`) gives a kit, a device with an allocator and a command pool, as a
-   `std::unique_ptr`. `FRG_CHECK_NO_VALIDATION_ERRORS` at the end fails the test if the layer reported anything. The
-   kit lives in a block that ends before that check, so an error reported when the device is destroyed is counted
-   too.
-3. **"Too large" for this device, whatever it is.** `QueryImageLimits` ([Lesson 50](lesson:50#step-10)) asks the GPU
-   for the largest image of one kind, and gives a `Result` holding an `ImageLimits`, whose `maxExtent` is the largest
-   width and height, or an error. The kind to ask about is the one a plan is made of: `R8G8B8A8_UNORM`, with the three
-   usages the header gives a plan. A fixed number would mean nothing on a GPU whose limit is larger; and code that
-   fits to a fixed 16384 (bug 05) is right on this GPU and wrong on the smaller one (Step 5).
-4. **Requests that show each wrong way of fitting.** Ask for multiples of that largest extent. 4 × most wide by
-   2 × most tall is too large both ways; most wide by 4 × most tall is too large in height only. Code that fits the
-   width alone (bug 03) gets the first right and the second wrong; four times needs two halvings, so code that halves
-   once (bug 07) fails too.
-5. **Where a bug shows: at the plan.** `PlanTexture` checks its own plan with `CheckImageSupport` (Lesson 50) before
-   it returns it (the header), so a side or a mip chain that is too large comes back as a `NotSupported` error, not as
-   a plan. That is where bugs 03, 04, 05 and 07 show, so the test must require a plan and stop there, naming the
-   request and the error's detail. A test that stepped past a missing plan would catch none of the four.
-6. **What a plan that does come back must be.** The header's promises: it fits; it is the same picture, width :
-   height kept; and it has the full mip chain of its own size, which `MipLevelCount`
-   ([Lesson 26](lesson:26#step-12)) counts from a `VkExtent2D`. The shape is compared as two products, plan width ×
-   height asked against plan height × width asked, so that no division rounds; in 64 bits, so that no product wraps.
-7. **The device as the witness.** The second test does not trust the plan's own check of itself. For a handful of
-   ordinary requests, and one too large, it makes the image with `Image::Create` ([Lesson 26](lesson:26#step-19)),
-   which gives the image or an error, with the validation layer watching.
+`ofPlan`'s usage is the one the header gives every plan, so `most` is the limit of the kind of image a plan is.
+`MipLevelCount` ([Lesson 26](lesson:26#step-12), Step 12) counts a full chain: 15 for 16384, 14 for 12288.
 
-@plan
-1. Above the tests, in an unnamed namespace, write a function that takes the kit and gives the largest extent: an
-   `ImageDesc` of `VK_FORMAT_R8G8B8A8_UNORM`, 1 by 1, with the usages sampled, transfer destination and transfer
-   source; ask `QueryImageLimits` about the kit's physical device and that description; require an answer with
-   `REQUIRE_MESSAGE`, the error's detail in the message; return its `maxExtent`.
-2. Write a second function that takes the kit and a request, calls `PlanTexture` with the kit's device and the
-   request, requires a plan with `REQUIRE_MESSAGE` (the request's size and the error's detail in the message), and
-   returns the plan.
-3. In the first test: `FRG_REQUIRE_GPU()`, then a `FRG::Test::ValidationWatch`. In a block: make a kit with
-   `MakeKit()`, and take the largest extent.
-4. For two requests, four times the largest width by twice the largest height, and the largest width by four times
-   the largest height: get the plan. Check its width and height are at most the largest. Check the shape: the plan's
-   width times the height asked for equals the plan's height times the width asked for, multiplied as `uint64_t`.
-   Check its `mipLevels` equals `MipLevelCount` of its extent. The messages of the fit and shape checks name the
-   request; the mip check is a plain `CHECK`, with no message.
-5. After the block, `FRG_CHECK_NO_VALIDATION_ERRORS` with the watch.
-6. The second test has the same frame and five requests: 1000 by 600; the same in sRGB; 512 by 512 HDR; one cube of
-   256; three times the largest width by 7. For each: get the plan, make an image from its description with
-   `Image::Create`, the kit's device and its allocator, and check that it was made, the request's size and the
-   error's detail in the message.
+**The contract.** Both tests run in every world: `judge.txt` gives them no "needs" line. The first fails unless each
+plan exists, fits `most`, keeps width : height exactly, and has the full chain of its own size; the second unless the
+plan of each kind of request its hint names (8-bit, sRGB, HDR, a cube, an odd size) is an image the device makes.
 
-@rules
-neither test skips anywhere: each starts with `FRG_REQUIRE_GPU()` and asks nothing else | `judge.txt` gives these two titles no "needs" line, so the judge expects them to pass in all three worlds, and a skip in any of them counts as a problem on the correct code. `FRG_REQUIRE_GPU` skips only where there is no GPU at all (Step 1), which never happens under the judge.
-keep each test's title exactly as shipped | the judge finds your tests by their titles (Step 7); a renamed test is a different test to it.
-the frame of a GPU test: a `FRG::Test::ValidationWatch` made first, the kit made inside a block, `FRG_CHECK_NO_VALIDATION_ERRORS(watch)` after the block | `GpuSupport.hpp`: "A GPU test makes one first, and checks it last"; the block ends the kit's life before the check, so an error reported when the device is destroyed (a leak, which `GpuSupport.hpp` explains in the message) is counted too. Each planted bug fails an earlier check of its test, before the watch is read (bugs 01 to 05 and 07 at a `REQUIRE` or a `CHECK` of the plan, bug 06 at the anisotropy check), so no bug needs this one to be caught (read from the code): checked only by reading it.
-"too large" is measured from the device: the largest 2D image of `R8G8B8A8_UNORM`, usage `SAMPLED`, `TRANSFER_DST` and `TRANSFER_SRC`, asked with `QueryImageLimits` | a limit belongs to one kind of image (Step 4), and that is the kind a plan is made of (the header: a plan's usage is those three bits). A texture fitted to a fixed 16384 instead of the device's own limit (bug 05) is right on this GPU, whose limit is 16384, and wrong on the smaller one, whose limit is 4096 (Step 5): the two tests catch it only there (renders/matrix.out).
-ask for 4 × most wide by 2 × most tall, and most wide by 4 × most tall, `most` being that largest extent | one request is too large both ways, one only in height: code that fits the width alone (bug 03) passes the first and fails the second. Four times needs two halvings, so code that halves once (bug 07) fails too (renders/matrix.out: both, in every world).
-when `PlanTexture` returns an error where a plan is expected, the test fails and stops there (`REQUIRE_MESSAGE`), naming the size asked for and the error's detail; it never steps past a missing plan | this is where bugs 03, 04, 05 and 07 show: each leaves a side, or the mip chain, too large, and `PlanTexture`'s own `CheckImageSupport` (the last thing `PlanTexture.cpp` does; the header: "NotSupported ... when CheckImageSupport refuses the plan") turns that plan into a `NotSupported` error, its reasons in the detail. A test that skipped a missing plan (`if (!plan) continue`) would catch none of the four.
-for a plan that does come back: it fits, its width at most `most.width` and its height at most `most.height` | the header's promise ("until it fits the largest image of that kind"), checked on the plan itself. With the subject as it is, no planted bug gets this far: `CheckImageSupport` refuses a plan with a side too large first. Checked only by reading it.
-the shape is kept exactly: the plan's width × the height asked for equals the plan's height × the width asked for, in 64-bit integers | the header: "halved, width and height together ..., so the shape is kept". A product compares the two ratios with no division to round. For any plan that fits, a side is at most `most` and a side asked for at most 4 × most, so a product is at most 4 × most × most (2 × most × most for the right plan): 2^30 on this GPU, 2^32 on a GPU whose limit is 32768 (one past the largest `uint32_t`), 2^34 on one whose limit is 65536. The specification sets only the least a limit may be (Step 4), so 64 bits holds the product on any device. With the limits measured here (16384 on this GPU, 4096 on the smaller one), halving both sides together keeps the ratio exactly, so the check needs no tolerance. No planted bug changes the shape of a plan that comes back: checked only by reading it.
-the plan's `mipLevels` is `MipLevelCount` of the plan's own extent | the header: "the full mip chain of the size that fits". The chain of the size asked for is longer than the device allows (bug 04), so a plan with it cannot be made: here `CheckImageSupport` refuses it (17 levels against this GPU's 15), and it shows as a missing plan (the rule above). This check is the header's promise for a plan that does come back: checked only by reading it.
-one of the second test's requests is too large: 3 × most by 7 | with bugs 04, 05 and 07 its plan is refused, and the test fails at the plan (renders/matrix.out: the second test fails on all three, bug 05 only on the smaller GPU). The other four requests, 1000 by 600, the same in sRGB, 512 by 512 HDR and a cube of 256 (`cubes = 1`), are one of each kind of plan the header describes; no planted bug is caught by them.
-each plan's image is made with `Image::Create(device, allocator, plan.image)`, and it must succeed, its error's detail in the message | the device's answer, with the validation layer watching, rather than the plan's own check of itself (`CheckImageSupport`, which `PlanTexture` already ran). With this subject, every planted bug that breaks a plan is refused at the plan first: checked only by reading it.
+Four bugs show here. A bug's plan that cannot be made comes back as `NotSupported`, because `PlanTexture` checks its
+plan with `CheckImageSupport` (Lesson 50, Step 11) before returning it:
 
-@checks Bug 05 is caught only in the world "smaller": on this GPU the device's limit is 16384, so the bug's fixed 16384 is right here.
+| Version | `wide` | `tall` | `thin` |
+|---|---|---|---|
+| correct | 16384 x 8192, 15 levels | 4096 x 16384, 15 levels | 12288 x 1, 14 levels |
+| bug 03, fits the width only | the same | `NotSupported`: the height 65536, and mipLevels 17 | the same |
+| bug 04, the chain of the size asked | `NotSupported`: mipLevels 17 | `NotSupported`: mipLevels 17 | `NotSupported`: mipLevels 16 |
+| bug 07, halves once | `NotSupported`: the width 32768, and mipLevels 16 | `NotSupported`: the height 32768, and mipLevels 16 | `NotSupported`: the width 24576 |
+| bug 05, fits to 16384 | the same | the same | the same |
 
-@hint
-`QueryImageLimits(physical, desc)` (Lesson 50, Step 10) takes the GPU the kit's device runs on,
-`kit.gpu.device.PhysicalHandle()`, and an `ImageDesc`; the extent you give it does not matter (1 by 1 will do), and
-its `maxExtent` is a `VkExtent3D`. `MipLevelCount` (Lesson 26, Step 12) takes a `VkExtent2D`, which is what
-`plan.image.extent` is. `FRG::Test::MakeKit()` returns a `std::unique_ptr` to the kit: `kit->gpu.device`,
-`*kit->allocator`. Two small functions above the tests, in an unnamed namespace, save repeating yourself in every
-test from here on: one that asks the largest extent, one that plans and `REQUIRE`s a plan. A `uint32_t` times a
-`uint32_t` is still 32 bits: convert one side to `uint64_t` before multiplying.
+Bug 05 is right on this GPU, whose limit is 16384. On the smaller GPU, whose limit is 4096, `most` is 4096, `wide` asks
+for 16384 x 8192, and bug 05 keeps it: the first test fails at its plan, "3 reasons" (`renders/matrix.out`).
 
-@pseudo
-Largest(kit):
-    probe = ImageDesc: R8G8B8A8_UNORM, extent 1 x 1,
-            usage SAMPLED | TRANSFER_DST | TRANSFER_SRC
-    limits = QueryImageLimits(kit's physical device, probe)
-    REQUIRE_MESSAGE limits, with the error's detail
-    return limits.maxExtent
+For the second test, on this GPU: `{1000u, 600u}`, the same with `srgb`, 512 x 512 with `hdr`, 256 x 256 with
+`cubes = 1`, and `thin` each give a plan, and `Image::Create` makes each plan's image with no validation error.
 
-Plan(kit, request):
-    plan = PlanTexture(kit's device, request)
-    REQUIRE_MESSAGE plan: "<w> x <h>: no plan: <the error's detail>"
-    return the plan's value
+@byhand
+Q: A first test that asks only for `wide`. Does it catch bug 03?
+A: No. Bug 03 halves both sides while the width is too wide, and `wide` is then 16384 x 8192, the correct plan. Only `tall`, too tall but not too wide, shows it.
+Q: A first test that steps past a missing plan (`if (!plan) continue;`). Which of bugs 03, 04, 05 and 07 does it catch on this GPU?
+A: None. In the table, every plan a bug does return is the correct one; each bug shows only as a missing plan. The test must require the plan.
+Q: A first test that asks for a fixed 20000 x 20000. Which bug goes through?
+A: Bug 03: 20000 x 20000 is too wide as well as too tall, so halving while too wide fixes both. Measured (`renders/judged.out`, "fixed"): bug 03 NOT CAUGHT. Bug 04 is still caught here, by the mip check: halved once to 10000 x 10000, its plan keeps 15 levels where 14 is the chain.
+Q: The shape compared in 32-bit products, `got.width * h == got.height * w`, on a GPU whose limit is 65536. What are the two products for `wide`?
+A: Both 0. 65536 x 131072 and 32768 x 262144 are 2^33, and 32 bits keep the remainder after 2^32. A plan of the wrong shape, 65536 x 16384, gives 0 == 0 too. `uint64_t(a) * b` multiplies in 64 bits (`a * b` of two `uint32_t` is 32 bits, however large the answer). In `uint64_t` the right plan's two products are both 8589934592; the wrong plan's are 8589934592 and 4294967296, which differ.
 
-test "fits a texture too large ...":
-    FRG_REQUIRE_GPU(); watch = a ValidationWatch
-    in a block:
-        kit = MakeKit(); most = Largest(kit)
-        for (w, h) in (4 most.width, 2 most.height),
-                      (most.width, 4 most.height):
-            plan = Plan(kit, {w, h}); got = plan.image.extent
-            CHECK_MESSAGE got.width <= most.width
-                          and got.height <= most.height
-            CHECK_MESSAGE uint64(got.width) * h == uint64(got.height) * w
-            CHECK plan.image.mipLevels == MipLevelCount(got)
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
+**Also required.** Each message names the size asked for, and the plan's error detail when there is no plan. A test
+reads a `Result`'s error only when there is one.
 
-test "Every plan ... can make":
-    the same frame
-    requests: 1000 x 600; 1000 x 600 with srgb; 512 x 512 with hdr;
-              256 x 256 with cubes = 1; 3 most.width x 7
-    for each request r:
-        plan = Plan(kit, r)
-        image = Image::Create(kit's device, kit's allocator, plan.image)
-        CHECK_MESSAGE image, naming r's size and the error's detail
+**Write** the first two tests in `MyTests.cpp`.
+
+@details Need a reminder? A loop over a few pairs
+`for (const auto& [count, size] : {std::pair{2u, 64u}, std::pair{3u, 16u}})` walks a list written in place, an
+`std::initializer_list` (header `<initializer_list>`), naming each pair's halves `count` and `size`. The pairs are
+`std::pair`s (header `<utility>`).
+@end
+
+@nudge
+Both tests need `most`, and both need a plan or a stop. Which two small functions, above the tests in an unnamed
+namespace, would keep each test short?
+
+@nudge
+Where does a bug show in the table: in a plan that comes back wrong, or in a plan that does not come back? Which tool
+stops the test there, naming the request?
 
 @mine
 
-@seen The 5 problems on the last line are not this step's tests: they are the four tests of Steps 9 to 11 that
-need something, still empty, passing in worlds where they should have skipped (Step 7).
+@seen The 5 problems are not this step's tests: they are the four tests of Steps 9 to 11 that need something, still
+empty, passing in worlds where they should have skipped (Step 7).
 
-## Step 9 · A format feature, both ways {think}
+## Step 9 · A format feature, both ways {think sim=9}
 
-@job
-The two tests of the floating-point format. "PlanTexture picks 32-bit floats where the device can filter them" plans
-an HDR texture and expects `R32G32B32A32_SFLOAT`; "PlanTexture takes 16-bit floats where 32-bit ones cannot be
-filtered" plans the same texture and expects `R16G16B16A16_SFLOAT`. Each runs only on the kind of device its answer is
-right for, and on the other kind is skipped, with a reason that says what is missing.
+The two tests of the floating-point format. "PlanTexture picks 32-bit floats where the device can filter them" and
+"PlanTexture takes 16-bit floats where 32-bit ones cannot be filtered" plan the same HDR texture, and each runs only on
+the kind of device its answer is right for. `QueryFormatFeatures` ([Lesson 50](lesson:50#step-8), Step 8) gives a
+format's features; `optimal` is the 64-bit set for optimal tiling, which textures use:
 
-@idea
-1. **One question decides the branch.** `PlanTexture` takes `R32G32B32A32_SFLOAT` for an HDR texture when the device
-   can filter it, and `R16G16B16A16_SFLOAT` otherwise (the header; Step 3). Each test runs exactly where the code
-   takes its branch, so on every device one of the two runs and the other is skipped, and across the judge's worlds
-   both run somewhere.
-2. **Asked of the GPU.** A format's features belong to the GPU: no device turns them on, unlike Step 2's features.
-   `QueryFormatFeatures` ([Lesson 50](lesson:50#step-8)) takes the physical device and a format, and gives its
-   `FormatFeatures`; their `optimal` member is the 64-bit set for optimal tiling, which textures use. Under the pretend
-   layer the answer is the pretend GPU's (Step 5), so the same test asks the right thing in every world.
-3. **Exactly the code's question, and the judge's.** `PlanTexture.cpp` asks for both `SAMPLED_IMAGE` and
-   `SAMPLED_IMAGE_FILTER_LINEAR` in that set; the judge asks the same question to decide which of the two tests must
-   skip in each world. The set ANDed with the two bits must equal the two bits: "not zero" would ask whether it has
-   either, a different question. One function that asks, used by both tests, keeps the two questions the same.
-4. **The question needs the kit.** It is asked of the GPU the kit's device runs on, so it comes after the kit is made.
-   `FRG_REQUIRE_GPU_SUPPORT(condition, reason)` (`GpuSupport.hpp`) records a skip with its reason and returns from
-   the test, so nothing after it runs. The reason says what is missing: the judge prints it beside the skip ("right to
-   skip: ..."), and so does TestEngine; neither compares the words, but "skipped" alone would not say whether that was
-   meant.
-5. **A request about the format only.** 512 by 512, HDR: small and square, near no limit, so the format is the only
-   thing in question.
-6. **Two tests, not one with an if.** Each is run or skipped as a whole, and each has one meaning; one test with both
-   branches would pass everywhere and never say which one ran.
+```
+FormatFeatures r32 = QueryFormatFeatures(kit->gpu.device.PhysicalHandle(), VK_FORMAT_R32G32B32A32_SFLOAT);
+    // r32.optimal 0x40018000dd83: SAMPLED_IMAGE and SAMPLED_IMAGE_FILTER_LINEAR both in it
+TextureRequest sky{1024u, 1024u};
+sky.hdr = true;
+Result<TexturePlan> plan = PlanTexture(kit->gpu.device, sky);   // plan->image.format VK_FORMAT_R32G32B32A32_SFLOAT
+```
 
-@plan
-1. Above the tests, write a function that takes the kit and answers whether its GPU filters 32-bit floats: ask
-   `QueryFormatFeatures` about the kit's physical device and `VK_FORMAT_R32G32B32A32_SFLOAT`, take the `optimal` set,
-   and answer whether it holds both `VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT` and
-   `VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT`.
-2. In the 32-bit test, in the usual frame, after the kit is made: `FRG_REQUIRE_GPU_SUPPORT` with that answer, and the
-   reason `"this GPU cannot filter R32G32B32A32_SFLOAT"`.
-3. Plan a 512 by 512 HDR request with Step 8's function, and check the plan's format is
-   `VK_FORMAT_R32G32B32A32_SFLOAT`.
-4. In the 16-bit test, the same, with the answer turned round and the reason
-   `"this GPU filters R32G32B32A32_SFLOAT, so there is no fallback to see"`; check the format is
-   `VK_FORMAT_R16G16B16A16_SFLOAT`.
+A format's features belong to the GPU: no device turns them on, so there is one question here, not Step 2's two. Under
+the pretend layer the answer is the pretend GPU's.
 
-@rules
-the question: with optimal tiling, does `R32G32B32A32_SFLOAT` have both `SAMPLED_IMAGE` and `SAMPLED_IMAGE_FILTER_LINEAR`, asked of the GPU the kit's device runs on with `QueryFormatFeatures` | it is the question the code asks (`PlanTexture.cpp`: the optimal-tiling features, both bits; the header says only "when the device can filter that format"), and the one the judge asks to decide which of the two must skip in each world (`judge.txt`: `filters VK_FORMAT_R32G32B32A32_SFLOAT`, which `Judge.cpp` checks as both bits in `optimalTilingFeatures`). Asked differently, a test is "ok" where the judge expects "skipped", or the other way, and each is a problem on the correct code.
-the 32-bit test skips with `FRG_REQUIRE_GPU_SUPPORT` unless the answer is yes, and then expects the plan's format to be `R32G32B32A32_SFLOAT` | `judge.txt`: it needs the filtering, so it must skip on the smaller GPU and run on the other two. On a device that cannot filter the format there is nothing for it to check; the shipped empty test passed there, a problem (Step 7). No planted bug is caught by it (renders/matrix.out).
-the 16-bit test is the same with the condition the other way, and expects `R16G16B16A16_SFLOAT` | `judge.txt`: it "lacks" the filtering, so it runs only where 32-bit filtering is missing, which among the judge's worlds is only the smaller GPU. It is the one test that catches code taking 32-bit floats without asking (bug 02), and only there (renders/matrix.out).
+**The contract.** The 32-bit test runs only where the GPU's optimal set has both `SAMPLED_IMAGE` and
+`SAMPLED_IMAGE_FILTER_LINEAR` for `R32G32B32A32_SFLOAT`, and expects that format; the 16-bit test runs only where it
+lacks them, and expects `R16G16B16A16_SFLOAT`.
 
-@checks Problems on the correct code: 5 → 2 (the two float tests now skip where the judge expects). Bug 02 is caught only in the world "smaller", the one world where the 16-bit test runs.
+That is the question `PlanTexture.cpp` asks, and the one `judge.txt` names ("filters VK_FORMAT_R32G32B32A32_SFLOAT").
+Further cases, from `renders/make.out` (lines 6, 19 and 32) and `renders/matrix.out`:
 
-@hint
-`QueryFormatFeatures(physical, format)` returns a `FormatFeatures`; its `optimal` member is a `VkFormatFeatureFlags2`,
-the 64-bit answer, so the bits are the `_2_` ones: `VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT` and
-`VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT`. Mask with both and compare with both: a non-zero mask is "has
-either of them", a different question. One function that asks, used by both tests, keeps the two questions the same.
+| World | `r32.optimal` | The correct plan | Bug 02, R32 for every HDR texture |
+|---|---|---|---|
+| this GPU | `0x40018000dd83` | `R32G32B32A32_SFLOAT` | the same |
+| the smaller GPU | `0x40018000cd83`: no `FILTER_LINEAR` | `R16G16B16A16_SFLOAT` | `R32G32B32A32_SFLOAT`: the 16-bit test fails, `got: 109 == 97` |
+| without anisotropic filtering | `0x40018000dd83` | `R32G32B32A32_SFLOAT` | the same |
 
-@pseudo
-FiltersR32(kit):
-    need = SAMPLED_IMAGE | SAMPLED_IMAGE_FILTER_LINEAR   (the _2_ bits)
-    have = QueryFormatFeatures(kit's physical device,
-                               R32G32B32A32_SFLOAT).optimal
-    return (have & need) == need
+`got:` shows a format as its number: 109 is `VK_FORMAT_R32G32B32A32_SFLOAT`, 97 `VK_FORMAT_R16G16B16A16_SFLOAT`.
 
-test "picks 32-bit floats ...":
-    FRG_REQUIRE_GPU(); watch; in a block:
-        kit = MakeKit()
-        FRG_REQUIRE_GPU_SUPPORT(FiltersR32(kit),
-            "this GPU cannot filter R32G32B32A32_SFLOAT")
-        hdr = a 512 x 512 request, hdr = true
-        CHECK Plan(kit, hdr).image.format == R32G32B32A32_SFLOAT
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
+@byhand
+Q: In which of the judge's worlds does the 16-bit test run?
+A: Only on the smaller GPU, the one world whose `R32G32B32A32_SFLOAT` lacks `FILTER_LINEAR`. It is the only test that can catch bug 02.
+Q: `0x40018000dd83` and `0x40018000cd83`: which bit differs, and is `SAMPLED_IMAGE` (bit 0) still there?
+A: `0x1000`, bit 12, `SAMPLED_IMAGE_FILTER_LINEAR`. Bit 0 is in both: the smaller GPU can still sample the format, without filtering.
+Q: The question asked as "has either bit": `(set & both) != 0`. What does the judge say?
+A: On the smaller GPU, `SAMPLED_IMAGE` alone answers yes: the 32-bit test runs there and fails on the correct code (`got: 97 == 109`), and the 16-bit test is skipped where it should run. Two problems, and bug 02 NOT CAUGHT (`renders/judged.out`, "either").
+Q: One test with an `if`, checking R32 where the GPU filters and R16 where not. Why not?
+A: It runs everywhere and passes everywhere, and never says which branch it checked. Two tests are each run or skipped as a whole, and the judge holds each to its own world.
 
-test "takes 16-bit floats ...": the same, but
-    FRG_REQUIRE_GPU_SUPPORT(not FiltersR32(kit), the reason
-        "this GPU filters R32G32B32A32_SFLOAT, so there is no
-         fallback to see")         (one string, on one line)
-    and the format R16G16B16A16_SFLOAT
+**Also required.** Each skip's reason says what is missing, such as "this GPU cannot filter R32G32B32A32_SFLOAT": the
+judge prints it beside the skip, and does not compare the words.
+
+**Write** the two tests.
+
+@nudge
+Both tests ask the same question, one each way. Where should the question live so that the two can never ask it
+differently?
+
+@nudge
+`FRG_REQUIRE_GPU_SUPPORT` needs the question's answer, and the answer needs a physical device. Where in the test is
+the first point at which you have one?
 
 @mine
 
 @seen The 2 problems left are Steps 10 and 11's empty tests: the cube array test passing on the smaller GPU, and the
 anisotropy limit test on the GPU without anisotropic filtering.
 
-## Step 10 · Supported, and enabled {think}
+## Step 10 · Supported, and enabled {think sim=10}
 
-@job
-The two cube array tests. "PlanTexture makes a cube array on a device with imageCubeArray": on a GPU that has the
-feature, `PlanTexture`, on a device made with it turned on, plans two cubes as a `CUBE_ARRAY` view of 12 [[layers]], and the image can be
-made from the plan; on a GPU without the feature, the test is skipped, saying so. "PlanTexture refuses a cube array on
-a device made without imageCubeArray": on any GPU, `PlanTexture`, given a device made without the feature, refuses
-two cubes, with `NotSupported`, and names the feature.
+The two cube array tests, Step 2's two questions in code. "PlanTexture makes a cube array on a device with
+imageCubeArray" needs the feature. "PlanTexture refuses a cube array on a device made without imageCubeArray" needs
+nothing: every GPU can make a device without a feature. `kit` is a plain kit, and `cubeKit` one made by
+`FRG::Test::MakeKit` with a function that calls `SetImageCubeArray(true)` ([Lesson 26](lesson:26#step-21), Step 21):
 
-@idea
-1. **Two questions, one test each.** These are Step 2's two questions: what the GPU has, and what a device was made
-   with. The first test needs the feature, so it asks what the GPU has; the second tests the refusal on a device made
-   without the feature, and needs nothing.
-2. **Asking the GPU, through a kit of its own.** `vkGetPhysicalDeviceFeatures` fills a `VkPhysicalDeviceFeatures`
-   with what the physical device has, before any device is made with anything. A test reaches the physical device
-   through a kit (`PhysicalHandle()` of the kit's device); a plain kit asks for no feature, so no missing feature can stop it, and
-   what the GPU has does not depend on how that kit's device was made. Write the question as a small function: Step 11 asks it
-   again.
-3. **The question before the kit with the feature.** The order is the trap. A kit made with the feature on a GPU
-   without it fails, not skips: your `Device::Create` refuses a feature the GPU lacks
-   ([Lesson 23](lesson:23#step-10)), and `MakeKit` requires a device. So the skip comes first. The figure is this order.
-4. **Then a device that turns it on.** The code asks the device what it was made with, not the GPU (the header: "only
-   on a device created with imageCubeArray ENABLED"). `SetImageCubeArray(true)` ([Lesson 26](lesson:26#step-21)) turns
-   it on, given through `MakeKit`'s tweak, a function handed the `DeviceBuilder` before the device is built. Two cubes
-   then plan as a `CUBE_ARRAY` view of 12 [[layers]], six faces a cube, and `Image::Create` making the image is the
-   device's own answer that the plan is right.
-5. **The refusal runs everywhere.** Every GPU can make a device without the feature, so the second test asks nothing,
-   and runs in every world. It is the test that tells code asking the device from code asking the GPU (bug 01): on a
-   GPU that has the feature, code that asks the GPU plans the cube array where it must refuse.
-6. **What a refusal must say, and when to read it.** An error, its code `NotSupported`, the feature named in its
-   detail (the header), so the caller knows what to turn on. A `Result`'s error is read only when there is one: its
-   `GetError()` is undefined when it holds a value (`Result.hpp`, [Lesson 10](lesson:10)).
+```
+VkPhysicalDeviceFeatures gpuHas{};
+vkGetPhysicalDeviceFeatures(kit->gpu.device.PhysicalHandle(), &gpuHas);   // imageCubeArray VK_TRUE: the GPU has it
+bool made = kit->gpu.device.EnabledFeatures().imageCubeArray;          // false: kit's device was made without it
+TextureRequest pair{128u, 128u};
+pair.cubes = 2u;
+Result<TexturePlan> refused = PlanTexture(kit->gpu.device, pair);
+    // NotSupported: "a cube array needs the imageCubeArray feature, and this device was created without it"
+Result<TexturePlan> plan = PlanTexture(cubeKit->gpu.device, pair);   // VK_IMAGE_VIEW_TYPE_CUBE_ARRAY, 12 layers
+Result<Image> image = Image::Create(cubeKit->gpu.device, *cubeKit->allocator, plan->image);   // made
+```
 
-@figure ask_flow
+Two cubes are 12 [[layers]], six faces a cube. A test reads a `Result`'s error with `GetError()`, and its `Code()` and
+`Detail()`, only after checking there is one.
 
-@plan
-1. Above the tests, write a function that takes the kit and returns what its GPU has: a zeroed
-   `VkPhysicalDeviceFeatures`, filled by `vkGetPhysicalDeviceFeatures` from the kit's physical device.
-2. In the first test, in the usual frame: make a plain kit with `MakeKit()`, ask that function, and
-   `FRG_REQUIRE_GPU_SUPPORT` on its `imageCubeArray`, with the reason `"this GPU has no imageCubeArray"`.
-3. Then make the kit the test plans on: `MakeKit`, given a tweak that calls `SetImageCubeArray` with `true`.
-4. Plan two cubes of 256: a 256 by 256 request whose cube count is `2u`. Check the plan's `viewType` is
-   `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY` and its `arrayLayers` is `12u`. Make the image with `Image::Create`, and check it
-   was made, the error's detail in the message.
-5. In the second test, in the usual frame: a plain `MakeKit()`, no question. Call `PlanTexture` with the same request.
-   Check that it gave an error; only if it did, check that the error's code is `NotSupported` and that its detail
-   contains `"imageCubeArray"`.
+**The contract.** The first test skips unless the GPU has `imageCubeArray`, and then expects two cubes planned as a
+`CUBE_ARRAY` of 12 [[layers]] on a device made with it, and the image made. The second, on a plain kit in every world,
+expects `NotSupported` with `imageCubeArray` in the detail.
 
-@rules
-the first test asks the GPU, with `vkGetPhysicalDeviceFeatures`, before it makes a kit with the feature, and skips with its reason ("this GPU has no imageCubeArray") when `imageCubeArray` is false | `judge.txt`: the test needs `feature imageCubeArray`, so it must skip on the smaller GPU and run on the other two. A kit made with the feature on a GPU without it fails, not skips: your `Device::Create` refuses a feature the GPU lacks, `FeatureUnsupported`, the GPU's name then `" lacks: imageCubeArray"` (Lesson 23, Step 10's table, with Lesson 26, Step 21's row), and under the pretend layer the GPU lacks it, because the layer changes what `vkGetPhysicalDeviceFeatures2` reports too. `MakeKit`, through `MakeGpu`, `REQUIRE`s a device, so the test fails with "your device could not be created, so this test cannot run". Without that refusal in your framework, the pretend device itself would refuse `vkCreateDevice`, -8, `VK_ERROR_FEATURE_NOT_PRESENT`, as Step 5 measured with plain Vulkan. Either way: a failure, not a skip. This path was not run here: it is read from the code.
-the device the test plans on is made with `SetImageCubeArray(true)` (Lesson 26, Step 21), through `MakeKit`'s tweak | the code checks what the device was made with (`EnabledFeatures`; the header: "only on a device created with imageCubeArray ENABLED"); on a device without the feature the correct `PlanTexture` refuses the request, and the test fails on the correct code, a problem.
-two cubes of 256 (`cubes = 2`): the plan's `viewType` is `VK_IMAGE_VIEW_TYPE_CUBE_ARRAY` and its `arrayLayers` 12; and `Image::Create` makes it | the header: "a cube array: only on a device created with imageCubeArray ENABLED"; six faces a cube. The correct `PlanTexture` holds the test to it (expecting anything else fails there); no planted bug is caught by this test (renders/matrix.out).
-the second test uses a plain `MakeKit()` and asks no question | `judge.txt` gives it no "needs" line: a device made without the feature exists on every GPU, so the test runs in every world. On this GPU and on the one without anisotropic filtering, the GPU has `imageCubeArray`, so code that asks the GPU (bug 01) plans the cube array, and this test fails; on the smaller GPU both questions answer no, and bug 01 is not seen there (renders/matrix.out; the matrix figure, Step 6).
-two cubes must be refused: the result is an error, its code `ErrorCode::NotSupported`, and its detail contains `imageCubeArray` | the header's promise: `NotSupported` for a cube array on a device without `imageCubeArray` enabled. A `CUBE_ARRAY` view on such a device breaks VUID-VkImageViewCreateInfo-viewType-01004, and the driver does not refuse it: with plain Vulkan and a messenger that lets reported calls through, `vkCreateImageView` returned 0, `VK_SUCCESS` (Step 2's measurement). Only the validation layer reports it, where it is installed (1.4.357 here, Step 2's line 2; under the tests' messenger it also stops the call, which then returns -1000011001, `VK_ERROR_VALIDATION_FAILED_EXT`: measured in Step 2); the refusal in `PlanTexture` is what stops it everywhere. Bug 01 fails the first of the three checks; the code and the detail are held to the header by the correct code, and no planted bug reaches them.
-the code and the detail are read only when there is an error | `Result.hpp`: `GetError()` is "Undefined if HasValue is true"; a plan that wrongly succeeds fails the first check, with its own message. Checked only by reading it.
+Further cases (`renders/make.out`, `renders/matrix.out`, `renders/judged.out`):
 
-@checks Problems on the correct code: 2 → 1 (the cube array test now skips on the smaller GPU). Bug 01 is caught on this GPU and on the one without anisotropic filtering; it is not seen on the smaller GPU, where both questions answer no (renders/matrix.out).
+| Case | Result |
+|---|---|
+| bug 01, which asks the GPU, on `kit` | two cubes planned: `CUBE_ARRAY`, 12 [[layers]]. The second test fails, "two cubes were planned ..." |
+| bug 01 on the smaller GPU | refused: the GPU lacks the feature too, so both questions answer no. Not caught there |
+| `MakeKit` with `SetImageCubeArray(true)` on the smaller GPU | no kit: your `Device::Create` refuses it ([Lesson 23](lesson:23#step-10), Step 10), `got: an error: llvmpipe (LLVM 21.1.7, 256 bits) lacks: imageCubeArray`, and the test fails |
+| one cube (`cubes = 1`) on `kit` | a `CUBE` view of 6 [[layers]]: no feature needed |
 
-@hint
-`vkGetPhysicalDeviceFeatures(physical, &features)` fills a `VkPhysicalDeviceFeatures`; zero it first (`{}`). `MakeKit`
-takes a tweak, a function given the `DeviceBuilder` before the device is built:
-`FRG::Test::MakeKit([](DeviceBuilder& b) { b.SetImageCubeArray(true); })`. `Result`'s error has `Code()` and `Detail()`;
-`std::string::find` returns `npos` when the text is not there. Write the GPU question as a small function: Step 11
-asks it again.
+@byhand
+Q: The first test makes `cubeKit` first, then asks the GPU through it, then skips. What does the judge say on the smaller GPU?
+A: FAILED, not skipped: "your device could not be created, so this test cannot run: llvmpipe (LLVM 21.1.7, 256 bits) lacks: imageCubeArray". The test never reached its question (`renders/judged.out`, "order"). Ask first, through a plain kit.
+Q: The first test asks `kit->gpu.device.EnabledFeatures().imageCubeArray` instead of the GPU. Where does it run?
+A: Nowhere: a plain kit's device is made without the feature on every GPU, so it is skipped in all three worlds. The judge objects twice ("on a device that has what it needs: here it checks nothing") and notes that it "ran in no world" (`renders/judged.out`, "enabled"). Fixit 52a is that mistake, with anisotropy.
+Q: In which worlds does the second test catch bug 01?
+A: This GPU and the one without anisotropic filtering, which both have `imageCubeArray`. On the smaller GPU bug 01 also refuses (`renders/matrix.out`).
 
-@pseudo
-GpuFeatures(kit):
-    has = a zeroed VkPhysicalDeviceFeatures
-    vkGetPhysicalDeviceFeatures(kit's physical device, &has)
-    return has
+**Write** the two tests.
 
-test "makes a cube array ...":
-    FRG_REQUIRE_GPU(); watch; in a block:
-        FRG_REQUIRE_GPU_SUPPORT(GpuFeatures(a plain kit).imageCubeArray,
-            "this GPU has no imageCubeArray")
-        kit = MakeKit, the tweak: SetImageCubeArray(true)
-        two = a 256 x 256 request, cubes = 2
-        plan = Plan(kit, two)
-        CHECK plan.image.viewType == CUBE_ARRAY
-        CHECK plan.image.arrayLayers == 12
-        CHECK_MESSAGE Image::Create(...plan.image) succeeded
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
+@details Need a reminder? A function written in place
+`[](DeviceBuilder& b) { b.SetImageCubeArray(true); }` is a lambda: a function with no name, written where it is passed.
+`MakeKit` takes one as its first argument and calls it with its `DeviceBuilder` before it builds the device.
+@end
 
-test "refuses a cube array ...":
-    FRG_REQUIRE_GPU(); watch; in a block:
-        kit = MakeKit()                    (no tweak, no question)
-        two = a 256 x 256 request, cubes = 2
-        plan = PlanTexture(kit's device, two)
-        CHECK_MESSAGE plan is an error
-        if it is:
-            CHECK its code == NotSupported
-            CHECK_MESSAGE its detail contains "imageCubeArray"
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
+@nudge
+The kit with the feature cannot be made on a GPU without it. What must the test know before it makes that kit, and
+which kit can tell it?
+
+@nudge
+The second test checks three things about one refusal. Which of them may it read when `PlanTexture` wrongly returned a
+plan?
 
 @mine
 
 @seen The 1 problem left is Step 11's empty anisotropy limit test, passing on the GPU without anisotropic filtering.
 
-## Step 11 · Anisotropy: a feature and a limit {quick}
+## Step 11 · Anisotropy: a feature and a limit {quick sim=11}
 
-@job
-The two anisotropy tests. "PlanTexture keeps anisotropy within the device's limit": on a GPU with `samplerAnisotropy`,
-`PlanTexture`, on a device made with it on, is asked for more anisotropy than the device's limit, and the plan must
-give exactly the limit, which then makes a sampler. "PlanTexture turns anisotropy off on a device made without
-samplerAnisotropy": on any GPU, `PlanTexture`, on a device made without the feature, is asked for 8, and the plan
-must give 1, which makes a sampler too.
+Step 10's two tests again, for `samplerAnisotropy`, with a limit on top: the plan's anisotropy is never more than the
+device's `maxSamplerAnisotropy`, which `Properties().limits` holds ([Lesson 10](lesson:10#step-28), Step 28). `kit` is
+Step 10's plain kit, and `anisoKit` is made with `SetSamplerAnisotropy(true)`:
 
-@idea
-1. **Step 10's pattern, for a second feature.** The test that needs `samplerAnisotropy` asks the GPU first (Step 10's
-   function answers this too) and skips without it; then it plans on a device made with
-   `SetSamplerAnisotropy(true)` ([Lesson 26](lesson:26#step-21)), because the code asks the device what it was made
-   with. The test of the refusal asks nothing, and runs everywhere.
-2. **On top of the feature, a limit.** The device's `Properties()` ([Lesson 10](lesson:10#step-28)) is its GPU's
-   `VkPhysicalDeviceProperties`; `limits.maxSamplerAnisotropy` in it is a `float`, at least 16 where the feature is
-   (Step 4). 16 is the floor, not a promise of what a GPU reports: ask above the device's own number, not above 16.
-3. **Expect the limit, exactly.** The header says the plan's anisotropy is never more than the limit; asked for more,
-   the plan holds the device's own number, unchanged, so the comparison needs no tolerance.
-4. **The refusal, whatever is asked.** On a device made without the feature, the plan's anisotropy is 1, none (the
-   header). Any request above 1 shows whether the plan turned it off.
-5. **The device judges the plan.** A `SamplerDesc` turns anisotropic filtering on when its `maxAnisotropy` is above 1
-   (`Sampler.hpp`); `Sampler::Create` ([Lesson 26](lesson:26#step-24)) makes the sampler or gives an error, with the
-   validation layer watching: above 1 without the feature breaks VUID-VkSamplerCreateInfo-anisotropyEnable-01070,
-   above the limit 01071.
+```
+float most = anisoKit->gpu.device.Properties().limits.maxSamplerAnisotropy;   // 16
+TextureRequest grass{1024u, 1024u};
+grass.anisotropy = 4.0f * most;
+Result<TexturePlan> plan = PlanTexture(anisoKit->gpu.device, grass);   // plan->anisotropy 16: the limit
+Result<TexturePlan> none = PlanTexture(kit->gpu.device, grass);        // none->anisotropy 1: kit was made without it
+SamplerDesc fromPlan;
+fromPlan.maxAnisotropy = plan->anisotropy;
+Result<Sampler> sampler = Sampler::Create(anisoKit->gpu.device, fromPlan);   // made
+```
 
-@plan
-1. In the limit test, in the usual frame: a plain kit, Step 10's function, and `FRG_REQUIRE_GPU_SUPPORT` on its
-   `samplerAnisotropy`, with the reason `"this GPU has no samplerAnisotropy"`.
-2. Make the kit the test plans on with a tweak that calls `SetSamplerAnisotropy` with `true`. Take the limit:
-   `maxSamplerAnisotropy`, in the limits of the device's `Properties()`.
-3. Plan a 512 by 512 request that asks for four times the limit; check that the plan's anisotropy equals the limit.
-4. Make a `SamplerDesc` whose `maxAnisotropy` is the plan's anisotropy; make a sampler from it with `Sampler::Create`
-   and the kit's device, and check that it was made, the error's detail in the message.
-5. In the refusal test, in the usual frame: a plain `MakeKit()`, no question. Plan a 512 by 512 request that asks for
-   `8.0f`; check that the plan's anisotropy is `1.0f`; make the sampler the same way, and check that it was made.
+**The contract.** "PlanTexture keeps anisotropy within the device's limit" skips unless the GPU has `samplerAnisotropy`,
+and then expects exactly the device's limit for a request above it. "PlanTexture turns anisotropy off on a device made
+without samplerAnisotropy" expects 1 on a plain kit in every world. Each makes a sampler from its plan with
+`Sampler::Create` ([Lesson 26](lesson:26#step-24), Step 24).
 
-@rules
-the limit test asks the GPU for `samplerAnisotropy` first, as Step 10's test asks for `imageCubeArray`, and skips with its reason ("this GPU has no samplerAnisotropy") | `judge.txt`: it needs `feature samplerAnisotropy`, so it must skip on the GPU without anisotropic filtering. A kit with the feature, made before the question, would fail there, not skip, for Step 10's reason: your `Device::Create` refuses `samplerAnisotropy` on a GPU that lacks it, `FeatureUnsupported` (Lesson 23, Step 10, with Lesson 26, Step 21's row), and `MakeGpu` `REQUIRE`s a device; without that refusal, the pretend layer refuses a `vkCreateDevice` that turns on a feature it hides (`tools/pretend-layer`). Read from the code, not run here.
-then a device made with `SetSamplerAnisotropy(true)` (Lesson 26, Step 21) | the code checks what the device was made with (the header: "only on a device created with samplerAnisotropy enabled"); without it the correct plan's anisotropy is 1, and the test fails on the correct code, a problem.
-`most` is the device's `Properties().limits.maxSamplerAnisotropy`; ask for 4 × most; the plan's anisotropy must equal `most`, exactly | the header: "never more than its limit, maxSamplerAnisotropy"; `PlanTexture.cpp` clamps the request to the limit, so the plan holds the device's own number. The judge cannot tell a test that assumes 16: every world here reports 16 (the fourth line of Step 2's measurements and of Step 5's; the GPU without the feature too, measured), so asking the device is checked only by reading it. On a GPU that reports more, a test that assumed 16 fails on correct code. No planted bug is caught by this test (renders/matrix.out).
-the refusal test uses a plain kit, asks for 8, and expects 1 exactly | the header: "without the feature, the plan's anisotropy is 1 (none)". It runs in every world, so code that uses anisotropy whether or not the device was made with it (bug 06) fails it in all three (renders/matrix.out).
-in both, a `SamplerDesc` with `maxAnisotropy` set to the plan's anisotropy makes a sampler with `Sampler::Create`, which must succeed | above 1 without the feature is VUID-VkSamplerCreateInfo-anisotropyEnable-01070, above the limit 01071 (Lesson 26, Step 23): the device and the validation layer judge the plan. Bug 06 already fails the check above, so no planted bug needs this one: checked only by reading it.
+Bug 06 keeps the request on any device: on `kit`, 8 asked gives 8, and the second test fails in all three worlds
+(`renders/matrix.out`). Its sampler fails too: validation layer 1.4.357 reports
+VUID-VkSamplerCreateInfo-anisotropyEnable-01070, "If the samplerAnisotropy feature is not enabled, anisotropyEnable
+must be VK_FALSE", the tests' messenger stops the call, and the watch counts the error.
 
-@checks Problems on the correct code: 1 → 0 (the anisotropy limit test now skips on the GPU without anisotropic filtering). Bug 06 is caught in all three worlds (renders/matrix.out).
+Every world here reports 16 (`renders/make.out` lines 4, 17 and 30), so a test that expects 16, not the device's own
+number, passes here; on a GPU that reports more it fails on the correct code. Nothing here runs that: it is checked
+only by reading.
 
-@hint
-`kit->gpu.device.Properties()` is the GPU's `VkPhysicalDeviceProperties`; the limit is a `float`. Step 10's
-function that asks the GPU answers `samplerAnisotropy` too. A `SamplerDesc` turns anisotropic filtering on when
-`maxAnisotropy` is above 1 (`Sampler.hpp`); `Sampler::Create(device, desc)` is Lesson 26, Step 24.
-
-@pseudo
-test "keeps anisotropy within the device's limit":
-    FRG_REQUIRE_GPU(); watch; in a block:
-        FRG_REQUIRE_GPU_SUPPORT(
-            GpuFeatures(a plain kit).samplerAnisotropy,
-            "this GPU has no samplerAnisotropy")
-        kit = MakeKit, the tweak: SetSamplerAnisotropy(true)
-        most = kit's device Properties().limits.maxSamplerAnisotropy
-        sharp = a 512 x 512 request, anisotropy = 4 * most
-        plan = Plan(kit, sharp)
-        CHECK plan.anisotropy == most
-        desc = a SamplerDesc, maxAnisotropy = plan.anisotropy
-        CHECK_MESSAGE Sampler::Create(kit's device, desc) succeeded
-    FRG_CHECK_NO_VALIDATION_ERRORS(watch)
-
-test "turns anisotropy off ...":
-    the same frame, a plain kit, no question
-    sharp = a 512 x 512 request, anisotropy = 8
-    plan = Plan(kit, sharp); CHECK plan.anisotropy == 1
-    the sampler, made the same way, must succeed
+**Write** the two tests.
 
 @mine
 
@@ -596,7 +529,6 @@ test "turns anisotropy off ...":
 ## Step 12 · Run the judge {quick}
 
 ```
-REM Linux: ./JudgeTests.sh 52
 JudgeTests.bat 52
 ```
 
@@ -610,28 +542,25 @@ PlanTexture refuses a cube array on a device made without imageCubeArray | runs 
 PlanTexture keeps anisotropy within the device's limit | needs the feature
 PlanTexture turns anisotropy off on a device made without samplerAnisotropy | runs everywhere; bug 06
 
-The bugs in the second column are every bug the test fails on, in any world, from a run of every build in every world
-kept beside this page; the judge itself names only the first test that catches each bug, so it names the first test
-for bugs 04, 05 and 07, and never the second.
+The bugs in the last column are every bug the test fails on, in any world (`renders/matrix.out`). The judge names only
+the first test that catches each bug.
 
 **Done when** the judge says PASS. On your own GPU the first world is that GPU, so which tests skip there may differ
-from the course's: the judge asks your device, as it asks the pretend ones. If a test ran in no world at all (your GPU
-lacks a feature, and so does every pretend world), the judge says so: that test is unchecked on your machine. JudgeTests
-was run here on Linux only; `JudgeTests.bat` and the pretend layer on Windows have not been run, and may need fixes.
+from the course's: the judge asks your device, as it asks the pretend ones. If a test ran in no world at all, the judge
+says so: that test is unchecked on your machine.
 
 @box At work
-Real test suites ask the same way. The Vulkan conformance tests report a test as "NotSupported" where the device lacks
-what it needs, which is neither a pass nor a fail; and teams run them on several devices, real or described by the
-Khronos Profiles layer, because no one device runs every test. The question to ask of every test that skips: on which
-device does it run, and who runs that device?
+A larger test suite meets the same question: a test that needs what a device lacks must say so, not pass, and no one
+device runs every test, so the suite runs on several. Where the other devices are not at hand, they can be pretended:
+this course does it with `FRG_PRETEND`, and the Vulkan SDK's Khronos Profiles layer (Step 5's Deeper box) does it from a
+device description file. A test that skips everywhere you run it is checked nowhere.
 @end
 
 # Going deeper
 
 @details Why the judge asks each world with plain Vulkan
-The judge decides which tests must skip by asking the device itself, not your code and not your tests, as
-`GpuSupport.hpp` asks whether there is a GPU at all: a bug in your framework or a wrong question in your test cannot then
-make the judge expect the wrong thing.
+The judge decides which tests must skip by asking the device itself, not your framework and not your tests: a bug in
+your framework or a wrong question in your test cannot then make the judge expect the wrong thing.
 @end
 
 # Where this shows up next

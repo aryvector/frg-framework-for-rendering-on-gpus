@@ -7,7 +7,7 @@ A colleague's `Groups.hpp` works out how many workgroups the brighten shader nee
 which has a bounds check, over a picture of 100 by 75 held in a buffer, with the groups `GroupsFor` gives. It passes
 when every pixel was brightened exactly once, the 64 words after the picture are untouched, your Lesson 55
 `ValidateDispatch` finds nothing wrong with the dispatch, and the validation layer reports nothing. It builds on your
-Lesson 55, so FixIt runs it only once `TestEngine 55` has passed. Fix `Groups.hpp`; leave `main.cpp` as it is.
+Lesson 55, so FixIt runs it only once `TestEngine.bat 55` has passed. Fix `Groups.hpp`; leave `main.cpp` as it is.
 
 @output
 12 by 9 groups cover 96 by 72 pixels of the 100 by 75: 588 pixels are never brightened, the last 4 columns and the last

@@ -2,7 +2,8 @@ lesson: 56
 title: The dispatch model
 emoji: 🧭
 kind: Shader
-time: about three hours: ten minutes of warm-up, thirty-five of reading with measurements, then thirteen steps over two apps, each run.
+shape: 4
+time: about three hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two apps, each run.
 
 # Warm-up
 
@@ -14,15 +15,13 @@ you open a hint, work out how many groups of 8 a picture 100 pixels wide needs, 
 # Before you start
 
 @outcome
-Your first two applications on your framework, each running a compute shader of yours, and the course's `RunApps`
-checks both. App A paints a postcard of the Mandelbrot set, one invocation a pixel, and lays it on a table. App B plays
-the Game of Life on a board whose edges join, one invocation a cell and one generation a frame, and at generation 64
-checks the GPU's board against a run of its own on the CPU: the green frame is that check passing. Measured first, on
-the course's GPU: what every built-in holds in a small dispatch, what a write past the edge of an image does, and what
-each likely mistake in the two apps looks like to the checks.
+Your first two applications on your framework, each running a compute shader of yours, both checked by the course's
+`RunApps`. App A paints a postcard of the Mandelbrot set, one invocation a pixel, and lays it on a table. App B plays
+the Game of Life on a board whose edges join, one invocation a cell and one generation a frame, and checks the GPU's
+board against a run of its own on the CPU: the green frame is that check passing.
 
-**Time:** about three hours: ten minutes of warm-up, thirty-five of reading with measurements, then thirteen steps over
-two apps, each run.
+**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
+apps, each run.
 
 @figure route
 
@@ -32,105 +31,118 @@ two apps, each run.
 
 ## Step 1 · What an invocation knows {background}
 
-Lesson 55, Step 2 drew the grid: the shader fixes the size of a group, `vkCmdDispatch` says how many groups. Each
-invocation then reads where it is from built-in variables. A shader that writes them all into a buffer, one record per
-invocation, dispatched as 3 by 2 groups of 4 by 2 (`renders/make.sh`: a plain Vulkan program, `renders/measure56.cpp`,
-on lavapipe, with the validation layer, version 1.4.357):
+A compute shader that paints a picture runs once for each pixel. Each run of it, an invocation, must find out which
+pixel is its own. [Lesson 55](lesson:55#step-2), Step 2 drew the grid it lives in: the shader fixes the size of one
+workgroup, and `vkCmdDispatch` says how many workgroups run. An invocation reads its place from built-ins, the
+variables the GPU fills in for every run of a shader, as it filled `gl_FragCoord` in [Lesson 02](lesson:2#step-3).
 
-@terminal renders/make.out 1-10
+A shader that writes its built-ins into a buffer, one record per invocation, dispatched as 3 by 2 groups of 4 by 2
+invocations (`renders/measure56.cpp`, a plain Vulkan program; `renders/make.py` builds it with cl and runs it on
+lavapipe, the course's GPU, with the validation layer 1.4.357, both named in its first two lines; seven of the 48
+records):
+
+@terminal renders/make.out 1-12
 
 @figure grid
 
-Six numbers, at three scales. `gl_WorkGroupID` is which group; `gl_LocalInvocationID` is where in its group, from 0 to
-the group's size less one, the same in every group; `gl_GlobalInvocationID` is where in the whole grid, the group times
-the group's size plus the local. `gl_LocalInvocationIndex` is the local place as one number, row after row,
-`local.y × 4 + local.x` here. `gl_NumWorkGroups` is the dispatch's counts and `gl_WorkGroupSize` the shader's local
-size, the same for every invocation. The validation layer reported nothing (line 10: the program's own messenger
-counts every error the layer reports).
+| Built-in | What it holds | For invocation (6, 3) |
+|---|---|---|
+| `gl_WorkGroupID` | which group | (1, 1) |
+| `gl_LocalInvocationID` | the place in its group, 0 to the group's size less 1 | (2, 1) |
+| `gl_GlobalInvocationID` | the place in the whole grid | (6, 3) |
+| `gl_LocalInvocationIndex` | the place in its group as one number, row after row | 6 |
+| `gl_NumWorkGroups` | the dispatch's counts, the same for every invocation | (3, 2) |
+| `gl_WorkGroupSize` | the shader's local size, the same for every invocation | (4, 2) |
+
+The program's own messenger counted every error the layer reported: none (line 12).
 
 ## Step 2 · One invocation a pixel, one invocation a cell {background}
 
-Both apps of this lesson use the grid the same way: lay it over the thing being computed, so that an invocation's
-global x and y are the place it works on.
+Both apps lay the grid over the thing being computed, so that an invocation's global x and y are the place it works on.
 
-- **App A, the postcard.** The card is an image of 481 by 321 pixels. One invocation a pixel: invocation (x, y) works
-  out the colour of pixel (x, y), a point of the Mandelbrot set's plane in the top 297 rows, a place on the palette in
-  the 24 rows of the strip below, and stores it.
-- **App B, life on a torus.** The board is 121 by 121 cells. One invocation a cell: invocation (x, y) counts the live
-  neighbours of cell (x, y) in this generation, stores the cell's age in the next, and paints the cell's colour.
+- **App A, the postcard.** The card is an image of 481 by 321 pixels. Invocation (x, y) works out the colour of pixel
+  (x, y) and stores it: a point of the Mandelbrot set's plane in the top 297 rows, the palette in the 24 rows below
+  (the README's split).
+- **App B, life on a torus.** The board is 121 by 121 cells. Invocation (x, y) counts the live neighbours of cell
+  (x, y), stores the cell's age in the next generation, and paints the cell's colour.
 
-Neither size is a multiple of the group's 8: on purpose. Every picture check of `Apps/56a/expected.spec` and
-`Apps/56b/expected.spec` reads a pixel, or a region, that one of the mistakes of Step 5 changes; two in each app read
-the last column and the last row, which only a count of groups rounded up reaches (Step 4).
+Neither size is a multiple of the group's 8, on purpose: two checks of each app read the last column and the last row,
+which only a count of groups rounded up reaches (Step 4).
 
 ## Step 3 · Writing without an attachment {background}
 
-A compute shader has no colour attachment and returns nothing: it writes where it chooses, here with `imageStore`
-into a {{storage image|storage-image|storage images|An image a shader reads and writes by its integer texel coordinates, with imageLoad and imageStore, rather than sampling it or drawing into it: made with VK_IMAGE_USAGE_STORAGE_BIT, bound as VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, in the GENERAL layout while the shader uses it.}}:
-one store for each invocation, at its place. The shader declares the image with a line such as App A's:
+A compute shader has no colour attachment and returns nothing. It writes where it chooses, here into a
+{{storage image|storage-image|storage images|An image a shader reads and writes by its integer texel coordinates, with imageLoad and imageStore, rather than sampling it or drawing into it: made with VK_IMAGE_USAGE_STORAGE_BIT, bound as VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, in the GENERAL layout while the shader uses it.}}
+with `imageStore`: one store per invocation, at its place. A shader declares such an image so:
 
 ```
-layout(set = 0, binding = 0, rgba8) uniform writeonly image2D card;
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D img;
 ```
 
-`rgba8` is the format the shader sees the image in, Vulkan's `R8G8B8A8_UNORM`; `writeonly` says it is never read here.
-On the C++ side the image needs `VK_IMAGE_USAGE_STORAGE_BIT`, a format the device allows as a storage image, a
-descriptor of type `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, and, while the shader writes it, the layout
-`VK_IMAGE_LAYOUT_GENERAL`. What the course's GPU allows, for the formats these apps meet (`renders/formats.sh`):
+`rgba8` is the format the shader sees, Vulkan's `R8G8B8A8_UNORM`; `writeonly` says the shader never reads it. On the
+C++ side the image needs `VK_IMAGE_USAGE_STORAGE_BIT`, a format the device allows as a storage image, a descriptor of
+type `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, and the layout `VK_IMAGE_LAYOUT_GENERAL` while the shader writes it. What
+lavapipe allows, for the formats these apps meet (`renders/formats.out`, from the SDK's vulkaninfo):
 
 @terminal renders/formats.out 1-8
 
-Why not store straight into the framework's target? Headless, the target is `R8G8B8A8_UNORM` with storage usage
-(`Framework/App.hpp`, `CreateDevice`), so it could be. With `--window` it is a swapchain image, which your framework makes
-`B8G8R8A8_UNORM`, with the colour attachment usage and the two transfer usages only ([Lesson 37](lesson:37#step-16),
-Step 16), and a storage image's view must have storage usage (`VUID-VkWriteDescriptorSet-descriptorType-00339`). So each app writes an image of its own and puts it on the target
-with `vkCmdBlitImage`, which converts between the two formats. A copy, `vkCmdCopyImage`, would not: it does no format
-conversion, and red and blue would change places. No window can be opened here, as this machine has no display; the
-framework's `--headless_surface` runs the same window path on a surface with no screen: a swapchain, its images as the
-targets, each frame presented. Both finished apps on it, each capture checked against its `expected.spec`
-(`renders/window.sh`, with the validation layer named in the first line):
+The framework's target could take the stores only offscreen: there, as `RunApps` runs every check, it is
+`R8G8B8A8_UNORM` with storage usage. With a window it is a swapchain image, `B8G8R8A8_UNORM`, made with the colour
+attachment usage and the two transfer usages only ([Lesson 37](lesson:37#step-16), Step 16), and a storage image's view
+must have storage usage (`VUID-VkWriteDescriptorSet-descriptorType-00339`). So each app writes an image of its own and
+puts it on the target with `vkCmdBlitImage`, a copy from one image to another made by the GPU, which may change the
+size as it goes ([Lesson 29](lesson:29#step-1), Step 1) and here also converts between the two formats. Both finished
+apps, built with GLFW and run with `--window` as `RunApps.bat 56a window` runs them, each in a window that opened here,
+each capture checked against its `expected.spec`:
 
 @terminal renders/window.out 1-12
 
-And why does App A's shader encode its colours with the sRGB curve itself (Lesson 46, Step 2)? An `_SRGB` image would
-encode on the way in (Lesson 46, Step 5), but neither `_SRGB` format above may be a storage image on this GPU. So the
-card is `UNORM`, it stores the numbers it is given, and the curve is the shader's.
+Neither `_SRGB` format may be a storage image on this GPU, so App A's card is `UNORM`: it stores the numbers it is
+given, and its shader applies the sRGB curve itself ([Lesson 46](lesson:46#step-2), Step 2).
 
 ## Step 4 · The edge, and a write past it {background}
 
-481 is not a multiple of 8. 60 groups reach column 479, so a row of the card needs 61, and they cover 488 columns: in
-the last group of every row, seven invocations have no pixel. The same on y: 321 rows need 41 groups. So 488 by 328
-invocations run for 481 by 321 pixels, 5663 of them with nothing to write. App B's 121 cells a side need 16 groups of 8
-each way: 128 by 128 invocations for 14641 cells, 1743 with no cell.
+481 is not a multiple of 8. By arithmetic: 60 groups reach column 479, so a row of the card needs 61, and they cover
+488 columns: in the last group of every row, seven invocations have no pixel. 321 rows need 41 groups. So 488 by 328
+invocations run for 481 by 321 pixels, 5663 of them with nothing to write. App B's 121 cells a side need 16 groups each
+way: 128 by 128 invocations for 14641 cells, 1743 with no cell.
 
 @figure edge
 
-What does such a write do? For an image, Vulkan says: "If the coordinates are out of bounds, the write is discarded"
-(the specification, Vulkan-Docs 1.4.357, chapter "Images", section "Image Writes"). So App A without its bounds check
-draws the same picture, and every check passes:
+For an image, Vulkan says what such a write does: "If the coordinates are out of bounds, the write is discarded"
+(the specification, Vulkan-Docs 1.4.357, chapter "Images", section "Image Writes"). App A with no bounds check passes
+every check (run a04):
 
-@terminal renders/appvariants.out 74-83
+@terminal renders/appvariants.out 76-85
 
-For a buffer it is not so: Lesson 55, Step 3 measured 24 words written past the end of the problem. So the bounds
-check stays in both shaders: an invocation whose x or y is not inside the image's size returns before it does anything.
-The same shader writing a buffer would be wrong without it. And App B's invocations also read: one with no cell would
-read its own place past the board's edge, and for a read Vulkan makes no such promise (the same chapter's "Image
-Reads" sends a read out of bounds to "Shader Out-of-Bounds Memory Access": without a robustness feature turned on, an
-app must not make one). No check can tell whether the bounds check is there; both READMEs say so.
+For a buffer it is not so: [Lesson 55](lesson:55#step-3), Step 3 measured 24 words written past the end of the problem.
+And App B's invocations also read: one with no cell would read past the board's edge, which Vulkan does not allow
+without a robustness feature turned on (the specification's "Shader Out-of-Bounds Memory Access", where the same
+chapter's "Image Reads" sends a read past the edge). So both shaders keep the bounds check, and no check can tell
+whether it is there.
 
 ## Step 5 · Measured: what each mistake looks like {background}
 
-Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework, on lavapipe,
-with the validation layer, version 1.4.357 (`renders/appvariants.sh`; the mistakes are `renders/variants/*.patch`,
-written by `renders/make_variants.py`; what each run said is in `renders/appvariants.out`, less the Why and Hint
-paragraphs under a failed check):
+Each finished app was changed one way at a time and run as `RunApps` runs it: 27 mistakes, each `renders/variants/`
+patch one of them, and `renders/appvariants.out` what `RunApps` said to each, with the reference framework, on
+lavapipe, with the validation layer 1.4.357. The steps that write the code name the mistakes that belong to them.
 
-| Run | Lesson | The change | Where `RunApps` stops | The checks that fail |
+Every check of both apps fails for at least one mistake aimed at it. Two mistakes pass every check: a missing bounds
+check (a04, Step 4) and a missing barrier between App B's frames (b09, Step 19). A layout, a barrier, a buffer's usage
+or a view's type done wrong (a09 to a13, b08) stops at stage 4, so stage 5 never judges its picture: the validation
+layer reports each of them.
+
+The layer reports to FRG's messenger, which lets each reported call go on: the run goes to its end, captures its
+frame, and then fails, exit code 1, on its count of errors ("The validation layer reported 1 error(s)"). `RunApps`
+stops at stage 4 on that exit code, or on a hazard.
+
+@details Deeper: all 27 runs
+| Run | Its lesson | The change | Where `RunApps` stops | The checks that fail |
 |---|---|---|---|---|
 | a01 | 56 | the groups rounded down, 60 x 40 | stage 5, 7 of 9 | the last column, the last row |
 | a02 | 56 | rounded down on y only, 61 x 40 | stage 5, 8 of 9 | the last row |
 | a03 | 56 | the pixel from `gl_LocalInvocationID` | stage 5, 3 of 9 | the six of the strip |
-| a04 | 56 | no bounds check | passes, 9 of 9 | none: Step 4 |
+| a04 | 56 | no bounds check | passes, 9 of 9 | none |
 | a15 | 56 | the plane's x growing to the left | stage 5, 8 of 9 | the needle |
 | a16 | 56 | no `imageStore` | stage 3 | "The card is written as a storage image" |
 | a17 | 56 | the point from the pixel, not from its offset from the middle | stage 5, 7 of 9 | inside the set, the needle |
@@ -147,36 +159,25 @@ paragraphs under a failed check):
 | b01 | 56 | the groups rounded down, 15 x 15 | stage 5, 1 of 5 | the verdict, the still life, the last column, the last row |
 | b02 | 56 | the shader's board a plane, not a torus | stage 5, 1 of 5 | the verdict, the still life, the last column, the last row |
 | b10 | 56 | no `imageStore` | stage 3 | "The next generation is written as a storage image" |
-| b07 | 48 | both views of layer 0 | stage 5, 1 of 5 | the verdict, the generation, the still life, the last column (a race: Step 15) |
-| b08 | 48 | `2D_ARRAY` views | stage 4 | validation errors: ten, the layer's limit for one message, at the first five dispatches |
+| b07 | 48 | both views of layer 0 | stage 5, 0 of 5 | all five, here and in three more runs (a race: Step 15) |
+| b08 | 48 | `2D_ARRAY` views | stage 4 | validation errors |
 | b03 | 53 | the CPU's board a plane, not a torus | stage 5, 4 of 5 | the verdict |
 | b04 | 53 | the CPU one generation short | stage 5, 4 of 5 | the verdict |
 | b05 | 37 | set 0 every frame | stage 5, 0 of 5 | all five |
 | b06 | 37 | the slot of the frame after | stage 5, 0 of 5 | all five |
-| b09 | 37 | no barrier between one frame's dispatch and the next | passes, 5 of 5 | none: Step 19 |
+| b09 | 37 | no barrier between one frame's dispatch and the next | passes, 5 of 5 | none |
 
-The lessons are those each mistake belongs to: this lesson's (56), and the older ones the apps use.
-
-Every check of both apps fails for at least one mistake aimed at it, and each older lesson's mistakes are caught: by
-a check of the picture, or at stage 4. Two kinds of mistake pass. A missing bounds check cannot be seen in an image
-(Step 4). And a layout, a barrier, a buffer's usage or a view's type done wrong changes no pixel on this GPU: the
-validation layer, which `RunApps` always runs with its synchronisation checks on, reported every such mistake measured
-here (a09 to a13, b08) but one, the barrier between frames (b09): without it the run passed, the framework waiting for
-each frame's fence before the next. Right only by luck: write it, and check it by reading.
-
-The layer reports to FRG's own messenger, which lets each reported call go on, as the specification asks of an
-application: the run goes to its end, captures its frame, and then fails, exit code 1, on its count of errors ("The
-validation layer reported 1 error(s)", run a09). `RunApps` stops at stage 4 on that exit code, or on a hazard.
+"Its lesson" is the lesson whose idea the mistake gets wrong: this one (56), or an older one the apps use.
+@end
 
 ## Step 6 · Five stages {background}
 
-`RunApps` checks an app in five stages, and stops at the first that fails, because "it does not work" is five
-different problems:
+`RunApps` checks an app in five stages and stops at the first that fails, because "it does not work" is five different
+problems:
 
 @figure stages
 
-Stages 4 and 5 are where Vulkan's mistakes show: a validation error, or a synchronisation hazard, fails stage 4 even
-when the picture is right.
+A validation error or a synchronisation hazard fails stage 4 even when the picture is right.
 
 # Part 2 · Where the code goes
 
@@ -189,989 +190,639 @@ when the picture is right.
 
 Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
-`ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each app also uses three older
-lessons, where it needs them:
+`FRG::Framework::App` ([Lesson 37](lesson:37#step-13), Steps 13 to 21). The framework owns the command line, the log,
+the device, the target and the frame loop. The app says what it makes, in `Setup`, called once, and what one frame
+does, in `ExecuteIteration`, called once a frame. `main.cpp` is one line that runs it. Each app also uses older lessons:
 
-- App A uses [Lesson 15](lesson:15) (`HostBuffer`: the [[view]] and the palette reach the shader in a buffer),
-  [Lesson 46](lesson:46) (the palette decoded, mixed in light, encoded) and [Lesson 26](lesson:26) (each image in the
-  layout its next user expects, and a barrier between two writes).
-- App B uses [Lesson 48](lesson:48) (one image of two [[layers]], a view of each), [Lesson 53](lesson:53) (the GPU's
-  result checked exactly against a reference written apart from it) and [Lesson 37](lesson:37) (the frame loop: one
-  dispatch a frame, the ring's slot choosing what it reads).
+- App A: [Lesson 15](lesson:15) (`HostBuffer`), [Lesson 46](lesson:46) (a palette decoded, mixed in light, encoded)
+  and [Lesson 26](lesson:26) (layouts, and a barrier between two writes).
+- App B: [Lesson 48](lesson:48) (one image of two [[layers]], a view of each), [Lesson 53](lesson:53) (the GPU's
+  result checked exactly against a reference written apart from it) and [Lesson 37](lesson:37) (the frame loop).
 
-`RunApps 56` runs both apps, App A and then App B, each through the five stages; `RunApps 56a` runs only App A. Run
-`RunApps.bat 56a` (Linux: `./RunApps.sh 56a`) before writing anything:
+`RunApps.bat 56` runs both apps, App A and then App B; `RunApps.bat 56a` runs only App A. Run `RunApps.bat 56a`
+before writing anything:
 
 @terminal sim/step-0.txt 1-5
 
 # Part 3 · Build it
 
-## Step 8 · App A: the app, and a table {think}
+## Step 8 · App A: the app, and a table {think sim=8}
 
-@job
-The three C++ files of App A, in a first form that runs: `main.cpp`, `Postcard.hpp` and `Postcard.cpp`. The class
-`Apps::Postcard` makes the device in `Setup` and, each frame, clears the whole target to the table's colour, `2E3440`,
-and leaves it in the layout the framework expects. Its input is the command line, which the framework reads; its
-result, a captured frame: the table alone. A device that cannot be made, or a submission that fails, comes back from
-`Setup` or `ExecuteIteration` as an error, and the framework ends the run with code 1.
+App A's first form runs and draws only the table: a device in `Setup`, and a frame that clears the target. `Colour`
+is FRG's (`Common/Colour.hpp`): `FromHex` turns a hex colour into four floats, each byte over 255, and `AsClearColor`
+hands them to a clear. The table's colour, as the code will give it:
 
-@idea
-1. **The class, and one line of `main`.** The framework owns the command line, the log, the device, the target and the
-   frame loop; an app says only what it makes and what a frame does. `main.cpp` hands the class to
-   `FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame.
-2. **Setup as named steps.** `RunSteps` (Lesson 37, Step 11) runs a list of named steps in order, stops at the
-   first failure and logs which step failed and why, once. The first step is `CreateDevice`, given a
-   `DeviceFeatureSet` (Lesson 06, Step 16) that asks for a queue family that can also dispatch compute work: everything this app
-   does later needs it.
-3. **The frame starts from nothing.** The target is in `UNDEFINED` at the start of every frame: its contents are gone.
-   To clear it, it goes to `TRANSFER_DST_OPTIMAL` first, a layout a clear may write in (`TransitionImage`, Lesson 26,
-   Step 14, which works out the barrier's stages and accesses from the two layouts).
-4. **The clear, then the layout the framework reads.** `vkCmdClearColorImage` writes the table's colour into every
-   pixel. The framework captures the target after the frame (or, with a window, presents it) from `FinalLayout()`, so
-   the frame's last command [[moves]] it there.
-5. **One submission.** The frame's command buffer is begun, recorded, ended, and given to `Submit` once; the framework
-   then waits for the frame's fence.
-6. **What comes back: a `Result`.** `Setup` and `ExecuteIteration` return `FRG::Core::Result<void>`. A `Result<T>`
-   holds one of two things. On success, a `T`. On failure, an `Error` ([Lesson 10](lesson:10#step-2), Step 2).
-   `Setup` makes things but hands nothing back, so its `T` is `void`, C++'s word for "nothing". Success is
-   `Core::Ok()`. A failure your own code finds is `Core::Failed()` of an error code and a sentence: it logs the error
-   once and returns it ([Lesson 10](lesson:10#step-35), Step 35). Here each function returns what it calls: `RunSteps`
-   and `Submit` give a `Result<void>` already. In the `.cpp`, after the `using` lines, `Result<void>` and `Ok()` are
-   enough.
-7. **No standard headers.** `Framework/App.hpp` includes `Common/Std.hpp`. It brings the standard library an app uses:
-   `std::vector`, `std::optional`, `std::array` and the rest. An app includes only the framework's headers it needs, and
-   `glm` where it uses it.
+```
+Colour table = Colour::FromHex(0x2E3440);         // table: r 0.180, g 0.204, b 0.251, a 1: each byte over 255
+VkClearColorValue clear = table.AsClearColor();   // clear.float32: 0.180, 0.204, 0.251, 1
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Postcard.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Postcard`.
-2. `Postcard.hpp`: the class `Postcard`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor and the two overrides, `Setup` and `ExecuteIteration`.
-3. `Postcard.cpp`: the constructor passes the name `"Postcard"` and a one-line brief to `App`.
-4. `Setup`: return `RunSteps` of one step, `"device"`, which makes a `DeviceFeatureSet`, calls its
-   `ComputeOperations()`, and returns `CreateDevice` given that set, moved in: a feature set cannot be copied.
-5. `ExecuteIteration`: take the frame's command buffer and begin it, for one submission.
-6. Move the target, the `Image()` of the frame's `Target()`, from `VK_IMAGE_LAYOUT_UNDEFINED` to
-   `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL` with `TransitionImage`, colour aspect.
-7. Clear it with `vkCmdClearColorImage` to `Colour::FromHex()` of `0x2E3440`, as a clear colour, over its one mip
-   level and one layer.
-8. Move it from `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL` to the target's `FinalLayout()`; end the command buffer; return
-   what the frame's `Submit` returns.
+The target is `UNORM`: it stores 0.180 as 0.180 × 255, rounded, 46. So every pixel of the table is 46, 52, 64, which
+"The table around the card is cleared" reads at (5, 5).
 
-@rules
-the class `Apps::Postcard`, derived from `FRG::Framework::App`, in `Source/Postcard.hpp` and `Source/Postcard.cpp`; `main.cpp` only runs it | `RunApps` builds every `.cpp` of `Source/` into one program (stage 2), and the README asks for these names.
-a device with `ComputeOperations()` | the shader is a compute shader: the set asks for a queue family that can also dispatch compute work (`Devices/DeviceFeatureSet.hpp`), and the framework chooses a GPU that has everything the set requires.
-the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL` before the clear | "imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL" (`VUID-vkCmdClearColorImage-imageLayout-01394`), and the framework starts every frame with the target in `UNDEFINED`.
-the clear colour `2E3440`, through `Colour::FromHex` | "The table around the card is cleared" reads 46, 52, 64 at (5, 5). `FromHex` takes the bytes as they are, with no sRGB decoding, and the target is `UNORM`, which stores the clear's numbers as they are. Measured: without the clear, the table is black on this GPU (`renders/appvariants.out`, run a14).
-the target left in `FinalLayout()` | the framework reads the target from that layout after the frame (`Framework/App.hpp`, `TargetImage::FinalLayout`). Measured: left in `TRANSFER_DST_OPTIMAL`, stage 4 stops: the framework's own submission expects the target "to be in layout VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL" (run a12).
-`Setup` and `ExecuteIteration` return `FRG::Core::Result<void>`: `Core::Ok()` for success, or a call's own `Result<void>` passed on | the framework reads what each returns. An `Error` ends the run with code 1 (`Framework/Run.hpp`). The framework does not log the `Error` itself: `RunSteps` logs a failed step, and `Failed` logs where it finds the failure. An `Error` from `Submit` reaches the log only as the layer's message. Measured, the target left in `TRANSFER_DST_OPTIMAL`: the layer's line, then "The validation layer reported 1 error(s)" and "Finished: FAILED, exit code 1" (run a12). `void`: a success here carries no value.
-one `Submit` a frame | `Framework/App.hpp`, `Frame::Submit`: a second call is refused by `Submit` itself, `InvalidArgument` "Frame::Submit called twice in frame N: a frame submits once"; a frame with none is reported by `ExecuteIteration`'s caller, "ExecuteIteration must Submit exactly once; frame N submitted 0 times". Checked only by reading it: no run here submits twice or not at all.
+**The contract.** `Setup` makes a device whose queue family can also dispatch compute work. Each frame clears the
+whole target to `2E3440`, leaves it in `frame.Target().FinalLayout()`, and submits once.
 
-@checks Stage 3 first looks for `Source/Shaders/postcard.comp`, which Step 10 writes: no check is read until then.
+The framework starts every frame with the target in `VK_IMAGE_LAYOUT_UNDEFINED`: what it held is gone. A clear may
+write only in `TRANSFER_DST_OPTIMAL`, `GENERAL` or `SHARED_PRESENT_KHR`
+(`VUID-vkCmdClearColorImage-imageLayout-01394`), so the target [[moves]] first. `TransitionImage`
+([Lesson 26](lesson:26#step-14), Step 14) records that [[move]].
 
-@hint
-Two header comments give the shape: `Framework/App.hpp`'s, the class; `Framework/Steps.hpp`'s, `Setup` as `RunSteps`
-with its steps as lambdas (`RunSteps` is declared there). `ExecuteIteration` takes `frame.CommandBuffer()`, begins it
-with `vkBeginCommandBuffer`, records, ends it with `vkEndCommandBuffer` and hands it to `frame.Submit`.
-`Resources::TransitionImage` is in `Resources/Image.hpp`; `Common::Colour` in `Common/Colour.hpp`; a
-`VkImageSubresourceRange` of the colour aspect, mip 0, one level, layer 0, one layer, says "the whole image". The trap:
-`DeviceFeatureSet` cannot be copied, so make it, call `ComputeOperations()` on it, then `std::move` it in.
+@byhand
+Q: The frame's last [[move]] is left out: the target stays in `TRANSFER_DST_OPTIMAL`. Where does `RunApps` stop, and why?
+A: Stage 4. Offscreen, `FinalLayout()` is `TRANSFER_SRC_OPTIMAL`, where the framework copies the target out after the frame; the layer 1.4.357 reports that the submission expects the target in that layout and finds it in `TRANSFER_DST_OPTIMAL` (run a12).
+Q: No clear at all, once the card is on the table (Step 12). What colour is the table on this GPU, and which check fails?
+A: Black: lavapipe gives a new image zeros. "The table around the card is cleared" fails; the other eight pass (run a14).
+Q: `Setup` returns what `RunSteps` returns. The device cannot be made. What does the framework do?
+A: It ends the run with exit code 1; `RunSteps` has already logged which step failed and why (`Framework/Run.hpp`). Checked only by reading: no run here fails to make a device.
 
-@pseudo
-main(argc, argv): return Run<Apps::Postcard>(argc, argv)
+**Also required.** The class `Apps::Postcard`, derived from `FRG::Framework::App`, in `Source/Postcard.hpp` and
+`Source/Postcard.cpp`; `main.cpp` only runs it: `RunApps` builds every `.cpp` of `Source/`, and the README names them.
+One `Submit` a frame: a second is refused, "Frame::Submit called twice in frame N: a frame submits once", and none is
+reported, "ExecuteIteration must Submit exactly once; frame N submitted 0 times". Lesson 37's test "A frame submits
+exactly once" (`frg/tests/Test37Framework.cpp`) runs both: the second `Submit` is refused, and a frame with none ends
+the run with exit code 1 and the second message in the log. The first message's words are checked only by reading
+(`Framework/App.hpp`).
 
-Postcard(): App("Postcard", "A Mandelbrot postcard, drawn by ...")
+**Write** `main.cpp`, `Postcard.hpp` and `Postcard.cpp`.
 
-Setup: return RunSteps("Setup", {
-    "device": features = DeviceFeatureSet; features.ComputeOperations()
-              return CreateDevice(move(features)) })
+@details Need a reminder? Result&lt;void&gt;, Ok and RunSteps
+`Setup` and `ExecuteIteration` return `FRG::Core::Result<void>`: a success that carries nothing, or an `Error`
+([Lesson 10](lesson:10#step-2), Step 2). `Core::Ok()` is the success. `RunSteps("Setup", {{"device", lambda}, ...})`
+runs named steps in order and stops at the first failure, logging it once ([Lesson 37](lesson:37#step-11), Step 11).
+A `DeviceFeatureSet` cannot be copied: make it, ask it for `ComputeOperations()`, then hand it over with `std::move`.
+@end
 
-ExecuteIteration(frame):
-    cb = frame.CommandBuffer(); begin it, one-time submit
-    target = frame.Target().Image()
-    TransitionImage(cb, target, colour, UNDEFINED -> TRANSFER_DST)
-    vkCmdClearColorImage(cb, target, TRANSFER_DST,
-                         FromHex(0x2E3440) as a clear colour, all of it)
-    TransitionImage(cb, target, TRANSFER_DST -> FinalLayout())
-    end cb; return frame.Submit(cb)
+@nudge
+Two header comments show the shape: `Framework/App.hpp`'s (the class) and `Framework/Steps.hpp`'s (`Setup` as
+`RunSteps`). What do they say an app writes, and what does it leave to the framework?
+
+@nudge
+`frame.CommandBuffer()` is yours for this frame. Which layout is `frame.Target().Image()` in when you get it, and which
+must it be in when you submit?
 
 @mine
 
-@seen The framework and the app build (stages 1 and 2). Stage 3 needs the shader the spec names, which Step 10 writes.
+@seen The framework and the app build. Stage 3 needs the shader the spec names, which Step 10 writes.
 
-## Step 9 · The card, and what the shader will read {think}
+## Step 9 · The card, and what the shader will read {think sim=9}
 
-@job
-`Postcard.hpp` and `Postcard.cpp` again: two more steps of `Setup`, and the app's four options. `"card"` makes the image
-the shader will write: 481 by 321, `R8G8B8A8_UNORM`, usable as a storage image and as a blit's source. `"view"` fills a
-`View`, the block the shader will read (the [[view]]'s centre, its scale, the most iterations, and the palette's five
-stops as linear light), and puts it in a buffer with `HostBuffer`. Inputs: the options `--centre_x`, `--centre_y`,
-`--zoom` and `--iterations`; results: the two objects, kept as members. A target smaller than the card is refused,
-`InvalidArgument`; a failure to make either object comes back as it was.
+The shader will need two things from the app: an image to write, the card, and a block of numbers to read, the
+[[view]]: where the picture is centred, how large a pixel is, how long a point may iterate, and the five stops of the
+palette. Both are made once, in `Setup`. The shader lays its block out by std430, GLSL's rule for a storage buffer's
+block: a `float` or a `uint` takes 4 bytes, a `vec2` 8 and starts on a multiple of 8, a `vec4` 16 and starts on a
+multiple of 16. A `vec3` takes 12 but also starts on a multiple of 16, so in an array its elements are 16 bytes apart.
+The block is a struct of yours, `View`, public in `Postcard`, laid out as the shader's block is:
 
-@idea
-1. **Options are members.** `AddOption` (`Framework/App.hpp`) in the constructor ties `--centre_x` and the rest to
-   members, and the framework writes the parsed values into them before `Setup`: the member's starting value is the
-   default.
-2. **The card: an image of the app's own.** `ImageBuilder` (Lesson 26) with the size, `R8G8B8A8_UNORM` (what the
-   shader's `rgba8` names), and two usages: storage, so the shader may store to it, and transfer source, so the blit may
-   read it (Step 3 says why not the target). `MoveInto` (Lesson 10, Step 35) puts the built image into an `std::optional`
-   member, or hands back the error untouched.
-3. **One struct, laid out twice.** The shader will read a std430 block: a `vec2`, a `float`, a `uint`, then five
-   `vec4`s. The C++ `View` is the same fields in the same order with the same sizes (`glm::vec2` is 8 bytes, the two
-   scalars 4 each, so the stops start at byte 16, where std430 puts a `vec4`): 96 bytes, byte for byte the block.
-4. **The palette, decoded on the CPU.** The stops are written as a designer writes colours: sRGB bytes. `FromHex`
-   turns each into numbers from 0 to 1, still encoded; `SrgbToLinear` (`Common/Colour.hpp`, Lesson 46's curve) turns
-   each channel into light. The shader will mix light (Lesson 46, Step 4: decode, mix, encode).
-5. **`HostBuffer` copies, once.** `HostBuffer` (Lesson 15, Step 19) makes a host-visible buffer of exactly the data's size,
-   with the usage given, and writes the data into it when it is made. So the `View` is filled first, then handed over:
-   what changes in it afterwards never reaches the buffer.
+```
+size_t bytes = sizeof(Postcard::View);                  // 96: the shader's block, byte for byte
+size_t stops = offsetof(Postcard::View, stops);         // 16: where std430 puts the first vec4
+float scale = 3.2f / (1.0f * 480.0f);                   // 0.00667: plane units a pixel at --zoom 1
+Colour second = Colour::FromHex(0x1F6E8C);              // second.g: 0.431, as stored (110 over 255)
+float light = SrgbToLinear(second.g);                   // 0.156: the amount of light that number stands for
+```
+
+`View` holds `glm::vec2 centre`, `float scale`, `uint32_t iterations` and `glm::vec4 stops[5]`: the README's fields,
+the shader's std430 block (`vec2`, `float`, `uint`, `vec4[5]`) in the same order and sizes. The stops go in as light,
+because the shader will mix them as light ([Lesson 46](lesson:46#step-4), Step 4).
+
+**The contract.** `Setup`'s steps `"card"` and `"view"` make the card, 481 by 321, `R8G8B8A8_UNORM`, storage and
+transfer source, and a storage buffer holding one filled `View`.
+
+The four options, `--centre_x`, `--centre_y`, `--zoom` and `--iterations`, are members tied to the command line by
+`AddOption` in the constructor (`Framework/App.hpp`); the framework writes the parsed values in before `Setup`, so a
+member's starting value is its default. At `--zoom 2` the scale is 0.00333.
+
+@byhand
+Q: `HostBuffer` is called before the stops are written into the `View`. What does the shader read, and what does the strip look like?
+A: Zeros: `HostBuffer` copies the data once, when it makes the buffer ([Lesson 15](lesson:15#step-19), Step 19). The strip and the picture are black, and every check of the strip fails (run a08).
+Q: The stops go in as stored numbers, not decoded. Brighter or darker strip?
+A: Brighter: numbers that already carry the curve are encoded a second time. The six checks of the strip fail (run a05).
+Q: The stops declared `glm::vec3`, 12 bytes each. At which byte does stop 1 start in C++, and where does the shader read it?
+A: C++ puts it at 28, 16 + 12; std430 puts a `vec3` array's elements 16 bytes apart, so the shader reads 32. Every later number is in the wrong place. Checked only by reading: no run here changes the type.
+Q: The buffer is made with `VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT`. Where does `RunApps` stop?
+A: Stage 4: the layer 1.4.357 reports "vkUpdateDescriptorSets(): pDescriptorWrites[1].pBufferInfo[0].buffer was created with VK_BUFFER_USAGE_2_UNIFORM_BUFFER_BIT, but descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER." (run a09). The message names no VUID; the registry's rule for it is `VUID-VkWriteDescriptorSet-descriptorType-00331`.
+
+**Also required.** The card's usage: storage, so the shader may store to it (`...-00339`), and transfer source, so the
+blit may read it (`VUID-vkCmdBlitImage-srcImage-00219`). A target smaller than 481 by 321 refused at once,
+`InvalidArgument` with a sentence, not as a validation error at the blit. Both checked only by reading: every run here
+keeps the usages and the default 512 by 512 target.
+
+**Write** `View`, the four options, and the steps `"card"` and `"view"`.
 
 @figure card
 
-@plan
-1. `Postcard.hpp`: the struct `View`, public, as the README gives it: `centre`, `scale`, `iterations`, `stops`; the
-   members `centreX_` (-0.6), `centreY_` (0), `zoom_` (1), `iterations_` (200); `card_` and `view_`, an
-   `std::optional` of `Resources::Image` and of `Resources::Buffer`; the functions `MakeCard` and `MakeView`.
-2. The constructor: four `AddOption` calls, `"centre_x"`, `"centre_y"`, `"zoom"` and `"iterations"`, each with a line
-   of help and its member.
-3. `Setup`: two more steps after `"device"`: `"card"` and `"view"`, calling `MakeCard()` and `MakeView()`.
-4. `MakeCard`: if `TargetWidth()` is below 481 or `TargetHeight()` below 321, return `Failed` with
-   `ErrorCode::InvalidArgument` and a sentence saying so. Otherwise build the image with `ImageBuilder`: extent 481 by
-   321, `VK_FORMAT_R8G8B8A8_UNORM`, usage `VK_IMAGE_USAGE_STORAGE_BIT` and `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`, the name
-   `"card"`; return its `MoveInto` of `card_`.
-5. `MakeView`: a `View`, all zeros; its centre the two options; its scale 3.2 over `zoom_` times 480; its iterations
-   the option. For each of the five hex stops: `Colour::FromHex()`, then `SrgbToLinear` of each of the three
-   channels, and alpha 1, into `stops`.
-6. Return `HostBuffer` of that one `View` (a span of one), with `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT` and the name
-   `"view"`, moved into `view_`.
+@nudge
+`ImageBuilder` ([Lesson 26](lesson:26)) and `HostBuffer` both end in a `Result`. Which `Result` function puts the made
+object into an `std::optional` member, or hands back the error?
 
-@rules
-the card: 481 by 321, `VK_FORMAT_R8G8B8A8_UNORM` | the checks read the card's pixels at known places, with the card at (15, 95) (`expected.spec`'s first line); `rgba8` in the shader is this format.
-the card's usage: storage and transfer source | the shader stores to it ("the imageView member of each element of pImageInfo must have been created with the VK_IMAGE_USAGE_STORAGE_BIT usage flag set", `VUID-VkWriteDescriptorSet-descriptorType-00339`), and the blit reads it ("srcImage must have been created with the VK_IMAGE_USAGE_TRANSFER_SRC_BIT usage flag set", `VUID-vkCmdBlitImage-srcImage-00219`); both quoted from Vulkan-Docs 1.4.357. Checked only by reading it: no run here leaves a usage out.
-`View`'s fields in the order and sizes of the shader's block: `glm::vec2`, `float`, `uint32_t`, five `glm::vec4` | the shader reads the bytes by its own [[layout]], std430: the centre at 0, the scale at 8, the iterations at 12, the stops from 16 in steps of 16. A field moved, or a `glm::vec3` stop (12 bytes, where std430 puts a `vec3` array's elements 16 apart), puts every later number in the wrong place. Checked only by reading it: no run here moves a field.
-each stop decoded with `SrgbToLinear`, channel by channel | the shader mixes and then encodes (Step 10): it needs light. Measured: the stops left encoded, the whole strip comes out too bright, and the six checks of the strip fail (run a05).
-the scale: 3.2 / (zoom × 480) | at zoom 1 the picture's 481 columns span 3.2 units, from -2.2 to 1.0 with the default centre; the checks of the set (Step 13) read the points this places at their pixels.
-`HostBuffer` called after the `View` is filled | it writes the data into the buffer when it makes it. Measured: called first, the shader reads zeros, the strip and the picture are black, and every check of the strip fails (run a08).
-the buffer's usage: `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT` | the shader reads it as a storage buffer (Step 11's set), and "the buffer member of each element of pBufferInfo must have been created with the VK_BUFFER_USAGE_STORAGE_BUFFER_BIT usage flag set" (`VUID-VkWriteDescriptorSet-descriptorType-00331`, Vulkan-Docs 1.4.357). Measured: with uniform usage, stage 4 stops on the layer's error at `vkUpdateDescriptorSets` (run a09).
-a target smaller than the card refused, `InvalidArgument` | the blit (Step 12) would reach past the target's edge: refused at once, with a sentence, not as a validation error later. Checked only by reading it: every run here uses the default 512 by 512.
-
-@checks Still stage 3: the shader is Step 10's.
-
-@hint
-`ImageBuilder` and `HostBuffer` are in `Resources/Image.hpp` and `Resources/Buffer.hpp`; `HostBuffer` has a form that
-takes a `std::span` of any plain struct, so `std::span<const View>(&view, 1u)` is the one `View`. `Colour::FromHex`
-and `SrgbToLinear` are in `Common/Colour.hpp`; `glm` in `glm/glm.hpp`. Keep the five hex stops in a
-`constexpr std::array<uint32_t, 5>` in the `.cpp`'s unnamed namespace, with the card's size beside them.
-
-@pseudo
-constants: card 481 x 321
-           palette = 0x0B1E3F, 0x1F6E8C, 0xF2E3B3, 0xF29D35, 0xB23A1E
-
-Postcard(): AddOption("centre_x", ..., centreX_), and centre_y, zoom,
-            iterations the same way
-
-Setup: ... "device", then "card": MakeCard(), "view": MakeView()
-
-MakeCard:
-    if TargetWidth() < 481 or TargetHeight() < 321:
-        return Failed(InvalidArgument, "the target must be at least ...")
-    return ImageBuilder: extent 481 x 321, R8G8B8A8_UNORM,
-           usage STORAGE | TRANSFER_SRC, name "card"
-           .Build(Device(), Allocator()).MoveInto(card_)
-
-MakeView:
-    view = View{}; view.centre = (centreX_, centreY_)
-    view.scale = 3.2 / (zoom_ * 480); view.iterations = iterations_
-    for each stop i: c = Colour::FromHex(palette[i])
-        view.stops[i] = (SrgbToLinear(c.r), (c.g), (c.b), 1)
-    return HostBuffer(Device(), Allocator(), span of the one view,
-                      STORAGE_BUFFER, "view").MoveInto(view_)
+@nudge
+`HostBuffer` takes a `std::span` of bytes, or of any plain struct. How do you make a span of exactly one `View`?
 
 @mine
 
 @seen Still stopped at stage 3: `RunApps` checks the shader before it runs the app, so the two new steps first run at
 Step 10.
 
-## Step 10 · The shader: the strip {think}
+## Step 10 · The shader: the strip {think sim=10}
 
-@job
-`Source/Shaders/postcard.comp`, new: the compute shader, in a first form that paints the strip and leaves the picture
-for Step 13. One invocation a pixel of the card: it finds its pixel, returns if the pixel is past the card's edge, works
-out a colour as light, encodes it with the sRGB curve, and stores it. In the strip, the card's last 24 rows, the colour
-is the palette at `t = x / 480`, mixed in light between the two stops around `t`; above the strip it is, for now, the
-palette at 0. Its inputs: the card at set 0, binding 0, and the `View` at binding 1.
+`Source/Shaders/postcard.comp`, first form: one invocation a pixel, which paints the strip, the card's last 24 rows,
+and for now the palette at 0 above it. The strip is the palette laid out from t = 0 at column 0 to t = 1 at column
+480, mixed in light between the two stops around t. Column 300, worked through as the shader works it:
 
-@idea
-1. **The grid over the card.** The global invocation [[id]]'s x and y are the pixel (Step 2). The grid is 488 by 328 for a
-   card of 481 by 321 (Step 4): an invocation whose x or y is not inside `imageSize` returns before it does anything.
-2. **The palette, a ramp of four pieces.** `t` from 0 to 1, times 4, falls in one of four pieces: piece `i` runs from
-   stop `i` to stop `i + 1`, and the fraction past `i` says how far along. `mix` of the two stops by that fraction is
-   the colour, as light, because the stops are light (Step 9). At `t = 1` exactly, the piece must still be 3, not 4:
-   there is no stop 5.
-3. **Encode last.** The card stores numbers. To show the light just mixed, the number must be the sRGB curve of it
-   (Lesson 46, Step 2): `12.92 l` up to 0.0031308, `1.055 l^(1/2.4) - 0.055` above. Once, just before the store.
-4. **The strip is the check of the palette.** Its columns are known values of `t`: column 0 is stop 0, 120 is stop 1,
-   240 stop 2, 360 stop 3, 480 stop 4, and 300 is halfway from stop 2 to stop 3. Mixed in light, or mixed as stored
-   numbers, the strip agrees at the stops and differs between them. The figure is the green channel along the strip,
-   both ways: from the finished app, and from the app with neither the CPU's decode nor the shader's encode (run a07):
+```
+float t = 300.0f / 480.0f;                          // 0.625: column 300 of the strip
+float along = t * 4.0f;                             // 2.5: piece 2, half-way from stop 2 to stop 3
+float g2 = SrgbToLinear(227.0f / 255.0f);           // 0.768: stop 2's green (F2E3B3) as light
+float g3 = SrgbToLinear(157.0f / 255.0f);           // 0.337: stop 3's green (F29D35) as light
+float mixed = g2 + (g3 - g2) * 0.5f;                // 0.553: half-way, in light
+float stored = LinearToSrgb(mixed) * 255.0f;        // 196: the green the card stores
+```
+
+The same for red and blue gives 242, 196, 135, which "Between two stops the palette is mixed in light" reads. The
+shader writes the sRGB curve itself, what `LinearToSrgb` is on the CPU ([Lesson 46](lesson:46#step-2), Step 2), and
+applies it once, just before the store.
+
+**The contract.** An invocation past the card's edge returns. In the last 24 rows, pixel (x, y) stores the palette at
+t = x / 480, mixed in light and encoded; above them, until Step 13, the palette at 0.
+
+One more case, the last column: t = 1, so `along` is 4, and there is no stop 5. The piece is capped at 3 with a fraction
+of 1: stop 4, `B23A1E`, 178, 58, 30, which "The last column is covered" reads.
 
 @figure palette
 
-@plan
-1. GLSL version 450; local size 8 by 8; the card at set 0, binding 0, `rgba8`, `writeonly`, an `image2D`; at binding 1, a
-   `readonly` std430 buffer block with `centre`, `scale`, `iterations` and `stops`, as Step 9's `View`.
-2. A function `Palette` of `t`: clamp `t` to 0 to 1 and multiply by 4; the piece is that, as an `int`, but at most 3;
-   return `mix()` of that stop's `.rgb` and the next one's by the fraction past the piece.
-3. A function `Encode` of a colour in light: the curve's two parts for each channel, chosen with `lessThanEqual()` and
-   `mix()`, or one channel at a time.
-4. `main`: the pixel is the global invocation [[id]]'s x and y as an `ivec2`; the size is `imageSize()` of the card; if the
-   pixel is outside it on x or on y, return.
-5. If the pixel's row is one of the last 24 (at or past the size's y less 24), the colour is `Palette` of the column
-   over the width less one, in floats; otherwise, until Step 13, `Palette` of 0.
-6. `imageStore()` the encoded colour, alpha 1, at the pixel.
+@byhand
+Q: Column 120: what are t, the piece and the fraction, and which colour is stored?
+A: t = 0.25, `along` = 1: piece 1, fraction 0. Stop 1 exactly, `1F6E8C`: 31, 110, 140.
+Q: t taken as the column over 481, the width. What is t at column 480? And over 480 in integers?
+A: 0.998: not quite the last stop. In integers t is 0 for every column from 0 to 479, and 1 only at 480.
+Q: Column 300 mixed as stored numbers, with neither the CPU's decode nor the shader's encode. Which green?
+A: (227 + 157) / 2 = 192, where 196 is right. Every stop is still right; only "Between two stops the palette is mixed in light" fails (run a07).
+Q: The pixel taken from `gl_LocalInvocationID`. What is drawn?
+A: Every group names the same pixels, 0 to 7 each way, so nothing reaches the strip: the six pixels of the strip the checks read are black, and those six checks fail (run a03).
 
-@rules
-the file `Source/Shaders/postcard.comp` | the spec's `shader` line names it for stage 3, and the app loads it by that path (`ShaderPath`, Step 11).
-the group: 8 by 8 | the app counts its groups for 8 by 8 (Step 11). 64 invocations is inside every device's minimums (Lesson 55, Step 5).
-binding 0: `rgba8`, `writeonly`, `image2D`; binding 1: `readonly`, std430, in `View`'s order | the set of Step 11 has a storage image at 0 and a storage buffer at 1; `rgba8` is the card's format.
-the pixel from `gl_GlobalInvocationID` | one invocation a pixel. Measured: from `gl_LocalInvocationID`, every group writes the same 8 by 8 pixels, the rest of the card stays black, and the six checks of the strip fail (run a03).
-an invocation outside the card returns before it stores | Step 4: 5663 invocations have no pixel. For an image the store would have no effect, and no check can see it (run a04); the same shader writing a buffer would write past its end. Checked only by reading it.
-the strip: the last 24 rows, `t` = column / (width - 1), in floats | the checks read columns 0, 120, 240, 300 and 480 of row 310 of the card as the stops and the half-way colour (`t` = 0, 1/4, 1/2, 5/8, 1). Over the width, 481, column 480 would be `t` = 0.998, not quite the last stop; in integers, every `t` but the last is 0.
-the piece at most 3 | at `t` = 1, `t` × 4 is 4, and stop 5 does not exist: read past the block's end, the strip's last column would be whatever lies there. "The last column is covered" reads it: 178, 58, 30, stop 4. Checked only by reading it: no run here leaves the cap out.
-`mix` while the stops are light, then `Encode` once | Lesson 46, Step 4. Measured: without the encode, the strip is too dark (run a06); with neither the CPU's decode nor the encode, every stop is right and the half-way colour at column 300 is 242, 192, 116 instead of 242, 196, 135 (run a07), and only "Between two stops the palette is mixed in light" fails.
-the result stored with `imageStore` | stage 3's check, "The card is written as a storage image", looks for `OpImageWrite`, which `imageStore` compiles to. Measured: without the store, `RunApps` stops at stage 3 (run a16).
+**Also required.** The file `Source/Shaders/postcard.comp`, local size 8 by 8: the spec's `shader` line names the
+file, and the app counts its groups for 8 by 8 (Step 11). Set 0: binding 0 the card as in Step 3; binding 1 a
+`readonly` std430 buffer in `View`'s order. The result stored with `imageStore`: stage 3 looks for `OpImageWrite`, which
+`imageStore` compiles to, and stops without it (run a16).
 
-@checks The shader passes stage 3, and the app runs. Nothing dispatches the shader yet (Step 12), so the card is not on the target and every check but the table's reads the table.
+**Write** `postcard.comp`.
 
-@hint
-`gl_GlobalInvocationID` is a `uvec3`: `ivec2(gl_GlobalInvocationID.xy)`. `imageSize(card)` is an `ivec2`. In GLSL,
-`mix(a, b, t)` mixes, `clamp` clamps, `min(int(x), 3)` caps the piece, `pow(v, vec3(1.0 / 2.4))` raises each
-channel, and `mix(x, y, b)` with a `bvec3` `b` takes, channel by channel, `y` where `b` is true. The trap is the
-division: `float(p.x) / float(size.x - 1)`.
+@nudge
+`gl_GlobalInvocationID` is a `uvec3`, and `imageSize(card)` an `ivec2`. Which type do you want the pixel in, to compare
+the two?
 
-@pseudo
-#version 450
-layout: local size 8 x 8
-binding 0: rgba8 writeonly image2D card
-binding 1: readonly std430 buffer View { vec2 centre; float scale;
-           uint iterations; vec4 stops[5]; } view
-
-Palette(t): x = clamp(t, 0, 1) * 4; i = min(int(x), 3)
-            return mix(view.stops[i].rgb, view.stops[i + 1].rgb, x - i)
-Encode(l):  curve = 1.055 * pow(l, 1 / 2.4) - 0.055
-            return l * 12.92 where l <= 0.0031308, else curve
-
-main:
-    p = ivec2(global id .xy); size = imageSize(card)
-    if p.x >= size.x or p.y >= size.y: return
-    if p.y >= size.y - 24: colour = Palette(float(p.x) / float(size.x - 1))
-    else: colour = Palette(0.0)                      (until Step 13)
-    imageStore(card, p, vec4(Encode(colour), 1.0))
+@nudge
+At t = 1 the piece would be 4. Which GLSL function keeps it at 3, and what is the fraction then?
 
 @mine
 
-@seen Four stages pass: the shader has its `imageStore`, and the app runs without a validation error. The picture is
-still the table alone: `RunApps` compiled the shader at stage 3, but the app does not run it yet.
+@seen Four stages pass: the shader has its `imageStore`, and the app runs. The picture is still the table alone: nothing
+dispatches the shader yet (Step 12).
 
-## Step 11 · The set and the pipeline {quick}
+## Step 11 · The set and the pipeline {quick sim=11}
 
-@job
-Two more steps of `Setup`. `"set"` makes a descriptor set layout of a storage image at binding 0 and a storage buffer
-at binding 1, a pool for one such set, the set, and writes the card's view and the `View` buffer into it. `"pipeline"`
-counts the groups that cover the card, checks them against the device's limits, logs them, and builds the compute
-pipeline from `Shaders/postcard.comp` with that set layout. Failures come back as they were; a dispatch past a limit is
-`NotSupported`, with the limit's sentence.
+Two more steps of `Setup`: a set that hands the shader its card and its `View`, and the pipeline with its group count.
+The count, and its check against `limits`, the device's (here lavapipe's, from [Lesson 55](lesson:55#step-5), Step 5):
 
-@idea
-1. **A set the shader can find.** `DescriptorSetLayoutBuilder` (Lesson 30) says what set 0 holds;
-   `DescriptorAllocator` (Lesson 30) gives a set of that [[layout]]; `DescriptorWriter` (Lesson 31) puts the card's view,
-   in `GENERAL`, at binding 0 and the buffer at binding 1. A storage image has no sampler: it is read and written by
-   coordinates.
-2. **The groups, rounded up, and checked first.** `DispatchFor` (Lesson 55, Step 9) rounds 481 by 321 up to 61 by 41
-   groups of 8 by 8; `ValidateDispatch` (Lesson 55, Step 11) returns a sentence for each limit the dispatch passes.
-   The driver would say nothing (Lesson 55, Step 6), so the app refuses first.
-3. **The pipeline from a file.** `ComputePipelineBuilder` (Lesson 55) with `SetShader` of `ShaderPath()`, the path
-   inside the app's `Source` folder, and the set layout. The shader is compiled while the app runs (Lesson 21,
-   Step 10), so a change to it needs no rebuild.
+```
+DispatchSize groups = DispatchFor({481, 321, 1}, {8, 8, 1});                  // groups: 61 x 41 x 1
+std::vector<std::string> problems = ValidateDispatch(groups, {8, 8, 1}, limits);  // empty: inside every limit
+```
 
-@plan
-1. `Postcard.hpp`: members `setLayout_` and `sets_` (an `std::optional` of `Descriptors::DescriptorSetLayout` and of
-   `Descriptors::DescriptorAllocator`), `set_` (a `VkDescriptorSet`), `pipeline_` (an `std::optional` of
-   `Pipelines::Pipeline`), `groups_` (a `Pipelines::DispatchSize`); the functions `MakeSet` and `MakePipeline`.
-2. `Setup`: two more steps, `"set"` and `"pipeline"`.
-3. `MakeSet`: build the set layout with two `AddBinding` calls, 0 `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE` and 1
-   `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER`, both `VK_SHADER_STAGE_COMPUTE_BIT`, into `setLayout_`; on failure, return it.
-4. Build the allocator, one set a pool, one storage image and one storage buffer a set, into `sets_`; then `Allocate`
-   a set of the [[layout]] into `set_`; each failure returned.
-5. `DescriptorWriter`: `WriteImage` at 0 with the card's `View()`, no sampler, `VK_IMAGE_LAYOUT_GENERAL`, storage
-   image; `WriteBuffer` at 1 with the buffer's `Handle()`, offset 0, the size of `View`, storage buffer; `Update` the
-   set.
-6. `MakePipeline`: `groups_` is `DispatchFor` of 481, 321, 1 for 8, 8, 1. If `ValidateDispatch` of them against
-   `QueryComputeLimits()` of the device's `PhysicalHandle()` returns any sentence, return `Failed` with
-   `ErrorCode::NotSupported` and the first. Log the counts at Info.
-7. Return `ComputePipelineBuilder` with `SetShader` of `ShaderPath()` of `"Shaders/postcard.comp"`,
-   `AddDescriptorSetLayout` of the [[layout]], built, moved into `pipeline_`.
+**The contract.** `"set"` writes one set: binding 0 the card's view in `GENERAL`, a storage image; binding 1 the whole
+`View` buffer, a storage buffer. `"pipeline"`: 61 by 41 groups, and `Shaders/postcard.comp`'s pipeline.
 
-@rules
-the set layout: binding 0 a storage image, binding 1 a storage buffer, both for the compute stage | it must say what the shader declares (Step 10).
-the pool: room for one set of one storage image and one storage buffer | the app allocates one set; a pool without room fails the allocation (Lesson 30, Step 5).
-binding 0: the card's view, no sampler, `VK_IMAGE_LAYOUT_GENERAL` | a storage image is used in `GENERAL` (Step 3); the layout written here must be the one the image is in when the dispatch runs (Step 12).
-binding 1: the whole `View`, offset 0, its size | the shader's block is the struct's 96 bytes, from the start.
-the groups from `DispatchFor`: 61 by 41 | Step 4. Measured: rounded down on both, 60 by 40, column 480 and row 320 stay black and "The last column is covered" and "The last row is covered" fail (run a01); on y alone, only the last row's check (run a02).
-a sentence of `ValidateDispatch` is a failure, before anything is recorded | Lesson 55, Step 6: the driver says nothing about a dispatch past a limit.
-the pipeline's layout built with the set layout | "the corresponding descriptor set in layout must match the shader stage" (`VUID-VkComputePipelineCreateInfo-layout-07988`, Vulkan-Docs 1.4.357): the shader names set 0.
+Rounded down instead, 60 by 40, column 480 and row 320 stay black: "The last column is covered" and "The last row is
+covered" fail (run a01); rounded down on y alone, only the last row's check (run a02).
 
-@checks Nothing new: the pipeline exists, and Step 12 records the dispatch that uses it.
+**Also required.** `"pipeline"` logs the count, refuses a dispatch past a limit with `NotSupported` and the limit's
+sentence, and builds the pipeline with the set's layout.
 
-@hint
-`DescriptorSetLayoutBuilder`, `DescriptorAllocatorBuilder` and `DescriptorWriter` are in
-`Descriptors/DescriptorSetLayout.hpp`; `DispatchFor`, `ValidateDispatch` and `QueryComputeLimits` in
-`Pipelines/Compute.hpp`; `ComputePipelineBuilder` in `Pipelines/GraphicsPipelineBuilder.hpp`. A `Result<void>` from
-`MoveInto` can be tested in an `if` with an initialiser: make it, and if it failed, return it.
+**Write** the steps `"set"` and `"pipeline"`.
 
-@pseudo
-MakeSet:
-    setLayout_ = DescriptorSetLayoutBuilder:
-        AddBinding(0, STORAGE_IMAGE, COMPUTE), AddBinding(1, STORAGE_BUFFER,
-        COMPUTE); Build(Device())               (each failure: return it)
-    sets_ = DescriptorAllocatorBuilder: 1 set a pool,
-        1 STORAGE_IMAGE and 1 STORAGE_BUFFER a set; Build(Device())
-    set_ = sets_.Allocate(setLayout_)
-    DescriptorWriter: WriteImage(0, card_.View(), no sampler, GENERAL,
-        STORAGE_IMAGE), WriteBuffer(1, view_.Handle(), 0, sizeof(View),
-        STORAGE_BUFFER); Update(Device(), set_)
-
-MakePipeline:
-    groups_ = DispatchFor({481, 321, 1}, {8, 8, 1})
-    problems = ValidateDispatch(groups_, {8, 8, 1},
-                   QueryComputeLimits(Device().PhysicalHandle()))
-    if any: return Failed(NotSupported, the first)
-    log "the card: <x> x <y> groups of 8 x 8"
-    return ComputePipelineBuilder: SetShader(ShaderPath("Shaders/...")),
-           AddDescriptorSetLayout(setLayout_); Build into pipeline_
+@details Need a reminder? An if with an initialiser
+`if (auto made = Build(...).MoveInto(member); !made) return made;` makes `made`, tests it, and returns it when it
+failed; `made` exists only inside the `if`. It is how a function stops at the first of several failures.
+@end
 
 @mine
 
-@seen The same as Step 10: the pipeline is built, and nothing dispatches it yet. The app's log,
-`Output/RunApps/Postcard.log`, now has the line `the card: 61 x 41 groups of 8 x 8`.
+@seen As at Step 10, 1 of 9 passing: the pipeline is built, and nothing dispatches it yet.
 
-## Step 12 · A frame: the dispatch, and the card on the table {think}
+## Step 12 · A frame: the dispatch, and the card on the table {think sim=12}
 
-@job
-`ExecuteIteration`, all of it now. Before the target is touched, the card goes to `GENERAL`, the pipeline and the set
-are bound, the shader is dispatched over the card, and the card goes to `TRANSFER_SRC_OPTIMAL`. After the clear of Step
-8, a barrier makes the clear finish before the blit writes, and `vkCmdBlitImage` puts the card on the table at
-`((width - 481) / 2, (height - 321) / 2)`, at its own size. Then, as before, the target goes to its final layout and
-the frame is submitted.
+`ExecuteIteration`, all of it now: the shader runs over the card, and a blit puts the card, at its own size, in the
+middle of the table. Where the card lands on the 512 by 512 target:
 
-@idea
-1. **Every user of an image finds it in the layout it expects.** The shader stores to the card in `GENERAL`; the blit
-   reads it in `TRANSFER_SRC_OPTIMAL` and writes the target in `TRANSFER_DST_OPTIMAL`; the framework reads the target
-   in `FinalLayout()`. `TransitionImage` (Lesson 26, Step 14) records each move, and its barrier also makes the next
-   user wait for the last: the move of the card out of `GENERAL` waits for the shader's stores.
-2. **The card from `UNDEFINED`, each frame.** The shader writes every pixel of it each frame, so what it held is not
-   needed: `UNDEFINED` says so, and is always allowed as the old layout.
-3. **Two writes to the target need a barrier between them.** The clear and the blit both write the card's part of the
-   target. No layout changes between them, so `TransitionImage` does not apply: `RecordMemoryBarrier` (Lesson 26,
-   Step 25) says that the clear's writes (`VK_PIPELINE_STAGE_2_CLEAR_BIT`, `VK_ACCESS_2_TRANSFER_WRITE_BIT`)
-   are done before the blit writes (`VK_PIPELINE_STAGE_2_BLIT_BIT`, the same access).
-4. **The blit, the card at its own size.** A blit names a rectangle of the source and a rectangle of the destination;
-   with equal sizes and `VK_FILTER_NEAREST` each pixel is copied once, its format converted where the two differ
-   (Step 3).
+```
+int32_t x0 = (512 - 481) / 2;              // 15: the card's left edge on the target
+int32_t y0 = (512 - 321) / 2;              // 95: its top edge
+int32_t tx = x0 + 300, ty = y0 + 148;      // (315, 243): card pixel (300, 148), where a check reads it
+```
 
 @figure frame_a
 
-@plan
-1. After beginning the command buffer: move the card, its `Handle()`, from `VK_IMAGE_LAYOUT_UNDEFINED` to
-   `VK_IMAGE_LAYOUT_GENERAL` with `TransitionImage`.
-2. `Bind()` the pipeline; `vkCmdBindDescriptorSets` at `VK_PIPELINE_BIND_POINT_COMPUTE`, with the pipeline's
-   `Layout()`, first set 0, the one set; `vkCmdDispatch` with the three counts of `groups_`.
-3. Move the card from `VK_IMAGE_LAYOUT_GENERAL` to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`.
-4. Keep Step 8's lines for the target: its move to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`, and the clear.
-5. After the clear: `RecordMemoryBarrier` from `VK_PIPELINE_STAGE_2_CLEAR_BIT` and `VK_ACCESS_2_TRANSFER_WRITE_BIT` to
-   `VK_PIPELINE_STAGE_2_BLIT_BIT` and `VK_ACCESS_2_TRANSFER_WRITE_BIT`.
-6. The card's corner on the target: `TargetWidth()` less 481, halved, and `TargetHeight()` less 321, halved, in whole
-   numbers.
-7. One `VkImageBlit`: the colour aspect, mip 0, layer 0, one layer, on both sides; the source from 0, 0, 0 to 481,
-   321, 1; the destination from the corner to the corner plus 481 and 321, depth 0 to 1.
-8. `vkCmdBlitImage` from the card in `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL` to the target in
-   `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`, that one region, `VK_FILTER_NEAREST`. Then Step 8's last move and the
-   submit, as they are.
+Each user of an image finds it in the layout it expects: the shader stores to the card in `GENERAL`, the blit reads
+it in `TRANSFER_SRC_OPTIMAL`, and the framework reads the target in `FinalLayout()`. Each `TransitionImage` also makes
+the next user wait for the last, so the card's [[move]] out of `GENERAL` waits for the shader's stores. The clear and
+the blit both write the target with no layout change between them, so that order needs a barrier of its own
+([Lesson 26](lesson:26#step-25), Step 25).
 
-@rules
-the card in `GENERAL` before the dispatch | the shader stores to it in that layout, the one the set's descriptor names (Step 11). Measured: without the move, stage 4 stops: the submission "expects VkImage ... [card] ... to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED" (run a10).
-the card to `TRANSFER_SRC_OPTIMAL` after the dispatch, before the blit | the blit names that layout for its source, and the move's barrier waits for the shader's stores. Measured: blitted while the card is still in `GENERAL`, stage 4 stops on the blit's layout and on a `READ_AFTER_WRITE` hazard: nothing made the blit wait for the shader (run a11).
-the pipeline and the set bound at `VK_PIPELINE_BIND_POINT_COMPUTE`, set 0 | a dispatch reads what is bound at the compute bind point; set 0 is the set the shader names.
-`vkCmdDispatch` with `groups_` | Step 11's counts: 61 by 41 by 1.
-a barrier between the clear and the blit | both write the target, and nothing else orders them. Measured: without it, stage 4 stops on a `WRITE_AFTER_WRITE` hazard at `vkCmdBlitImage` (run a13).
-the blit: the card's 481 by 321, to the same size at ((width - 481) / 2, (height - 321) / 2), `VK_FILTER_NEAREST` | the checks read the card at (15, 95) on the 512 by 512 target; equal sizes copy each pixel as it is.
-one submission | Step 8.
+**The contract.** Each frame one dispatch of 61 by 41 groups writes the card in `GENERAL`; after the clear and a
+barrier, the card is blitted from `TRANSFER_SRC_OPTIMAL` onto the middle of the target, at its own size.
 
-@checks
+@byhand
+Q: The card is never [[moved]] to `GENERAL`. Where does `RunApps` stop, and on what?
+A: Stage 4: the layer 1.4.357 reports that the submission expects the card in `GENERAL` and finds it in `UNDEFINED` (run a10).
+Q: The card is blitted while it is still in `GENERAL`. What does the layer report?
+A: Two errors: the blit's source is not in the layout the blit names, and a hazard, "vkCmdBlitImage(): READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[card], which was previously written by vkCmdDispatch.": nothing made the blit wait for the shader (run a11).
+Q: No barrier between the clear and the blit?
+A: A hazard: "vkCmdBlitImage(): WRITE_AFTER_WRITE hazard detected. vkCmdBlitImage writes to VkImage 0x50000000005[Postcard target], which was previously written by vkCmdClearColorImage." (run a13).
+Q: Why may the card's old layout be `UNDEFINED` every frame?
+A: The shader writes every pixel of it each frame, so what it held is not needed, and `UNDEFINED` says so.
 
-@hint
-`Sync::RecordMemoryBarrier` is in `Sync/Sync.hpp`. `VkImageBlit` has `srcSubresource`, `srcOffsets[2]`,
-`dstSubresource` and `dstOffsets[2]`: the two offsets of each side are opposite corners, and the far corner's z is 1.
-The order of the frame is the figure's, top to bottom.
+**Also required.** The pipeline and the set bound at `VK_PIPELINE_BIND_POINT_COMPUTE`, set 0: a dispatch reads what is
+bound there, and the shader names set 0. The blit's corner on the target is ((width − 481) / 2, (height − 321) / 2),
+and its filter `VK_FILTER_NEAREST`.
 
-@pseudo
-after begin:
-    TransitionImage(cb, card, colour, UNDEFINED -> GENERAL)
-    pipeline_.Bind(cb)
-    vkCmdBindDescriptorSets(cb, COMPUTE, pipeline_.Layout(), 0, 1 set: set_)
-    vkCmdDispatch(cb, groups_.x, groups_.y, groups_.z)
-    TransitionImage(cb, card, colour, GENERAL -> TRANSFER_SRC)
-    (Step 8: the target to TRANSFER_DST, the clear)
-    RecordMemoryBarrier(cb, CLEAR, TRANSFER_WRITE, BLIT, TRANSFER_WRITE)
-    x0 = (TargetWidth() - 481) / 2; y0 = (TargetHeight() - 321) / 2
-    blit: colour, mip 0, layer 0, 1 layer, both sides
-          src (0, 0, 0) to (481, 321, 1)
-          dst (x0, y0, 0) to (x0 + 481, y0 + 321, 1)
-    vkCmdBlitImage(cb, card, TRANSFER_SRC, target, TRANSFER_DST,
-                   1 region: blit, NEAREST)
-    (Step 8: the target to FinalLayout(), end, Submit)
+**Write** the frame.
+
+@nudge
+The figure is the frame, top to bottom. Which of its [[moves]] did Step 8 write already?
+
+@nudge
+`VkImageBlit` names two corners on each side. What are the source's two corners, and the destination's?
 
 @mine
 
-@seen The card is on the table, the strip right at every check. The picture above it is still the palette at 0, so
-the two checks of the set fail until Step 13.
+@seen The card is on the table, the strip right at every check. The picture above it is still the palette at 0, so the
+two checks of the set fail until Step 13.
 
-## Step 13 · The set {think}
+## Step 13 · The set {think sim=13}
 
-@job
-`postcard.comp`: replace the stand-in above the strip. Each pixel of the top 297 rows is a point c of the plane; z
-starts at 0 and becomes z² + c until it escapes (|z|² past 256²) or `iterations` steps are done. A point that never
-escaped is black. Otherwise its colour is the palette at `t = 1 - exp(-s / 24)`, where `s = n + 1 - log2(log2(|z|))`
-is the count of steps, n, made smooth.
+`postcard.comp` again: the stand-in above the strip becomes the Mandelbrot set. Each pixel of the top 297 rows is a
+point c of the plane, with the picture's middle pixel, (240, 148), at the [[view]]'s centre and y growing up:
+c = centre + (x − 240, 148 − y) × scale. The two pixels the checks read, at the default [[view]]:
 
-@idea
-1. **From pixel to point.** The picture's middle pixel is (240, 148): (481 - 1) / 2 and (297 - 1) / 2. A pixel's
-   offset from it, times `scale`, is its offset in the plane from `centre`; y is negated, because the image's y grows
-   down and the plane's grows up. Row 148 is then exactly the real axis.
-2. **The iteration.** z = z² + c, with z = (x, y) as a `vec2`: (x² - y², 2xy) + c. A point whose |z| passes 2 never
-   comes back; the loop waits until 256, so that the smoothing below has room.
-3. **Inside is black.** A point still bounded after `iterations` steps counts as inside the set.
-4. **A smooth count.** Counting steps alone gives bands, one colour a count. `n + 1 - log2(log2(|z|))` adds the
-   fraction of a step by which z overshot, and the bands blend. `1 - exp(-s / 24)` spreads the counts over the
-   palette: near 0 far out, near 1 at the set's edge.
-5. **Two points the checks read.** (300, 148) of the card is -0.2 + 0i, inside the main cardioid: black. (45, 148) is
-   -1.9 + 0i, on the needle: the real axis from -2 to the cardioid belongs to the set, one pixel thin here. Both are
-   black only if every station above is right.
+```
+float scale = 3.2f / 480.0f;                        // 0.00667 plane units a pixel
+float inside = -0.6f + (300.0f - 240.0f) * scale;   // -0.2: card pixel (300, 148), in the main cardioid
+float needle = -0.6f + (45.0f - 240.0f) * scale;    // -1.9: card pixel (45, 148), on the needle
+```
 
-@plan
-1. In `main`, in place of the stand-in: the picture's height is the card's less 24; the offset from the middle is the
-   pixel less half of (width - 1, picture height - 1), in floats.
-2. c is `centre` plus (the offset's x, minus its y) times `scale`.
-3. z starts at 0, a counter n at 0; while n is below `iterations` and `dot()` of z with itself is at most 256 × 256:
-   z becomes (x² - y², 2xy) + c, and n grows by one.
-4. If n reached `iterations`: the colour is black. Otherwise s is n + 1 - `log2()` of `log2()` of `length()` of z, and
-   the colour is `Palette` of 1 - `exp()` of -s / 24.
+Row 148 is the real axis, so both points have y = 0. z starts at 0 and becomes z² + c, (x² − y², 2xy) + c, until it
+escapes, |z|² past 256², or `iterations` steps are done. Neither point escapes: both are black, and "Inside the set
+is black" and "The needle points left" read 0, 0, 0 with no tolerance. A point that escapes after n steps is coloured
+by the palette at t = 1 − exp(−s / 24), where s = n + 1 − log2(log2(|z|)) is the count made smooth.
 
-@rules
-the picture's middle pixel, (240, 148), is `centre` | "Inside the set is black" and "The needle points left" read the points this places at (300, 148) and (45, 148) of the card. Measured: c from the pixel itself, not from its offset from the middle, both fail (run a17).
-x not negated | measured: with x growing to the left, the needle's pixel is blue and "The needle points left" fails (run a15).
-y negated | the plane's y grows up. The checks are on the real axis, where it makes no difference, so this is checked only by reading it: without it the picture is upside down, which shows when `--centre_y` is not 0.
-escape at |z|² > 256², at most `iterations` steps | the README's rule. Any radius of 2 or more changes the smooth colours and no check, which read only black pixels and the strip; below 2, points of the set escape too: with a radius below 1.9, -1.9 + 0i escapes at its first step (|z|² = 3.61), and the needle's pixel is not black. The radius is the README's so that your picture is mine.
-inside: black | black is 0 as light and as a stored number, so the encode leaves it 0: the checks read 0, 0, 0 with a tolerance of 0.
-`t = 1 - exp(-s / 24)` | the README's colouring; no check reads it, the picture does.
+**The contract.** Above the strip, a point that never escaped is black; any other is the palette at
+1 − exp(−s / 24): the README's rule.
 
-@checks
+@byhand
+Q: c taken from the pixel itself, not from its offset from the middle: -0.6 + 300 × scale. Which point is pixel 300, and is it black?
+A: 1.4: outside the set, it escapes within a few steps and is coloured. Both checks of the set fail (run a17).
+Q: x growing to the left: pixel 45 is -0.6 + 195 × scale. Which check fails?
+A: 0.7 escapes, so the needle's pixel is coloured, 24, 87, 115: "The needle points left" fails (run a15).
+Q: An escape radius below 1.9. What happens to -1.9 at its first step?
+A: z becomes -1.9, and |z|² = 3.61 is past any radius below 1.9, squared: it escapes, and the needle is not black. 256 is the README's radius, so your picture is mine.
+Q: y not negated. Which check sees it?
+A: None: both checks are on the real axis, where y is 0. The picture is upside down when `--centre_y` is not 0. Checked only by reading.
 
-@hint
-`dot(z, z)` is |z|²; `length(z)` is |z|. Keep the counter a `uint`, as `view.iterations` is. Each step needs the old x
-for the new y: compute the new `vec2` in one expression.
+**Write** the set in `postcard.comp`.
 
-@pseudo
-(in place of: colour = Palette(0.0))
-pictureHeight = size.y - 24
-fromMiddle = vec2(p) - 0.5 * vec2(size.x - 1, pictureHeight - 1)
-c = view.centre + vec2(fromMiddle.x, -fromMiddle.y) * view.scale
-z = (0, 0); n = 0
-while n < view.iterations and dot(z, z) <= 256 * 256:
-    z = (z.x * z.x - z.y * z.y, 2 * z.x * z.y) + c; n += 1
-if n == view.iterations: colour = black
-else: s = n + 1 - log2(log2(length(z)))
-      colour = Palette(1 - exp(-s / 24))
+@details Deeper: why the smooth count
+Counting steps alone gives bands, one colour a count. log2(log2(|z|)) measures how far past the escape radius z
+overshot, as a fraction of a step, and the bands blend. 1 − exp(−s / 24) spreads the counts over the palette: near 0
+far out, near 1 at the set's edge. No check reads it; the picture does.
+@end
+
+@nudge
+`dot(z, z)` is |z|², and `length(z)` is |z|. Which of the two is cheaper in the loop's test?
+
+@nudge
+Each step needs the old x for the new y. What goes wrong if you write the new x first, on its own line?
 
 @mine
 
-@seen
+@seen All five stages pass, nine checks of nine: App A is done.
 
-## Step 14 · App B: the app, and a grey frame {quick}
+## Step 14 · App B: the app, and a grey frame {quick sim=14}
 
-@job
-App B's three C++ files, in a first form that runs, as App A's did at Step 8: `main.cpp`, `Life.hpp`, `Life.cpp`, the
-class `Apps::Life`. `Setup` makes the device; each frame clears the target to grey, `4C566A`, the colour of "not
-checked yet", and leaves it in its final layout.
+App B's first form, App A's Step 8 again with other names: `main.cpp`, `Life.hpp`, `Life.cpp`, the class `Apps::Life`.
+Its frame clears the target to grey, the colour of "not checked yet":
 
-@idea
-1. **The same shape as App A.** One line of `main`, a class derived from `App`, `Setup` as `RunSteps` with the device
-   first, a frame that is one command buffer and one `Submit` (Step 8).
-2. **The frame's colour will be the verdict.** The board will cover the middle of the target; what shows around it is
-   the clear's colour: green or red once the app has checked its result (Step 20), grey until then.
+```
+Colour grey = Colour::FromHex(0x4C566A);          // grey: 76, 86, 106 over 255
+```
 
-@plan
-1. `main.cpp` runs `Apps::Life`, as App A's runs `Apps::Postcard`.
-2. `Life.hpp`: the class `Life`, final, in the namespace `Apps`, derived from `FRG::Framework::App`: a constructor, `Setup`,
-   `ExecuteIteration`.
-3. `Life.cpp`: the constructor passes `"Life"` and a brief; `Setup` is `RunSteps` with the one step `"device"`, as
-   App A's.
-4. `ExecuteIteration`: begin; the target to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`; `vkCmdClearColorImage` to
-   `Colour::FromHex()` of `0x4C566A`; the target to `FinalLayout()`; end; `Submit`.
+**The contract.** `Setup` makes the device with `ComputeOperations()`; each frame clears the target to `4C566A`, leaves
+it in `FinalLayout()`, and submits once.
 
-@rules
-the class `Apps::Life` in `Life.hpp` and `Life.cpp` | the README's names; `RunApps` builds every `.cpp` of `Source/`.
-grey, `4C566A`, before the check | "The GPU's generation 64 matches the CPU's, cell for cell" reads the frame; grey is neither of the verdict's colours, so a check that never ran never passes.
-the target's layouts as App A's | Step 8's rules, for the same reasons.
+The board will cover the middle of the target. What shows around it is the clear: green or red once the app has
+checked its result (Step 20), grey until then, which neither verdict's check accepts.
 
-@checks Stage 3 waits for `Source/Shaders/life.comp`, which Step 17 writes.
-
-@hint
-Step 8's files, with the names changed and only the clear's colour different.
-
-@pseudo
-main: return Run<Apps::Life>(argc, argv)
-Life(): App("Life", "The Game of Life on a torus, checked ...")
-Setup: RunSteps("Setup", { "device": as App A's })
-ExecuteIteration(frame): begin; target UNDEFINED -> TRANSFER_DST
-    clear it to FromHex(0x4C566A); target -> FinalLayout(); end; Submit
+**Write** App B's three files.
 
 @mine
 
 @seen Stopped at stage 3: the spec names `Shaders/life.comp`, which Step 17 writes.
 
-## Step 15 · Two layers, and a view of each {think}
+## Step 15 · Two layers, and a view of each {think sim=15}
 
-@job
-A `Setup` step `"images"`: the state, one image of 121 by 121 `R32_UINT` texels and two array [[layers]], usable as a
-storage image and as a copy's source and destination; a view of each layer, of type `VK_IMAGE_VIEW_TYPE_2D`; and the
-picture, 121 by 121, `R8G8B8A8_UNORM`, storage and transfer source. A target smaller than the board's 484 pixels each
-way is refused, `InvalidArgument`; a failure to make anything comes back as it was.
+Each cell's next state depends on its neighbours' present one, so the generation being read must not change while the
+next is written. Two copies: read one, write the other, and swap each frame. The two are the same size and format, so
+they are one image of two array [[layers]] ([Lesson 48](lesson:48#step-1), Step 1), the state. The shader wants a plain
+2D image to read and another to write: a view of each [[layer]]. `ImageView::Create`
+([Lesson 48](lesson:48#step-12), Step 12) judges a view against the image's description with `ImageViewProblems`
+before Vulkan sees it. Here `state` is the description the app builds: 121 by 121, `R32_UINT`, 2 [[layers]]. The
+shader sees `R32_UINT` as `r32ui`, one unsigned integer a texel, and declares such an image `uimage2D`, where an
+`rgba8` image is an `image2D` (Step 3).
 
-@idea
-1. **Two generations at once.** Each cell's next state depends on its neighbours' present one, so the generation being
-   read must not change while the next is written. Two copies: read one, write the other, and swap each frame.
-2. **One image, two [[layers]].** The two copies are the same size and format, so they can be one image of two array
-   [[layers]] (Lesson 26, Step 8; Lesson 48, Step 1). The image's own view, made with it, sees both [[layers]] as a 2D array;
-   the shader wants a plain 2D image to read and another to write.
-3. **A view of each layer.** `ImageView::Create` (Lesson 48, Step 12) makes a view of part of an image: its
-   `ImageViewDesc` says the type, `VK_IMAGE_VIEW_TYPE_2D`, and the range: colour, mip 0, one level, layer k, one
-   layer. It judges the view against how the image was made, from the image's `ImageDesc`, before Vulkan sees it
-   (`ImageViewProblems`, Lesson 48, Step 10); so the builder's description is kept.
-4. **The picture, one pixel a cell.** The shader paints each cell's colour into an `R8G8B8A8_UNORM` image of the
-   board's size; the blit (Step 19) enlarges it four times onto the target.
+```
+ImageViewDesc layer1;                                     // layer1: 2D, level 0, layer 0 (the defaults)
+layer1.range.baseArrayLayer = 1u;                         // layer1: 2D, level 0, layer 1
+std::vector<std::string> ok = ImageViewProblems(state, layer1, {});      // empty: a 2D view of one layer
+ImageViewDesc both = layer1;
+both.range = {VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 2u};                // both: 2D, layers 0 and 1
+std::vector<std::string> two = ImageViewProblems(state, both, {});       // one problem: a 2D view sees one layer
+```
 
-@plan
-1. `Life.hpp`: members `stateDesc_` (a `Resources::ImageDesc`), `state_` and `picture_` (an `std::optional` of
-   `Resources::Image`), `layer_` (an `std::array` of two `std::optional` of `Resources::ImageView`); the function
-   `MakeImages`.
-2. `Setup`: a step `"images"` after `"device"`.
-3. `MakeImages`: if the target is narrower or shorter than 121 × 4 pixels, return `Failed` with
-   `ErrorCode::InvalidArgument`.
-4. An `ImageBuilder` for the state: extent 121 by 121, `VK_FORMAT_R32_UINT`, `SetArrayLayers()` of 2, usage storage,
-   transfer source and transfer destination, the name `"state"`. Keep its `Desc()` in `stateDesc_`; build it into
-   `state_`, returning a failure.
-5. For layer 0 and layer 1: an `ImageViewDesc` of type `VK_IMAGE_VIEW_TYPE_2D`, range colour, mip 0, one level, that
-   layer, one layer, and a name; `ImageView::Create` with the device, the state's `Handle()`, `stateDesc_` and it, into
-   `layer_` of that layer, returning a failure.
-6. The picture: `ImageBuilder`, 121 by 121, `VK_FORMAT_R8G8B8A8_UNORM`, storage and transfer source, `"picture"`, into
-   `picture_`.
+The problem `two` holds, whole: "a 2D view sees one [[layer]], not 2 (VUID-VkImageViewCreateInfo-imageViewType-04973)".
 
-@rules
-the state: `R32_UINT`, 121 by 121, 2 [[layers]] | a cell's age is a whole number (Step 17); 121 cells a side is the README's board; `R32_UINT` may be a storage image here (Step 3).
-the state's usage: storage, transfer source, transfer destination | the shader reads and writes it, Step 16 copies generation 0 into it, and Step 20's `ReadBack` copies out of it.
-each view `VK_IMAGE_VIEW_TYPE_2D`, of one layer | the shader declares `uimage2D`: a 2D view. Measured: as `2D_ARRAY` views, the layer (1.4.357) reports each dispatch's two views, for the first five dispatches; at the tenth report it says it will not repeat the message (its limit of ten). FRG's messenger lets each dispatch go on, so the picture and the verdict are right, and stage 4 stops on the count of errors (run b08).
-the two views of two different [[layers]], 0 and 1 | each frame reads one and writes the other. Measured: both of layer 0, each dispatch reads cells that other invocations of it are overwriting, and the board is not Life: the frame is red, 6631 cells differ, and four of the five checks fail (run b07). It is a race: three more runs (`renders/race.sh`) gave 6435, 6439 and 6447 cells, and failed all five checks.
-`stateDesc_` kept from the builder | `ImageView::Create` judges the view against the image's description (Lesson 48, Step 12).
-the picture: 121 by 121, `R8G8B8A8_UNORM`, storage and transfer source | the shader's `rgba8` binding; the blit reads it.
+**The contract.** `"images"` makes the state, 121 by 121 `R32_UINT`, 2 [[layers]], a 2D view of each [[layer]], and
+the picture, 121 by 121 `R8G8B8A8_UNORM`. A target under 484 pixels either way, 121 × 4, is refused, `InvalidArgument`.
 
-@checks Still stage 3.
+@byhand
+Q: Both views made of layer 0. What happens to the board?
+A: Each dispatch reads cells that other invocations of it are overwriting: a race, and the board is not Life. The frame is red, 6432 cells differ, and all five checks fail (run b07). Three more runs gave 6540, 6644 and 6517 cells, and failed all five too (`renders/race.out`): a race gives another board each time.
+Q: Both views made `VK_IMAGE_VIEW_TYPE_2D_ARRAY` of one [[layer]]. `ImageViewProblems` finds nothing. Who does?
+A: The layer 1.4.357, at each dispatch, for each view: "vkCmdDispatch(): the storage image descriptor [VkDescriptorSet 0x130000000013, Set 0, Binding 0, Index 0, variable "now"] VkImageViewType is VK_IMAGE_VIEW_TYPE_2D_ARRAY but the OpTypeImage has (Dim = 2D) and (Arrayed = 0)." (`VUID-vkCmdDispatch-viewType-07752`): the shader declares `uimage2D`. Its tenth report says it is the last, the layer's default limit for one message. FRG's messenger lets each dispatch go on: the log's check finds 0 cells differ, and stage 4 fails on the count of errors, 10 (run b08).
+Q: Why keep the builder's description in a member?
+A: `ImageView::Create` needs it to judge each view; the image alone does not say how it was made.
 
-@hint
-`ImageView` and `ImageViewDesc` are in `Resources/ImageView.hpp`. `ImageBuilder` is not built in one expression this
-time: make it, call its setters, take `Desc()`, then `Build`. An `ImageViewDesc`'s `range` is a
-`VkImageSubresourceRange`: aspect, first level, level count, first layer, layer count.
+**Also required.** The state's usage: storage (the shader), transfer destination (Step 16's copy in) and transfer
+source (Step 20's read-back). The picture: storage and transfer source, for the shader and the blit. Checked only by
+reading: no run here leaves one out.
 
-@pseudo
-MakeImages:
-    if TargetWidth() < 121 * 4 or TargetHeight() < 121 * 4:
-        return Failed(InvalidArgument, "the target must be at least ...")
-    state = ImageBuilder: extent 121 x 121, R32_UINT, 2 array layers,
-            usage STORAGE | TRANSFER_SRC | TRANSFER_DST, name "state"
-    stateDesc_ = state.Desc(); state.Build(...) into state_
-    for layer in 0, 1:
-        view = ImageViewDesc: type 2D, range (colour, mip 0, 1 level,
-               layer, 1 layer), name "state layer <layer>"
-        ImageView::Create(Device(), state_.Handle(), stateDesc_, view)
-            into layer_[layer]
-    picture_ = ImageBuilder: 121 x 121, R8G8B8A8_UNORM,
-               STORAGE | TRANSFER_SRC, name "picture"; Build
+**Write** the step `"images"`.
+
+@nudge
+`ImageBuilder` is built in one expression in App A. Here you need its description too: what do you call before
+`Build`?
 
 @mine
 
 @seen Still stage 3.
 
-## Step 16 · Generation 0, and the CPU's own run {think}
+## Step 16 · Generation 0, and the CPU's own run {think sim=16}
 
-@job
-A `Setup` step `"seed"`, three options, and `Life::Step`, the rule on the CPU: one generation from another, on the
-torus. `"seed"` makes generation 0 from a fixed seed, runs `Step` `--generations` times to get the reference, and
-copies generation 0 into layer 0 of the state, leaving both [[layers]] in `GENERAL`. An odd `--generations` is refused,
-`InvalidArgument`.
+The check of Step 20 needs a right answer worked out another way: `Life::Step`, the rule on the CPU, one generation
+from another on the torus. It is not the shader, so a mistake in one is unlikely to be the same mistake in the other
+([Lesson 53](lesson:53#step-2), Step 2). Write it as a public static function of `Life`,
+`static std::vector<uint32_t> Step(const std::vector<uint32_t>& now, uint32_t size)`, so that it can be tried on a
+small board. Cells hold ages, row after row: 0 is dead. On a 5 by 5 board, a row of three in the middle, then the same
+row against the top edge:
 
-@idea
-1. **The same inputs every run.** `Common::CpuRandom` (PCG32, `Common/CpuRandom.hpp`) gives the same numbers for the
-   same seed on every machine and compiler: Lesson 53, Step 2 says why that matters for a check, and why not
-   `std::uniform_real_distribution`. Row after row, a cell is alive when `Below(100)` is less than the density.
-2. **A reference written apart from the code under test.** `Step` is the rule again, in C++, a loop over the cells
-   with its own way to wrap (adding the size, so that an unsigned number never goes below 0). It is not the shader, so
-   a mistake in one is unlikely to be the same mistake in the other (Lesson 53, Step 2).
-3. **Generation 0 into layer 0.** `HostBuffer` (Lesson 15, Step 19) holds the 14641 ages; `MakeBufferImageCopy` (Lesson 48,
-   Step 11) describes a copy of one mip level of some [[layers]], here level 0 of layer 0; `ImmediateSubmit` (Lesson 15,
-   Step 16) records the [[moves]] and the copy and waits for them. The upload buffer may go when the function returns: the
-   wait is over by then.
-4. **Even generations.** Generation k will be in layer k % 2 (Step 19), and the check reads layer 0 (Step 20): the
-   generation checked must be even, and the app says so at once.
+```
+std::vector<uint32_t> board(5 * 5, 0u);
+board[2 * 5 + 1] = board[2 * 5 + 2] = board[2 * 5 + 3] = 1u;   // row 2, columns 1 to 3, each age 1
+std::vector<uint32_t> next = Life::Step(board, 5);              // column 2, rows 1 to 3: ages 1, 2, 1
+std::vector<uint32_t> top(5 * 5, 0u);
+top[0 * 5 + 1] = top[0 * 5 + 2] = top[0 * 5 + 3] = 1u;          // row 0, columns 1 to 3
+std::vector<uint32_t> wrapped = Life::Step(top, 5);             // column 2, rows 4, 0 and 1: row 4 is above row 0
+```
 
-@plan
-1. `Life.hpp`: the public static function `Step`; members `generations_` (64), `seed_` (56), `density_` (30), and two
-   `std::vector` of `uint32_t`, `start_` and `expected_`; the function `MakeSeed`.
-2. The constructor: `AddOption` for `"generations"`, `"seed"` and `"density"`.
-3. `Step`: a new board of zeros; for each cell, count the 8 neighbours alive in the old board, each at the row and the
-   column plus -1, 0 or +1, wrapped by the size; an alive cell with 2 or 3 becomes one older, else 0; a dead cell with
-   exactly 3 becomes 1, else stays 0.
-4. `Setup`: a step `"seed"` after `"images"`. `MakeSeed`: if `generations_` is odd, return `Failed` with
-   `ErrorCode::InvalidArgument`, saying why.
-5. A `CpuRandom` of `seed_`; `start_` of 121 × 121 cells, each 1 when `Below()` of 100 is less than `density_`,
-   else 0. `expected_` starts as `start_` and is replaced by `Step` of itself, `generations_` times.
-6. A `HostBuffer` of `start_` with `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`; a copy from `MakeBufferImageCopy` of
-   `stateDesc_`, level 0, layer 0, one layer.
-7. Return `ImmediateSubmit` with the device and `SetupPool()`, recording: the state from `VK_IMAGE_LAYOUT_UNDEFINED`
-   to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`; `vkCmdCopyBufferToImage`; then to `VK_IMAGE_LAYOUT_GENERAL`.
+The middle cell lived on with two neighbours, one older; the two ends died; two cells were born with exactly three.
+On the torus the row above row 0 is row 4.
 
-@rules
-generation 0: `CpuRandom(seed)`, cells row after row, alive when `Below(100) < density` | the README's rule: the checks read cells of generation 64 that only this generation 0 leads to.
-the CPU's rule on a torus: a neighbour past an edge is the cell at the other edge | the same rule as the shader's (Step 17). Measured: a reference that counts no neighbour past an edge disagrees with a right GPU: the frame is red, 2430 cells differ, and every check of the board passes (run b03): a wrong reference fails a right result, which is why it must be written as carefully as the code it checks.
-the reference run exactly `--generations` times | Step 20 compares generation 64 with generation 64. Measured: one fewer, the frame is red, 2104 cells differ (run b04).
-an odd `--generations` refused | Step 20 reads layer 0, where only the even generations are. Checked only by reading it: every run kept here uses 64.
-the copy into layer 0, level 0, one layer | frame 0 reads layer 0 (Step 19). `TransitionImage` [[moves]] every layer, so both [[layers]] end in `GENERAL`.
-the upload and its [[moves]] in one `ImmediateSubmit` | it waits for the copy, so the `HostBuffer` may be destroyed when the function returns.
+**The contract.** `Life::Step(now, size)` returns the next generation on a torus. `"seed"` makes generation 0, runs
+`Step` `--generations` times for the reference, and copies generation 0 into layer 0 of the state.
 
-@checks Still stage 3.
+Generation 0 comes from `Common::CpuRandom` (`Common/CpuRandom.hpp`) seeded with `--seed`: row after row, a cell is
+alive when `Below(100)` is less than `--density`. A fixed seed gives the same inputs every run, which a check needs
+(Lesson 53, Step 2).
 
-@hint
-`CpuRandom` is in `Common/CpuRandom.hpp`; `MakeBufferImageCopy` in `Resources/ImageView.hpp`; `ImmediateSubmit` in
-`Commands/Command.hpp`, taking a function of the command buffer: a lambda capturing by reference. For the wrap in
-unsigned numbers, let the offsets run from `size - 1` to `size + 1` and take `% size` of the sum.
+@byhand
+Q: The second trace with a `Step` that counts no neighbour past an edge. What is row 4, column 2 after one step?
+A: 0, where it should be 1: the cell above row 0 is never counted. In the app the frame is red, 2430 cells differ, and every check of the board passes (run b03): a wrong reference fails a right result.
+Q: The reference runs one generation short. What does the check say?
+A: The frame is red: 2104 cells differ (run b04).
+Q: The offsets run from -1 to +1 in unsigned numbers. How do you wrap without going below 0?
+A: Add the size first: (0 + 121 − 1) % 121 = 120.
+Q: Why must `--generations` be even?
+A: Generation k is in layer k % 2 (Step 19), and the check reads layer 0 (Step 20). Checked only by reading: every run here uses 64.
 
-@pseudo
-Step(now, size): next = zeros
-    for y, x: n = live cells among the 8 at ((y + dy) % size,
-                 (x + dx) % size), dy and dx from size-1 to size+1,
-                 not both size
-              age = now[y][x]
-              next[y][x] = age > 0 ? (n == 2 or n == 3 ? age + 1 : 0)
-                                   : (n == 3 ? 1 : 0)
-MakeSeed:
-    if generations_ is odd: return Failed(InvalidArgument, "... even ...")
-    random = CpuRandom(seed_)
-    start_ = 121 * 121 cells: random.Below(100) < density_ ? 1 : 0
-    expected_ = start_; repeat generations_ times: expected_ = Step(...)
-    upload = HostBuffer(start_, TRANSFER_SRC)
-    copy = MakeBufferImageCopy(stateDesc_, level 0, layer 0, 1 layer)
-    return ImmediateSubmit(Device(), SetupPool(), record:
-        state UNDEFINED -> TRANSFER_DST; vkCmdCopyBufferToImage(upload,
-        state, TRANSFER_DST, copy); state TRANSFER_DST -> GENERAL)
+**Also required.** The rule: an alive cell with 2 or 3 live neighbours is one older, else 0; a dead cell with exactly
+3 is 1. Generation 0 from `--seed` and `--density`, as above; an odd `--generations` refused, `InvalidArgument`. The
+copy into layer 0, level 0, one [[layer]] (`MakeBufferImageCopy`, [Lesson 48](lesson:48#step-11),
+Step 11), with the [[moves]] around it, in one `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16): it waits, so
+the upload buffer may go when the function returns. `TransitionImage` [[moves]] every [[layer]], so both end in
+`GENERAL`.
+
+**Write** `Life::Step`, the options `--generations`, `--seed` and `--density`, and the step `"seed"`.
+
+@details Need a reminder? A lambda that captures by reference
+`ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) { ... })` hands over a function written in place. `[&]` lets
+its body use the surrounding function's variables by reference, `upload` and `copy` among them; it runs before
+`ImmediateSubmit` returns, so they still exist.
+@end
+
+@nudge
+A cell has eight neighbours. Which pairs of offsets (dx, dy) are they, and which pair must the loop leave out?
+
+@nudge
+`ImmediateSubmit` takes a function of the command buffer. Which three things does it record here?
 
 @mine
 
 @seen Still stage 3.
 
-## Step 17 · The shader: one generation {think}
+## Step 17 · The shader: one generation {think sim=17}
 
-@job
-`Source/Shaders/life.comp`, new. One invocation a cell: if the cell is past the board's edge it returns; otherwise it
-counts the cell's live neighbours in generation k, on the torus, works out the cell's age in generation k + 1, stores
-it, and paints the cell's colour in generation k into the picture. Inputs: generation k at binding 0, generation k + 1
-at binding 1, the picture at binding 2, all of set 0.
+`Source/Shaders/life.comp`: one invocation a cell. It reads nine texels of `now`, its own age and its eight
+neighbours', with `imageLoad`, and writes two: its next age into `next`, its colour into `picture`, with `imageStore`.
+Nothing it writes is read by another invocation of the same dispatch: that is what the two [[layers]] are for. The torus
+in integers:
 
-@idea
-1. **A cell reads nine texels and writes two.** Its own age and its eight neighbours' from `now`, with `imageLoad`; its
-   next age into `next` and its colour into `picture`, with `imageStore`. Nothing it writes is read by another
-   invocation of this dispatch: that is what the two [[layers]] are for.
-2. **The torus.** The neighbour of x at dx is (x + dx + 121) % 121. Adding the size first keeps the number positive:
-   GLSL leaves `%` of a negative number undefined.
-3. **The rule, with ages.** Alive with 2 or 3 neighbours: one generation older. Alive otherwise: 0. Dead with exactly
-   3: born, age 1. Dead otherwise: 0. Keeping ages instead of only "alive" lets the picture show how long each cell has
-   lived.
-4. **The colour of generation k, not k + 1.** The frame that computes k + 1 shows k: frame 0 shows generation 0, and
-   frame 64 shows generation 64, the one checked.
+```
+int left = (0 + -1 + 121) % 121;       // 120: the neighbour left of column 0 is column 120
+int right = (120 + 1 + 121) % 121;     // 0: the neighbour right of column 120 is column 0
+```
+
+Adding the size first keeps the number positive: GLSL leaves `%` of a negative number undefined (the GLSL
+specification, its operators).
 
 @figure torus
 
-@plan
-1. GLSL version 450; local size 8 by 8; binding 0 `r32ui`, `readonly`, `uimage2D`, `now`; binding 1 `r32ui`, `writeonly`,
-   `uimage2D`, `next`; binding 2 `rgba8`, `writeonly`, `image2D`, `picture`.
-2. A function `Colour` of an age: the README's six colours as bytes over 255, for dead, 1, 2, below 8, below 32, and
-   the rest.
-3. `main`: the cell is the global invocation [[id]]'s x and y; the size is `imageSize()` of `now`; outside it, return.
-4. For dy and dx from -1 to 1, but not both 0: the neighbour is the cell plus (dx, dy) plus the size, modulo the size;
-   if `imageLoad()` of `now` there is above 0, count it.
-5. The cell's own age from `now`; its next age by the rule.
-6. `imageStore()` the next age into `next`, as a `uvec4`, and the colour of the cell's own age, alpha 1, into
-   `picture`.
+**The contract.** Past the board's edge an invocation returns. Otherwise it stores the cell's age in generation k + 1,
+by Step 16's rule, into `next`, and the colour of its age in generation k, alpha 1, into `picture`.
 
-@rules
-the file `Source/Shaders/life.comp`, local size 8 by 8 | the spec's `shader` line, and the app's group count (Step 18).
-set 0: `now`, `r32ui`, read, at 0; `next`, `r32ui`, written, at 1; `picture`, `rgba8`, written, at 2 | the sets of Step 18 hold the two [[layers]]' views and the picture's view in that order; `r32ui` is the state's format.
-an invocation outside the board returns first | Step 4: 1743 invocations have no cell; such an invocation would also read neighbours that are not on the board. Checked only by reading it.
-the neighbour wrapped: (cell + offset + size) % size | the board is a torus. Measured: counting no neighbour past an edge, the frame is red, 2430 cells differ, and three of the four checks of the board fail (run b02).
-the rule with ages: 2 or 3 survive, one older; exactly 3 is born at 1 | Step 16's reference applies the same rule, and Step 20 compares the two.
-the picture painted with the cell's age in `now`, generation k | frame k shows generation k, so the last frame shows the checked generation.
-the README's six colours, as stored bytes | the checks read three of them: purple (106, 76, 147), a cell 32 generations old or more; red (215, 38, 61), 8 to 31; orange (240, 138, 75), 3 to 7.
-the results stored with `imageStore` | stage 3's check, "The next generation is written as a storage image", looks for `OpImageWrite`. Measured: without the two stores, `RunApps` stops at stage 3 (run b10).
+Frame k shows generation k: frame 64 shows generation 64, the one checked. The README's six colours are by age; the
+checks read three of them, purple (106, 76, 147) for 32 generations or more, red (215, 38, 61) for 8 to 31, orange
+(240, 138, 75) for 3 to 7.
 
-@checks The shader passes stage 3 and the app runs its 65 frames, but nothing dispatches the shader yet: the board is not on the target, the frame is grey, and no image check passes.
+@byhand
+Q: The shader counts no neighbour past an edge. What do the checks say?
+A: The frame is red, 2430 cells differ, and three of the four checks of the board fail as well as the verdict (run b02).
+Q: The two `imageStore` lines left out. Where does `RunApps` stop?
+A: Stage 3: "The next generation is written as a storage image" finds no `OpImageWrite` (run b10).
+Q: A cell of age 5 with 3 live neighbours. What is its next age, and which colour does this frame paint it?
+A: 6, and orange: the frame paints generation k, age 5.
 
-@hint
-`imageLoad(now, q).r` is a `uint`; `imageStore(next, p, uvec4(age, 0u, 0u, 0u))`. `ivec2` arithmetic is per component:
-`(p + ivec2(dx, dy) + size) % size` wraps x and y at once.
+**Also required.** Local size 8 by 8. Set 0: binding 0 `now`, `r32ui`, read; binding 1 `next`, `r32ui`, written;
+binding 2 `picture`, `rgba8`, written: the sets of Step 18 hold the two [[layers]]' views and the picture's in that
+order.
 
-@pseudo
-#version 450
-local size 8 x 8
-binding 0: r32ui readonly uimage2D now
-binding 1: r32ui writeonly uimage2D next
-binding 2: rgba8 writeonly image2D picture
+**Write** `life.comp`.
 
-Colour(age): 0: (14, 23, 38); 1: (255, 241, 168); 2: (255, 200, 87);
-             below 8: (240, 138, 75); below 32: (215, 38, 61);
-             else (106, 76, 147); each over 255
+@nudge
+`ivec2` arithmetic works per component. Can one expression wrap x and y at once?
 
-main:
-    p = ivec2(global id .xy); size = imageSize(now)
-    if p is outside size: return
-    n = 0
-    for dy, dx in -1 .. 1, not both 0:
-        q = (p + (dx, dy) + size) % size
-        if imageLoad(now, q).r > 0: n += 1
-    age = imageLoad(now, p).r
-    older = age > 0 ? (n == 2 or n == 3 ? age + 1 : 0) : (n == 3 ? 1 : 0)
-    imageStore(next, p, uvec4(older, 0, 0, 0))
-    imageStore(picture, p, vec4(Colour(age), 1))
+@nudge
+`imageLoad` of an `r32ui` image gives a `uvec4`. Which component is the age?
 
 @mine
 
-@seen Four stages pass, the app running its 65 frames; the picture is the grey frame alone, and no image check passes.
+@seen Four stages pass, the app running its 65 frames; the picture is the grey frame alone: nothing dispatches the
+shader yet.
 
-## Step 18 · Two sets, and the pipeline {quick}
+## Step 18 · Two sets, and the pipeline {quick sim=18}
 
-@job
-`Setup` steps `"sets"` and `"pipeline"`: a set layout of three storage images, a pool for two such sets, and the two
-sets, set 0 reading layer 0 and writing layer 1, set 1 the other way round, both painting the picture; then the groups
-for 121 by 121, checked and logged, and the pipeline from `Shaders/life.comp`.
+A set is fixed once written, so swapping which [[layer]] is read means binding the other set: both are written once, in
+`Setup`. The board's groups:
 
-@idea
-1. **Two sets, one a direction.** A set is fixed once written; swapping which layer is read means binding the other
-   set, not writing one again between frames. So both are written once, in `Setup`.
-2. **The same tools as App A's.** `DescriptorSetLayoutBuilder` and `DescriptorAllocatorBuilder` (Lesson 30),
-   `DescriptorWriter` (Lesson 31), `DispatchFor` and `ValidateDispatch` (Lesson 55), `ComputePipelineBuilder`: 16 by 16
-   groups for the board.
+```
+DispatchSize board = DispatchFor({121, 121, 1}, {8, 8, 1});   // board: 16 x 16 x 1
+```
 
-@plan
-1. `Life.hpp`: members `setLayout_`, `sets_`, `set_` (an `std::array` of two `VkDescriptorSet`), `pipeline_`,
-   `groups_`; the functions `MakeSets` and `MakePipeline`.
-2. `Setup`: steps `"sets"` and `"pipeline"`.
-3. `MakeSets`: a set layout of three bindings, 0, 1 and 2, each `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE` for
-   `VK_SHADER_STAGE_COMPUTE_BIT`; an allocator of 2 sets a pool and 3 storage images a set.
-4. For s of 0 and 1: allocate `set_` of s; write binding 0 the view of layer s, binding 1 the view of the other layer,
-   binding 2 the picture's `View()`, each with no sampler, `VK_IMAGE_LAYOUT_GENERAL`, storage image; `Update`.
-5. `MakePipeline`: as App A's, for 121 by 121, with `"Shaders/life.comp"`.
+| Set | Binding 0, read | Binding 1, written | Binding 2 |
+|---|---|---|---|
+| 0 | layer 0 | layer 1 | the picture |
+| 1 | layer 1 | layer 0 | the picture |
 
-@rules
-set s reads layer s and writes layer 1 - s | Step 19 uses set k % 2 in frame k, and generation k is in layer k % 2.
-the pool: 2 sets, 3 storage images each | two sets of this [[layout]] are allocated.
-each binding in `VK_IMAGE_LAYOUT_GENERAL` | the state's [[layers]] are in `GENERAL` since Step 16; the picture is [[moved]] there each frame (Step 19).
-the groups: `DispatchFor` of 121 by 121 for 8 by 8, 16 by 16 | Step 4. Measured: rounded down, 15 by 15, column and row 120 are never computed or painted (black, on this GPU), 2467 cells differ, and four of the five checks fail (run b01).
+**The contract.** `"sets"` writes the two sets of the table, each binding a storage image in `GENERAL`, from a pool of
+two sets of three storage images. `"pipeline"` is App A's: 16 by 16 groups, checked and logged, `Shaders/life.comp`.
 
-@checks
+Rounded down, 15 by 15, column and row 120 are never computed or painted: 2467 cells differ, and four of the five checks
+fail (run b01).
 
-@hint
-App A's `MakeSet` and `MakePipeline` again, with three image bindings and a loop over the two sets. `layer_[s]` is an
-`std::optional<ImageView>`: `->Handle()`.
-
-@pseudo
-MakeSets:
-    setLayout_ = 3 bindings: 0, 1, 2, all STORAGE_IMAGE, COMPUTE
-    sets_ = allocator: 2 sets a pool, 3 STORAGE_IMAGE a set
-    for s in 0, 1:
-        set_[s] = sets_.Allocate(setLayout_)
-        DescriptorWriter: WriteImage(0, layer_[s], GENERAL),
-            WriteImage(1, layer_[1 - s], GENERAL),
-            WriteImage(2, picture_.View(), GENERAL), all STORAGE_IMAGE,
-            no sampler; Update(Device(), set_[s])
-MakePipeline: as App A's: DispatchFor({121, 121, 1}, {8, 8, 1}),
-    ValidateDispatch, log "the board: ...", "Shaders/life.comp"
+**Write** the steps `"sets"` and `"pipeline"`.
 
 @mine
 
-@seen As at Step 17. The app's log, `Output/RunApps/Life.log`, now has the line
-`the board: 16 x 16 groups of 8 x 8`.
+@seen As at Step 17, 0 of 5 passing: the pipeline is built, and nothing dispatches it yet.
 
-## Step 19 · One generation a frame {think}
+## Step 19 · One generation a frame {think sim=19}
 
-@job
-`ExecuteIteration`, all but the check. Frame k binds the set `FrameRing(2).SlotFor(k)` names and dispatches once:
-generation k from layer k % 2 into the other layer, and painted. A barrier makes this frame's stores visible to the next
-frame's loads. The picture goes to `TRANSFER_SRC_OPTIMAL`; after the clear, a barrier, and `vkCmdBlitImage` enlarges it
-four times onto the target at `((width - 484) / 2, (height - 484) / 2)`.
+The framework calls `ExecuteIteration` once a frame ([Lesson 37](lesson:37#step-19), Step 19), so the frame loop is the
+generation loop: frame k dispatches once, from generation k into generation k + 1. `FrameRing::SlotFor`
+([Lesson 37](lesson:37#step-8), Step 8) turns a frame into a slot, the frame modulo the slot count; with two slots it
+names the set that reads the [[layer]] the last frame wrote:
 
-@idea
-1. **The frame loop is the generation loop.** The framework calls `ExecuteIteration` once a frame (Lesson 37,
-   Step 19), and each call is one dispatch: `--frames 65` shows generations 0 to 64.
-2. **The slot says which set.** `FrameRing::SlotFor` (Lesson 37, Step 8) is the one place where frame k becomes a
-   slot, k modulo the slot count: with 2 slots, the set that reads the layer the last frame wrote.
-3. **What one frame writes, the next reads.** The framework waits for each frame's fence, which orders the CPU after
-   the GPU; for one dispatch's stores to be visible to a later dispatch's loads, Vulkan asks for a dependency between
-   the two on the GPU. A memory barrier after the dispatch, from the compute shader's storage writes to the compute
-   shader's storage reads, covers every command after it in submission order, the next frame's dispatch among them.
-4. **The picture onto the target, enlarged.** As App A's card (Step 12), with the destination four times the size of
-   the source: with `VK_FILTER_NEAREST`, each cell becomes a block of 4 by 4 pixels of one colour.
+```
+FrameRing ring(2);
+uint32_t first = ring.SlotFor(0);       // 0: frame 0 binds set 0, reads layer 0, generation 0
+uint32_t second = ring.SlotFor(1);      // 1: frame 1 reads layer 1, which frame 0 wrote
+uint32_t last = ring.SlotFor(64);       // 0: frame 64 reads generation 64, in layer 0
+int32_t corner = (512 - 121 * 4) / 2;   // 14: the board, blitted four times its size, starts at (14, 14)
+```
 
-@figure pingpong
+Cell (c, r) covers pixels 14 + 4c to 14 + 4c + 3: cell (120, 29) is under (495, 131), which "The last column of cells
+is computed" reads.
 
-@plan
-1. `Life.hpp`: a member `ring_`, a `Presentation::FrameRing` of 2.
-2. After beginning: the slot is `SlotFor()` of the frame's `Index()`. The picture from `VK_IMAGE_LAYOUT_UNDEFINED` to
-   `VK_IMAGE_LAYOUT_GENERAL`.
-3. `Bind()` the pipeline; bind `set_` of the slot at the compute bind point; `vkCmdDispatch` with `groups_`.
-4. `RecordMemoryBarrier` from `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to
-   `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and `VK_ACCESS_2_SHADER_STORAGE_READ_BIT`.
-5. The picture from `VK_IMAGE_LAYOUT_GENERAL` to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`.
-6. Step 14's target lines; after the clear, App A's barrier from the clear to the blit; the blit from the picture's 121
-   by 121 to 484 by 484 at the board's corner, `VK_FILTER_NEAREST`; then Step 14's last lines.
+**The contract.** Frame k binds set `SlotFor(k)` and dispatches once; a barrier makes its stores visible to the next
+dispatch's loads; the picture is blitted onto the target at the corner, four times its size.
 
-@rules
-the set of frame k: `SlotFor(k)` of a ring of 2 | generation k is in layer k % 2. Measured: set 0 every frame, every frame reads generation 0 again, frame 64 shows it (a mean brightness of 0.3298), and all five checks fail (run b05). With `SlotFor` of the index plus one, frame 0 reads layer 1, which holds nothing yet (zeros, on this GPU): every cell is dead from the start, and all five checks fail again (run b06).
-one dispatch a frame | frame k shows generation k, so frame 64 shows, and the check reads, generation 64.
-the barrier after the dispatch, compute storage writes to compute storage reads | the next frame reads what this one wrote. Measured: without it, all five stages pass (run b09): synchronisation validation reports nothing, with the framework waiting for each frame's fence before the next. Checked only by reading it.
-the picture in `GENERAL` for the dispatch, then `TRANSFER_SRC_OPTIMAL` for the blit | as App A's card (Step 12).
-the blit: 121 by 121 to 484 by 484 at ((width - 484) / 2, (height - 484) / 2), `VK_FILTER_NEAREST` | the checks read the cell in column c, row r at (14 + 4c + 1, 14 + 4r + 1) of the 512 by 512 target.
+The framework waits for each frame's fence before the next, which orders the CPU after the GPU. For one dispatch's
+stores to be visible to a later dispatch's loads, Vulkan asks for a dependency between the two on the GPU: a memory
+barrier after the dispatch. It covers every command after it in submission order, the next frame's dispatch among
+them.
 
-@checks
+@byhand
+Q: Set 0 every frame. What does frame 64 show?
+A: Generation 0: every frame reads layer 0, which keeps it. The board's mean brightness is 0.3298, and all five checks fail (run b05).
+Q: `SlotFor(frame.Index() + 1)`. What does frame 0 read?
+A: Layer 1, which holds nothing yet: zeros on this GPU, so every cell is dead from the start, and all five checks fail (run b06).
+Q: The barrier after the dispatch left out. What does `RunApps` say?
+A: All five stages pass (run b09): synchronisation validation reports nothing while the framework waits for each fence. Write it anyway: checked only by reading.
+Q: Which stage and access must the barrier wait for, and which must it hold back?
+A: It waits for `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` with `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT`, the dispatch's stores, and holds back the same stage with `VK_ACCESS_2_SHADER_STORAGE_READ_BIT`, the next dispatch's loads. Checked only by reading, as above.
 
-@hint
-`Presentation::FrameRing` is in `Presentation/FrameRing.hpp`: your Lesson 37 code. The blit is App A's, with the far
-corner of the destination at the near corner plus 484.
+**Also required.** Before the blit the picture goes to `TRANSFER_SRC_OPTIMAL`, and the clear and App A's barrier come
+first; the blit takes 121 by 121 to 484 by 484, with `VK_FILTER_NEAREST`.
 
-@pseudo
-after begin:
-    slot = ring_.SlotFor(frame.Index())
-    TransitionImage(cb, picture, colour, UNDEFINED -> GENERAL)
-    pipeline_.Bind(cb); bind set_[slot] at COMPUTE, set 0
-    vkCmdDispatch(cb, groups_.x, groups_.y, groups_.z)
-    RecordMemoryBarrier(cb, COMPUTE_SHADER, SHADER_STORAGE_WRITE,
-                            COMPUTE_SHADER, SHADER_STORAGE_READ)
-    TransitionImage(cb, picture, colour, GENERAL -> TRANSFER_SRC)
-    (Step 14: target to TRANSFER_DST, the clear)
-    RecordMemoryBarrier(cb, CLEAR, TRANSFER_WRITE, BLIT, TRANSFER_WRITE)
-    side = 121 * 4; x0 = (TargetWidth() - side) / 2; y0 the same
-    blit src (0, 0, 0)-(121, 121, 1) to dst (x0, y0, 0)-(x0 + side,
-         y0 + side, 1); vkCmdBlitImage(..., NEAREST)
-    (Step 14: target to FinalLayout(), end, Submit)
+**Write** the frame.
+
+@nudge
+The picture is new each frame, as App A's card is. Which two [[moves]] does it make, and around what?
+
+@nudge
+App A's blit had equal sizes. Which of this blit's four corners change?
 
 @mine
 
 @seen Generation 64 is on the target, and the four checks of the board pass. The frame is still grey: nothing has
 compared the GPU's board with the CPU's yet.
 
-## Step 20 · The check {think}
+## Step 20 · The check {think sim=20}
 
-@job
-At the start of frame `--generations`, before anything is recorded, the app reads layer 0 of the state back,
-compares every cell with the CPU's `expected_`, logs the counts, and keeps the verdict: a match or a mismatch. From then
-on the frame's clear colour is the verdict's: `2E9E5B` for a match, `D62828` for a mismatch, grey before. A read-back
-that fails comes back as an error, and the frame with it.
+At the start of frame 64 the app reads generation 64 back, compares it with the CPU's, cell for cell, and shows the
+verdict as the frame's colour. Generation 64 was written by frame 63, and the framework has waited for frame 63's fence
+before frame 64 starts, so the GPU is done with it. The verdict's colours:
 
-@idea
-1. **When the result is there.** Generation 64 is written by frame 63. At the start of frame 64 the framework has
-   already waited for frame 63's fence, so the GPU is done with it: the check runs then, on the CPU, before frame 64
-   records anything.
-2. **Reading it back.** `ReadBack` (Lesson 26, Step 26) copies an image's mip 0, layer 0 into a
-   host-visible buffer, in one submission that it waits for, and returns the bytes; it [[moves]] the image to
-   `TRANSFER_SRC_OPTIMAL` and back to the layout it is given, `GENERAL`. 64 is even, so generation 64 is in layer 0.
-3. **Exact, because it is a count.** An age is a whole number: the GPU's is the CPU's, or it is wrong, with no
-   tolerance (Lesson 53, Step 1). The app counts the cells that differ; the verdict is a match only at 0.
-4. **The result made visible.** A check reads pixels, so the verdict becomes a colour: the frame around the board. The
-   log line says the numbers behind it.
+```
+Colour match = Colour::FromHex(0x2E9E5B);      // match: 46, 158, 91 over 255, green
+Colour mismatch = Colour::FromHex(0xD62828);   // mismatch: 214, 40, 40 over 255, red
+```
 
-@figure check
+"The GPU's generation 64 matches the CPU's, cell for cell" reads 46, 158, 91 at (2, 2), outside the board.
 
-@plan
-1. `Life.hpp`: a scoped enum `Verdict` of `NotChecked`, `Match`, `Mismatch`; a member `verdict_`, `NotChecked`; the
-   function `Check`.
-2. `Check`: `ReadBack` with the device, the allocator, `SetupPool()`, the state's `Handle()`, `VK_IMAGE_LAYOUT_GENERAL`,
-   121 by 121, 4 bytes a texel, into a vector of bytes, returning a failure.
-3. Copy the bytes into 14641 `uint32_t` with `std::memcpy`; count the cells whose age differs from `expected_`, and the
-   cells alive on each side.
-4. `verdict_` is `Match` when none differs, else `Mismatch`; log the generation, the two counts alive and the count
-   that differ; return success.
-5. `ExecuteIteration`, first: if the frame's `Index()` equals `generations_`, call `Check`, and return its failure.
-6. The clear's colour: `0x2E9E5B` for `Match`, `0xD62828` for `Mismatch`, else `0x4C566A`.
+**The contract.** When the frame's `Index()` is `--generations`, before anything is recorded, layer 0 of the state is
+read back and compared with the reference. The clear is green for no difference, red for any, grey before the check.
 
-@rules
-the check at the start of frame `--generations`, before recording | that frame reads generation 64, written by the frame before, whose fence the framework has waited for.
-`ReadBack` of the state in `GENERAL`, 4 bytes a texel | the state's layout between frames, and `R32_UINT`'s size; `ReadBack` leaves the image in the layout it is given.
-every cell compared, exactly | Lesson 53, Step 1: a count is exact. Measured: a reference without the torus, or one generation short, turns the frame red (runs b03, b04), as do the mistakes on the GPU's side (runs b01, b02, b05, b06, b07).
-green `2E9E5B` for no difference, red `D62828` for any, grey before | "The GPU's generation 64 matches the CPU's, cell for cell" reads 46, 158, 91 at (2, 2).
-the counts logged: alive on the GPU, alive on the CPU, cells that differ | not checked: it is the line to read when the frame is red.
+An age is a whole number, so the GPU's is the CPU's, or it is wrong, with no tolerance
+([Lesson 53](lesson:53#step-1), Step 1). The app counts the cells that differ, logs the counts and keeps the verdict.
+The log line is the one to read when the frame is red:
+`generation 64: 1521 cells alive on the GPU, 1521 on the CPU, 0 cells differ`.
 
-@checks
+@byhand
+Q: Why does the check run at frame 64 and not after frame 64's dispatch?
+A: Frame 64's dispatch writes generation 65. At its start, generation 64 is in layer 0 and finished.
+Q: `ReadBack` ([Lesson 26](lesson:26#step-26), Step 26) copies mip 0, layer 0. Which layout do you give it, and why?
+A: `GENERAL`: the state's layout between frames. `ReadBack` [[moves]] the image out and back to the layout it is given.
+Q: A wrong GPU board and a wrong reference both turn the frame red. How do you tell them apart?
+A: The log's counts, and the board's own checks: a wrong reference (runs b03, b04) leaves the board's four checks passing.
 
-@hint
-`ReadBack` is in `Resources/Image.hpp` and returns a `Result` of `std::vector<std::byte>`: `MoveInto` a vector. Two
-`?:` choose the colour.
+**Write** the check, and the verdict's colour in the frame.
 
-@pseudo
-Check:
-    bytes = ReadBack(Device(), Allocator(), SetupPool(), state_.Handle(),
-                     GENERAL, {121, 121}, 4)          (failure: return it)
-    gpu = the bytes as 121 * 121 uint32_t (memcpy)
-    differ = cells where gpu != expected_; alive on each side
-    verdict_ = differ == 0 ? Match : Mismatch
-    log "generation <g>: <a> cells alive on the GPU, <b> on the CPU,
-         <d> cells differ"
-ExecuteIteration, first: if frame.Index() == generations_: Check()
-    clear colour = Match: 0x2E9E5B, Mismatch: 0xD62828, else 0x4C566A
+@nudge
+`ReadBack` returns bytes. How do you turn 14641 × 4 of them into ages to compare?
 
 @mine
 
-@seen
+@seen All five stages pass, five checks of five: App B is done.
 
 # Run it
 
 ## Step 21 · Run it {quick}
 
 ```
-REM Linux: ./RunApps.sh 56
 RunApps.bat 56
 ```
 
-**Done when** both apps pass all five stages. `RunApps` was run here on Linux, with the course's GPU (lavapipe) and the
-course's reference framework in place of yours (What you see now, at each step). It has not been run on Windows or on
-a hardware GPU, and no window was opened: this machine has no display, and Step 3's `--headless_surface` run is as close
-to `--window` as it comes here.
+**Done when** both apps pass all five stages. Every What you see now on this page is from `RunApps` run here, on
+Windows with lavapipe, with the course's reference framework in place of yours. No run here used a hardware GPU.
 
-Then play: App A's README suggests a [[view]] of the valley between the cardioid and the bulb on its left
-(`--centre_x -0.75 --centre_y 0.1 --zoom 12`), and App B takes another `--seed`, `--density` or `--generations`, with
-`--frames` one more than the generations to see the verdict.
+Then play. `RunApps.bat 56a window` and `RunApps.bat 56b window` show each app in a window. Each built app is
+`Apps\56a\Build\app.exe` (and `56b`): run it with options of your own, such as App A's valley between the cardioid and
+the bulb on its left, `--centre_x -0.75 --centre_y 0.1 --zoom 12`, or App B with another `--seed`, `--density` or
+`--generations`, and `--frames` one more than the generations to see the verdict.
 
 @box At work
-A test app for a driver is often App B's shape: a computation whose right answer can be worked out another way, run on
-the GPU, read back and compared exactly, with the verdict made visible. When a driver gets something wrong, a board that
-is not Life, or a postcard with a missing column, says where.
+A test app for a driver often has App B's shape: a computation whose right answer can be worked out another way, run on
+the GPU, read back and compared exactly, with the verdict made visible. When a driver gets something wrong, the frame
+turns red, and the log counts the cells that differ.
 @end
 
 # Where this shows up next

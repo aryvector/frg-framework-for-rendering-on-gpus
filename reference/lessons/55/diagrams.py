@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import COL, Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -109,33 +109,3 @@ def who_reports():
         s.box(560, y, 180, 42, without, 'grey' if k == 0 else 'red', 11)
     s.text(380, 252, 'so the framework gives the checks, for an app to call first: Steps 10 and 11', 12, INK, 'middle')
     return s.html()
-
-
-def validate_flow():
-    """Step 11: ValidateDispatch, every problem collected."""
-    return flow('l55-validate', [
-        ('start', ['ValidateDispatch(groups, localSize, limits)']),
-        ('if', ['a group count above its axis\'s limit?', 'x, then y, then z'],
-         ['a message for each axis above', 'its limit: the axis, the count,', 'the limit and the rule'], 'red', 'join'),
-        ('if', ['a local size above its axis\'s limit?', 'x, then y, then z'],
-         ['a message for each axis above', 'its limit: the axis, the size,', 'the limit and the rule'], 'red', 'join'),
-        ('if', ['more invocations than a group may have?', 'the three sizes multiplied, in 64 bits'],
-         ['a message: the sizes, their', 'product, the limit and the rule'], 'red', 'join'),
-        ('end', ['every message, in that order:', 'none means the dispatch fits']),
-    ], main_w=360, side_w=300, size=12, note='At its limit a value fits; nothing returns early.').html()
-
-
-def build_flow():
-    """Step 13: Build."""
-    return flow('l55-build', [
-        ('start', ['ComputePipelineBuilder::Build(device)']),
-        ('if', ['no module given?', 'then one is made here'],
-         ['from the words, or the file', '(Lesson 21\'s ModuleFor); neither', 'of them: InvalidArgument'], 'grey', 'join'),
-        ('do', ['the pipeline object, marked compute (its default is graphics)']),
-        ('if', ['no layout given?', 'then one is made here'],
-         ['from the set layouts and the', 'push-constant ranges, and', 'owned by the pipeline'], 'grey', 'join'),
-        ('do', ['the create-info, as Lesson 21 wrote it, pointing', 'at the specialization if there is one']),
-        ('do', ['make the pipeline, through the cache if one was set;', 'give it its name']),
-        ('end', ['one Info line: what it was built from, and how long', 'it took; a module made here is destroyed on the way out']),
-    ], main_w=420, side_w=260, size=12).html()
-

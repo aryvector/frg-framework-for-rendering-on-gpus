@@ -2,7 +2,8 @@ lesson: 57
 title: Workgroups and shared memory
 emoji: 🤝
 kind: Shader
-time: about three hours: ten minutes of warm-up, forty-five of reading with measurements, then fourteen steps over two apps, each run.
+shape: 4
+time: about three hours: ten minutes of warm-up, thirty of reading with measurements, then fourteen steps over two apps, each run.
 
 # Warm-up
 
@@ -14,16 +15,13 @@ open a hint, say which built-in runs from 0 to 7 in every group.
 # Before you start
 
 @outcome
-What a workgroup can do that single invocations cannot: share memory, and wait for one another. Two apps of yours put it
-to work. App A makes a sky of stars in one compute pass and blurs it into a glow in a second, each group copying the sky
-under it, and a halo around it, into shared memory once, waiting, and then averaging 169 pixels from the copy. App B
-paints a sunset, counts its pixels into 64 bins of brightness, each group in shared memory first, draws the bins as bars
-with a graphics pipeline, and checks the count against the CPU's over a sweep of sizes that are not multiples of the
-group: the green tiles are those checks passing. Measured first, on the course's GPU: what the [[barrier]] compiles to,
-what a blur without it reads, what shared memory holds before anything writes it, and what each likely mistake in the
-two apps looks like to the checks.
+What a workgroup can do that single invocations cannot: share memory, and wait for one another. App A makes a sky of
+stars in one compute pass and blurs it into a glow in a second: each group copies the sky under it, and a halo around
+it, into shared memory once, waits, and then averages 169 pixels from the copy. App B paints a sunset, counts its pixels
+into 64 bins of brightness, each group in shared memory first, draws the bins as bars, and checks the count against the
+CPU's over a sweep of sizes: the green tiles are those checks passing.
 
-**Time:** about three hours: ten minutes of warm-up, forty-five of reading with measurements, then fourteen steps over two
+**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then fourteen steps over two
 apps, each run.
 
 @figure route
@@ -35,112 +33,111 @@ apps, each run.
 ## Step 1 · Memory a group shares {background}
 
 A variable declared `shared` in a compute shader is one variable for each workgroup: every invocation of the group
-reads and writes the same one, and no other group can reach it. It lives as long as the group runs. This is
+reads and writes the same one, and no other group can reach it. It lasts as long as the group runs. This is
 {{shared memory|shared-memory|shared memory|Memory that one workgroup's invocations share: a variable declared shared in a compute shader, one copy for each group, which only that group reads and writes, and which lasts as long as the group runs.}}.
-How much a group may have is a limit Lesson 55 checked, `maxComputeSharedMemorySize`: at least 16384 bytes on every
-device, here:
+How much a group may have is a limit [Lesson 55](lesson:55#step-5), Step 5 met, `maxComputeSharedMemorySize`: at
+least 16384 bytes on every device. On lavapipe, the course's GPU (`renders/measure57.cpp`, a plain Vulkan program;
+`renders/make.py` builds it with cl and runs it):
 
 @terminal renders/make.out 2-2
 
-The blur that Steps 2 to 6 measure has a tile of 66 floats, 264 bytes; App A's (Step 7) has 784 entries of four floats,
-12544 bytes. A blur reads each column three times, once for itself and once for each neighbour. Through shared memory,
-each column is worked out once, by its own invocation (and a group's two edge columns once more, as the halo of the
-group beside it), and then read from the tile.
+What it is for: a blur reads each pixel many times, once for itself and once for each neighbour that averages it.
+Copied into shared memory, each pixel is fetched once, by one invocation, and then read from the copy by the others.
 
 ## Step 2 · The tile, and its halo {background}
 
-The blur measured in this Part is the smallest there is: one row, each pixel the average of three. A group of 64
-invocations blurs 64 columns. The first and the last of them need a neighbour outside the group: column 63 for group
-1's first, column 128 for its last. Another group's tile cannot be read, so the group loads those two columns itself,
-one more entry at each end, the
+The smallest blur there is: one row, each pixel the average of three. A group of 64 invocations blurs 64 columns, and
+copies them into a tile of shared memory. Its first and last columns need a neighbour outside the group: column 63 for
+group 1's first, column 128 for its last. No group can read another's tile, so the group loads those two columns
+itself, one more entry at each end, the
 {{halo|halo|halo,halos|The entries of a workgroup's tile in shared memory that lie outside the group's own pixels: the neighbours its edge pixels need, loaded by the group itself, because no group can read another's shared memory.}}:
 
 @figure tile
 
 ## Step 3 · The barrier {background}
 
-Every invocation writes its own entry and then reads two others. Between the two, every entry must be written:
-`barrier()`. What it compiles to:
+Every invocation writes its own entry and then reads two others. Between the two, every entry must be written, so the
+group waits at a
+{{workgroup barrier|workgroup-barrier|workgroup barrier,workgroup barriers|A point in a compute shader, barrier() in GLSL, that no invocation of a workgroup passes until every invocation of the group has reached it; the shared memory written before it can be read after it.}}:
+`barrier()` in GLSL. It compiles to one SPIR-V instruction, `OpControlBarrier`:
 
 @terminal renders/make.out 69-72
 
-`OpControlBarrier` with an execution scope of 2, `Workgroup`: no invocation of the group goes on until all of them have
-reached it. Its memory semantics, 264, are 0x108: `AcquireRelease` (0x8) with `WorkgroupMemory` (0x100), so the shared
-memory written before it is visible after it (the values are SPIR-V's, in the course machine's `spirv.hpp`). Every
-invocation of the group must reach the same [[barrier]]. The SPIR-V specification's words, as rust-gpu's documentation
-of the instruction quotes them: "When Execution is Workgroup or larger, behavior is undefined unless all invocations
-within Execution execute the same dynamic instance of this instruction." Execution is the instruction's first operand,
-here 2, `Workgroup`, so the rule holds for `barrier()`. So both apps' shaders let an invocation past the edge return
-after the [[barrier]], never before it.
+One rule comes with it: every invocation of the group must reach the same `barrier()`. So an invocation whose pixel is
+past the picture's edge returns after the [[barrier]], never before it.
 
-On the course's GPU the picture cannot show that rule. App A at its 512 by 512 has no invocation past the edge: 32
-groups of 16 cover 512 exactly. So App A was run at 500 by 512, where the last group of each row of groups has 4 columns
-of picture and 12 columns past its edge, 192 invocations, once with their return after the [[barrier]] and once before
-it, with the tile filled first both times, so that only the [[barrier]] differs (`renders/early_return.sh`):
+@details Deeper: the instruction's three numbers, and the rule's own words
+`OpControlBarrier` has three operands. The first, 2, is the execution scope, which invocations wait for one another:
+`Workgroup`, the group. The second, 2 again, is the memory scope, whose memory accesses it orders: the group's. The
+third, 264, is the memory semantics, which memory and how: 264 is 0x108, `WorkgroupMemory` (0x100), shared memory,
+with `AcquireRelease` (0x8), so writes before the [[barrier]] are visible to reads after it. The values are SPIR-V's, in
+the Vulkan SDK's `Include/spirv-headers/spirv.hpp`.
 
-@terminal renders/early_return.out
+The rule, in the SPIR-V specification (version 1.6, revision 7, `OpControlBarrier`): "When Execution is Workgroup or
+larger, behavior is undefined unless all invocations within Execution execute the same dynamic instance of this
+instruction." A dynamic instance is one execution of the instruction at one point of a run: a `barrier()` in a loop
+has one for each pass. An invocation that returns before it never executes that instance.
+@end
 
-Not one pixel differs, and the validation layer (1.4.357, with its synchronisation checks, as `RunApps` runs it) reported
-nothing: stage 4 passed both times. Undefined behaviour that this GPU happens to run right:
-no check can see it in App A, so it is a rule you check by reading. In App B an early return is worse than undefined,
-as Step 8 says: there the invocations that would return still have work to do after the [[barrier]].
+@details Deeper: an early return, measured
+App A at its 512 by 512 has no invocation past the edge: 32 groups of 16 cover 512 exactly. So it was run at 500 by
+512, where the last group of each row of groups has 12 columns past its edge, 192 invocations, once with their return
+after the [[barrier]] and once before it (`renders/early_return.out`, which also shows the shader around the
+[[barrier]] in each run; its end):
+
+@terminal renders/early_return.out 24-27
+
+Not one pixel differs, and the validation layer 1.4.357, with its synchronisation checks, reported nothing in either
+run (lines 13 and 25). This GPU happens to run the undefined case right. No check here can see it, so the rule is
+checked only by reading.
+@end
 
 ## Step 4 · Measured: a blur without its barrier {background}
 
-One row of the blur, 256 columns in 4 groups of 64, compared with the same blur worked out on the CPU. Without the
-[[barrier]], ten times in a new device, then ten times in another new device while two other threads keep the CPU busy:
+One row of 256 columns in 4 groups of 64, without the workgroup barrier, compared with the same blur on the CPU: ten
+times in a new device, then ten times in another while two threads keep the CPU busy (the validation layer 1.4.357 on):
 
 @terminal renders/make.out 1-24
 
-In the first new device its first two runs went wrong, always at 15, 31 and 47, and every run after was right; in the
-busy one, its first. The whole program run a second time (`renders/make.out`, lines 35 to 58) did not do all the same:
-the first device again went wrong in its first two runs; the busy one, not at all. The course's GPU runs a group
-as subgroups of 8 (line 2). Columns 15, 31 and 47 are each the last of a subgroup, and each one's right neighbour, 16,
-32 and 48, is white. A subgroup that reads before the next subgroup has written fits all three, and the rest of the
-row too, where a neighbour not yet written, read as 0, looks the same as a black one. Why the later runs are right, the
-measurement cannot say. One reading fits it: an entry read before its writer gets there still holds the stripes an
-earlier run of the same blur left in it. But what an entry nobody has written holds is not promised: on this GPU it was
-an earlier blur's value in some entries and 0 in others (Steps 5 and 6). What fits the measurement:
+12 of the 20 runs went wrong, each at its own columns, and the program's second run (lines 35 to 58) at others. So the
+picture shows a missing [[barrier]] only sometimes: here at a few columns that change from run to run; on another GPU
+anywhere, or never. That is why both apps' `expected.spec` read the compiled shader for `OpControlBarrier` itself, and
+`RunApps` stops at stage 3 without it. What fits the measurement:
 
 @figure no_barrier
 
-So the picture shows a missing [[barrier]] only sometimes: here, in some of a new device's first runs and at three
-columns; on another GPU anywhere, or never. That is why both apps' `expected.spec` check the compiled shader for the
-[[barrier]] itself, `OpControlBarrier`, and why `RunApps` stops at stage 3 without one.
+@details Deeper: why columns 8 × k + 7
+Every wrong column is the last of a run of 8: 15, 23, 31, 47 and so on. Lavapipe runs a group as subgroups of 8
+(line 2). Column 15 is the last of a subgroup, and its right neighbour, 16, the first of the next. A subgroup that
+reads before the next one has written fits every wrong column. Which runs and which subgroups go wrong, the measurement
+cannot say.
+@end
 
 ## Step 5 · What shared memory holds before it is written {background}
 
-A shader that reads its shared array without writing it, the first 64 entries of each group's, run in one device right
-after five blurs of one row (the five ways of Step 6, in that device):
+A shader that reads its shared array without writing it, run in one device right after five blurs of one row:
 
 @terminal renders/make.out 31-33
 
-1065353216 is 0x3F800000, the bits of the float 1.0: each value is one a blur put in its tile. Shared memory starts
-with whatever was there, and Vulkan promises nothing about what that is. It is not always the last value written
-either: Step 6's row without its right halo reads 0 from `tile[65]`, an entry the three blurs before it in the same
-device had each set to 1.0 in groups 0 to 2. Vulkan 1.3 can zero it for you, as a feature,
-`shaderZeroInitializeWorkgroupMemory`, which (in the words of Vulkan-Docs 1.4.357, which every quotation of the Vulkan
-specification on this page is from) "specifies whether the implementation supports initializing a variable in
-Workgroup storage class"; your framework does not ask for it, and both apps write every entry before they read it:
-App B sets its bins to 0 first (Step 8).
+The blurs put only two values in their tiles: 0, and 1065353216, the bits of the float 1.0. Here 171 of the 256
+entries held one of the two, and the rest held other bits, 3588222720 and 556 among them (in the program's second run,
+lines 65 to 67, 244 of 256 did). Shared memory starts with whatever was there, and Vulkan promises nothing about it.
+Vulkan 1.3 can zero it, the feature `shaderZeroInitializeWorkgroupMemory`; your framework does not ask for it, so both
+apps write every entry before they read it.
 
 ## Step 6 · Measured: the halos {background}
 
-The same row with each halo left out, in a device that had run nothing before this table. Its row without the
-[[barrier]] was right in this run of the program, and wrong at Step 4's three columns in the second (line 61):
+The same row with each halo left out:
 
 @terminal renders/make.out 25-30
 
-A missing right halo shows at every group's last column, 63, 127 and 191, black instead of a third: the entry never
-written read 0 here. A missing left halo shows nowhere: the column before each group, 63, 127 or 191, is black, and the
-entry never written read 0 here too. Both rest on what an unwritten entry held on this GPU, in this run (Step 5): on
-another GPU, or after other work, either could read something else, and the missing left halo could show. Fixit 57a
-works backwards from a bug report of the same black columns, to a cause that does not rest on it.
-
-So a picture of these stripes alone cannot catch a missing left halo: the value that halo brings in is black at every
-group's edge, the same as what the unwritten entry read. A check of a halo needs something bright just across the edge
-the halo reaches over. App A's sky has a star just across one group's edge and another just across a group's corner,
-for that (Step 7), and its checks read their glow on the near side.
+A missing right halo shows at the last column of groups 0 to 2, black instead of a third: the unwritten entry read 0
+here, in both runs. A missing left halo should bring in black, the column before each group, so where the unwritten
+entry also read 0 it shows nowhere; here it showed at column 0 in the first run, and at columns 0 and 192 in the second
+(line 62), each reading bits that are no number a blur wrote. Both rest on what an unwritten entry held, in that run. So
+a check of a halo needs something bright just across the edge it reaches over: App A's sky has a star just across a
+group's edge and another across a group's corner, and its checks read their glow on the near side. Fixit 57a works
+backwards from a bug report of the same black columns.
 
 ## Step 7 · A tile in two dimensions {background}
 
@@ -151,72 +148,70 @@ on every side. Each group's tile is its 16 by 16 pixels and a [[halo]] of 6 on e
 
 Three things are new against Step 2's row:
 
-- **The [[halo]] has corners.** A pixel near a group's corner averages pixels diagonally beyond it, in neither of the
-  strips beside the group. Four strips are not enough: Step 9 measures a [[halo]] without its corners.
-- **More entries than invocations.** 784 entries, 256 invocations. Invocation k fills entries k, k + 256, k + 512 and,
-  for k below 16, k + 768 (784 is 3 × 256 + 16): a loop that starts at the invocation's place in the group and steps
-  by the group's size. An entry is a pixel, in the group or in the [[halo]]: the loop does not tell them apart, so the
-  corners come with the rest.
-- **What sharing saves.** Each entry is the sky sampled once. Without the tile each pixel would sample it 169 times:
-  512 × 512 × 169 = 44,302,336 samples a frame. With it, the 1024 groups sample 1024 × 784 = 802,816, about 55 times
-  fewer, and a pixel's 169 reads are from shared memory.
+- **The [[halo]] has corners.** A pixel near a group's corner averages pixels diagonally beyond it, in neither strip
+  beside the group.
+- **More entries than invocations.** 784 entries, 256 invocations. A loop that starts at the invocation's place in the
+  group and steps by 256 fills every entry once, corners with the rest.
+- **What sharing saves.** Without the tile each pixel would sample the sky 169 times, 44,302,336 samples a frame. With
+  it, the 1024 groups sample 1024 × 784 = 802,816, about 55 times fewer.
 
-What each entry samples is App A's first older topic, Lesson 28's filtering. The sky is 128 by 128 and the picture 512
-by 512: each texel covers 4 by 4 pixels, and an entry samples the sky at its pixel's centre. Lesson 28, Step 2: the
-coordinate times the size, less half a texel, falls between two texel centres, and linear filtering mixes the two by how
-near it is to each. Along one row, under the white star at texel 14 of row 50:
+Each entry samples the sky, App A's first older topic, [Lesson 28](lesson:28#step-2)'s filtering. The sky is 128 by 128
+and the picture 512 by 512: a texel covers 4 by 4 pixels, and an entry samples at its pixel's centre. The coordinate
+times the size, less half a texel, falls between two texel centres, and linear filtering mixes the two by how near it
+is to each (Lesson 28, Step 2). Along one row, under the white star at texel 14 of row 50:
 
 @figure magnify
 
-Each weight is a whole number of eighths, so the sum is exact even on a GPU with Vulkan's fewest sub-texel bits, 4
-(16 places between two centres; this GPU has 8, `renders/formats.out`, Step 10). A [[halo]] at the picture's edge
-samples pixels past it, at coordinates below 0 or above 1, where the sampler's address mode decides (Lesson 28, Step 4):
-clamp to edge gives the edge texel; repeat, the sampler's default in your framework, gives the far side's.
+A [[halo]] at the picture's edge samples past it, where the sampler's address mode decides
+([Lesson 28](lesson:28#step-4), Step 4): clamp to edge gives the edge texel; repeat, the default, the far side's.
 
 ## Step 8 · Counting together {background}
 
-App B counts how many pixels of a picture fall in each of 64 bins of brightness: a histogram. Each pixel adds 1 to one
-bin, and many pixels add to the same bin at the same moment. `bins[b] += 1` is three operations, a read, an add and a
-write: two invocations that both read before either writes both write the old value plus one, and one add is lost. An
+App B counts how many pixels of a picture fall in each of 64 bins of brightness: a histogram. `bins[b] += 1` is a read,
+an add and a write: two invocations that both read before either writes both write the old value plus one, and one add
+is lost. An
 {{atomic|atomic-operation|atomic,atomically|An operation on memory that reads, changes and writes a value as one step, so that no other invocation's access to that value can come between: atomicAdd in GLSL, OpAtomicIAdd in SPIR-V.}}
-add, `atomicAdd(bins[b], 1u)`, does the three as one step that nothing comes between, in shared memory or in a buffer;
-it compiles to `OpAtomicIAdd`.
+add, `atomicAdd(bins[b], 1u)`, does the three as one step, in shared memory or in a buffer; it compiles to
+`OpAtomicIAdd`.
 
-Why count in shared memory first: the picture's 117,500 pixels, each added straight into the buffer's 64 counts, would
-be 117,500 [[atomic]] adds to 64 places that every group shares. Counted by each group into its own 64 bins first, the
-buffer gets at most 64 adds a group, one for each bin that is not 0: at most 480 × 64 = 30,720 for the picture's 480
-groups of 16 by 16. A group's count, in order:
+Counted straight into the buffer, the picture's 117,500 pixels would be 117,500 [[atomic]] adds to 64 places every
+group shares. Counted by each group into its own 64 shared bins first, the buffer gets at most 64 adds a group. A
+group's count, in order:
 
 @figure histogram
 
-Two [[barriers]], each for a hand-over between invocations: 64 invocations zero the bins that all 256 add to, and all
-256 add to the bins that 64 invocations read. The zeroing is Step 5's lesson: nothing promises 0. And every invocation
-reaches both [[barriers]]. An invocation past the edge of the area counted has no pixel, so it adds nothing, but it does
-not return, and here returning would break more than a rule: invocations 0 to 63 add one bin each to the buffer after
-the second [[barrier]], whatever their own pixel, so one of them that returned would take its bin's count with it (Step 9,
-run b08).
+Two workgroup barriers, one for each hand-over: 64 invocations zero the bins that all 256 add to, and all 256 add to the
+bins that 64 invocations read. The zeroing is Step 5's lesson. An invocation past the edge of the area counted adds
+nothing, but it does not return: invocations 0 to 63 hand their bin to the buffer after the second [[barrier]], whatever
+their own pixel.
 
-Which sizes to check is Lesson 54's question (its Step 2: the edges, chosen on purpose). The counting is right or wrong
-at a group's edges, so App B's sweep has one pixel, less than a group, exactly a group, one past it, a column, a row,
-neither side a multiple, and the whole picture.
+Which sizes to check is [Lesson 54](lesson:54#step-2)'s question (Step 2: the edges, chosen on purpose): App B's sweep
+has one pixel, less than a group, exactly a group, one past it, a column, a row, neither side a multiple, and the whole
+picture.
 
 ## Step 9 · Measured: what each mistake looks like {background}
 
-Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework
-(`renders/appvariants.sh`; the mistakes are `renders/variants/*.patch`, written by `renders/make_variants.py`; every
-line of what was said is in `renders/appvariants.out`; run a15 was made again on 22 November, `renders/a15_now.sh`,
-because the framework's frame loop of 13 November added a second error to it, a fence "in use", which today's framework
-no longer gives). The runs are named by app and number, the checks by what they read: App A's are the filter
-(55, 201), the glow (50, 201), the group's edge (66, 281), the corner (82, 338) and the sky's edge (0, 305); App
-B's, the picture, the tallest bar, above it, the sun's bar, and the eight cases:
+Each finished app was changed one way at a time and run as `RunApps` runs it, with the reference framework: 37
+mistakes, each a `renders/variants/` patch, and `renders/appvariants.out` what `RunApps` said to each. The steps that
+write the code name the mistakes that belong to them. Every check of both apps fails for at least one mistake aimed at
+it. Four runs pass every stage: two are no mistake at all (a10, b10), and two are [[barriers]] whose absence nothing
+here sees (b13, b20), which the page asks for anyway, checked by reading.
+
+Runs that read entries nobody wrote, or that race, were made three times each, and some came out differently each
+time: what they show is what shared memory held, or how this GPU's invocations happened to fall. On another GPU they
+may come out otherwise, or not show at all.
+
+@details Deeper: all 37 mistakes
+App A's checks read the filter (55, 201), the glow (50, 201), the group's edge (66, 281), the corner (82, 338) and the
+sky's edge (0, 305); App B's, the picture, the tallest bar, above it, the sun's bar, and the eight cases.
 
 | Run | Lesson | The change | Where `RunApps` stops | The checks that fail |
 |---|---|---|---|---|
 | a01 | 57 | no `barrier()` | stage 3 | "The tile is whole before anyone reads it" |
-| a02 | 57 | no [[halo]]: each invocation its own pixel only | stage 5, 3 of 5 | the group's edge, the corner |
-| a03 | 57 | the [[halo]] as four strips, no corners | stage 5, 4 of 5 | the corner |
+| a02 | 57 | no [[halo]]: each invocation its own pixel only | stage 5, 1 or 2 of 5 | the group's edge and the corner each time; the glow or the sky's edge in some runs |
+| a03 | 57 | the [[halo]] as four strips, no corners | stage 5, 3 of 5 | the corner, the sky's edge |
 | a04 | 57 | the tile from the group's first pixel, not 6 before it | stage 5, 1 of 5 | all but the sky's edge |
-| a05 | 57 | one entry an invocation: the loop steps by 784 | stage 5, 2 of 5 | the filter, the glow, the group's edge |
+| a05 | 57 | one entry an invocation: the loop steps by 784 | stage 5, 2 or 0 of 5 | the filter, the glow, the group's edge; all five in two runs of three |
 | a06 | 57 | the sum over 13, not 169 | stage 5, 1 of 5 | all but the sky's edge |
 | a07 | 28 | nearest filtering | stage 5, 2 of 5 | the filter, the group's edge, the corner |
 | a08 | 28 | the pixel's corner, not its centre | stage 5, 1 of 5 | all but the sky's edge |
@@ -227,20 +222,20 @@ B's, the picture, the tallest bar, above it, the sun's bar, and the eight cases:
 | a12 | 26 | no [[barrier]] between the passes: the sky sampled in `GENERAL` | stage 4 | a hazard |
 | a13 | 26 | that move recorded before the sky pass | stage 4 | a layout and two hazards |
 | a14 | 26 | the picture never [[moved]] to `TRANSFER_SRC_OPTIMAL`, the blit still naming it | stage 4 | a layout and a hazard |
-| a15 | 26 | the sky never [[moved]] to `GENERAL` | stage 4 | a layout (`renders/a15_now.out`) |
-| b01 | 57 | the bins never set to 0 | stage 5, 5 of 12 | above it, and six cases; the counts not the same in each run |
+| a15 | 26 | the sky never [[moved]] to `GENERAL` | stage 4 | a layout |
+| b01 | 57 | the bins never set to 0 | stage 5, 3 of 12 | above it, and all eight cases; the counts not the same in each run |
 | b02 | 57 | no [[barrier]] after the zeroing | stage 5, 4 of 12 | all eight cases |
 | b03 | 57 | no [[barrier]] before the adds into the buffer | stage 5, 4 of 12 | the tallest bar, the sun's bar, six cases |
 | b04 | 57 | neither [[barrier]] | stage 3 | "The bins are zeroed before anyone counts, and counted before anyone reads them" |
 | b05 | 57 | `+=` into the shared bin | stage 5, 4 of 12 | the tallest bar, the sun's bar, six cases |
-| b06 | 57 | `+=` into the buffer | passes, 12 of 12 | none |
+| b06 | 57 | `+=` into the buffer | stage 5, 11 or 10 of 12 | the whole picture each time; the column in one run of three |
 | b07 | 57 | neither add [[atomic]] | stage 3 | "Each pixel is counted with an atomic add" |
 | b08 | 57 | a return past the area's edge, between the [[barriers]] | stage 5, 6 of 12 | six cases |
 | b09 | 21 | the counts at `VK_VERTEX_INPUT_RATE_VERTEX` | stage 5, 10 of 12 | the tallest bar, the sun's bar |
 | b10 | 21 | culling left at the builder's default | passes, 12 of 12 | none: the bars face the front |
 | b11 | 21 | one instance, not 64 | stage 5, 10 of 12 | the tallest bar, the sun's bar |
 | b12 | 21 | the whole target's viewport, not the chart's | stage 5, 9 of 12 | the three of the bars |
-| b14 | 54 | the groups rounded down | stage 5, 5 of 12 | seven cases: all but 16 by 16 |
+| b14 | 55 | the groups rounded down | stage 5, 5 of 12 | seven cases: all but 16 by 16 |
 | b15 | 54 | no bounds check | stage 5, 5 of 12 | seven cases: all but 16 by 16 |
 | b16 | 54 | the bounds of the picture, not of the area | stage 5, 6 of 12 | six cases |
 | b17 | 54 | the CPU's reference skips row 0 | stage 5, 4 of 12 | all eight cases |
@@ -250,25 +245,20 @@ B's, the picture, the tallest bar, above it, the sun's bar, and the eight cases:
 | b20 | 26 | no [[barrier]] after the paint | passes, 12 of 12 | none: Step 19 |
 | b21 | 56 | the picture blitted to (0, 0), not (21, 16) | stage 5, 11 of 12 | the picture |
 
-The lessons are those each mistake belongs to: this lesson's (57), the older ones the apps use, and Lesson 56's
-blit. Every check of both apps fails for at least one mistake aimed at it, and every older lesson the apps use has
-mistakes that are caught, by a check of the picture or at stage 4. Five runs pass every stage. Two of them are no mistake at all: `texture()`
-with no level compiles, in a compute shader, to what `textureLod()` at level 0 does (a10), and culling left on keeps
-bars that face the front (b10). Three are mistakes that nothing here sees: the add into the buffer without `atomicAdd`
-(b06), which gave the right counts in three runs, and the [[barriers]] from the count to the bars and after the paint
-(b13, b20), which the synchronisation checks did not report. Write them as the page says, and check them by
-reading. Runs b01, b02, b03, b05 and b06 were made three times each: b02, b03, b05 and b06 are races, two invocations
-reaching one value with nothing to order them, and b01 reads what shared memory held. On this GPU the three runs of each
-race came out the same, and b01's did not: what the unwritten bins held changed from run to run (the first run's counts
-differ from the other two's). On another GPU the races may not come out the same either.
+"Lesson" is the lesson whose idea the mistake gets wrong: this one (57), or the older one that taught that idea, which
+need not be one of Step 10's four (the groups rounded up are Lesson 55's, the blit's place Lesson 56's). Runs a02, a03,
+a05, b01 (unwritten entries) and b02, b03, b05, b06 (races) were made three times each; on this GPU b02, b03 and b05
+came out the same each time, the others did not.
 
-A second check of App A, of its README rather than of a mistake: `renders/model57a.py` works the picture out on the
-CPU, from the README's rules alone, and compares it with the app's capture, pixel by pixel (`renders/model57a.sh`):
+A check of App A's README rather than of a mistake: `renders/model57a.py` works the picture out on the CPU, from the
+README's rules alone, and compares it with the app's capture, pixel by pixel:
 
-@terminal renders/model57a.out
+@terminal renders/model57a_run.out
 
-Within 2 levels of 255 everywhere, at three settings: what differs is rounding, the GPU's filter and sums against
-numpy's doubles, as Lesson 28, Step 5 found for a filter by hand.
+Within 2 levels of 255 everywhere, at three settings. The run measures only how far apart the two are, not why. The
+model works in numpy's doubles and rounds only where the app stores bytes, the sky and the picture;
+[Lesson 28](lesson:28#step-5), Step 5 measured this GPU's sampler one level apart from a filter by hand.
+@end
 
 # Part 2 · Where the code goes
 
@@ -279,434 +269,255 @@ numpy's doubles, as Lesson 28, Step 5 found for a filter by hand.
 | `Apps/57a/Source/` (new) | `main.cpp`, `Starfield.hpp`, `Starfield.cpp`, `Shaders/sky.comp`, `Shaders/glow.comp` | 11 to 16 |
 | `Apps/57b/Source/` (new) | `main.cpp`, `Poster.hpp`, `Poster.cpp`, `Shaders/paint.comp`, `Shaders/histogram.comp`, `Shaders/bars.vert`, `Shaders/bars.frag` | 17 to 24 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as in Lesson 56. Each also uses two older lessons, where
-it needs them:
+Given, as in [Lesson 56](lesson:56#step-7), Step 7: each app's `README.md` (the whole assignment: what it draws, its
+numbers, its options, its checks) and `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`,
+derived from your framework's `FRG::Framework::App`. Each also uses two older lessons:
 
-- App A uses [Lesson 28](lesson:28) (the sky sampled with linear filtering, at each pixel's centre, clamped at its
-  edge) and [Lesson 26](lesson:26) (the barrier between the two passes, and each image in the layout its next user
-  expects).
-- App B uses [Lesson 21](lesson:21) (the bars: a graphics pipeline from your builder, one count an instance as its
-  vertex input) and [Lesson 54](lesson:54) (a sweep of sizes at a group's edges, every case checked and reported).
+- App A: [Lesson 28](lesson:28) (the sky sampled with linear filtering, at each pixel's centre, clamped at its edge)
+  and [Lesson 26](lesson:26) (the barrier between the two passes, each image in the layout its next user expects).
+- App B: [Lesson 21](lesson:21) (the bars: a graphics pipeline from your builder, one count an instance as its vertex
+  input) and [Lesson 54](lesson:54) (a sweep of sizes at a group's edges, every case checked and reported).
 
-`RunApps` checks each app in five stages and stops at the first that fails ([Lesson 56](lesson:56#step-6), Step 6).
-Stage 3 reads the compiled shader for what the picture cannot be trusted to show, a [[barrier]] above all (Step 4);
-stage 4 runs the app with the validation layer and its synchronisation checks, and fails on any error or hazard the
-layer reports (your framework's messenger logs each one and lets the call go on; the run then ends with code 1); stage 5
-reads the picture. Every `RunApps` run on this page, Step 9's and those below, was made with validation layer 1.4.357, on
-lavapipe (llvmpipe, a GPU in software, Vulkan 1.4.318). What the two
-apps need of the course's GPU, which has all of it (`renders/formats.sh`):
+`RunApps` checks each app in five stages ([Lesson 56](lesson:56#step-6), Step 6). Stage 3 reads the compiled shader for
+what the picture cannot be trusted to show, a workgroup barrier above all (Step 4); stage 4 fails on any error or hazard
+the validation layer reports. Every `RunApps` run on this page was made on Windows 11 with MSVC 19.51 and validation
+layer 1.4.357, on lavapipe (llvmpipe, a GPU in software, Vulkan 1.4.318). What the apps need of it, all there (the
+Vulkan SDK's `vulkaninfo`, `renders/formats.py`):
 
 @terminal renders/formats.out
 
-Both apps' groups of 16 by 16 are 256 invocations: Vulkan 1.4's least, more than Vulkan 1.3's 128 (Lesson 55, Step 5),
-so each app checks those groups with `ValidateDispatch` before it records anything: App A in its `"glow pass"`
-step (Step 15), App B in its `"picture"` step, before the paint (Step 19). No window can be opened here, as this
-machine has no display. The framework's `--headless_surface` runs the same window path on a surface with no screen: a
-swapchain, its images as the targets, `B8G8R8A8_UNORM`, each frame presented. Both finished apps on it, each capture
-checked against its `expected.spec`, with the lines each app logs; then App B's picture counted again from its capture,
-the bins the bars of Steps 22 and 23 are drawn from (`renders/window.sh`):
+`RunApps.bat 57a window` builds an app with a real window (GLFW) and runs it with `--window`. Both finished apps that
+way, each capture checked against its `expected.spec`, then App B's picture counted again from its capture:
 
 @terminal renders/window.out
 
-`RunApps 57` runs both apps, App A and then App B; `RunApps 57a` runs only App A. Run `RunApps.bat 57a` (Linux:
-`./RunApps.sh 57a`) before writing anything:
+The framework's other window path, `--headless_surface`, cannot run on this machine: its lavapipe has no
+`VK_EXT_headless_surface`.
+
+`RunApps.bat 57` runs both apps; `RunApps.bat 57a` runs only App A. Run it before writing anything:
 
 @terminal sim/step-0.txt 1-5
 
 # Part 3 · Build it
 
-## Step 11 · App A: the app, and the night {think}
+## Step 11 · App A: the app, and the night {quick sim=11}
 
-@job
-The three C++ files of App A, in a first form that runs: `main.cpp`, `Starfield.hpp` and `Starfield.cpp`. The class
-`Apps::Starfield` makes the device in `Setup` and, each frame, clears the whole target to `040614`, the top of the night
-sky, and leaves it in the layout the framework expects. Its input is the command line, which the framework reads; its
-result, a captured frame of that one colour. A device that cannot be made, or a submission that fails, comes back from
-`Setup` or `ExecuteIteration` as an error, which the framework logs before it ends the run with code 1.
+App A's first form is [Lesson 56](lesson:56#step-8)'s Step 8 with other names: `main.cpp`, `Starfield.hpp`,
+`Starfield.cpp`, the class `Apps::Starfield`. Its frame clears the target to the top of the night sky:
 
-@idea
-1. **Lesson 56's shape.** One line of `main`, a class derived from `FRG::Framework::App`, `Setup` as `RunSteps` with the
-   device first, a frame that is one command buffer and one `Submit` ([Lesson 56](lesson:56#step-8), Step 8).
-2. **A device for compute work.** Both of this app's passes are compute shaders: `ComputeOperations()` asks for a queue
-   family that can also dispatch them (Lesson 06, Step 16); drawing, which the blit of Step 16 needs as well, is on by
-   default. `CreateDevice` takes the set moved in: it cannot be copied.
-3. **A frame to replace.** The finished app never clears the target: Step 16's blit writes every pixel of it. Until
-   then the clear is something to see, and Step 13 replaces it.
+```
+Colour night = Colour::FromHex(0x040614);         // night: 4, 6, 20 over 255, the top row of the finished sky
+VkClearColorValue clear = night.AsClearColor();   // clear.float32: 0.016, 0.024, 0.078, 1
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Starfield.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Starfield`.
-2. `Starfield.hpp`: the class `Starfield`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor and the two overrides, `Setup` and `ExecuteIteration`.
-3. `Starfield.cpp`: the constructor passes the name `"Starfield"` and a one-line brief to `App`. `Setup` returns
-   `RunSteps` of one step, `"device"`: a `DeviceFeatureSet`, its `ComputeOperations()`, given to `CreateDevice` moved.
-4. `ExecuteIteration`: begin the frame's command buffer for one submission; move the target, the `Image()` of the
-   frame's `Target()`, from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL` with
-   `TransitionImage`, colour aspect.
-5. Clear it with `vkCmdClearColorImage` to `Colour::FromHex()` of `0x040614`, as a clear colour, over its one level
-   and one layer.
-6. Move it to the target's `FinalLayout()`; end the command buffer; return what the frame's `Submit` returns.
+**The contract.** `Setup` makes a device with `ComputeOperations()`, both passes being compute shaders; each frame
+clears the whole target to `040614`, leaves it in `frame.Target().FinalLayout()`, and submits once.
 
-@rules
-the class `Apps::Starfield`, derived from `FRG::Framework::App`, in `Source/Starfield.hpp` and `Source/Starfield.cpp`; `main.cpp` only runs it | `RunApps` builds every `.cpp` of `Source/` into one program (stage 2), and the README's "Files" names these.
-a device with `ComputeOperations()` | both passes are compute shaders: the set asks for a queue family that can dispatch them, and the framework chooses a GPU that has everything the set requires.
-the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL` before the clear, and in `FinalLayout()` at the end | Lesson 56, Step 8's rules, for the same reasons: "imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL" (`VUID-vkCmdClearColorImage-imageLayout-01394`), and the framework reads the target from `FinalLayout()` after the frame.
-one `Submit` a frame | `Frame::Submit` refuses a second ("Frame::Submit called twice in frame N: a frame submits once", `InvalidArgument`), and the caller of `ExecuteIteration` reports none ("ExecuteIteration must Submit exactly once; frame N submitted 0 times") (`Framework/App.hpp`, `Frame::Submit`).
+The clear is a stand-in: Step 13 replaces it.
 
-@checks Stage 3 first looks for `Source/Shaders/glow.comp`, which Step 14 writes: no check is read until then.
-
-@hint
-Lesson 56's Step 8 files, with the names changed and another clear colour. `Common::Colour` is in `Common/Colour.hpp`;
-`Resources::TransitionImage` in `Resources/Image.hpp`. The trap is still `DeviceFeatureSet`: make it, call
-`ComputeOperations()` on it, then `std::move` it in.
-
-@pseudo
-main(argc, argv): return Run<Apps::Starfield>(argc, argv)
-
-Starfield(): App("Starfield", "A starfield, made by one pass and ...")
-
-Setup: return RunSteps("Setup", {
-    "device": features = DeviceFeatureSet; features.ComputeOperations()
-              return CreateDevice(move(features)) })
-
-ExecuteIteration(frame):
-    cb = frame.CommandBuffer(); begin it, one-time submit
-    target = frame.Target().Image()
-    TransitionImage(cb, target, colour, UNDEFINED -> TRANSFER_DST)
-    vkCmdClearColorImage(cb, target, TRANSFER_DST,
-                         FromHex(0x040614) as a clear colour, all of it)
-    TransitionImage(cb, target, TRANSFER_DST -> FinalLayout())
-    end cb; return frame.Submit(cb)
+**Write** App A's three files.
 
 @mine
 
 @seen The framework and the app build (stages 1 and 2). Stage 3 needs the shader the spec names, which Step 14 writes.
 
-## Step 12 · The sky's shader {think}
+## Step 12 · The sky's shader {think sim=12}
 
-@job
-`Source/Shaders/sky.comp`, new: the first pass's shader, one invocation a texel of a sky of 128 by 128. A texel holds a
-random star when a hash of its place and the seed says so, with a brightness and a tint from the same hash; four texels
-always hold the README's fixed stars; every other texel is black. It stores the colour, alpha 1, into the sky at set 0,
-binding 0, and reads the seed and the number of stars from push constants. Nothing runs it until Step 13.
+`Source/Shaders/sky.comp`: one invocation a texel of a sky of 128 by 128. Each texel decides alone whether it holds a
+star, from a hash of its place and the seed: the README's PCG hash, whole-number arithmetic every GPU does alike. So
+the same seed gives the same sky every run, with no list of stars to upload. `Hash` below is the README's three lines
+in C++, on `uint32_t`, which wraps at 2^32 as GLSL's `uint` does. Texel (61, 0) at the default seed, 57:
 
-@idea
-1. **Stars from a hash.** Each texel decides alone whether it holds a star, from a hash of its place and the seed: the
-   PCG hash the README gives, 32-bit unsigned arithmetic that every GPU does the same way. The same seed gives the same
-   sky every run, with no list of stars to upload: about 12 texels in a thousand, some 200 stars in 16384 texels.
-2. **Four stars that are always there.** The checks read the glow just across a group's edge, just across a group's
-   corner, beside a star, and across the sky's edge (Step 7): each beside one of four stars placed at fixed texels,
-   where no random star of seed 57 reaches.
-3. **The options as push constants.** The block holds `seed`, `stars` and `glow`, in that order: the same 12 bytes
-   both shaders read, which Step 13 pushes. This shader reads the first two.
+```
+uint32_t h = Hash(61u + 128u * 0u + 16384u * 57u);      // h: 3931497005; h % 1000 is 5, below 12: a star
+uint32_t bits = (h >> 10) & 255u;                       // 120
+float u = bits / 255.0f;                                // 0.471
+float brightness = 0.2f + 0.8f * u * u;                 // 0.377
+uint32_t kind = (h >> 18) & 3u;                         // 1: white, so texel (61, 0) is 0.377 in every channel
+uint32_t fixed = Hash(14u + 128u * 50u + 16384u * 57u) % 1000u;   // 163: no random star at (14, 50)
+```
 
-@plan
-1. `sky.comp`, new: GLSL version 450; local size 8 by 8; at set 0, binding 0, the sky, `rgba8`, `writeonly`, an `image2D`;
-   a `push_constant` block of `seed`, `stars` (`uint`) and `glow` (`float`).
-2. A function `Hash` of a `uint`: the README's three lines. The four fixed stars as two constant arrays, their texels
-   and their colours.
-3. `main`: the texel is the global invocation [[id]]'s x and y; past 128 on either, return. `h` is `Hash` of
-   x + 128 × y + 16384 × the seed. When h modulo 1000 is below `stars`: u is h's bits 10 to 17 (shifted right by 10,
-   then the low 8 bits) over 255, the brightness 0.2 + 0.8 × u × u, the tint the README's colour for h's bits 18 and
-   19, the colour their product; else black. A fixed star's texel takes its colour instead. `imageStore()` it, alpha 1.
+About 12 texels in a thousand hold a star: 213 of 16384 at seed 57. Four more are always there, the README's fixed
+stars, white at (14, 50), pale yellow at (15, 70), blue-white at (19, 83) and white at (127, 76): every check of the
+picture reads beside one of them, where no random star of seed 57 reaches.
 
-@rules
-the hash, and the star rule, as the README gives them | the checks read beside the four fixed stars, at places where no random star of seed 57 reaches; another rule may put one there. No check reads a random star itself.
-the four fixed stars: white at (14, 50), pale yellow at (15, 70), blue-white at (19, 83), white at (127, 76) | every check of the picture reads beside one of them (Step 7, Step 14).
-local size 8 by 8, and a texel past 128 returns | Step 13 dispatches 16 by 16 groups of 8 by 8 for the sky's 128 texels a side, so none is past the edge; `sky.comp` tests anyway, as every shader of Lesson 56 does.
-the push block: `seed`, `stars` (`uint`), `glow` (`float`), in that order | Step 13's `Settings` is the same three fields, 12 bytes, and the C++ pushes them as they lie in memory: `seed` at byte 0, `stars` at 4, `glow` at 8.
+**The contract.** Texel (x, y) stores, alpha 1, a fixed star's colour at its texel; elsewhere, when
+`Hash(x + 128 y + 16384 seed) % 1000` is below `stars`, the README's tint for bits 18 and 19 times
+0.2 + 0.8 u², else black. An invocation past 128 either way returns.
 
-@checks Still stage 3: `glow.comp` is Step 14's.
+@byhand
+Q: u is 0, and u is 1. What brightness, and why square u?
+A: 0.2 and 1. Squaring pulls the brightnesses down: at u = 0.5, half-way, it is 0.2 + 0.8 × 0.25 = 0.4, so most stars are faint and a few bright.
+Q: The hash at (14, 50) gives 163. Is the white star there?
+A: Yes: not as a random star, since 163 is not below 12, but as a fixed one, which is set after the random rule and wins over it.
+Q: `--stars 0`. What does the sky hold?
+A: The four fixed stars alone: no number % 1000 is below 0. Checked only by reading: every run here uses 12.
 
-@hint
-In GLSL, `uint` arithmetic wraps at 2^32 by itself, as the hash needs; a constant array is
-`const ivec2 kFixed[4] = ivec2[4](...)`; `p == kFixed[i]` compares both coordinates.
+**Also required.** At set 0, binding 0, the sky, `rgba8`, `writeonly`, an `image2D`; local size 8 by 8, which Step 13
+counts groups for; a `push_constant` block of `seed`, `stars` (`uint`) and `glow` (`float`), in that order: the 12 bytes
+Step 13 pushes, of which this shader reads the first two.
 
-@pseudo
-sky.comp: local size 8 x 8; binding 0 rgba8 writeonly image2D sky
-    push_constant { uint seed; uint stars; float glow; } settings
-    Hash(v): the README's PCG hash
-    main: p = global id .xy; if p is outside 128 x 128: return
-        h = Hash(p.x + 128 * p.y + 16384 * seed); colour = black
-        if h % 1000 < stars: u = ((h >> 10) & 255) / 255
-            colour = tint[(h >> 18) & 3] * (0.2 + 0.8 * u * u)
-        if p is a fixed star: colour = its colour
-        imageStore(sky, p, vec4(colour, 1))
+**Write** `sky.comp`.
+
+@nudge
+The fixed stars must win over a random one in their texel. Which comes last in `main`: the random rule or the fixed
+stars?
+
+@nudge
+`h % 1000` and `(h >> 10) & 255u` are `uint`. What must the 255 bits become before you divide them, so that u is
+not 0?
 
 @mine
 
 @seen Still stopped at stage 3: `RunApps` checks `glow.comp` before it runs the app, and nothing dispatches `sky.comp`
 until Step 13.
 
-## Step 13 · The sky pass {think}
+## Step 13 · The sky pass {think sim=13}
 
-@job
-`Starfield.hpp` and `Starfield.cpp` again: the struct `Settings`, the app's three options, two more steps of `Setup`,
-and the first pass in the frame, which runs Step 12's `sky.comp`. `"sky"` makes the sky: 128 by 128,
-`R8G8B8A8_UNORM`, usable as a storage image, as a sampled image (Step 15) and, until Step 16, as a blit's source.
-`"sky pass"` makes the sky's set layout (one storage image), a pool for both passes' sets, the sky's set, and the
-compute pipeline from `sky.comp` with a push-constant range the size of `Settings`. Each frame, in place of Step 11's
-clear: the sky to `GENERAL`, the pass dispatched with the options pushed, and, until Step 16, the sky blitted onto the
-whole target with `VK_FILTER_NEAREST`, four pixels to a texel. A failure to make anything comes back as it was.
+Two more steps of `Setup`, and the first pass in the frame. The options reach the shader as push constants: `Settings`,
+a struct of yours, public in `Starfield`, the same three fields as the shader's block. `AddPushConstantRange` puts the
+range into the pipeline's [[layout]] ([Lesson 21](lesson:21#step-20), Step 20); `vkCmdPushConstants`, after the
+pipeline is bound, records the bytes into the command buffer, where the dispatch finds them. Until the glow pass
+exists, the frame blits the sky onto the target at four times its size, so there is something to see:
 
-@idea
-1. **A sky of its own, and small.** 128 by 128 texels, a star in one texel. The glow pass (Step 14) samples it at every
-   pixel of the picture, so the sky does not change with the target's size.
-2. **The options as push constants.** Twelve bytes that both shaders read: `Settings`, the same three fields as the
-   shaders' `push_constant` block. `AddPushConstantRange` puts the range into the pipeline's [[layout]] (Lesson 21,
-   Step 20); `vkCmdPushConstants`, after the pipeline is bound, records the bytes into the command buffer, where the
-   dispatch finds them.
-3. **One pool for both passes.** The sky's set holds one storage image; Step 15's glow set a combined image sampler and
-   a storage image. A pool of 2 sets with one of each kind a set has room for both (Lesson 30, Step 17).
-4. **Something to see until the glow pass.** Blitted with nearest filtering at four times its size, each texel of the
-   sky becomes a square of 4 by 4 pixels: what Lesson 28 calls nearest filtering, and what the glow pass's linear
-   filtering will smooth.
+```
+size_t bytes = sizeof(Starfield::Settings);                 // 12: seed at byte 0, stars at 4, glow at 8
+size_t glow = offsetof(Starfield::Settings, glow);          // 8
+DispatchSize sky = DispatchFor({128, 128, 1}, {8, 8, 1});   // sky: 16 x 16 x 1, one invocation a texel
+int32_t first = 14 * 4, last = 14 * 4 + 3;                  // 56 and 59: at 4 times, texel 14 is columns 56 to 59
+```
 
-@plan
-1. `Starfield.hpp`: the public struct `Settings` of `seed` and `stars` (`uint32_t`) and `glow` (`float`); members
-   `seed_` (57), `stars_` (12), `glow_` (4), `sky_` (an `std::optional` of `Resources::Image`), `sets_` (of
-   `Descriptors::DescriptorAllocator`), `skyLayout_` (of `Descriptors::DescriptorSetLayout`), `skySet_` (a
-   `VkDescriptorSet`), `skyPipeline_` (of `Pipelines::Pipeline`), `skyGroups_` (a `Pipelines::DispatchSize`); the
-   functions `MakeSky` and `MakeSkyPass`.
-2. The constructor: three `AddOption` calls, `"seed"`, `"stars"` and `"glow"`, each with a line of help and its member.
-3. `Setup`: two more steps after `"device"`: `"sky"` and `"sky pass"`, calling `MakeSky()` and `MakeSkyPass()`.
-4. `MakeSky`: `ImageBuilder`, extent 128 by 128, `VK_FORMAT_R8G8B8A8_UNORM`, usage `VK_IMAGE_USAGE_STORAGE_BIT`,
-   `VK_IMAGE_USAGE_SAMPLED_BIT` and, until Step 16, `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`, the name `"sky"`, built into
-   `sky_`.
-5. `MakeSkyPass`: a set layout of binding 0, `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, compute stage, into `skyLayout_`; an
-   allocator of 2 sets a pool, 1 storage image and 1 `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER` a set, into `sets_`;
-   `Allocate` the set into `skySet_`; write binding 0 the sky's `View()`, no sampler, `VK_IMAGE_LAYOUT_GENERAL`, as a
-   storage image. Each failure returned.
-6. `skyGroups_` is `DispatchFor` of 128, 128, 1 for 8, 8, 1. Return `ComputePipelineBuilder` with `SetShader` of
-   `ShaderPath()` of `"Shaders/sky.comp"`, the set layout, and `AddPushConstantRange` for the compute stage, offset 0,
-   the size of `Settings`, built into `skyPipeline_`.
-7. `ExecuteIteration`, in place of the clear: a `Settings` of the three options; the sky from
-   `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_GENERAL`; `Bind()` the pipeline; bind the set at
-   `VK_PIPELINE_BIND_POINT_COMPUTE`; `vkCmdPushConstants` with the pipeline's `Layout()`, the compute stage, offset 0,
-   the size of `Settings` and its address; `vkCmdDispatch` with `skyGroups_`.
-8. Until Step 16: the sky to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; the target to
-   `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`; one `VkImageBlit` from 0, 0, 0 to 128, 128, 1 of the sky onto 0, 0, 0 to
-   `TargetWidth()`, `TargetHeight()`, 1 of the target, `VK_FILTER_NEAREST`; the target to `FinalLayout()`.
+**The contract.** `"sky"` makes the sky, 128 by 128 `R8G8B8A8_UNORM`; `"sky pass"` makes its set and its pipeline.
+Each frame, in place of the clear, writes the sky in 16 by 16 groups and blits it onto the whole target.
 
-@rules
-the sky: 128 by 128, `VK_FORMAT_R8G8B8A8_UNORM`, storage and sampled | the checks place stars by texel, four pixels to a texel at 512 by 512; `rgba8` in the shader is this format, which may be a storage image and be filtered linearly here (Step 10).
-transfer source only until Step 16 | the stand-in blit reads the sky: "srcImage must have been created with the VK_IMAGE_USAGE_TRANSFER_SRC_BIT usage flag set" (`VUID-vkCmdBlitImage-srcImage-00219`). Step 16 removes the blit, and the usage with it.
-`Settings`: `uint32_t`, `uint32_t`, `float`, in that order, 12 bytes; a range of its size at offset 0, compute stage, in the pipeline | the shaders' block is `seed` at byte 0, `stars` at 4, `glow` at 8; and "For each byte in the range specified by offset and size and for each shader stage in stageFlags, there must be a push constant range in [[layout]] that includes that byte and that stage" (`VUID-vkCmdPushConstants-offset-01795`).
-`vkCmdPushConstants` with the sky pipeline's `Layout()`, before the dispatch | that [[layout]] holds the range the rule above asks for, and the dispatch reads the bytes pushed before it. `sky.comp` reads `seed` and `stars`; `glow` is for `glow.comp` (Step 14).
-the pool: 2 sets, a storage image and a combined image sampler a set | the sky's set now, the glow pass's at Step 15; a pool without room fails the allocation (Lesson 30, Step 5).
+@details Need a reminder? sizeof and offsetof
+`sizeof(T)` is the bytes a `T` takes; `offsetof(T, member)`, from `<cstddef>`, the byte where a member starts. Three
+4-byte fields in a row need no padding between them, so `Settings` is 12 bytes, each field where the shader's block
+expects it.
+@end
 
-@checks Still stage 3: `glow.comp` is Step 14's.
+@byhand
+Q: The push range is 8 bytes, not 12. Which rule does `vkCmdPushConstants` break?
+A: Bytes 8 to 11 are pushed for the compute stage, and no range of the pipeline's [[layout]] holds them (`VUID-vkCmdPushConstants-offset-01795`). Checked only by reading: no run here shortens the range.
+Q: `Settings` declared with `glow` first. Which seed does `sky.comp` read at `--glow 4`?
+A: The bits of the float 4.0, 1082130432: another sky, and the four fixed stars still in place. Checked only by reading.
+Q: Pixel (57, 202) of the stand-in: which texel does it show?
+A: (14, 50), the white star: 57 / 4 is 14 and 202 / 4 is 50, in whole numbers.
 
-@hint
-`Pipelines::ComputePipelineBuilder` is in `Pipelines/GraphicsPipelineBuilder.hpp`, and `Pipelines::Pipeline`, the type of
-the members that hold the pipelines, in `Pipelines/Pipeline.hpp`; the descriptor builders in
-`Descriptors/DescriptorSetLayout.hpp`; `DispatchFor` in `Pipelines/Compute.hpp`. The blit is Lesson 56's, with a source
-of 128 by 128 and a destination of the target's size.
+**Also required.**
 
-@pseudo
-Settings { uint32_t seed; uint32_t stars; float glow; }      (12 bytes)
-Starfield(): AddOption("seed", ..., seed_), and stars, glow the same way
-Setup: ... "device", then "sky": MakeSky(), "sky pass": MakeSkyPass()
-MakeSky: ImageBuilder: 128 x 128, R8G8B8A8_UNORM,
-         STORAGE | SAMPLED | TRANSFER_SRC (until Step 16), "sky"
-MakeSkyPass:
-    skyLayout_: binding 0 STORAGE_IMAGE, COMPUTE
-    sets_: 2 sets a pool; 1 STORAGE_IMAGE, 1 COMBINED_IMAGE_SAMPLER a set
-    skySet_ = Allocate; write 0: sky_.View(), GENERAL, STORAGE_IMAGE
-    skyGroups_ = DispatchFor({128, 128, 1}, {8, 8, 1})
-    return ComputePipelineBuilder:
-        SetShader(ShaderPath("Shaders/sky.comp")), the layout,
-        AddPushConstantRange(COMPUTE, 0, sizeof(Settings))
-ExecuteIteration, in place of the clear:
-    settings = {seed_, stars_, glow_}
-    TransitionImage(cb, sky, colour, UNDEFINED -> GENERAL)
-    bind skyPipeline_, skySet_; vkCmdPushConstants(cb, layout, COMPUTE,
-        0, sizeof(Settings), &settings); vkCmdDispatch(skyGroups_)
-    until Step 16: sky GENERAL -> TRANSFER_SRC; target -> TRANSFER_DST;
-        blit (0,0)-(128,128) onto (0,0)-(width,height), NEAREST;
-        target -> FinalLayout()
+- The options `--seed` (57), `--stars` (12) and `--glow` (4), tied to members by `AddOption` in the constructor.
+- The sky's usage: storage, sampled, and transfer source for the stand-in blit
+  (`VUID-vkCmdBlitImage-srcImage-00219`); Step 16 removes the blit and the transfer source.
+- The set: one storage image, the sky in `GENERAL`, the layout it is in while the shader writes it.
+- The pipeline from `sky.comp`, with a push range of `sizeof(Settings)` for the compute stage.
+- One pool for both passes: 2 sets, a storage image and a combined image sampler a set, so that Step 15's set fits
+  too; a pool without room fails the allocation ([Lesson 30](lesson:30#step-5), Step 5).
+- The blit with `VK_FILTER_NEAREST`, so that each texel is a square of 4 by 4 pixels.
+
+**Write** `Settings`, the options, and the steps `"sky"` and `"sky pass"`.
+
+@nudge
+Which layout must the sky be in while the shader writes it, and which while the blit reads it?
+
+@nudge
+`vkCmdPushConstants` takes a pipeline layout, a stage, an offset, a size and an address. Which object owns the layout?
 
 @mine
 
 @seen Still stopped at stage 3: `RunApps` checks `glow.comp` before it runs the app, so the sky is first seen at Step 14.
 
-## Step 14 · The shader: the tile, its halo, the barrier, the blur {think}
+## Step 14 · The shader: the tile, its halo, the barrier, the blur {think sim=14}
 
-@job
-`Source/Shaders/glow.comp`, new: one invocation a pixel of the picture, in groups of 16 by 16. The group fills its tile
-of 28 by 28 entries in shared memory, each entry the sky sampled at one pixel's centre, from 6 pixels before the group's
-first pixel to 6 after its last, across and down. It waits at a [[barrier]]. Then each invocation inside the picture
-averages the 169 entries around its own, from 6 before to 6 after across and down, and stores the night plus its own
-entry plus the glow times that average. Its inputs: the sky at set 0, binding 0, as a `sampler2D`; the picture at
-binding 1; the push constants.
+`Source/Shaders/glow.comp`: one invocation a pixel of the picture, in groups of 16 by 16. The group fills its tile of 28
+by 28 entries (Step 7), waits at a workgroup barrier, and then each invocation averages the 169 entries around its own.
+Group (4, 17), and pixel (66, 281) in it, the pixel "The glow crosses into the next group" reads:
 
-@idea
-1. **Where the tile lies.** Group (gx, gy) covers the pixels from (16 gx, 16 gy) to 15 further on; its tile starts 6
-   before, at 16 × the group's [[id]] less 6, and entry i is (i % 28, i / 28) from there, row after row (Step 7).
-2. **Filling it together.** A loop from `gl_LocalInvocationIndex`, the invocation's place in the group counted row
-   after row, 0 to 255 ([Lesson 56](lesson:56#step-1), Step 1), up to 784, stepping by 256: every entry once,
-   corners and all.
-3. **Each entry, one sample.** At the pixel's centre, (pixel + 0.5) over the picture's size (Lesson 28, Step 2;
-   Step 7's figure), with `textureLod` at level 0. In a fragment shader, `texture()` chooses a mip level from how fast
-   the coordinate changes from pixel to pixel (Lesson 28, Step 7); a compute shader has no such neighbours, so the level
-   is named: 0, the sky's only one. (`texture()` in a compute shader compiles to the same, level 0:
-   `renders/lod.out`.) The sampler's filter and address mode are the app's (Step 15).
-4. **Wait.** `barrier()` after the loop and before the first read of the tile, where all 256 reach it (Steps 3 and 4).
-5. **Then return.** An invocation whose pixel is past the picture's edge returns after the [[barrier]], never before it
-   (Step 3).
-6. **The blur, from the tile.** The invocation's own entry is (lx + 6, ly + 6); its 169 are 6 either side of it across
-   and down; their sum over 169 is the average. No sampling after the [[barrier]]: shared memory only.
-7. **The picture.** The night at the pixel's row, plus the own entry, the sharp sky, plus the glow times the average.
-   The picture is `UNORM`: a channel above 1 is stored as 1, which is how a bright star's middle is white.
+```
+int first = 4 * 16 - 6;          // 58: group (4, 17) covers columns 64 to 79; its tile starts 6 before
+int top = 17 * 16 - 6;           // 266: and at row 266, 6 above the group's first row, 272
+int entries = 28 * 28;           // 784: 3 x 256 + 16
+int own = (9 + 6) * 28 + (2 + 6);   // 428: pixel (66, 281) is invocation (2, 9); its entry is (8, 15)
+```
 
-@figure tile2d
+Entry i is pixel (i % 28, i / 28) past the tile's first, row after row. The loop that fills them starts at
+`gl_LocalInvocationIndex`, the invocation's place in its group counted row after row, 0 to 255
+([Lesson 56](lesson:56#step-1), Step 1), and steps by 256. Each entry is one sample of the sky at its pixel's centre,
+`textureLod(sky, (pixel + 0.5) / size, 0.0)`. In a fragment shader `texture()` chooses a mip level from how fast the
+coordinate changes between neighbouring pixels ([Lesson 28](lesson:28#step-7), Step 7); a compute shader has no such
+neighbours, so the level is named: 0, the sky's only one.
 
-@plan
-1. GLSL version 450; local size 16 by 16; at set 0, binding 0, `sky`, a `sampler2D`; at binding 1, `picture`, `rgba8`,
-   `writeonly`, an `image2D`; the `push_constant` block of `sky.comp`.
-2. Three constant `int`s: the group, 16; the radius, 6; the tile's side, the group plus twice the radius. The tile:
-   a `shared` array of `vec4`, the side times the side.
-3. A function `Night` of a row and the height: `mix()` of (4, 6, 20) and (24, 12, 44), over 255, by the row over the
-   height less one.
-4. `main`: the size is `imageSize()` of the picture; the tile's corner is the work group [[id]]'s x and y times 16, less
-   6.
-5. For i from `gl_LocalInvocationIndex` while below 784, adding 256: the pixel is the corner plus (i % 28, i / 28);
-   entry i is `textureLod()` of the sky at (that pixel + 0.5) over the size, level 0.
-6. `barrier()`.
-7. The pixel is the global invocation [[id]]'s x and y; outside the size, return. Its place in the tile is its local
-   invocation [[id]] plus 6.
-8. Sum the `.rgb` of the entries from 6 before to 6 after its place, across and down; divide by 169.
-9. `imageStore()` at the pixel: `Night` of its row, plus its own entry's `.rgb`, plus the glow times the average,
-   alpha 1.
+**The contract.** The group fills all 784 entries, then `barrier()`, reached by every invocation; then each invocation
+inside the picture stores, alpha 1, the night at its row, plus its own entry, plus the glow times the average of the 169
+entries 6 either side of its own, across and down. The night is `mix((4, 6, 20), (24, 12, 44), y / (height − 1)) / 255`.
 
-@rules
-the file `Source/Shaders/glow.comp`, local size 16 by 16 | the spec's `shader` line names it for stage 3; the app counts its groups for 16 by 16 (Step 15).
-binding 0: a `sampler2D`; binding 1: `rgba8`, `writeonly`, `image2D`; the `push_constant` block of `sky.comp` | Step 15's set has a combined image sampler at 0 and a storage image at 1; the pipeline's push range is `Settings`.
-the tile: `shared`, 784 `vec4`s, 12544 bytes | 28 × 28 entries of the four channels a sample returns; the app checks the 12544 bytes against the device's limit (Step 15), and so must the shader's declaration match it.
-the tile's first entry: the pixel 6 up and 6 left of the group's first | the blur reads entry (lx + 6, ly + 6) as its own pixel. Measured: the tile from the group's first pixel instead, every pixel shows the sky 6 pixels right of and below its own, and four of the five checks fail (run a04).
-every entry filled, the loop stepping by the group's 256 | 784 entries, 256 invocations (Step 7). Measured: stepping by 784, each invocation fills one entry and entries 256 to 783 are never written; three checks fail, (55, 201) showing the night alone, and the corner's check passed on whatever its unwritten entries held (Step 5) (run a05).
-the corners filled with the rest | a pixel near a group's corner averages the 6 by 6 entries diagonally beyond it (Step 7). Measured: the halo as four strips with no corners, only "The glow reaches round a group's corner" fails, (82, 338) 29, 26, 56 for 62, 69, 110 (run a03); with no halo at all, "The glow crosses into the next group" fails too (run a02).
-each entry: `textureLod` of the sky at (pixel + 0.5) / size, level 0 | Lesson 28, Step 6's half texel, here on the picture's side: a pixel's colour belongs to its centre. Measured: at the pixel's corner, (55, 201) is 157 for 192, and four checks fail (run a08). `texture()` with no level compiles to the same instruction in a compute shader (`renders/lod.out`) and passes every check (run a10); `texelFetch()` reads one texel by number and filters nothing, `OpImageFetch`, and stage 3's "The tile is filled by sampling the sky" fails (run a17).
-`barrier()` after the loop and before the first read, outside any `if` | Steps 3 and 4. Stage 3's "The tile is whole before anyone reads it" looks for `OpControlBarrier`. Measured: without it, `RunApps` stops there (run a01): the picture cannot be trusted to show it (Step 4).
-the return past the picture's edge after the [[barrier]] | Step 3: every invocation of the group must reach it. Checked only by reading it: at 512 no invocation returns, and at 500 the return before it changed no pixel here (Step 3).
-the blur: the 169 entries from 6 before to 6 after, across and down, divided by 169 | the average of 169 values is their sum over 169. Measured: over 13, every pixel near a star is white, and the four checks near the stars fail (run a06).
-the picture: the night, plus the own entry, plus the glow times the blur | the README's rule; every check of the picture reads it.
+The picture is `UNORM`: a channel above 1 is stored as 1, which is how a bright star's middle is white.
 
-@checks The shader passes stage 3 and the app runs, but nothing dispatches `glow.comp` until Step 16: the picture is still Step 13's, and no check of it passes.
+@byhand
+Q: Which entries does invocation 5 fill? And invocation 20?
+A: 5, 261, 517 and 773; then 20, 276 and 532. The first 16 invocations fill four entries, the rest three: 784 is 3 × 256 + 16.
+Q: The loop steps by 784, not 256: each invocation fills one entry. What do the checks see?
+A: Entries 256 to 783 are never written, so they read what shared memory held (Step 5). In one run of three (55, 201) was the night alone, 12, 8, 29, and three checks failed; in the other two, all five (run a05).
+Q: The tile from the group's first pixel, not 6 before it. What does each pixel show?
+A: The sky 6 pixels right of and below its own: four of the five checks fail (run a04).
+Q: The sum divided by 13, not 169. What happens near a star?
+A: The blur is 13 times too strong. At (50, 201) the glow adds the spec's 39 less the night's 12 in red: 27 / 255 = 0.106 of full, 4 × 0.0265. 13 times that is 1.38, past full, and green (36 less 8) and blue (57 less 29) more: white. Four checks fail (run a06).
+Q: The return past the picture's edge, [[moved]] before the [[barrier]]. What does a run here show?
+A: Nothing: at 512 no invocation returns, and at 500 the early return changed no pixel (Step 3). The rule is broken all the same: checked only by reading.
 
-@hint
-`gl_WorkGroupID.xy` and `gl_LocalInvocationID.xy` are `uvec2`s: `ivec2(...)` them. `i % kTile` and `i / kTile` give
-an entry's column and row when i is an `int`. The tile is one array, row after row: entry (x, y) is
-`tile[y * kTile + x]`. The trap is the [[barrier]]'s place: after the whole loop, and before the `if` that returns.
+**Also required.**
 
-@pseudo
-#version 450
-local size 16 x 16
-binding 0: sampler2D sky; binding 1: rgba8 writeonly image2D picture
-push_constant { uint seed; uint stars; float glow; } settings
-kGroup = 16, kRadius = 6, kTile = kGroup + 2 * kRadius     (28)
-shared vec4 tile[kTile * kTile]
+- Local size 16 by 16: the spec's `shader` line names the file, and Step 15 counts groups for 16 by 16.
+- Set 0, binding 0: the sky, a `sampler2D`.
+- Set 0, binding 1: the picture, `rgba8`, `writeonly`, an `image2D`.
+- The `push_constant` block of `sky.comp`.
+- The tile `shared`, 784 `vec4`s, 12544 bytes: Step 15 checks that size against the device.
+- The `barrier()`: stage 3's "The tile is whole before anyone reads it" looks for `OpControlBarrier`, and stops
+  without it (run a01).
+- The entries sampled, not fetched: `texelFetch()` compiles to `OpImageFetch`, and stage 3's "The tile is filled by
+  sampling the sky" fails (run a17).
+- `texture()` with no level compiles here to the same instruction as `textureLod` at 0 (`renders/lod.out`), and
+  passes (run a10).
 
-Night(y, height): mix((4, 6, 20), (24, 12, 44), y / (height - 1)) / 255
+**Write** `glow.comp`.
 
-main:
-    size = imageSize(picture)
-    corner = ivec2(work group id .xy) * kGroup - kRadius
-    for i = local invocation index; i < 784; i += 256:
-        q = corner + (i % kTile, i / kTile)
-        tile[i] = textureLod(sky, (vec2(q) + 0.5) / vec2(size), 0.0)
-    barrier()
-    p = ivec2(global id .xy); if p is outside size: return
-    here = ivec2(local id .xy) + kRadius
-    sum = the .rgb of tile[(here.y + dy) * kTile + here.x + dx],
-          dy and dx from -kRadius to kRadius
-    imageStore(picture, p, vec4(Night(p.y, size.y)
-        + tile[here.y * kTile + here.x].rgb + glow * sum / 169, 1))
+@nudge
+`gl_WorkGroupID.xy` is a `uvec2`. The tile's first pixel can be below 0: which type must the group's place be in
+before you take 6 away?
+
+@nudge
+The [[barrier]] and the `if` that returns past the picture's edge: which comes first?
 
 @mine
 
 @seen Four stages pass. The picture is Step 13's stand-in: the sky blitted at four times its size, each texel a square of
 4 by 4 pixels on black, with no night and no glow; every check of the picture fails.
 
-## Step 15 · The sampler, the picture, and the second pipeline {quick}
+## Step 15 · The sampler, the picture, and the second pipeline {quick sim=15}
 
-@job
-Two more steps of `Setup`. `"picture"` makes the sampler, linear filtering and clamp to edge, and the picture, the
-target's size, `R8G8B8A8_UNORM`, usable as a storage image and as a blit's source. `"glow pass"` makes the glow pass's
-set layout (a combined image sampler at binding 0, a storage image at 1), allocates its set from Step 13's pool and
-writes the sky with the sampler in `SHADER_READ_ONLY_OPTIMAL` and the picture in `GENERAL`; checks the tile's 12544
-bytes against the device's limit and the groups against its limits, logs them, and builds the pipeline from
-`glow.comp` with the push range. Past either limit: `NotSupported`, with a sentence.
+Two more steps of `Setup`: the glow pass's sampler and the picture it writes, then its set and its pipeline. What a
+sampler description starts as, and the two limits the step checks:
 
-@idea
-1. **The sampler.** `SamplerBuilder` (Lesson 26, Step 24): linear filtering (Lesson 28), and the address mode clamp to
-   edge, so that a [[halo]] past the picture's edge samples the sky's edge, not its far side (Step 7). The builder's
-   default address mode is repeat.
-2. **Image and sampler, one descriptor.** A `COMBINED_IMAGE_SAMPLER` holds the sky's view and the sampler together. Its
-   layout is the one the sky will be in when the glow pass samples it: `SHADER_READ_ONLY_OPTIMAL`, where Step 16 [[moves]]
-   it.
-3. **The picture, an image of its own.** The target, with `--window`, is a swapchain image without storage usage
-   ([Lesson 56](lesson:56#step-3), Step 3): the glow pass writes the picture, and Step 16 blits it.
-4. **Two limits, asked first.** `SharedMemoryFits` (Lesson 55, Step 11) for the tile's bytes: the driver need not
-   refuse a pipeline over the limit, and the validation layer says so only when it is on. `ValidateDispatch` for 32
-   by 32 groups of 16 by 16: 256 invocations a group, more than Vulkan 1.3's least (Lesson 55, Step 5).
+```
+SamplerDesc defaults;                                        // defaults: magFilter Linear, addressU Repeat
+bool fits = SharedMemoryFits(28 * 28 * 16, limits);          // true: 12544 bytes, inside lavapipe's 32768
+DispatchSize glow = DispatchFor({512, 512, 1}, {16, 16, 1});   // glow: 32 x 32 x 1
+std::vector<std::string> problems = ValidateDispatch(glow, {16, 16, 1}, limits);   // empty: inside every limit
+```
 
-@plan
-1. `Starfield.hpp`: members `picture_` (an `std::optional` of `Resources::Image`), `sampler_` (of
-   `Resources::Sampler`), `glowLayout_`, `glowSet_`, `glowPipeline_`, `glowGroups_`, as Step 13's four for the sky; the
-   functions `MakePicture` and `MakeGlowPass`.
-2. `Setup`: two more steps, `"picture"` and `"glow pass"`.
-3. `MakePicture`: `SamplerBuilder` with `SetFilter` of `Filter::Linear`, `SetAddressMode` of `AddressMode::ClampToEdge`,
-   the name `"sky"`, built into `sampler_`, a failure returned; then `ImageBuilder`, extent `TargetWidth()` by
-   `TargetHeight()`, `VK_FORMAT_R8G8B8A8_UNORM`, storage and transfer source, `"picture"`, into `picture_`.
-4. `MakeGlowPass`: a set layout of binding 0 `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER` and binding 1
-   `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, both compute; `Allocate` its set from `sets_`; write binding 0 the sky's
-   `View()` with the sampler's `Handle()`, `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`, and binding 1 the picture's
-   `View()`, `VK_IMAGE_LAYOUT_GENERAL`, storage image.
-5. The device's `QueryComputeLimits()`; if `SharedMemoryFits` of 28 × 28 × 16 bytes is false, return `Failed` with
-   `ErrorCode::NotSupported` and a sentence with both numbers.
-6. `glowGroups_` is `DispatchFor` of the target's width and height for 16 by 16; any sentence of `ValidateDispatch` is a
-   `NotSupported` failure; log the groups and the tile at Info.
-7. Return `ComputePipelineBuilder` with `"Shaders/glow.comp"`, the set layout and the push range, into
-   `glowPipeline_`.
+`limits` is the device's, from `QueryComputeLimits` ([Lesson 55](lesson:55#step-10), Step 10). The tile is asked about
+first because a driver need not refuse a pipeline over the limit. Linear filtering is the default and stays; the
+address mode is set to clamp to edge, for the [[halo]] past the picture's edge (Step 7).
 
-@rules
-the sampler: `Filter::Linear` | Lesson 28: a pixel between two texel centres mixes them. Measured: `Filter::Nearest`, each texel is a square of 4 by 4 pixels, and three checks fail, (55, 201) 108 for 192 (run a07).
-the address mode: `AddressMode::ClampToEdge`, set | a [[halo]] past the picture's edge samples past the sky's (Step 7), and the builder's default is repeat. Measured: left at the default, the star on the sky's right edge shines at its left edge too, (0, 305) 197 for 16, and "Past the sky's edge is its edge, not the far side" fails (run a09).
-the picture: the target's size, `R8G8B8A8_UNORM`, storage and transfer source | one invocation a pixel; `rgba8` in the shader; the blit reads it (`VUID-vkCmdBlitImage-srcImage-00219`).
-binding 0: the sky's view and the sampler, `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`, a combined image sampler | the layout the sky is in when the glow pass samples it (Step 16); "the imageView member of each element of pImageInfo must have been created with the VK_IMAGE_USAGE_SAMPLED_BIT usage flag set" (`VUID-VkWriteDescriptorSet-descriptorType-00337`): the sky has it since Step 13.
-binding 1: the picture, `VK_IMAGE_LAYOUT_GENERAL`, a storage image | a storage image is written in `GENERAL` (Lesson 56, Step 3).
-`SharedMemoryFits` of 12544 before the pipeline | over the limit is undefined, and "The sum of size in bytes for variables and padding in the Workgroup Storage Class in the GLCompute Execution Model must be less than or equal to" the limit (`VUID-RuntimeSpirv-Workgroup-06530`). 12544 is inside every device's 16384.
-the groups: `DispatchFor` of the target's size for 16 by 16, 32 by 32 at 512, checked by `ValidateDispatch` | Lesson 55, Step 11; 256 invocations a group is more than Vulkan 1.3 promises.
-the pipeline with the set layout and the range of `Settings` | as Step 13's, for the same push block.
+**The contract.** `"picture"` makes the sampler, linear and clamp to edge, and the picture, the target's size,
+`R8G8B8A8_UNORM`, storage and transfer source. `"glow pass"` writes a set from Step 13's pool, the sky with the
+sampler in `SHADER_READ_ONLY_OPTIMAL` at binding 0 and the picture in `GENERAL` at 1; refuses a tile or groups past the
+limits with `NotSupported`; logs both; and builds the pipeline from `glow.comp` with the push range.
 
-@checks Nothing new: Step 16 records the pass that uses all this.
+Measured: with `Filter::Nearest`, (55, 201) is 108 for 192, and three checks fail (run a07); left at repeat, (0, 305)
+is 197 for 16, the star on the sky's right edge shining at its left edge too (run a09).
 
-@hint
-`SamplerBuilder` and its enums are in `Resources/Sampler.hpp`; `SharedMemoryFits`, `QueryComputeLimits`,
-`ValidateDispatch` in `Pipelines/Compute.hpp`. `Core/Log.hpp` for `LogInfo`; `LogCategory()`, the app's name, comes
-with `App`.
-
-@pseudo
-MakePicture:
-    sampler_ = SamplerBuilder: SetFilter(Linear),
-               SetAddressMode(ClampToEdge), "sky"; Build(Device())
-    picture_ = ImageBuilder: TargetWidth() x TargetHeight(),
-               R8G8B8A8_UNORM, STORAGE | TRANSFER_SRC, "picture"
-MakeGlowPass:
-    glowLayout_: 0 COMBINED_IMAGE_SAMPLER, 1 STORAGE_IMAGE, both COMPUTE
-    glowSet_ = sets_.Allocate(glowLayout_)
-    write 0: sky_.View(), sampler_.Handle(), SHADER_READ_ONLY_OPTIMAL
-    write 1: picture_.View(), GENERAL, STORAGE_IMAGE
-    limits = QueryComputeLimits(Device().PhysicalHandle())
-    if not SharedMemoryFits(28 * 28 * 16, limits): Failed(NotSupported)
-    glowGroups_ = DispatchFor({width, height, 1}, {16, 16, 1})
-    ValidateDispatch(...): the first sentence, Failed(NotSupported)
-    log "the glow: <x> x <y> groups of 16 x 16, a tile of 28 x 28, ..."
-    return ComputePipelineBuilder: "Shaders/glow.comp", glowLayout_,
-           AddPushConstantRange(COMPUTE, 0, sizeof(Settings))
+**Write** the steps `"picture"` and `"glow pass"`.
 
 @mine
 
@@ -714,325 +525,241 @@ MakeGlowPass:
 groups of 16 x 16, a tile of 28 x 28, 12544 bytes of shared memory a group` (`renders/window.out` shows it from a real
 run).
 
-## Step 16 · The frame: two passes, and the barrier between them {think}
+## Step 16 · The frame: two passes, and the barrier between them {think sim=16}
 
-@job
-`ExecuteIteration`, all of it, and `MakeSky` once more. After the sky pass, the sky [[moves]] from `GENERAL` to
-`SHADER_READ_ONLY_OPTIMAL`; the picture from `UNDEFINED` to `GENERAL`; the glow pipeline, its set and the settings are
-bound and pushed, and the glow pass dispatched; the picture [[moves]] to `TRANSFER_SRC_OPTIMAL`, the target to
-`TRANSFER_DST_OPTIMAL`, and the picture is blitted onto the target pixel for pixel; then the target to `FinalLayout()`.
-Step 13's blit of the sky goes, and the sky's transfer source usage with it.
+Two dispatches in one command buffer may run at the same time unless something orders them. The glow pass samples what
+the sky pass wrote, so a barrier between them must make the glow pass wait for those writes and make them visible to
+its reads. App A writes no barrier by hand: each is a layout change. `TransitionImage`
+([Lesson 26](lesson:26#step-14), Step 14) records a barrier whose masks `ComputeBarrierMasks` works out from the two
+layouts ([Lesson 26](lesson:26#step-13), Step 13's table):
 
-@idea
-1. **Two passes are not ordered by being one after the other.** Two dispatches in one command buffer may run at the
-   same time unless something says otherwise. The glow pass samples what the sky pass wrote, so a [[barrier]] between
-   them must make the glow pass wait for the sky pass's writes, and make those writes visible to its reads.
-2. **The layout change is that barrier.** `TransitionImage` from `GENERAL` to `SHADER_READ_ONLY_OPTIMAL` (Lesson 26,
-   Step 14) records one barrier: its first half, by the old layout, waits for every earlier write (`GENERAL`: all
-   commands, any memory write, Lesson 26, Step 13's table); its second half holds the shader stages' reads; and it
-   [[moves]] the sky into the layout the glow set names (Step 15).
-3. **The same for the picture, and for the target.** Each image in the layout its next user expects, each move a
-   [[barrier]] after the last use: the picture written in `GENERAL`, read by the blit in `TRANSFER_SRC_OPTIMAL`; the
-   target written by the blit in `TRANSFER_DST_OPTIMAL`, read by the framework from `FinalLayout()`.
-4. **Push again after binding.** The glow pipeline has a [[layout]] of its own; its push constants are pushed for it.
+```
+VkImageLayout sampled = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;   // where the glow pass samples the sky
+VkImageLayout copied = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;        // where the blit reads the picture
+BarrierMasks sky = ComputeBarrierMasks(VK_IMAGE_LAYOUT_GENERAL, sampled);
+// sky: from ALL_COMMANDS and MEMORY_WRITE, to the vertex, fragment and compute shaders and SHADER_READ
+BarrierMasks picture = ComputeBarrierMasks(VK_IMAGE_LAYOUT_GENERAL, copied);
+// picture: from ALL_COMMANDS and MEMORY_WRITE, to TRANSFER and TRANSFER_READ
+```
+
+The first move waits for every earlier write, the sky pass's among them, and holds the glow pass's reads; it also puts
+the sky in the layout the glow set names (Step 15). The second does the same for the picture and the blit.
 
 @figure frame_a
 
-@plan
-1. `MakeSky`: the usage storage and sampled only.
-2. `ExecuteIteration`: in place of Step 13's blit of the sky, after the sky pass: the sky from `VK_IMAGE_LAYOUT_GENERAL`
-   to `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`.
-3. The picture from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_GENERAL`; `Bind()` the glow pipeline; bind its set
-   at the compute bind point; `vkCmdPushConstants` with the glow pipeline's `Layout()`; `vkCmdDispatch` with
-   `glowGroups_`.
-4. The picture to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; the target from `VK_IMAGE_LAYOUT_UNDEFINED` to
-   `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`.
-5. One `VkImageBlit` of the whole picture onto the whole target, the same size; `vkCmdBlitImage`,
-   `VK_FILTER_NEAREST`; the target to `FinalLayout()`; end; `Submit`.
+**The contract.** Each frame records the figure: after the sky pass, the glow pass, then the picture blitted onto the
+target pixel for pixel. Step 13's blit of the sky goes, and the sky's transfer source usage with it.
 
-@rules
-the sky from `GENERAL` to `SHADER_READ_ONLY_OPTIMAL` after the sky pass, before the glow pass | it is the [[barrier]] between the passes, and the layout the glow set names (Step 15). Measured: without it, stage 4 stops on two errors at the glow pass's `vkCmdDispatch`: the sky "with specific layout VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ... doesn't match the previous known layout VK_IMAGE_LAYOUT_GENERAL", and "READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkImageView ..., which was previously written by another vkCmdDispatch command" (run a11). With the set naming `GENERAL` as well, so that no layout is wrong, the hazard alone is left: the missing [[barrier]] (run a12).
-that move after the sky pass, not before it | measured: recorded before the sky pass, the sky is in `SHADER_READ_ONLY_OPTIMAL` while the sky pass writes it, and stage 4 stops on its layout and on two hazards (run a13).
-the sky from `UNDEFINED` to `GENERAL` at the start of every frame | the sky pass writes every texel, so what the sky held is not needed. Measured: without it, the submission "expects VkImage ... [sky] ... to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED" (run a15).
-the picture to `TRANSFER_SRC_OPTIMAL` after the glow pass | the blit names that layout for its source, and the move waits for the glow pass's writes. Measured: with the picture never [[moved]] to `TRANSFER_SRC_OPTIMAL`, the blit still naming it, stage 4 stops on the blit's layout and on a `READ_AFTER_WRITE` hazard: nothing made the blit wait for the glow pass (run a14).
-the picture from `UNDEFINED` to `GENERAL` before the glow pass | the glow pass writes every pixel each frame; a storage image is written in `GENERAL` (Lesson 56, Step 3).
-the glow pass's constants pushed with the glow pipeline's `Layout()` | Step 13's rule, for this pipeline's [[layout]].
-the blit: the whole picture onto the whole target, the same size, `VK_FILTER_NEAREST` | each pixel copied once; the checks read the target where the glow pass wrote.
+@byhand
+Q: The sky's move after the sky pass left out. What does stage 4 report?
+A: Two errors at the glow pass's dispatch (layer 1.4.357): the sky named in `SHADER_READ_ONLY_OPTIMAL` by the set while it is still in `GENERAL`, and "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkImageView 0xa000000000a, which was previously written by another vkCmdDispatch command." (run a11).
+Q: The glow set names `GENERAL` for the sky as well, so no layout is wrong, and the move is left out. What is left?
+A: The hazard alone: the missing barrier (run a12).
+Q: The move recorded before the sky pass, not after it?
+A: The sky is in `SHADER_READ_ONLY_OPTIMAL` while the sky pass writes it: stage 4 stops on its layout and on two hazards (run a13).
+Q: The sky's move from `UNDEFINED` to `GENERAL` left out?
+A: "vkQueueSubmit2(): pSubmits[0] command buffer VkCommandBuffer 0x1c56b6e8630 expects VkImage 0x90000000009[sky] (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 0, arrayLayer = 0) to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED." (layer 1.4.357, run a15; the command buffer's number, 0x1c56b6e8630, is an address and differs in each run). `UNDEFINED` is right as the old layout: the sky pass writes every texel, so what the sky held is not needed.
+Q: The picture never [[moved]] to `TRANSFER_SRC_OPTIMAL`, the blit still naming that layout?
+A: Stage 4 stops on the blit's layout and on a `READ_AFTER_WRITE` hazard: nothing made the blit wait for the glow pass (run a14).
 
-@checks
+**Also required.**
 
-@hint
-The order is the figure's, top to bottom. App A writes no [[barrier]] by hand: each of its barriers is a layout change,
-and `TransitionImage` works out its stages and accesses from the two layouts.
+- Each move as the figure names it, the last one to `FinalLayout()`.
+- The blit with `VK_FILTER_NEAREST`.
+- The glow pass's constants pushed with the glow pipeline's `Layout()`: each pipeline has a [[layout]] of its own,
+  and its range is in it.
 
-@pseudo
-after the sky pass:
-    TransitionImage(cb, sky, colour, GENERAL -> SHADER_READ_ONLY_OPTIMAL)
-    TransitionImage(cb, picture, colour, UNDEFINED -> GENERAL)
-    bind glowPipeline_, glowSet_ (COMPUTE)
-    vkCmdPushConstants(cb, glowPipeline_.Layout(), COMPUTE, 0,
-                       sizeof(Settings), &settings)
-    vkCmdDispatch(cb, glowGroups_.x, glowGroups_.y, glowGroups_.z)
-    TransitionImage(cb, picture, colour, GENERAL -> TRANSFER_SRC)
-    TransitionImage(cb, target, colour, UNDEFINED -> TRANSFER_DST)
-    blit (0, 0, 0)-(w, h, 1) onto (0, 0, 0)-(w, h, 1), NEAREST
-    TransitionImage(cb, target, colour, TRANSFER_DST -> FinalLayout())
-    end cb; return frame.Submit(cb)
+**Write** the whole frame.
+
+@nudge
+The figure is the frame, top to bottom. Which of its moves did Step 13 write already?
+
+@nudge
+The blit now copies the picture at its own size. What are the source's two corners, and the destination's?
 
 @mine
 
 @seen
 
-## Step 17 · App B: the app, and the paper {quick}
+## Step 17 · App B: the app, and the paper {quick sim=17}
 
-@job
-App B's three C++ files, in a first form that runs, as App A's did at Step 11: `main.cpp`, `Poster.hpp`, `Poster.cpp`,
-the class `Apps::Poster`. `Setup` makes the device; each frame clears the whole target to the paper's colour,
-`EDE3D0`, and leaves it in its final layout.
+App B's first form, Step 11 again with other names: `main.cpp`, `Poster.hpp`, `Poster.cpp`, the class
+`Apps::Poster`. Its frame clears the target to the paper's colour:
 
-@idea
-1. **The same shape as App A.** One line of `main`, a class derived from `App`, `Setup` as `RunSteps` with the device
-   first, a frame that is one command buffer and one `Submit` (Step 11).
-2. **The paper stays.** Unlike App A's night, this clear is the poster's background in the finished app: the picture,
-   the panel and the tiles are put on it, and it shows between them.
+```
+Colour paper = Colour::FromHex(0xEDE3D0);          // paper: 237, 227, 208 over 255
+```
 
-@plan
-1. `main.cpp` runs `Apps::Poster`, as App A's runs `Apps::Starfield`.
-2. `Poster.hpp`: the class `Poster`, final, in the namespace `Apps`, derived from `FRG::Framework::App`: a constructor,
-   `Setup`, `ExecuteIteration`.
-3. `Poster.cpp`: the constructor passes `"Poster"` and a brief; `Setup` is `RunSteps` with the one step `"device"`, as
-   App A's.
-4. `ExecuteIteration`: begin; the target to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`; `vkCmdClearColorImage` to
-   `Colour::FromHex()` of `0xEDE3D0`; the target to `FinalLayout()`; end; `Submit`.
+**The contract.** `Setup` makes the device with `ComputeOperations()`; each frame clears the whole target to `EDE3D0`,
+leaves it in `FinalLayout()`, and submits once.
 
-@rules
-the class `Apps::Poster` in `Poster.hpp` and `Poster.cpp` | the names the README's "Files" gives; `RunApps` builds every `.cpp` of `Source/`.
-the paper, `EDE3D0`, over the whole target | the README's poster; every check of the poster reads somewhere on it.
-the target's layouts as App A's | Step 11's rules, for the same reasons.
+Unlike App A's night, this clear stays: the picture, the chart and the tiles are put on the paper.
 
-@checks Stage 3 waits for `Source/Shaders/histogram.comp`, which Step 20 writes.
-
-@hint
-Step 11's files, with the names changed and the paper's colour.
-
-@pseudo
-main: return Run<Apps::Poster>(argc, argv)
-Poster(): App("Poster", "A painted picture, its histogram counted ...")
-Setup: RunSteps("Setup", { "device": as App A's })
-ExecuteIteration(frame): begin; target UNDEFINED -> TRANSFER_DST
-    clear it to FromHex(0xEDE3D0); target -> FinalLayout(); end; Submit
+**Write** App B's three files.
 
 @mine
 
 @seen Stopped at stage 3: the spec names `Shaders/histogram.comp`, which Step 20 writes.
 
-## Step 18 · The painting's shader {think}
+## Step 18 · The painting's shader {think sim=18}
 
-@job
-`Source/Shaders/paint.comp`, new: the picture the poster is about, one invocation a pixel of 470 by 250. It paints the
-README's sunset: the sky's gradient, the sun and its glow, three ranges of hills, and a grain from the hash, and stores
-each colour, alpha 1, into the picture at set 0, binding 0. An invocation past the picture's edge returns. Nothing runs
-it until Step 19.
+`Source/Shaders/paint.comp`: one invocation a pixel of a picture of 470 by 250, the README's sunset: a sky's gradient,
+the sun and its glow, three ranges of hills, and a grain from the hash, so that no part is one flat colour. Pixel
+(319, 125), which the check "The picture is painted and on the poster" reads, worked as the shader works it:
 
-@idea
-1. **Neither side a multiple of the group.** 470 is 29 groups of 16 and 6 columns; 250 is 15 groups and 10 rows. Step 19
-   covers it with 30 by 16 groups, rounded up, so 10 columns and 6 rows of invocations fall past the edge, and they
-   return (Lesson 56, Step 4): `paint.comp` has no [[barrier]], so returning at once is right here.
-2. **The sunset.** The sky's gradient, the sun and its glow, three ranges of hills from sines, and a grain of up to 3
-   levels from the hash, so that no part is one flat colour (the README's numbers).
-3. **The size from the image.** `imageSize()` gives the picture's size, so the shader holds no 470 or 250 of its own:
-   the C++ makes the picture, and the shader paints whatever it was given.
+```
+float x = (319 + 0.5f) / 470;                                 // 0.680: picture pixel (319, 125), across
+float y = (125 + 0.5f) / 250;                                 // 0.502: and down
+float d = std::hypot((x - 0.68f) * 470 / 250, y - 0.50f);     // 0.002: inside the sun, under 0.085
+float green = 0.96f * 255;                                    // 244.8: the sun's green, stored as 245
+```
 
-@plan
-1. `paint.comp`, new: GLSL version 450; local size 16 by 16; at set 0, binding 0, the picture, `rgba8`, `writeonly`, an
-   `image2D`.
-2. Two functions: `Hash`, the README's PCG hash, and `Ridge`, of k and x, the top of hill range k by the README's
-   ridge formula, with its bases, heights and waves.
-3. `main`: the pixel is the global invocation [[id]]'s x and y; past `imageSize()` on either, return. x and y as
-   fractions of the size, at the pixel's centre; the sky, the sun's glow and the sun; the three hills, far to near, in
-   the README's colours; the grain. `imageStore()` the colour, alpha 1.
+The sun is (1.0, 0.96, 0.80): 255, 245, 204 as bytes, which the check reads give or take the grain. The size comes from
+`imageSize()`, so the shader holds no 470 or 250 of its own.
 
-@rules
-the sunset as the README gives it | "The picture is painted and on the poster" reads the sun; the bars of Step 23 read the picture's histogram, which every colour of it changes.
-local size 16 by 16, and a pixel past the picture returns | Step 19 dispatches 30 by 16 groups of 16 by 16, 480 by 256 invocations for 470 by 250 pixels: the 10 columns and 6 rows past the edge have no pixel to paint, and return, as every shader of Lesson 56 does.
-binding 0: `rgba8`, `writeonly`, `image2D` | the picture is `R8G8B8A8_UNORM` (Step 19), which `rgba8` names; the shader only writes it.
+**The contract.** Pixel (x, y), at ((x + 0.5) / width, (y + 0.5) / height), stores, alpha 1, the README's sky plus
+the sun's glow, the sun where d < 0.085, each range of hills below its ridge, far to near, and a grain of up to 3 levels
+from `Hash(x + 4096 y)`. An invocation past the picture's edge returns.
 
-@checks Still stage 3: `histogram.comp` is Step 20's.
+@byhand
+Q: Step 19 dispatches 30 by 16 groups of 16 by 16. How many columns and rows of invocations fall past the edge?
+A: 10 columns, 480 − 470, and 6 rows, 256 − 250. They return at once: `paint.comp` has no `barrier()`, so that is right here.
+Q: Why the hills far to near?
+A: Each range is painted over the ones before it: the nearest, darkest range must be the last.
+Q: The grain is up to 3 levels either way. Why may the check's tolerance be 4?
+A: 3 for the grain and 1 for the rounding of 244.8 and the like.
 
-@hint
-In GLSL, `pow`, `exp`, `sin`, `length`, `clamp` and `mix` are built in; a ridge is a function of its range k and of x.
-`uint` arithmetic wraps at 2^32 by itself, as the hash needs.
+**Also required.** Local size 16 by 16; at set 0, binding 0, the picture, `rgba8`, `writeonly`, an `image2D`: the
+picture is `R8G8B8A8_UNORM` (Step 19), and the shader only writes it.
 
-@pseudo
-paint.comp: local size 16 x 16; binding 0 rgba8 writeonly image2D picture
-    p = global id; size = imageSize(picture); outside size: return
-    x = (p.x + 0.5) / size.x; y = (p.y + 0.5) / size.y
-    colour = the sky at y, plus the sun's glow; the sun where d < 0.085
-    for k in 0, 1, 2: below Ridge(k, x): colour = hill[k]
-    colour += ((Hash(p.x + 4096 * p.y) & 255) / 255 - 0.5) * 6 / 255
-    imageStore(picture, p, vec4(colour, 1))
+**Write** `paint.comp`.
+
+@nudge
+`imageSize()` gives an `ivec2`, and `gl_GlobalInvocationID` a `uvec3`. Which type do you compare them in?
+
+@nudge
+A ridge is a function of the range k and of x. Which three numbers does the README give for each range?
 
 @mine
 
 @seen Still stopped at stage 3: `RunApps` checks `histogram.comp` before it runs the app, and nothing dispatches
 `paint.comp` until Step 19.
 
-## Step 19 · The painting {think}
+## Step 19 · The painting {think sim=19}
 
-@job
-Two steps of `Setup`, and the picture on the paper. `"picture"` refuses a target smaller than 512 by 512,
-`InvalidArgument`; checks the picture's groups with `ValidateDispatch`, before any pipeline is made or anything
-recorded, and logs them; and makes the picture: 470 by 250, `R8G8B8A8_UNORM`, storage and transfer source. `"paint"`
-makes a set layout of one storage image, a pool for two sets, the picture's set and the pipeline from Step 18's
-`paint.comp`, and paints the picture once, in one `ImmediateSubmit`: the picture to `GENERAL`, the dispatch, and a
-[[barrier]] that makes what it wrote visible to every later reader. Each frame: after the paper's clear, a [[barrier]],
-and the picture blitted onto the paper at (21, 16), at its own size, from `GENERAL`. A failure to make or paint anything
-comes back as it was.
+The picture never changes, so it is painted once, in `Setup`, through `ImmediateSubmit`
+([Lesson 15](lesson:15#step-16), Step 16), which waits for the GPU; then it stays in `GENERAL`, a layout every later
+user of it accepts, and each frame blits it onto the paper. Its groups, checked first with `ValidateDispatch`
+([Lesson 55](lesson:55#step-11), Step 11) so that a GPU that could not run them stops the app before anything is
+recorded:
 
-@idea
-1. **The groups, checked first.** The paint and the count both cover the picture with `DispatchFor` of 470 by 250 for
-   16 by 16: 30 by 16 groups, rounded up (Step 18). `ValidateDispatch` (Lesson 55, Step 11) checks them against this
-   GPU's limits in `"picture"`, the first step that needs them, so a GPU that could not run them stops the app before
-   anything is recorded.
-2. **Painted once.** The picture never changes, so it is painted in `Setup`, through `ImmediateSubmit` (Lesson 15,
-   Step 16), which waits for the GPU. It then stays in `GENERAL`, the layout every later user of it accepts: the count's
-   loads, the read-back (Step 24) and the blit.
-3. **A barrier for readers that come later.** Waiting for a fence orders the CPU after the GPU; for the paint's writes to
-   be visible to commands in later submissions, Vulkan asks for a dependency on the GPU. A memory [[barrier]] after the
-   dispatch, from the compute shader's storage writes to every stage's memory reads, covers every command after it in
-   submission order, the later submissions' among them (`Sync::RecordMemoryBarrier`, Lesson 26, Step 25).
+```
+DispatchSize groups = DispatchFor({470, 250, 1}, {16, 16, 1});   // groups: 30 x 16 x 1
+uint32_t idle = groups.x * 16 * groups.y * 16 - 470 * 250;      // 5380: invocations with no pixel
+int32_t px = 21 + 319, py = 16 + 125;                            // (340, 141): picture pixel (319, 125) on the poster
+```
 
-@plan
-1. `Poster.hpp`: members `picture_` (an `std::optional` of `Resources::Image`), `sets_`, `paintLayout_`, `paintSet_`,
-   `paintPipeline_`, as App A's for its sky; the functions `MakePicture` and `Paint`.
-2. `Setup`: steps `"picture"` and `"paint"`.
-3. `MakePicture`: if `TargetWidth()` or `TargetHeight()` is below 512, return `Failed` with
-   `ErrorCode::InvalidArgument` and a sentence. `ValidateDispatch` of `DispatchFor` of 470, 250 for 16, 16 against
-   `QueryComputeLimits`; a sentence is a `NotSupported` failure; log the groups. Then `ImageBuilder`: 470 by 250, `VK_FORMAT_R8G8B8A8_UNORM`, storage
-   and transfer source, `"picture"`, into `picture_`.
-4. `Paint`: a set layout of binding 0, storage image, compute; an allocator of 2 sets a pool, 1 storage image and 1
-   `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER` a set; the set, written with the picture's `View()` in `GENERAL`; the pipeline
-   from `"Shaders/paint.comp"`. Each failure returned.
-5. Return `ImmediateSubmit` recording: the picture from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_GENERAL`; bind,
-   bind the set, `vkCmdDispatch` of `DispatchFor` of 470, 250 for 16, 16; then `RecordMemoryBarrier` from
-   `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to
-   `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT` and `VK_ACCESS_2_MEMORY_READ_BIT`.
-6. `ExecuteIteration`, after the clear: `RecordMemoryBarrier` from the clear's write to the blit's write (App A has none;
-   Lesson 56, Step 12 has it); one `VkImageBlit` of 470 by 250 onto (21, 16) to (491, 266); `vkCmdBlitImage` from the
-   picture in `VK_IMAGE_LAYOUT_GENERAL`, `VK_FILTER_NEAREST`.
+Waiting for a fence orders the CPU after the GPU. For the paint's writes to be visible to commands in later
+submissions, Vulkan asks for a dependency on the GPU: a memory barrier after the dispatch, from the compute shader's
+storage writes to every stage's memory reads (`Sync::RecordMemoryBarrier`, [Lesson 26](lesson:26#step-25), Step 25),
+which records `vkCmdPipelineBarrier2`. The specification 1.4.357: "When vkCmdPipelineBarrier2 is submitted to a queue,
+it defines memory dependencies between commands that were submitted to the same queue before it, and those submitted
+to the same queue after it." Left out, it passed every stage here (run b20, below): checked only by reading.
 
-@rules
-the picture: 470 by 250, `VK_FORMAT_R8G8B8A8_UNORM`, storage and transfer source | the README's sizes, not multiples of 16, on purpose; the shader writes it, the blit reads it.
-a target below 512 by 512 refused, `InvalidArgument` | the poster's places are fixed pixels of a 512 by 512 target: the tiles would fall off a smaller one.
-the groups checked in `"picture"`, a problem a `NotSupported` failure | Lesson 55's rule: a dispatch the GPU cannot run is refused before it is recorded; here before the paint, the first dispatch.
-the log line `the picture: 30 x 16 groups of 16 x 16` | the run's record of the groups, in the log from Step 20 on, when the app first runs; `renders/window.out` shows it from a real run. No check reads it: checked only by reading it.
-the pool: 2 sets, a storage image and a storage buffer a set | the paint's set now, the count's at Step 21.
-the picture in `GENERAL` from the paint on | every later user accepts it: the count's `imageLoad`, `ReadBack` (given the layout), and `vkCmdBlitImage`, whose source may be `GENERAL`.
-the barrier after the paint: compute storage writes to all commands' memory reads | the frames, and Step 24's read-back, are later submissions, and a fence orders the CPU after the GPU, not one submission's writes before another's reads. Measured: without it, every stage passes (run b20): the synchronisation checks reported nothing, and on this GPU the writes were there. Checked only by reading it.
-the blit from (0, 0) to (470, 250) onto (21, 16) to (491, 266), after a barrier from the clear | the checks read the sun at (340, 141) of the poster; the clear and the blit both write the target (Lesson 56, Step 12).
+**The contract.** `"picture"` makes the picture, 470 by 250 `R8G8B8A8_UNORM`, and `"paint"` paints it once, in one
+`ImmediateSubmit`. Each frame blits it from `GENERAL` onto the poster at (21, 16), at its own size.
 
-@checks Still stage 3: `histogram.comp` is Step 20's.
+@details Need a reminder? A lambda that captures by reference
+`ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) { ... })` hands over a function written in place. `[&]` lets
+its body use the surrounding function's variables by reference; it runs before `ImmediateSubmit` returns, so they still
+exist.
+@end
 
-@hint
-`Commands::ImmediateSubmit` is in `Commands/Command.hpp` and takes a function of the command buffer: a lambda that
-captures by reference. `Sync::RecordMemoryBarrier` is in `Sync/Sync.hpp`. `ValidateDispatch` returns a list of
-sentences, empty when the dispatch is fine.
+@byhand
+Q: The picture blitted to (0, 0), not (21, 16). Which check fails?
+A: "The picture is painted and on the poster": (340, 141) is no longer the sun's pixel. 11 of 12 pass (run b21).
+Q: The barrier after the paint left out?
+A: Every stage passes (run b20): the synchronisation checks reported nothing, and on this GPU the writes were there. Write it anyway: checked only by reading.
+Q: Why may the blit read the picture in `GENERAL`?
+A: `vkCmdBlitImage`'s source may be in `GENERAL` as well as `TRANSFER_SRC_OPTIMAL`; so may the count's `imageLoad` and Step 24's `ReadBack`, which is given the layout.
+Q: The clear and the blit both write the target. What orders them?
+A: A barrier from the clear's transfer write to the blit's transfer write, as in [Lesson 56](lesson:56#step-12), Step 12: they change no layout between them.
 
-@pseudo
-MakePicture: if TargetWidth() < 512 or TargetHeight() < 512:
-                 return Failed(InvalidArgument, "the poster is ...")
-             groups = DispatchFor({470, 250, 1}, {16, 16, 1})
-             problems = ValidateDispatch(groups, {16, 16, 1}, limits)
-             if problems: return Failed(NotSupported, problems[0])
-             log "the picture: <x> x <y> groups of 16 x 16"
-             picture_ = ImageBuilder: 470 x 250, R8G8B8A8_UNORM,
-                        STORAGE | TRANSFER_SRC, "picture"
-Paint: paintLayout_: binding 0 STORAGE_IMAGE, COMPUTE
-       sets_: 2 sets a pool; 1 STORAGE_IMAGE, 1 STORAGE_BUFFER a set
-       paintSet_ = Allocate; write 0: picture_.View(), GENERAL
-       paintPipeline_ = ComputePipelineBuilder: "Shaders/paint.comp"
-       return ImmediateSubmit(Device(), SetupPool(), record:
-           picture UNDEFINED -> GENERAL; bind; dispatch
-               DispatchFor({470, 250, 1}, {16, 16, 1})
-           RecordMemoryBarrier(cb, COMPUTE_SHADER, SHADER_STORAGE_WRITE,
-                               ALL_COMMANDS, MEMORY_READ))
-ExecuteIteration, after the clear:
-    RecordMemoryBarrier(cb, CLEAR, TRANSFER_WRITE, BLIT, TRANSFER_WRITE)
-    blit (0, 0, 0)-(470, 250, 1) onto (21, 16, 0)-(491, 266, 1)
-    vkCmdBlitImage(cb, picture, GENERAL, target, TRANSFER_DST, ..., NEAREST)
+**Also required.**
+
+- A target under 512 by 512 refused with `InvalidArgument`, because the poster's places are fixed pixels: checked
+  only by reading, every run here is 512.
+- Groups past the limits refused with `NotSupported`, and the groups logged: `the picture: 30 x 16 groups of 16 x 16`.
+- The picture's usage: storage, and transfer source for the blit.
+- In the `ImmediateSubmit`: the picture [[moved]] from `UNDEFINED` to `GENERAL`, the dispatch, then that barrier.
+- The blit after the clear and a barrier from it, `VK_FILTER_NEAREST`.
+- The pool: 2 sets, a storage image and a storage buffer a set, so that Step 21's set fits.
+
+**Write** the steps `"picture"` and `"paint"`, and the picture in the frame.
+
+@nudge
+`ImmediateSubmit` takes a function of the command buffer. Which four things does it record here?
+
+@nudge
+App A's blit had the same size on both sides. Which of this blit's corners move?
 
 @mine
 
 @seen Still stage 3, as at Step 18: `RunApps` runs the app only once stage 3 passes, at Step 20, so the painting is
 first seen there.
 
-## Step 20 · The shader: counting in shared memory {think}
+## Step 20 · The shader: counting in shared memory {think sim=20}
 
-@job
-`Source/Shaders/histogram.comp`, new: the histogram of the picture's top-left `size.x` by `size.y` pixels, the area the
-push constants give. Each group of 16 by 16 sets its 64 shared bins to 0, waits, counts its pixels inside the area into
-them with `atomicAdd`, waits, and adds each bin that is not 0 into the buffer's 64 counts with `atomicAdd`. A pixel's
-bin is the sum of its three stored bytes over 12. Inputs: the picture at set 0, binding 0; the counts buffer at
-binding 1; the area, as push constants.
+`Source/Shaders/histogram.comp`: the histogram of the picture's top-left `size.x` by `size.y` pixels, the area the push
+constants give, in three parts with two workgroup barriers (Step 8's figure, again below). A pixel's bin is the sum of
+its three stored bytes over 12, in whole numbers. `imageLoad` of an `rgba8` image gives each byte over 255; times 255,
+rounded, it is the byte again, exactly. The sun's pixel:
 
-@idea
-1. **Three parts, two hand-overs.** Zero, count, add: Step 8's figure. Each part uses what other invocations did in the
-   one before, so a `barrier()` between each two.
-2. **Every invocation reaches both [[barriers]].** One past the area's edge has no pixel: it skips the count, and nothing
-   else. Invocations 0 to 63 zero and add bins whatever their pixel (Step 8).
-3. **The bin from the bytes.** `imageLoad` of an `rgba8` image gives each byte over 255; times 255, rounded, is the byte
-   again, exactly. Their sum, 0 to 765, over 12 in whole numbers, is 0 to 63: the same arithmetic the CPU does on the
-   read-back bytes (Step 24), so the two counts can be compared exactly.
-4. **Atomic in both places.** The 256 invocations add to 64 shared bins; the groups add to 64 counts in one buffer, at
-   the same time. Both adds are `atomicAdd` (Step 8).
+```
+float loaded = 245.0f / 255.0f;                           // 0.961: what imageLoad gives for a stored 245
+uint32_t byte = uint32_t(std::round(loaded * 255.0f));    // 245: the byte again, exactly
+uint32_t bin = (255u + byte + 204u) / 12u;                // 58: the sun's bin
+uint32_t last = (255u + 255u + 255u) / 12u;               // 63: white, the last of the 64
+```
+
+The CPU will count the read-back bytes the same way (Step 24), so the two counts can be compared exactly.
 
 @figure histogram
 
-@plan
-1. GLSL version 450; local size 16 by 16; at set 0, binding 0, `picture`, `rgba8`, `readonly`, `image2D`; at binding 1,
-   a std430 `buffer` holding `counts`, 64 of `uint`; a `push_constant` block holding `size`, a `uvec2`.
-2. `bins`, a `shared` array of 64 `uint`.
-3. `main`: i is `gl_LocalInvocationIndex`; if i is below 64, set bin i to 0. `barrier()`.
-4. The pixel is the global invocation [[id]]'s x and y. If it is inside the area (x below `size.x` and y below
-   `size.y`): `imageLoad()` it, its `.rgb` times 255, `round()`ed, as a `uvec3`; `atomicAdd()` 1 to the bin of their
-   sum over 12. No `else`, no return.
-5. `barrier()`.
-6. If i is below 64 and bin i is not 0: `atomicAdd()` bin i into count i of `counts`.
+**The contract.** Each group counts its pixels inside the area into 64 shared bins, in the figure's three parts, and
+adds each bin that is not 0 into the buffer's `counts`. No invocation returns.
 
-@rules
-the file `Source/Shaders/histogram.comp`, local size 16 by 16 | the spec's `shader` line; the app counts its groups for 16 by 16 (Step 21).
-binding 0: `rgba8`, `readonly`, `image2D`; binding 1: std430, `uint counts[64]`; push constants: `uvec2 size` | Step 21's set has a storage image at 0 and a storage buffer at 1, and pushes the area's two `uint32_t`, 8 bytes.
-the bins zeroed by invocations 0 to 63, then `barrier()` | Step 5: shared memory starts with whatever it held. Measured: never zeroed, each group adds to what earlier groups left here: case 470 by 250 counted 29278460, 29401820 and 29401820 of 117500 in three runs, and six of the eight cases fail, the same six each time (run b01). Zeroed, with no [[barrier]] after it, the zeroing came after some of the counting on this GPU, the same in all three runs: case 1 by 1 counts 0 of 1, and all eight cases fail (run b02). Stage 3 cannot see a missing [[barrier]] while the other is there; the sweep did.
-the bin: (r + g + b) / 12 of the stored bytes, each `round(channel × 255)` | the CPU's reference counts the same bytes the same way (Step 24); 765 / 12 is 63, the last bin.
-`atomicAdd` into the shared bin; `barrier()`; `atomicAdd` of each bin that is not 0 into `counts` | Step 8. Stage 3's "Each pixel is counted with an atomic add" looks for `OpAtomicIAdd`, and "The bins are zeroed before anyone counts, and counted before anyone reads them" for `OpControlBarrier`: with no [[atomic]] add, or neither [[barrier]], `RunApps` stops there (runs b07, b04). Measured: with `+=` into the shared bin, adds are lost, case 16 by 16 counts 74 of 256 in all three runs, and six cases and two bars fail (run b05); with no second [[barrier]], invocations 0 to 63 add their bins before the rest have counted, 16 of 256, and six cases and two bars fail (run b03). With `+=` into the buffer, every check passed in all three runs (run b06): the groups' adds never met here, and stage 3 sees the [[atomic]] add in shared memory. Checked only by reading it.
-a pixel counted only inside the area, and every invocation through both [[barriers]] | Steps 3 and 8. Measured: returning past the area's edge, after the first [[barrier]], invocations 0 to 63 that return take their bins' counts with them: case 1 by 1 counts 0 of 1, and six cases fail (run b08). With no bounds check, every invocation counts: 1 by 1 counts 256 of 1, and seven cases fail (run b15); checked against the picture's size, not the area's, every case but 16 by 16 and the whole picture fails (run b16).
+@byhand
+Q: The bins never set to 0. What does the sweep see?
+A: Each group adds to what its bins held: case 470 by 250 counted 2103680860, 785516220 and 1621895340 of 117500 in three runs, and all eight cases fail each time (run b01).
+Q: Zeroed, but no `barrier()` after the zeroing?
+A: The counts fit zeroing that came after some counting on this GPU, the same in three runs: case 1 by 1 counts 0 of 1, and all eight cases fail (run b02). Stage 3 cannot see one missing `barrier()` while the other is there; the sweep did.
+Q: No `barrier()` before the adds into the buffer?
+A: Invocations 0 to 63 hand on their bins before the rest have counted: case 16 by 16 counts 16 of 256, and six cases and two bars fail (run b03).
+Q: `+=` in place of `atomicAdd`, first into the shared bin, then into the buffer?
+A: Into the shared bin, adds are lost: case 16 by 16 counts 74 of 256 in all three runs (run b05). Into the buffer, two groups' adds to one count collide now and then: case 470 by 250 counted 117326, 117499 and 117244 of 117500 (run b06). Stage 3 sees only that some add is atomic; here the whole picture's case caught it, on another GPU it may not.
+Q: A return past the area's edge, after the first `barrier()`?
+A: Invocations 0 to 63 that return take their bins' counts with them: case 1 by 1 counts 0 of 1, and six cases fail (run b08).
+Q: No bounds check, or the picture's bounds in place of the area's?
+A: Every invocation of the dispatch counts its pixel: case 1 by 1 counts 256 of 1 in both, and seven and six cases fail (runs b15, b16).
 
-@checks The shader passes stage 3 and the app runs: the picture is on the paper, and its check passes. Nothing counts yet,
-and nothing draws.
+**Also required.**
 
-@hint
-`gl_LocalInvocationIndex` is a `uint`, 0 to 255 in a group of 16 by 16. `uvec3(round(imageLoad(picture,
-ivec2(p)).rgb * 255.0))` gives the three bytes. `atomicAdd(bins[b], 1u)` and `atomicAdd(counts[i], bins[i])`. The trap
-is the habit of Lesson 56: here, nothing returns.
+- Local size 16 by 16, in the spec's `shader` file.
+- Set 0, binding 0: the picture, `rgba8`, `readonly`, `image2D`.
+- Set 0, binding 1: a std430 buffer, `counts`, of 64 `uint`.
+- Push constants `uvec2 size`, the 8 bytes Step 21 pushes.
+- Both adds with `atomicAdd`: stage 3 looks for `OpAtomicIAdd`, and with no [[atomic]] add `RunApps` stops there
+  (run b07).
+- Both `barrier()`s: stage 3 looks for `OpControlBarrier`, and with neither `RunApps` stops there (run b04).
 
-@pseudo
-#version 450
-local size 16 x 16
-binding 0: rgba8 readonly image2D picture
-binding 1: std430 buffer Counts { uint counts[64]; }
-push_constant { uvec2 size; } area
-shared uint bins[64]
+**Write** `histogram.comp`.
 
-main:
-    i = local invocation index
-    if i < 64: bins[i] = 0
-    barrier()
-    p = global id .xy
-    if p.x < area.size.x and p.y < area.size.y:
-        bytes = uvec3(round(imageLoad(picture, ivec2(p)).rgb * 255))
-        atomicAdd(bins[(bytes.r + bytes.g + bytes.b) / 12], 1)
-    barrier()
-    if i < 64 and bins[i] != 0: atomicAdd(counts[i], bins[i])
+@nudge
+`gl_LocalInvocationIndex` is a `uint`, 0 to 255. Which invocations zero the bins, and which hand them on?
+
+@nudge
+Lesson 56's shaders returned past the edge. What must an invocation with no pixel still do here?
 
 @mine
 
@@ -1040,285 +767,209 @@ main:
 and 24's. The app's log, `Output/RunApps/Poster.log`, has Step 19's line `the picture: 30 x 16 groups of 16 x 16`
 (`renders/window.out` shows it from a real run).
 
-## Step 21 · The count, each frame {quick}
+## Step 21 · The count, each frame {quick sim=21}
 
-@job
-A `Setup` step `"counting"` and the count in every frame. `"counting"` makes the counts buffer, 64 `uint32_t` of 0,
-host-visible, usable as a storage buffer, a vertex buffer (Step 23) and a fill's destination; the set layout (a storage
-image at 0, a storage buffer at 1), its set from Step 19's pool, written with the picture in `GENERAL` and the whole
-buffer; and builds the pipeline from `histogram.comp` with a push range of 8 bytes (the picture's groups were checked
-at Step 19). `RecordCount`, a function of the app's, records one count of a given area: the buffer
-filled with 0, a [[barrier]], the pipeline and the set bound, the area pushed, `DispatchFor` of the area dispatched. Each
-frame records it for the whole picture, first.
+A `Setup` step `"counting"`, and `RecordCount`, a function of the app's that records one count of a given area. The
+groups of three of the sweep's areas, and the buffer:
 
-@idea
-1. **One buffer, three uses.** The shader adds into it; the bars read it as vertex input (Step 23); the sweep reads it
-   on the CPU (Step 24). `HostBuffer` (Lesson 15, Step 19) makes it host-visible, with the usages it is given.
-2. **Every count starts at 0.** The shader adds to the counts; it never sets them. `vkCmdFillBuffer` writes 0 into
-   them, and a [[barrier]] from that write to the shader's reads and writes orders the two (Lesson 26, Step 25).
-3. **The area as push constants.** The same pipeline counts any area of the picture: two `uint32_t` pushed before the
-   dispatch, the groups from `DispatchFor` of that area.
+```
+DispatchSize one = DispatchFor({1, 1, 1}, {16, 16, 1});       // one: 1 x 1 x 1, 255 invocations with no pixel
+DispatchSize less = DispatchFor({15, 15, 1}, {16, 16, 1});    // less: 1 x 1 x 1; rounded down it would be 0
+DispatchSize odd = DispatchFor({33, 47, 1}, {16, 16, 1});     // odd: 3 x 3 x 1
+size_t bytes = 64 * sizeof(uint32_t);                         // 256: the counts buffer
+```
 
-@plan
-1. `Poster.hpp`: members `counts_` (an `std::optional` of `Resources::Buffer`), `countLayout_`, `countSet_`,
-   `countPipeline_`; the functions `MakeCounting` and `RecordCount` (of a command buffer, a width and a height; `const`).
-2. `Setup`: a step `"counting"`.
-3. `MakeCounting`: `HostBuffer` of an `std::array` of 64 zeros, usage `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`,
-   `VK_BUFFER_USAGE_VERTEX_BUFFER_BIT` and `VK_BUFFER_USAGE_TRANSFER_DST_BIT`, `"counts"`, into `counts_`.
-4. A set layout of binding 0 storage image and binding 1 storage buffer, compute; `Allocate` from `sets_`; write 0 the
-   picture's `View()` in `GENERAL`, 1 the buffer's `Handle()`, offset 0, 256 bytes.
-5. Return the pipeline from `"Shaders/histogram.comp"` with the [[layout]] and `AddPushConstantRange` of the compute stage,
-   offset 0, 8 bytes.
-6. `RecordCount`: `vkCmdFillBuffer` of the whole buffer with 0; `RecordMemoryBarrier` from
-   `VK_PIPELINE_STAGE_2_CLEAR_BIT` and `VK_ACCESS_2_TRANSFER_WRITE_BIT` to `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and
-   storage read and write; bind; bind the set; push the width and the height; `vkCmdDispatch` of `DispatchFor` of
-   them for 16, 16.
-7. `ExecuteIteration`: after beginning, `RecordCount` of 470 by 250.
+The shader only adds to the counts, so each count starts with `vkCmdFillBuffer` writing 0, and a barrier from that
+write to the shader's reads and writes ([Lesson 26](lesson:26#step-25), Step 25).
 
-@rules
-the buffer: 64 `uint32_t`, storage, vertex and transfer destination usage | the shader's `counts[64]`; the bars bind it as a vertex buffer ("All elements of pBuffers must have been created with the VK_BUFFER_USAGE_VERTEX_BUFFER_BIT flag", `VUID-vkCmdBindVertexBuffers-pBuffers-00627`); the fill writes it.
-the fill with 0 before every count, then a barrier to the shader | the shader only adds. Measured: with no fill, each count adds to the one before: case 16 by 16 counts 482 of 256, seven cases fail, and the frame's count adds to the sweep's last, so the tallest bar reaches past its place (run b18). Without the [[barrier]] after the fill, stage 4 stops on a hazard at every count: the dispatch "reads VkBuffer ...[counts], which was previously written by vkCmdFillBuffer" (run b19).
-the push range: 8 bytes, compute | the shader's `uvec2 size`; `VUID-vkCmdPushConstants-offset-01795`, as in App A.
-the groups from `DispatchFor` of the area, rounded up | Lesson 55, Step 9. Measured: rounded down, the area's size over 16, case 15 by 15 has no group and counts 0 of 225, and every case but 16 by 16 fails (run b14).
-the frame's count first, for the whole picture | the bars of Step 23 draw what this frame counted.
+**The contract.** `"counting"` makes the counts buffer, its set and the count's pipeline. `RecordCount(cb, width,
+height)` records one count of that area from zero; each frame starts with a count of 470 by 250.
 
-@checks Nothing new to see: the count happens, and nothing draws it yet (Step 23).
+**Also required.**
 
-@hint
-`vkCmdFillBuffer(cb, buffer, 0, VK_WHOLE_SIZE, 0)` fills it all. The fill is a clear command: its stage is
-`VK_PIPELINE_STAGE_2_CLEAR_BIT`, its access a transfer write.
+- The buffer from `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19), 64 zeros, usage storage, vertex and transfer
+  destination.
+- The set: the picture in `GENERAL`, and the whole buffer.
+- The pipeline from `histogram.comp`, with an 8-byte push range.
+- The area pushed, and `DispatchFor` of it dispatched, after the fill and its barrier.
 
-@pseudo
-MakeCounting:
-    counts_ = HostBuffer(64 zeros, STORAGE_BUFFER | VERTEX_BUFFER
-                         | TRANSFER_DST, "counts")
-    countLayout_: 0 STORAGE_IMAGE, 1 STORAGE_BUFFER, both COMPUTE
-    countSet_ = Allocate; write 0: picture_.View(), GENERAL;
-                          write 1: counts_.Handle(), 0, 64 * 4
-    return ComputePipelineBuilder: "Shaders/histogram.comp", the layout,
-           AddPushConstantRange(COMPUTE, 0, 8)
-RecordCount(cb, width, height):
-    vkCmdFillBuffer(cb, counts_.Handle(), 0, VK_WHOLE_SIZE, 0)
-    RecordMemoryBarrier(cb, CLEAR, TRANSFER_WRITE, COMPUTE_SHADER,
-                        SHADER_STORAGE_READ | SHADER_STORAGE_WRITE)
-    bind; bind countSet_; push {width, height}
-    vkCmdDispatch(DispatchFor({width, height, 1}, {16, 16, 1}))
-ExecuteIteration, after begin: RecordCount(cb, 470, 250)
+Measured: rounded down, case 15 by 15 has no group and counts 0 of 225, and every case but 16 by 16 fails (run b14).
+With no fill, each count adds to the one before: case 16 by 16 counts 482 of 256 (run b18). With no barrier after the
+fill, stage 4 stops on a hazard at every count: "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage
+VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer 0x120000000012[counts], which was previously written by vkCmdFillBuffer."
+(run b19).
+
+**Write** the step `"counting"`, `RecordCount`, and the count in the frame.
 
 @mine
 
 @seen As at Step 20: every frame now counts the picture, and nothing draws the counts yet.
 
-## Step 22 · The bars' shaders {think}
+## Step 22 · The bars' shaders {think sim=22}
 
-@job
-`Source/Shaders/bars.vert` and `bars.frag`, new: the chart's two shaders. The vertex shader draws one bar an
-[[instance]]: [[instance]] k is bin k, its count its one vertex input, `uint count` at location 0; from
-`gl_VertexIndex` it makes the six corners of two triangles, the bar's place across the chart from k, its height from
-the count, and hands the bin to the fragment shader. The fragment shader colours the bar by its bin. Nothing draws with
-them until Step 23.
+`Source/Shaders/bars.vert` and `bars.frag`: one bar a bin, each bar one [[instance]] of the draw: `vkCmdDraw`'s
+instance count draws the same six vertices that many times, and `gl_InstanceIndex` tells the shader which repeat it is
+in. [[Instance]] k is bin k: six vertices, two triangles, their corners from `gl_VertexIndex`, and the count arriving as
+its one vertex input, `uint count` at location 0 (Step 23). Step 23 also sets the viewport to the chart, 448 by 150, so
+the shader works in the chart's own units: x from 0 to 1 across it, the bar's height a fraction of it. The tallest
+bar, bin 15, with 12394 pixels (`renders/window.out`):
 
-@idea
-1. **One [[instance]] a bin.** Bin k's bar is [[instance]] k: six vertices, two triangles, their corners from
-   `gl_VertexIndex`, and `gl_InstanceIndex` the bin. The count reaches the shader as vertex input, one a bar
-   (Step 23 sets that up).
-2. **The viewport is the chart.** Clip space's -1 to 1 maps onto the viewport, and Step 23 sets the viewport to the
-   chart's rectangle. So the bar's x is its place in 64 and its y its height in the chart, with no pixel arithmetic in
-   the shader: y = 1 is the chart's bottom row (Vulkan's clip space has y down).
-3. **A square root.** The bins hold from 0 to 12394 pixels (`renders/window.out`). A bar of `sqrt(count) / 128` of the
-   chart's height, at most all of it, shows the sun's 866 as well as the hills' thousands.
+```
+float up = std::min(std::sqrt(12394.0f) / 128.0f, 1.0f);   // 0.870: bin 15's 12394 pixels, of the chart's height
+float rows = up * 150.0f;                                   // 130.5: the bar is rows 305 to 434
+float across = 15.0f / 64.0f;                               // 0.234: its left edge, of the chart's width
+float t = 15.0f / 63.0f;                                    // 0.238: its colour, from violet toward amber
+float red = 0.42f + (1.0f - 0.42f) * t;                     // 0.558: 142 as a byte
+```
 
-@plan
-1. `bars.vert`: GLSL version 450; input 0, `count`, a `uint`; output 0, `bin`, a `flat` `uint`. Six corners as a constant array:
-   (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1), x across and y up. The corner is the one of `gl_VertexIndex`.
-2. Across: (`gl_InstanceIndex` + the corner's x × 6 / 7) / 64. Up: the corner's y times the smaller of the count's
-   `sqrt()` over 128 and 1. `gl_Position` is (across × 2 - 1, 1 - up × 2, 0, 1); `bin` is `gl_InstanceIndex`.
-3. `bars.frag`: input 0, `bin`, a `flat` `uint`; output 0 a `vec4`: `mix()` of (0.42, 0.36, 0.85) and (1.0, 0.82, 0.35) by
-   the bin over 63, alpha 1.
+A square root, so that the sun's 866 shows beside the hills' thousands. Clip space's y points down in Vulkan, so a
+height `up` is the clip-space y `1 − 2 up`, from the chart's bottom row.
 
-@rules
-a bar's height: `min(sqrt(count) / 128, 1)` of 150 rows; its colour from the bin over 63 | "The tallest bar reaches its count" reads bin 15, 12394 pixels: about 130.5 rows, rows 305 to 434; "The sun has its bar" bin 58, 866: about 34.5 rows, rows 401 to 434 (the counts: `renders/window.out`).
-a bar 6 / 7 of its 7 pixels wide | the README's bar k is the 6 pixels from 32 + 7k: 448 pixels over 64 bins is 7 a bin, and the seventh is the gap between bars.
-`bin` a `flat` `uint` at location 0, in both shaders | the rule is the fragment shader's: GLSL refuses an integer input to a fragment shader that is not `flat`, as there is nothing between two whole numbers to interpolate; the vertex shader's output says `flat` too, so that the two declarations read the same. The two shaders meet at the location.
+**The contract.** Vertex k of instance i is corner k of (0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1): across
+`(i + corner.x × 6 / 7) / 64`, up `corner.y × min(sqrt(count) / 128, 1)`, at clip (across × 2 − 1, 1 − up × 2, 0, 1),
+and it hands the bin on, `flat`. The fragment shader paints `mix((0.42, 0.36, 0.85), (1.0, 0.82, 0.35), bin / 63)`.
 
-@checks Nothing new to see: nothing draws with the two shaders until Step 23.
+@byhand
+Q: The sun's bin, 58, holds 866. How high is its bar, and at which columns?
+A: sqrt(866) / 128 × 150 = 34.5 rows, rows 401 to 434; columns 32 + 7 × 58 = 438 to 443. "The sun has its bar" reads (440, 405).
+Q: Why 6 / 7 of the bar's place?
+A: 448 pixels over 64 bins is 7 a bin: the bar is the first 6, and the seventh is the gap between bars.
+Q: Bin 15's colour in full?
+A: 142, 120, 186, which "The tallest bar reaches its count" reads at (139, 310).
+Q: Why `flat`?
+A: GLSL refuses an integer input to a fragment shader that is not `flat`: there is nothing between two whole numbers to interpolate. The vertex shader's output says `flat` too, so that the two declarations read the same.
 
-@hint
-In GLSL, `gl_VertexIndex` and `gl_InstanceIndex` are built in to the vertex shader; a constant array is
-`const vec2 kCorner[6] = vec2[6](...)`; `sqrt`, `min` and `mix` are built in, and `float(count)` makes the count a
-`float`.
+**Also required.** Both shaders meet at location 0: `bars.vert`'s output and `bars.frag`'s input, a `flat uint`.
 
-@pseudo
-bars.vert: in 0: uint count; out 0: flat uint bin
-    corners = (0,0), (1,0), (1,1), (0,0), (1,1), (0,1)    (x across, y up)
-    c = corners[gl_VertexIndex]
-    across = (gl_InstanceIndex + c.x * 6 / 7) / 64
-    up = c.y * min(sqrt(float(count)) / 128, 1)
-    gl_Position = vec4(across * 2 - 1, 1 - up * 2, 0, 1); bin = instance
-bars.frag: colour = mix((0.42, 0.36, 0.85), (1.0, 0.82, 0.35), bin / 63)
+**Write** `bars.vert` and `bars.frag`.
+
+@nudge
+Which built-in tells the vertex shader which bar it is drawing, and which tells it which corner?
+
+@nudge
+A count of 16384 fills the chart. What is `sqrt(16384) / 128`?
 
 @mine
 
 @seen As at Step 21: the two shaders compile, and nothing draws with them yet.
 
-## Step 23 · The bars {think}
+## Step 23 · The bars {think sim=23}
 
-@job
-A `Setup` step `"bars"`, and the chart in every frame. `"bars"` builds a graphics pipeline from Step 22's two
-shaders, with the counts buffer as vertex binding 0, one `uint32_t` an [[instance]], cull mode none, and one colour
-attachment of the target's format. Each frame: after the count, a [[barrier]] from the
-shader's writes to the vertex input's reads; after the picture's blit, the target to `COLOR_ATTACHMENT_OPTIMAL`; a
-rendering over the panel's rectangle that clears it to `1B1E2B`; the viewport and scissor of the chart; the buffer bound
-as vertex input; one draw of 6 vertices and 64 [[instances]]; the rendering's end; the target from
-`COLOR_ATTACHMENT_OPTIMAL` to `FinalLayout()`.
+A `Setup` step `"bars"`, a graphics pipeline from your builder ([Lesson 21](lesson:21#step-16), Step 16 for vertex
+input), and the chart in every frame. The counts buffer is vertex binding 0 at `VK_VERTEX_INPUT_RATE_INSTANCE`, so the
+input [[moves]] on one `uint32_t` an [[instance]], not a vertex: every vertex of bar k reads count k. Clip space's -1 to 1
+maps onto the viewport; bar 15's left edge through two viewports:
 
-@idea
-1. **The counts as the [[instance]]'s vertex input.** The counts buffer is vertex binding 0 with
-   `VK_VERTEX_INPUT_RATE_INSTANCE`, so the input [[moves]] on one `uint32_t` an [[instance]], not a vertex (Lesson 21,
-   Step 16): every vertex of bar k reads count k.
-2. **The viewport is the chart.** Step 22's shaders draw in the viewport's -1 to 1; set to the chart, 448 by 150 at
-   (32, 285), the bars land in it, and the scissor of the same keeps them there.
-3. **A rendering clears its area, and only that.** "Values in imageView are loaded and stored according to the values
-   of loadOp and storeOp, within the render area" (the specification, `VkRenderingAttachmentInfo`); with
-   `VK_ATTACHMENT_LOAD_OP_CLEAR`, the panel's rectangle is cleared and the picture above it kept. The attachment is the
-   structure Lesson 45, Step 15 fills.
-4. **Two barriers.** The draw reads what the count wrote: from compute storage writes to vertex attribute reads. The
-   target [[moves]] from the blit's layout to the attachment's, which `TransitionImage` orders.
+```
+float clip = 0.234375f * 2.0f - 1.0f;                  // -0.531: bar 15's left edge in clip space
+float chart = 32.0f + (clip + 1.0f) / 2.0f * 448.0f;   // 137: on the poster, with the chart's viewport
+float whole = 0.0f + (clip + 1.0f) / 2.0f * 512.0f;    // 120: with the whole target's viewport
+```
+
+The chart sits on a dark panel. A rendering clears its render area, and only it: "Values in imageView are loaded and
+stored according to the values of loadOp and storeOp, within the render area for each device specified in
+VkRenderingInfo." (the specification 1.4.357, `VkRenderingAttachmentInfo`). So a rendering over the panel with
+`VK_ATTACHMENT_LOAD_OP_CLEAR` clears the panel and keeps the picture above it; the attachment is the structure
+[Lesson 45](lesson:45#step-15), Step 15 fills.
 
 @figure bars
 
-@plan
-1. `Poster.hpp`: a member `barsPipeline_`; the function `MakeBars`. `Setup`: a step `"bars"`.
-2. `MakeBars`: `GraphicsPipelineBuilder` with `AddShader` of each file's `ShaderPath()`; `AddVertexBinding` 0, stride
-   4, `VK_VERTEX_INPUT_RATE_INSTANCE`; `AddVertexAttribute` location 0, binding 0, `VK_FORMAT_R32_UINT`, offset 0;
-   `SetCullMode` of `CullMode::None`; `AddColorAttachment` of `TargetFormat()`; built into `barsPipeline_`.
-3. A helper, `BeginTargetRendering`, of a command buffer, a view, a rectangle and a colour: a
-   `VkRenderingAttachmentInfo` of the view in `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`, load op clear, store op
-   store, the colour's `AsClearValue()`; a `VkRenderingInfo` of that area, one layer, the one attachment;
-   `vkCmdBeginRendering`.
-4. `ExecuteIteration`: after `RecordCount`, `RecordMemoryBarrier` from `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and
-   `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to `VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT` and
-   `VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT`.
-5. After the blit, in place of Step 17's last move: the target to `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`;
-   `BeginTargetRendering` with the target's `View()`, the panel (21, 280, 470 by 160) and `0x1B1E2B`; `Bind()`;
-   `vkCmdSetViewport` of the chart (32, 285, 448 by 150, depth 0 to 1) and `vkCmdSetScissor` of the same;
-   `BindAsVertexBuffer` of the counts at binding 0; `vkCmdDraw` of 6 vertices, 64 [[instances]]; `vkCmdEndRendering`.
-6. The target from `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL` to `FinalLayout()`; end; `Submit`.
+**The contract.** `"bars"` builds the pipeline from the two shaders. Each frame, after the blit, draws the counts as 64
+[[instances]] of 6 vertices, in a rendering over the panel cleared to `1B1E2B`, with the chart's viewport.
 
-@rules
-binding 0: stride 4, `VK_VERTEX_INPUT_RATE_INSTANCE`; attribute 0: `VK_FORMAT_R32_UINT` at offset 0 | one count an [[instance]], as the shader's `uint count`. Measured: at `VK_VERTEX_INPUT_RATE_VERTEX`, each bar's six vertices read counts 0 to 5, all 0 here (`renders/window.out`), and the bars vanish: two checks of the bars fail (run b09).
-cull mode none | a bar is a flat rectangle facing the viewer: there is no back to cull. Measured: with the builder's default, back faces culled, the bars are drawn all the same (run b10): their corners, in the order the shader lists them, go counter-clockwise on the screen, which the default counts as the front (the defaults: Lesson 21, Step 12; what the front face means: Step 17).
-one draw of 6 vertices and 64 [[instances]] | one [[instance]] a bin. Measured: one [[instance]], only bin 0's bar is drawn, and it is empty: two checks of the bars fail (run b11).
-the viewport and the scissor: the chart, 448 by 150 at (32, 285), set inside the rendering | clip space maps onto the viewport. Measured: with the whole target's (`SetViewportAndScissor`), the bars are spread over 512 by 512 and three checks of the bars fail (run b12).
-the barrier from the count's writes to the vertex input's reads | the draw reads what the count wrote. Measured: without it, every stage passed (run b13): the synchronisation checks did not report the missing [[barrier]] here, and on this GPU the bars were right all the same. Checked only by reading it.
-the panel cleared by the rendering's load op, over its own area | the checks read the panel's colour, 27, 30, 43, above the tallest bar.
-the target from the blit's `TRANSFER_DST_OPTIMAL` to `COLOR_ATTACHMENT_OPTIMAL`, then from there to `FinalLayout()` | a rendering's attachment is in the attachment layout it names; the framework reads the target from `FinalLayout()`.
+@byhand
+Q: The counts at `VK_VERTEX_INPUT_RATE_VERTEX`. What do the bars read?
+A: Each bar's six vertices read counts 0 to 5, all 0 here (bins 0 to 5 are empty, `renders/window.out`): the bars vanish, and two checks of the bars fail (run b09).
+Q: One instance, not 64?
+A: Only bin 0's bar is drawn, and it is empty: the same two checks fail (run b11).
+Q: The whole target's viewport, not the chart's?
+A: The bars spread over 512 by 512, bar 15 from column 120: three checks of the bars fail (run b12).
+Q: Culling left at the builder's default, back faces culled?
+A: The bars are drawn all the same (run b10): their corners, in the shader's order, go counter-clockwise on the screen, which the default counts as the front ([Lesson 21](lesson:21#step-17), Step 17).
+Q: No barrier from the count to the bars?
+A: Every stage passed (run b13): the synchronisation checks did not report it, and the bars were right here. Write it anyway: checked only by reading.
 
-@checks
+**Also required.**
 
-@hint
-`GraphicsPipelineBuilder` and `CullMode` are in `Pipelines/GraphicsPipelineBuilder.hpp`; `BindAsVertexBuffer` is
-Lesson 21, Step 26's. `vkCmdBeginRendering` and `vkCmdEndRendering` are core Vulkan 1.3, and your framework's device has
-dynamic rendering on (`Devices/Device.hpp`). The pipeline's viewport and scissor are dynamic (the builder's default):
-set them after binding it.
+- Vertex binding 0, stride 4, at the instance rate; attribute 0, `VK_FORMAT_R32_UINT`, at offset 0.
+- Cull mode none, and one colour attachment of the target's format.
+- After the count, a barrier from compute storage writes to vertex attribute reads.
+- The target to `COLOR_ATTACHMENT_OPTIMAL` before the rendering, and to `FinalLayout()` after it.
+- The panel: (21, 280), 470 by 160. The chart's viewport and scissor: (32, 285), 448 by 150.
+- The viewport and the scissor set after the pipeline is bound, inside the rendering: the builder makes them dynamic.
+- The counts buffer bound as the vertex buffer: it has vertex buffer usage since Step 21
+  (`VUID-vkCmdBindVertexBuffers-pBuffers-00627`).
 
-@pseudo
-MakeBars: GraphicsPipelineBuilder: AddShader(bars.vert),
-    AddShader(bars.frag), AddVertexBinding(0, 4, INSTANCE),
-    AddVertexAttribute(0, 0, R32_UINT, 0),
-    SetCullMode(None), AddColorAttachment(TargetFormat()); Build
-ExecuteIteration:
-    RecordCount(cb, 470, 250)
-    RecordMemoryBarrier(cb, COMPUTE_SHADER, SHADER_STORAGE_WRITE,
-                        VERTEX_ATTRIBUTE_INPUT, VERTEX_ATTRIBUTE_READ)
-    (Steps 17 and 19: the paper, the picture)
-    TransitionImage(cb, target, colour, TRANSFER_DST -> COLOR_ATTACHMENT)
-    BeginTargetRendering(cb, target view, panel, 0x1B1E2B)
-    bind barsPipeline_; viewport and scissor: the chart
-    counts_.BindAsVertexBuffer(cb, 0); vkCmdDraw(cb, 6, 64, 0, 0)
-    vkCmdEndRendering(cb)
-    TransitionImage(cb, target, colour, COLOR_ATTACHMENT -> FinalLayout())
+**Write** the step `"bars"`, a helper that begins a rendering over a rectangle cleared to a colour, and the chart in the
+frame.
+
+@nudge
+`AddVertexBinding` takes a binding, a stride and an input rate. What is the stride of one count?
+
+@nudge
+After the blit the target is in `TRANSFER_DST_OPTIMAL`. Which layout does a rendering's attachment need, and which does
+the framework need at the end?
 
 @mine
 
-@seen The chart is on the poster, and its three checks pass. The tiles' places are still paper: the sweep is Step 24's.
+@seen
 
-## Step 24 · The sweep {think}
+## Step 24 · The sweep {think sim=24}
 
-@job
-`Poster::Count`, the CPU's histogram of an area of the picture's bytes; a `Setup` step `"sweep"`; and the tiles in every
-frame. `"sweep"` reads the picture back once, then for each of the README's eight cases records one count of that area
-in its own `ImmediateSubmit`, with a [[barrier]] to the host's read after it, reads the 64 counts, compares them with
-`Count` of the same area, keeps the verdict and logs the case; then logs how many matched. Each frame, after the bars:
-eight renderings, each over one tile's rectangle, cleared to its case's verdict: `2E9E5B` for a match, `D62828` for a
-mismatch, `4C566A` before the sweep. A read-back or a count that fails comes back as its error.
+The check of Step 8's sizes: a right answer worked out another way, the CPU's histogram of the same bytes, compared
+exactly ([Lesson 53](lesson:53#step-2), Step 2). Write it as `Poster::Count`, a public static function, so that it can
+be tried on a small picture, as Lesson 56 tried `Life::Step`: the bytes four a pixel, the stride in pixels, the area's
+width and height. On a picture of 2 by 2 pixels:
 
-@idea
-1. **Every case, one check.** The same comparison for each size, chosen at the edges of a group (Lesson 54, Steps 1
-   and 2): one pixel, less than a group, exactly a group, one past it, one column, one row, neither side a multiple,
-   the whole picture.
-2. **A reference from the same bytes.** `ReadBack` (Lesson 26, Step 26) gives the picture's bytes, row after row. The
-   CPU counts the area's pixels from them by the same rule as the shader: the shader is checked, not the painting.
-3. **Waiting, then reading.** `ImmediateSubmit` waits for its fence; the host-read [[barrier]] after the dispatch
-   (`RecordHostReadBarrier`, Lesson 26, Step 15) makes the shader's writes visible to the host, and `Invalidate`
-   (Lesson 16, Step 13) makes them visible through the mapping when the memory is not coherent.
-4. **Report the case.** A failed check says which case and how (Lesson 54, Step 6): the log line gives the count and the
-   number of bins that differ, and the tile shows which case failed.
-5. **A rendering a tile.** Eight renderings of nothing but their clear, each over its own rectangle (Step 23's helper).
+```
+std::vector<std::byte> rgba(2 * 2 * 4, std::byte{0});          // 2 x 2 pixels, every byte 0: black
+rgba[4] = rgba[5] = rgba[6] = std::byte{255};                    // pixel (1, 0) white
+std::array<uint32_t, 64> all = Poster::Count(rgba, 2, 2, 2);     // all[0]: 3, all[63]: 1
+std::array<uint32_t, 64> left = Poster::Count(rgba, 2, 1, 2);    // left[0]: 2, left[63]: 0: column 0 only
+int32_t tile = 21 + 60 * 7;                                      // 441: tile 7, the whole picture's, starts at 441
+```
+
+The bytes come from `ReadBack` ([Lesson 26](lesson:26#step-26), Step 26), once. Each case is then one `ImmediateSubmit`
+of `RecordCount`, with a barrier to the host's read after it (`RecordHostReadBarrier`, [Lesson 26](lesson:26#step-15),
+Step 15), and `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) before the CPU reads the mapping.
 
 @figure sweep
 
-@plan
-1. `Poster.hpp`: the public static function `Count` (the bytes, the stride, a width, a height); a scoped enum `Verdict`
-   of `NotChecked`, `Match`, `Mismatch`; a vector of them, `verdicts_`; the function `Sweep`.
-2. `Count`: 64 bins of 0; for each row below the height and each column below the width, the pixel's four bytes start
-   at (row × stride + column) × 4; add 1 to the bin of the three's sum over 12.
-3. `Setup`: a step `"sweep"`. `Sweep`: `ReadBack` of the picture in `GENERAL`, 470 by 250, 4 bytes a texel, into a
-   vector of bytes, a failure returned.
-4. For each case: `ImmediateSubmit` of `RecordCount` of its size, then `RecordHostReadBarrier` from the compute shader's
-   storage writes; a failure returned. `Invalidate` the buffer, a failure returned; copy its 64 counts out with
-   `std::memcpy`.
-5. Compare with `Count` of the case: count the bins that differ and add up the GPU's; push `Match` when none differs,
-   else `Mismatch`; log the case, the GPU's total, the pixels, the bins that differ. After the loop, log how many
-   matched.
-6. The cases, in a constant array of `VkExtent2D`: 1 by 1, 15 by 15, 16 by 16, 17 by 17, 1 by 250, 470 by 1, 33 by 47,
-   470 by 250. Tile c's rectangle: (21 + 60c, 452), 50 by 36.
-7. `ExecuteIteration`, after the bars' rendering: for each case, `BeginTargetRendering` over its tile, cleared to its
-   verdict's colour (`NotChecked` when there is none), and `vkCmdEndRendering`.
+**The contract.** `Count` returns the 64 bins of `(r + g + b) / 12` over the area's pixels. `"sweep"` checks each of
+the README's eight cases, the GPU's 64 bins against `Count`'s, and each frame shows one tile a case: its verdict.
 
-@rules
-the reference counted from the read-back bytes, by the shader's rule | the GPU's count is checked against an independent count of the same pixels (Lesson 53, Step 2). Measured: a reference that starts at row 1, not row 0, fails a right GPU: every case's tile is red, though the GPU counted 1 of 1, 225 of 225 and so on (run b17). A wrong reference fails a right result: it is written as carefully as the code it checks.
-each count from 0: the fill inside `RecordCount` | Step 21's rule: measured, without the fill each case adds to the one before, and seven of the eight cases fail (run b18).
-the host-read barrier after the dispatch, and `Invalidate` before the read | a fence orders the CPU after the GPU, not the GPU's writes before the CPU's reads (Lesson 26, Step 6), and memory that is not coherent needs the invalidate (Lesson 16, Step 13). Checked only by reading it: Lesson 26, Step 6 measured that this GPU gives the CPU the writes with the barrier or without it, and that the synchronisation checks do not report it missing.
-every count compared exactly, all 64 bins | counts are whole numbers: equal or wrong (Lesson 53, Step 1).
-the eight cases, in the README's order, and the tiles at (21 + 60c, 452) | each tile's check reads its middle, (46 + 60c, 470): the cases are the checks.
-a tile a rendering, cleared to the verdict's colour | green `2E9E5B` reads 46, 158, 91.
+@byhand
+Q: The reference starts at row 1, not row 0. What does the sweep say?
+A: Every tile is red, though the GPU counted 1 of 1, 225 of 225 and so on (run b17): a wrong reference fails a right result.
+Q: With no fill inside `RecordCount`, what do the cases do?
+A: Each adds to the one before: seven of the eight cases fail (run b18).
+Q: The host-read barrier left out. What does a run here show?
+A: Nothing: [Lesson 26](lesson:26#step-6), Step 6 measured that this GPU gives the CPU the writes with the barrier or without, and the synchronisation checks do not report it. Checked only by reading.
+Q: Why compare all 64 bins and not the totals?
+A: A count is a whole number, right or wrong ([Lesson 53](lesson:53#step-1), Step 1); two mistakes can keep the total and move pixels between bins.
 
-@checks
+**Also required.**
 
-@hint
-`Resources::ReadBack` is in `Resources/Image.hpp`; `RecordHostReadBarrier` too. `counts_->MappedData()` is the
-mapping, and `Invalidate()` returns a `Result<void>`. A range-for over the cases, and `Verdict` chosen with two `?:`.
+- The picture read back once, before the cases.
+- Each case logged, `case W x H: counted T of W·H, D of 64 bins differ`, and then `the sweep: M of 8 cases match`.
+- Tile c at (21 + 60c, 452), 50 by 36, drawn after the bars: a rendering cleared to green `2E9E5B` for a match, red
+  `D62828` for a miss, or grey `4C566A` before the sweep.
+- The tile's middle, (46 + 60c, 470), is what each case's check reads: tile 0's at (46, 470).
 
-@pseudo
-Count(rgba, stride, width, height): bins = 64 zeros
-    for y < height, x < width: at = (y * stride + x) * 4
-        bins[(rgba[at] + rgba[at + 1] + rgba[at + 2]) / 12] += 1
-Sweep:
-    rgba = ReadBack(Device(), Allocator(), SetupPool(), picture,
-                    GENERAL, {470, 250}, 4)
-    for size in the eight cases:
-        ImmediateSubmit(record: RecordCount(cb, size.width, size.height)
-            RecordHostReadBarrier(cb, COMPUTE_SHADER, SHADER_STORAGE_WRITE))
-        counts_.Invalidate(); gpu = the 64 counts (memcpy)
-        cpu = Count(rgba, 470, size.width, size.height)
-        verdicts_.push(gpu == cpu ? Match : Mismatch)
-        log "case <w> x <h>: counted <total> of <w * h>,
-             <d> of 64 bins differ"
-    log "the sweep: <m> of 8 cases match"
-ExecuteIteration, after the bars: for each case c:
-    BeginTargetRendering(cb, target view, tile c, its verdict's colour)
-    vkCmdEndRendering(cb)
+**Write** `Count`, the step `"sweep"`, and the tiles in the frame.
+
+@details Need a reminder? std::array and std::byte
+`std::array<uint32_t, 64> bins{}` is 64 numbers in one value, all 0 with the `{}`; it can be returned and compared with
+`==`. `std::byte` is a byte that is not a number: `std::to_integer<uint32_t>(b)` or `static_cast<uint32_t>(b)` makes it
+one before you add.
+@end
+
+@nudge
+A pixel's four bytes start at `(row × stride + column) × 4`. Which of the three is the stride, the picture's width or
+the area's?
+
+@nudge
+`ImmediateSubmit` waits for the GPU. After it, which call makes the GPU's writes visible through the mapping?
 
 @mine
 
@@ -1329,25 +980,23 @@ ExecuteIteration, after the bars: for each case c:
 ## Step 25 · Run it {quick}
 
 ```
-REM Linux: ./RunApps.sh 57
 RunApps.bat 57
 ```
 
-**Done when** both apps pass all five stages. `RunApps` was run here on Linux, with the course's GPU (lavapipe) and the
-course's reference framework in place of yours (What you see now, at each step). It has not been run on Windows or on a
-hardware GPU, and no window was opened: this machine has no display, and Step 10's `--headless_surface` run is as close
-to `--window` as it comes here.
+**Done when** both apps pass all five stages. Every What you see now on this page is from `RunApps` run here, on
+Windows 11 with MSVC 19.51 and lavapipe, with the course's reference framework in place of yours. No run here used a
+hardware GPU. To see an app in a real window, add the word `window`: `RunApps.bat 57a window`.
 
 Then play: App A takes another `--seed`, more `--stars`, or `--glow 0` to see the sharp sky alone. App B has no options
-of its own: change one of its sweep's cases in `Poster.cpp`, 33 by 47 to 100 by 3 say, and its tile and its line of
-the log say how the count did.
+of its own: change one of its sweep's cases in `Poster.cpp`, and its tile and its line of the log say how the count
+did. No run here changed a case: the eight in the README are the ones measured.
 
 @box At work
-Shared memory and [[barriers]] are where compute bugs that "only happen on some machines" come from: a missing
-[[barrier]] that one GPU's scheduling hides, a [[halo]] whose missing value happens to read as the right one for the
-test's input. A test of such code needs an input that tells the mistakes apart (App A's stars sit just across a group's
-edge and corner for that) and a check of the method where the output cannot see it, as both `expected.spec` files check
-for the [[barrier]].
+A missing [[barrier]] can pass every check on one GPU: without its workgroup barrier the row blur came out right in 8 of
+20 runs here (Step 4), and b13 and b20, two missing pipeline barriers, passed every stage (Step 9). So can a [[halo]]
+whose missing value happens to read as the right one for the test's input. A test of such code needs an input that tells
+the mistakes apart (App A's stars sit just across a group's edge and corner for that) and a check of the method where
+the output cannot see it, as both `expected.spec` files check for the [[barrier]].
 @end
 
 # Where this shows up next

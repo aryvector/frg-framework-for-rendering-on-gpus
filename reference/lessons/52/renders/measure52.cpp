@@ -1,5 +1,5 @@
 // Lesson 52's measurements, in plain Vulkan: what the device in this world says, and what Vulkan says when a test does
-// not ask. Run by make.sh once per world (the world is the environment: FRG_PRETEND and the layers).
+// not ask. Run by make.py once per world (the world is the environment: FRG_PRETEND and the layers).
 #include <vulkan/vulkan.h>
 
 #include <cstdio>
@@ -65,12 +65,12 @@ int main(int argc, char** argv)
 
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(physical, &props);
-    VkPhysicalDeviceFeatures has{};
-    vkGetPhysicalDeviceFeatures(physical, &has);
+    VkPhysicalDeviceFeatures gpuHas{};
+    vkGetPhysicalDeviceFeatures(physical, &gpuHas);
     std::printf("  the device's apiVersion %u.%u.%u\n", VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion),
                 VK_API_VERSION_PATCH(props.apiVersion));
     std::printf("  maxImageDimension2D %u, maxSamplerAnisotropy %g\n", props.limits.maxImageDimension2D, props.limits.maxSamplerAnisotropy);
-    std::printf("  imageCubeArray %s, samplerAnisotropy %s\n", has.imageCubeArray ? "true" : "false", has.samplerAnisotropy ? "true" : "false");
+    std::printf("  imageCubeArray %s, samplerAnisotropy %s\n", gpuHas.imageCubeArray ? "true" : "false", gpuHas.samplerAnisotropy ? "true" : "false");
     for (auto [f, name] : {std::pair{VK_FORMAT_R32G32B32A32_SFLOAT, "R32G32B32A32_SFLOAT"}, std::pair{VK_FORMAT_R16G16B16A16_SFLOAT, "R16G16B16A16_SFLOAT"}})
     {
         VkFormatProperties3 three{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3};

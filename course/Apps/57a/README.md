@@ -86,8 +86,8 @@ Stage 5, the picture, at the default size and options:
 - Past the sky's edge is its edge, not the far side
 
 Stage 4 is where a layout or a barrier done wrong shows: RunApps runs the app with validation and synchronization
-validation on, and stops on any validation error or synchronization hazard (layer 1.3.275 names one
-`SYNC-HAZARD-...`, layer 1.4.357 writes `... hazard detected`). On the course's GPU none of those mistakes changes a
+validation on, and stops on any validation error or synchronization hazard (RunApps looks for both `SYNC-HAZARD-...`
+and `... hazard detected`). On the course's GPU none of those mistakes changes a
 pixel. The return after the barrier cannot be checked either: at 512 x 512 no invocation is past the edge, and at
 500 wide the return before the barrier gave the same picture here. Write it after the barrier anyway, and check it by
 reading.
