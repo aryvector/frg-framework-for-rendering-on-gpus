@@ -1,9 +1,9 @@
 // Lesson 66's measurements, in plain Vulkan, with the validation layer's synchronization checks on: barriers between
 // two uses of one image, a first draft's row against this lesson's, and what the layer says of each.
+// Build, from this folder in a Developer Command Prompt: cl /nologo /std:c++20 /EHsc /W3 /I "%VULKAN_SDK%\Include"
+// measure66.cpp /link /LIBPATH:"%VULKAN_SDK%\Lib" vulkan-1.lib. make.out was made by a script not in your copy.
 #include <vulkan/vulkan.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
+#include "childprobe.hpp"   // each case in a process of its own: the program started again (Case, below)
 
 #include <algorithm>
 #include <chrono>
@@ -226,25 +226,34 @@ VkResult Submit(const Gpu& gpu, VkCommandBuffer cb, VkSemaphore wait = VK_NULL_H
     return vkQueueSubmit2(gpu.queue, 1u, &si, fence);
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
+// Runs body in a child process, which has seconds to finish; says how it ended if not normally (childprobe.hpp).
+using childprobe::Case;
+
+// The validation layer the loader offers, as it describes itself, and the GPU: the first line of make.out.
+void SayWhere()
 {
-    std::printf("%s\n", title);
+    uint32_t n = 0u;
+    vkEnumerateInstanceLayerProperties(&n, nullptr);
+    std::vector<VkLayerProperties> layers(n);
+    vkEnumerateInstanceLayerProperties(&n, layers.data());
+    for (const auto& l : layers)
+        if (std::strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0)
+            std::printf("== %s, version %u.%u.%u", l.layerName, VK_API_VERSION_MAJOR(l.specVersion),
+                        VK_API_VERSION_MINOR(l.specVersion), VK_API_VERSION_PATCH(l.specVersion));
+    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+    app.apiVersion = VK_API_VERSION_1_3;
+    VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+    ici.pApplicationInfo = &app;
+    VkInstance instance{};
+    if (vkCreateInstance(&ici, nullptr, &instance) != VK_SUCCESS) std::exit(1);
+    uint32_t count = 1u;
+    VkPhysicalDevice physical{};
+    vkEnumeratePhysicalDevices(instance, &count, &physical);
+    VkPhysicalDeviceProperties p{};
+    vkGetPhysicalDeviceProperties(physical, &p);
+    std::printf(", synchronization validation on; the GPU: %s\n", p.deviceName);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    vkDestroyInstance(instance, nullptr);
 }
 
 
@@ -493,6 +502,7 @@ void ReadThenLayout(Side from)
 
 int main()
 {
+    SayWhere();
     Case("1. colour copied in, then loaded by a rendering; the destination the write alone:", [] { ThenLoaded(false, kColourDraft); });
     Case("2. the same, the destination COLOR_ATTACHMENT_READ and _WRITE:", [] { ThenLoaded(false, kColourNow); });
     Case("3. depth rendered, then copied out; the source EARLY_FRAGMENT_TESTS alone:", [] { DepthOut(kDepthDraft); });

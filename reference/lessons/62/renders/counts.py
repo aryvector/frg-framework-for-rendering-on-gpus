@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Lesson 62, App B: the field counted again on the CPU, in Python, from the README's rules (the hash, the chance, the
-tiles), and each of the 56 diamonds' middle pixels in the finished app's capture (reference-b.png, saved by
-appvariants.sh) compared with the ramp at the CPU's count, mixed in light and encoded as an _SRGB image stores it.
-    python3 counts.py > counts.out"""
+tiles), and each of the 56 diamonds' middle pixels in the finished app's capture (reference-b.png) compared with the
+ramp at the CPU's count, mixed in light and encoded as an _SRGB image stores it.
+reference-b.png is not in your copy: it is the maintainer's capture of the finished App B; counts.out is what it gave.
+    python counts.py > counts.out"""
 from pathlib import Path
 from PIL import Image
 

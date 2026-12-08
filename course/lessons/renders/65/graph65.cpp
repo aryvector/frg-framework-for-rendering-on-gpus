@@ -1,4 +1,4 @@
-// Lesson 65: one frame's graph, through the answer's RenderGraph.cpp (answer/src), printed step by step.
+// Lesson 65: one frame's graph, through the functions of RenderGraph.cpp, printed step by step (make.out, from line 20).
 #include <FrameGraph/RenderGraph.hpp>
 
 #include <cstdio>

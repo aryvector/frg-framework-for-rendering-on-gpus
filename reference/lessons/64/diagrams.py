@@ -24,7 +24,7 @@ def route():
 def split():
     """Step 1: one stable split by bit 0, on the first 8 keys of group 0."""
     keys = [0, 4, 1, 5, 2, 6, 3, 0]
-    s = Svg(760, 250, 'l64-split')
+    s = Svg(760, 172, 'l64-split')
     s.text(20, 22, 'the first 8 keys of group 0, split by bit 0: the even keys first, in order, then the odd, in order', 12, INK, bold=True)
     s.text(20, 62, 'keys', 12, INK, bold=True)
     for p, k in enumerate(keys):
@@ -34,9 +34,6 @@ def split():
     s.text(20, 142, 'after', 12, INK, bold=True)
     for i, k in enumerate(zeros + ones):
         s.box(140 + i * 76, 122, 66, 32, [str(k)], 'green' if k % 2 == 0 else 'amber', 12)
-    s.text(20, 186, 'A key whose bit is 0 goes to the number of keys before it whose bit is 0; a key whose bit is 1, after', 12, INK)
-    s.text(20, 206, 'all of those, plus the keys before it whose bit is 1. Lesson 63\'s compaction for the zeros; the ones\'', 12, INK)
-    s.text(20, 226, 'places follow from the same count, with no second ballot.', 12, INK)
     return s.html()
 
 
@@ -54,7 +51,7 @@ def passes():
 
 
 def one_pass():
-    """Step 18: one pass of the split, and its two barriers, in words (no lines of the answer). Drawn in the left 350
+    """Step 4: one pass of the split, and its two barriers, in words (no lines of the answer). Drawn in the left 350
     units of 600, so that a phone, which shows such a figure at least 600 px wide, shows it whole."""
     return flow('l64-one-pass', [
         ('start', ['each invocation reads the key', 'at its place, and the place', 'that key came from']),
@@ -98,21 +95,6 @@ def ring():
     return s.html()
 
 
-def frame_a():
-    """Step 12 and 13: App A's frame, in the order it is recorded: one command buffer, one Submit."""
-    return flow('l64-frame-a', [
-        ('start', ['ExecuteIteration: one command buffer', 'begun, recorded, ended, submitted once']),
-        ('do', ['read = SlotFor(frame), written =', 'SlotFor(frame + 1)']),
-        ('do', ['a barrier: the frame before\'s use', 'of the lists, before this frame\'s'], 'amber'),
-        ('do', ['the written list emptied:', 'vkCmdFillBuffer with 0']),
-        ('do', ['a barrier: the fill before the', 'compute shader reads and adds'], 'amber'),
-        ('do', ['the compaction: pipeline, set of', 'the list read, the frame pushed,', '65 groups'], 'blue'),
-        ('do', ['a barrier: the compute shader\'s', 'writes before the vertex shader\'s reads'], 'amber'),
-        ('do', ['the rendering: cleared to the sky,', '8192 points from the written list']),
-        ('end', ['the target to FinalLayout();', 'then Submit']),
-    ], main_w=420, side_w=0, size=12, total_w=600).html()
-
-
 def disc():
     """Step 14: a point of size 5 at a pixel's middle: the 25 pixels it covers, the 4 corners its disc leaves out."""
     s = Svg(760, 230, 'l64-disc')
@@ -145,7 +127,7 @@ def bands():
     for i, t in enumerate(labels):
         s.box(20, 36 + i * 30, 300, 26, [t], 'blue' if i < 4 else 'green', 11)
     s.text(360, 50, 'one band, 52 rows:', 12, INK, bold=True)
-    s.box(360, 60, 360, 70, ['rows 0 to 47: the bars, each 4 to 48 pixels tall,', 'standing on row 47, in the colour of its key'], 'amber', 11)
+    s.box(360, 60, 360, 70, ['rows 0 to 47: the bars, each 4 to 48 pixels tall,', 'standing on row 47, in the colour of its key;', 'the background above it'], 'amber', 11)
     s.box(360, 134, 360, 26, ['rows 48 and 49: the place it came from, a grey'], 'grey', 11)
     s.box(360, 164, 360, 26, ['rows 50 and 51: the background'], 'grey', 11)
     s.text(20, 216, 'Bar i fills columns 2i and 2i + 1. The picture is blitted onto the target at (0, 22).', 11, SOFT)

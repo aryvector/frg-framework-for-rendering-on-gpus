@@ -309,7 +309,7 @@ struct Canvas final
     // Whether BeginSecondary, given a rendering, adds RENDER_PASS_CONTINUE: checked before any test records a clear into
     // such a secondary, so that a failure names BeginSecondary. Without this check, layer 1.4.357 reports a
     // vkCmdClearAttachments in a secondary begun without the flag as it is recorded (VUID-vkCmdClearAttachments-renderpass)
-    // and nothing crashes (Lesson 61, renders/unguarded-runs/03.txt, line 83). No output is kept from layer 1.3.275.
+    // and nothing crashes (Lesson 61, renders/unguarded-runs/03.txt, line 16).
     // The check records, and never
     // runs, a fill in a secondary that BeginSecondary began: with RENDER_PASS_CONTINUE the secondary is inside a
     // rendering, where a fill is not allowed, and the layer says so (VUID-vkCmdFillBuffer-renderpass); without it, the

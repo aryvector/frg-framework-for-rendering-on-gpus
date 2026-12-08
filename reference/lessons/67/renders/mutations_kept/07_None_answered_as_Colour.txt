@@ -1,0 +1,190 @@
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+building with cl...
+
+Lesson 67 · Render passes and subpasses
+
+  FAILED   UseIn says what a subpass does with an attachment
+           UseIn(s, 1u) == AttachmentUse::None
+             got: 1 == 0
+
+           Why this matters
+             Every dependency is derived from these answers, so they come
+             first.
+
+           Hint
+             Colour, then input, then depth; None for an attachment the subpass
+             does not name.
+
+  FAILED   A colour attachment read as input later gets a dependency by region
+           d->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 400 == 272
+
+           Why this matters
+             Lesson 67 measured this render pass without it: layer 1.4.357
+             reported three hazards, and the picture was right anyway on the
+             course's GPU.
+
+           Hint
+             Source: COLOR_ATTACHMENT_OUTPUT and COLOR_ATTACHMENT_WRITE.
+             Destination: FRAGMENT_SHADER and INPUT_ATTACHMENT_READ, and here
+             A's store too, since A is stored and subpass 1 is its last use. By
+             region: the input is read at the pixel's own place.
+
+  FAILED   An attachment not stored needs nothing after the render pass
+           Find(deps, 0u, 1u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 400 == 272
+           Find(ndeps, 0u, 1u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 400 == 272
+             subpass 0 wrote A, so its STORE_OP_NONE store is DONT_CARE's: a
+             write after the read
+
+           Why this matters
+             Its contents are not kept: nothing after the render pass can read
+             them, so there is nothing to wait for there. Its DONT_CARE store
+             still writes, inside the render pass (Lesson 67 measured it).
+
+           Hint
+             Only an attachment whose store is STORE gets the dependency to
+             VK_SUBPASS_EXTERNAL; STORE and DONT_CARE both add the store's
+             write at the last use, and so does NONE for an attachment the
+             render pass wrote.
+
+  FAILED   A store is a write of its own, at the last use
+           into->dstStage == (VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT)
+             got: 1664 == 640
+           into->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
+             got: 1424 == 1040
+           Find(none, 0u, 1u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
+             got: 1424 == 1040
+             a depth use is a write too: the NONE store after it writes
+
+           Why this matters
+             Lesson 67 measured an attachment stored after its last use as
+             input, with the dependency into that subpass waiting for the read
+             alone: a write-after-write hazard against the store. A depth
+             attachment's store is at LATE_FRAGMENT_TESTS (Lesson 66).
+
+           Hint
+             STORE adds COLOR_ATTACHMENT_OUTPUT and COLOR_ATTACHMENT_WRITE to a
+             colour attachment's last use, LATE_FRAGMENT_TESTS and
+             DEPTH_STENCIL_ATTACHMENT_WRITE to a depth one's.
+
+  FAILED   Subpasses that share nothing need no dependency
+           DeriveDependencies(d, Usage::TransferSource).empty()
+             got: false
+             attachment 2 is stored, and no subpass uses it: nothing to wait
+             for, and no last use to start from
+
+           Why this matters
+             Two subpasses writing different attachments may overlap; a
+             dependency would make one wait for nothing.
+
+           Hint
+             Only uses of one attachment make a dependency.
+
+  FAILED   Every earlier use that conflicts gets a dependency of its own
+           Find(rdeps, 1u, 2u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 400 == 272
+           Find(rdeps, 1u, 2u)->srcAccess == 0u
+             got: 256 == 0
+             subpass 1 only reads A: the store is at the last use alone
+           Find(DeriveDependencies(kept, Usage::TransferSource), 1u, 2u) == nullptr
+             got: 1 == nullptr
+             1 and 2 only read A, nothing wrote it, and its NONE store then
+             writes nothing: read after read
+
+           Why this matters
+             A dependency orders the two subpasses it names. Subpass 2 waiting
+             for subpass 1 is ordered after subpass 0 too only when the two
+             dependencies' stages line up into a chain; a dependency from each
+             writer needs no such reasoning, and costs nothing that matters.
+
+           Hint
+             As Lesson 65's DependenciesOf: every earlier use of the
+             attachment, when either of the two writes.
+
+  FAILED   The dependencies come in order of source, then destination
+           deps.size() == 2u
+             got: 3 == 2
+
+           Why this matters
+             The same description always gives the same list, in the order a
+             reader expects; the attachments are walked in their own order,
+             which is not that one.
+
+           Hint
+             Sort by src, then dst; VK_SUBPASS_EXTERNAL, the largest uint32_t,
+             comes last.
+
+  FAILED   An input read with no dependency from its writer is reported
+           Mentions(ValidateRenderPass(three), "A dependency between subpasses 0 and 2 must exist")
+             got: false
+             a dependency into subpass 2 from subpass 1, which never touched A,
+             does not cover the read
+
+           Why this matters
+             An older validation layer's words, of Vulkan 1.3 (layer 1.4.357 no
+             longer reports it): the check says it before anything is recorded.
+
+           Hint
+             A writer in an earlier subpass, and no dependency from it to this
+             one with FRAGMENT_SHADER and INPUT_ATTACHMENT_READ in its
+             destination.
+
+  FAILED   The create info points at storage, with each reference's layout from its use
+           masks->dstAccessMask == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 400 == 272
+
+           Why this matters
+             A pointer into a vector that grows afterwards dangles: the storage
+             is sized before the first pointer.
+
+           Hint
+             Colour COLOR_ATTACHMENT_OPTIMAL, input SHADER_READ_ONLY_OPTIMAL,
+             depth DEPTH_STENCIL_ATTACHMENT_OPTIMAL; each dependency's masks in
+             a VkMemoryBarrier2 in its pNext.
+
+15:13:13.321  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+15:13:13.323  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+15:13:13.357  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+15:13:13.358  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.358  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.409  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+15:13:13.410  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+15:13:13.440  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+15:13:13.441  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.441  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.480  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+15:13:13.481  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+15:13:13.538  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+15:13:13.538  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.538  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.588  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+15:13:13.590  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+15:13:13.634  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+15:13:13.635  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.635  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.636  INFO     GraphicsPipeline  Pipeline built: 2 stages, 1 colour attachment (1.0 ms)      Reference.cpp:6672
+15:13:13.719  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+15:13:13.720  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+15:13:13.752  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+15:13:13.752  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.752  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.767  INFO     Arguments         PassApp --frames=3 --capture_frame=-1 --width=16 --height=16 --validation=true --sync_validation=true  Reference.cpp:4056
+15:13:13.769  INFO     Framework         PassApp: passapp --frames 3 --width 16 --height 16          Reference.cpp:11913
+15:13:13.858  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+15:13:13.858  INFO     Steps             CreateDevice: step 1 of 6, instance: 89.4 ms                Reference.cpp:11211
+15:13:13.858  INFO     Steps             CreateDevice: step 2 of 6, surface: 0.0 ms                  Reference.cpp:11211
+15:13:13.860  INFO     Steps             CreateDevice: step 3 of 6, gpu: 1.6 ms                      Reference.cpp:11211
+15:13:13.890  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+15:13:13.891  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+15:13:13.891  INFO     Steps             CreateDevice: step 4 of 6, device: 31.0 ms                  Reference.cpp:11211
+15:13:13.891  INFO     Steps             CreateDevice: step 5 of 6, frame resources: 0.2 ms          Reference.cpp:11211
+15:13:13.892  INFO     Steps             CreateDevice: step 6 of 6, targets: 0.3 ms                  Reference.cpp:11211
+15:13:13.892  INFO     PassApp           PassApp runs on llvmpipe (LLVM 21.1.7, 256 bits), target 16 x 16, offscreen  Reference.cpp:11610
+15:13:13.894  INFO     Framework         Captured frame to <temp>/frg-test67-offscreen/Output/PassApp_frame0002.png  Reference.cpp:11857
+15:13:13.902  INFO     Framework         Finished: ok, exit code 0                                   Reference.cpp:11953
+
+  13 of 22 passing.
+  For file, line and expression detail:  TestEngine.bat 67 verbose
+

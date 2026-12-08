@@ -115,7 +115,7 @@ std::vector<std::string> ValidateInheritedQueries(const ActiveQueries& active, c
     std::vector<std::string> messages;
     if (!active.occlusion && active.statistics == 0u)                       // no query active: nothing to inherit
         return messages;
-    if (!inheritedQueriesFeature)                                           // the rest cannot be met without the feature
+    if (!inheritedQueriesFeature)                                           // 00101 fails, whatever the secondary was told
     {
         messages.push_back("a query is active, and the device has no inheritedQueries"
                            " (VUID-vkCmdExecuteCommands-commandBuffer-00101)");

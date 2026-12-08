@@ -7,6 +7,30 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 61 TO 70 ON WINDOWS, 8 December
+
+Lessons 61 to 70 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to
+60 below, their fixits and shipped files included, and are in the fourth shape. Each lesson was redone by one agent
+and reviewed by another that did not write it; every finding was fixed and re-checked. Lessons 71 to 154 are not
+redone yet.
+
+Checked 8 December, each run here:
+- traces: 10 of 10 lessons hold every check; page code blocks against the traces: 10 of 10;
+- answer lines outside the held parts: 0, but for Lesson 62's one line `if (subgroupElect())`, the idiom Step 3
+  teaches, counted once in each of four steps;
+- shipped files (`lessons/renders/61` to `70`, 413 files): no trace program and no answer; the lines the answer-line
+  scan flags are the wrong versions of the apps' code (`variants/*.patch`, 62, 63, 64, 68, 70), a bare
+  `vkEndCommandBuffer(cb);` and other generic set-up lines in `measureNN.cpp`, and a print loop in `graph65.cpp`,
+  each judged so;
+- fixits 61a to 70a: each broken version fails and each fixed version passes; their outputs are runs made here;
+- pictures on pages 61 to 70: 37; 36 identical, every channel of every pixel, to a render made here, and
+  `62b-step-22.png` (1 apart in 768 pixels) replaced by that render;
+- pages: `tools/check_pages.py` all ok; 14118 links and anchors, 0 broken; terms (131), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (8 December, 26 minutes): its report the same, line
+  for line, as the run for Lessons 51 to 60, times aside.
+Not checked here: a hardware GPU.
+
 ## LESSONS 51 TO 60 ON WINDOWS, 8 December
 
 Lessons 51 to 60 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to

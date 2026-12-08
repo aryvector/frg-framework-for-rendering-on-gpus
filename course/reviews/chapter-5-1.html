@@ -181,19 +181,20 @@ albedo, subpass 1 reads it as an input attachment and writes the lit picture, wh
 pass. They wrote the dependencies by hand. <code>main.cpp</code> makes the render pass with your Lesson 67 <code>RenderPass::Create</code>,
 runs both subpasses (they only clear), and copies one pixel of the lit picture out, with the validation layer's
 synchronization checks on. It passes when the render pass is made, the layer reports nothing, and the pixel is blue,
-the lit picture's clear colour. It builds on your Lesson 67, so FixIt runs it only once <code>TestEngine 67</code> has passed. Fix
-<code>Deferred.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 67a · The lighting subpass waits at the wrong stage
+the lit picture's clear colour. It builds on your Lesson 67, so FixIt runs it only once <code>TestEngine.bat 67</code> has passed.
+Fix <code>Deferred.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 67a - The lighting subpass waits at the wrong stage
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
-12:23:47.130  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5561
-12:23:47.130  INFO     Device            Selected llvmpipe (LLVM 20.1.2, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5862
-12:23:47.142  INFO     Device            Device created: llvmpipe (LLVM 20.1.2, 256 bits), 0 extensions, queue family 0  Reference.cpp:5839
-12:23:47.142  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5902
-12:23:47.142  ERROR    RenderPass        InvalidArgument: the render pass is not valid:              Reference.cpp:8982
+16:13:13.040  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+16:13:13.042  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+16:13:13.068  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+16:13:13.069  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+16:13:13.069  ERROR    RenderPass        InvalidArgument: the render pass is not valid:              Reference.cpp:9034
                                            dependency 0: a destination access its stages cannot do (VUID-VkSubpassDependency2-dstAccessMask-03089)
-                                           subpass 1 reads attachment 0, which subpass 0 wrote: A dependency between subpasses 0 and 1 must exist but one is not specified  (Reference.cpp:8982)
+                                           subpass 1 reads attachment 0, which subpass 0 wrote: A dependency between subpasses 0 and 1 must exist but one is not specified  (Reference.cpp:9034)
 RenderPass::Create refused it: the render pass is not valid:
   dependency 0: a destination access its stages cannot do (VUID-VkSubpassDependency2-dstAccessMask-03089)
   subpass 1 reads attachment 0, which subpass 0 wrote: A dependency between subpasses 0 and 1 must exist but one is not specified
@@ -201,7 +202,7 @@ FAIL: the render pass was not made
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p><code>RenderPass::Create</code> refuses it, and Vulkan never sees it: your <code>ValidateRenderPass</code> reports VUID 03089 for the first
-dependency, and, because of it, that the lighting's read has no dependency at all.</p><p>Run it from the course folder: <code>FixIt.bat 67a</code> on Windows, <code>./FixIt.sh 67a</code> on Linux. The code is in <code>fixit/67a-the-lighting-subpass-waits-at-the-wrong-stage</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 67, Step 3: at which stage does a subpass read an input attachment, and what else happens to the albedo at the
+dependency, and, because of it, that the lighting's read has no dependency at all.</p><p>Run it from the course folder: <code>FixIt.bat 67a</code>. The code is in <code>fixit/67a-the-lighting-subpass-waits-at-the-wrong-stage</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 67, Step 3: at which stage does a subpass read an input attachment, and what else happens to the albedo at the
 end of subpass 1?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>INPUT_ATTACHMENT_READ</code> happens in the fragment shader: a dependency waiting at <code>COLOR_ATTACHMENT_OUTPUT</code> waits for
 something that never reads it. Changing the stage alone is not enough either: subpass 1 is the albedo's last use, so
 its <code>DONT_CARE</code> store writes there, and the dependency must wait for that write too. Both are what

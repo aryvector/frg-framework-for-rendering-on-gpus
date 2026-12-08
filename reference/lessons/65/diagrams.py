@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import COL, Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -75,20 +75,6 @@ def hazards():
     return s.html()
 
 
-def kahn():
-    """Steps 3 and 9: Kahn's algorithm."""
-    s = flow('l65-kahn', [
-        ('start', ['for each pass: how many of its dependencies have not run', 'and, for each pass, the passes waiting for it']),
-        ('do', ['ready: every pass waiting for nothing'], 'blue'),
-        ('if', ['ready is empty?', 'asked each time round'], ['return the order: every', 'pass is in it (no loop: Step 2)'], 'green', 'exit'),
-        ('do', ['take a ready pass; it is next in the order'], 'blue'),
-        ('do', ['each pass waiting for it: one fewer to wait for', 'at 0, it is ready too; then the check again'], 'amber'),
-    ], main_w=440, side_w=200, size=12)
-    # the loop: from the last step back to the check (boxes at y 14, 96, 162, 244, 310; 16 + 16 a line high)
-    s.path('M20,334 L8,334 L8,186 L18,186')
-    return s.html()
-
-
 def needed():
     """Step 4: PassesNeeded, from the last pass back, on the frame of Step 1."""
     s = Svg(760, 316, 'l65-needed')
@@ -125,7 +111,7 @@ def slots():
         y = 60 + k * 29
         s.text(20, y + 16, name, 12, INK)
         s.box(x0 + a * cw + 4, y, (b - a + 1) * cw - 8, 22, [f'slot {slot}'], cols[slot], 11)
-    s.text(20, 258, 'Four slots for six resources: at position 3 four are alive at once, so no plan uses fewer.', 12, INK)
+    s.text(20, 258, 'Four slots for six resources: at positions 2 and 3 four are alive at once, so no plan uses fewer.', 12, INK)
     s.text(20, 276, 'Lit takes depth\'s slot, which is free from position 3; final takes the shadow map\'s, free from 4.', 12, INK)
     return s.html()
 

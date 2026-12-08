@@ -10,8 +10,8 @@ INK, SOFT = '#2D3748', '#718096'
 def route():
     s = Svg(760, 92, 'l63-route')
     boxes = [(160, ['Steps 1 to 7', 'ballots and shuffles'], 'purple'), (84, ['Step 8', 'the files'], 'grey'),
-             (190, ['Steps 9 to 14', 'App A, the mosaic'], 'blue'), (190, ['Steps 15 to 20', 'App B, the ripple'], 'green'),
-             (76, ['Step 21', 'run'], 'grey')]
+             (190, ['Steps 9 to 14', 'App A, the mosaic'], 'blue'), (190, ['Steps 15 to 21', 'App B, the ripple'], 'green'),
+             (76, ['Step 22', 'run'], 'grey')]
     x = 10
     for k, (w, text, col) in enumerate(boxes):
         if k:
@@ -58,7 +58,7 @@ def compaction():
 
 
 def clusters():
-    """Steps 4 and 5: clusters of 4, and pairs swapped by XOR 1, in the first subgroup (measured)."""
+    """Steps 3 and 4: clusters of 4, and pairs swapped by XOR 1, in the first subgroup (measured)."""
     s = Svg(760, 230, 'l63-clusters')
     values = [1, 2, 3, 1, 2, 3, 1, 2]
     clus = [7, 7, 7, 7, 8, 8, 8, 8]
@@ -76,8 +76,8 @@ def clusters():
 
 
 def butterfly():
-    """Step 5: a butterfly over one quad, App B's rings 0 to 3 (widths 11, 16, 17, 13 pixels): two exchanges, and every
-    invocation holds the four's sum, 57 (renders/appvariants.out, the reference's radii: ring 1 starts at 57)."""
+    """Step 4: a butterfly over one quad, App B's rings 0 to 3 (widths 11, 16, 17, 13 pixels): two exchanges, and every
+    invocation holds the four's sum, 57 (renders/models.out, line 7, the reference's radii: ring 1 starts at 57)."""
     s = Svg(760, 250, 'l63-butterfly')
     w = [11, 16, 17, 13]
     rows = [('the width, w', w, 'blue'), ('w + XOR 1\'s w', [27, 27, 30, 30], 'amber'),
@@ -99,7 +99,7 @@ def butterfly():
 
 
 def tile():
-    """Step 6: App A's tile (12, 29) at frame 3, its 64 points against the green circle: one subgroup a row on the
+    """Step 5: App A's tile (12, 29) at frame 3, its 64 points against the green circle: one subgroup a row on the
     course's GPU, each row's ballot counted, the counts added through shared memory (model63a, equal to the capture)."""
     s = Svg(760, 300, 'l63-tile')
     hits = ['########', '########', '########', '########', '.#######', '....####', '......##', '........']
@@ -188,7 +188,7 @@ def frame_a():
 
 
 def frame_b():
-    """Step 20: App B's frame, in the order it is recorded."""
+    """Step 21: App B's frame, in the order it is recorded."""
     return flow('l63-frame-b', [
         ('start', ['ExecuteIteration: one command buffer', 'begun, recorded, ended, submitted once']),
         ('do', ['the compute pipeline, the set,', 'the seed pushed; one group of 64']),

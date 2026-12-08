@@ -4,10 +4,8 @@
 // a pipeline bound in the primary and not in the secondary; and a secondary inside an occlusion query, with the
 // inheritedQueries feature this GPU has or lacks. Each case runs in a child process of its own, in a new device.
 #include <shaderc/shaderc.h>
+#include "childprobe.hpp"
 #include <vulkan/vulkan.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -308,26 +306,7 @@ VkFence MakeFence(const Gpu& gpu, bool signalled)
     return f;
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 // One 64 x 64 RGBA8 colour image (and, when asked, a D32 depth image), with views, for rendering into.

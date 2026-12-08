@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Writes renders/variants/*.patch: each one mistake made in Lesson 68's finished reference apps (answer/a or answer/b,
-as after their last step), as a unified diff that appvariants.sh applies with `patch -p1` inside a copy of the app.
+as after their last step), as a unified diff that appvariants.py applies with `git apply -p1` inside a copy of the app.
 
     python3 make_variants.py
 
-Each patch starts with two lines patch ignores: the mistake in words, and the lesson whose topic it gets wrong. Every
+Each patch starts with two lines git apply ignores: the mistake in words, and the lesson whose topic it gets wrong. Every
 edit must find its text exactly once, or this script stops: a variant that no longer matches the app is not written."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = 'C:/home/you/frgtools/unmark.py'
 
 A = 'Glow.cpp'; AF = 'Shaders/glow.frag'; B = 'Painter.cpp'; BC = 'Shaders/ribbons.comp'
 TO_BLIT0 = 'Levels(chain, 0u, 1u, written, kBlitRead)'

@@ -150,8 +150,8 @@ enum class AttachmentUse
  *   for the source, dstAccessMask-03089 for the destination);
  * - a subpass that reads an attachment as input that an earlier subpass wrote, with no dependency from that subpass to
  *   this one whose destination waits for the read: FRAGMENT_SHADER (or ALL_GRAPHICS, ALL_COMMANDS) and
- *   INPUT_ATTACHMENT_READ (or MEMORY_READ). The words of validation layer 1.3.275 (layer 1.4.357 no longer reports a
- *   missing dependency): "A dependency between subpasses i and j must exist but one is not specified".
+ *   INPUT_ATTACHMENT_READ (or MEMORY_READ). The words of an older validation layer, of Vulkan 1.3 (layer 1.4.357 no
+ *   longer reports a missing dependency): "A dependency between subpasses i and j must exist but one is not specified".
  */
 [[nodiscard]] std::vector<std::string> ValidateRenderPass(const RenderPassDesc& desc);
 

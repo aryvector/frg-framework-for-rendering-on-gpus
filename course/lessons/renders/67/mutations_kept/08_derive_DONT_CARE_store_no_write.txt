@@ -1,0 +1,115 @@
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+building with cl...
+
+Lesson 67 · Render passes and subpasses
+
+  FAILED   An attachment not stored needs nothing after the render pass
+           Find(deps, 0u, 1u)->dstStage == (VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | kColourStage)
+             got: 128 == 1152
+             the read, and the DONT_CARE store after it: a write too
+           Find(deps, 0u, 1u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 16 == 272
+           Find(ndeps, 0u, 1u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
+             got: 16 == 272
+             subpass 0 wrote A, so its STORE_OP_NONE store is DONT_CARE's: a
+             write after the read
+
+           Why this matters
+             Its contents are not kept: nothing after the render pass can read
+             them, so there is nothing to wait for there. Its DONT_CARE store
+             still writes, inside the render pass (Lesson 67 measured it).
+
+           Hint
+             Only an attachment whose store is STORE gets the dependency to
+             VK_SUBPASS_EXTERNAL; STORE and DONT_CARE both add the store's
+             write at the last use, and so does NONE for an attachment the
+             render pass wrote.
+
+  FAILED   A store is a write of its own, at the last use
+           Find(none, 0u, 1u)->dstAccess == (VK_ACCESS_2_INPUT_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
+             got: 16 == 1040
+             a depth use is a write too: the NONE store after it writes
+
+           Why this matters
+             Lesson 67 measured an attachment stored after its last use as
+             input, with the dependency into that subpass waiting for the read
+             alone: a write-after-write hazard against the store. A depth
+             attachment's store is at LATE_FRAGMENT_TESTS (Lesson 66).
+
+           Hint
+             STORE adds COLOR_ATTACHMENT_OUTPUT and COLOR_ATTACHMENT_WRITE to a
+             colour attachment's last use, LATE_FRAGMENT_TESTS and
+             DEPTH_STENCIL_ATTACHMENT_WRITE to a depth one's.
+
+  FAILED   Two attachments between the same two subpasses make one dependency
+           deps[0].dstStage == (VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | kColourStage | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT)
+             got: 128 == 1664
+             the two reads, and the two DONT_CARE stores after them
+
+           Why this matters
+             Vulkan takes them either way; one dependency with both masks is
+             the one a reader can check at a glance.
+
+           Hint
+             Same src and dst: OR the masks.
+
+  FAILED   Every earlier use that conflicts gets a dependency of its own
+           Find(rdeps, 1u, 2u) != nullptr
+             got: nullptr != nullptr
+             subpass 0 wrote A, so its NONE store writes, in subpass 2: after
+             subpass 1's read
+
+           Why this matters
+             A dependency orders the two subpasses it names. Subpass 2 waiting
+             for subpass 1 is ordered after subpass 0 too only when the two
+             dependencies' stages line up into a chain; a dependency from each
+             writer needs no such reasoning, and costs nothing that matters.
+
+           Hint
+             As Lesson 65's DependenciesOf: every earlier use of the
+             attachment, when either of the two writes.
+
+14:54:39.005  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5558
+14:54:39.006  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+14:54:39.035  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+14:54:39.035  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.035  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.060  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+14:54:39.061  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+14:54:39.086  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+14:54:39.086  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.086  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.123  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+14:54:39.124  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+14:54:39.148  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+14:54:39.148  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.148  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.169  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+14:54:39.170  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+14:54:39.192  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+14:54:39.192  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.192  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.193  INFO     GraphicsPipeline  Pipeline built: 2 stages, 1 colour attachment (0.8 ms)      Reference.cpp:6672
+14:54:39.236  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+14:54:39.237  INFO     Device            Selected llvmpipe (LLVM 21.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5860
+14:54:39.263  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+14:54:39.263  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.263  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.277  INFO     Arguments         PassApp --frames=3 --capture_frame=-1 --width=16 --height=16 --validation=true --sync_validation=true  Reference.cpp:4056
+14:54:39.278  INFO     Framework         PassApp: passapp --frames 3 --width 16 --height 16          Reference.cpp:11913
+14:54:39.310  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5558
+14:54:39.310  INFO     Steps             CreateDevice: step 1 of 6, instance: 31.8 ms                Reference.cpp:11211
+14:54:39.310  INFO     Steps             CreateDevice: step 2 of 6, surface: 0.0 ms                  Reference.cpp:11211
+14:54:39.311  INFO     Steps             CreateDevice: step 3 of 6, gpu: 1.2 ms                      Reference.cpp:11211
+14:54:39.337  INFO     Device            Device created: llvmpipe (LLVM 21.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5837
+14:54:39.338  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5900
+14:54:39.338  INFO     Steps             CreateDevice: step 4 of 6, device: 26.8 ms                  Reference.cpp:11211
+14:54:39.338  INFO     Steps             CreateDevice: step 5 of 6, frame resources: 0.1 ms          Reference.cpp:11211
+14:54:39.339  INFO     Steps             CreateDevice: step 6 of 6, targets: 0.3 ms                  Reference.cpp:11211
+14:54:39.339  INFO     PassApp           PassApp runs on llvmpipe (LLVM 21.1.7, 256 bits), target 16 x 16, offscreen  Reference.cpp:11610
+14:54:39.341  INFO     Framework         Captured frame to <temp>/frg-test67-offscreen/Output/PassApp_frame0002.png  Reference.cpp:11857
+14:54:39.348  INFO     Framework         Finished: ok, exit code 0                                   Reference.cpp:11953
+
+  18 of 22 passing.
+  For file, line and expression detail:  TestEngine.bat 67 verbose
+

@@ -347,7 +347,8 @@ int main()
             {VK_SUBGROUP_FEATURE_BASIC_BIT, "BASIC"}, {VK_SUBGROUP_FEATURE_VOTE_BIT, "VOTE"}, {VK_SUBGROUP_FEATURE_ARITHMETIC_BIT, "ARITHMETIC"},
             {VK_SUBGROUP_FEATURE_BALLOT_BIT, "BALLOT"}, {VK_SUBGROUP_FEATURE_SHUFFLE_BIT, "SHUFFLE"},
             {VK_SUBGROUP_FEATURE_SHUFFLE_RELATIVE_BIT, "SHUFFLE_RELATIVE"}, {VK_SUBGROUP_FEATURE_CLUSTERED_BIT, "CLUSTERED"},
-            {VK_SUBGROUP_FEATURE_QUAD_BIT, "QUAD"}};
+            {VK_SUBGROUP_FEATURE_QUAD_BIT, "QUAD"}, {VK_SUBGROUP_FEATURE_ROTATE_BIT, "ROTATE"},
+            {VK_SUBGROUP_FEATURE_ROTATE_CLUSTERED_BIT, "ROTATE_CLUSTERED"}};
         std::string names;
         for (const auto& [bit, name] : ops)
             if (sp.supportedOperations & bit) names += (names.empty() ? "" : " ") + std::string(name);

@@ -1,7 +1,7 @@
 //@@ step 16
 #version 450
 //@@ step 16 until 20
-// Still water, until Step 20: every pixel the trough's colour.
+// Still water, until Step 21: every pixel the trough's colour.
 layout(location = 0) out vec4 colour;
 
 const vec3 kTrough = vec3(0.02, 0.10, 0.22);

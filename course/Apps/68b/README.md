@@ -53,12 +53,11 @@ these are the lesson's.
   allows, so the vertices' binding is aligned on any GPU.
 - Each frame, in this order:
   1. `vkCmdCopyBuffer` of the 240 bytes of strokes to the paint buffer's start.
-  2. A buffer barrier on bytes 0 to 239: from `COPY`, `TRANSFER_WRITE` to `COMPUTE_SHADER`, `SHADER_STORAGE_READ`.
+  2. A buffer barrier on bytes 0 to 239, between the copy's write and the dispatch's read.
   3. The dispatch: `ribbons.comp`, local size 64 x 1, one invocation a section, `ceil(sections / 64)` x 5 groups;
      set 0, binding 0 the strokes (bytes 0 to 239, `readonly`), binding 1 the vertices (from byte 1024, `writeonly`);
      a push block of one `uint`, `sections`.
-  4. A buffer barrier on the vertices' bytes: from `COMPUTE_SHADER`, `SHADER_STORAGE_WRITE` to
-     `VERTEX_ATTRIBUTE_INPUT`, `VERTEX_ATTRIBUTE_READ`.
+  4. A buffer barrier on the vertices' bytes, between the dispatch's writes and the draw's read of them as vertices.
   5. The target to `COLOR_ATTACHMENT_OPTIMAL`; the rendering; the paint buffer bound as vertex buffer 0 at byte 1024;
      one draw a stroke, 2 x sections vertices from vertex 2 x sections x stroke; the end of the rendering; the target
      to its final layout; one `Submit`.
@@ -91,13 +90,14 @@ Stage 5, the picture, at the default size and options:
 - A later stroke covers an earlier one
 - The green stroke is over the ochre one
 
-Stage 4 is where a barrier done wrong shows, and a pipeline made for another format than the target's: RunApps runs
-the app with the validation layer and its synchronization checks on, and stops on anything the layer reports. On the
-course's GPU a barrier mistake does not show in the picture (Lesson 68, Step 3 measured it); every one measured here
-stops at stage 4 but two, which are not wrong: a barrier on the whole buffer, and barriers of `ALL_COMMANDS` with `MEMORY_READ` and `MEMORY_WRITE`. Both wait
-for more than they must. Nor can any check see a barrier missing between one frame and the next (the next frame's copy
-writes what this frame's dispatch read): the framework waits for each frame's fence before the next begins. Write the
-barriers as above, and check them by reading.
+Stage 4 is where a barrier done wrong shows, and a pipeline made for another format than the target's: RunApps runs the
+app with the validation layer and its synchronization checks on, and stops on anything the layer reports. Lesson 68,
+Step 3 measured, for two dispatches, a read after a missing barrier seeing the right values; the apps' pictures with a
+mistake were not compared, and every one measured here stops at stage 4 but two, which are not wrong: a barrier on the
+whole buffer, and barriers of `ALL_COMMANDS` with `MEMORY_READ` and `MEMORY_WRITE`. Both wait for more than they must.
+Nor can any check see a barrier missing between one frame and the next (the next frame's copy writes what this frame's
+dispatch read): the framework waits for each frame's fence before the next begins. Write the barriers as above, and
+check them by reading.
 
 ## Running it
 

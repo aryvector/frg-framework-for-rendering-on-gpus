@@ -82,8 +82,8 @@ FRG_TEST("UseIn says what a subpass does with an attachment",
 }
 
 FRG_TEST("A colour attachment read as input later gets a dependency by region",
-         "Lesson 67 measured this render pass without it: layer 1.4.357 reported three hazards (layer 1.3.275 the missing "
-         "dependency too), and the picture was right anyway on the course's GPU.",
+         "Lesson 67 measured this render pass without it: layer 1.4.357 reported three hazards, and the picture was "
+         "right anyway on the course's GPU.",
          "Source: COLOR_ATTACHMENT_OUTPUT and COLOR_ATTACHMENT_WRITE. Destination: FRAGMENT_SHADER and "
          "INPUT_ATTACHMENT_READ, and here A's store too, since A is stored and subpass 1 is its last use. By region: "
          "the input is read at the pixel's own place.")
@@ -326,8 +326,8 @@ FRG_TEST("A depth reference must be to a depth format, and colour to a colour on
 }
 
 FRG_TEST("An input read with no dependency from its writer is reported",
-         "Layer 1.3.275's words, measured in Lesson 67 (layer 1.4.357 no longer reports it): the check says it before "
-         "anything is recorded.",
+         "An older validation layer's words, of Vulkan 1.3 (layer 1.4.357 no longer reports it): the check says it "
+         "before anything is recorded.",
          "A writer in an earlier subpass, and no dependency from it to this one with FRAGMENT_SHADER and "
          "INPUT_ATTACHMENT_READ in its destination.")
 {

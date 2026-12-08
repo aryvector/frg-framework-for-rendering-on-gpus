@@ -7,8 +7,8 @@ albedo, subpass 1 reads it as an input attachment and writes the lit picture, wh
 pass. They wrote the dependencies by hand. `main.cpp` makes the render pass with your Lesson 67 `RenderPass::Create`,
 runs both subpasses (they only clear), and copies one pixel of the lit picture out, with the validation layer's
 synchronization checks on. It passes when the render pass is made, the layer reports nothing, and the pixel is blue,
-the lit picture's clear colour. It builds on your Lesson 67, so FixIt runs it only once `TestEngine 67` has passed. Fix
-`Deferred.hpp`; leave `main.cpp` as it is.
+the lit picture's clear colour. It builds on your Lesson 67, so FixIt runs it only once `TestEngine.bat 67` has passed.
+Fix `Deferred.hpp`; leave `main.cpp` as it is.
 
 @output
 `RenderPass::Create` refuses it, and Vulkan never sees it: your `ValidateRenderPass` reports VUID 03089 for the first

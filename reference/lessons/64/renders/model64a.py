@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""App A's picture on the CPU: the same sparks, moved by the same integer rules, drawn as the same points, added with
+r"""App A's picture on the CPU: the same sparks, moved by the same integer rules, drawn as the same points, added with
 saturation onto the same sky. Compares it with a capture at every pixel, and prints what the checks need.
-    python3 model64a.py CAPTURE.png [frames] [seed]"""
+    python model64a.py CAPTURE.png [frames] [seed]
+RunApps.bat 64a writes its capture to Apps\64a\Output\RunApps\capture.png in your course folder."""
 import sys
 from PIL import Image
 

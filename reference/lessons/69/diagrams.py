@@ -9,7 +9,7 @@ INK, SOFT = '#2D3748', '#718096'
 
 def route():
     s = Svg(760, 92, 'l69-route')
-    boxes = [(140, ['Steps 1 to 6', 'events, measured'], 'purple'), (72, ['Step 7', 'the file'], 'grey'),
+    boxes = [(140, ['Steps 1 to 6', 'measured and read'], 'purple'), (72, ['Step 7', 'the file'], 'grey'),
              (92, ['Step 8', 'the event'], 'green'), (92, ['Step 9', 'commands'], 'green'), (92, ['Step 10', 'the check'], 'green'),
              (92, ['Step 11', 'the plan'], 'green'), (70, ['Step 12', 'run'], 'grey')]
     x = 10

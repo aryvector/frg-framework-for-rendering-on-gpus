@@ -61,7 +61,7 @@ int main()
     features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
     features.enabledValidationFeatureCount = 1u;
     features.pEnabledValidationFeatures = &sync;
-    // Layer 1.4.357 checks a shader's reads and writes for hazards only with this setting on; 1.3.275 always checks them.
+    // The validation layer checks a shader's reads and writes for hazards only with this setting on.
     static const VkBool32 kOn = VK_TRUE;
     static const VkLayerSettingEXT kShaderAccesses{"VK_LAYER_KHRONOS_validation", "syncval_shader_accesses_heuristic",
                                                    VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1u, &kOn};

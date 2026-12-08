@@ -217,7 +217,7 @@ void Glow::RecordChain(VkCommandBuffer cb) const
     vkCmdDispatch(cb, kSign / kGroup, kSign / kGroup, 1u);
 //@@ step 11 until 12
 
-    // 2. Every level to the fragment shader: level 0 written by the dispatch, the others from nothing (until Step 12).
+    // 2. Every level to the fragment shader: level 0 written by the dispatch, the others from nothing (until Step 14).
     const std::array<VkImageMemoryBarrier2, 2> toSample{Levels(chain, 0u, 1u, written, sampled),
                                                         Levels(chain, 1u, levels_ - 1u, kNothing, sampled)};
     Record(cb, toSample);

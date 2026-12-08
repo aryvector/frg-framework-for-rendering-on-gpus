@@ -6,11 +6,11 @@ A colleague's `Between.hpp` gives the barrier between Lesson 68's two dispatches
 reads it at the next column and writes B. Their comment says what they wanted, the second dispatch not starting before
 the first has finished. `main.cpp` runs both with your engine, the colleague's barrier on A between them, with the
 validation layer's synchronization checks on. It passes when the layer reports nothing and every column of B is right.
-It builds on your Lesson 66, so FixIt runs it only once `TestEngine 66` has passed. Fix `Between.hpp`; leave
+It builds on your Lesson 66, so FixIt runs it only once `TestEngine.bat 66` has passed. Fix `Between.hpp`; leave
 `main.cpp` as it is.
 
 @output
-Every column of B is right, and the layer reports one error: `SYNC-HAZARD-READ-AFTER-WRITE` at the second dispatch.
+Every column of B is right, and the layer reports one error: a `READ_AFTER_WRITE` hazard at the second dispatch.
 
 @hint1
 Lesson 68, Step 1: a barrier makes two promises. Which of them does the colleague's barrier make, and which is left

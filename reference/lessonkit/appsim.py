@@ -104,7 +104,8 @@ def run(course, lesson, answer, out):
                 if any(s == k or u == k for s, u, _ in parts): chunks[k][f'Apps/{n2}{xa}/{rel}'] = now   # the whole file, as it now stands
         r = subprocess.run(['cmd', '/c', str(w / 'RunApps.bat'), f'{n2}{x}'], cwd=w, capture_output=True, text=True,
                            encoding='utf-8', errors='replace', env=env)
-        text = (r.stdout + r.stderr).replace(str(w) + '\\', '')
+        # the scratch folder holds the account name: cut it in both spellings the tools print (C:\... and C:/...)
+        text = (r.stdout + r.stderr).replace(str(w) + '\\', '').replace(w.as_posix() + '/', '')
         (out / f'step-{k}.txt').write_text(text)
         stages = re.findall(r'^\[(\d)/5\]', text, re.M)
         reached = int(stages[-1]) if stages else 0

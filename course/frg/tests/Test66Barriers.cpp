@@ -68,9 +68,9 @@ FRG_TEST("Storage use is GENERAL, not an optimal layout",
 }
 
 FRG_TEST("Present is the end of the line",
-         "The change of layout must be inside the semaphore the frame signals, so the stage is a real one: with NONE "
-         "there, validation layer 1.3.275 reported a hazard at every present, its message handler letting the call go on "
-         "(Lessons 36 and 66; layer 1.4.357 reports none). Presenting makes the image visible itself, so no access.",
+         "COLOR_ATTACHMENT_OUTPUT, the stage the frame wrote the image at, keeps the change of layout before the "
+         "semaphore's signal whatever stage the signal names (Lesson 36, Step 7). Presenting makes the image visible "
+         "itself, so no access.",
          "COLOR_ATTACHMENT_OUTPUT, access 0, PRESENT_SRC_KHR. Not BOTTOM_OF_PIPE: in a destination it means NONE.")
 {
     const auto present = StageAccessFor(Usage::Present);

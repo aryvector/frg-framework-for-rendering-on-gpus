@@ -46,16 +46,12 @@ Every barrier between two uses of the chain is the app's own: one `VkImageMemory
 recorded with `vkCmdPipelineBarrier2`. Each side names the stage of the work on that side, what it does to the image
 there (its access), and the layout it needs: exactly that work, no more. In each frame, in this order:
 
-1. Level 0, before the dispatch: from nothing (stage `NONE`, no access, `UNDEFINED`) to `COMPUTE_SHADER`,
-   `SHADER_STORAGE_WRITE`, `GENERAL`.
-2. After the dispatch, one dependency of two barriers: level 0 from `COMPUTE_SHADER`, `SHADER_STORAGE_WRITE`, `GENERAL`
-   to `BLIT`, `TRANSFER_READ`, `TRANSFER_SRC_OPTIMAL`; levels 1 to 8 from nothing to `BLIT`, `TRANSFER_WRITE`,
-   `TRANSFER_DST_OPTIMAL`.
-3. After the blit into level k, for k from 1 to 7: level k alone from `BLIT`, `TRANSFER_WRITE`, `TRANSFER_DST_OPTIMAL`
-   to `BLIT`, `TRANSFER_READ`, `TRANSFER_SRC_OPTIMAL`.
-4. After the last blit, one dependency of two barriers to `FRAGMENT_SHADER`, `SHADER_SAMPLED_READ`,
-   `SHADER_READ_ONLY_OPTIMAL`: levels 0 to 7 from `BLIT`, no access, `TRANSFER_SRC_OPTIMAL` (a read leaves nothing to
-   make available); level 8 from `BLIT`, `TRANSFER_WRITE`, `TRANSFER_DST_OPTIMAL`.
+1. Level 0, before the dispatch: from nothing to the dispatch's writes.
+2. After the dispatch, one dependency of two barriers: level 0 between the dispatch's writes and the first blit's
+   read; levels 1 to 8 from nothing to the blits' writes.
+3. After the blit into level k, for k from 1 to 7: level k alone, between that blit's write and the next blit's read.
+4. After the last blit, one dependency of two barriers to the fragment shader's sampling: levels 0 to 7 from the
+   blits' reads (a read leaves nothing to make available); level 8 from the last blit's write.
 
 A blit runs at the `BLIT` stage: Lesson 66's copy rows name `COPY`, the stage of copies, which does not cover a blit.
 The target's two moves (to `COLOR_ATTACHMENT_OPTIMAL` before the rendering, to `frame.Target().FinalLayout()` after)
@@ -102,11 +98,12 @@ Stage 5, the picture, at the default size and options:
 - The edge tube's glow stays on the left
 
 Stage 4 is where a barrier done wrong shows: RunApps runs the app with the validation layer and its synchronization
-checks on, and stops on anything the layer reports. On the course's GPU a barrier mistake does not show in the picture
-(Lesson 68, Step 3 measured it); every one measured here stops at stage 4 but one: a barrier wider than it must be (`ALL_COMMANDS` and `MEMORY_READ`,
-`MEMORY_WRITE` on both sides) is correct, only slower on a GPU that could have overlapped the work, and passes. Nor
-can any check see a barrier missing between one frame and the next: the framework waits for each frame's fence before
-the next begins. Write both as above, and check them by reading.
+checks on, and stops on anything the layer reports. Lesson 68, Step 3 measured, for two dispatches, a read after a
+missing barrier seeing the right values; the apps' pictures with a mistake were not compared, and every one measured
+here stops at stage 4 but one: a barrier wider than it must be (`ALL_COMMANDS` and `MEMORY_READ`, `MEMORY_WRITE` on both
+sides) is correct, only slower on a GPU that could have overlapped the work, and passes. Nor can any check see a barrier
+missing between one frame and the next: the framework waits for each frame's fence before the next begins. Write both as
+above, and check them by reading.
 
 ## Running it
 

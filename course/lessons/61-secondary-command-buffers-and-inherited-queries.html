@@ -93,15 +93,10 @@ show what a reset of a pending pool can do on this driver: a fill that was submi
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 61 · Secondary command buffers and inherited queries
 
   15 of 15 passing.</code></pre></div>
-<p>One rendering recorded in parts, on several threads at once. A secondary command buffer is recorded on its own and run
-by a primary; one that draws must be told, when it begins, the attachments it will draw into, because it is recorded
-apart from the rendering it will run in. What it is told is checked when a primary records <code>vkCmdExecuteCommands</code> with
-it; what it is not told, it does not have. Measured
-first, on the course's GPU: a secondary that draws in a primary's rendering, each way the two can disagree and what the
-validation layer and the driver say to it, a pipeline bound in the primary that the secondary does not get, two threads
-recording the two parts of one picture, and a secondary inside a query on a GPU without the feature that allows it.
-The framework gains six functions of <code>Secondary.hpp</code>, in its Commands module: the two inheritance structures,
-beginning a secondary, the two checks before one runs, and running them. 15 tests, 5 of which need a GPU.</p>
+<p>One rendering recorded in parts, on several threads at once, into secondary command buffers that one primary runs.
+First measured on the course's GPU: a secondary drawing inside a primary's rendering, each way the two can disagree,
+what a secondary is not given, and a secondary inside a query. Your FRG gains six functions in <code>Secondary.cpp</code>: two
+structures a secondary is begun with, the begin, two checks, and the run; 15 tests, 5 of which need a GPU.</p>
 <p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each
 checked.</p>
 <div class="fig"><!-- diagram:l61-route -->
@@ -135,7 +130,7 @@ checked.</p>
   <text x="719.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 12</text>
   <text x="719.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run</text>
 </svg></div>
-<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
 
 <h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
 
@@ -143,11 +138,14 @@ checked.</p>
 <div class="bite" id="step-1" data-title="Step 1 · A rendering recorded in parts">
 <h3><span class="num">Step 1</span>A rendering recorded in parts</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p><a href="60-command-pools-per-thread.html">Lesson 60</a>'s pools let threads record at once, but each into a primary command buffer of its own, and one rendering
-lives in one command buffer: its <code>vkCmdBeginRendering</code> and <code>vkCmdEndRendering</code> and everything between. A secondary
-command buffer is the way to split it. Allocated with <code>VK_COMMAND_BUFFER_LEVEL_SECONDARY</code> (<code>AllocateSecondary</code>,
-<a href="15-buffers-and-staging.html#step-13">Lesson 15</a>, Step 13), recorded on any thread from that thread's pool, it is never submitted: a primary runs it with
-<code>vkCmdExecuteCommands</code>, as if its commands were the primary's own, in the order the primary names them.</p>
+<p><strong>What it is for.</strong> <a href="60-command-pools-per-thread.html">Lesson 60</a>'s pools let several threads record at once, each into a command buffer of
+its own. But one rendering, everything from its <code>vkCmdBeginRendering</code> to its <code>vkCmdEndRendering</code>, lives in one command
+buffer, so a big pass still records on one thread. A secondary command buffer splits it.</p>
+<p><strong>Where it sits.</strong> A command buffer is one of two kinds, fixed when it is allocated
+(<a href="15-buffers-and-staging.html#step-4">Lesson 15</a>, Step 4): a <em>primary</em> is submitted to a queue; a <em>secondary</em> never is.
+<code>AllocateSecondary</code> (<a href="15-buffers-and-staging.html#step-13">Lesson 15</a>, Step 13) hands out secondaries. A primary runs them with one
+command, <code>vkCmdExecuteCommands(primary, count, secondaries)</code>: their commands run as if recorded in the primary at that
+point, in the order given. Each secondary can be recorded on its own thread, from that thread's own pool:</p>
 <div class="fig"><!-- diagram:l61-nesting -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l61-nesting" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -172,13 +170,12 @@ command buffer is the way to split it. Allocated with <code>VK_COMMAND_BUFFER_LE
   <line x1="498" y1="180" x2="454" y2="134" stroke="#4A5568" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ah-l61-nesting)"/>
   <text x="20" y="242" text-anchor="start" font-size="12" fill="#2D3748">Recorded first, at the same time, each told the attachments it will draw into; run in order, where the primary says.</text>
 </svg></div>
-<p>Measured (<a href="renders/61/measure61.cpp"><code>renders/measure61.cpp</code></a>, run by <a href="renders/61/make.sh"><code>renders/make.sh</code></a>; what it printed is in <a href="renders/61/make.out"><code>renders/make.out</code></a>, and the
-specification's words the layer quoted with each report in <a href="renders/61/words.out"><code>renders/words.out</code></a>), with the validation layer 1.4.357 on
-lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318). Its messenger lets every call the layer reports go on to the driver (it
-returns <code>VK_FALSE</code>), so that what the driver then does can be seen too; the tests' messenger does the opposite, and
-asks the layer to stop such a call (it returns <code>VK_TRUE</code>). First a secondary that clears the whole picture green inside
-the primary's rendering, and two threads that each record a secondary, one clearing columns 0 and 1 red, the other the
-rest blue:</p>
+<p><strong>By numbers.</strong> <a href="renders/61/measure61.cpp"><code>renders/measure61.cpp</code></a>, run by <a href="renders/61/make.py"><code>renders/make.py</code></a>, in plain Vulkan on the course's GPU, lavapipe
+(llvmpipe, a GPU in software), with validation layer 1.4.357. Its messenger answers <code>VK_FALSE</code>, as FRG's does
+(<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24): a call the layer reports still reaches the driver, so what the driver then
+draws can be seen. Each case runs in a process of its own. First, one secondary that clears the 64 by 64 picture green
+inside the primary's rendering; then two threads, each recording a secondary from its own pool, one clearing columns 0
+and 1 red, the other the rest blue:</p>
 <pre><code>a secondary that clears the whole picture green, run inside the primary's rendering:
     the layer: nothing
     pixel (0, 0): rgba(0, 255, 0, 255)</code></pre>
@@ -188,18 +185,59 @@ rest blue:</p>
     pixel (1, 0): rgba(255, 0, 0, 255)
     pixel (2, 0): rgba(0, 0, 255, 255)
     pixel (3, 0): rgba(0, 0, 255, 255)</code></pre>
+<p>The layer reported nothing either time, and each pixel printed has the colour its secondary cleared it to: pixel
+(0, 0) green; in row 0, pixels 0 and 1 red, 2 and 3 blue.</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · What a secondary is told</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-2" data-title="Step 2 · What a secondary is told">
 <h3><span class="num">Step 2</span>What a secondary is told</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A secondary that draws is recorded before the rendering it will run in exists, so its begin-info tells it the
-rendering instead: a <code>VkCommandBufferInheritanceRenderingInfo</code> with the colour attachments' formats, in order, the depth
-and stencil formats, the samples and the <span class="no-term">view</span> mask, in the <code>pNext</code> of a <code>VkCommandBufferInheritanceInfo</code>. And it is
-begun with <code>RENDER_PASS_CONTINUE</code>: its commands run inside a rendering. The primary, in turn, begins its rendering with
-<code>VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT</code>. Each way the two can disagree, one at a time (the stencil, and
-three more, follow):</p>
+<p>A secondary that draws is recorded before the rendering it will run in has begun. The rendering's <em>attachments</em>, the
+images its draws write into (<a href="21-pipeline-builder.html#step-1">Lesson 21</a>, Step 1), are named only when <code>vkCmdBeginRendering</code> is
+recorded, so the secondary is told them when it is begun, in a <code>VkCommandBufferInheritanceRenderingInfo</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>What it says</th>
+<th>One RGBA8 attachment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>colorAttachmentCount</code>, <code>pColorAttachmentFormats</code></td>
+<td>the colour attachments' formats, in order: a count and a pointer</td>
+<td>1, <code>R8G8B8A8_UNORM</code></td>
+</tr>
+<tr>
+<td><code>depthAttachmentFormat</code>, <code>stencilAttachmentFormat</code></td>
+<td>the depth and the stencil attachment's format, <code>UNDEFINED</code> for none</td>
+<td><code>UNDEFINED</code>, <code>UNDEFINED</code></td>
+</tr>
+<tr>
+<td><code>rasterizationSamples</code></td>
+<td>the samples each pixel has (<a href="45-multisampling-and-resolve.html#step-1">Lesson 45</a>, Step 1)</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>viewMask</code></td>
+<td>which array layers each draw renders into, a bit each (multiview: <a href="21-pipeline-builder.html#step-15">Lesson 21</a>, Step 15's Deeper box); 0 is off</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>flags</code></td>
+<td>the rendering's own flags; FRG leaves them 0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>That structure goes in the <code>pNext</code> chain (<a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5) of a <code>VkCommandBufferInheritanceInfo</code>,
+the <em>inheritance info</em> <code>vkBeginCommandBuffer</code> takes for a secondary. The secondary is begun with
+<code>VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT</code>: its commands will run inside a rendering. The primary, in its turn,
+begins the rendering with <code>VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT</code>.</p>
+<p>What the secondary was told is checked against the rendering when the primary records <code>vkCmdExecuteCommands</code>. Each way
+the two can disagree, one at a time, with the same green secondary:</p>
 <pre><code>the same, the primary's rendering begun without CONTENTS_SECONDARY_COMMAND_BUFFERS:
     the layer: VUID-vkCmdExecuteCommands-flags-06024
     pixel (0, 0): rgba(0, 255, 0, 255)
@@ -218,19 +256,16 @@ the secondary told 4 samples, the attachment has 1:
 the secondary told view mask 1, the rendering has 0:
     the layer: VUID-vkCmdExecuteCommands-viewMask-06031
     pixel (0, 0): rgba(0, 255, 0, 255)</code></pre>
-<p>Every one got the layer's error (1.4.357), each its own VUID of <code>vkCmdExecuteCommands</code>; and, the call let through,
-every one drew the green anyway on this driver. The specification's words for each are in <a href="renders/61/words.out"><code>renders/words.out</code></a>: the count "must be equal to the
-VkRenderingInfo::colorAttachmentCount parameter to vkCmdBeginRendering", and so on. Those words also say where a
-format counts, which was not measured here: the rules for a colour format (06028) and for the depth format (06029)
-each hold only if that attachment's image view "is not VK_NULL_HANDLE". So a mismatch is checked only where the primary
-has something to compare; not for an attachment with no image view, nor for a depth format the rendering does not
-have. Nothing on this GPU shows the mistake in the picture; what another driver draws, the specification does
-not say.</p>
-<p>Four more, each recorded in a process of its own and never run, since the layer speaks as <code>vkCmdExecuteCommands</code> is
+<p>Each one is an error of the layer (1.4.357), its own VUID of <code>vkCmdExecuteCommands</code>; and, the call let through, each
+drew the green anyway on this driver. What another driver draws, the specification does not say. Its words for each
+rule are in <a href="renders/61/words.out"><code>renders/words.out</code></a>. They also say where a format counts: the colour rule (06028) and the depth rule
+(06029) hold only where that attachment's image view "is not VK_NULL_HANDLE". So a format is compared only where the
+rendering has the attachment; that was read there, not measured.</p>
+<p>Five more runs, four of them mistakes, recorded and never run, since the layer speaks as <code>vkCmdExecuteCommands</code> is
 recorded: the stencil format; the samples, where the rendering has only a depth or only a stencil attachment (the
-depth-only rendering first with a secondary that matches it, to show that the layer then says nothing); and a
-rendering begun <code>SUSPENDING</code> as well, its <code>CONTENTS</code> flag aside (<code>SUSPENDING</code> is Vulkan's other way to split a
-rendering: one begun with it is taken up again by a later one begun <code>RESUMING</code>, usually in another command buffer):</p>
+depth-only one first with a secondary that matches it); and a rendering begun <code>SUSPENDING</code> as well. A rendering begun
+<code>SUSPENDING</code> is carried on by a later rendering begun <code>RESUMING</code>, usually in another command buffer; each still begins
+and ends in one. That is Vulkan's other way to split one pass's drawing over command buffers.</p>
 <pre><code>the secondary told no stencil, the rendering has an S8_UINT stencil attachment:
     the layer: VUID-vkCmdExecuteCommands-pStencilAttachment-06030
 a rendering with a D32_SFLOAT depth attachment only; the secondary told it, 1 sample:
@@ -241,17 +276,18 @@ a rendering with an S8_UINT stencil attachment only; the secondary told it, 4 sa
     the layer: VUID-vkCmdExecuteCommands-pNext-06037
 the rendering begun SUSPENDING as well; the secondary told flags 0, as every one here:
     the layer: VUID-vkCmdExecuteCommands-flags-06026</code></pre>
-<p>The samples are three rules, one for each kind of attachment: 06035 for colour (the 4-samples case above), 06036 for
-depth and 06037 for stencil. And the secondary's own rendering flags, which FRG always leaves 0, must equal the
-rendering's apart from <code>CONTENTS</code>: 06026.</p>
+<p>So the samples have three rules, one for each kind of attachment the rendering has: 06035 colour, 06036 depth, 06037
+stencil. And the secondary's own <code>flags</code> must equal the rendering's, <code>CONTENTS_SECONDARY_COMMAND_BUFFERS</code> aside
+(06026).</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · How it is begun, and how often it runs</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-3" data-title="Step 3 · How it is begun, and how often it runs">
 <h3><span class="num">Step 3</span>How it is begun, and how often it runs</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Two more mistakes, measured the same way: a secondary begun without <code>RENDER_PASS_CONTINUE</code>, and one secondary named
-twice. Then the second case put right:</p>
+<p>Two more mistakes: a secondary begun without <code>RENDER_PASS_CONTINUE</code>, and one secondary named twice in one
+<code>vkCmdExecuteCommands</code>. Then the second put right with <code>SIMULTANEOUS_USE</code>, the flag that lets one command buffer be in
+use more than once at a time (<a href="59-multi-queue-submission.html#step-4">Lesson 59</a>, Step 4):</p>
 <pre><code>the secondary begun without RENDER_PASS_CONTINUE, run inside the rendering:
     the layer: VUID-vkCmdExecuteCommands-pCommandBuffers-00096
     (no clear recorded in it: outside RENDER_PASS_CONTINUE it has no rendering)
@@ -261,11 +297,10 @@ one secondary, without SIMULTANEOUS_USE, executed twice in one primary:
 the same, begun with SIMULTANEOUS_USE:
     the layer: nothing
     pixel (0, 0): rgba(0, 255, 0, 255)</code></pre>
-<p>A secondary run inside a rendering must have been begun with <code>RENDER_PASS_CONTINUE</code> (00096); one without it is for work
-outside any rendering, a copy or a dispatch, and there it must not have it: that is the specification's rule
-<code>VUID-vkCmdExecuteCommands-pCommandBuffers-00100</code>, which was not measured here. One secondary named twice in one
-<code>vkCmdExecuteCommands</code> needs <code>SIMULTANEOUS_USE</code> (00093); with it, nothing was reported. And a primary is never run by
-another (00088):</p>
+<p>A secondary run inside a rendering must have been begun with <code>RENDER_PASS_CONTINUE</code> (00096). One that runs outside any
+rendering, for a copy or a fill, is begun without it: with it, and no rendering to inherit, the begin itself is an
+error (06002), which Step 8 shows. A secondary named twice needs <code>SIMULTANEOUS_USE</code> (00093). And a primary is never run
+by another:</p>
 <pre><code>a primary command buffer executed as if it were a secondary:
     the layer: VUID-vkCmdExecuteCommands-pCommandBuffers-00088</code></pre>
 <div class="step-next"><a href="#step-4">Next: Step 4 · What a secondary is not given</a><button type="button" data-step="step-3">Mark this step done</button></div>
@@ -274,21 +309,24 @@ another (00088):</p>
 <div class="bite" id="step-4" data-title="Step 4 · What a secondary is not given">
 <h3><span class="num">Step 4</span>What a secondary is not given</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The specification (Vulkan-Docs 1.4.357) is short about the rest: "the secondary command buffer inherits no state from
-the primary command buffer", and after <code>vkCmdExecuteCommands</code>, "all state of the primary command buffer is undefined".
-One exception matters here: inside a rendering, "the render pass and subpass state is not disturbed by executing
-secondary command buffers", so the rendering itself goes on, and the primary is still inside it. What a secondary
-does have is what its own begin-info defines, which Step 2 listed. Measured, with a pipeline that draws one white triangle over the picture: bound, with its viewport and
-scissor, in the primary before the secondary runs, and then in the secondary itself:</p>
+<p>The specification (Vulkan-Docs 1.4.357, chapter "<span class="no-term">Command Buffers</span>") is short: "the secondary command buffer
+inherits no state from the primary command buffer", and after <code>vkCmdExecuteCommands</code>, "all state of the primary command
+buffer is undefined". <em>State</em> is what a draw uses without naming it: the <span class="no-term">pipeline</span> bound
+(<a href="21-pipeline-builder.html#step-1">Lesson 21</a>, Step 1), the viewport and scissor (<a href="18-viewport-arrays.html#step-1">Lesson 18</a>, Step 1), the
+descriptor sets (<a href="30-descriptors.html#step-1">Lesson 30</a>, Step 1), the push constants (<a href="04-color-from-math.html#step-1">Lesson 04</a>, Step 1). One
+exception: inside a rendering, "the render pass and subpass state is not disturbed by executing secondary command
+buffers", so the primary is still inside its rendering afterwards.</p>
+<p>Measured with a <span class="no-term">pipeline</span> whose one triangle covers the picture in white: bound, with its viewport and scissor, in
+the primary before the secondary runs; then bound and set in the secondary itself:</p>
 <pre><code>pipeline, viewport and scissor set in the primary; the secondary only draws:
     the layer: VUID-vkCmdDraw-None-08606
     pixel (0, 0): rgba(255, 255, 255, 255)
 a secondary that sets the pipeline, viewport and scissor itself, then draws:
     the layer: nothing
     pixel (0, 0): rgba(255, 255, 255, 255)</code></pre>
-<p>The secondary that only drew was reported as it was recorded: "a valid pipeline must be bound" (08606). Let through,
-this driver then drew white, as if the primary's pipeline were the secondary's, which a correct program cannot count on. A secondary binds what it uses;
-the primary binds again after it, if it draws more.</p>
+<p>The secondary that only drew was reported as it was recorded: "a valid pipeline must be bound" (08606,
+<a href="renders/61/words.out"><code>renders/words.out</code></a>). Let through, this driver drew white with the primary's <span class="no-term">pipeline</span>, which a correct program
+cannot count on. A secondary binds and sets what it uses; the primary binds again after it, if it draws more.</p>
 <div class="fig"><!-- diagram:l61-inherited -->
 <svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l61-inherited" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -320,13 +358,14 @@ the primary binds again after it, if it draws more.</p>
 <div class="bite" id="step-5" data-title="Step 5 · Queries, and a feature this GPU lacks">
 <h3><span class="num">Step 5</span>Queries, and a feature this GPU lacks</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A query is a number the GPU counts between a begin and an end recorded around other commands, read back afterwards
-(<a href="81-occlusion-and-pipeline-statistics-queries.html">Lesson 81</a> teaches the two kinds named here, <a href="80-timestamp-queries.html">Lesson 80</a> the timestamp kind). A primary may
-have a query running around its rendering: an occlusion query, counting the samples that pass (exactly, when it is
-begun with the flag <code>PRECISE</code>; without it, the count tells only zero from not zero), or a <span class="no-term">pipeline</span>-statistics
-query, counting such things as the runs of the vertex shader. Running a secondary inside one needs the device feature <code>inheritedQueries</code>, and the
-secondary told so: <code>occlusionQueryEnable</code>, the query's flags, the statistics. The course's GPU has no
-<code>inheritedQueries</code> (line 1):</p>
+<p>A <em>query</em> counts while the GPU runs commands: begun before them, ended after them, read back later
+(<a href="81-occlusion-and-pipeline-statistics-queries.html#step-1">Lesson 81</a>, Step 1 teaches it). An <em>occlusion query</em> counts the samples that pass the depth test
+and the other tests of each fragment; begun with <code>VK_QUERY_CONTROL_PRECISE_BIT</code>, its count is exact, and without it
+only zero or not zero is promised. A <em><span class="no-term">pipeline</span>-statistics query</em> counts what stages did, such as the runs of the
+vertex shader. A secondary may run while a query of its primary's is active only on a device with the feature
+<code>inheritedQueries</code>, and only if its inheritance info says so: <code>occlusionQueryEnable</code>, <code>queryFlags</code>,
+<code>pipelineStatistics</code>. The course's GPU lacks the feature; it has <code>pipelineStatisticsQuery</code>, the feature a statistics
+query needs (line 1). Then a secondary run inside an occlusion query, and one only begun with <code>occlusionQueryEnable</code>:</p>
 <pre><code>inheritedQueries: no; pipelineStatisticsQuery: yes</code></pre>
 <pre><code>a secondary run inside an occlusion query, begun without occlusionQueryEnable:
     the layer: VUID-vkCmdExecuteCommands-commandBuffer-00101
@@ -334,16 +373,16 @@ secondary told so: <code>occlusionQueryEnable</code>, the query's flags, the sta
     the layer's errors in all: 2
 a secondary begun with occlusionQueryEnable, on a device without inheritedQueries:
     the layer: VUID-VkCommandBufferInheritanceInfo-occlusionQueryEnable-00056</code></pre>
-<p>So here no secondary can run while any query is active: "If the inheritedQueries feature is not enabled, commandBuffer
-must not have any queries active" (00101); and one begun with <code>occlusionQueryEnable</code> is itself an error without the
-feature (00056). The layer also reported 00102, the secondary's missing <code>occlusionQueryEnable</code>, which no secondary can
-set here. With the feature, three rules follow, in the specification's words (00102 as the layer quoted it, in
-<a href="renders/61/words.out"><code>renders/words.out</code></a>; 00103 and 00104 from the registry the layer 1.4.357 comes with, <code>validusage.json</code>, not from a run):
-the secondary
-"must have been recorded with VkCommandBufferInheritanceInfo::occlusionQueryEnable set to VK_TRUE" (00102), "with
-VkCommandBufferInheritanceInfo::queryFlags having all bits set that are set for the query" (00103), and with
-"pipelineStatistics having all bits set that are set in the VkQueryPool the query uses" (00104). Those three were not
-run here: the check of Step 10 tests them with made-up states only.</p>
+<p>Without the feature, "commandBuffer must not have any queries active" (00101), and <code>occlusionQueryEnable</code> must be
+<code>VK_FALSE</code> (00056). The layer also reported 00102, the <code>occlusionQueryEnable</code> the first secondary lacked, which no
+secondary can set here. With the feature, a secondary must have been told each query it runs inside:
+<code>occlusionQueryEnable</code> for an occlusion query (00102), and two more rules, whose words are from the registry the layer
+comes with (<code>validusage.json</code>), not from a run, since no secondary runs inside a query here. 00103: "If commandBuffer
+has a VK_QUERY_TYPE_OCCLUSION query active, then each element of pCommandBuffers must have been recorded with
+VkCommandBufferInheritanceInfo::queryFlags having all bits set that are set for the query". 00104: "If commandBuffer
+has a VK_QUERY_TYPE_PIPELINE_STATISTICS query active, then each element of pCommandBuffers must have been recorded with
+VkCommandBufferInheritanceInfo::pipelineStatistics having all bits set that are set in the VkQueryPool the query uses":
+the statistics of the query's pool.</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · One file</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -364,19 +403,52 @@ run here: the check of Step 10 tests them with made-up states only.</p>
 <tbody>
 <tr>
 <td><code>frg/src/Commands/Secondary.cpp</code> (new)</td>
-<td>the two inheritance structures, <code>BeginSecondary</code>, the two checks, <code>ExecuteSecondaries</code></td>
+<td><code>MakeInheritanceRendering</code>, <code>MakeInheritanceInfo</code>, <code>BeginSecondary</code>, <code>ValidateSecondaryInRendering</code>, <code>ValidateInheritedQueries</code>, <code>ExecuteSecondaries</code></td>
 <td>7 to 11</td>
 </tr>
 </tbody>
 </table>
-<p>The file starts as frg/src/README.md shows: the module's <code>Pch.hpp</code>, then its own header, <code>Commands/Secondary.hpp</code>. Its
-six functions go inside the module's namespace, <code>FRG::Commands</code>, with a <code>using namespace FRG::Core;</code> line above it, for
-<code>Result</code>, <code>Error</code> and <code>NameOf</code>.</p>
+<p>The file starts as <code>frg/src/README.md</code> shows: the module's <code>Pch.hpp</code>, then <code>Commands/Secondary.hpp</code>. Its functions go
+inside <code>namespace FRG::Commands</code>, with a <code>using namespace FRG::Core;</code> line above it, for <code>Result</code>, <code>Error</code> and
+<code>NameOf</code>.</p>
 <p><code>Secondary.hpp</code> is given, with <code>InheritedRendering</code>, <code>InheritedQueries</code> and <code>ActiveQueries</code>. It also declares
-<code>InheritedRenderPass</code>, and a second <code>MakeInheritanceInfo</code> and a second <code>BeginSecondary</code> that take one: those two are
-<a href="67-render-passes-and-subpasses.html">Lesson 67</a>'s. Leave them unwritten; nothing calls them here. Run <code>TestEngine.bat 61</code>
-(Linux: <code>./TestEngine.sh 61</code>) before writing anything. All 15 tests wait, for six functions:</p>
-<pre><code>  0 of 15 passing.  15 waiting for functions not written yet.
+<code>InheritedRenderPass</code>, a second <code>MakeInheritanceInfo</code> and <code>BeginSecondary</code> that take one, and
+<code>ValidateSecondaryInRenderPass</code>: those are <a href="67-render-passes-and-subpasses.html">Lesson 67</a>'s. Leave them unwritten; nothing calls them here.
+Run <code>TestEngine.bat 61</code> from the <code>frg</code> folder before writing anything. All 15 tests wait, for six functions:</p>
+<pre><code>Lesson 61 · Secondary command buffers and inherited queries
+
+<span class="waiting">  waiting   The rendering a secondary inherits becomes VkCommandBufferInheritanceRenderingInfo</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   The queries a secondary may run inside become VkCommandBufferInheritanceInfo</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A secondary that matches the rendering it runs in draws no message</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A rendering begun without CONTENTS_SECONDARY_COMMAND_BUFFERS is reported</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A rendering begun with any other flag is reported: a secondary is told none</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A different number of colour attachments is reported, and stops the pairing</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A colour format that differs is reported with its attachment and both formats</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Depth, stencil, samples and viewMask are each compared, and all are reported</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Without inheritedQueries, a secondary may run inside no query at all</span>
+            for ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   With inheritedQueries, a secondary must have been told every query it runs inside</span>
+            for ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Executing no secondaries is refused before Vulkan sees it</span>
+            for ExecuteSecondaries(VkCommandBuffer_T*, std::span&lt;VkCommandBuffer_T* const&gt;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A secondary begun by BeginSecondary runs inside the primary's rendering, and draws</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Two threads record a secondary each, from their own pools, and one primary runs both</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A secondary begun outside rendering runs outside it</span>
+            for BeginSecondary(CommandBuffer&amp;, InheritedRendering const*, InheritedQueries const&amp;, unsigned int), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   ValidateSecondaryInRendering agrees with the validation layer</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+
+  0 of 15 passing.  15 waiting for functions not written yet.
 
 
 Not implemented yet: lesson 61 needs 6 functions.
@@ -389,8 +461,7 @@ Not implemented yet: lesson 61 needs 6 functions.
     ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool)
     ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;)
 
-Write these, then run  ./TestEngine.sh 61  again.</code></pre>
-<p>Ten of the tests need no GPU; five need one.</p>
+Write these, then run  TestEngine.bat 61  again.</code></pre>
 <div class="step-next"><a href="#step-7">Next: Step 7 · What a secondary is told</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -400,68 +471,57 @@ Write these, then run  ./TestEngine.sh 61  again.</code></pre>
 <div class="bite" id="step-7" data-title="Step 7 · What a secondary is told">
 <h3><span class="num">Step 7</span>What a secondary is told</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>VkCommandBufferInheritanceRenderingInfo MakeInheritanceRendering(const InheritedRendering&amp; rendering) noexcept;   VkCommandBufferInheritanceInfo MakeInheritanceInfo(const InheritedQueries&amp; queries, const VkCommandBufferInheritanceRenderingInfo* rendering) noexcept;</code></div>
-<p class="part-of-step">The job</p><p>Two translations, from the framework's descriptions into Vulkan's structures. <code>MakeInheritanceRendering</code> turns an
-<code>InheritedRendering</code> (the attachments a secondary will draw into) into a <code>VkCommandBufferInheritanceRenderingInfo</code>.
-<code>MakeInheritanceInfo</code> turns an <code>InheritedQueries</code> (the queries it may run inside) into a
-<code>VkCommandBufferInheritanceInfo</code>, with the rendering structure, or null, as its <code>pNext</code>. Both go in the new file
-<code>Secondary.cpp</code>; neither calls Vulkan, and neither can fail.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>The rendering, field by field.</strong> Step 2 listed what a secondary that draws is told: the colour attachments'
-   formats, in order, the depth and stencil formats, the samples and the <span class="no-term">view</span> mask. <code>MakeInheritanceRendering</code> puts
-   each into its field of the Vulkan structure, and sets the structure's type, which Vulkan reads before anything else.</li>
-<li><strong>Pointing, not copying.</strong> The Vulkan structure holds no formats: it has a count and a pointer. The count is the
-   vector's size, and the pointer is the vector's own memory, inside the <code>InheritedRendering</code> the caller gave. So that
-   description must outlive the structure; the header says so ("keep it alive").</li>
-<li><strong>The queries.</strong> <code>MakeInheritanceInfo</code> says which of the primary's queries the secondary may run inside (Step 5):
-   whether an occlusion query, with which flags, and which statistics (statistics may be named only where the device
-   has the <code>pipelineStatisticsQuery</code> feature enabled, <code>VUID-VkCommandBufferInheritanceInfo-pipelineStatistics-00058</code>;
-   Step 5's first line shows this GPU has it). Vulkan's <code>occlusionQueryEnable</code> is a <code>VkBool32</code>,
-   a number, so the description's <code>bool</code> becomes one of Vulkan's two values, <code>VK_TRUE</code> or <code>VK_FALSE</code>.</li>
-<li><strong>Nested through <code>pNext</code>.</strong> The rendering structure extends the inheritance info: the info's <code>pNext</code> points at it.
-   A secondary that runs outside any rendering, a copy or a fill, has only the outer structure, and a null <code>pNext</code>.
-   Again a pointer, not a copy: the rendering structure must outlive the info.</li>
-<li><strong>No render pass.</strong> The info also has a render pass, a subpass and a framebuffer, for primaries that use render pass
-   objects (<a href="67-render-passes-and-subpasses.html">Lesson 67</a> adds a second <code>MakeInheritanceInfo</code> for those). The framework draws with dynamic
-   rendering (<a href="21-pipeline-builder.html">Lesson 21</a>), so they stay null: a structure made value-initialised starts with every field
-   zero or null, and these are simply not set.</li>
-<li><strong>Nothing can fail.</strong> Both functions only fill a structure, so the header declares them <code>noexcept</code>, and they
-   return the structures themselves, not a <code>Result</code>.</li>
-</ol>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>Secondary.cpp</code>, inside <code>FRG::Commands</code>, <code>MakeInheritanceRendering</code>: make a value-initialised
-   <code>VkCommandBufferInheritanceRenderingInfo</code>, and set its type to
-   <code>VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO</code>.</li>
-<li>Set its colour attachment count to the number of colour formats the description has, as a <code>uint32_t</code>, and its
-   colour formats pointer to that vector's own data.</li>
-<li>Copy the description's depth format, stencil format, samples and <span class="no-term">view</span> mask into the fields of the same meaning.
-   Return the structure.</li>
-<li><code>MakeInheritanceInfo</code>: make a value-initialised <code>VkCommandBufferInheritanceInfo</code>, set its type to
-   <code>VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO</code>, and its <code>pNext</code> to the rendering pointer given.</li>
-<li>Set <code>occlusionQueryEnable</code> to <code>VK_TRUE</code> when the queries' occlusion flag is set and <code>VK_FALSE</code> when not;
-   <code>queryFlags</code> to the queries' occlusion flags; <code>pipelineStatistics</code> to their statistics. Return the structure, its
-   render pass, subpass and framebuffer left null.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>sType</code> of each structure set</strong></td><td style="padding:4px 8px">Vulkan reads a structure's type before anything else. The two first tests check both types, and the three drawing tests check them before they hand the structures to Vulkan. The rendering structure's type left unset is caught (renders/mutations.out, "rendering: sType not set").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>colorAttachmentCount</code> is the number of colour formats, and <code>pColorAttachmentFormats</code> the vector's own memory</strong></td><td style="padding:4px 8px">the header: "pColorAttachmentFormats points into rendering: keep it alive". The test compares the pointer with the description's <code>colorFormats.data()</code>: a copy fails it. The pointer left out is caught, by the first test and by every test that draws (renders/mutations.out, "rendering: formats pointer lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>depthAttachmentFormat</code>, <code>stencilAttachmentFormat</code>, <code>rasterizationSamples</code> and <code>viewMask</code> copied as given</strong></td><td style="padding:4px 8px">the header: "its count, formats, samples and <span class="no-term">view</span> mask". The test sets each to a value of its own (<code>D32_SFLOAT</code>, <code>S8_UINT</code>, 4 samples, <span class="no-term">view</span> mask 3) and reads each back. The stencil copied from the depth, and the samples left out, are each caught (renders/mutations.out, "rendering: stencil from depth", "rendering: samples lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>pNext</code> of the inheritance info is the rendering pointer given</strong></td><td style="padding:4px 8px">the header: "with rendering (null outside rendering) as its pNext". The test checks both cases. Not chained, it is caught by the test and by every test that draws (renders/mutations.out, "info: rendering not chained").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>occlusionQueryEnable</code> is <code>VK_TRUE</code> or <code>VK_FALSE</code> from the queries' occlusion flag; <code>queryFlags</code> the occlusion flags; <code>pipelineStatistics</code> the statistics</strong></td><td style="padding:4px 8px">Step 5: they say which of the primary's queries the secondary may run inside. The test sets all three and reads them back. Occlusion ignored, and the statistics left out, are each caught (renders/mutations.out, "info: occlusion ignored", "info: statistics lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no render pass, subpass or framebuffer</strong></td><td style="padding:4px 8px">the header: "Its render pass, subpass and framebuffer stay null: the engine draws with dynamic rendering". The test checks that <code>renderPass</code> is <code>VK_NULL_HANDLE</code>. A render pass named is caught by that test, and by the three drawing tests: the layer 1.4.357 reports their secondaries' begin, "renderPass Invalid VkRenderPass Object 0x1", the made-up handle, and the tests' messenger (<code>VK_TRUE</code>) stops the call, so <code>BeginSecondary</code> fails (renders/mutations.out, "info: a render pass named"; that run's whole output is renders/mutation-runs/27.txt, and the layer's words are line 81 of renders/unguarded-runs/05.txt, the same mistake run with the tests' two guards off).</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The rendering a secondary inherits becomes VkCommandBufferInheritanceRenderingInfo</span></li><li><span class="no-term">The queries a secondary may run inside become VkCommandBufferInheritanceInfo</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Value-initialise each structure (<code>{}</code>) so that every field you do not set is zero or null; then set <code>sType</code> and the
-fields above. <code>size()</code> is a <code>size_t</code> and the count a <code>uint32_t</code>: <code>static_cast&lt;uint32_t&gt;</code>. The <code>VkBool32</code> comes from a
-<code>?:</code> on the <code>bool</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>MakeInheritanceRendering(rendering):
-    info = zeroed, sType = COMMAND_BUFFER_INHERITANCE_RENDERING_INFO
-    colorAttachmentCount    = rendering.colorFormats.size()
-    pColorAttachmentFormats = rendering.colorFormats.data()
-    depthAttachmentFormat   = rendering.depthFormat
-    stencilAttachmentFormat = rendering.stencilFormat
-    rasterizationSamples    = rendering.samples
-    viewMask                = rendering.viewMask
-    return info
-
-MakeInheritanceInfo(queries, rendering):
-    info = zeroed, sType = COMMAND_BUFFER_INHERITANCE_INFO
-    pNext                = rendering            (null outside rendering)
-    occlusionQueryEnable = VK_TRUE if queries.occlusion else VK_FALSE
-    queryFlags           = queries.occlusionFlags
-    pipelineStatistics   = queries.statistics
-    return info                                 (render pass stays null)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>VkCommandBufferInheritanceRenderingInfo MakeInheritanceRendering(const InheritedRendering&amp; rendering) noexcept
+<p>Two translations, from the framework's descriptions into Vulkan's structures, neither calling Vulkan.
+<code>MakeInheritanceRendering</code> turns an <code>InheritedRendering</code>, Step 2's table as <code>Secondary.hpp</code> holds it, into the
+<code>VkCommandBufferInheritanceRenderingInfo</code>. <code>MakeInheritanceInfo</code> turns an <code>InheritedQueries</code>, Step 5's three fields,
+into the inheritance info, with the rendering structure, or null, as its <code>pNext</code>.</p>
+<pre><code>InheritedRendering r;
+r.colorFormats = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT};   // two colour attachments
+r.depthFormat = VK_FORMAT_D32_SFLOAT;           // no stencil: UNDEFINED; samples 1 and view mask 0, the defaults
+VkCommandBufferInheritanceRenderingInfo ri = MakeInheritanceRendering(r);
+    // sType ..._INHERITANCE_RENDERING_INFO; colorAttachmentCount 2, pColorAttachmentFormats r.colorFormats.data();
+    // depthAttachmentFormat D32_SFLOAT, stencilAttachmentFormat UNDEFINED; rasterizationSamples 1; viewMask 0
+InheritedQueries q;
+q.occlusion = true;                             // it may run inside an occlusion query; flags 0, statistics 0
+VkCommandBufferInheritanceInfo info = MakeInheritanceInfo(q, &amp;ri);
+    // sType ..._INHERITANCE_INFO; pNext &amp;ri; occlusionQueryEnable VK_TRUE, queryFlags 0, pipelineStatistics 0;
+    // renderPass VK_NULL_HANDLE, subpass 0, framebuffer VK_NULL_HANDLE
+</code></pre>
+<p><strong>The contract.</strong> Each structure's <code>sType</code> set; every field from the description, <code>occlusion</code> as <code>VK_TRUE</code> or
+<code>VK_FALSE</code>, and the formats by a pointer into the description's own vector. <code>pNext</code> is <code>rendering</code>; nothing else set.</p>
+<p>The render pass, subpass and framebuffer left null are for render pass objects (<a href="67-render-passes-and-subpasses.html">Lesson 67</a>); FRG draws with
+dynamic rendering. Further cases, from the tests:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MakeInheritanceInfo(InheritedQueries{}, nullptr)</code>: outside any rendering</td>
+<td><code>pNext</code> null, <code>occlusionQueryEnable</code> <code>VK_FALSE</code>, <code>queryFlags</code> and <code>pipelineStatistics</code> 0</td>
+</tr>
+<tr>
+<td><code>MakeInheritanceRendering</code> of two colour formats, <code>D32_SFLOAT</code>, <code>S8_UINT</code>, 4 samples, <span class="no-term">view</span> mask 3</td>
+<td>each as given, the count 2</td>
+</tr>
+<tr>
+<td><code>MakeInheritanceInfo</code> of <code>occlusion</code>, <code>PRECISE</code> and the fragment shader's runs</td>
+<td><code>VK_TRUE</code>, <code>PRECISE</code>, that statistic</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that copies the formats into a vector of its own and points at that. What is <code>ri.pColorAttachmentFormats</code>?</p><details><summary>The answer</summary><p>A pointer to the same two formats in another place, not <code>r.colorFormats.data()</code>. The first test compares the two
+pointers and fails.</p></details></li><li><p>A version that never sets the rendering structure's <code>sType</code>. What is <code>ri.sType</code>?</p><details><summary>The answer</summary><p>0, which is <code>VK_STRUCTURE_TYPE_APPLICATION_INFO</code>: a driver would read the wrong structure. The first test fails.</p></details></li><li><p>A version that copies the stencil format from the depth's. The second further case's stencil?</p><details><summary>The answer</summary><p><code>D32_SFLOAT</code>. The first test sets the two apart, and fails.</p></details></li><li><p>A version that leaves <code>pNext</code> null. What is <code>info.pNext</code>, and what does a secondary begun with it lack?</p><details><summary>The answer</summary><p>Null: nothing tells the secondary the attachments. The second test reads <code>pNext</code>; Step 8 shows what the layer says.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>MakeInheritanceRendering</code> and <code>MakeInheritanceInfo</code>, in the new <code>Secondary.cpp</code>.</p>
+<details><summary>Need a reminder? A zeroed structure, and a vector&#x27;s memory</summary><p><code>VkBufferCreateInfo bi{};</code> sets every member to 0 or null; then set <code>sType</code> and the members you mean.
+A <code>std::vector&lt;int&gt; ids</code> keeps its elements in a block of its own: <code>ids.data()</code> points at the first of them, and a copy
+of <code>ids</code> has its own block, at another address. <code>ids.size()</code> counts them, as a <code>size_t</code>; <code>static_cast</code> makes a
+narrower integer type of a number: <code>static_cast&lt;uint16_t&gt;(n)</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Step 2's table names what a secondary is told. Which field of the Vulkan structure takes each, and which two of them
+are a count and a pointer?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>rendering</code> may be null. What is <code>pNext</code> then, and does anything need to change for it?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>VkCommandBufferInheritanceRenderingInfo MakeInheritanceRendering(const InheritedRendering&amp; rendering) noexcept
 {
     VkCommandBufferInheritanceRenderingInfo info{};
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO;
@@ -486,58 +546,66 @@ VkCommandBufferInheritanceInfo MakeInheritanceInfo(const InheritedQueries&amp; q
     return info;                                                            // no render pass: dynamic rendering
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 15 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The rendering a secondary inherits becomes VkCommandBufferInheritanceRenderingInfo</span>
-<span class="ok">  ok        The queries a secondary may run inside become VkCommandBufferInheritanceInfo</span></code></pre></div>
+<span class="ok">  ok        The queries a secondary may run inside become VkCommandBufferInheritanceInfo</span></code></pre><p>Two tests: the two structures, field by field.</p></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · Beginning a secondary</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-8" data-title="Step 8 · Beginning a secondary">
 <h3><span class="num">Step 8</span>Beginning a secondary</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;void&gt; BeginSecondary(CommandBuffer&amp; cb, const InheritedRendering* rendering, const InheritedQueries&amp; queries = {}, VkCommandBufferUsageFlags usage = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);</code></div>
-<p class="part-of-step">The job</p><p>Begin a secondary command buffer with what it inherits. <code>rendering</code> is the rendering it will run inside, or null for a
-secondary that runs outside any rendering (a copy, a fill); <code>queries</code> are the queries it may run inside; <code>usage</code> the
-begin flags the caller wants. The result is Lesson 59's <code>CommandBuffer::Begin</code>'s: success, or why the buffer could not
-be begun.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>The two structures, from Step 7.</strong> <code>MakeInheritanceRendering</code> gives the rendering structure, when a rendering is
-   given; <code>MakeInheritanceInfo</code> gives the inheritance info, always, pointing at the rendering structure or at nothing.</li>
-<li><strong>They live as long as the call.</strong> <code>vkBeginCommandBuffer</code> reads both structures during the call and keeps nothing,
-   so locals of this function will do (the header: "the stack will do"). But a local made inside an <code>if</code> is gone at
-   that <code>if</code>'s end: the rendering structure is made where it lasts until the begin, and only filled when there is a
-   rendering.</li>
-<li><strong>Always an inheritance info.</strong> A secondary's begin must have one, even one that runs outside any rendering:
-   "If commandBuffer is a secondary command buffer, the pInheritanceInfo member of pBeginInfo must be a valid
-   VkCommandBufferInheritanceInfo structure" (<code>VUID-vkBeginCommandBuffer-commandBuffer-00051</code>). Outside a rendering,
-   its <code>pNext</code> is null.</li>
-<li><strong>The flag follows the rendering.</strong> A secondary run inside a rendering must be begun with <code>RENDER_PASS_CONTINUE</code>,
-   and one run outside must not be (Step 3). Whether <code>rendering</code> is null is exactly that question, so the caller never
-   has to remember the flag: it is added to the usage when a rendering is given, and only then.</li>
-<li><strong>The begin itself.</strong> <code>CommandBuffer::Begin</code> (<a href="59-multi-queue-submission.html#step-16">Lesson 59</a>, Step 16) takes the usage and a
-   pointer to the inheritance info, begins the buffer, and keeps its state: a secondary has the same lifecycle as any
-   command buffer, and begins from Initial only. It returns a <code>Result&lt;void&gt;</code>, success or why not, which is this
-   function's result as it is.</li>
-</ol>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>BeginSecondary</code>: make a value-initialised <code>VkCommandBufferInheritanceRenderingInfo</code> at the top of the function.
-   If a rendering was given, fill it with <code>MakeInheritanceRendering</code> of that rendering.</li>
-<li>Make the inheritance info with <code>MakeInheritanceInfo</code>: the queries, and a pointer to that rendering structure when a
-   rendering was given, null when not.</li>
-<li>If a rendering was given, add <code>VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT</code> to the usage.</li>
-<li>Begin the buffer with its <code>Begin()</code>, given the usage and a pointer to the inheritance info, and return what it
-   returns.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the inheritance info is passed whether or not <code>rendering</code> is given</strong></td><td style="padding:4px 8px"><code>VUID-vkBeginCommandBuffer-commandBuffer-00051</code>, above. The test that begins a secondary with no rendering fails on any validation error. The info left out when there is no rendering is caught (renders/mutations.out, "begin: no inheritance outside rendering").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>given a rendering: <code>usage</code> plus <code>RENDER_PASS_CONTINUE</code>, and the rendering structure in the info's <code>pNext</code></strong></td><td style="padding:4px 8px">the header: "plus RENDER_PASS_CONTINUE when rendering is given, since a secondary run inside rendering must be begun with it"; Step 3: without it, <code>VUID-vkCmdExecuteCommands-pCommandBuffers-00096</code>. The three drawing tests check it first, when the validation layer is installed (without it this check is skipped): they record a fill, never run, into a secondary <code>BeginSecondary</code> began with a rendering, and the layer must report it as a command inside a render pass (<code>VUID-vkCmdFillBuffer-renderpass</code>). The flag left out is caught by the three that way (renders/mutations.out, "begin: no RENDER_PASS_CONTINUE"). The rendering left out of the info is caught by the same three sooner: the layer 1.4.357 reports the begin itself, "pNext chain must include a VkCommandBufferInheritanceRenderingInfo structure" (<code>VUID-VkCommandBufferBeginInfo-flags-06002</code>), and the tests' messenger (<code>VK_TRUE</code>) stops the call, so <code>BeginSecondary</code> fails (renders/mutations.out, "begin: rendering not passed"; that run's whole output is renders/mutation-runs/09.txt, and the layer's words are line 68 of renders/unguarded-runs/04.txt, the same mistake run with the tests' two guards off).</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no rendering: <code>usage</code> as given, without <code>RENDER_PASS_CONTINUE</code></strong></td><td style="padding:4px 8px">the header: "and must not otherwise". The test that begins a secondary with no rendering records a fill in it, runs it, and expects no validation error and the buffer's first word <code>0x61</code>. The flag added always is caught at the begin, before any fill: <code>RENDER_PASS_CONTINUE</code> with no render pass and no rendering structure is itself invalid (<code>VUID-VkCommandBufferBeginInfo-flags-06002</code>, the words of the row above). The layer 1.4.357 reports it, the tests' messenger (<code>VK_TRUE</code>) stops the call, and <code>BeginSecondary</code> fails, where the test stops (renders/mutations.out, "begin: RENDER_PASS_CONTINUE always"; that run's whole output is renders/mutation-runs/08.txt, the layer's words its line 47).</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>No new test passes at this step; the next ones pass at Step 9.</p><p>The tests that pass at Step 9 are the next step's own. <code>BeginSecondary</code>'s tests pass at Step 11: every test that begins a secondary also runs it, with <code>ExecuteSecondaries</code>.</p>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>CommandBuffer::Begin(usage, inheritance)</code> (Lesson 59, Step 16) takes the usage and a pointer to the inheritance info.
-Declare the rendering structure before the <code>if</code>, so that its address is still good when the info points at it; a
-structure made inside the <code>if</code> is gone at its closing brace. <code>usage</code> is a by-value parameter: you may add the flag to
-it with <code>|=</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>inheritedRendering = zeroed VkCommandBufferInheritanceRenderingInfo
-if rendering is given:
-    inheritedRendering = MakeInheritanceRendering(*rendering)
-info = MakeInheritanceInfo(queries,
-           &amp;inheritedRendering if rendering is given, else null)
-if rendering is given:
-    usage |= RENDER_PASS_CONTINUE
-return cb.Begin(usage, &amp;info)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>Result&lt;void&gt; BeginSecondary(CommandBuffer&amp; cb, const InheritedRendering* rendering, const InheritedQueries&amp; queries,
+<p>Begin a secondary with what it inherits: <code>rendering</code> is the rendering it will run in, or null for one that runs
+outside any rendering; <code>queries</code> the queries it may run inside; <code>usage</code> the begin flags. It begins <code>cb</code> with Lesson 59's
+<code>CommandBuffer::Begin(usage, inheritance)</code> (<a href="59-multi-queue-submission.html#step-16">Step 16</a> there, with <code>State()</code>), which begins from
+<code>Initial</code> only and returns why not, as an <code>Error</code> whose code says it (<a href="10-error-handling.html#step-2">Lesson 10</a>, Step 2):
+<code>InvalidArgument</code> for a buffer not <code>Initial</code>, <code>VulkanCallFailed</code> for a begin Vulkan refused. <code>vkBeginCommandBuffer</code>
+reads the structures during the call and keeps nothing. Below, <code>pool</code> is a command pool of the graphics family and
+<code>words</code> a host-visible buffer of one word, under the tests' messenger, which answers <code>VK_TRUE</code>: a call the layer
+reports is stopped.</p>
+<pre><code>InheritedRendering rendering;
+rendering.colorFormats = {VK_FORMAT_R8G8B8A8_UNORM};            // one colour attachment, 1 sample
+CommandBuffer cb(pool.AllocateSecondary(1u).Value().front());   // a secondary of pool; State(): Initial
+Result&lt;void&gt; begun = BeginSecondary(cb, &amp;rendering);            // success; State(): Recording
+vkCmdFillBuffer(cb.Handle(), words.Handle(), 0u, 4u, 7u);
+    // the layer reports VUID-vkCmdFillBuffer-renderpass: a fill must be outside a rendering, and this secondary is inside one
+CommandBuffer fill(pool.AllocateSecondary(1u).Value().front());
+Result&lt;void&gt; outside = BeginSecondary(fill, nullptr);           // success; State(): Recording
+vkCmdFillBuffer(fill.Handle(), words.Handle(), 0u, 4u, 0x61u);  // the layer says nothing: outside any rendering
+</code></pre>
+<p><strong>The contract.</strong> With a <code>rendering</code>: <code>usage</code> plus <code>RENDER_PASS_CONTINUE</code>, and the rendering structure in <code>pNext</code>.
+Without: <code>usage</code> alone and a null <code>pNext</code>. Always an inheritance info; the result is <code>Begin</code>'s.</p>
+<p>An inheritance info even outside a rendering, because "If commandBuffer is a secondary command buffer, the
+pInheritanceInfo member of pBeginInfo must be a valid VkCommandBufferInheritanceInfo structure"
+(VUID-vkBeginCommandBuffer-commandBuffer-00051). Further cases, from the tests, then this page's own:</p>
+<table>
+<thead>
+<tr>
+<th>Calls</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fill</code>, ended, run by a primary with Step 11's <code>ExecuteSecondaries</code></td>
+<td>the word is <code>0x61</code>, and the layer reports nothing</td>
+</tr>
+<tr>
+<td>a secondary begun with <code>rendering</code>, a clear of the whole picture green, run in a primary's rendering of one <code>R8G8B8A8_UNORM</code> attachment</td>
+<td>row 0's pixels 0 and 63 green, nothing reported</td>
+</tr>
+<tr>
+<td><code>BeginSecondary</code> again on a buffer already recording</td>
+<td><code>InvalidArgument</code>, "Begin on a recording command buffer: only an initial one can begin" (only this page's check)</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never adds <code>RENDER_PASS_CONTINUE</code>. What does the layer say of the first fill?</p><details><summary>The answer</summary><p>Nothing: the secondary is outside any rendering, where a fill is allowed. The three drawing tests record such a fill
+first and stop: "BeginSecondary, given a rendering, did not begin the secondary with RENDER_PASS_CONTINUE".</p></details></li><li><p>A version that adds it always. What is <code>outside</code>?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>: the layer reports VUID-VkCommandBufferBeginInfo-flags-06002, <code>RENDER_PASS_CONTINUE</code> with no
+rendering to inherit, and the begin is stopped. The test of a secondary outside rendering fails there.</p></details></li><li><p>A version that leaves the rendering structure out of the info. What is <code>begun</code>?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>, with the same 06002: <code>RENDER_PASS_CONTINUE</code>, and no rendering in <code>pNext</code>. <code>cb</code> stays <code>Initial</code>.</p></details></li><li><p>A version that passes no inheritance info when <code>rendering</code> is null. What is <code>outside</code>?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>: the layer reports VUID-vkBeginCommandBuffer-commandBuffer-00051.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>BeginSecondary</code>.</p>
+<details><summary>Need a reminder? A local&#x27;s lifetime</summary><p>A variable declared inside an <code>if</code> is destroyed at the <code>if</code>'s closing brace, and a pointer to it then points at
+nothing. One declared before the <code>if</code> lives to the end of the function.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>Begin</code> reads the inheritance info, and the info points at the rendering structure. Where must the rendering structure
+be declared, so that it is still there when <code>Begin</code> reads it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which of the two cases needs <code>RENDER_PASS_CONTINUE</code>, and what tells this function which case it is?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>Result&lt;void&gt; BeginSecondary(CommandBuffer&amp; cb, const InheritedRendering* rendering, const InheritedQueries&amp; queries,
                             VkCommandBufferUsageFlags usage)
 {
     VkCommandBufferInheritanceRenderingInfo inheritedRendering{};          // both read during the call: the stack will do
@@ -548,152 +616,141 @@ return cb.Begin(usage, &amp;info)</code></pre></div><div class="frg-reveal-stage
         usage |= VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT;          // inside rendering: required; outside: wrong
     return cb.Begin(usage, &amp;info);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 15 passing.</strong> No new test passes at this step.</p><p>None of the tests of <code>BeginSecondary</code> passes yet at this step: the four that begin a secondary also run it, with <code>ExecuteSecondaries</code>, which Step 11 writes. Before the drawing tests record anything, they check what Steps 7 and 8 build: the two structures' fields, without Vulkan; and that a secondary <code>BeginSecondary</code> began has <code>RENDER_PASS_CONTINUE</code>, by recording a fill in it, never run, which the layer must report as a command inside a rendering. A mistake there fails with a message that names the function at fault. Measured without those two checks, with the layer 1.4.357 and the tests' messenger, which stops a call the layer reports (<a href="renders/61/unguarded.out"><code>renders/unguarded.out</code></a>, with each run's whole output kept beside it): with a lost formats pointer (<a href="renders/61/unguarded-runs/01.txt"><code>renders/unguarded-runs/01.txt</code></a>) or a sample count of 0 (<a href="renders/61/unguarded-runs/02.txt"><code>renders/unguarded-runs/02.txt</code></a>), the layer reports the secondary's begin, the call is stopped, and <code>BeginSecondary</code> fails. A clear recorded into a secondary without <code>RENDER_PASS_CONTINUE</code> is reported as it is recorded: "This call must be issued inside an active render pass" (<a href="renders/61/unguarded-runs/03.txt"><code>renders/unguarded-runs/03.txt</code></a>, its line 85). The same tests fail and nothing crashed, but the message is then the layer's, about Vulkan's structures, not about your function.</p></div>
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 15 passing.</strong> No new test passes at this step.</p><p>No new test yet: the four tests that begin a secondary also run it, with <code>ExecuteSecondaries</code>, so they pass at Step 11.</p></div>
+<details><summary>Deeper: what the drawing tests check before they draw</summary><p>Before the drawing tests record anything, they check what Steps 7 and 8 build: the two structures' fields, without
+Vulkan; and that a secondary <code>BeginSecondary</code> began has <code>RENDER_PASS_CONTINUE</code>, by recording a fill in it, never run,
+which the layer must report as a command inside a rendering. A mistake there fails with a message that names the
+function at fault. The maintainer ran five of the 36 changes of <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a> (Step 12's Deeper box)
+with those two checks taken out (<a href="renders/61/unguarded.out"><code>renders/unguarded.out</code></a>; each run's whole output is in <a href="renders/61/unguarded-runs/"><code>renders/unguarded-runs/</code></a>,
+<code>00.txt</code> the unchanged code's).
+With a lost formats pointer (<code>01.txt</code>, line 29) or a sample count of 0 (<code>02.txt</code>, line 29), the layer reports the
+secondary's begin, the tests' messenger stops the call, and the drawing tests fail with "BeginSecondary failed". A
+clear recorded into a secondary without <code>RENDER_PASS_CONTINUE</code> is reported as it is recorded: "This call must be
+issued inside an active render pass" (<code>03.txt</code>, line 16). The same tests fail and none crashed, but the message is
+then the layer's, about Vulkan's structures, not about your function.</p></details>
 <div class="step-next"><a href="#step-9">Next: Step 9 · Checking the rendering</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-9" data-title="Step 9 · Checking the rendering">
 <h3><span class="num">Step 9</span>Checking the rendering</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateSecondaryInRendering(VkRenderingFlags primaryFlags, const InheritedRendering&amp; primary, const InheritedRendering&amp; secondary);</code></div>
-<p class="part-of-step">The job</p><p>Before a secondary runs, say every way what it was told disagrees with the rendering it is to run in: <code>primaryFlags</code> and
-<code>primary</code> are what the primary's <code>vkCmdBeginRendering</code> had, <code>secondary</code> what the secondary was begun with. One message
-for each mismatch, each naming the VUID the validation layer would report, and none for a secondary that matches. No
-Vulkan call; it compares numbers.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>Step 2's list, in the header's order.</strong> The flags, then the colour attachment count, each colour format, the
-   depth format, the stencil format, the samples and the <span class="no-term">view</span> mask: the order <code>Secondary.hpp</code> gives, each with its VUID
-   of <code>vkCmdExecuteCommands</code>. The figure is the list, with when each check is made.</li>
-<li><strong>Everything, not the first.</strong> A mismatch found does not stop the others: each that holds adds its message, so one
-   run of the check names everything to fix. The list of messages is the answer, empty for a secondary that matches.</li>
-<li><strong>The flags, two ways.</strong> The rendering must have been begun with <code>CONTENTS_SECONDARY_COMMAND_BUFFERS</code> (06024). And
-   the secondary's own rendering flags must equal the rendering's, <code>CONTENTS</code> aside (06026); <code>MakeInheritanceRendering</code>
-   (Step 7) never sets the secondary's flags, so every secondary here is told 0, and any other flag of the rendering's
-   is a mismatch.</li>
-<li><strong>A count that differs stops the pairing.</strong> With one attachment told and two rendered into, there is no second
-   attachment to compare formats with: one message about the count says what to fix, and the formats are compared only
-   when the counts agree.</li>
-<li><strong>Only against something real.</strong> Vulkan compares only where the rendering has something: an attachment with no
-   image view (its format <code>UNDEFINED</code>), a depth or stencil format the rendering does not have, or samples where it has
-   no attachment at all, have nothing to disagree with.</li>
-<li><strong>The samples: one message, each kind's rule.</strong> Step 2 measured the layer naming the samples rule by the kind of
-   attachment the rendering has: 06035 for colour, 06036 for depth, 06037 for stencil. One message names every rule
-   that applies, so it points at the one the layer reports.</li>
-<li><strong>Messages that say what to fix.</strong> Each names the VUID in full (<code>VUID-vkCmdExecuteCommands-</code> and its name), so a
-   search finds the rule, and what each side has. A format is written by its name: <code>NameOf</code>, in <code>Core/VkNames.hpp</code>
-   (<a href="05-instance.html">Lesson 05</a>), gives the name, or an empty text for a format it does not know, which is better written
-   "format N" with its number than left blank.</li>
-</ol>
-<div class="fig"><!-- diagram:l61-rendering-checks -->
-<svg viewBox="0 0 760 452" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l61-rendering-checks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <text x="20" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the check, in this order</text>
-  <text x="325" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">made only when</text>
-  <text x="563" y="22" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">its message names</text>
-  <rect x="20" y="32" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="48.5" text-anchor="middle" font-size="11" fill="#1A365D">the flags lack</text>
-  <text x="167.5" y="63.5" text-anchor="middle" font-size="11" fill="#1A365D">CONTENTS_SECONDARY_COMMAND_BUFFERS</text>
-  <rect x="325" y="32" width="228" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="439.0" y="56.0" text-anchor="middle" font-size="11" fill="#2D3748">always</text>
-  <rect x="563" y="32" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="56.0" text-anchor="middle" font-size="11" fill="#742A2A">flags-06024</text>
-  <rect x="20" y="78" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="102.0" text-anchor="middle" font-size="11" fill="#1A365D">the flags have any other bit</text>
-  <rect x="325" y="78" width="228" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="439.0" y="102.0" text-anchor="middle" font-size="11" fill="#2D3748">always: a secondary is told 0</text>
-  <rect x="563" y="78" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="102.0" text-anchor="middle" font-size="11" fill="#742A2A">flags-06026</text>
-  <rect x="20" y="124" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="148.0" text-anchor="middle" font-size="11" fill="#1A365D">the colour attachment counts differ</text>
-  <rect x="325" y="124" width="228" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="439.0" y="148.0" text-anchor="middle" font-size="11" fill="#2D3748">always</text>
-  <rect x="563" y="124" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="148.0" text-anchor="middle" font-size="11" fill="#742A2A">colorAttachmentCount-06027</text>
-  <rect x="20" y="170" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="194.0" text-anchor="middle" font-size="11" fill="#1A365D">attachment i: the colour formats differ</text>
-  <rect x="325" y="170" width="228" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="439.0" y="186.5" text-anchor="middle" font-size="11" fill="#652B19">the counts are equal, and</text>
-  <text x="439.0" y="201.5" text-anchor="middle" font-size="11" fill="#652B19">the primary&#x27;s is not UNDEFINED</text>
-  <rect x="563" y="170" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="194.0" text-anchor="middle" font-size="11" fill="#742A2A">imageView-06028</text>
-  <rect x="20" y="216" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="240.0" text-anchor="middle" font-size="11" fill="#1A365D">the depth formats differ</text>
-  <rect x="325" y="216" width="228" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="439.0" y="240.0" text-anchor="middle" font-size="11" fill="#652B19">the primary has a depth format</text>
-  <rect x="563" y="216" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="240.0" text-anchor="middle" font-size="11" fill="#742A2A">pDepthAttachment-06029</text>
-  <rect x="20" y="262" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="286.0" text-anchor="middle" font-size="11" fill="#1A365D">the stencil formats differ</text>
-  <rect x="325" y="262" width="228" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="439.0" y="286.0" text-anchor="middle" font-size="11" fill="#652B19">the primary has a stencil format</text>
-  <rect x="563" y="262" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="286.0" text-anchor="middle" font-size="11" fill="#742A2A">pStencilAttachment-06030</text>
-  <rect x="20" y="308" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="332.0" text-anchor="middle" font-size="11" fill="#1A365D">the samples differ</text>
-  <rect x="325" y="308" width="228" height="40" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="439.0" y="332.0" text-anchor="middle" font-size="11" fill="#652B19">the primary has any attachment</text>
-  <rect x="563" y="308" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="324.5" text-anchor="middle" font-size="11" fill="#742A2A">colour pNext-06035,</text>
-  <text x="656.5" y="339.5" text-anchor="middle" font-size="11" fill="#742A2A">depth 06036, stencil 06037</text>
-  <rect x="20" y="354" width="295" height="40" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="167.5" y="378.0" text-anchor="middle" font-size="11" fill="#1A365D">the view masks differ</text>
-  <rect x="325" y="354" width="228" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="439.0" y="378.0" text-anchor="middle" font-size="11" fill="#2D3748">always</text>
-  <rect x="563" y="354" width="187" height="40" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="656.5" y="378.0" text-anchor="middle" font-size="11" fill="#742A2A">viewMask-06031</text>
-  <text x="20" y="414" text-anchor="start" font-size="12" fill="#2D3748">Every row is checked, and each that holds adds its message: one run names everything to fix.</text>
-  <text x="20" y="434" text-anchor="start" font-size="12" fill="#2D3748">Row 3 holding means row 4 is not made: with the counts different there is nothing to pair.</text>
-</svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>ValidateSecondaryInRendering</code>: start an empty list of messages.</li>
-<li>If the primary's flags lack <code>VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT</code>, add a message that says so and
-   names VUID-vkCmdExecuteCommands-flags-06024.</li>
-<li>Take the flags with that bit removed. If any bit is left, add a message giving them and naming
-   VUID-vkCmdExecuteCommands-flags-06026.</li>
-<li>If the two lists of colour formats differ in length, add a message with both counts, naming
-   VUID-vkCmdExecuteCommands-colorAttachmentCount-06027. Otherwise, for each attachment whose primary format is not
-   <code>VK_FORMAT_UNDEFINED</code> and differs from the secondary's, add a message beginning <code>"colour attachment "</code> and the
-   attachment's index, with both formats' names, naming VUID-vkCmdExecuteCommands-imageView-06028. <code>NameOf</code> is
-   declared in <code>Core/VkNames.hpp</code>, which neither <code>Pch.hpp</code> nor <code>Secondary.hpp</code> brings in: the file needs that header
-   too.</li>
-<li>If the primary has a depth format and the secondary's differs, add a message with both names, naming
-   VUID-vkCmdExecuteCommands-pDepthAttachment-06029. The stencil the same way, naming
-   VUID-vkCmdExecuteCommands-pStencilAttachment-06030.</li>
-<li>Make the samples' list of rules, joined with <code>", "</code>: VUID-vkCmdExecuteCommands-pNext-06035 if any of the primary's
-   colour formats is not <code>VK_FORMAT_UNDEFINED</code>, VUID-vkCmdExecuteCommands-pNext-06036 if it has a depth format,
-   VUID-vkCmdExecuteCommands-pNext-06037 if it has a stencil format. If that list is not empty and the samples
-   differ, add one message with both sample counts and the list in brackets.</li>
-<li>If the <span class="no-term">view</span> masks differ, add a message with both, naming VUID-vkCmdExecuteCommands-viewMask-06031.</li>
-<li>Return the list.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each message names in full the VUID it breaks: <code>VUID-vkCmdExecuteCommands-</code> and its name</strong></td><td style="padding:4px 8px">the header: "each message naming its VUID of vkCmdExecuteCommands"; it is what the layer reports, and points at the specification's words. The tests look for the VUID text in the messages, the test of 06024 for the whole of it. A VUID named short is caught (renders/mutations.out, "check: VUID named short").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>primaryFlags</code> without <code>VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT</code>: <code>flags-06024</code></strong></td><td style="padding:4px 8px">Step 2: a rendering that runs secondaries must say so when it begins. Flags 0 with matching attachments must give exactly one message. Not checked, it is caught (renders/mutations.out, "check: flags not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>primaryFlags</code> with any other bit: <code>flags-06026</code></strong></td><td style="padding:4px 8px">the header: "the secondary's flags must equal the rendering's, CONTENTS aside, and MakeInheritanceRendering tells every secondary 0". <code>CONTENTS</code> with <code>SUSPENDING</code> must give exactly one message; <code>RESUMING</code> alone, without <code>CONTENTS</code>, two: 06024 and 06026. Not checked, it is caught (renders/mutations.out, "check: other flags not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the colour attachment counts differ: <code>colorAttachmentCount-06027</code>, and no per-attachment message</strong></td><td style="padding:4px 8px">the header: "A count that differs stops the per-attachment comparison: there is nothing to pair". One attachment against two must give exactly one message. The count not checked, and the formats paired after a count that differs, are each caught (renders/mutations.out, "check: count not checked", "check: pairing after a count mismatch").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>counts equal: for each attachment <code>i</code> whose primary format is not <code>UNDEFINED</code> and differs, <code>imageView-06028</code>, with the text <code>colour attachment i</code> and both formats' names</strong></td><td style="padding:4px 8px">the header: "for each colour attachment the primary has a format for". The test gives three attachments: 0 alike, 1 <code>UNDEFINED</code> in the primary, 2 different; it expects exactly one message, containing <code>colour attachment 2</code>, <code>VK_FORMAT_B8G8R8A8_UNORM</code> and <code>VK_FORMAT_R8G8B8A8_UNORM</code>, the names <code>NameOf</code> gives. <code>UNDEFINED</code> compared, and the index left out, are each caught (renders/mutations.out, "check: UNDEFINED compared", "check: format index lost").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the depth format, only when the primary has one, and it differs: <code>pDepthAttachment-06029</code>; the stencil the same: <code>pStencilAttachment-06030</code></strong></td><td style="padding:4px 8px">the header: "when the primary has one". The test gives a secondary told a depth format the primary lacks, and expects nothing; and a primary with a depth and a stencil the secondary was not told, and expects both. A depth compared without one, and the stencil not checked, are each caught (renders/mutations.out, "check: depth compared without one", "check: stencil not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the samples, when the primary has any attachment (a colour format not <code>UNDEFINED</code>, a depth or a stencil) and they differ: one message, naming <code>pNext-06035</code> if it has a colour attachment, <code>pNext-06036</code> if a depth, <code>pNext-06037</code> if a stencil</strong></td><td style="padding:4px 8px">the header: "in one message naming the rule of each kind it has". A primary with one colour, a depth and a stencil attachment, and a secondary told the same colour, no depth or stencil, 4 samples and <span class="no-term">view</span> mask 1: exactly 4 messages (depth, stencil, samples, <span class="no-term">view</span> mask), with 06035, 06036 and 06037 all named; a depth-only rendering, one message with 06036 and not 06035; a stencil-only one, 06037 and not 06035; no attachment at all, nothing. Samples compared with no attachment, and the colour rule named always, are each caught (renders/mutations.out, "check: samples with no attachment", "check: samples always the colour rule").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the <span class="no-term">view</span> masks differ: <code>viewMask-06031</code></strong></td><td style="padding:4px 8px">Step 2's last field; compared always. Not checked, it is caught (renders/mutations.out, "check: <span class="no-term">view</span> mask not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the messages come in the header's order</strong></td><td style="padding:4px 8px">the header: "In this order". No test reads the order, only which VUIDs appear and how many messages there are: the stencil's message before the depth's passes every test (renders/mutations.out, "check: stencil before depth (passes)"). Checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>it agrees with the layer</strong></td><td style="padding:4px 8px">the GPU test records four secondaries, and for each a primary that runs it in a rendering of one RGBA8 attachment with one sample, and submits that primary: one secondary that matches, one told two attachments, one told BGRA, one told 4 samples. For each, a message from your check and an error from the layer must come together or not at all. For a mismatched one the layer reports <code>vkCmdExecuteCommands</code> as it is recorded and, with the tests' messenger (<code>VK_TRUE</code>), stops that call, so the driver never runs the secondary; only the matching one is run. The count not checked fails it too (renders/mutations.out, "check: count not checked"). It is skipped without the validation layer, and it needs <code>ExecuteSecondaries</code>, so it passes at Step 11.</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A secondary that matches the rendering it runs in draws no message</span></li><li><span class="no-term">A rendering begun without CONTENTS_SECONDARY_COMMAND_BUFFERS is reported</span></li><li><span class="no-term">A rendering begun with any other flag is reported: a secondary is told none</span></li><li><span class="no-term">A different number of colour attachments is reported, and stops the pairing</span></li><li><span class="no-term">A colour format that differs is reported with its attachment and both formats</span></li><li><span class="no-term">Depth, stencil, samples and viewMask are each compared, and all are reported</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A small function in an unnamed namespace that turns a <code>VkFormat</code> into its name, with <code>NameOf</code> from <code>VkNames.hpp</code> and
-the "format N" fallback, keeps the format messages short. For "any other bit", mask <code>CONTENTS</code> out with
-<code>~VkRenderingFlags(VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT)</code>: the cast makes the complement a 32-bit flags value, not
-the <code>int</code> that <code>~</code> makes of an enum. <code>std::to_string</code> takes the numbers; a sample count is an enum, and
-<code>static_cast&lt;int&gt;</code> says plainly that its number is meant.
-Build the samples' list of VUIDs first, and add the message only when that list is not empty.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>messages = empty
-if CONTENTS not in primaryFlags: add &quot;... (VUID-...-flags-06024)&quot;
-if primaryFlags has any bit besides CONTENTS:
-    add &quot;... (VUID-vkCmdExecuteCommands-flags-06026)&quot;
-if the two colour counts differ:
-    add &quot;... told N, the rendering has M (...colorAttachmentCount-06027)&quot;
-else for each attachment i:
-    if primary&#x27;s is not UNDEFINED and differs:
-        add &quot;colour attachment i: the secondary was told NAME,
-             the rendering has NAME (VUID-...-imageView-06028)&quot;
-if primary has a depth format and they differ:  add &quot;... -06029&quot;
-if primary has a stencil format and they differ: add &quot;... -06030&quot;
-rules = the samples&#x27; VUIDs that apply, joined with &quot;, &quot;:
-    &quot;VUID-vkCmdExecuteCommands-pNext-06035&quot; if a colour format
-        is not UNDEFINED
-    &quot;...-pNext-06036&quot; if a depth format
-    &quot;...-pNext-06037&quot; if a stencil format
-if rules not empty and the samples differ:
-    add one message: both sample counts, then &quot;(&quot; rules &quot;)&quot;
-if the view masks differ: add &quot;... (VUID-...-viewMask-06031)&quot;
-return messages
-    (each &quot;...&quot; names the VUID in full: VUID-vkCmdExecuteCommands-...)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>namespace
+<p>Before a secondary runs, every way what it was told disagrees with the rendering it is to run in, so the mistake is
+found without the layer. <code>primaryFlags</code> and <code>primary</code> are what the primary's <code>vkCmdBeginRendering</code> had, <code>secondary</code>
+what the secondary was told. Each message names in full the VUID of <code>vkCmdExecuteCommands</code> the layer reports (Step 2),
+and <code>Secondary.hpp</code> lists them in order. A format is written by its name, from <code>NameOf</code> in <code>Core/VkNames.hpp</code>
+(<a href="05-instance.html#step-16">Lesson 05</a>, Step 16), which neither <code>Pch.hpp</code> nor <code>Secondary.hpp</code> includes; for a format it does
+not know, <code>NameOf</code> gives an empty text, and the message says <code>format</code> and the number instead. In <code>primary</code>, a colour
+attachment whose image view is <code>VK_NULL_HANDLE</code> has the format <code>VK_FORMAT_UNDEFINED</code>, as <code>Secondary.hpp</code> says: so
+Step 2's "is not VK_NULL_HANDLE" reads "is not <code>UNDEFINED</code>" here.</p>
+<pre><code>InheritedRendering primary;                     // what the rendering has
+primary.colorFormats = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_UNDEFINED};   // attachment 1 has no image view
+primary.depthFormat = VK_FORMAT_D32_SFLOAT;
+InheritedRendering told = primary;              // what the secondary was told
+told.colorFormats = {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R16G16_SFLOAT};
+told.samples = VK_SAMPLE_COUNT_4_BIT;
+std::vector&lt;std::string&gt; m =
+    ValidateSecondaryInRendering(VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT, primary, told);
+    // 2 messages: &quot;colour attachment 0: the secondary was told VK_FORMAT_B8G8R8A8_UNORM, the rendering has
+    // VK_FORMAT_R8G8B8A8_UNORM (VUID-vkCmdExecuteCommands-imageView-06028)&quot;, and &quot;the secondary was told 4 samples,
+    // the attachments have 1 (VUID-vkCmdExecuteCommands-pNext-06035, VUID-vkCmdExecuteCommands-pNext-06036)&quot;
+</code></pre>
+<p><strong>The contract.</strong> One message for each rule of the header broken, in its order; none for a secondary that matches.
+Colour formats, depth, stencil and samples count only where the rendering has them; a count that differs stops the
+pairing.</p>
+<p>Further cases, from the tests, then this page's own (flags <code>CONTENTS</code> means <code>CONTENTS_SECONDARY_COMMAND_BUFFERS</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Flags</th>
+<th>The rendering</th>
+<th>The secondary</th>
+<th>Messages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>the same</td>
+<td>1: "the rendering was begun without VK_<wbr>RENDERING_<wbr>CONTENTS_<wbr>SECONDARY_<wbr>COMMAND_<wbr>BUFFERS_<wbr>BIT (VUID-vkCmdExecuteCommands-flags-06024)"</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code>, <code>SUSPENDING</code></td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>the same</td>
+<td>1: "the rendering was begun with flags 2 besides <span class="no-term">CONTENTS_<wbr>SECONDARY_<wbr>COMMAND_<wbr>BUFFERS</span>, and a secondary is told none (VUID-vkCmdExecuteCommands-flags-06026)"</td>
+</tr>
+<tr>
+<td><code>RESUMING</code></td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>the same</td>
+<td>2: 06024 and 06026</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>two colour formats</td>
+<td>1, the count's (06027), beginning "the secondary was told 2 colour attachments, the rendering has 1"; no format compared</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td>one colour, <code>D32_SFLOAT</code>, <code>S8_UINT</code></td>
+<td>one colour, 4 samples, <span class="no-term">view</span> mask 1</td>
+<td>4: depth (06029), stencil (06030), "the secondary was told 4 samples, the attachments have 1 (VUID-vkCmdExecuteCommands-pNext-06035, VUID-vkCmdExecuteCommands-pNext-06036, VUID-vkCmdExecuteCommands-pNext-06037)", <span class="no-term">view</span> mask (06031)</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td><code>D32_SFLOAT</code> only</td>
+<td>the same, 4 samples</td>
+<td>1: "the secondary was told 4 samples, the attachments have 1 (VUID-vkCmdExecuteCommands-pNext-06036)"</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td><code>S8_UINT</code> only</td>
+<td>the same, 4 samples</td>
+<td>1: "the secondary was told 4 samples, the attachments have 1 (VUID-vkCmdExecuteCommands-pNext-06037)"</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td>no attachment</td>
+<td>4 samples</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>the same, and a <code>D32_SFLOAT</code> depth</td>
+<td>none: the rendering has no depth</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>the same, <span class="no-term">view</span> mask 1</td>
+<td>1: "the secondary was told <span class="no-term">view</span> mask 1, the rendering has 0 (VUID-vkCmdExecuteCommands-viewMask-06031)"</td>
+</tr>
+<tr>
+<td><code>CONTENTS</code></td>
+<td>one <code>R8G8B8A8_UNORM</code></td>
+<td>format 123456, which <code>NameOf</code> does not know</td>
+<td>1: "colour attachment 0: the secondary was told format 123456, the rendering has <span class="no-term">VK_<wbr>FORMAT_<wbr>R8G8B8A8_<wbr>UNORM</span> (VUID-vkCmdExecuteCommands-imageView-06028)" (only this page's check)</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that compares a colour format even where the rendering's is <code>UNDEFINED</code>. How many messages in <code>m</code>?</p><details><summary>The answer</summary><p>3: attachment 1 too, "the rendering has VK_FORMAT_UNDEFINED". The test with an attachment the rendering leaves
+without an image view expects 1.</p></details></li><li><p>A version that numbers every format message "colour attachment 0". The rendering has three colour attachments,
+<code>R8G8B8A8_UNORM</code>, <code>UNDEFINED</code>, <code>R8G8B8A8_UNORM</code>, and the secondary was told the same but <code>B8G8R8A8_UNORM</code> for the
+third. The message?</p><details><summary>The answer</summary><p>One, beginning "colour attachment 0: ", though it is about attachment 2. The test of a colour format that differs
+looks for "colour attachment 2", and fails.</p></details></li><li><p>A version that names 06035 for the samples whatever attachments the rendering has. The depth-only further case?</p><details><summary>The answer</summary><p>One message naming 06035 and 06036, where the layer names only 06036 (Step 2). The test requires 06035 absent.</p></details></li><li><p>A version that compares the formats even after the counts differed. The fourth further case?</p><details><summary>The answer</summary><p>2 messages: the count's, and a second for colour attachment 0, <code>B8G8R8A8_UNORM</code> against <code>R8G8B8A8_UNORM</code>. The test
+expects 1.</p></details></li><li><p>A version that checks the stencil before the depth. The fifth further case?</p><details><summary>The answer</summary><p>The same four messages, the stencil's first. No test reads the order: checked only by reading.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Each VUID in full, <code>VUID-vkCmdExecuteCommands-</code> and its name: the test of 06024 looks for the
+whole of it.</p>
+<p><strong>Write</strong> <code>ValidateSecondaryInRendering</code>.</p>
+<details><summary>Need a reminder? Numbers and bits in a message</summary><p><code>std::to_string(42u)</code> is <code>"42"</code>, and <code>+</code> joins a <code>std::string</code> with another or with a literal; <code>std::string(view)</code>
+makes one of a <code>std::string_view</code>. An enum's value is a number: after <code>enum Colour { Red, Green, Blue };</code>,
+<code>static_cast&lt;int&gt;(Blue)</code> is 2.
+On flags, <code>a &amp; b</code> keeps the bits set in both, and <code>~b</code> turns every bit of <code>b</code> over: <code>0b1100u &amp; 0b1010u</code> is <code>0b1000u</code>,
+and <code>~0b1010u</code>, in 32 bits, has every bit set but bits 1 and 3.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>When the colour counts differ, what is there to pair the formats with?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The samples have three rules. Which of them apply, and when is there nothing to compare at all?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which message comes first, and which last? <code>Secondary.hpp</code> lists the order.</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>namespace
 {
 std::string FormatName(VkFormat format)
 {
@@ -755,106 +812,93 @@ std::vector&lt;std::string&gt; ValidateSecondaryInRendering(VkRenderingFlags pri
 <span class="ok">  ok        A rendering begun with any other flag is reported: a secondary is told none</span>
 <span class="ok">  ok        A different number of colour attachments is reported, and stops the pairing</span>
 <span class="ok">  ok        A colour format that differs is reported with its attachment and both formats</span>
-<span class="ok">  ok        Depth, stencil, samples and viewMask are each compared, and all are reported</span></code></pre></div>
+<span class="ok">  ok        Depth, stencil, samples and viewMask are each compared, and all are reported</span></code></pre><p>Six tests more: a matching secondary, the flags two ways, the count, a colour format, and depth, stencil, samples and <span class="no-term">view</span> mask. The test of your check against the layer needs <code>ExecuteSecondaries</code>: it passes at Step 11.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · Checking the queries</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-10" data-title="Step 10 · Checking the queries">
 <h3><span class="num">Step 10</span>Checking the queries</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateInheritedQueries(const ActiveQueries&amp; active, const InheritedQueries&amp; secondary, bool inheritedQueriesFeature);</code></div>
-<p class="part-of-step">The job</p><p>Before a secondary runs, say every way it may not run where the primary has queries active: <code>active</code> is what the
-primary has running, <code>secondary</code> what the secondary was told it may run inside, and <code>inheritedQueriesFeature</code> whether
-the device has the feature that allows it at all. One message for each rule broken, each naming its VUID; none when
-no query is active, or when the secondary was told enough.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>Is any query active?</strong> An occlusion query, or a <span class="no-term">pipeline</span>-statistics query (any statistic). If not, there is
-   nothing to inherit: no message, whether the device has the feature or not.</li>
-<li><strong>Then: has the device the feature?</strong> Without <code>inheritedQueries</code>, no secondary may run inside any query (00101,
-   Step 5), and nothing the secondary says can change that; it may not even say it (00056). So one message, and stop.
-   Step 5 measured the layer reporting 00102 as well; the header leaves it out, because no secondary can meet it
-   without the feature: the message says what can be fixed.</li>
-<li><strong>With the feature: three rules, each on its own.</strong> Step 5's three, each about one thing the secondary must have
-   been told: <code>occlusionQueryEnable</code> for an occlusion query (00102); all of that query's flags (00103); all of the
-   active query's statistics (00104). Each that is broken adds its message, so one run names everything to fix.</li>
-<li><strong>"All of the query's bits".</strong> For the flags and the statistics, more in the secondary is fine, fewer is not. The
-   bits the query has and the secondary lacks are the query's bits with the secondary's taken away: any left over is
-   the problem.</li>
-<li><strong>The flags belong to an occlusion query.</strong> They are compared only when an occlusion query is active.</li>
-<li><strong>Made-up states only.</strong> The course's GPU has no <code>inheritedQueries</code> (Step 5), so no secondary runs inside a query
-   here: the three rules are tested with made-up states, and were not run.</li>
-</ol>
-<p>The figure is that order:</p>
-<div class="fig"><!-- diagram:l61-query-checks -->
-<svg viewBox="0 0 760 420" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l61-query-checks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <rect x="20" y="14" width="420" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="230.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">the queries the primary has active,</text>
-  <text x="230.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">what the secondary was told, and the feature</text>
-  <line x1="230.0" y1="62" x2="230.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l61-query-checks)"/>
-  <rect x="20" y="96" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="230.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">is no query active at all?</text>
-  <text x="230.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">no occlusion query, no statistics</text>
-  <line x1="230.0" y1="144" x2="230.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l61-query-checks)"/>
-  <text x="238.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="490" y="104.0" width="260" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="620.0" y="124.3" text-anchor="middle" font-size="12" fill="#1C4532">no messages: nothing to inherit</text>
-  <line x1="440" y1="120.0" x2="488" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l61-query-checks)"/>
-  <text x="461.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="178" width="420" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="230.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">does the device lack inheritedQueries?</text>
-  <text x="230.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">then no secondary may run inside a query</text>
-  <line x1="230.0" y1="226" x2="230.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l61-query-checks)"/>
-  <text x="238.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="490" y="178.0" width="260" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="620.0" y="198.3" text-anchor="middle" font-size="12" fill="#742A2A">one message, commandBuffer-00101,</text>
-  <text x="620.0" y="214.3" text-anchor="middle" font-size="12" fill="#742A2A">and stop</text>
-  <line x1="440" y1="202.0" x2="488" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l61-query-checks)"/>
-  <text x="461.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="260" width="420" height="80" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="230.0" y="280.3" text-anchor="middle" font-size="12" fill="#652B19">each of the three that holds adds its message:</text>
-  <text x="230.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">an occlusion query, the secondary not told occlusion: 00102</text>
-  <text x="230.0" y="312.3" text-anchor="middle" font-size="12" fill="#652B19">a flag of the occlusion query the secondary lacks: 00103</text>
-  <text x="230.0" y="328.3" text-anchor="middle" font-size="12" fill="#652B19">a statistic of the query the secondary lacks: 00104</text>
-  <line x1="230.0" y1="340" x2="230.0" y2="372" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l61-query-checks)"/>
-  <rect x="20" y="374" width="420" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="230.0" y="394.3" text-anchor="middle" font-size="12" fill="#1C4532">the messages: none when the secondary was told every query</text>
-</svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>ValidateInheritedQueries</code>: start an empty list of messages. If no occlusion query is active and the active
-   statistics are <code>0u</code>, return it.</li>
-<li>If the device lacks the feature, add a message naming VUID-vkCmdExecuteCommands-commandBuffer-00101, and return
-   the list.</li>
-<li>If an occlusion query is active and the secondary was not told occlusion, add a message naming
-   VUID-vkCmdExecuteCommands-commandBuffer-00102.</li>
-<li>If an occlusion query is active and any of its flags is missing from the secondary's occlusion flags, add a message
-   naming VUID-vkCmdExecuteCommands-commandBuffer-00103.</li>
-<li>If any active statistic is missing from the secondary's statistics, add a message naming
-   VUID-vkCmdExecuteCommands-commandBuffer-00104.</li>
-<li>Return the list.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no occlusion query active and no statistics: no message, feature or not</strong></td><td style="padding:4px 8px">there is nothing to inherit; the test checks both with and without the feature. Checking on regardless is caught (renders/mutations.out, "queries: nothing active, still checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>any query active and no <code>inheritedQueriesFeature</code>: one message naming <code>commandBuffer-00101</code>, and stop</strong></td><td style="padding:4px 8px">the header: "any query active without the feature (commandBuffer-00101), then stop". The test gives an occlusion query and a secondary told <code>occlusion</code>, and expects exactly one message; a statistics query alone must give one too. The feature not checked, no stop after the message, and a statistics query alone ignored, are each caught (renders/mutations.out, "queries: feature not checked", "queries: no stop without feature", "queries: statistics alone ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with the feature, an occlusion query active and the secondary not told <code>occlusion</code>: <code>commandBuffer-00102</code></strong></td><td style="padding:4px 8px">"must have been recorded with VkCommandBufferInheritanceInfo::occlusionQueryEnable set to VK_TRUE" (Step 5). The test with an occlusion query, <code>PRECISE</code>, two statistics and a secondary told nothing expects 3 messages, naming 00102, 00103 and 00104. Not checked, it is caught (renders/mutations.out, "queries: occlusionQueryEnable not checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with the feature, an occlusion query whose flags are not all in the secondary's: <code>commandBuffer-00103</code></strong></td><td style="padding:4px 8px">"with VkCommandBufferInheritanceInfo::queryFlags having all bits set that are set for the query". The 3-message test needs it; not checked, it is caught (renders/mutations.out, "queries: flags not checked"). "All", not "any": an occlusion query has one flag, <code>PRECISE</code>, so a check for any bit in common gives the same answers here, and no test can tell them apart (renders/mutations.out, "queries: flags any, not all (passes)"). That part is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with the feature, statistics of the active query not all in the secondary's: <code>commandBuffer-00104</code></strong></td><td style="padding:4px 8px">"pipelineStatistics having all bits set that are set in the VkQueryPool the query uses". The test's query has two statistics: a secondary told those two and one more must give nothing, one told one of the two must give one message. "Any" in place of "all" is caught (renders/mutations.out, "queries: statistics any, not all").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the flags are compared only when an occlusion query is active</strong></td><td style="padding:4px 8px">the header: "an occlusion query whose flags the secondary's do not all include". No test gives flags without an occlusion query, so comparing them anyway passes every test (renders/mutations.out, "queries: flags without an occlusion query (passes)"): checked only by reading it.</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>2 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Without inheritedQueries, a secondary may run inside no query at all</span></li><li><span class="no-term">With inheritedQueries, a secondary must have been told every query it runs inside</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two early <code>return</code>s, then three independent <code>if</code>s. "Not all of A's bits are in B" is <code>(A &amp; ~B) != 0u</code>. The header,
-<code>Secondary.hpp</code>, lists the order and the four VUIDs.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>messages = empty
-if not active.occlusion and active.statistics == 0: return messages
-if not inheritedQueriesFeature:
-    add &quot;... no inheritedQueries
-         (VUID-vkCmdExecuteCommands-commandBuffer-00101)&quot;
-    return messages
-if active.occlusion and not secondary.occlusion:
-    add &quot;... (VUID-vkCmdExecuteCommands-commandBuffer-00102)&quot;
-if active.occlusion and
-   (active.occlusionFlags &amp; ~secondary.occlusionFlags) != 0:
-    add &quot;... (VUID-vkCmdExecuteCommands-commandBuffer-00103)&quot;
-if (active.statistics &amp; ~secondary.statistics) != 0:
-    add &quot;... (VUID-vkCmdExecuteCommands-commandBuffer-00104)&quot;
-return messages</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateInheritedQueries(const ActiveQueries&amp; active, const InheritedQueries&amp; secondary,
+<p>Before a secondary runs where the primary has queries active, every rule of Step 5 it breaks, one message each, naming
+its VUID of <code>vkCmdExecuteCommands</code>. <code>active</code> is what the primary has running, <code>secondary</code> what the secondary was told,
+and <code>inheritedQueriesFeature</code> whether the device has the feature. The course's GPU lacks it, so these rules are tested
+with made-up states only.</p>
+<pre><code>ActiveQueries active;                           // what the primary has running
+active.occlusion = true;
+active.occlusionFlags = VK_QUERY_CONTROL_PRECISE_BIT;          // an exact count
+InheritedQueries told;                          // what the secondary was told
+told.occlusion = true;                          // occlusionFlags 0, statistics 0
+std::vector&lt;std::string&gt; without = ValidateInheritedQueries(active, told, false);
+    // 1 message: &quot;a query is active, and the device has no inheritedQueries
+    // (VUID-vkCmdExecuteCommands-commandBuffer-00101)&quot;
+std::vector&lt;std::string&gt; with = ValidateInheritedQueries(active, told, true);
+    // 1 message: &quot;the occlusion query's flags are not all in the secondary's queryFlags
+    // (VUID-vkCmdExecuteCommands-commandBuffer-00103)&quot;
+</code></pre>
+<p><strong>The contract.</strong> No query active: none. A query active without the feature: 00101 alone. With it, one for each of
+00102, 00103 and 00104 broken: all of the query's flags (with an occlusion query only) and all of its statistics.</p>
+<p>A query active without the feature breaks 00101 whatever the secondary was told, so the one message says what to fix;
+for an occlusion query the layer reported 00102 as well (Step 5). Further cases, from the tests, then this page's own:</p>
+<table>
+<thead>
+<tr>
+<th>Active</th>
+<th>Told</th>
+<th>Feature</th>
+<th>Messages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nothing</td>
+<td>nothing</td>
+<td>either</td>
+<td>none</td>
+</tr>
+<tr>
+<td>a statistics query: the vertex shader's runs</td>
+<td>nothing</td>
+<td>no</td>
+<td>1: 00101</td>
+</tr>
+<tr>
+<td>occlusion, <code>PRECISE</code>, two statistics</td>
+<td>nothing</td>
+<td>yes</td>
+<td>3: 00102, 00103, 00104</td>
+</tr>
+<tr>
+<td>the same</td>
+<td><code>occlusion</code>, <code>PRECISE</code>, those two statistics and a third</td>
+<td>yes</td>
+<td>none: more than needed is fine</td>
+</tr>
+<tr>
+<td>the same</td>
+<td><code>occlusion</code>, <code>PRECISE</code>, one of the two statistics</td>
+<td>yes</td>
+<td>1: 00104</td>
+</tr>
+<tr>
+<td>no occlusion query; <code>PRECISE</code> given anyway, one statistic</td>
+<td>that statistic</td>
+<td>yes</td>
+<td>none (only this page's check)</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that goes on after 00101. What is <code>without</code>?</p><details><summary>The answer</summary><p>2 messages: 00101, then 00103, for the <code>PRECISE</code> the secondary was not told. The test with a statistics query alone
+expects one.</p></details></li><li><p>A version that asks whether the secondary has any of the active statistics, not all. The fifth further case?</p><details><summary>The answer</summary><p>None: one statistic in common is "any". The test expects 00104.</p></details></li><li><p>The same for the flags: any of the occlusion query's flags. What is <code>with</code>?</p><details><summary>The answer</summary><p>The same one message. An occlusion query has one flag, <code>PRECISE</code>, so "any" and "all" agree on every case: checked
+only by reading.</p></details></li><li><p>A version that returns at once when no occlusion query is active, whatever the statistics. The second further case?</p><details><summary>The answer</summary><p>None: the statistics query is missed. The test expects 00101.</p></details></li><li><p>A version that compares the flags with no occlusion query active. The last further case?</p><details><summary>The answer</summary><p>1 message, 00103, for flags no query has. No test gives flags without an occlusion query: checked only by reading.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>ValidateInheritedQueries</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which question comes first, so that a primary with no query active gets nothing, feature or not?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Without the feature, can anything the secondary was told make 00101 hold?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which bits of the active statistics are not in the secondary's? With Step 9's reminder on <code>&amp;</code> and <code>~</code>, how do you ask
+whether there are any?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateInheritedQueries(const ActiveQueries&amp; active, const InheritedQueries&amp; secondary,
                                                   bool inheritedQueriesFeature)
 {
     std::vector&lt;std::string&gt; messages;
     if (!active.occlusion &amp;&amp; active.statistics == 0u)                       // no query active: nothing to inherit
         return messages;
-    if (!inheritedQueriesFeature)                                           // the rest cannot be met without the feature
+    if (!inheritedQueriesFeature)                                           // 00101 fails, whatever the secondary was told
     {
         messages.push_back("a query is active, and the device has no inheritedQueries"
                            " (VUID-vkCmdExecuteCommands-commandBuffer-00101)");
@@ -872,39 +916,55 @@ return messages</code></pre></div><div class="frg-reveal-stage" data-hold="Hold 
     return messages;
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 15 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Without inheritedQueries, a secondary may run inside no query at all</span>
-<span class="ok">  ok        With inheritedQueries, a secondary must have been told every query it runs inside</span></code></pre></div>
+<span class="ok">  ok        With inheritedQueries, a secondary must have been told every query it runs inside</span></code></pre><p>Two tests more: without the feature, and with it.</p></div>
 <div class="step-next"><a href="#step-11">Next: Step 11 · Running them</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-11" data-title="Step 11 · Running them">
 <h3><span class="num">Step 11</span>Running them</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;void&gt; ExecuteSecondaries(VkCommandBuffer primary, std::span&lt;const VkCommandBuffer&gt; secondaries);</code></div>
-<p class="part-of-step">The job</p><p>Record into <code>primary</code> the running of the secondaries, in the order given: one <code>vkCmdExecuteCommands</code>. An empty list is
-refused, with no call, as <code>InvalidArgument</code>.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>One call, for all of them.</strong> <code>vkCmdExecuteCommands</code> takes the primary, a count and a pointer to the secondaries'
-   handles, and runs them in that order (Step 1). A <code>std::span</code> already is a count and a pointer: one secondary or
-   many, from a vector or an array, without a copy.</li>
-<li><strong>The empty list, refused first.</strong> Vulkan forbids a count of 0: "commandBufferCount must be greater than 0"
-   (<code>VUID-vkCmdExecuteCommands-commandBufferCount-arraylength</code>). But only the layer says so, and only when it is on.
-   Refused here, before the call, the caller hears it every time, from the framework's own function: an <code>Error</code> with
-   the code <code>InvalidArgument</code> (<a href="10-error-handling.html">Lesson 10</a>).</li>
-</ol>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>ExecuteSecondaries</code>: if the span is empty, return an <code>Error</code> with <code>ErrorCode::InvalidArgument</code> and a text that
-   says Vulkan requires at least one, without calling Vulkan.</li>
-<li>Otherwise call <code>vkCmdExecuteCommands</code> with the primary, the span's size as a <code>uint32_t</code>, and its <code>data()</code>.</li>
-<li>Return success.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>an empty <code>secondaries</code> is <code>InvalidArgument</code>, and <code>vkCmdExecuteCommands</code> is not called</strong></td><td style="padding:4px 8px">the header: "An empty list is refused, InvalidArgument, with no call". The test gives a real primary, begun, and an empty span; it requires a failure with code <code>InvalidArgument</code>, and no validation error, so a call made anyway fails it. The empty list allowed is caught (renders/mutations.out, "execute: empty allowed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>otherwise one <code>vkCmdExecuteCommands</code> with every secondary given, in order</strong></td><td style="padding:4px 8px">the header: "vkCmdExecuteCommands(primary, the secondaries)". The two-thread test runs two secondaries and reads both halves of the picture back. A count of 1 whatever the span holds is caught (renders/mutations.out, "execute: one secondary only").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Executing no secondaries is refused before Vulkan sees it</span></li><li><span class="no-term">A secondary begun by BeginSecondary runs inside the primary&#x27;s rendering, and draws</span></li><li><span class="no-term">Two threads record a secondary each, from their own pools, and one primary runs both</span></li><li><span class="no-term">A secondary begun outside rendering runs outside it</span></li><li><span class="no-term">ValidateSecondaryInRendering agrees with the validation layer</span></li></ul><p>Five tests start passing here: the empty list's, and the four that begin a secondary and run it, as Step 8's note said. One of the four, the agreement test, needs the validation layer: without it, it is reported as skipped.</p>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>span.empty()</code>, <code>span.size()</code> (a <code>size_t</code>: cast it to <code>uint32_t</code>) and <code>span.data()</code>. <code>Error(ErrorCode::InvalidArgument,
-text)</code> makes the refusal; <code>return {};</code> is success.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>if secondaries is empty:
-    return Error(InvalidArgument,
-        &quot;ExecuteSecondaries with no secondaries:
-         Vulkan requires at least one&quot;)
-vkCmdExecuteCommands(primary, secondaries.size(), secondaries.data())
-return success</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>Result&lt;void&gt; ExecuteSecondaries(VkCommandBuffer primary, std::span&lt;const VkCommandBuffer&gt; secondaries)
+<p>Record into <code>primary</code> the running of the secondaries, in the order given: one <code>vkCmdExecuteCommands</code> for all of
+them. Vulkan forbids a count of 0 ("commandBufferCount must be greater than 0",
+VUID-vkCmdExecuteCommands-commandBufferCount-arraylength), but only the layer says so, and only when it is on: refused
+here, the caller hears it every time. Below, <code>primary</code> is begun, inside a rendering of one 64 by 64 <code>R8G8B8A8_UNORM</code>
+attachment begun with <code>CONTENTS_SECONDARY_COMMAND_BUFFERS</code>; <code>left</code> and <code>right</code> are secondaries begun by Step 8, each
+clearing half the picture; under the tests' messenger.</p>
+<pre><code>const VkCommandBuffer halves[2]{left, right};   // two secondaries: columns 0 to 31 red, 32 to 63 blue
+Result&lt;void&gt; none = ExecuteSecondaries(primary, {});
+    // InvalidArgument, &quot;ExecuteSecondaries with no secondaries: Vulkan requires at least one&quot;; no Vulkan call
+Result&lt;void&gt; both = ExecuteSecondaries(primary, halves);       // success: one vkCmdExecuteCommands, for the two
+// the rendering ended, the primary submitted and waited for: row 0 red at pixels 0 to 31, blue at 32 to 63
+</code></pre>
+<p><strong>The contract.</strong> An empty list: <code>InvalidArgument</code>, "ExecuteSecondaries with no secondaries: Vulkan requires at least
+one", and no call. Otherwise one <code>vkCmdExecuteCommands</code> with every secondary, in order, and success.</p>
+<p>Further cases, from the tests:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>one secondary, <code>std::span&lt;const VkCommandBuffer&gt;(&amp;secondary, 1u)</code></td>
+<td>success: Step 8's fill ran</td>
+</tr>
+<tr>
+<td><code>halves</code> recorded on two threads, each from its own pool of Lesson 60's <code>CreateCommandPools</code></td>
+<td>the same row 0</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that always passes a count of 1. Row 0 after the run?</p><details><summary>The answer</summary><p>Red at pixels 0 to 31 and black at 32 to 63: <code>right</code> never ran, and the rendering's clear left its half black. The
+test of two threads fails.</p></details></li><li><p>A version that calls Vulkan with the empty span too. What is <code>none</code>, and what does the layer say?</p><details><summary>The answer</summary><p>Success, and the layer reports VUID-vkCmdExecuteCommands-commandBufferCount-arraylength; the tests' messenger stops
+the call. The test of the empty list fails: it allows no validation error.</p></details></li></ol></div>
+<p><strong>Write</strong> <code>ExecuteSecondaries</code>.</p>
+<details><summary>Need a reminder? A span, and an error</summary><p>A <code>std::span&lt;const int&gt; s</code> views elements that live elsewhere, as a pointer to the first and a count: it has the same
+two members a <code>std::vector</code> has for them (Step 7's reminder). A span of count 0 is empty; <code>{}</code> passes one. A function
+that returns <code>Result&lt;void&gt;</code> fails by returning an <code>Error</code> of a code and a text (<a href="10-error-handling.html#step-2">Lesson 10</a>, Step 2),
+and succeeds with <code>return {};</code>.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>What must be decided before anything is recorded?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Commands/Secondary.cpp</code></p><pre><code>Result&lt;void&gt; ExecuteSecondaries(VkCommandBuffer primary, std::span&lt;const VkCommandBuffer&gt; secondaries)
 {
     if (secondaries.empty())
         return Error(ErrorCode::InvalidArgument, "ExecuteSecondaries with no secondaries: Vulkan requires at least one");
@@ -913,7 +973,7 @@ return success</code></pre></div><div class="frg-reveal-stage" data-hold="Hold f
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 15 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 61 · Secondary command buffers and inherited queries
 
-  15 of 15 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Executing no secondaries is refused before Vulkan sees it</span></li><li><span class="no-term">A secondary begun by BeginSecondary runs inside the primary&#x27;s rendering, and draws</span></li><li><span class="no-term">Two threads record a secondary each, from their own pools, and one primary runs both</span></li><li><span class="no-term">A secondary begun outside rendering runs outside it</span></li><li><span class="no-term">ValidateSecondaryInRendering agrees with the validation layer</span></li></ul><p>The test of the empty list gives <code>ExecuteSecondaries</code> a real primary, begun and never submitted: a call made by mistake is then the validation layer's report, "commandBufferCount must be greater than 0" (commandBufferCount-arraylength), and a failed test. Measured with the mutation "execute: empty allowed": its whole output is renders/mutation-runs/25.txt, the layer's words its line 30. A made-up handle in that place could crash the whole run instead (not tried).</p></div>
+  15 of 15 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">Executing no secondaries is refused before Vulkan sees it</span></li><li><span class="no-term">A secondary begun by BeginSecondary runs inside the primary&#x27;s rendering, and draws</span></li><li><span class="no-term">Two threads record a secondary each, from their own pools, and one primary runs both</span></li><li><span class="no-term">A secondary begun outside rendering runs outside it</span></li><li><span class="no-term">ValidateSecondaryInRendering agrees with the validation layer</span></li></ul><p>All 15: the five that waited for <code>ExecuteSecondaries</code>, which are Step 8's four and the empty list's.</p></div>
 <div class="step-next"><a href="#step-12">Next: Step 12 · Run the tests</a><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 
@@ -923,10 +983,9 @@ return success</code></pre></div><div class="frg-reveal-stage" data-hold="Hold f
 <div class="bite" id="step-12" data-title="Step 12 · Run the tests">
 <h3><span class="num">Step 12</span>Run the tests</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
+<p>From the <code>frg</code> folder, the first line runs this lesson's tests, and the second this lesson's and every one before it.</p>
 <pre><code>cd frg
-REM this lesson (Linux: ./TestEngine.sh 61)
 TestEngine.bat 61
-REM this lesson and every one before it
 TestEngine.bat 61 upto
 </code></pre>
 <table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
@@ -947,21 +1006,22 @@ TestEngine.bat 61 upto
 <tr><td>ValidateSecondaryInRendering agrees with the validation layer</td><td>Step 11</td><td>against Vulkan's checks</td></tr>
 </table>
 <p><strong>Done when</strong> all 15 pass, and <code>TestEngine.bat 61 upto</code> passes too. Five need a GPU; on a machine without one they are
-skipped, and say so. The agreement test is skipped when the validation layer is not installed.</p>
-<p>The maintainer's <a href="renders/61/mutations.py"><code>renders/mutations.py</code></a> makes 36 small changes to the reference's code for this lesson, at least one
-for each rule of Steps 7 to 11; <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a> shows which tests fail for each (its counts are out of 19:
-TestCraft's 4 tests are linked beside this lesson's 15). Each run's whole output is kept too:
-<a href="renders/61/mutation-runs/00.txt"><code>renders/mutation-runs/00.txt</code></a> is the unchanged run's, and the files numbered 01 to 36 beside it are the mutations',
-in the order of <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a>. 33 were caught by a test that
-failed, and none crashed the run. The three not caught are the three the rules say no test can see: the messages of
-Step 9 in another order; and, in Step 10, the occlusion query's flags tested for any bit in common instead of all (an
-occlusion query has one flag, <code>PRECISE</code>, so the two tests are the same), and the flags compared with no occlusion query
-active.</p>
+skipped, and say so. The last one is skipped when the validation layer is not installed: it compares your check with
+the layer's reports.</p>
+<details><summary>Deeper: how the tests themselves were tested</summary><p>The maintainer's <a href="renders/61/mutations.py"><code>renders/mutations.py</code></a> makes 36 small changes to the <span class="no-term">reference</span>'s code for this lesson, at least one
+for each rule of Steps 7 to 11; <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a> shows which of the 15 tests fail for each. Each run's whole
+output is kept too: <a href="renders/61/mutation-runs/00.txt"><code>renders/mutation-runs/00.txt</code></a> is the unchanged run's, and the files numbered 01 to 36 beside it
+are the mutations', in the order of <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a>. 33 were caught by a test that failed, and none crashed
+the run. The three not caught are the three this page checks only by reading: the messages of Step 9 in another
+order; and, in Step 10, the occlusion query's flags tested for any bit in common instead of all (an occlusion query
+has one flag, <code>PRECISE</code>, so the two tests are the same), and the flags compared with no occlusion query active. The
+empty list sent to Vulkan by mistake ("execute: empty allowed", <a href="renders/61/mutation-runs/25.txt"><code>renders/mutation-runs/25.txt</code></a>) shows the layer's
+words at its line 11: "commandBufferCount must be greater than 0".</p></details>
 <div class="box"><span class="box-title">At work</span><p>One way a renderer that records on many threads uses them: a frame split into passes, a pass's draws into secondaries,
-one a thread, run in order by the pass's primary. Each secondary binds its own pipeline and descriptor sets and sets its own dynamic
-state: Step 4 is why. The checks of Steps 9 and 10 belong where the secondaries are planned, in debug builds; the
-layer finds the same mistakes, but only when it is on, and this driver, the calls let through, drew the green through
-each of the six that Step 2 ran.</p></div>
+one a thread, run in order by the pass's primary. Each secondary binds its own <span class="no-term">pipeline</span> and descriptor sets and sets
+its own viewport and scissor: Step 4 is why. Checks like those of Steps 9 and 10 belong where the secondaries are
+planned, in debug builds: the layer finds the same mistakes only when it is on, and a driver may draw through them
+(Step 2).</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 

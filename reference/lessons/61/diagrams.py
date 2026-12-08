@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -54,40 +54,3 @@ def inherited():
         s.box(400, 34 + k * 34, 340, 28, [line], 'red', 11)
     s.text(20, 216, 'The specification: "the secondary command buffer inherits no state from the primary command buffer".', 12, INK)
     return s.html()
-
-
-def rendering_checks():
-    """Step 9: ValidateSecondaryInRendering's checks, in order, each with when it is made and the VUID its message names."""
-    rows = [(['the flags lack', 'CONTENTS_SECONDARY_COMMAND_BUFFERS'], ['always'], ['flags-06024']),
-            (['the flags have any other bit'], ['always: a secondary is told 0'], ['flags-06026']),
-            (['the colour attachment counts differ'], ['always'], ['colorAttachmentCount-06027']),
-            (['attachment i: the colour formats differ'], ['the counts are equal, and', 'the primary\'s is not UNDEFINED'], ['imageView-06028']),
-            (['the depth formats differ'], ['the primary has a depth format'], ['pDepthAttachment-06029']),
-            (['the stencil formats differ'], ['the primary has a stencil format'], ['pStencilAttachment-06030']),
-            (['the samples differ'], ['the primary has any attachment'], ['colour pNext-06035,', 'depth 06036, stencil 06037']),
-            (['the view masks differ'], ['always'], ['viewMask-06031'])]
-    rh, gap = 40, 6
-    s = Svg(760, 34 + len(rows) * (rh + gap) + 50, 'l61-rendering-checks')
-    cols = [(20, 295, 'the check, in this order'), (325, 228, 'made only when'), (563, 187, 'its message names')]
-    for x, w, head in cols:
-        s.text(x, 22, head, 12, INK, bold=True)
-    for k, row in enumerate(rows):
-        y = 32 + k * (rh + gap)
-        for (x, w, _), lines, col in zip(cols, row, ['blue', 'grey' if row[1][0].startswith('always') else 'amber', 'red']):
-            s.box(x, y, w, rh, lines, col, 11)
-    y = 32 + len(rows) * (rh + gap) + 14
-    s.text(20, y, 'Every row is checked, and each that holds adds its message: one run names everything to fix.', 12, INK)
-    s.text(20, y + 20, 'Row 3 holding means row 4 is not made: with the counts different there is nothing to pair.', 12, INK)
-    return s.html()
-
-
-def query_checks():
-    """Step 10: ValidateInheritedQueries, in the order the code asks."""
-    return flow('l61-query-checks', [
-        ('start', ['the queries the primary has active,', 'what the secondary was told, and the feature']),
-        ('if', ['is no query active at all?', 'no occlusion query, no statistics'], ['no messages: nothing to inherit'], 'green', 'exit'),
-        ('if', ['does the device lack inheritedQueries?', 'then no secondary may run inside a query'], ['one message, commandBuffer-00101,', 'and stop'], 'red', 'exit'),
-        ('do', ['each of the three that holds adds its message:', 'an occlusion query, the secondary not told occlusion: 00102',
-                'a flag of the occlusion query the secondary lacks: 00103', 'a statistic of the query the secondary lacks: 00104'], 'amber'),
-        ('end', ['the messages: none when the secondary was told every query']),
-    ], main_w=420, side_w=260, size=12).html()

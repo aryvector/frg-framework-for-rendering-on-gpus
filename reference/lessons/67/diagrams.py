@@ -123,16 +123,6 @@ def pnext():
     return s.html()
 
 
-def secondary():
-    """Step 14: BeginSecondary for a render pass, in order. Words, not code."""
-    return flow('l67-secondary', [
-        ('start', ['BeginSecondary for a render pass', 'a secondary to run inside one subpass']),
-        ('if', ['No render pass given?', 'that is the other overload\'s job'], ['AssertionFailed;', 'InvalidArgument, not begun'], 'red', 'exit'),
-        ('do', ["the inheritance: Lesson 61's for the queries,", 'then render pass, subpass, framebuffer']),
-        ('end', ['Begin: the usage + RENDER_PASS_CONTINUE,', 'and the inheritance; its result']),
-    ], main_w=420, side_w=240, size=12)
-
-
 def targets():
     """Step 15: one framebuffer for each target, in the targets' order."""
     s = Svg(760, 230, 'l67-targets')

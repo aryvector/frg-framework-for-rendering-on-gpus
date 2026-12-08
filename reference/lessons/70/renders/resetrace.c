@@ -3,7 +3,7 @@
 // and with a barrier of no access for the event's), submitted one after the other with no semaphore between them. That is what the compute queue sees of two compute legs
 // on a GPU with two families: the semaphores between the legs are signalled on the other queue, and the layer counts a
 // semaphore for an event only when it is signalled and waited on the same queue.
-// ./resetrace: as App B's leg was. ./resetrace barrier: with the barrier after the reset, ALL_COMMANDS to COMPUTE_SHADER.
+// resetrace.exe: as App B's leg was. resetrace.exe barrier: with the barrier after the reset, ALL_COMMANDS to COMPUTE_SHADER.
 #include <vulkan/vulkan.h>
 #include <stdio.h>
 #include <string.h>

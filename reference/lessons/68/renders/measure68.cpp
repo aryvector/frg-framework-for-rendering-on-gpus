@@ -2,10 +2,8 @@
 // the second reading what the first wrote, with the barrier between them right and with each of its parts wrong; what
 // the layer says of each, and what the second dispatch read.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -125,7 +123,7 @@ struct Gpu
         features.pEnabledValidationFeatures = &sync;
         VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
 #ifdef SHADER_ACCESSES
-        // Built so by make14.sh only: the setting the course's framework adds (Lesson 37, Step 14), with which layer
+        // Built so by make.py's second build only: the setting the course's framework adds (Lesson 37, Step 14), with which layer
         // 1.4.357 counts what a shader reads and writes through its descriptors.
         static const VkBool32 on = VK_TRUE;
         static const VkLayerSettingEXT shaderAccesses{"VK_LAYER_KHRONOS_validation", "syncval_shader_accesses_heuristic",
@@ -238,26 +236,7 @@ VkResult Submit(const Gpu& gpu, VkCommandBuffer cb, VkSemaphore wait = VK_NULL_H
     return vkQueueSubmit2(gpu.queue, 1u, &si, fence);
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)

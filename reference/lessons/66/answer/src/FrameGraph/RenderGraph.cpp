@@ -175,7 +175,7 @@ StageAccess StageAccessFor(Usage usage) noexcept
         return {VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL};
     case Usage::TransferDest:
         return {VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL};
-    case Usage::Present:                                         // a real stage, inside the signal; no access
+    case Usage::Present: // where the frame wrote it (Lesson 36, Step 7); no access
         return {VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0u, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR};
     }
     return {};

@@ -357,6 +357,7 @@ FRG_TEST("A split barrier orders a copy after the write it waits for, with other
         RecordWaitEvent(cb, *event, info);
         vkCmdCopyImageToBuffer(cb, images[0].Handle(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.Handle(), 1u, &copy);      // A read
         RecordResetEvent(cb, *event, VK_PIPELINE_STAGE_2_COPY_BIT);
+        RecordHostReadBarrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);   // read on the host
     });
     CHECK_MESSAGE(watch.New() == 0u, "the validation layer reported " << watch.New() << " errors");
     const auto words = FRG::Test::Words(out, 16u);

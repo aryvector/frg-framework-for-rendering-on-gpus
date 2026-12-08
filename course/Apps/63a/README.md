@@ -85,11 +85,10 @@ Stage 5, the picture of frame 3:
 Stage 4 is where a push done wrong, or an image in the wrong layout, shows: RunApps runs the app with validation and
 synchronization validation on, and stops on any validation error or hazard.
 Measured on the course's GPU, and seen by no check: the barrier inside the `if (subgroupElect())`, where only one
-invocation of each subgroup reaches it (undefined behaviour, which this GPU happens to run right), and all 64 entries of
-the shared array added up (the entries never written added nothing here; shared memory promises nothing about them),
-and the groups counted for 8 x 8 pixels, 64 x 64 of them (the groups past the image store nothing: the same picture at
-four times the groups). And an invocation that returns before the barrier: none is outside the image at the default
-size, so nothing can see it. Write all four as above, and check them by reading.
+invocation of each subgroup reaches it (undefined behaviour, which this GPU happens to run right), and the groups
+counted for 8 x 8 pixels, 64 x 64 of them (the groups past the image store nothing: the same picture at four times the
+groups). And an invocation that returns before the barrier: none is outside the image at the default size, so nothing
+can see it. Write all three as above, and check them by reading.
 
 ## Running it
 

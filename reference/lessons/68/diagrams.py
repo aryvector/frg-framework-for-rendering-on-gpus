@@ -10,8 +10,8 @@ INK, SOFT = '#2D3748', '#718096'
 def route():
     s = Svg(760, 92, 'l68-route')
     boxes = [(150, ['Steps 1 to 6', 'barriers, measured'], 'purple'), (80, ['Step 7', 'the files'], 'grey'),
-             (190, ['Steps 8 to 12', 'App A, the glow'], 'blue'), (190, ['Steps 13 to 16', 'App B, the painter'], 'green'),
-             (80, ['Step 17', 'run'], 'grey')]
+             (190, ['Steps 8 to 14', 'App A, the glow'], 'blue'), (190, ['Steps 15 to 20', 'App B, the painter'], 'green'),
+             (80, ['Step 21', 'run'], 'grey')]
     x = 10
     for k, (w, text, col) in enumerate(boxes):
         if k:
@@ -22,66 +22,61 @@ def route():
 
 
 def promises():
-    """Step 1: one barrier, two dependencies, four masks."""
+    """Step 1: one barrier between two dispatches, its two promises, followed through with texel 1 of A."""
     s = Svg(760, 250, 'l68-promises')
-    s.box(20, 30, 200, 60, ['before the barrier', 'dispatch 0 writes A'], 'blue', 12, bold_first=True)
-    s.box(540, 30, 200, 60, ['after the barrier', 'dispatch 1 reads A'], 'blue', 12, bold_first=True)
-    s.box(250, 20, 260, 34, ['execution: the stages'], 'amber', 12, bold_first=True)
-    s.box(250, 66, 260, 34, ['memory: the accesses'], 'green', 12, bold_first=True)
+    s.box(20, 30, 200, 60, ['before the barrier', 'dispatch 0 writes 7 into A[1]'], 'blue', 12, bold_first=True)
+    s.box(540, 30, 200, 60, ['after the barrier', 'dispatch 1 reads A[1]'], 'blue', 12, bold_first=True)
+    s.box(250, 20, 260, 34, ['order: the stage masks'], 'amber', 12, bold_first=True)
+    s.box(250, 66, 260, 34, ['memory: the access masks'], 'green', 12, bold_first=True)
     s.arrow(222, 60, 248, 37)
     s.arrow(222, 60, 248, 83)
     s.arrow(512, 37, 538, 60)
     s.arrow(512, 83, 538, 60)
-    s.text(20, 130, 'source stage: the work before that must finish. Destination stage: the work after that waits.', 12, INK)
-    s.text(20, 152, 'source access: the writes made available. Destination access: the reads and writes they are made visible to.', 12, INK)
-    s.text(20, 184, 'Stages alone order the work, and leave what it wrote unseen to the work after (Step 3).', 12, INK, bold=True)
-    s.text(20, 206, 'Here: COMPUTE_SHADER to COMPUTE_SHADER, SHADER_STORAGE_WRITE to SHADER_STORAGE_READ.', 12, INK)
-    s.text(20, 228, 'Lesson 66\'s BarrierFor(StorageWrite, StorageRead) gives exactly that.', 12, SOFT)
+    s.text(20, 130, 'Order: dispatch 1 (COMPUTE_SHADER) starts once dispatch 0 (COMPUTE_SHADER) has finished.', 12, INK)
+    s.text(20, 152, 'Available: the 7 that dispatch 0 wrote (SHADER_STORAGE_WRITE) is out of its cache, in memory.', 12, INK)
+    s.text(20, 174, 'Visible: dispatch 1\'s read of A[1] (SHADER_STORAGE_READ) finds that 7, not an older copy.', 12, INK)
+    s.text(20, 206, 'Stages alone order the work, and leave what it wrote unseen to the work after (Step 3).', 12, INK, bold=True)
+    s.text(20, 228, 'Lesson 66\'s BarrierFor(StorageWrite, StorageRead) gives exactly these four masks.', 12, SOFT)
     return s.html()
 
 
 def stages():
-    """Step 2: the stages a barrier names, in the order a draw goes through them, and the others."""
-    s = Svg(760, 270, 'l68-stages')
-    s.text(20, 20, 'a draw, its main stages in order', 12, INK, bold=True)
-    draw = ['DRAW_INDIRECT', 'VERTEX_ATTRIBUTE_INPUT', 'VERTEX_SHADER', 'EARLY_FRAGMENT_TESTS', 'FRAGMENT_SHADER',
-            'LATE_FRAGMENT_TESTS', 'COLOR_ATTACHMENT_OUTPUT']
-    y = 34
+    """Step 2: the stages this lesson names: a draw's three, in order, and the one stage of each other command."""
+    s = Svg(760, 190, 'l68-stages')
+    s.text(20, 20, 'a draw: the three of its stages this lesson names, in order', 12, INK, bold=True)
+    draw = ['VERTEX_ATTRIBUTE_INPUT', 'VERTEX_SHADER', 'FRAGMENT_SHADER']
     for k, name in enumerate(draw):
-        x = 10 + (k % 4) * 188
-        yy = y + (k // 4) * 54
-        s.box(x, yy, 182, 34, [name], 'blue', 10)
-        if k % 4 != 3 and k + 1 < len(draw):
-            s.arrow(x + 183, yy + 17, x + 187, yy + 17)
-    s.path('M664,68 L664,80 L100,80 L100,86', arrow=True)
-    s.text(20, 168, 'a dispatch, a copy, a blit, a clear', 12, INK, bold=True)
+        x = 10 + k * 250
+        s.box(x, 34, 230, 34, [name], 'blue', 10)
+        if k + 1 < len(draw):
+            s.arrow(x + 232, 51, x + 248, 51)
+    s.text(20, 104, 'a dispatch, a copy, a blit, a clear: one stage each', 12, INK, bold=True)
     for k, name in enumerate(['COMPUTE_SHADER', 'COPY', 'BLIT', 'CLEAR']):
-        s.box(10 + k * 188, 180, 182, 34, [name], 'green', 10)
-    s.text(20, 240, 'Each access is done at the stages that can do it: a storage image read by a compute shader, at COMPUTE_SHADER.', 12, INK)
-    s.text(20, 260, 'ALL_COMMANDS stands for every stage; NONE for none.', 12, INK)
+        s.box(10 + k * 188, 116, 182, 34, [name], 'green', 10)
+    s.text(20, 178, 'NONE names no stage; ALL_COMMANDS names every stage.', 12, INK)
     return s.html()
 
 
 def frame_a():
-    """Steps 10 to 12: App A's frame in the order it is recorded, each barrier with its two sides."""
+    """Steps 11 to 14: App A's frame in the order it is recorded, each barrier with the work on its two sides."""
     return flow('l68-frame-a', [
         ('start', ['ExecuteIteration: one command buffer', 'begun, recorded, ended, submitted once']),
-        ('do', ['barrier, level 0: nothing, UNDEFINED', 'to COMPUTE_SHADER, SHADER_STORAGE_WRITE, GENERAL'], 'amber'),
+        ('do', ['barrier, level 0: from nothing', 'to the dispatch\'s writes'], 'amber'),
         ('do', ['the dispatch: the sign into level 0,', '32 x 32 groups of 8 x 8']),
-        ('do', ['barrier, level 0: COMPUTE_SHADER, SHADER_STORAGE_WRITE', 'to BLIT, TRANSFER_READ, TRANSFER_SRC_OPTIMAL;',
-                'levels 1 to 8: nothing, UNDEFINED', 'to BLIT, TRANSFER_WRITE, TRANSFER_DST_OPTIMAL'], 'amber'),
+        ('do', ['barrier, level 0: the dispatch\'s writes to the first blit\'s read;',
+                'levels 1 to 8: from nothing to the blits\' writes'], 'amber'),
         ('do', ['for each level k from 1 to 8: the blit of level k - 1', 'into level k, then, but after the last,',
-                'barrier, level k alone: BLIT, TRANSFER_WRITE', 'to BLIT, TRANSFER_READ, TRANSFER_SRC_OPTIMAL'], 'amber'),
-        ('do', ['barrier, levels 0 to 7: BLIT, no access;', 'level 8: BLIT, TRANSFER_WRITE; both to FRAGMENT_SHADER,',
-                'SHADER_SAMPLED_READ, SHADER_READ_ONLY_OPTIMAL'], 'amber'),
+                'barrier, level k alone: blit k\'s write to blit k + 1\'s read'], 'amber'),
+        ('do', ['barrier, every level, to the fragment shader\'s reads:', 'levels 0 to 7 last read by a blit,',
+                'level 8 last written by one'], 'amber'),
         ('end', ['the target to COLOR_ATTACHMENT_OPTIMAL; the rendering:', 'one triangle, the fragment shader sampling',
                  'the chain; the target to FinalLayout(); Submit']),
     ], main_w=520, side_w=0, size=12, total_w=600).html()
 
 
 def chain():
-    """Step 12: the levels, each blitted from the one before, and the barrier on the level just written."""
-    s = Svg(760, 250, 'l68-chain')
+    """Step 14: the levels, each blitted from the one before, and the barrier on the level just written."""
+    s = Svg(760, 230, 'l68-chain')
     sizes = [(0, 256, 96), (1, 128, 72), (2, 64, 54), (3, 32, 40)]
     x = 20
     pos = []
@@ -97,42 +92,41 @@ def chain():
         s.text((x0 + w0 + x1) / 2, 110, f'blit {k}', 11, INK, 'middle', bold=True)
     s.text(x - 80, 118, '... to level 8,', 11, INK)
     s.text(x - 80, 134, '1 x 1', 11, INK)
-    s.text(20, 196, 'Before blit k + 1 reads level k, a barrier on that level alone: BLIT, TRANSFER_WRITE to BLIT,', 12, INK)
-    s.text(20, 214, 'TRANSFER_READ, and TRANSFER_DST_OPTIMAL to TRANSFER_SRC_OPTIMAL. Level 0 was written by the', 12, INK)
-    s.text(20, 232, 'dispatch, so its barrier starts from COMPUTE_SHADER, SHADER_STORAGE_WRITE.', 12, INK)
+    s.text(20, 196, 'Before blit k + 1 reads level k, a barrier on that level alone: from blit k\'s write to blit k + 1\'s read.', 12, INK)
+    s.text(20, 214, 'Level 0 was written by the dispatch, so its barrier before blit 1 starts from the dispatch\'s write.', 12, INK)
     return s.html()
 
 
 def buffer():
-    """Steps 14 to 16: App B's one buffer, its two parts, the three commands that use them, and the two barriers."""
+    """Step 16: App B's one buffer, its two parts, the three commands that use them, and the two barriers."""
     s = Svg(760, 300, 'l68-buffer')
     s.text(20, 22, 'the paint buffer, one VkBuffer: TRANSFER_DST, STORAGE_BUFFER, VERTEX_BUFFER', 12, INK, bold=True)
     s.box(20, 120, 190, 50, ['bytes 0 to 239', 'the five strokes'], 'amber', 11, bold_first=True)
     s.rect(210, 120, 40, 50, 'grey')
     s.box(250, 120, 490, 50, ['bytes 1024 to 82943', 'the vertices: 5 strokes x 256 sections x 2 x 32 bytes'], 'green', 11,
           bold_first=True)
-    s.box(20, 40, 190, 50, ['1. the copy', 'COPY, TRANSFER_WRITE'], 'grey', 11, bold_first=True)
+    s.box(20, 40, 190, 50, ['1. the copy', 'vkCmdCopyBuffer'], 'grey', 11, bold_first=True)
     s.arrow(115, 92, 115, 118)
-    s.box(230, 40, 270, 50, ['2. the dispatch', 'COMPUTE_SHADER, storage'], 'blue', 11, bold_first=True)
+    s.box(230, 40, 270, 50, ['2. the dispatch', 'ribbons.comp'], 'blue', 11, bold_first=True)
     s.path('M245,92 L245,104 L180,104 L180,118', arrow=True)
     s.arrow(430, 92, 430, 118)
     s.text(438, 110, 'writes', 10, INK)
     s.text(150, 112, 'reads', 10, INK)
-    s.box(520, 40, 220, 50, ['3. the draw', 'VERTEX_ATTRIBUTE_INPUT'], 'purple', 11, bold_first=True)
+    s.box(520, 40, 220, 50, ['3. the draw', 'its vertex input'], 'purple', 11, bold_first=True)
     s.arrow(630, 118, 630, 92)
     s.text(638, 110, 'reads', 10, INK)
-    s.text(20, 200, 'barrier 1, bytes 0 to 239: COPY, TRANSFER_WRITE', 12, INK)
-    s.text(40, 218, 'to COMPUTE_SHADER, SHADER_STORAGE_READ', 12, INK)
-    s.text(360, 200, 'barrier 2, bytes 1024 on: COMPUTE_SHADER,', 12, INK)
-    s.text(380, 218, 'SHADER_STORAGE_WRITE to', 12, INK)
-    s.text(380, 236, 'VERTEX_ATTRIBUTE_INPUT, VERTEX_ATTRIBUTE_READ', 12, INK)
+    s.text(20, 200, 'barrier 1, bytes 0 to 239:', 12, INK)
+    s.text(40, 218, 'the copy\'s writes, before the dispatch reads them', 12, INK)
+    s.text(360, 200, 'barrier 2, bytes 1024 on:', 12, INK)
+    s.text(380, 218, 'the dispatch\'s writes, before the draw', 12, INK)
+    s.text(380, 236, 'reads them as vertices', 12, INK)
     s.text(20, 266, 'A barrier on a buffer names its bytes: the work before wrote them, the work after reads them.', 12, SOFT)
     s.text(20, 286, 'The vertex shader does not read the buffer: the vertex input reads it, before any shader runs.', 12, SOFT)
     return s.html()
 
 
 def strip():
-    """Step 15: one ribbon's vertices, two a section, and the triangles a strip makes of them."""
+    """Step 17: one ribbon's vertices, two a section, and the triangles a strip makes of them."""
     s = Svg(760, 240, 'l68-strip')
     xs = [80 + 140 * k for k in range(4)]
     top, bottom = 60, 150

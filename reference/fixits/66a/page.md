@@ -6,7 +6,7 @@ A colleague's `Shadow.hpp` names what each step does with a shadow map, as Lesso
 it, the debug view copies it out. `main.cpp` makes a 16 by 16 `D32_SFLOAT` map, renders it with a depth clear of 0.5,
 and copies one pixel out, with both barriers from your Lesson 66 `StageAccessFor` and `BarrierFor` and the usages the
 header names. The validation layer runs with its synchronization checks. It passes when the layer reports nothing and
-the copy reads 0.5. It builds on your Lesson 66, so FixIt runs it only once `TestEngine 66` has passed. Fix
+the copy reads 0.5. It builds on your Lesson 66, so FixIt runs it only once `TestEngine.bat 66` has passed. Fix
 `Shadow.hpp`; leave `main.cpp` as it is.
 
 @output

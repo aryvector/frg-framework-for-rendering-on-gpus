@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""App B's picture on the CPU: the same keys (PCG32, as Common/CpuRandom.hpp makes them), the same eight stable splits,
+r"""App B's picture on the CPU: the same keys (PCG32, as Common/CpuRandom.hpp makes them), the same eight stable splits,
 each band painted as the shader paints it, the frame in the verdict's colour. Compares with a capture at every pixel.
-    python3 model64b.py CAPTURE.png [seed]"""
+    python model64b.py CAPTURE.png [seed]
+RunApps.bat 64b writes its capture to Apps\64b\Output\RunApps\capture.png in your course folder."""
 import sys
 from PIL import Image
 

@@ -1,11 +1,11 @@
 // Lesson 67's measurements, in plain Vulkan, with the validation layer's synchronization checks on: a render pass of
 // two subpasses, the second reading the first's colour as an input attachment, with its dependencies as Lesson 67
-// derives them, without them, and with each likely mistake; and what each draws.
+// derives them, without them, and with each likely mistake; and what each draws. Cases 12 to 18 measure a NONE
+// store, the dependency as derived with both draws, and a pipeline that also chains
+// VkPipelineRenderingCreateInfo. Each case runs in a child process (childprobe.hpp, beside this file).
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -253,26 +253,7 @@ VkResult Submit(const Gpu& gpu, VkCommandBuffer cb, VkSemaphore wait = VK_NULL_H
     return vkQueueSubmit2(gpu.queue, 1u, &si, fence);
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;   // the case in a child process: a crash or a hang is one line
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -415,6 +396,8 @@ struct Choice
     bool draws = true;                            // a draw in each subpass; without, the render pass only clears
     bool storeInDst = false;                      // the dependency 0 to 1 also waits at COLOR_ATTACHMENT_OUTPUT, writes
     VkAttachmentStoreOp storeA = VK_ATTACHMENT_STORE_OP_STORE;
+    bool drawSecond = true;                       // with draws: subpass 1's draw too
+    bool renderingToo = false;                    // each pipeline also chains a VkPipelineRenderingCreateInfo
 };
 
 VkSubpassDependency2 Dependency(uint32_t src, uint32_t dst, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
@@ -581,6 +564,11 @@ void Run(Choice choice)
         gi.layout = k == 0u ? emptyLayout : inputLayout;
         gi.renderPass = pass;                     // a pipeline is made for one render pass ...
         gi.subpass = k;                           // ... and one subpass of it
+        const VkFormat fmt = VK_FORMAT_R8G8B8A8_UNORM;
+        VkPipelineRenderingCreateInfo pr{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+        pr.colorAttachmentCount = 1u;
+        pr.pColorAttachmentFormats = &fmt;
+        if (choice.renderingToo) gi.pNext = &pr;  // dynamic rendering's formats, beside a render pass
         vkCreateGraphicsPipelines(gpu.device, VK_NULL_HANDLE, 1u, &gi, nullptr, &pipelines[k]);
     }
 
@@ -609,7 +597,7 @@ void Run(Choice choice)
     if (!choice.endAfterFirst)
     {
         vkCmdNextSubpass2(cmd, &sbi, &sei);
-        if (choice.draws)
+        if (choice.draws && choice.drawSecond)
         {
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[choice.firstPipelineInSecond ? 0 : 1]);
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, inputLayout, 0u, 1u, &set, 0u, nullptr);
@@ -651,6 +639,16 @@ void Run(Choice choice)
 
 int main()
 {
+    {   // the layer this run loads (the parent prints it; each child runs this with its output off)
+        uint32_t n = 0;
+        vkEnumerateInstanceLayerProperties(&n, nullptr);
+        std::vector<VkLayerProperties> ls(n);
+        vkEnumerateInstanceLayerProperties(&n, ls.data());
+        for (auto& l : ls)
+            if (std::string(l.layerName) == "VK_LAYER_KHRONOS_validation")
+                std::printf("the validation layer: %s %u.%u.%u\n", l.layerName, VK_API_VERSION_MAJOR(l.specVersion),
+                            VK_API_VERSION_MINOR(l.specVersion), VK_API_VERSION_PATCH(l.specVersion));
+    }
     Case("1. both dependencies, 0 to 1 by region, and 1 to the copy after the render pass:", [] { Run({}); });
     Case("2. no dependency from subpass 0 to subpass 1:", [] {
         Choice c;
@@ -704,6 +702,45 @@ int main()
         c.draws = false;
         c.storeInDst = true;
         c.storeA = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        Run(c);
+    });
+    Case("12. a draw in subpass 0 only, A's store STORE, 0 to 1 waiting for the read alone:", [] {
+        Choice c;
+        c.drawSecond = false;
+        Run(c);
+    });
+    Case("13. as 12, A's store NONE:", [] {
+        Choice c;
+        c.drawSecond = false;
+        c.storeA = VK_ATTACHMENT_STORE_OP_NONE;
+        Run(c);
+    });
+    Case("14. as 13, 0 to 1 also waiting for A's store:", [] {
+        Choice c;
+        c.drawSecond = false;
+        c.storeA = VK_ATTACHMENT_STORE_OP_NONE;
+        c.storeInDst = true;
+        Run(c);
+    });
+    Case("15. no draws, A's store NONE, 0 to 1 waiting for the read alone:", [] {
+        Choice c;
+        c.draws = false;
+        c.storeA = VK_ATTACHMENT_STORE_OP_NONE;
+        Run(c);
+    });
+    Case("16. both draws, A's store NONE, 0 to 1 waiting for the read alone:", [] {
+        Choice c;
+        c.storeA = VK_ATTACHMENT_STORE_OP_NONE;
+        Run(c);
+    });
+    Case("17. both draws, 0 to 1 also waiting for A's store (as Step 8 derives it):", [] {
+        Choice c;
+        c.storeInDst = true;
+        Run(c);
+    });
+    Case("18. both pipelines with a VkPipelineRenderingCreateInfo chained too:", [] {
+        Choice c;
+        c.renderingToo = true;
         Run(c);
     });
     return 0;
