@@ -98,8 +98,7 @@ those memory [[locations]] is still considered to be a write and has all the sam
 the memory model appendix). `subgroupElect` makes it one write.
 
 A subgroup operation works on the lanes that reach it. Called inside an `if` on `subgroupElect()`, it sees one lane:
-
-@terminal renders/make.out 17-17
+the measurement's `subgroupAdd` placed there sums 16, 15, 17 and 16 for groups 0 to 3 (`renders/make.out`, line 17).
 
 16 for group 0 is one value of each subgroup, 1 + 3 + 2 + 1 + 3 + 2 + 1 + 3. So the sum is taken before the `if`, by
 every lane.
