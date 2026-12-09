@@ -12,8 +12,7 @@
 //
 // What the program must keep: the code it runs outside the probes takes the same path every run (a probe the run
 // again never reaches, or meets in another place, is reported, never passed over in silence; Case's title must be the
-// same in every run). README.md beside this file: the edit each program
-// needs. Builds with cl /W4 and TestEngine.bat's flags (/std:c++20 or /std:c++17).
+// same in every run). Builds with cl /W4 and TestEngine.bat's flags (/std:c++20 or /std:c++17).
 #pragma once
 
 #ifndef NOMINMAX
@@ -237,7 +236,7 @@ inline std::string ModuleOf(const void* address)
     return slash ? slash + 1 : path;
 }
 
-// /proc/meminfo's "MemTotal" and "MemAvailable", in bytes: Windows' total and available physical memory
+// Meminfo("MemTotal") and Meminfo("MemAvailable"), in bytes: Windows' total and available physical memory
 // (GlobalMemoryStatusEx: available = free, zeroed and standby pages). Any other key: 0.
 inline uint64_t Meminfo(const char* key)
 {
@@ -250,8 +249,8 @@ inline uint64_t Meminfo(const char* key)
 }
 } // namespace childprobe
 
-// POSIX setenv and unsetenv, which the UCRT lacks. shortcut: Windows cannot hold an empty variable, so setenv(n, "", 1)
-// removes n; a program that needs an empty value must say so itself.
+// setenv and unsetenv, built on the UCRT's _putenv_s (the UCRT has neither). shortcut: Windows cannot hold an empty
+// variable, so setenv(n, "", 1) removes n; a program that needs an empty value must say so itself.
 inline int setenv(const char* name, const char* value, int overwrite)
 {
     if (!overwrite && GetEnvironmentVariableA(name, nullptr, 0) > 0) return 0;

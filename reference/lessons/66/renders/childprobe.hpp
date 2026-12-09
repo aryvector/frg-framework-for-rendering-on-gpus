@@ -249,8 +249,8 @@ inline uint64_t Meminfo(const char* key)
 }
 } // namespace childprobe
 
-// POSIX setenv and unsetenv, which the UCRT lacks. shortcut: Windows cannot hold an empty variable, so setenv(n, "", 1)
-// removes n; a program that needs an empty value must say so itself.
+// setenv and unsetenv, built on the UCRT's _putenv_s (the UCRT has neither). shortcut: Windows cannot hold an empty
+// variable, so setenv(n, "", 1) removes n; a program that needs an empty value must say so itself.
 inline int setenv(const char* name, const char* value, int overwrite)
 {
     if (!overwrite && GetEnvironmentVariableA(name, nullptr, 0) > 0) return 0;
