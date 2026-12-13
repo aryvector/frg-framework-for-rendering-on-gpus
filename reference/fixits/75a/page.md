@@ -5,7 +5,7 @@ whose: a colleague's shader
 A colleague's `colours.comp` reads four colours by address, each 3 floats, 12 bytes, as the app writes them with a C++
 struct of three floats, and packs each into an output, also by address. `main.cpp` makes a device with buffer device
 addresses, `shaderInt64` and `scalarBlockLayout`, runs the shader with your engine, and checks the four colours. It
-builds on your Lesson 55, so FixIt runs it only once `TestEngine 55` has passed. Fix `colours.comp`; leave `main.cpp`
+builds on your Lesson 55, so FixIt runs it only once `TestEngine.bat 55` has passed. Fix `colours.comp`; leave `main.cpp`
 as it is.
 
 @output

@@ -2,7 +2,8 @@ lesson: 73
 title: Sparse resources
 emoji: 🧩
 kind: Engine
-time: about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each tested.
+time: about two hours: ten minutes of warm-up, thirty of reading, then five steps, three fully tested here.
+shape: 4
 
 # Warm-up
 
@@ -15,14 +16,12 @@ passes on the bug. Before you open a hint, say what in Lesson 72 saw the missing
 
 @outcome
 An image at its full size from the first moment, with memory behind only the parts you choose: a sparse image, bound
-one tile at a time. Measured first, on the course's GPU: what it offers, the tiles of a 1000 by 600 image, what a
-shader reads from a tile that is bound and from one that is not, two tiles on one page, and what the validation layer
-says when a bind breaks each of its rules. Then `Sparse.cpp`: the tiles of each level, the bind of each tile, a check
-of a plan of binds before it is bound (most of its rules the layer let through), the device's [[layout]], and the bind
-itself.
+one tile at a time. First what the course's GPU offers (it cannot bind sparse memory), the tiles of a 1000 by 600
+image worked by arithmetic, and the rules a bind must keep. Then `Sparse.cpp`: the tiles of each level, the bind of
+each tile, a check of a plan of binds before it is bound, the device's [[layout]], and the bind itself.
 
-**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps,
-each tested.
+**Time:** about two hours: ten minutes of warm-up, thirty of reading, then five steps. On the course's GPU, Steps
+9 to 11 are tested in full, Step 13 in part and Step 12 not at all (Step 2 says why).
 
 @figure route
 
@@ -32,183 +31,184 @@ each tested.
 
 ## Step 1 · An image with no memory yet {background}
 
-Every image so far was one block of memory, bound once, whole, before its first use: Lesson 26's `Image::Create`
-allocates and binds in one go. A sparse image separates the two. It is made with `VK_IMAGE_CREATE_SPARSE_BINDING_BIT`
-and `VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT`, and then it has its size, its format, its levels, a view and a place in a
-descriptor, and no memory at all: "After creating a VkImage with VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT, all image
-subresources are considered unbound" (the chapter "Sparse Resources", Vulkan-Docs 1.4.357). Its levels are cut into tiles, all the same size, and each tile is bound to one page
-of a `VkDeviceMemory`, or to none, with `vkQueueBindSparse`, a queue operation of its own, not a command in a command
-buffer.
+**What it is for.** A terrain texture of 16384 by 16384 texels, four bytes each, is 1 GiB. A frame looks at a small
+part of it. A sparse image lets a program keep the whole image and pay memory only for the parts in use.
+
+**Where it sits.** Every image so far was one block of memory, bound once, whole, before its first use: Lesson 26's
+images allocate and bind in one go. A *sparse image* separates the two. It is made with the create flags
+`VK_IMAGE_CREATE_SPARSE_BINDING_BIT` and `VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT`. Then it has its size, its format, its
+mip levels (its halvings, Lesson 26), a view and a place in a descriptor, and no memory at all. The specification:
+"After creating a VkImage with VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT, all image subresources are considered unbound"
+(the chapter "Sparse Resources", Vulkan-Docs 1.4.357).
+
+One new word: a **tile**. Each level of a sparse image is cut into tiles, all the same size in texels. The
+specification calls a tile a *sparse image block*.
+
+A second new word: a **page**. Memory is bound to a tile one page at a time: one tile, one page of a `VkDeviceMemory`.
+The call that binds is `vkQueueBindSparse`. It is a queue operation of its own, not a command in a command buffer.
 
 @figure pages
 
-A tile with no page is not resident. The image stays whole as far as the shader and the descriptor know, and memory is
-spent only on the tiles bound. That is what makes an image larger than the memory a program can spend on it usable:
-bind the tiles that are needed now, unbind the ones that are not, and the image never changes.
+A third word: **resident**. A tile with a page is resident; a tile with none is not. The shader and the descriptor
+still see the whole image. Bind the tiles needed now, unbind the ones that are not, and the image never changes.
 
 ## Step 2 · Measured: what the course's GPU offers {background}
 
-Sparse images are optional: each part of them is a device feature, and the queue that binds must say it can
-(`renders/measure73.cpp`, run by `renders/make.sh`, measured with the validation layer 1.4.357 on lavapipe, which is
-llvmpipe, a software GPU, Vulkan 1.4.318: `renders/probe.cpp` asked, and `renders/probe.out` is its answer. What the
-program printed is in `renders/make.out`; the specification's words the layer quoted for each VUID went to the error
-stream, and are in `renders/words.out`):
+Sparse images are optional. Each part of them is a device feature ([Lesson 06](lesson:6) chains features into the
+device), and the queue that binds must have the ability too. `renders/measure73.cpp`, built with MSVC 19.51 and run
+by `renders/make.py` with the validation layer 1.4.357, asks the course's GPU:
 
-@terminal renders/make.out 1-13
+@terminal renders/make.out 1-8
 
-The course's GPU has all four features this lesson uses, and its one queue family (`renders/probe.out`: "1 queue families") binds sparse memory. Its tiles have
-the standard shape (`residencyStandard2DBlockShape`): each is 64 KiB of texels, so the fewer bytes a texel, the more
-texels a tile. 256 by 256 of one byte, 128 by 128 of four, 64 by 64 of sixteen. Two properties matter below:
-`residencyAlignedMipSize` 0, which keeps every level at least a tile wide and high out of the mip tail (Step 3), and
-`residencyNonResidentStrict` 0, which says the device does not promise what a read of a tile with no memory returns
-(Step 4).
+The four features, one at a time: `sparseBinding` binds memory to a resource piece by piece; `sparseResidencyImage2D`
+lets a 2D image have tiles with no page; `sparseResidencyAliased` lets two tiles share a page (Step 5);
+`shaderResourceResidency` lets a shader ask whether a tile is resident (Step 4). The course's GPU has none of them,
+and its one queue family cannot bind sparse memory.
 
-## Step 3 · Measured: one image's tiles {background}
+It still answers questions about formats. Asked for the tile of five formats, as a 2D sampled image:
 
-A sparse 1000 by 600 `R8G8B8A8_UNORM` image of 10 levels, and what the device says it needs:
+@terminal renders/make.out 9-14
 
-@terminal renders/make.out 14-28
+Each tile is 64 KiB of texels. That is the *standard block shape* (`residencyStandard2DBlockShape` 1 above): "All
+currently defined standard sparse image block shapes are 64 KB in size" (the chapter "Sparse Resources"). So the fewer
+bytes a texel, the more texels a tile: 256 by 256 of one byte, 128 by 128 of four, 64 by 64 of sixteen.
+
+A device with the sparse features turned on cannot be made here, and so nothing more can be asked. The program's
+other six cases, 4 to 9, each bind tiles, so they are not run:
+
+@terminal renders/make.out 15-19
+
+So on this page nothing binds a real tile. Steps 3 to 7 work from these tile sizes and from the specification. Three
+of this lesson's tests need a GPU that binds sparse 2D images: on the course's GPU they are skipped, and say why
+(Step 8).
+
+## Step 3 · One image's tiles {background}
+
+A sparse 1000 by 600 `R8G8B8A8_UNORM` image of 10 levels, with Step 2's tile of 128 by 128. Each level is counted from
+its own size, halved with a floor of 1, as [Lesson 48](lesson:48#step-9)'s `MipExtent` halves it. Each side over
+128, rounded up:
+
+| Level | Texels | Tiles across x down | Tiles |
+|---|---|---|---|
+| 0 | 1000 x 600 | 8 x 5 | 40 |
+| 1 | 500 x 300 | 4 x 3 | 12 |
+| 2 | 250 x 150 | 2 x 2 | 4 |
+| 3 to 9 | 125 x 75 down to 1 x 1 | 1 x 1 each | 7 |
 
 @figure tiles
 
-Level 0 is 8 tiles across and 5 down: 1000 over 128 is 7.8, so the last column of tiles is part full, 104 texels wide,
-and still a tile, with a page of its own; the last row is 88 texels high. Each level after is counted from its own
-extent, halved with a floor of 1 as Lesson 48's `MipExtent` halves it: 500 by 300 is 4 by 3 tiles. From level 3 down,
-a level is smaller than a tile and still takes one.
+1000 over 128 is 7.8, so the last column of level 0 is part full, 104 texels wide, and still a tile, with a page of
+its own: "Any bound partially-used-sparse-blocks must still have their full sparse block size in bytes allocated in
+memory" (the chapter "Sparse Resources"). The last row is 88 texels high. From level 3 down, a level is smaller than
+a tile and still takes one. In all, 63 tiles; at 64 KiB a page, 4128768 bytes to bind the whole image.
 
-The small levels are where GPUs differ. A device may put every level smaller than a tile into one block, the mip tail,
-bound as a whole through the image's opaque range rather than tile by tile. The opaque range is the image's memory seen
-as one flat run of bytes: a bind there says where it starts with a byte offset, `resourceOffset`, not with a level and
-texels. The specification: "Binding the mip tail for any aspect must only be
-performed using VkSparseImageOpaqueMemoryBindInfo" (the chapter "Sparse Resources"). The course's GPU reports none: "from level 10",
-which is past the last level, and 0 bytes. So every level here has tiles of its own, 63 of them in all, and 63 pages
-of 64 KiB are exactly the 4128768 bytes the memory requirements ask for. The framework still [[handles]] a tail, for the GPUs
-that have one; on this one, its tail is checked on numbers only.
+One more word: the **mip tail**. A device may put the levels smaller than a tile into one block, bound as a whole,
+not tile by tile. The tail is bound through the image's *opaque range*: the image's memory seen as one flat run of
+bytes, where a bind gives a byte offset, `resourceOffset`, instead of a level and texels. The specification: "Binding
+the mip tail for any aspect must only be performed using VkSparseImageOpaqueMemoryBindInfo" (the chapter "Sparse
+Resources").
 
-Which levels a device may put in the tail is where `residencyAlignedMipSize` comes in. The specification: "If this
-property is not reported, only mip levels with dimensions smaller than the imageGranularity member of the
-VkSparseImageFormatProperties structure will be placed in the mip tail. If this property is reported the
-implementation is allowed to return `VK_SPARSE_IMAGE_FORMAT_ALIGNED_MIP_SIZE_BIT` in the flags member of
-VkSparseImageFormatProperties, indicating that mip level dimensions that are not integer multiples of the
-corresponding dimensions of the sparse image block will be placed in the mip tail" (the chapter "Sparse Resources"). On a device with
-that flag, 1000 is not a multiple of 128, so this image's tail could start at level 0, with no level left to bind tile
-by tile. Here the property is 0 and the flags are none (above), so levels 0 to 2, each at least 128 by 128, keep
-their tiles whatever the device does with the small ones. Two GPU tests of Step 13 bind tiles. The copy test binds
-tiles of level 0 only, and is skipped, saying why, on a device that puts level 0 in the tail. The residency test binds
-tiles of levels 0 and 1, and is skipped on a device that puts either in the tail.
+A device says, for each image, the first level of its tail. For an image with no tail, this lesson writes that first
+level as the level count, 10 here, one past the last level; Step 12 makes a device's answer fit that, and the table
+above is that case. The course's GPU makes no sparse image, so it cannot be asked. So the tests write these numbers
+by hand: this image with no tail, and the same image with a tail from level 3 (Step 9).
 
-## Step 4 · Measured: a few tiles bound, read by a shader {background}
+`residencyAlignedMipSize`, 0 above, limits which levels may go in the tail. The specification: "If this property is
+not reported, only mip levels with dimensions smaller than the imageGranularity member of the
+VkSparseImageFormatProperties structure will be placed in the mip tail." With it, a device may also put a level whose
+size is not a whole number of tiles in the tail; 1000 is not, so level 0 itself could go there. Two GPU tests bind
+tiles of levels 0 and 1, and are skipped, saying why, on a device that puts either in the tail.
 
-Two tiles of level 0 bound: tile (0, 0), and tile (7, 4), the corner tile, as 104 by 88. Then three copies into level
-0: red into tile (0, 0), green into tile (7, 4), and blue into tile (1, 0), which is not bound. A compute shader reads
-the centre texel of every tile of level 0 and texel (0, 0) of every other level, with `sparseTexelFetchARB`, which
-returns the texel and a code that `sparseTexelsResidentARB` reads as resident or not (GLSL's
-`GL_ARB_sparse_texture2`, and the `shaderResourceResidency` feature). Each tile below is what it read, then `+` for
-resident, `-` for not:
+## Step 4 · What a shader reads from a tile with no page {background}
 
-@terminal renders/make.out 29-39
+A shader reads a sparse image as any other. A tile that is not resident has no texels. What it reads as is the
+device's choice, and `residencyNonResidentStrict` (0 on the course's GPU, Step 2) says which choice it makes. The
+specification: "If this property is VK_TRUE, access to non-resident regions of resources will be guaranteed to return
+values as if the resource was populated with 0; writes to non-resident regions will be discarded." And without it:
+"reads of unbound regions of the image will return undefined values. Both reads and writes are still considered safe
+and will not affect other resources or populated regions of the image" (the chapter "Sparse Resources").
 
-The two bound tiles read their colours, and say they are resident. Every other tile, and every other level, says it
-is not. What a tile that is not resident reads as: 0 for 37 of the 38, and blue for tile (1, 0), the one that a copy
-wrote into while it had no memory. On this GPU the copy went somewhere, and came back. That is what
-`residencyNonResidentStrict` 0 allows. The specification: "If this property is VK_TRUE, access to non-resident regions
-of resources will be guaranteed to return values as if the resource was populated with 0; writes to non-resident
-regions will be discarded", and without it, "reads of unbound regions of the image will return undefined values. Both
-reads and writes are still considered safe and will not affect other resources or populated regions of the image"
-(the chapter "Sparse Resources", Vulkan-Docs 1.4.357; 1.3.275 has the same words). What was seen, at the one texel
-read in each tile of level 0, its centre: the blue came back from tile (1, 0), and nothing else was hit: tiles (0, 0)
-and (7, 4) kept their red and green, and the other 37 tiles read 0. Of levels 1 to 9 only the residency was printed,
-not the texel's value. The layer reported no error, about the copy either; errors are all this program listens for.
-So a shader that must tell a missing tile from a black one asks for the residency
-code; the texel alone cannot say.
+So the texel alone cannot tell a missing tile from a black one. A shader that must tell them apart asks for a
+residency code: GLSL's `sparseTexelFetchARB` (the extension `GL_ARB_sparse_texture2`, and the feature
+`shaderResourceResidency`) returns the texel and a code that `sparseTexelsResidentARB` reads as resident or not. One of
+this lesson's GPU tests reads every tile of levels 0 and 1 that way. It is skipped on the course's GPU, which has
+neither the feature nor sparse images.
 
-## Step 5 · Measured: unbinding, and two tiles on one page {background}
+## Step 5 · Unbinding, and two tiles on one page {background}
 
-A tile bound, then bound again to `VK_NULL_HANDLE`; then two tiles bound to the same page, three ways:
+A bind to `VK_NULL_HANDLE`, no memory, unbinds a tile. The specification's page for `VkSparseImageMemoryBind`: "If
+memory is VK_NULL_HANDLE, the sparse image blocks are unbound", and of `memoryOffset`, "this value is ignored".
 
-@terminal renders/make.out 40-55
+Two tiles may be bound to one page:
 
-Binding to no memory unbinds: the tile read as not resident after it. Two tiles on one page are one set of texels:
-blue copied into tile (1, 0) was read from tile (2, 0) too. The specification: "By default sparse resources have the
-same aliasing rules as non-sparse resources", and devices with the `sparseResidencyAliased` feature "are able to use
-the VK_BUFFER_CREATE_SPARSE_ALIASED_BIT and VK_IMAGE_CREATE_SPARSE_ALIASED_BIT flags for resource creation. These flags
-allow resources to access physical memory bound into multiple [[locations]] within one or more sparse resources in a data
-consistent fashion" (the chapter "Sparse Resources"). So the specification gives the three cases two answers, a promise once and nothing promised twice, each for a reason
-of its own:
+@figure aliased
 
-- **The feature, and the image made with the flag** (case 6): the one with the promise. Both tiles read the same
-  texels, and the specification says they will.
-- **The feature, the image made without the flag** (case 7): the sparse rules fall back to the ordinary ones. "Failure
-  to follow any of the above guidelines will require the application to abide by the normal, non-sparse resource
-  aliasing rules. In this case memory cannot be accessed in a data consistent fashion" (the chapter "Sparse Resources"). Allowed, and
-  nothing promised.
-- **No feature** (case 8): the rule against overlapping binds (Step 6) speaks of other resources, and these are two
-  tiles of one image. No rule names this case, and nothing is promised either.
+Whether they then hold the same texels has three answers:
 
-In all three, the layer said nothing, and on this GPU the texels were shared just the same. The framework takes the plain
-line: two tiles on one page are a mistake unless the device has the feature and the image was made with the flag
-(Step 11).
+- **The `sparseResidencyAliased` feature, and the image made with `VK_IMAGE_CREATE_SPARSE_ALIASED_BIT`**: the
+  promise. The feature's devices "are able to use the VK_BUFFER_CREATE_SPARSE_ALIASED_BIT and
+  VK_IMAGE_CREATE_SPARSE_ALIASED_BIT flags for resource creation. These flags allow resources to access physical
+  memory bound into multiple [[locations]] within one or more sparse resources in a data consistent fashion."
+- **The feature, the image made without the flag**: the ordinary rules. "Failure to follow any of the above guidelines
+  will require the application to abide by the normal, non-sparse resource aliasing rules. In this case memory cannot
+  be accessed in a data consistent fashion." Allowed, and nothing promised.
+- **No feature**: the rule against overlapping binds (Step 6) speaks of other resources, and these are two tiles of
+  one image. No rule names this case, and nothing is promised either.
+
+(All three from the chapter "Sparse Resources".) The framework counts two tiles on one page a mistake unless the
+device has the feature and the image was made with the flag (Step 11).
 
 ## Step 6 · The rules of a tile's bind {background}
 
-A tile's bind is a `VkSparseImageMemoryBind`: a subresource (the aspect, the level, the layer), an `offset` and an
-`extent` in texels, a `memory` and a `memoryOffset` in it. The extent "is the size in texels of the region within the
-image subresource to bind", and its valid usage, VUID-VkSparseImageMemoryBind-extent-01108, says "extent.width must
-either be a multiple of the sparse image block width of the image, or else (extent.width + offset.x) must equal the
-width of the image subresource"; 01110 says the same of the height. That is the cut tile at the edge, 104 wide. The
-offset: 01107, "offset.x must be a multiple of the sparse image block width (VkSparseImageFormatProperties::
-imageGranularity.width) of the image", and 01109 for y. The memory: 01105, "memory and memoryOffset must match the
-memory requirements of the calling command's image", whose alignment is the page, 65536 here. And 01104: "If the
-sparseResidencyAliased feature is not enabled, and if any other resources are bound to ranges of memory, the range of
-memory being bound must not overlap with those bound ranges". If `memory` is `VK_NULL_HANDLE`, the tile is unbound, and
-`memoryOffset` is ignored (all from the specification's page for `VkSparseImageMemoryBind`, Vulkan-Docs 1.4.357; 1.3.275 has the same
-words). The list the
-binds come in, `VkSparseImageMemoryBindInfo`, adds the level: VUID-VkSparseImageMemoryBindInfo-subresource-01722, "The
-subresource.mipLevel member of each element of pBinds must be less than the mipLevels specified in VkImageCreateInfo
-when image was created".
+A tile's bind is a `VkSparseImageMemoryBind`: a subresource (the part of an image a bind or a barrier names: its
+aspect, mip level and array layer, [Lesson 26, Step 5](lesson:26#step-5)), an `offset` and an `extent` in texels, a
+`memory` and a `memoryOffset` in it. Its rules, each a VUID of the 1.4.357 registry:
 
-Three things are not among those VUIDs. A tile outside its level has none: the page only describes the offset as "the
-coordinates of the first texel within the image subresource to bind". A page that runs past the end of the memory has
-no VUID of its own in a tile's bind either; 01105, the memory requirements, is the nearest. The opaque bind,
-`VkSparseMemoryBind` (the tail's, Step 3), has two about the end of the memory: 01101, "memoryOffset must be less than the size of memory", and
-01102, "size must be less than or equal to the size of memory minus memoryOffset". And `vkQueueBindSparse` adds a rule
-for each batch of binds it is given (a batch is one `VkBindSparseInfo`: the binds that go to the queue together,
-Step 13): "Within a batch, a given range of a resource must not be bound more than once"
-(the chapter "Sparse Resources"). That one is a sentence of the specification, not a VUID.
+| VUID | The rule, in the registry's words |
+|---|---|
+| `VkSparseImageMemoryBind-offset-01107` | "offset.x must be a multiple of the sparse image block width (VkSparseImageFormatProperties::imageGranularity.width) of the image"; 01109 the same for y |
+| `VkSparseImageMemoryBind-extent-01108` | "extent.width must either be a multiple of the sparse image block width of the image, or else (extent.width + offset.x) must equal the width of the image subresource"; 01110 the same for the height |
+| `VkSparseImageMemoryBind-memory-01105` | "memory and memoryOffset must match the memory requirements of the calling command's image": their alignment is the page (below) |
+| `VkSparseImageMemoryBind-memory-01104` | "If the sparseResidencyAliased feature is not enabled, and if any other resources are bound to ranges of memory, the range of memory being bound must not overlap with those bound ranges" |
+| `VkSparseImageMemoryBindInfo-subresource-01722` | "The subresource.mipLevel member of each element of pBinds must be less than the mipLevels specified in VkImageCreateInfo when image was created" |
 
-## Step 7 · Measured: each rule broken {background}
+The second row is the cut tile at the edge, 104 wide. In the third, the memory requirements' alignment is the page:
+"For all sparse resources the VkMemoryRequirements::alignment member specifies both the binding granularity in bytes
+and the required alignment of VkDeviceMemory" (the chapter "Sparse Resources"). One tile's bytes: 65536 with the
+standard block shape (Step 2). The last row is the list the binds come in, `VkSparseImageMemoryBindInfo`.
 
-One batch each, in a new device, with the validation layer 1.4.357 on. This program's messenger only prints what the
-layer says and lets every call go on, so each bind below was made even when the layer reported it. Seven break a rule;
-one, 9c, keeps to the rules and is here because it looks as if it might not:
+Three things are not among those VUIDs:
 
-@terminal renders/make.out 56-80
+- **A tile outside its level.** The specification describes the offset only as "the coordinates of the first texel
+  within the image subresource to bind".
+- **A page that runs past the end of the memory.** A tile's bind has no VUID for it; 01105 is the nearest. The opaque
+  bind of the tail, `VkSparseMemoryBind`, has two: 01101, "memoryOffset must be less than the size of memory", and
+  01102, "size must be less than or equal to the size of memory minus memoryOffset".
+- **A tile bound twice at once.** `vkQueueBindSparse` takes its binds in batches. A *batch* is one `VkBindSparseInfo`:
+  the binds that go to the queue together (Step 13). The specification: "Within a batch, a given range of a resource
+  must not be bound more than once" (the chapter "Sparse Resources"). A sentence, not a VUID.
+
+## Step 7 · What a check before the bind must cover {background}
+
+The validation layer judges a bind when `vkQueueBindSparse` is called, and only where the layer is installed. On the
+course's GPU no bind can be made, so what the layer 1.4.357 says of a broken bind was not run here. What follows from
+Step 6 alone:
 
 @figure rules
 
-Every batch was accepted, `VK_SUCCESS`, and of the seven that break a rule the layer reported four: an offset off a
-tile's corner (01107), an extent that is neither a tile nor reaching the edge (01108), a `memoryOffset` of 4096, not a
-multiple of the page (01105), and a page that starts at the end of the memory. For that last one it named
-VUID-VkSparseMemoryBind-memoryOffset-01101, "memoryOffset must be less than the size of memory": a rule of the opaque
-bind, which the layer applied to a tile's bind (Step 6). It said nothing of a tile outside the image, of a page that
-starts inside the memory and runs past its end, or of a tile bound twice in one batch; nor, in Step 5, of two tiles on
-one page without aliasing. Each of those four went through with no message and no crash.
+Three rules have no VUID, and the framework's own rule of Step 5 has none either. Whether the layer 1.4.357 reports
+them anyway could not be run here. The framework checks them itself, before the bind, in `ValidateTileBindings`
+(Step 11). It checks the page's offset too (01105) and the level (01722), so that a wrong plan is reported with the
+tile's name, with or without the layer, before any call. The offset and the extent it leaves to
+`MakeTileBind`, which makes them right by construction (Step 10).
 
-Under the tests it is different for the four it reported (9a, 9d, 9e, 9f): the tests' messenger stops a call the
-layer reports, so `vkQueueBindSparse` fails. That was measured on another of the layer's reports, an empty list's
-`bindCount` (Step 13; `renders/keep/bindsparse_an_empty_tail_list_passed.txt`: "got: an error: vkQueueBindSparse"). It
-was not run for these four, and what is bound after a stopped call was not checked. The four it said nothing of (9b,
-9g, 9h, and Step 5's two tiles on one page) give the tests' messenger nothing to stop. So the framework checks them itself, before the
-bind: `ValidateTileBindings`, Step 11, with the offset off the page as well, since the layer sees it only where the
-layer is installed, and then only when the bind is called. The offset and the extent, `MakeTileBind` makes right by
-construction, Step 10.
-
-9c, a whole 128 by 128 tile at the edge, runs 24 texels past the 1000 of level 0, and is valid: 128 is a multiple of
-the tile, which is the first half of 01108. The description of the extent says the same: "The extent must be a
-multiple of the sparse image block dimensions, except when binding sparse image blocks along the edge of an image
-subresource it can instead be such that any coordinate of offset + extent equals the corresponding dimensions of the
-image subresource" (the chapter "Sparse Resources"). At the edge, both forms are allowed, and both take the same one page. `MakeTileBind`
-still cuts the tile at the edge, for a reason of its own (Step 10).
+A whole 128 by 128 tile at the edge of level 0, at column 7, runs 24 texels past the 1000, and is still valid: 128
+is a multiple of the tile, the first half of 01108. The specification's description of the
+extent says the same: "The extent must be a multiple of the sparse image block dimensions, except when binding sparse
+image blocks along the edge of an image subresource it can instead be such that any coordinate of offset + extent
+equals the corresponding dimensions of the image subresource" (the chapter "Sparse Resources"). Both forms take the
+same one page, the whole of it (Step 3's quote). `MakeTileBind` still cuts the tile at the edge, for a reason of its
+own (Step 10).
 
 # Part 2 · Where the code goes
 
@@ -218,493 +218,377 @@ still cuts the tile at the edge, for a reason of its own (Step 10).
 |---|---|---|
 | `frg/src/GpuMemory/Sparse.cpp` (new) | the tiles; the binds; the rules; the device's [[layout]]; the bind | 9 to 13 |
 
-`Sparse.hpp` is given, with `TileCoord`, `SparseImageLayout` and `TileBinding`. Run `TestEngine.bat 73` (Linux:
-`./TestEngine.sh 73`) before writing anything. All 19 tests wait:
+`Sparse.hpp` is given, with `TileCoord`, `SparseImageLayout` and `TileBinding`. `Sparse.cpp` starts as every file in
+`frg/src` does (`frg/src/README.md`): its module's `Pch.hpp`, then `GpuMemory/Sparse.hpp` and
+`Resources/ImageView.hpp` (for `MipExtent`); a `using namespace` line for each other module whose names it uses
+(`FRG::Core` for `Result`, `FRG::Devices` for `Device`, `FRG::Resources` for `MipExtent`); then its definitions inside
+`namespace FRG::GpuMemory`. Run `TestEngine.bat 73` from the `frg` folder before writing anything. 16 tests wait, for
+eight functions, and three are skipped on the course's GPU, with the reason beside each:
 
-@terminal sim/step-0.txt 3-44
+@terminal sim/step-0.txt 4-57
 
 # Part 3 · Build it
 
-## Step 9 · The tiles of each level {quick} `bool IsInMipTail(const SparseImageLayout& layout, uint32_t level) noexcept;   VkExtent2D TilesInLevel(const SparseImageLayout& layout, uint32_t level) noexcept;   uint64_t TileCount(const SparseImageLayout& layout) noexcept;`
+## Step 9 · The tiles of each level {quick sim=9} `bool IsInMipTail(const SparseImageLayout& layout, uint32_t level) noexcept;   VkExtent2D TilesInLevel(const SparseImageLayout& layout, uint32_t level) noexcept;   uint64_t TileCount(const SparseImageLayout& layout) noexcept;`
 
-@job
-Three counts over a `SparseImageLayout`, the numbers the device gives for one sparse image (Step 12 asks for them; the
-tests also write [[layouts]] by hand). `IsInMipTail` says whether a level is in the mip tail; `TilesInLevel`, how many
-tiles across and down cover a level, `{0, 0}` when the level has no tiles of its own; `TileCount`, how many tiles the
-whole image has outside the tail, which is how many pages binding all of it would take. They are the first functions
-of the new file `frg/src/GpuMemory/Sparse.cpp`. No Vulkan call, and nothing can fail.
+Three counts over a `SparseImageLayout`: the numbers a device gives for one sparse image (Step 12 asks for them).
+Step 3's image, written by hand:
 
-@idea
-1. **A new file of the GpuMemory module.** `frg/src/GpuMemory/Sparse.cpp` starts as `frg/src/README.md` shows for every
-   `.cpp`: the module's `Pch.hpp`, then the headers whose names it uses; a `using namespace` line for each other module
-   it uses (Core for `Result`, Devices for `Device`, Resources for `MipExtent`); and every definition inside
-   `namespace FRG::GpuMemory`, the module of `Sparse.hpp`.
-2. **Is a level in the tail?** The tail starts at `mipTailFirstLevel`, and with no tail that is `mipLevels` (Step 3).
-   So "at or past the tail's first level, and below the level count" answers both cases, and a level that does not
-   exist is in no tail.
-3. **Each level from its own texels.** `MipExtent` ([Lesson 48](lesson:48#step-9), declared in
-   `Resources/ImageView.hpp`) gives a level's extent from the image's, halved with a floor of 1. Count from that, never
-   by halving the tile count of the level before. Halved and rounded down, the 5 rows of level 0 give 2 for level 1,
-   which has 3 (Step 3). Halved and rounded up, the counts are right for every level of this image, and wrong for
-   others: a level 257 texels wide is 3 tiles of 128, the next level is 128 texels, which is 1 tile, and 3 halved and
-   rounded up is 2. No test has such a width, so that case is checked only by reading it.
-4. **A part tile is a tile.** Each side over the tile, rounded up: the part-full column at the edge of level 0, 104
-   texels wide, still takes a page of its own (Step 3).
-5. **No tiles where there is nothing to cut.** A level past the last does not exist. A level in the tail has no tiles
-   of its own: the tail is one block of memory, bound whole (Step 3), so counting its levels as tiles would bind them
-   twice. And a tile of no width or height would be a division by 0. All three give `{0, 0}`.
-6. **The whole image.** `TileCount` adds across times down for every level, and `TilesInLevel` already gives 0 for the
-   tail: the result is how many pages binding all of it takes. Two 32-bit counts multiplied can pass 2^32, so each
-   product is taken in 64 bits. Nothing here calls Vulkan and nothing can fail, which is why the header declares all
-   three `noexcept`.
+```
+SparseImageLayout image;
+image.extent = {1000u, 600u};    // level 0, in texels
+image.mipLevels = 10u;
+image.tile = {128u, 128u};       // R8G8B8A8_UNORM's tile on the course's GPU (Step 2)
+image.pageBytes = 65536u;        // one tile's memory: 64 KiB
+image.mipTailFirstLevel = 10u;   // no mip tail: it would start past the last level
+VkExtent2D top = TilesInLevel(image, 0u);    // 8 x 5: 1000 x 600 texels, a part tile counted whole
+VkExtent2D next = TilesInLevel(image, 1u);   // 4 x 3: 500 x 300 texels
+VkExtent2D last = TilesInLevel(image, 9u);   // 1 x 1: 1 x 1 texel
+bool tail = IsInMipTail(image, 9u);          // false: this image has no tail
+uint64_t pages = TileCount(image);           // 63: 40 + 12 + 4, and 1 for each of levels 3 to 9
+```
 
-@plan
-1. Make `frg/src/GpuMemory/Sparse.cpp`, started as `frg/src/README.md` shows: the module's `Pch.hpp`, then
-   `Sparse.hpp` and `ImageView.hpp` (for `MipExtent`); a using line for each of Core, Devices and Resources;
-   then the module's namespace, `FRG::GpuMemory`, around everything below.
-2. `IsInMipTail`: true when the level is at or past the [[layout]]'s `mipTailFirstLevel` and below its `mipLevels`.
-3. `TilesInLevel`: if the level is at or past `mipLevels`, or `IsInMipTail()` says it is in the tail, or the tile's
-   width or height is 0, return 0 by 0. Otherwise take `MipExtent` of the [[layout]]'s extent, with a depth of 1, at that
-   level, and return its width over the tile's width and its height over the tile's height, each rounded up.
-4. `TileCount`: a `uint64_t` from 0; for every level below `mipLevels`, add the count across times the count down that
-   `TilesInLevel()` gives, the product taken in 64 bits; return the sum.
-5. All three `noexcept`, as the header declares them.
+**The contract.** `IsInMipTail`: the level is at or past `mipTailFirstLevel`, and below `mipLevels`. `TilesInLevel`:
+the level's size from `MipExtent`, each side over the tile, rounded up; `{0, 0}` for a level in the tail, a level at
+or past `mipLevels`, or a tile of no width or height. `TileCount`: across times down, added over every level.
 
-@rules
-`IsInMipTail`: the level at or past `mipTailFirstLevel`, and below `mipLevels` | a level that does not exist is in no tail; with no tail, `mipTailFirstLevel` is `mipLevels` (Step 3). The test's hand-written tail starts at level 3 of 10: levels 2 and 10 are not in it, 3 and 9 are; the measured [[layout]] has no tail, so its level 9 is not. Each half is caught (renders/mutations.out, "tail: at the first level not counted", "tail: past the last level counted").
-`TilesInLevel`: `{0, 0}` for a level at or past `mipLevels`, for a level in the tail, and for a tile of no width or height | the header: "{0, 0} for a level in the mip tail, or at or past mipLevels"; the tail is bound whole (Step 3), and counted as tiles its levels would be bound twice. The test expects `{0, 0}` for level 3 of the tailed [[layout]] and level 10 of the measured one; both are caught ("tiles: tail levels counted", "tiles: past the last level counted"). A tile of no size would divide by 0; no test has one, so that part is checked only by reading it.
-otherwise: the level's extent from `MipExtent`, then each side over the tile, rounded up | the header: "the level's extent (MipExtent: halved with a floor of 1) over the tile, each rounded up". Rounded up: Step 3, the part-full last column is a tile, with its own page. The tests expect 8 by 5, 4 by 3 and 2 by 2 for levels 0 to 2 of 1000 by 600; 1 by 1 for levels 3 and 9; and, for a 1024 by 16 image, 1 by 1 at level 5 (32 by 1, not 32 by 0) and at level 10. Caught: "tiles: rounded down", "tiles: level 0 extent always", "tiles: halved without a floor".
-`TileCount`: for every level, across times down, added, in 64 bits | the header: "the tiles of every level outside the mip tail". Step 3 measured 63 tiles, 4128768 bytes; the test expects 63 for the measured [[layout]] and 56 (40 + 12 + 4) for the tailed one. Level 0 alone is caught ("count: level 0 only"). Two 32-bit counts multiplied can pass 2^32, so the product is taken in `uint64_t`; no test has a product near 2^32, so that is checked only by reading it.
-all three `noexcept` | the header declares them so, and C++ requires a definition to match its declaration: g++ refuses one without it ("has a different exception specifier": `renders/noexcept.cpp`, two lines, and what g++ said of it, `renders/noexcept.out`; MSVC was not run).
+Further cases, from the tests. *Tailed* is Step 3's image with a tail from level 3, two pages at 56 pages into the
+opaque range; *thin* is 1024 by 16, 11 levels, no tail:
 
-@checks
+| Call | Result | Why |
+|---|---|---|
+| `IsInMipTail(tailed, 2u)`, `(tailed, 3u)`, `(tailed, 9u)`, `(tailed, 10u)` | false, true, true, false | the tail is levels 3 to 9; level 10 does not exist |
+| `TilesInLevel(tailed, 3u)` | 0 x 0 | the tail is bound whole, not as tiles |
+| `TilesInLevel(image, 10u)` | 0 x 0 | no such level |
+| `TileCount(tailed)` | 56 | 40 + 12 + 4: levels 0 to 2 only |
+| `TilesInLevel(thin, 5u)`, `(thin, 10u)` | 1 x 1, 1 x 1 | level 5 is 32 by 1, never 32 by 0 |
 
-@hint
-`MipExtent` is Lesson 48's (Step 9), declared in `ImageView.hpp`; it takes a `VkExtent3D`, so give it the [[layout]]'s
-extent with a depth of 1. Rounding up an integer division is `(a + b - 1) / b`. `TileCount` can call `TilesInLevel`
-for every level and let it give `{0, 0}` for the tail.
+@byhand
+Q: A version that divides each side by the tile without rounding up. What is `top`?
+A: 7 x 4: the part-full column and row are lost, and their texels never get a page. The test "Level 0 of 1000 x 600 is
+8 x 5 tiles" fails.
+Q: A version of `TilesInLevel` that forgets to ask `IsInMipTail`. What is `TileCount(tailed)`?
+A: 63, not 56: levels 3 to 9 are counted as a tile each, 7 more, where the device expects one block.
+Q: A version that halves the level size without a floor of 1. What is `TilesInLevel(thin, 5u)`?
+A: 1 x 0: 16 halved five times is 0, and 0 rows of tiles. `MipExtent` stops at 1.
+Q: Why count each level from its texels, not by halving the tile count of the level above?
+A: Halved and rounded down, level 0's 5 rows give 2 for level 1, which has 3. Halved and rounded up, the counts are
+right for this image but not for all: a level 257 texels wide is 3 tiles, the next, 128 wide, is 1, and 3 halved and
+rounded up is 2. No test has such a width: checked only by reading.
 
-@pseudo
-IsInMipTail(layout, level):
-    level >= mipTailFirstLevel and level < mipLevels
+**Also required.** All three `noexcept`, as the header declares them: a definition without it is refused by MSVC
+19.51, "error C2382: 'f': redefinition; different exception specifications". `TileCount` takes each product in 64
+bits: two 32-bit counts multiplied can pass 2^32. No test has a product near 2^32 or a tile of no size: both checked
+only by reading.
 
-TilesInLevel(layout, level):
-    if level >= mipLevels, or IsInMipTail(level),
-       or tile.width == 0, or tile.height == 0:  return {0, 0}
-    texels = MipExtent({extent.width, extent.height, 1}, level)
-    return { texels.width over tile.width, rounded up,
-             texels.height over tile.height, rounded up }
+**Write** `IsInMipTail`, `TilesInLevel` and `TileCount`, in the new `Sparse.cpp`.
 
-TileCount(layout):
-    count = 0 (64 bits)
-    for each level below mipLevels:
-        t = TilesInLevel(layout, level)
-        count += t.width * t.height        (as uint64_t)
-    return count
+@details Need a reminder? Division of whole numbers
+`a / b` with whole numbers drops the remainder: 1000 / 128 is 7, and 1024 / 128 is 8.
+@end
+
+@nudge
+1000 / 128 is 7. What can you add to the width before dividing, so that any remainder carries the result up to 8,
+and 1024 still gives 8?
+
+@nudge
+`MipExtent` takes a `VkExtent3D`. What do you give it, from a [[layout]] whose extent has only a width and a height?
+
+@nudge
+`TileCount` adds a count for every level. Which function already gives 0 for the levels it must skip?
 
 @mine
 
-@seen
+@seen Four of 16 pass: the four counting tests. The rest wait for the binds, the rules and the GPU functions.
 
-## Step 10 · The binds {quick} `VkSparseImageMemoryBind MakeTileBind(const SparseImageLayout& layout, TileCoord tile, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept;   VkSparseMemoryBind MakeMipTailBind(const SparseImageLayout& layout, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept;`
+## Step 10 · The binds {quick sim=10} `VkSparseImageMemoryBind MakeTileBind(const SparseImageLayout& layout, TileCoord tile, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept;   VkSparseMemoryBind MakeMipTailBind(const SparseImageLayout& layout, VkDeviceMemory memory, VkDeviceSize memoryOffset) noexcept;`
 
-@job
-`MakeTileBind` makes the `VkSparseImageMemoryBind` for one tile: which subresource, where its corner is in texels, how
-large it is, and which memory at which offset; `VK_NULL_HANDLE` as `memory` makes the bind that unbinds the tile.
-`MakeMipTailBind` makes the `VkSparseMemoryBind` for the whole mip tail, through the image's opaque range (its
-memory as one run of bytes, Step 3). Neither
-checks anything (Step 11 does that); they make exactly what they are asked for.
+A bind speaks texels; a `TileCoord` speaks tiles: its column `x`, its row `y`, and its `level`. `MakeTileBind`
+translates one into the other. `MakeMipTailBind` makes the one bind of the whole tail. Neither checks anything: Step
+11 does that. `memory` below is a made-up handle, since both functions only copy it:
 
-@idea
-1. **Texels, not tiles.** A bind speaks texels and a `TileCoord` speaks tiles, so the job is a translation (Step 6).
-   The corner is the tile's column times the tile's width and its row times the tile's height: always a multiple of
-   the tile, as 01107 and 01109 ask.
-2. **The size: a tile, cut at the edge.** `MipExtent` ([Lesson 48](lesson:48#step-9)) gives the level's size, from the
-   [[layout]]'s extent. Inside the level a tile is whole; at the edge it is cut to what the level has left from the
-   corner. Both forms are valid there (Step 7, 9c); the cut one is chosen because it is exactly the texels the tile
-   has, so the same offset and extent also serve as a copy region.
-3. **A corner past the edge.** Such a tile is outside its level, with nothing to cut to: it gets a whole tile, and
-   Step 11 reports it. The question comes before the subtraction, because a `uint32_t` subtraction past 0 wraps round
-   to a huge number.
-4. **Which texels: the subresource.** The colour aspect, the tile's level, layer 0: the framework's sparse images are
-   2D images of colour (the header, at `QuerySparseLayout`), and the tests' images have one layer.
-5. **The memory.** As given; its offset as given too, but 0 when the memory is `VK_NULL_HANDLE`, which unbinds the
-   tile: the specification ignores the offset then (Step 6), and 0 makes two unbindings the same bind.
-6. **The tail is not a level.** It is one block of the image's opaque memory range (Step 3): `MakeMipTailBind` fills a
-   `VkSparseMemoryBind` with the [[layout]]'s tail offset and size, and the memory and offset it is given. Neither
-   function checks anything: they make exactly what they are asked for, and Step 11 judges a plan.
+```
+VkDeviceMemory memory = reinterpret_cast<VkDeviceMemory>(uintptr_t(0x1234));   // made up: only copied
+VkSparseImageMemoryBind inner = MakeTileBind(image, {1u, 2u, 0u}, memory, 131072u);
+    // subresource {COLOR, level 0, layer 0}; offset (128, 256, 0); extent 128 x 128 x 1;
+    // memory, memoryOffset 131072
+VkSparseImageMemoryBind edge = MakeTileBind(image, {7u, 4u, 0u}, memory, 65536u);
+    // offset (896, 512, 0); extent 104 x 88 x 1: what is left of the level from the corner
+VkSparseImageMemoryBind off = MakeTileBind(image, {0u, 0u, 0u}, VK_NULL_HANDLE, 65536u);
+    // memory VK_NULL_HANDLE, memoryOffset 0: the bind that unbinds tile (0, 0)
+```
 
-@plan
-1. `MakeTileBind`: the level's size is `MipExtent` of the [[layout]]'s extent, with a depth of 1, at the tile's level. The
-   corner in texels: the tile's x times the tile's width, its y times the tile's height.
-2. Start from a zeroed `VkSparseImageMemoryBind`. Its subresource: `VK_IMAGE_ASPECT_COLOR_BIT`, the tile's level,
-   layer `0u`. Its offset: the corner, as signed numbers, and 0 deep.
-3. Its extent's width: if the corner is inside the level's width, the smaller of the tile's width and the level's
-   width less the corner; otherwise the tile's width. The height the same way, from the height; a depth of 1.
-4. Its memory: as given. Its memory offset: 0 when the memory is `VK_NULL_HANDLE`, otherwise as given. Return it.
-5. `MakeMipTailBind`: a zeroed `VkSparseMemoryBind` whose resource offset is the [[layout]]'s `mipTailOffset`, whose size is
-   its `mipTailBytes`, and whose memory and memory offset are as given. Return it.
-6. Both `noexcept`, as the header declares them.
+**The contract.** `MakeTileBind`: the colour aspect, the tile's level, layer 0; the corner in texels, the column times
+the tile's width and the row times its height; on each side a whole tile, or what is left of the level from the
+corner, whichever is smaller, 1 deep; the memory as given, and its offset as given, or 0 when unbinding.
+`MakeMipTailBind`: `resourceOffset` the [[layout]]'s `mipTailOffset`, `size` its `mipTailBytes`, the memory and
+offset as given.
 
-@rules
-the subresource: the colour aspect, the tile's level, layer 0 | the framework's sparse images are 2D images of colour (`QuerySparseLayout`'s comment in the header), and the tests' have one layer. The test reads all three back; the level lost is caught ("bind: level lost").
-the offset: the tile's column times the tile width, its row times the tile height, 0 deep, in texels | the header: "its offset is the tile's corner in texels"; Step 6: a tile's corner is a multiple of the tile (01107). The test expects tile (1, 2) at texel (128, 256) with 128 by 128 tiles, and at (128, 128) with tiles of 128 by 64. Caught: "bind: offset in tiles", "bind: y from the width".
-the extent: on each side, the tile, or what is left of the level from the corner, whichever is smaller; 1 deep. The level's size is `MipExtent` of the tile's level | the header: "a whole tile, cut where the level ends (a 1000-wide level's last tile is 104 wide)". Step 7: at the edge both the whole tile and the cut one are valid (01108), and both take one page. The cut one is exactly the texels the tile has, so it also serves as a copy region: the GPU test copies into each bound tile with the bind's own offset and extent, and a copy must stay inside the image (VUID-vkCmdCopyBufferToImage-imageSubresource-07971). With the edge not cut, the layer 1.4.357 reports that copy: "pRegions[1].imageOffset.x (896) + extent.width (128) exceeds imageSubresource width extent (1000)" (`renders/keep/bind_edge_not_cut.txt`). The tests expect 128 by 128 by 1 for tile (1, 2), 104 by 88 for tile (7, 4) of level 0, and 116 by 44 for tile (3, 2) of level 1 (500 by 300), at texel 384. Caught: "bind: edge not cut", "bind: edge cut by level 0".
-a corner at or past the level's edge gets the whole tile | such a tile is outside its level, and has no texels to cut to; Step 11 reports it. A whole tile, not an extent of 0, because 0 breaks rules of its own: VUID-VkSparseImageMemoryBind-extent-09388, "extent.width must be greater than 0", and 09389, "extent.height must be greater than 0". No test makes one: an extent of 0 there passes every test ("bind: a tile past the edge has no extent (passes)"), so this is checked only by reading it.
-`memory` as given; `memoryOffset` as given, or 0 when `memory` is `VK_NULL_HANDLE` | the header: VK_NULL_HANDLE "unbinds the tile"; the offset is ignored then (Step 6), and 0 makes two unbindings the same bind. The test passes `VK_NULL_HANDLE` with 65536, and expects a null memory and 0; the offset kept is caught ("bind: offset kept when unbinding").
-`MakeMipTailBind`: `resourceOffset` the [[layout]]'s `mipTailOffset`, `size` its `mipTailBytes`, then `memory` and `memoryOffset` as given | the header: "The bind of the whole mip tail ... through the image's opaque range"; Step 3, the tail is one block of the image's opaque memory, not texels of a level. The test, on the hand-written tail, expects 56 pages as the offset, 2 pages as the size, and its memory and offset back. Caught: "tail bind: offset 0", "tail bind: a page".
-both `noexcept` | as in Step 9: the header declares them so, and a definition must match its declaration.
+The cut extent is exactly the texels the tile has, so the same offset and extent also serve as a copy region. A
+copy must stay inside the image (VUID-vkCmdCopyBufferToImage-imageSubresource-07971); the GPU test copies into each
+bound tile with its bind's own offset and extent.
 
-@checks
+Further cases, from the tests:
 
-@hint
-`MipExtent` (Lesson 48) gives the level's size. The offset is a `VkOffset3D` of `int32_t`, so cast the texel
-corner. `std::min` picks the smaller of the tile and what is left; ask whether the corner is inside the level before
-subtracting, since `uint32_t` subtraction past 0 wraps round.
+| Call | Result |
+|---|---|
+| tile (1, 2) of level 0, tiles of 128 x 64 | offset (128, 128, 0), extent 128 x 64 x 1 |
+| tile (3, 2) of level 1 (500 x 300) | level 1, offset (384, 256, 0), extent 116 x 44 x 1 |
+| `MakeMipTailBind(tailed, memory, 196608u)` | `resourceOffset` 3670016 (56 pages), `size` 131072 (2 pages), `memory`, `memoryOffset` 196608 |
 
-@pseudo
-MakeTileBind(layout, tile, memory, memoryOffset):
-    level = MipExtent({extent.width, extent.height, 1}, tile.level)
-    x = tile.x * layout.tile.width;  y = tile.y * layout.tile.height
-    bind = zeroed VkSparseImageMemoryBind
-    bind.subresource = { COLOR aspect, tile.level, layer 0 }
-    bind.offset = { x, y, 0 }
-    bind.extent = { if x < level.width:
-                        min(tile.width, level.width - x)
-                    else tile.width,
-                    the same for y and the height, depth 1 }
-    bind.memory = memory
-    bind.memoryOffset = 0 if memory is VK_NULL_HANDLE,
-                        else memoryOffset
-    return bind
+@byhand
+Q: A version that never cuts the edge: always a whole tile. What is `edge`'s extent?
+A: 128 x 128 x 1. The bind itself is still valid (Step 7), but a copy with that region would end at texel 1024 of
+1000 and break 07971. The test "The last tile of a level is cut where the level ends" fails.
+Q: A version that cuts against level 0's size, whatever the tile's level. Tile (3, 2) of level 1?
+A: 128 x 128 x 1, not 116 x 44: level 0 has room to spare at texel (384, 256).
+Q: Tile (8, 0) of level 0, whose corner, texel 1024, is past the level's edge. What extent?
+A: A whole tile, 128 x 128 x 1: there is nothing to cut to, and Step 11 reports the tile. An extent of 0 would break
+rules of its own, VUID-VkSparseImageMemoryBind-extent-09388, "extent.width must be greater than 0", and 09389 for the
+height. No test makes such a bind: checked only by reading.
+Q: A version that keeps `memoryOffset` when unbinding. What does `off` hold?
+A: `memoryOffset` 65536. The specification ignores it, but two unbindings of one tile would then be two different
+binds; the test "Binding to no memory unbinds the tile" fails.
 
-MakeMipTailBind(layout, memory, memoryOffset):
-    { resourceOffset = layout.mipTailOffset,
-      size = layout.mipTailBytes, memory, memoryOffset }
+**Also required.** Both `noexcept`, as in Step 9. Ask whether the corner is inside the level before subtracting: a
+`uint32_t` subtraction past 0 wraps round to a huge number.
+
+**Write** `MakeTileBind` and `MakeMipTailBind`.
+
+@details Need a reminder? std::min, and signed offsets
+`std::min(a, b)` gives the smaller of two values of one type; both must be `uint32_t` here. `VkOffset3D`'s members are
+`int32_t`: a `uint32_t` corner goes in through a cast, `int32_t(x)`.
+@end
+
+@nudge
+The tile's corner in texels: what do you multiply the column by, and the row?
+
+@nudge
+Which level's size decides the cut, and which function gives it?
 
 @mine
 
-@seen
+@seen Eight of 16 pass: the four binding tests join the counts.
 
-## Step 11 · The rules, checked before the bind {think} `std::vector<std::string> ValidateTileBindings(const SparseImageLayout& layout, std::span<const TileBinding> bindings, VkDeviceSize memoryBytes, bool aliasingEnabled);`
+## Step 11 · The rules, checked before the bind {think sim=11} `std::vector<std::string> ValidateTileBindings(const SparseImageLayout& layout, std::span<const TileBinding> bindings, VkDeviceSize memoryBytes, bool aliasingEnabled);`
 
-@job
-`ValidateTileBindings` checks a plan of tile bindings before it is bound: a list of `TileBinding`s, each a tile and
-the offset of its page in one memory object of `memoryBytes` bytes, or no offset for an unbinding. It returns one line
-for each rule a binding breaks, in the order of the bindings, each naming the tile and the rule; empty when the plan is
-right. `aliasingEnabled` says whether two tiles may share a page. No Vulkan call.
+`ValidateTileBindings` checks a plan before it is bound. A plan is a list of `TileBinding`s, all in one memory object
+of `memoryBytes` bytes. Each holds a tile and the offset of its page, or no offset for an unbinding: a
+`std::optional`. The list is one batch (Step 6). It returns one line for each rule a binding breaks; empty when the
+plan is right:
 
-@idea
-1. **What it checks, and why.** Most of these are the rules the layer let through in Step 7 (its figure lists them),
-   with the framework's own rule of Step 5, two tiles on one page, and the offset off the page, which the layer reports
-   only where it is installed; two more come first, about the level. Each binding
-   is asked a short series of questions, in order, and each broken rule is one line that starts with the tile's name,
-   so that the person reading the list knows which tile and which rule.
-2. **Two small [[helpers]].** In an unnamed namespace above the functions: one that names a tile, "tile (x, y) of level
-   n", and one that says whether two `TileCoord`s are the same tile, the same x, y and level.
-3. **The level first.** A level that does not exist (01722), or one in the tail (bound whole, Step 3;
-   `IsInMipTail`, Step 9, says true or false), makes every other question about that binding meaningless: one line,
-   and on to the next binding.
-4. **The tile in its level, then the list.** `TilesInLevel` (Step 9) gives how many tiles across and down the level
-   has: a tile at or past either count is outside. The checks after it still run: a tile outside its level can break
-   the page rules as well, and each mistake is its own line. Then the earlier bindings: one with the same tile means
-   the tile is listed twice, and one batch must not bind a range twice (Step 6). An unbinding is asked both questions:
-   it is a bind too, to no memory.
-5. **The page, for a binding with memory.** A `TileBinding`'s offset is a `std::optional`: empty is an unbinding,
-   which takes no memory, so its questions end here. Otherwise the offset must be a multiple of `pageBytes` (01105;
-   not asked when `pageBytes` is 0, since a remainder by 0 is undefined behaviour), and the whole page must fit in the
-   memory. That is asked as the offset against the size, and then the size less the offset against a page; never as
-   the offset plus a page, a sum that can wrap past 2^64 and look small.
-6. **Two tiles on one page.** Unless aliasing is enabled: an earlier binding of another tile, with memory, in a level
-   that exists and is not in the tail, at the same offset. One line naming both tiles, said once, at the second of the
-   pair. A tile listed twice is the rule of station 4, not aliasing: it would read as a tile sharing a page with
-   itself.
-7. **Two lines carry a VUID.** The level past the last (01722) and the offset off the page (01105). The other five have
-   none to give: the tail level and the tile listed twice break sentences of the specification (Steps 3 and 6), not
-   VUIDs; the tile outside its level and the page past the end of the memory have no VUID in a tile's bind (Step 6);
-   and two tiles on one page break the framework's own rule (Step 5).
+```
+std::vector<TileBinding> plan = {
+    {{0u, 0u, 0u}, 0u},              // tile (0, 0) of level 0, on page 0
+    {{8u, 0u, 0u}, 65536u},          // column 8: level 0 has columns 0 to 7
+    {{2u, 0u, 0u}, 0u},              // page 0 again
+    {{0u, 0u, 0u}, std::nullopt},    // tile (0, 0) again, to unbind it
+};
+std::vector<std::string> problems = ValidateTileBindings(image, plan, 2u * 65536u, false);
+    // {"tile (8, 0) of level 0: outside the level, which is 8 x 5 tiles",
+    //  "tile (2, 0) of level 0: memoryOffset 0 is tile (0, 0) of level 0's too, and aliasing is not
+    //   enabled: the two are not data consistent",
+    //  "tile (0, 0) of level 0: listed more than once, and one batch must not bind a range more than
+    //   once (vkQueueBindSparse)"}
+```
 
-@plan
-1. In an unnamed namespace above the functions: a function that names a `TileCoord` as "tile (x, y) of level n", and
-   one that says whether two are the same tile.
-2. `ValidateTileBindings`: an empty list of lines. Go through the bindings in order, each with its index.
-3. If its level is at or past `mipLevels`: the line "NAME: the image has N levels
-   (VUID-VkSparseImageMemoryBindInfo-subresource-01722)", N the level count; on to the next binding.
-4. If `IsInMipTail()` says its level is in the tail: "NAME: level n is in the mip tail, which is bound as a whole
-   (MakeMipTailBind)"; on to the next binding.
-5. Take `TilesInLevel()` of its level. If its x is at or past the count across, or its y at or past the count down:
-   "NAME: outside the level, which is W x H tiles". Go on either way.
-6. Look through the earlier bindings for one with the same tile. At the first: "NAME: listed more than once, and one
-   batch must not bind a range more than once (vkQueueBindSparse)", and stop looking.
-7. If the binding has no memory offset, on to the next binding.
-8. If `pageBytes` is not 0 and the offset is not a multiple of it: "NAME: memoryOffset N is not a multiple of the
-   page, P bytes (VUID-VkSparseImageMemoryBind-memory-01105)".
-9. If the offset is above `memoryBytes`, or `memoryBytes` less the offset is below `pageBytes`: "NAME: its page, at N,
-   does not fit in M bytes of memory".
-10. If aliasing is enabled, on to the next binding. Otherwise look through the earlier bindings for the first that is
-    another tile, has a memory offset equal to this one, and is in a level below `mipLevels` and not in the tail:
-    "NAME: memoryOffset N is EARLIER's too, and aliasing is not enabled: the two are not data consistent", EARLIER the
-    earlier tile's name; and stop looking.
-11. Return the list.
+**The contract.** Each binding of the list, in list order, gets one line for each rule it breaks; NAME is "tile (x,
+y) of level n":
 
-@rules
-every line starts with the tile's name, "tile (x, y) of level n" | a list of problems is read by a person: which tile, and which rule. The tests look for "tile (8, 0) of level 0", "tile (0, 3) of level 1" and "tile (0, 5) of level 0", each in its own line, in the order of the bindings; a name without its level is caught ("valid: names without the level").
-a level at or past `mipLevels`: "Name: the image has N levels (VUID-VkSparseImageMemoryBindInfo-subresource-01722)", and nothing more about that binding | the header's first rule. The test, with tile (0, 0) of level 10, expects exactly one line for it, with "10 levels" and "01722". Caught: "valid: level past the last not checked".
-a level in the mip tail: "Name: level n is in the mip tail, which is bound as a whole (MakeMipTailBind)", and nothing more about that binding | the header: "a level in the mip tail (it is bound as a whole, with MakeMipTailBind)". The test, with level 3 of the tailed [[layout]], expects one line with "mip tail", and two lines in all for its two bindings. Caught: "valid: tail not checked".
-a tile at or past `TilesInLevel` across or down: "Name: outside the level, which is W x H tiles"; the next checks still run | the header: "a tile outside its level (x or y at or past TilesInLevel)"; the layer said nothing of tile (8, 0) of an 8-tile-wide level (Step 7, 9b). The header: "An unbinding is checked for its tile". The test expects three lines for (8, 0) of level 0, (0, 3) of level 1 and the unbinding of (0, 5) of level 0, and the words "outside the level". Caught: "valid: outside, x only", "valid: outside, one past allowed", "valid: unbinding skips the tile check". Each of the three breaks one rule only, so a binding that stopped at this line would pass too: "the next checks still run" is checked only by reading it.
-the first earlier binding of the same tile (same x, y and level), binding or unbinding: "Name: listed more than once, and one batch must not bind a range more than once (vkQueueBindSparse)", once | the header: a batch "must not bind a range more than once", and an unbinding is checked "for a tile listed twice"; one call of `BindSparse` is one batch (Step 13), and the layer said nothing of it (Step 7, 9h). The test expects exactly one line, "tile (0, 0) of level 0: listed more than once", for a tile bound twice at one offset; the words "more than once" for one bound at two offsets with aliasing enabled, and for one bound and then unbound; and nothing for tile (0, 0) of levels 0 and 1, which are two tiles. Caught: "valid: a tile twice not checked", "valid: an unbinding twice not checked", "valid: a tile twice called aliasing".
-an unbinding (no `memoryOffset`) is checked no further | it takes no memory, so it has no page to check. Checked as a page at offset 0, the unbinding of (0, 5) shares page 0 with tile (8, 0), and the test's three lines become four: caught ("valid: an unbinding checked as page 0").
-a `memoryOffset` that is not a multiple of `pageBytes`: "Name: memoryOffset N is not a multiple of the page, P bytes (VUID-VkSparseImageMemoryBind-memory-01105)" | 01105 asks for the image's memory requirements, whose alignment is the page. The layer 1.4.357 reported an offset of 4096 (Step 7, 9a), but only where it is installed, and only when the bind is called; this line comes before the bind, and names the tile. The test expects exactly one line, with "01105". Caught: "valid: page multiple not checked". A `pageBytes` of 0 skips this check, since a remainder by 0 is undefined behaviour; no test has one.
-a page that does not fit: the offset above `memoryBytes`, or `memoryBytes` minus the offset below `pageBytes`: "Name: its page, at N, does not fit in M bytes of memory" | the header: "memoryOffset + pageBytes above memoryBytes". Step 7: the layer reported a page that starts at the end of the memory (01101 asks only that the offset be less than the size), not one that starts inside it and runs past it. The test expects no line for a page at 65536 in two pages, and "does not fit" for one at 131072, for one at 65536 in two pages less a byte, and for one at 0xFFFFFFFFFFFF0000. Caught: "valid: start only".
-`memoryBytes - offset`, after the offset is checked against the size, never `offset + pageBytes` | the sum can wrap past 2^64 and look small; the difference, after the offset is checked against the size, cannot. The test's last offset plus a page wraps round to 0 exactly. Caught: "valid: sum that wraps".
-unless `aliasingEnabled`: the first earlier binding of another tile, with a `memoryOffset` equal to this one, in a level that exists and is not in the tail: "Name: memoryOffset N is Name's too, and aliasing is not enabled: the two are not data consistent", the second name the earlier tile's, once | the header: "unless aliasingEnabled (the sparseResidencyAliased feature, and the image made with VK_IMAGE_CREATE_SPARSE_ALIASED_BIT), a memoryOffset an earlier binding of another tile already has"; only then are two tiles on one page data consistent (Step 5). The test expects exactly one line for tiles (1, 0) and (2, 0) on page 0, naming "tile (2, 0) of level 0" and "tile (1, 0) of level 0's too", and none with aliasing enabled. Caught: "valid: aliasing always allowed", "valid: aliasing never allowed", "valid: unbindings alias". No test has an earlier binding in a bad level on the same page, so "in a level that exists and is not in the tail" is checked only by reading it: that binding was reported by the level rule already.
-each pair reported once, at its second binding | the header: "an earlier binding". Compared with the later bindings too, every pair would be said twice: caught ("valid: aliasing against later bindings too").
+| Rule broken | The line |
+|---|---|
+| the level is at or past `mipLevels` | "NAME: the image has N levels (VUID-VkSparseImageMemoryBindInfo-subresource-01722)" |
+| the level is in the mip tail | "NAME: level n is in the mip tail, which is bound as a whole (MakeMipTailBind)" |
+| x or y is past `TilesInLevel`'s counts | "NAME: outside the level, which is W x H tiles" |
+| the same tile (x, y and level) is earlier in the list | "NAME: listed more than once, and one batch must not bind a range more than once (vkQueueBindSparse)" |
+| the offset is not a multiple of `pageBytes` (not asked when `pageBytes` is 0) | "NAME: memoryOffset N is not a multiple of the page, P bytes (VUID-VkSparseImageMemoryBind-memory-01105)" |
+| the page is not wholly inside the memory | "NAME: its page, at N, does not fit in M bytes of memory" |
+| unless `aliasingEnabled`: another tile earlier in the list, with memory, in a level that exists and is not in the tail, has the same offset | "NAME: memoryOffset N is EARLIER's too, and aliasing is not enabled: the two are not data consistent" |
 
-@checks
+A binding whose level is wrong gets that one line and no more. An unbinding has no page, so only its level and the
+list are asked of it. Each "earlier" rule names the first match only, once. Further cases, from the tests:
 
-@hint
-Two small [[helpers]] in an unnamed namespace, above the functions, make the lines short: `Name(tile)`, the words
-"tile (x, y) of level n", and `SameTile(a, b)`, the same x, y and level. `TilesInLevel` and `IsInMipTail` are Step 9's.
-`TileBinding::memoryOffset` is a `std::optional<VkDeviceSize>`: an empty one is an unbinding. `continue` and `break`
-carry the "nothing more about it" and the "once".
+| Plan | `memoryBytes`, aliasing | Lines |
+|---|---|---|
+| level 3 of *tailed*, then level 10 | 4 pages, no | the mip tail; then "the image has 10 levels" with 01722 |
+| tile (0, 0) at 4096 | 4 pages, no | one: not a multiple of the page, 01105 |
+| tile (0, 0) at 65536 | 2 pages, no | none: the page ends exactly at the end |
+| tile (0, 0) at 131072; at 65536 in 2 pages less a byte | 2 pages, no | does not fit |
+| tile (0, 0) at 0xFFFFFFFFFFFF0000 | 2 pages, no | does not fit |
+| tiles (1, 0) and (2, 0), both at 0 | 1 page, yes | none |
+| tile (0, 0) twice at 0 | 2 pages, no | one: listed more than once, and no aliasing line |
+| tile (0, 0) at 0, then at 65536 | 2 pages, yes | one: listed more than once, aliasing or not |
+| tile (0, 0) of level 0 and of level 1 | 2 pages, no | none: two tiles |
 
-@pseudo
-in an unnamed namespace:
-    Name(t) = "tile (" + t.x + ", " + t.y + ") of level " + t.level
-    SameTile(a, b) = same x, same y, same level
+@byhand
+Q: A version that checks the page with `offset + pageBytes > memoryBytes`. The page at 0xFFFFFFFFFFFF0000?
+A: No line. The sum wraps round past 2^64 to exactly 0, which is not above 131072. Asked as the offset against the
+size, and then the size less the offset against a page, nothing wraps.
+Q: A version that checks an unbinding as a page at offset 0. What does `problems` hold?
+A: Four lines: the unbinding of (0, 0) now shares page 0 with tile (2, 0), "tile (0, 0) of level 0: memoryOffset 0 is
+tile (2, 0) of level 0's too, ...". An unbinding takes no memory, so it has no page to check.
+Q: A version that compares each binding with the later ones too, for aliasing. What does `problems` hold?
+A: Four lines: the pair (0, 0) and (2, 0) is said twice, first at (0, 0), naming (2, 0), then at (2, 0).
+Q: A version that leaves out "another tile" in the aliasing question. Tile (0, 0) twice at 0?
+A: Two lines: listed more than once, and then the tile on the same page as itself.
 
-ValidateTileBindings(layout, bindings, memoryBytes, aliasing):
-    problems = empty
-    for each binding b, i its index:
-        if b's level >= mipLevels:
-            "Name: the image has N levels
-             (VUID-VkSparseImageMemoryBindInfo-subresource-01722)"
-            next binding
-        if IsInMipTail(b's level):
-            "Name: level n is in the mip tail, which is bound as a
-             whole (MakeMipTailBind)"
-            next binding
-        tiles = TilesInLevel(b's level)
-        if b.x >= tiles.width or b.y >= tiles.height:
-            "Name: outside the level, which is W x H tiles"
-        if an earlier binding has the same tile (the first one):
-            "Name: listed more than once, and one batch must not bind
-             a range more than once (vkQueueBindSparse)"
-        if b has no memoryOffset: next binding
-        at = b's memoryOffset
-        if pageBytes != 0 and at is not a multiple of pageBytes:
-            "Name: memoryOffset at is not a multiple of the page,
-             P bytes (VUID-VkSparseImageMemoryBind-memory-01105)"
-        if at > memoryBytes or memoryBytes - at < pageBytes:
-            "Name: its page, at N, does not fit in M bytes of memory"
-        if aliasing: next binding
-        the first earlier binding e that is another tile, has a
-        memoryOffset equal to at, a level below mipLevels and not
-        in the tail:
-            "Name: memoryOffset at is Name(e)'s too, and aliasing is
-             not enabled: the two are not data consistent"
-    return problems
-(each line is one string; the breaks above are only for the page)
+**Also required.** A tile outside its level is still asked the page rules, so one binding can get several lines.
+Each test's binding breaks one rule only, so that is checked only by reading. So is the level question of the
+aliasing row: no test has an earlier binding in a bad level on the same page.
+
+**Write** `ValidateTileBindings`, with two small [[helpers]] in an unnamed namespace above it: one that names a tile,
+one that says whether two `TileCoord`s are the same tile.
+
+@details Need a reminder? std::optional
+`std::optional<VkDeviceSize> o` holds a value or nothing. `if (!o)` asks whether it is empty; `*o` gives the value
+inside, and only when there is one. `std::nullopt` is the empty one.
+@end
+
+@nudge
+After the two level questions, which questions still mean something for an unbinding, and which do not?
+
+@nudge
+The page must fit: which subtraction is safe, and what must be asked before it?
+
+@nudge
+For two tiles on one page, which bindings of the list do you compare a binding with, so that each pair is said once?
 
 @mine
 
-@seen
+@seen 15 of 16 pass. The one that waits is `BindSparse`'s; the three GPU tests stay skipped.
 
-## Step 12 · The device's layout {quick} `Core::Result<SparseImageLayout> QuerySparseLayout(const Devices::Device& device, VkImage image, VkExtent2D extent, uint32_t mipLevels);`
+## Step 12 · The device's layout {quick sim=12} `Core::Result<SparseImageLayout> QuerySparseLayout(const Devices::Device& device, VkImage image, VkExtent2D extent, uint32_t mipLevels);`
 
-@job
 `QuerySparseLayout` asks the device about one sparse 2D image of colour, already made with `extent` and `mipLevels`,
-and fills a `SparseImageLayout` with its answers: the tile, the page, the memory the whole image would take, the memory
-types it can use, and where the mip tail is. When the device reports nothing for the colour aspect, the answer is
-`FeatureUnsupported`.
+and fills a `SparseImageLayout` with its answers. The course's GPU makes no sparse image, so here it is asked about an
+ordinary one, made as Lesson 26 makes images:
 
-@idea
-1. **Every number from the device.** The tile depends on the format and the GPU (Step 2): a [[layout]] typed in is right on
-   one GPU at most. Two queries hold the numbers, both about the image already made.
-2. **The ordinary memory requirements.** `vkGetImageMemoryRequirements` fills a `VkMemoryRequirements`: its alignment
-   is the page (every offset must be a multiple of it, 01105, Step 6), its size the memory of every tile and the tail,
-   and its memory type bits the types that memory may be allocated from.
-3. **The sparse memory requirements.** `vkGetImageSparseMemoryRequirements`, the usual Vulkan pair for a list (once
-   for the count, once for the array), gives one entry for each group of aspects of the image ("Each structure describes the sparse memory requirements
-   for a group of aspects of the image", the chapter "Sparse Resources"). These images are colour, so the
-   entry whose aspect mask has the colour bit is the one: its `imageGranularity` is the tile, and its tail's first
-   level, size and offset place the tail.
-4. **"No tail" as one value.** This GPU says the tail starts at level 10 of 10 (Step 3). Clamped to `mipLevels`, "no
-   tail" is one value, as `IsInMipTail` (Step 9) expects; and the tail's bytes are 0 when there is none, as the
-   header's `SparseImageLayout` says.
-5. **When the device cannot say.** No entry for the colour aspect: the header's answer is `FeatureUnsupported`, in the
-   `Result`; otherwise the `Result` holds the filled [[layout]]. Nothing is logged, here or in `BindSparse` (Step 13):
-   the error goes back in the `Result`.
+```
+Result<Image> plain = ImageBuilder().SetExtent(1000u, 600u).SetFormat(VK_FORMAT_R8G8B8A8_UNORM)
+                          .AddUsage(VK_IMAGE_USAGE_SAMPLED_BIT).SetMipLevels(10u).Build(device, allocator);
+    // an ordinary image of 10 levels, with its memory: no sparse flags
+Result<SparseImageLayout> layout = QuerySparseLayout(device, plain->Handle(), {1000u, 600u}, 10u);
+    // an error: FeatureUnsupported, "the device reports no sparse memory requirements for the image's
+    // colour aspect"
+```
 
-@plan
-1. Ask `vkGetImageMemoryRequirements` about the image, with the device's `Handle()`.
-2. Ask `vkGetImageSparseMemoryRequirements` for the count, size a `std::vector` of `VkSparseImageMemoryRequirements`
-   to it, and ask again for the entries.
-3. For each entry: skip it unless its format properties' aspect mask has `VK_IMAGE_ASPECT_COLOR_BIT`. For the first
-   that has it, fill a `SparseImageLayout`: the extent and the level count as given; the tile, the entry's
-   `imageGranularity` width and height; the page, the memory requirements' alignment; the total, their size; the
-   memory types, their memory type bits; the tail's first level, the smaller of the entry's `imageMipTailFirstLod`
-   and the level count; the tail's bytes, the entry's `imageMipTailSize` when that first level is below the level
-   count, and 0 otherwise; the tail's offset, the entry's `imageMipTailOffset`. Return the [[layout]].
-4. After the loop: return an `Error` with `ErrorCode::FeatureUnsupported` and "the device reports no sparse memory
-   requirements for the image's colour aspect".
+Two queries hold the numbers, both about the image already made. `vkGetImageMemoryRequirements` fills a
+`VkMemoryRequirements`. `vkGetImageSparseMemoryRequirements`, the usual Vulkan pair for a list (once for the count,
+once for the array), gives one `VkSparseImageMemoryRequirements` "for a group of aspects of the image" (the chapter
+"Sparse Resources"). For an ordinary image the count is 0, so no entry has the colour aspect.
 
-@rules
-the image's memory requirements (`vkGetImageMemoryRequirements`): their alignment is `pageBytes`, their size `totalBytes`, their `memoryTypeBits` the [[layout]]'s | the header: `pageBytes` is "one tile's memory, and the alignment of every memoryOffset", `totalBytes` "the memory requirements' size"; Step 6, 01105 asks for the memory requirements. The test expects a page and memory types that are not 0, and a size at least the tiles' pages and the tail; the GPU tests allocate their memory with a type from `memoryTypeBits`. Caught: "query: page from the size", "query: no memory types".
-the sparse memory requirements (`vkGetImageSparseMemoryRequirements`), the count first, then the array; the first entry whose `formatProperties.aspectMask` has the colour aspect | the header: "a sparse 2D image of colour". The course's GPU reports one entry, the colour's (Step 3: "sparse requirements: 1"), so taking the first whatever its aspect passes every test here ("query: any aspect (passes)"): the aspect check is checked only by reading it.
-`extent` and `mipLevels` as given | the queries do not report them; the test expects 1000 by 600 and 10 back. Caught: "query: extent lost".
-the tile: the entry's `imageGranularity`, width and height | the header: "the tile, in texels: imageGranularity". The test checks the tile of an `R16G16B16A16_SFLOAT` image against the device's own format properties, width first (128 by 64 on the course's GPU, Step 2). Caught: "query: tile swapped".
-`mipTailFirstLevel`: the entry's `imageMipTailFirstLod`, but at most `mipLevels`; `mipTailBytes`: its `imageMipTailSize` when the tail starts below `mipLevels`, else 0; `mipTailOffset`: its `imageMipTailOffset` | the header: `mipTailFirstLevel` is "mipLevels when there is no tail", `mipTailBytes` "0 when there is no tail". Step 3: this GPU says 10 for an image of 10 levels, no tail. On this GPU all three give the same numbers whether they are written or not ("query: tail not clamped (passes)", "query: tail bytes always (passes)", "query: tail offset lost (passes)"), so they are checked only by reading them (Step 14).
-no colour entry: `FeatureUnsupported`, "the device reports no sparse memory requirements for the image's colour aspect" | the header's answer for a device that cannot say. No test reaches it ("query: no colour entry, another code (passes)"): checked only by reading it.
+**The contract.** From the memory requirements: `pageBytes` their alignment, `totalBytes` their size,
+`memoryTypeBits` theirs. From the first sparse entry whose aspect mask has `VK_IMAGE_ASPECT_COLOR_BIT`: the tile, its
+`imageGranularity` width and height; `mipTailFirstLevel` its `imageMipTailFirstLod`, at most `mipLevels`;
+`mipTailBytes` its `imageMipTailSize` when the tail starts below `mipLevels`, else 0; `mipTailOffset` its
+`imageMipTailOffset`. `extent` and `mipLevels` as given. No colour entry: `FeatureUnsupported`, with the words above.
 
-@checks The test needs a GPU that can bind sparse 2D images: on a machine without one it is skipped, and says why. What you see now is from the course's GPU, which can.
+The clamp makes "no tail" one value, `mipLevels`, as `IsInMipTail` expects; and a tail of no levels has 0 bytes, as
+the header says. On a GPU that binds sparse memory, the test makes a sparse 1000 by 600 image and expects the extent
+and the level count back, a tile, a page and memory types that are not 0, a first tail level at most 10, a size at
+least the tiles' pages and the tail, and an `R16G16B16A16_SFLOAT` image's tile equal to the device's format
+properties, width first. That test is skipped on the course's GPU.
 
-@hint
-Both queries are the usual Vulkan pair for a list: call once with a null array for the count, size a
-`std::vector<VkSparseImageMemoryRequirements>`, call again. The tile is in `formatProperties.imageGranularity`, a
-`VkExtent3D`; the [[layout]]'s `tile` is a `VkExtent2D`. `std::min` does the clamp.
+@byhand
+Q: A version that takes the first entry whatever its aspect. What does `layout` hold here?
+A: The same error: an ordinary image has no entries at all. On a GPU that binds sparse images, a colour image usually
+has one entry, the colour's (not run here), and no test makes an image of another aspect: checked only by reading.
+Q: A version that answers `InvalidArgument` when no entry has the colour aspect?
+A: `layout` holds `InvalidArgument`. No test reaches that answer: checked only by reading.
 
-@pseudo
-memory = vkGetImageMemoryRequirements(device, image)
-all = vkGetImageSparseMemoryRequirements(device, image)
-      (the count, then the array)
-for each entry r of all:
-    if r.formatProperties.aspectMask lacks COLOR: next
-    layout.extent = extent;  layout.mipLevels = mipLevels
-    layout.tile = { r.formatProperties.imageGranularity.width,
-                    r.formatProperties.imageGranularity.height }
-    layout.pageBytes = memory.alignment
-    layout.totalBytes = memory.size
-    layout.memoryTypeBits = memory.memoryTypeBits
-    layout.mipTailFirstLevel = min(r.imageMipTailFirstLod, mipLevels)
-    layout.mipTailBytes = r.imageMipTailSize
-                          if mipTailFirstLevel < mipLevels, else 0
-    layout.mipTailOffset = r.imageMipTailOffset
-    return layout
-return Error(FeatureUnsupported, "the device reports no sparse memory
-             requirements for the image's colour aspect")
+**Also required.** Nothing is logged: the error goes back in the `Result`. On the course's GPU no test calls
+`QuerySparseLayout`, so all of its success path is checked only by reading here.
+
+**Write** `QuerySparseLayout`.
+
+@details Need a reminder? The Vulkan pair for a list
+`uint32_t n = 0u; vkGetX(..., &n, nullptr);` asks how many. Then a `std::vector` of that size, and
+`vkGetX(..., &n, v.data());` fills it.
+@end
 
 @mine
 
-@seen
+@seen Still 15 of 16: `QuerySparseLayout`'s test is skipped on the course's GPU, so nothing new passes.
 
-## Step 13 · The bind {quick} `Core::Result<void> BindSparse(const Devices::Device& device, VkImage image, std::span<const VkSparseImageMemoryBind> tiles, std::span<const VkSparseMemoryBind> mipTail);`
+## Step 13 · The bind {quick sim=13} `Core::Result<void> BindSparse(const Devices::Device& device, VkImage image, std::span<const VkSparseImageMemoryBind> tiles, std::span<const VkSparseMemoryBind> mipTail);`
 
-@job
-`BindSparse` binds a list of tile binds and a list of mip tail binds to `image`, on the device's queue, in one
-batch, and returns only when the binds are done. Its failures: the queue's family cannot bind sparse memory
-(`FeatureUnsupported`), the binds were not done after 5 seconds (`Timeout`), or a Vulkan call failed
-(`VulkanCallFailed`). With nothing to bind, it does nothing and succeeds.
+`BindSparse` binds a list of tile binds and a list of tail binds to `image`, on the device's queue, in one batch, and
+returns only when the binds are done. On the course's GPU it can do two things: nothing, and refuse.
 
-@idea
-1. **Nothing to bind, nothing to do.** A frame that changes no tile still calls it, so with both lists empty it returns
-   success at once, before any Vulkan call.
-2. **Can this queue bind sparse memory?** Binding sparse memory is a queue family's ability, not every queue's
-   (Step 2). `device.GraphicsQueue()` gives the queue, with its `Handle()` and `FamilyIndex()`;
-   `vkGetPhysicalDeviceQueueFamilyProperties`, asked about `device.PhysicalHandle()`, lists the families; the queue's
-   family must have `VK_QUEUE_SPARSE_BINDING_BIT`, or the answer is `FeatureUnsupported`.
-3. **One batch.** Every bind of one call goes in one `VkBindSparseInfo`: the tiles in one
-   `VkSparseImageMemoryBindInfo` of the image, the tail in one `VkSparseImageOpaqueMemoryBindInfo`. Then one fence and
-   one wait cover them all; and a batch binds a range once at most (Step 6), which is why Step 11 reports a tile
-   listed twice. A list that is empty is left out, with a count of 0, not passed in empty: an info's bind count must
-   be above 0.
-4. **"Bound" means a fence said so.** `vkQueueBindSparse` is a queue operation, not a command (Step 1), and it is not
-   ordered against the command buffers on the same queue. So the function makes a fence of its own, unsignalled,
-   gives it to the bind, and waits for it before it returns: then "done" is true when it returns. It is a plain
-   `VkFence` from `vkCreateFence`, not Lesson 15's `Fence` class: it lives inside this one call, and this file uses
-   nothing of the Sync module (`frg/HEADERS.md` lists what `Sparse.hpp` depends on: `Core/Result.hpp` and
-   `Devices/Device.hpp`).
-5. **A wait that always ends.** At most 5 seconds. A fence that is never signalled (left out of the bind call, a
-   one-argument slip) would make a wait without a limit wait for ever (reasoning: that was not run here); with a
-   limit, that slip is a failing test with a reason. Only a bind that was accepted is waited for.
-6. **The fence: never destroyed in use, always destroyed.** After a timeout the bind may still be running, so the
-   queue is waited idle first; then the fence is destroyed, on every path.
-7. **The answer, decided last.** After the fence is gone: a failed bind first, since then there was no wait; then a
-   timeout, which is `ErrorCode::Timeout`, the answer "not yet", not a failed call
-   ([Lesson 15, Step 5](lesson:15#step-5)); then any other failed wait.
+```
+Result<void> nothing = BindSparse(device, VK_NULL_HANDLE, {}, {});   // success: nothing to bind
+VkSparseImageMemoryBind tile = MakeTileBind(image, {0u, 0u, 0u}, VK_NULL_HANDLE, 0u);
+Result<void> refused = BindSparse(device, VK_NULL_HANDLE, std::span(&tile, 1u), {});
+    // an error: FeatureUnsupported, "queue family 0 cannot bind sparse memory"
+```
 
-@figure bind_flow
+`device.GraphicsQueue()` gives the queue, with its `Handle()` and `FamilyIndex()`;
+`vkGetPhysicalDeviceQueueFamilyProperties`, asked about `device.PhysicalHandle()`, lists the families. Binding is a
+family's ability: the queue's family must have `VK_QUEUE_SPARSE_BINDING_BIT` (VUID-vkQueueBindSparse-queuetype, "The
+queue must support VK_QUEUE_SPARSE_BINDING_BIT operations").
 
-@plan
-1. If both lists are empty, return success.
-2. Take the family index of the device's graphics queue. List the queue families with
-   `vkGetPhysicalDeviceQueueFamilyProperties` on the device's `PhysicalHandle()`: the count, then the array. If the
-   family is not in the list, or lacks `VK_QUEUE_SPARSE_BINDING_BIT`, return an `Error` with
-   `ErrorCode::FeatureUnsupported` and "queue family N cannot bind sparse memory".
-3. Fill a `VkSparseImageMemoryBindInfo` with the image and the tile binds, a `VkSparseImageOpaqueMemoryBindInfo` with
-   the image and the tail binds, and a `VkBindSparseInfo`, its `sType` set, pointing at both, with a count of 1 for
-   each list that has binds and 0 for one that is empty.
-4. Make a fence with `vkCreateFence`, unsignalled. If that fails, return `ErrorCode::VulkanCallFailed` naming
-   `vkCreateFence`, with its result.
-5. Call `vkQueueBindSparse` on the graphics queue's `Handle()` with the one batch and the fence, and keep its result.
-6. If the bind succeeded, wait for the fence with `vkWaitForFences`, for at most 5 seconds (5 000 000 000
-   nanoseconds), and keep that result; with no wait, keep success.
-7. If the wait gave `VK_TIMEOUT`, call `vkQueueWaitIdle` on the queue. Then destroy the fence with `vkDestroyFence`.
-8. If the bind failed: `ErrorCode::VulkanCallFailed` naming `vkQueueBindSparse`, with its result. If the wait gave
-   `VK_TIMEOUT`: `ErrorCode::Timeout`, "the binds were not done after 5 seconds". If the wait failed otherwise:
-   `ErrorCode::VulkanCallFailed` naming `vkWaitForFences`. Otherwise success.
+`vkQueueBindSparse` is not ordered against the command buffers on the same queue: "sparse binding operations are not
+automatically ordered against command buffer execution, even within a single queue" (the chapter "Sparse
+Resources"). So a bind is done when a fence says so. This one is a plain `VkFence` from `vkCreateFence`, not Lesson
+15's `Fence` class: it lives inside one call, and `Sparse.hpp` depends only on `Core/Result.hpp` and
+`Devices/Device.hpp` (`frg/HEADERS.md`).
 
-@rules
-both lists empty: success at once, with no Vulkan call | the header: "Nothing to bind is no call, and success". The test calls it with a null image and two empty lists on the test kit's ordinary device, and expects success and no message from the layer. Calling `vkQueueBindSparse` with no binds also succeeds and costs a fence and a wait ("bindsparse: nothing to bind still binds (passes)"), so the "no call" is checked only by reading it.
-the queue is `device.GraphicsQueue()`; its family, from `vkGetPhysicalDeviceQueueFamilyProperties`, must have `VK_QUEUE_SPARSE_BINDING_BIT`, or the answer is `FeatureUnsupported`, "queue family N cannot bind sparse memory" | VUID-vkQueueBindSparse-queuetype: "The queue must support VK_QUEUE_SPARSE_BINDING_BIT operations" (Vulkan-Docs 1.4.357); the header: "FeatureUnsupported when the queue's family cannot bind sparse memory (VK_QUEUE_SPARSE_BINDING_BIT)". The GPU tests skip a GPU whose queue cannot, before they call this, so the check left out passes every test ("bindsparse: the queue family not asked (passes)"): checked only by reading it.
-all the binds of one call are one batch: one `VkBindSparseInfo`, the tiles in one `VkSparseImageMemoryBindInfo` of the image, the tail in one `VkSparseImageOpaqueMemoryBindInfo` of the image | the header: "in one batch"; a batch binds a range once at most (Step 6), which is why Step 11 reports a tile listed twice. With the tiles lost, the residency test fails ("bindsparse: tiles lost").
-`imageBindCount` 0 when there are no tiles, `imageOpaqueBindCount` 0 when there is no tail | each info's `bindCount` must be greater than 0 (VUID-VkSparseImageMemoryBindInfo-bindCount-arraylength, and VUID-VkSparseImageOpaqueMemoryBindInfo-bindCount-arraylength): an empty list is left out of the batch, not passed in it empty. Every GPU test binds tiles and no tail. With the empty tail list passed, the layer 1.4.357 reports it in both binding tests, "vkQueueBindSparse(): pBindInfo[0].pImageOpaqueBinds[0].bindCount must be greater than 0." (the second of the two VUIDs); the tests' messenger stops the call, and both tests fail with the error "vkQueueBindSparse" ("bindsparse: an empty tail list passed"; that run's whole output is `renders/keep/bindsparse_an_empty_tail_list_passed.txt`).
-the binds are done when it returns: the bind signals a fence of its own, made new and unsignalled, and the function waits for it; a failed `vkCreateFence` is `VulkanCallFailed`, naming `vkCreateFence` | the header: "a fence waited for, so the binds are done when it returns"; the specification, "sparse binding operations are not automatically ordered against command buffer execution, even within a single queue" (the chapter "Sparse Resources"). Unsignalled: VUID-vkQueueBindSparse-fence-01113, "If fence is not VK_NULL_HANDLE, fence must be unsignaled". Without the wait, the two tests that copy into or read the tiles fail ("bindsparse: not waited"). No test makes the fence fail: that answer is checked only by reading it.
-the wait always ends: at most 5 seconds (`5'000'000'000` nanoseconds), and only when the bind was accepted | the header: "Timeout when the fence is not signalled after 5 seconds". A wait of `UINT64_MAX` for a fence that is never signalled never ends: with the fence left out of `vkQueueBindSparse`, such a wait would not return (reasoning: not run here); with the 5 seconds, the two binding tests fail with a reason, "the binds were not done after 5 seconds" ("bindsparse: no fence given"; `renders/keep/bindsparse_no_fence_given.txt`). Every bind of the tests finished inside it on the course's GPU: none of them timed out. When the bind itself failed, mine does not wait.
-the fence is destroyed before the function returns, on every path, and never while the bind may still use it: after a timeout, the queue is waited idle first (`vkQueueWaitIdle`) | the header: "the queue is then waited for, so the fence is never destroyed in use". `vkQueueBindSparse` "is a queue submission command" (the specification's chapter "Sparse Resources"), so VUID-vkDestroyFence-fence-01120 applies: "All queue submission commands that refer to fence must have completed execution". Only the run with the fence left out reaches the timeout, and there the fence was never given to the bind, so the wait for the queue passes every test ("bindsparse: no queue wait after a timeout (passes)"): it, and the order of the wait and the destroy, are checked only by reading them.
-the results are decided after the fence is gone, the bind's first: a failed bind is `VulkanCallFailed`, "vkQueueBindSparse", with its result; then `VK_TIMEOUT` is `ErrorCode::Timeout`, "the binds were not done after 5 seconds"; any other failed wait is `VulkanCallFailed`, "vkWaitForFences" | the header: "Timeout when the fence is not signalled after 5 seconds ...; the Vulkan error otherwise". `Timeout`, not `VulkanCallFailed`: Lesson 15, Step 5, `VK_TIMEOUT` is the answer "not yet", not a failed call. The bind is checked first: when it failed, there was no wait. No test reads which code a timeout gives ("bindsparse: a timeout as a failed call (passes)"): checked only by reading it.
+**The contract.** Both lists empty: success, with no Vulkan call. A family without `VK_QUEUE_SPARSE_BINDING_BIT`:
+`FeatureUnsupported`, "queue family N cannot bind sparse memory". Otherwise the tiles (one
+`VkSparseImageMemoryBindInfo`) and the tail (one `VkSparseImageOpaqueMemoryBindInfo`) in one `VkBindSparseInfo`, a
+count of 0 for an empty list; a new fence given to the bind and waited for at most 5 seconds; the fence destroyed on
+every path. The answer:
 
-@checks Two of the three tests need a GPU that can bind sparse 2D images, and the residency test the `shaderResourceResidency` feature too; the third needs only a GPU. On a machine without them they are skipped, and say why. With the fence left out of `vkQueueBindSparse`, the two binding tests fail after `BindSparse`'s 5 seconds, with "the binds were not done after 5 seconds" (`renders/keep/bindsparse_no_fence_given.txt`). What you see now is from the course's GPU, which has all of it.
+| What happened | The answer |
+|---|---|
+| `vkCreateFence` failed | `VulkanCallFailed`, "vkCreateFence", and its result |
+| `vkQueueBindSparse` failed (no wait then) | `VulkanCallFailed`, "vkQueueBindSparse", and its result |
+| the wait gave `VK_TIMEOUT` | `vkQueueWaitIdle` first; then `ErrorCode::Timeout`, "the binds were not done after 5 seconds" |
+| the wait failed otherwise | `VulkanCallFailed`, "vkWaitForFences" |
+| all succeeded | success |
 
-@hint
-`device.GraphicsQueue()` gives `Handle()` and `FamilyIndex()`; `device.PhysicalHandle()` is the physical device
-for the family query. The three bind infos are plain structures: `VkSparseImageMemoryBindInfo` and
-`VkSparseImageOpaqueMemoryBindInfo` are `{image, count, pointer}`, and `VkBindSparseInfo` has an `sType`. The fence is
-a raw `VkFence` here, made with `vkCreateFence` and destroyed with `vkDestroyFence`: keep the results of the bind and the
-wait in two variables, and decide what to return only after the fence is gone.
+The rules behind the rows. An empty list is left out because an info's `bindCount` "must be greater than 0"
+(VUID-VkSparseImageMemoryBindInfo-bindCount-arraylength, and the same for the opaque info). The fence must be
+unsignalled: "If fence is not VK_NULL_HANDLE, fence must be unsignaled" (VUID-vkQueueBindSparse-fence-01113). It is
+destroyed only after the bind is done: "All queue submission commands that refer to fence must have completed
+execution" (VUID-vkDestroyFence-fence-01120). A timeout is the answer "not yet", not a failed call
+([Lesson 15, Step 5](lesson:15#step-5)); 5 seconds keeps a fence that is never signalled from waiting for ever.
 
-@pseudo
-if tiles and mipTail are both empty: return success
-family = device.GraphicsQueue().FamilyIndex()
-families = vkGetPhysicalDeviceQueueFamilyProperties(physical device)
-if family is not listed, or lacks SPARSE_BINDING:
-    return Error(FeatureUnsupported,
-                 "queue family N cannot bind sparse memory")
-imageBinds  = { image, tiles.size(), tiles.data() }
-opaqueBinds = { image, mipTail.size(), mipTail.data() }
-info = { sType,
-         imageBindCount = 0 if no tiles else 1, &imageBinds,
-         imageOpaqueBindCount = 0 if no tail else 1, &opaqueBinds }
-fence = vkCreateFence(unsignalled)
-    on failure: return Error(VulkanCallFailed, "vkCreateFence", r)
-bound = vkQueueBindSparse(queue, 1, &info, fence)
-waited = if bound is VK_SUCCESS:
-             vkWaitForFences(fence, wait all, 5'000'000'000 ns)
-         else VK_SUCCESS
-if waited is VK_TIMEOUT: vkQueueWaitIdle(queue)
-vkDestroyFence(fence)
-if bound failed: return Error(VulkanCallFailed, "vkQueueBindSparse",
-                              bound)
-if waited is VK_TIMEOUT:
-    return Error(Timeout, "the binds were not done after 5 seconds",
-                 waited)
-if waited failed: return Error(VulkanCallFailed, "vkWaitForFences",
-                               waited)
-return success
+@byhand
+Q: A version that never asks the family. What does `refused` hold?
+A: `VulkanCallFailed`, naming `vkQueueBindSparse`. The call reaches the layer 1.4.357, which reports
+"vkQueueBindSparse(): pBindInfo[0].pImageBinds[0].image is VK_NULL_HANDLE.", and the tests' messenger stops the call.
+No test sees it: the GPU tests are skipped before they bind, and the empty bind returns before the question.
+Q: A version without the first question, so that both lists empty go on to the family. What does `nothing` hold?
+A: `FeatureUnsupported`, "queue family 0 cannot bind sparse memory": on the course's GPU, the family question refuses
+even an empty bind. The test "BindSparse with nothing to bind does nothing, and succeeds" fails.
+
+**Also required.** The empty case asks nothing of Vulkan. The test sees only the answer: a version that reads the
+queue families before the empty question, and still returns success for two empty lists, passes it, so "nothing"
+is checked only by reading. (A version that refuses before the empty question fails it here, as the second answer
+above shows.) On the course's GPU no test reaches the batch, the fence, the wait, the timeout or the destroy: they
+are checked only by reading here, and by the two binding tests on a GPU that binds sparse memory.
+
+**Write** `BindSparse`.
+
+@details Need a reminder? An array of one as a std::span
+`std::span(&tile, 1u)` is a span of one element: the address of one variable and a count of 1. A Vulkan call that
+takes a count and a pointer takes the same pair, `1u` and `&info`.
+@end
 
 @mine
 
-@seen
+@seen All 16 pass, and the three GPU tests stay skipped: the course's GPU cannot bind sparse 2D images on its queue.
 
 # Run the tests
 
 ## Step 14 · Run the tests {quick}
 
+From the `frg` folder, the first line runs this lesson's tests, and the second this lesson's and every one before it.
+
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 73)
 TestEngine.bat 73
-REM this lesson and every one before it
 TestEngine.bat 73 upto
 ```
 
@@ -724,50 +608,36 @@ A memoryOffset that is not a multiple of the page is reported | 01105
 A page that does not fit in the memory is reported | the whole page
 Two tiles on one page are reported, unless aliasing is enabled | aliasing
 A tile listed twice in one batch is reported | once a batch
-QuerySparseLayout reports the device's tiles and memory | on the GPU
-Bound tiles hold what is copied into them, the cut edge tile too | on the GPU
-A shader finds the bound tiles resident, and the rest not, until they are unbound | residency
-BindSparse with nothing to bind does nothing, and succeeds | no call
+BindSparse with nothing to bind does nothing, and succeeds | nothing to bind
 
-**Done when** all 19 pass, and `TestEngine.bat 73 upto` passes too. Four need a GPU: three of them a GPU that can bind
-sparse 2D images, and the residency test the `shaderResourceResidency` feature too; on a machine without them they are
-skipped, and say so. The course's GPU has no mip tail, so the tail is tested on a [[layout]] written by hand (`Tailed` in
-the test file), not on a device: `IsInMipTail`, `TilesInLevel`, `TileCount`, `MakeMipTailBind` and
-`ValidateTileBindings` are checked against it. `QuerySparseLayout`'s handling of a tail is not tested at all: on this
-GPU the clamp to `mipLevels`, the 0 bytes when there is no tail and the tail's offset give the same numbers whether
-they are written or not. Nor were the GPU tests' skips for a tail at level 0 or 1 ever taken here: they were run only
-on a GPU without a tail.
+Three more need a GPU that binds sparse 2D images:
 
-Of 51 small changes to the reference implementation's code for this lesson, 41 were caught by these tests
-(`renders/mutations.py`, `renders/mutations.out`, run with the validation layer 1.4.357 on lavapipe, under the tests'
-messenger, which stops a call the layer reports). Each line there counts 23 tests, not 19: the run also compiles the 4
-tests of `TestCraft.cpp`, and `renders/keep/unchanged.txt` is the run with nothing changed, "23 of 23 passing". The ten
-not caught change
-nothing the tests can see on the course's GPU, and each is a rule above marked "checked only by reading it":
+| Test | What it proves |
+|---|---|
+| QuerySparseLayout reports the device's tiles and memory | the device's numbers |
+| Bound tiles hold what is copied into them, the cut edge tile too | the binds, by copies |
+| A shader finds the bound tiles resident, and the rest not, until they are unbound | residency, with `shaderResourceResidency` too |
 
-- `QuerySparseLayout`'s tail handling, three of them: the tail not clamped to `mipLevels`, its bytes kept when there is
-  no tail, its offset lost. This GPU has no tail.
-- `QuerySparseLayout` taking the first entry whatever its aspect: this GPU reports one entry, the colour's (Step 3:
-  "sparse requirements: 1").
-- `QuerySparseLayout` giving another error code when there is no colour entry: no device here lacks one.
-- `MakeTileBind` giving a tile past the edge an extent of 0: no test makes such a tile's bind.
-- `BindSparse` with nothing to bind calling `vkQueueBindSparse` with no binds, which succeeds; it costs a fence and a
-  wait.
-- `BindSparse` not asking whether the queue's family can bind sparse memory: the GPU tests skip a GPU that cannot,
-  before they call it.
-- `BindSparse` after a timeout: the queue not waited idle, and the timeout returned as a failed call. Only the run with
-  the fence left out reaches a timeout, and no test reads its code.
+**Done when** all 16 pass, the three above are skipped with the reason "the GPU cannot bind sparse 2D images on its
+queue", and `TestEngine.bat 73 upto` passes too. On a GPU that binds sparse 2D images, those three run.
 
-Two of the caught ones fail with a reason of their own, and the run goes on to its summary: `memoryTypeBits` left 0
-fails the GPU tests at the check that a memory type was found ("QuerySparseLayout's memoryTypeBits allows no memory
-type", `renders/keep/query_no_memory_types.txt`), and the fence left out of `vkQueueBindSparse` fails them after
-`BindSparse`'s 5 seconds ("the binds were not done after 5 seconds", `renders/keep/bindsparse_no_fence_given.txt`).
+@details Deeper: how the tests themselves were tested
+51 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 9 to
+13, were run through `TestEngine.bat 73` on the course's GPU (`renders/mutations.py`, `renders/mutations.out`). 34
+fail at least one of the 16 tests. 17 pass all 16. Eight of those break rules that only the three skipped GPU tests
+check: four in `QuerySparseLayout` (the page taken from the size, the tile's width and height swapped, no memory
+types, the extent lost) and four in `BindSparse` (no wait, no fence given to the bind, the tiles left out of the
+batch, an empty tail list passed in). The other nine are marked "(passes)" and break rules the steps call "checked
+only by reading": in `QuerySparseLayout`, the three parts of the tail, the aspect, and the error code when no entry
+has the colour aspect; in `MakeTileBind`, an extent of 0 past the edge; in `BindSparse`, the family question, the
+queue wait after a timeout, and the timeout's error code.
+@end
 
 @box At work
 Sparse images are how virtual texturing is done: one very large texture for a whole terrain or world, a feedback
 pass that records which tiles and levels the frame sampled, and a streamer that binds those tiles and unbinds the
-ones not seen for a while. The checks here are the ones such a streamer runs on every batch of binds, because a bind
-the layer lets through shows up only as the wrong texels, far from the code that made it.
+ones not seen for a while. Step 1's 1 GiB terrain is 16384 tiles of 64 KiB (arithmetic); a frame that needs as many
+tiles as Step 3's whole image, 63, holds 4128768 bytes of it.
 @end
 
 # Where this shows up next

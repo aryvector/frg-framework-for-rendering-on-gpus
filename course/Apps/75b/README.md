@@ -87,8 +87,8 @@ Stage 4 is where a point list without `gl_PointSize` shows (validation layer 1.4
 without `SHADER_DEVICE_ADDRESS` usage (Setup fails). Seen by no check of `RunApps` on the course's GPU, and to be checked by reading:
 the barrier between the compute shader's writes and the vertex shader's reads (left out, the layer reported nothing,
 synchronization validation on with its shader-access setting, and the picture was right; why, the run does not show), the `largePoints`
-feature (this GPU draws points of size 9 without it), and the soup's rounding up to a multiple of 16 (this GPU starts
-every such buffer on a multiple of 64, so the soup is always at the buffer's own address here; with the address forced
+feature (this GPU draws points of size 9 without it), and the soup's rounding up to a multiple of 16 (every such buffer here
+starts on a multiple of 16, so the soup is always at the buffer's own address here; with the address forced
 4 bytes off, the layer's GPU-assisted validation reports the soup not rounded,
 `VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315`).
 

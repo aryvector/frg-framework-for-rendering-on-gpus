@@ -1107,7 +1107,7 @@ Result<SparseImageLayout> QuerySparseLayout(const Device& device, VkImage image,
         layout.pageBytes = memory.alignment;   // the page: every memoryOffset a multiple of it (01105)
         layout.totalBytes = memory.size;
         layout.memoryTypeBits = memory.memoryTypeBits;
-        layout.mipTailFirstLevel = std::min(r.imageMipTailFirstLod, mipLevels);   // the course's GPU: 10 of 10, no tail
+        layout.mipTailFirstLevel = std::min(r.imageMipTailFirstLod, mipLevels);   // no tail: mipLevels
         layout.mipTailBytes = layout.mipTailFirstLevel < mipLevels ? r.imageMipTailSize : 0u;
         layout.mipTailOffset = r.imageMipTailOffset;
         return layout;

@@ -22,21 +22,21 @@ def route():
 
 
 def passes():
-    """Step 1: the two passes over 200 values, as 4 groups of 64 (the last holds 8)."""
+    """Step 1: the two passes over Step 1's 130 values of 1, as 3 groups: 64, 64 and 2 values."""
     s = Svg(760, 300, 'l72-passes')
-    s.text(20, 18, 'the input: 200 values, 4 groups of 64, the last holding 8', 12, INK, bold=True)
-    for g in range(4):
-        x = 20 + g * 182
-        s.box(x, 28, 170, 34, ['group ' + str(g) + (': 8 values' if g == 3 else ': 64 values')], 'grey', 12)
-        s.arrow(x + 85, 64, x + 85, 84)
-        s.box(x, 86, 170, 50, ['pass 1: its running', 'totals, in shared memory'], 'blue', 12)
-        s.arrow(x + 85, 138, x + 85, 158)
-        s.box(x, 160, 170, 34, ['total t' + str(g)], 'amber', 12)
+    s.text(20, 18, 'the input: 130 values, each 1, 3 groups: 64, 64 and 2 values', 12, INK, bold=True)
+    sizes, adds = [64, 64, 2], ['+ 0', '+ 64', '+ 64 + 64 = + 128']
+    for g in range(3):
+        x = 20 + g * 246
+        s.box(x, 28, 230, 34, ['group ' + str(g) + ': ' + str(sizes[g]) + ' values'], 'grey', 12)
+        s.arrow(x + 115, 64, x + 115, 84)
+        s.box(x, 86, 230, 50, ['pass 1: its running totals,', '1 to ' + str(sizes[g]) + ', in shared memory'], 'blue', 12)
+        s.arrow(x + 115, 138, x + 115, 158)
+        s.box(x, 160, 230, 34, ['its total, ' + str(sizes[g]) + ', to totals'], 'amber', 12)
     s.text(20, 216, 'a barrier: pass 2 reads what pass 1 wrote', 12, COL['amber'][1], bold=True)
-    adds = ['+ 0', '+ t0', '+ t0 + t1', '+ t0 + t1 + t2']
-    for g in range(4):
-        x = 20 + g * 182
-        s.box(x, 226, 170, 50, ['pass 2: group ' + str(g), adds[g]], 'green', 12, bold_first=True)
+    for g in range(3):
+        x = 20 + g * 246
+        s.box(x, 226, 230, 50, ['pass 2: group ' + str(g), adds[g]], 'green', 12, bold_first=True)
     s.text(380, 294, 'pass 2 adds the totals of the groups before, so each sum runs from the very first value', 12, INK, 'middle')
     return s.html()
 
@@ -79,9 +79,9 @@ def twice():
 
 
 def matrix():
-    """Step 6 and Step 12: which of the four tests fails on which bug, in the world "this" (renders/matrix.txt)."""
+    """Step 6 and Step 12: which of the four tests fails on which bug, in the world "this" (renders/matrix.out)."""
     tests = [['Step 8', 'the counts'], ['Step 9', '100 runs'], ['Step 10', 'the layer'], ['Step 11', 'twice']]
-    bugs = [  # bug, in short, and the tests (0 to 3) that fail on it, from matrix.txt
+    bugs = [  # bug, in short, and the tests (0 to 3) that fail on it, from renders/matrix.out
         ('01', 'no barrier between the passes', {2, 3}), ('02', 'the barrier at the fragment stage', {2, 3}),
         ('03', 'the scan\'s barrier left out', {0, 1, 2, 3}), ('04', 'totals added to the old ones', {1, 3}),
         ('05', 'the groups rounded down', {0, 1, 2, 3}), ('06', 'the last barrier to the host only', {3}),

@@ -1,4 +1,4 @@
-// Lesson 74, Step 9: does the order of the two questions in DesiredMip's loop matter? Built and run by probes.sh.
+// Lesson 74, Step 9: does the order of the two questions in DesiredMip's loop matter? Built and run by probes.py.
 // First: whether the next level exists, then its size. Second: its size, then whether it exists.
 #include <algorithm>
 #include <cstdint>

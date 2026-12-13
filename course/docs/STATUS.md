@@ -7,6 +7,27 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 71 TO 75 ON WINDOWS, 13 December
+
+Lessons 71 to 75 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to
+70 below, their fixits and shipped files included, and are in the fourth shape. Each lesson was redone by one agent
+and reviewed by another that did not write it; every finding was fixed and re-checked. Lessons 76 to 154 are not
+redone yet. Lesson 73: the course's GPU cannot bind sparse memory, so three of its 19 tests are skipped here.
+
+Checked 13 December, each run here:
+- traces: 5 of 5 lessons hold every check; page code blocks against the traces: 5 of 5;
+- answer lines outside the held parts: 0;
+- shipped files (`lessons/renders/71` to `75`, 140 files): no trace program and no answer; 71's `words.out` is empty
+  by design; the lines the answer-line scan flags are the wrong versions of the apps' code (`variants/*.patch`, 71,
+  75), generic set-up lines in `measureNN.cpp` and the test frame lines of 72's `narrow-MyTests.cpp`, each judged so;
+- fixits 70a to 75a: each broken version fails and each fixed version passes; their outputs are runs made here;
+- pictures on pages 71 to 75: 20, all identical, every channel of every pixel, to a render made here;
+- pages: `tools/check_pages.py` all ok; 14089 links and anchors, 0 broken; terms (135), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (13 December, 27 minutes): its report the same, line
+  for line, as the run for Lessons 61 to 70, times aside.
+Not checked here: a hardware GPU.
+
 ## LESSONS 61 TO 70 ON WINDOWS, 8 December
 
 Lessons 61 to 70 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to

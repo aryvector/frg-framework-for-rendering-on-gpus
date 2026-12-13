@@ -4,9 +4,9 @@ whose: a colleague's plan
 
 A colleague's `TilePlan.hpp` plans a sparse image streamed whole: every tile of every level, one page each. "Each
 level has half the tiles of the one before, across and down, and never fewer than one." `main.cpp` checks the plan
-for Lesson 73's 1000 by 600 image of 10 levels, laid out as the course's GPU lays it out, with your engine:
+for Lesson 73's 1000 by 600 image of 10 levels, with tiles of 128 by 128 and no mip tail, with your engine:
 `ValidateTileBindings` must find nothing, and every tile of every level must be in the plan once. It builds on your
-Lesson 73, so FixIt runs it only once `TestEngine 73` has passed. Fix `TilePlan.hpp`; leave `main.cpp` as it is.
+Lesson 73, so FixIt runs it only once `TestEngine.bat 73` has passed. Fix `TilePlan.hpp`; leave `main.cpp` as it is.
 
 @output
 Level 1 has 8 of its 12 tiles planned, level 2 has 2 of its 4: the plan has 57 tiles where the image has 63, and the

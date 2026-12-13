@@ -6,7 +6,7 @@ A colleague's `Streamer.hpp` makes a texture resident for each draw, and makes r
 `ChooseEvictions`. `main.cpp` runs a frame loop with 2 frames in flight: each frame draws the sky, texture 0, and one
 new texture, 100 bytes each, in a budget of 300. It passes when every draw has its texture and no texture is evicted
 while a frame that drew it may still be running. It builds on your Lesson 74, so FixIt runs it only once
-`TestEngine 74` has passed. Fix `Streamer.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 74` has passed. Fix `Streamer.hpp`; leave `main.cpp` as it is.
 
 @output
 Frame 3 evicts the sky, which frame 3 has just drawn; frame 6 does it again.

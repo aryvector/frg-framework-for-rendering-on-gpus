@@ -1,5 +1,5 @@
 // Lesson 72, narrowed: one test of PrefixSum, one run of 1000 random values on a new PrefixSum, each sum checked;
-// the synchronization checks off. The other three tests are as shipped, empty. Judged by narrow.sh.
+// the synchronization checks off. The other three tests are as shipped, empty. Judged by narrow.py.
 #include "GpuKit.hpp"
 #include "PrefixSum.hpp"
 #include "TestSupport.hpp"

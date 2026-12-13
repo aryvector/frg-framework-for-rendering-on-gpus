@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import COL, Svg, flow  # noqa: E402
+from svgkit import COL, Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -39,21 +39,10 @@ def budget():
     return s.html()
 
 
-def choose_flow():
-    """Step 8: ChooseEvictions."""
-    return flow('l74-choose', [
-        ('start', ['room: the budget minus what is resident, 0 if that is more']),
-        ('if', ['room is at least what is needed'], ['fits; evict nothing'], 'green', 'exit'),
-        ('do', ['what is short: resident plus needed, minus the budget,', 'so an overspent budget has its overspend freed too']),
-        ('if', ['it can never fit, or all that may be', 'evicted is less than what is short'], ['does not fit; evict nothing'], 'red', 'exit'),
-        ('do', ['the items not in flight: oldest first,', 'then least wanted, then lowest id']),
-        ('do', ['take them in that order until what is short is freed']),
-        ('end', ['fits; evict those']),
-    ], main_w=430, side_w=230, size=12).html()
 
 
 def levels():
-    """Step 5: the bytes of a 2048 x 2048 RGBA8 texture from each level down (renders/make.out 50-56)."""
+    """Step 5: the bytes of a 2048 x 2048 RGBA8 texture from each level down (renders/make.out 53-59)."""
     s = Svg(760, 230, 'l74-levels')
     s.text(20, 18, 'a 2048 x 2048 RGBA8 texture, from a level down to 1 x 1 (the bars are to scale)', 12, INK, bold=True)
     rows = [(0, 21.33), (1, 5.33), (2, 1.33), (3, 0.33), (4, 0.08)]

@@ -1,6 +1,6 @@
-#!/usr/bin/env python3
 """App A's bodies at a time t, worked out on the CPU from the README's chain, and the colour the capture has at the
-pixel under each centre: python3 modela.py CAPTURE [t]. Prints one line a body."""
+pixel under each centre: python modela.py CAPTURE [t], CAPTURE a PNG of App A's frame t (512 by 512). Needs Pillow.
+Prints one line a body."""
 import math, sys
 from PIL import Image
 

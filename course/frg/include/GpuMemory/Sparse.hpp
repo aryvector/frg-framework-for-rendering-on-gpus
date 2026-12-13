@@ -8,9 +8,9 @@
  *          imageGranularity: 128 x 128 texels for R8G8B8A8_UNORM, 64 KiB, Lesson 73, Step 2), and each tile is bound to
  *          one page of memory, or to none, by vkQueueBindSparse on a queue whose family can bind sparse memory. The
  *          levels smaller than a tile may share one block, the mip tail, which is bound as a whole through an opaque
- *          bind; the course's GPU reports no mip tail (Lesson 73, Step 3), so the tail is checked on numbers only:
- *          IsInMipTail, TilesInLevel, TileCount and MakeMipTailBind on a layout written by hand, and QuerySparseLayout's
- *          handling of a tail not at all.
+ *          bind; the course's GPU cannot bind sparse memory (Lesson 73, Step 2), so the tail is checked on numbers
+ *          only: IsInMipTail, TilesInLevel, TileCount and MakeMipTailBind on a layout written by hand, and
+ *          QuerySparseLayout's handling of a tail not at all.
  *
  *          The rules for a tile's bind are VkSparseImageMemoryBind's: offset a multiple of the tile size (01107, 01109),
  *          extent a multiple of it or reaching the level's edge (01108, 01110), memory and memoryOffset as the image's
@@ -18,10 +18,9 @@
  *          sparseResidencyAliased feature, no overlap with the ranges of memory other resources are bound to (01104).
  *          vkQueueBindSparse adds one: within a batch, a range of a resource is bound once at most. Two tiles of one
  *          image on one page break no VUID, but they are data consistent only with the feature and an image made with
- *          VK_IMAGE_CREATE_SPARSE_ALIASED_BIT; the engine counts them a mistake otherwise. The validation layer 1.4.357
- *          reported only some of these when they were broken (Lesson 73, Step 7): ValidateTileBindings checks the
- *          memory and the tiles of a list of bindings, and MakeTileBind makes the offset and the extent right by
- *          construction.
+ *          VK_IMAGE_CREATE_SPARSE_ALIASED_BIT; the engine counts them a mistake otherwise. Four of these have no VUID
+ *          (Lesson 73, Step 7): ValidateTileBindings checks the memory and the tiles of a list of bindings, and
+ *          MakeTileBind makes the offset and the extent right by construction.
  */
 #pragma once
 

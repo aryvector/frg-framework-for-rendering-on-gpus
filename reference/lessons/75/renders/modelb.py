@@ -1,4 +1,5 @@
-"""App B, worked out on the CPU: python3 modelb.py CAPTURE TIME. The strands' positions at TIME (32-bit floats, the
+"""App B, worked out on the CPU: python modelb.py CAPTURE TIME [SPEC], CAPTURE a PNG of App B's frame TIME - 1 (512
+by 512), SPEC its expected.spec. Needs Pillow and numpy. The strands' positions at TIME (32-bit floats, the
 shaders' arithmetic), and the points drawn as Lesson 23, Step 1 says (a pixel covered when its middle is inside the
 square; round: left out where gl_PointCoord is more than 0.5 from the middle), in the vertex shader's order, opaque.
 Prints how many pixels differ from the capture."""

@@ -25,8 +25,8 @@ TEST_SUITE("L73")
 
 namespace
 {
-/// The course's GPU's 1000 x 600 R8G8B8A8_UNORM image of 10 levels (Lesson 73, Step 3): 128 x 128 tiles of 64 KiB,
-/// no mip tail, 63 tiles.
+/// Lesson 73, Step 3's 1000 x 600 R8G8B8A8_UNORM image of 10 levels: 128 x 128 tiles of 64 KiB (the standard block
+/// shape), no mip tail, 63 tiles.
 SparseImageLayout Measured()
 {
     SparseImageLayout l;
@@ -142,7 +142,7 @@ FRG_TEST("Level 0 of 1000 x 600 is 8 x 5 tiles, each level from its own extent",
 }
 
 FRG_TEST("A level smaller than a tile is still one tile",
-         "With no mip tail, as on the course's GPU, every level down to 1 x 1 has a tile of its own, a page each; a thin "
+         "With no mip tail, every level down to 1 x 1 has a tile of its own, a page each; a thin "
          "image's short side stops at 1 texel, not 0.",
          "Rounding up never gives 0 for a level that exists, and MipExtent never halves below 1.")
 {
@@ -168,7 +168,7 @@ FRG_TEST("A level in the mip tail, or past the last, has no tiles of its own",
 }
 
 FRG_TEST("TileCount counts the tiles of every level outside the tail",
-         "Lesson 73 measured 63 tiles of 64 KiB, 4128768 bytes, for the whole image on the course's GPU: what binding "
+         "Lesson 73, Step 3: 63 tiles of 64 KiB, 4128768 bytes, for the whole image: what binding "
          "all of it would cost.",
          "TilesInLevel of each level, across times down, added.")
 {
@@ -218,7 +218,7 @@ FRG_TEST("The last tile of a level is cut where the level ends",
 
 FRG_TEST("Binding to no memory unbinds the tile",
          "The specification: if memory is VK_NULL_HANDLE, the sparse image blocks are unbound, and memoryOffset is "
-         "ignored. Lesson 73 measured a tile bound, then unbound, read as not resident.",
+         "ignored.",
          "VK_NULL_HANDLE in, VK_NULL_HANDLE out, and a memoryOffset of 0.")
 {
     const VkSparseImageMemoryBind b = MakeTileBind(Measured(), {0u, 0u, 0u}, VK_NULL_HANDLE, 65536u);
@@ -250,8 +250,8 @@ FRG_TEST("Correct bindings have no problem",
 }
 
 FRG_TEST("A tile outside its level is reported",
-         "Lesson 73 measured the validation layer 1.4.357 say nothing of tile (8, 0) of an 8-tile-wide level: the bind "
-         "went through (VK_SUCCESS); what it covers was not measured.",
+         "The validation layer has no VUID for it: the bind's offset is described only as a coordinate within the "
+         "subresource.",
          "x or y at or past TilesInLevel of the tile's level; an unbinding is checked for its tile too.")
 {
     const std::vector<TileBinding> bindings = {{{8u, 0u, 0u}, 0u}, {{0u, 3u, 1u}, 65536u}, {{0u, 5u, 0u}, std::nullopt}};
@@ -278,8 +278,8 @@ FRG_TEST("A level in the mip tail, or past the last level, is reported",
 
 FRG_TEST("A memoryOffset that is not a multiple of the page is reported",
          "VUID-VkSparseImageMemoryBind-memory-01105 asks for the image's memory requirements, whose alignment is the "
-         "page. Lesson 73 measured the validation layer 1.4.357 report an offset of 4096 (01105), but only when the bind is "
-         "called and only where the layer is installed; this check comes before the bind, and names the tile.",
+         "page. The layer sees it only when the bind is called and only where it is installed; this check comes before "
+         "the bind, and names the tile.",
          "memoryOffset % pageBytes.")
 {
     const std::vector<TileBinding> bindings = {{{0u, 0u, 0u}, 4096u}};
@@ -289,9 +289,8 @@ FRG_TEST("A memoryOffset that is not a multiple of the page is reported",
 }
 
 FRG_TEST("A page that does not fit in the memory is reported",
-         "A page that starts inside the memory and runs past its end binds the tile to bytes that are not there; the "
-         "validation layer reported only a page that starts at the end (VkSparseMemoryBind's 01101, which it applied "
-         "to a tile's bind).",
+         "A page that starts inside the memory and runs past its end binds the tile to bytes that are not there; a "
+         "tile's bind has no VUID for it.",
          "memoryOffset + pageBytes must not be above the memory's size; mind the subtraction that could wrap.")
 {
     const VkDeviceSize memory = 2u * 65536u;
@@ -308,8 +307,7 @@ FRG_TEST("A page that does not fit in the memory is reported",
 FRG_TEST("Two tiles on one page are reported, unless aliasing is enabled",
          "Two tiles of one image on one page are data consistent only with the sparseResidencyAliased feature and an "
          "image made with VK_IMAGE_CREATE_SPARSE_ALIASED_BIT; the engine counts them a mistake otherwise (for other "
-         "resources, VUID-VkSparseImageMemoryBind-memory-01104 forbids it without the feature). Lesson 73 measured the "
-         "validation layer 1.4.357 say nothing, and the two tiles read the same texels: a write to one shows in the other.",
+         "resources, VUID-VkSparseImageMemoryBind-memory-01104 forbids it without the feature).",
          "Each binding against the earlier ones of other tiles in the list, by memoryOffset, when aliasingEnabled is "
          "false.")
 {
@@ -323,8 +321,7 @@ FRG_TEST("Two tiles on one page are reported, unless aliasing is enabled",
 
 FRG_TEST("A tile listed twice in one batch is reported",
          "BindSparse binds the whole list in one batch, and vkQueueBindSparse's specification says that within a batch, "
-         "a given range of a resource must not be bound more than once. Lesson 73 measured a tile bound twice in one "
-         "batch: the validation layer 1.4.357 said nothing.",
+         "a given range of a resource must not be bound more than once.",
          "Each binding against the earlier ones of the list, by tile, unbindings too, aliasing or not. The same tile "
          "twice is that mistake, not two tiles on one page.")
 {
@@ -455,9 +452,10 @@ FRG_TEST("Bound tiles hold what is copied into them, the cut edge tile too",
 }
 
 FRG_TEST("A shader finds the bound tiles resident, and the rest not, until they are unbound",
-         "Copies cannot tell a bound tile from one that is not: Lesson 73 measured a copy into a tile with no memory "
-         "come back. The shader's residency code can, so it is what shows which tiles the binds really bound.",
-         "Bind tile (0, 0) and the last tile of level 0, (7, 4) on the course's GPU, and tile (1, 1) of level 1; a "
+         "Copies cannot tell a bound tile from one that is not: without residencyNonResidentStrict, a read of a "
+         "tile with no memory returns undefined values. The shader's residency code can, so it is what shows which "
+         "tiles the binds really bound.",
+         "Bind tile (0, 0) and the last tile of level 0, (7, 4) with 128 x 128 tiles, and tile (1, 1) of level 1; a "
          "shader reads each tile's centre with sparseTexelFetchARB; then unbind tile (0, 0) and read again.")
 {
     FRG_REQUIRE_GPU();
@@ -492,7 +490,7 @@ FRG_TEST("A shader finds the bound tiles resident, and the rest not, until they 
         REQUIRE(vkAllocateMemory(d, &ai, nullptr, &memory) == VK_SUCCESS);
         const VkExtent2D t0 = TilesInLevel(*l, 0u), t1 = TilesInLevel(*l, 1u);
         REQUIRE_MESSAGE((t0.width > 0u && t0.height > 0u && t1.width > 0u && t1.height > 0u), "TilesInLevel gives level 0 or 1 no tiles");
-        // Tile (0, 0) and the last tile of level 0, (7, 4) on the course's GPU, and tile (1, 1) of level 1.
+        // Tile (0, 0) and the last tile of level 0, (7, 4) with 128 x 128 tiles, and tile (1, 1) of level 1.
         const TileCoord bound[3] = {{0u, 0u, 0u}, {t0.width - 1u, t0.height - 1u, 0u}, {std::min(1u, t1.width - 1u), std::min(1u, t1.height - 1u), 1u}};
         const VkSparseImageMemoryBind binds[3] = {MakeTileBind(*l, bound[0], memory, 0u), MakeTileBind(*l, bound[1], memory, l->pageBytes),
                                                   MakeTileBind(*l, bound[2], memory, 2u * l->pageBytes)};

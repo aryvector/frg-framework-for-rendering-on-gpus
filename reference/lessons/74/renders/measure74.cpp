@@ -7,6 +7,7 @@
 // In the model a texture the camera sees is marked as used by this frame before anything else is decided, as Lesson
 // 74's Step 8 tells a caller to do, so a texture drawn at a coarser level while its upgrade is refused is in flight too.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -36,22 +37,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT 
 
 double MiB(VkDeviceSize b) { return double(b) / (1024.0 * 1024.0); }
 
-// One line of /proc/meminfo ("MemTotal", "MemAvailable"), in bytes.
-uint64_t Meminfo(const char* key)
-{
-    FILE* f = std::fopen("/proc/meminfo", "r");
-    char line[256];
-    unsigned long long kib = 0u;
-    while (f && std::fgets(line, sizeof line, f))
-        if (std::strncmp(line, key, std::strlen(key)) == 0 && line[std::strlen(key)] == ':')
-            std::sscanf(line + std::strlen(key) + 1, "%llu", &kib);
-    if (f) std::fclose(f);
-    return uint64_t(kib) * 1024u;
-}
+// Meminfo("MemTotal") and Meminfo("MemAvailable"): Windows' total and available physical memory, in bytes
+// (GlobalMemoryStatusEx, in childprobe.hpp). Printed below as "total" and "available".
+using childprobe::Meminfo;
 
 // Part 1. The budget of heap 0, as the device reports it. The numbers themselves are the whole machine's and change
-// with every other program, so what is printed is how they compare: with the heap's size, and with /proc/meminfo, read
-// just before and just after the query.
+// with every other program, so what is printed is how they compare: with the heap's size, and with the machine's
+// total and available memory, read just before and just after the query.
 void Budget()
 {
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
@@ -121,7 +113,7 @@ void Budget()
             const uint64_t after = total - Meminfo("MemAvailable");
             const uint64_t size = props.memoryProperties.memoryHeaps[0].size, usage = budget.heapUsage[0];
             const bool machine = usage >= std::min(before, after) && usage <= std::max(before, after);
-            std::printf("    %-22s size = MemTotal: %s; budget = size: %s;\n%29susage = MemTotal - MemAvailable: %s\n", when,
+            std::printf("    %-22s size = total: %s; budget = size: %s;\n%29susage = total - available: %s\n", when,
                         size == total ? "yes" : "no", budget.heapBudget[0] == size ? "yes" : "no", "", machine ? "yes" : "no");
         };
         print("at the start:");

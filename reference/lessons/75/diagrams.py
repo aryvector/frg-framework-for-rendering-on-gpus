@@ -92,9 +92,9 @@ def pool():
     s.text(20, 18, 'the pool: one buffer, 8 nodes of 32 bytes; slot k at the pool\'s address + 32 k', 12, INK, bold=True)
     names = {slot: name for name, slot in BODIES}
     cols = {5: 'amber', 2: 'blue', 7: 'grey', 0: 'red', 3: 'green'}
-    w, x0, y0 = 90, 14, 30
+    w, x0, y0 = 92, 8, 30
     for k in range(8):
-        x = x0 + k * (w + 3)
+        x = x0 + k * (w + 2)
         s.box(x, y0, w, 52, [f'slot {k}', names.get(k, '(zeros)')], cols.get(k, 'grey'), 11, bold_first=True,
               dashed=k not in names)
         s.text(x + w / 2, y0 + 68, f'+{32 * k}', 11, SOFT, 'middle')
@@ -122,7 +122,7 @@ def pad():
            12, INK, bold=True)
     x0, scale = 20, 720 / 271
     for y, start, label in [(36, 0x6cc, 'a buffer at an address ending 6cc, a multiple of 4 only:'),
-                            (138, 0x700, 'a buffer at an address ending 700, as this GPU gives (a multiple of 64):')]:
+                            (138, 0x700, 'a buffer at an address ending 700, a multiple of 16, as every buffer is here:')]:
         pool = (start + 15) // 16 * 16
         before, after = pool - start, start + 271 - (pool + 256)
         s.text(x0, y + 10, label, 12, INK)

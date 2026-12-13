@@ -1,7 +1,7 @@
 // fixit 73a - "Every tile of every level, bound." Run it, read what it reports, and fix TilePlan.hpp; leave main.cpp as
 // it is.
-// main.cpp takes the colleague's plan for Lesson 73's 1000 x 600 image of 10 levels, as the course's GPU lays it out
-// (128 x 128 tiles of 64 KiB, no mip tail), and checks it with your engine: ValidateTileBindings must find nothing,
+// main.cpp takes the colleague's plan for Lesson 73's 1000 x 600 image of 10 levels, with 128 x 128 tiles
+// (64 KiB each) and no mip tail, and checks it with your engine: ValidateTileBindings must find nothing,
 // and every tile of every level must be in the plan exactly once. It passes when both hold.
 #include "TilePlan.hpp"
 #include <GpuMemory/Sparse.hpp>

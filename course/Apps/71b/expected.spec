@@ -28,7 +28,7 @@ hint if (subgroupElect()) atomicAdd(total, sum);
 pixel 186 64 rgb 60 200 140 tol 2
 title Ring 0 reads nothing wrong
 why Lantern 7 of ring 0 is green when its lane read its neighbour's value for the trial in all 200 trials. Lane 7 reads lane 8's cell: on the course's GPU, lanes 0 to 7 and 8 to 15 run in different subgroups, so this is where a read too early shows there. With every barrier in place, no lane anywhere reads a wrong value.
-hint The publish, then barrier(), then the read of cell (lane + 1) % 64, compared with (lane + 1) + trial, then barrier().
+hint The publish, then barrier(), then the read of cell other = (lane + 1) % 64, compared with other + trial, then barrier().
 
 pixel 124 297 rgb 60 200 140 tol 2
 title The detector reports no race that is not there

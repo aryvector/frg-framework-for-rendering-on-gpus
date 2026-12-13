@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes renders/variants/*.patch: each one mistake made in the finished reference app (answer/a or answer/b, as after
-its last step), as a unified diff that appvariants.sh applies with `patch -p1` inside a copy of the app.
+its last step), as a unified diff that appvariants.py applies with `git apply -p1` inside a copy of the app.
 
     python3 make_variants.py
 

@@ -1,12 +1,11 @@
-// Needs files from the course maintainers' folder, MAINTAINERS, which is not part of the course: see lessons/renders/README.md.
 // Lesson 72's measurements, in plain Vulkan: a prefix sum in two passes, as Lesson 72's subject PrefixSum records it,
 // right and with each of its planted bugs. Each case: one device with synchronization validation, the same 1000 values
 // summed 50 times, each run checked against the sums worked out on the CPU; what the layer said.
+// It reads the GLSL of the correct passes and of each planted bug from the folder given (good/ and planted/): not in
+// your copy, so make.out and words.out show what it printed.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <csignal>
@@ -134,7 +133,7 @@ struct Gpu
         VkValidationFeaturesEXT features{VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT};
         features.enabledValidationFeatureCount = 1u;
         features.pEnabledValidationFeatures = &sync;
-        // Layer 1.4.357 checks a shader's reads and writes for hazards only with this setting on (1.3.275 always did):
+        // Layer 1.4.357 checks a shader's reads and writes for hazards only with this setting on:
         // the same setting the tests' kit turns on (frg/tests/GpuDevice.hpp, MakeGpu).
         // And no cap on the reports: 1.4.357 reports one message ID at most 10 times unless enable_message_limit is off,
         // and "the layer's errors in all" counts every report.
@@ -251,26 +250,7 @@ VkResult Submit(const Gpu& gpu, VkCommandBuffer cb, VkSemaphore wait = VK_NULL_H
     return vkQueueSubmit2(gpu.queue, 1u, &si, fence);
 }
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -526,7 +506,8 @@ void Scan(const Variant& v, const std::vector<uint32_t>& values, uint32_t runs)
 
 int main(int argc, char** argv)
 {
-    g_dir = argc > 1 ? argv[1] : "MAINTAINERS/generators/test72";
+    if (argc < 2) { std::fprintf(stderr, "usage: measure72 <the folder of the GLSL: good/ and planted/>\n"); return 2; }
+    g_dir = argv[1];
     std::mt19937 random(72u);
     std::vector<uint32_t> values(1000u);
     for (uint32_t& x : values) x = random() % 1000u;

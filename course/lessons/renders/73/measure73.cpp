@@ -1,11 +1,11 @@
 // Lesson 73's measurements, in plain Vulkan with the validation layer: what the course's GPU says about sparse images,
 // a sparse image's tiles and mip tail, which tiles a shader finds resident after a few are bound, what an unbound tile
 // reads as, two tiles bound to one page, and what the layer says of each likely mistake in a bind.
+// On the course's GPU only 1 to 3 run: it has none of the sparse features, so no sparse image can be made.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -105,6 +105,7 @@ const char* Name(VkResult r)
         case VK_ERROR_INITIALIZATION_FAILED: return "VK_ERROR_INITIALIZATION_FAILED";
         case VK_ERROR_OUT_OF_HOST_MEMORY: return "VK_ERROR_OUT_OF_HOST_MEMORY";
         case VK_ERROR_UNKNOWN: return "VK_ERROR_UNKNOWN";
+        case VK_ERROR_FEATURE_NOT_PRESENT: return "VK_ERROR_FEATURE_NOT_PRESENT";
         default: return "another VkResult";
     }
 }
@@ -117,7 +118,7 @@ struct Gpu
     VkDevice device{};
     VkQueue queue{};
 
-    explicit Gpu(bool aliasing = true)
+    explicit Gpu(bool aliasing = true, bool makeDevice = true)
     {
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.apiVersion = VK_API_VERSION_1_3;
@@ -138,6 +139,7 @@ struct Gpu
             instance, &mi, nullptr, &messenger);
         uint32_t n = 1u;
         vkEnumeratePhysicalDevices(instance, &n, &physical);
+        if (!makeDevice) return;   // the device's answers need no VkDevice
         const float priority = 1.0f;
         VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qi.queueFamilyIndex = 0u;
@@ -152,13 +154,21 @@ struct Gpu
         di.pNext = &f2;
         di.queueCreateInfoCount = 1u;
         di.pQueueCreateInfos = &qi;
-        if (vkCreateDevice(physical, &di, nullptr, &device) != VK_SUCCESS) std::exit(1);
+        if (const VkResult r = vkCreateDevice(physical, &di, nullptr, &device); r != VK_SUCCESS)
+        {
+            std::printf("    vkCreateDevice with sparseBinding, sparseResidencyImage2D, sparseResidencyAliased and\n"
+                        "    shaderResourceResidency on: %s\n", Name(r));
+            std::exit(1);
+        }
         vkGetDeviceQueue(device, 0u, 0u, &queue);
     }
     ~Gpu()
     {
-        vkDeviceWaitIdle(device);
-        vkDestroyDevice(device, nullptr);
+        if (device)
+        {
+            vkDeviceWaitIdle(device);
+            vkDestroyDevice(device, nullptr);
+        }
         reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT"))(
             instance, messenger, nullptr);
         vkDestroyInstance(instance, nullptr);
@@ -167,26 +177,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -326,7 +317,7 @@ VkResult Bind(const Gpu& gpu, VkImage image, const std::vector<VkSparseImageMemo
     return r;
 }
 
-// The mip tail's bind, if the image has a mip tail; none if it has not (this GPU's images have none: make.out 16).
+// The mip tail's bind, if the image has a mip tail; none if it has not (this GPU makes no sparse image: make.out, case 3).
 std::vector<VkSparseMemoryBind> Tail(const Layout& l, VkDeviceMemory memory, VkDeviceSize offset)
 {
     if (l.sparse.imageMipTailFirstLod >= kMips) return {};
@@ -341,11 +332,13 @@ std::vector<VkSparseMemoryBind> Tail(const Layout& l, VkDeviceMemory memory, VkD
 // What the device says: the sparse features, the sparse properties, and each format's tile.
 void Device()
 {
-    Gpu gpu;
+    Gpu gpu(true, false);
     VkPhysicalDeviceFeatures f;
     vkGetPhysicalDeviceFeatures(gpu.physical, &f);
     VkPhysicalDeviceProperties p;
     vkGetPhysicalDeviceProperties(gpu.physical, &p);
+    std::printf("    %s, Vulkan %u.%u.%u\n", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion),
+                VK_API_VERSION_PATCH(p.apiVersion));
     std::printf("    features: sparseBinding %u, sparseResidencyImage2D %u,\n", f.sparseBinding, f.sparseResidencyImage2D);
     std::printf("              sparseResidencyAliased %u, shaderResourceResidency %u\n", f.sparseResidencyAliased,
                 f.shaderResourceResidency);
@@ -357,12 +350,12 @@ void Device()
     vkGetPhysicalDeviceQueueFamilyProperties(gpu.physical, &families, nullptr);
     std::vector<VkQueueFamilyProperties> fam(families);
     vkGetPhysicalDeviceQueueFamilyProperties(gpu.physical, &families, fam.data());
-    std::printf("    queue family 0 can bind sparse memory: %s\n", (fam[0].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT) ? "yes" : "no");
+    std::printf("    queue families: %u; family 0 can bind sparse memory: %s\n", families, (fam[0].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT) ? "yes" : "no");
 }
 
 void Formats()
 {
-    Gpu gpu;
+    Gpu gpu(true, false);
     for (VkFormat format : {VK_FORMAT_R8_UNORM, VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT,
                             VK_FORMAT_R32G32B32A32_SFLOAT})
     {
@@ -719,6 +712,17 @@ int main()
     Case("1. the device:", [] { Device(); });
     Case("2. the tile of each format, as a 2D sampled image:", [] { Formats(); });
     Case("3. a sparse 1000 x 600 R8G8B8A8_UNORM image, 10 levels:", [] { Requirements(); });
+    {
+        const Gpu asked(true, false);
+        VkPhysicalDeviceFeatures f;
+        vkGetPhysicalDeviceFeatures(asked.physical, &f);
+        if (!f.sparseBinding || !f.sparseResidencyImage2D)
+        {
+            std::printf("4 to 9: not run. Each binds tiles of a sparse image, and the device lacks\n"
+                        "    sparseBinding or sparseResidencyImage2D (1. above).\n");
+            return 0;
+        }
+    }
     Case("4. two tiles of level 0 bound; a shader reads each tile's centre:", [] { Residency(); }, 60u);
     Case("5. a tile bound, then unbound:", [] { Unbind(); }, 60u);
     Case("6. two tiles on one page, the image made with SPARSE_ALIASED:", [] { Aliased(true); }, 60u);

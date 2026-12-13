@@ -38,7 +38,7 @@ Time t is the frame's index (frame 0 is time 0). Body k's centre is body k - 1's
 
 - The **pool**: 8 nodes of 32 bytes, in one buffer 15 bytes larger than that, host-visible, with the usages
   `STORAGE_BUFFER` and `SHADER_DEVICE_ADDRESS`. The pool starts at the buffer's first address that is a multiple of
-  16: the shaders' references declare 16, their loads of `next` and `phase` are marked `Aligned 16`, and the address must be as
+  16: the shaders' references declare 16, their load of `phase` is marked `Aligned 16`, and the address must be as
   aligned as that (`VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315`); Vulkan does not promise it of the buffer's own
   address. The pool's address: the buffer's address plus 15, divided by 16, times 16; the nodes are written at that
   address less the buffer's. A node, as the shaders read it (`std430`): `next` (the address of the next body's node, 8
@@ -101,11 +101,12 @@ Stage 4 is where most mistakes of the addresses and the push constants show: Run
 and stops on any validation error, on a failed Setup and on a crash. Measured on the course's GPU, with validation
 layer 1.4.357: without
 `bufferDeviceAddress` or `shaderInt64`, the layer's errors; the pool without `SHADER_DEVICE_ADDRESS` usage, Setup
-fails; a `next` that is not an address, or the head pushed where the shaders do not read it, a crash (exit code 139);
+fails; a `next` that is not an address, or the head pushed where the shaders do not read it, a
+crash (exit code -1073741819, an access violation);
 the push-constant range missing, for the wrong stage, or too small, the layer's errors; the pipelines made for one
 sample while the image has four, the layer's error. Seen by no check of `RunApps`, and to be checked by reading: the
-pool's rounding up to a multiple of 16 (this GPU starts every such buffer on a multiple of 64, so the pool is always at
-the buffer's own address here; with the address forced 4 bytes off, the layer's GPU-assisted validation reports the
+pool's rounding up to a multiple of 16 (every such buffer here starts on a multiple of 16, so the pool is always at
+the buffer's own address; with the address forced 4 bytes off, the layer's GPU-assisted validation reports the
 pool not rounded, `VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315`) and the walk's bound of 8 nodes.
 
 ## Running it

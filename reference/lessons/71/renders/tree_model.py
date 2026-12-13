@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lesson 71, App A: Step 5's reading of the tree's race, tested against the pictures.
 
-    python3 tree_model.py > tree_model.out
+    python tree_model.py > tree_model.out
 
 App A's scene is worked out again here, in numpy, from its README's rules (the hash, the sky, the sun, the houses, the
 sea), stored as half floats as the hdr image stores it, and measured as the meter measures it. Each tile's sum and the
@@ -10,7 +10,7 @@ figure for the tree with no barrier at the end of its rounds: the first subgroup
 any other runs one, so lane 0 ends with entries l, l + 8, l + 16, l + 32, l + 64 and l + 128 of lanes l = 0 to 7, 48 of
 the 256. From each, the pixels the checks read, exposed and encoded as expose.comp does, are compared with the
 pictures App A made: renders/reference-a.png (every barrier) and renders/reference-a-tree.png (--mistake tree), both
-written by appvariants.sh."""
+written by appvariants.py."""
 from pathlib import Path
 import numpy as np
 from PIL import Image
