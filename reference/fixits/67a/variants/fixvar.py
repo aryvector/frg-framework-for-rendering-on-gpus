@@ -1,6 +1,6 @@
 """Fixit 67a's two hand-written alternatives (page.md's answer and hint 2), each run through FixIt.bat as the learner
 runs it: a copy of the course with the reference engine as "your" engine (every lesson recorded as passed), the
-variant's Deferred.hpp laid over fixit/67a-*/, then FixIt.bat 67a. Maintainer only (the variants are near-answers).
+variant's Deferred.hpp laid over originals/fixit/67a-*/, then FixIt.bat 67a. Maintainer only (the variants are near-answers).
     python fixvar.py <course root> > ../variants.txt      (through heavy.py)
 Run on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 (validation layer 1.4.357) and lavapipe,
 `llvmpipe (LLVM 21.1.7, 256 bits)`. The Windows port of fixvar.sh and run357.sh (8 December 2026)."""
@@ -22,7 +22,7 @@ progress = W / 'progress' / 'results'; progress.mkdir(parents=True)
 for n in range(1, 201):
     (progress / f'engine-{n:02d}.json').write_text(f'{{"kind":"engine","lesson":{n},"status":"pass"}}')
 env = bat_env({'FRG_PROGRESS_DIR': str(W / 'progress'), 'FRG_NO_RECORD': '1'})
-d = next((course / 'fixit').glob('67a-*'))
+d = next((course / 'originals' / 'fixit').glob('67a-*'))   # the course's copy; FixIt.bat copies it to fixit/
 print('Fixit 67a: the hand-written alternatives page.md speaks of, each the shipped Deferred.hpp with only the first')
 print("dependency's destination changed, run through FixIt.bat 67a with the reference engine as the learner's.")
 for name in ('hand', 'stage'):
@@ -31,6 +31,7 @@ for name in ('hand', 'stage'):
     print(f"\n== variant '{name}': the first dependency")
     print('    ' + (first.group(0) if first else '(not found)'))
     shutil.copy(HERE / name / 'Deferred.hpp', d / 'Deferred.hpp')
+    shutil.rmtree(course / 'fixit', ignore_errors=True)   # so FixIt.bat makes a fresh copy of it, silently
     r = subprocess.run(['cmd', '/c', str(course / 'FixIt.bat'), '67a'], cwd=course, capture_output=True, text=True,
                        errors='replace', env=env)
     out = (r.stdout + r.stderr).replace('\r\n', '\n')

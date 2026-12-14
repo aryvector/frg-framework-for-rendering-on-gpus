@@ -87,7 +87,7 @@ def relink(fragment, lesson):
 def fixit_kinds():
     """{fixit id: kind, from its fixit.txt} and {fixit id: folder} for every fixit in the course."""
     kinds, folders = {}, {}
-    for d in sorted((ROOT / 'fixit').iterdir()):
+    for d in sorted((ROOT / 'originals' / 'fixit').iterdir()):
         if not (d / 'fixit.txt').exists(): continue
         ident = d.name.split('-')[0]
         m = re.search(r'^kind:\s*(\S+)', (d / 'fixit.txt').read_text(encoding='utf-8'), re.M)
@@ -145,7 +145,7 @@ class Bank:
             shown[n] = []
             for ident, block in page_fixits(f):
                 if ident in self.shown_on: raise Fail(f'fixit {ident} is shown on two pages: {self.files[self.shown_on[ident]].name}, {f.name}')
-                if ident not in self.kinds: raise Fail(f'{f.name} shows fixit {ident}, which has no folder in fixit/')
+                if ident not in self.kinds: raise Fail(f'{f.name} shows fixit {ident}, which has no folder in originals/fixit/')
                 self.shown_on[ident], self.block[ident] = n, block
                 shown[n].append(ident)
         # a fixit no warm-up shows belongs to its own lesson's page, after the ones its warm-up shows

@@ -7,6 +7,11 @@ REM
 REM    FixIt.bat 11a        one fixit, whose folder is fixit\11a-*
 REM    FixIt.bat list       every fixit, with its kind and title
 REM    FixIt.bat 02a --verbose   a shader fixit, naming the checks that pass as well
+REM    FixIt.bat 11a --fresh     take the course's version again; yours moves to fixit\.old\
+REM
+REM  You work in your own copy, fixit\11a-*; the course keeps its version in originals\fixit\11a-*, which a git pull
+REM  updates. The first run makes your copy, and a later one tells you if the course has changed the fixit since
+REM  (tools\course\MyCopies.ps1 does both).
 REM
 REM  Each fixit folder has a fixit.txt saying what it is: title, kind - debug,
 REM  test, build, judge or tests (their tests, judged by JudgeTests) - engine: none or the lessons it builds on, and
@@ -17,7 +22,7 @@ REM ---------------------------------------------------------------------------
 cd /d "%~dp0"
 
 if /I "%~1"=="list" (
-    for /d %%D in (fixit\*) do (
+    for /d %%D in (originals\fixit\*) do (
         if exist "%%D\fixit.txt" (
             call :field "%%D" kind K
             call :field "%%D" title T
@@ -37,10 +42,10 @@ if errorlevel 1 (
 )
 set "ID=%~1"
 if "!ID:~2,1!"=="" set "ID=0!ID!"
-set "DIR="
+set "NAME="
 set COUNT=0
-for /d %%D in (fixit\%ID%-*) do (
-    set "DIR=%%D"
+for /d %%D in (originals\fixit\%ID%-*) do (
+    set "NAME=%%~nxD"
     set /a COUNT+=1
 )
 if not "!COUNT!"=="1" (
@@ -49,6 +54,16 @@ if not "!COUNT!"=="1" (
     echo.
     exit /b 2
 )
+set "FRESH="
+set "VERBOSE="
+for %%A in (%2 %3) do (
+    if /I "%%~A"=="--fresh" set "FRESH=-Fresh"
+    if /I "%%~A"=="--verbose" set "VERBOSE=--verbose"
+)
+REM Your copy, fixit\NAME: made now if it is not there yet, brought up to date if the course changed it and you did not.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\course\MyCopies.ps1" fixit "!NAME!" !FRESH!
+if errorlevel 1 exit /b 1
+set "DIR=fixit\!NAME!"
 call :field "!DIR!" kind KIND
 call :field "!DIR!" engine ENGINE
 call :field "!DIR!" vulkan VULKAN
@@ -126,7 +141,7 @@ echo.
 set "ROOT=%CD%"
 set "VARG="
 if not "!VERT!"=="" set "VARG=--vert "!ROOT!\!DIR!\!VERT!""
-if /I "%~2"=="--verbose" set "VARG=!VARG! --verbose"
+if defined VERBOSE set "VARG=!VARG! --verbose"
 pushd "!DIR!\build"
 REM A fixit is practice: its run must not stand as the lesson's own shadertool result in progress\.
 set "FRG_NO_RECORD=1"

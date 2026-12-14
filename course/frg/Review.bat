@@ -66,7 +66,7 @@ echo.
 :no_errors
 
 set FRG_COUNT=0
-for /f %%n in ('findstr /l /c:": warning:" "%TEMP%\frg_review.txt" ^| find /c /v ""') do set FRG_COUNT=%%n
+for /f %%n in ('findstr /l /c:": warning:" "%TEMP%\frg_review.txt" ^| "%SystemRoot%\System32\find.exe" /c /v ""') do set FRG_COUNT=%%n
 if "%FRG_COUNT%"=="0" goto :nothing
 
 findstr /l /c:": warning:" "%TEMP%\frg_review.txt"

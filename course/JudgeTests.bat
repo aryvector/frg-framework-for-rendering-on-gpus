@@ -4,6 +4,7 @@ REM ---------------------------------------------------------------------------
 REM  JudgeTests.bat - judge the tests you write in a testing lesson.
 REM
 REM    JudgeTests.bat 52       the tests in testing\52-*\MyTests.cpp
+REM    JudgeTests.bat 52 --fresh   the same, after taking the course's MyTests.cpp again (yours moves to testing\.old\)
 REM    JudgeTests.bat list     every testing lesson
 REM    JudgeTests.bat DIR      the tests in DIR\MyTests.cpp, judged by DIR\judge.txt (FixIt runs a fixit of kind "tests" so)
 REM
@@ -55,6 +56,13 @@ if not "!COUNT!"=="1" (
 call :field "!DIR!" title TITLE
 echo Lesson !N! - !TITLE!
 echo.
+REM Your MyTests.cpp is your copy of originals\testing\NN-*\MyTests.cpp: made now if it is not there yet, brought up to
+REM date if the course changed it and you did not (tools\course\MyCopies.ps1). --fresh takes the course's version again.
+set "FRESH="
+if /I "%~2"=="--fresh" set "FRESH=-Fresh"
+for %%D in ("!DIR!") do set "NAME=%%~nxD"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\course\MyCopies.ps1" testing "!NAME!" !FRESH!
+if errorlevel 1 exit /b 1
 
 :have_dir
 call :field "!DIR!" engine ENGINE

@@ -9,6 +9,9 @@
  *   green   every required check has passed at least once, or you marked it complete
  *   red     it was green, and the latest run of a required check failed (it stays ticked)
  *   normal  otherwise; a first attempt's failures are still shown, just not in red
+ *
+ * stale lists the checks whose tests or spec the course has changed since their last run (a git pull): the state
+ * stays as it was, and the page asks for a rerun.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -21,14 +24,19 @@
   function stateOf(item, progress) {
     var results = (progress && progress.results) || {};
     var manual = (progress && progress.manual) || {};
+    var now = (progress && progress.checksNow) || {};
     var reqs = item.requires || [];
     var checks = [];
     reqs.forEach(function (kind) {
       // An app lesson's two apps are two checks: app-56a and app-56b.
       (kind === 'app' ? ['a', 'b'] : ['']).forEach(function (app) {
         // "app1": a lesson that still has its one older app, recorded as app-NN.
-        var r = results[(kind === 'app1' ? 'app' : kind) + '-' + pad(item.num) + app] || null;
-        checks.push({ kind: kind, app: app, record: r, passedEver: !!(r && r.firstPassed), failingNow: !!(r && r.status === 'fail') });
+        var key = (kind === 'app1' ? 'app' : kind) + '-' + pad(item.num) + app;
+        var r = results[key] || null;
+        // stale: the course has changed this check's tests or spec since the run (the run recorded their fingerprint,
+        // the server reports today's). A result from before fingerprints were recorded is never called stale.
+        var stale = !!(r && r.checks && typeof now[key] === 'string' && now[key] !== r.checks);
+        checks.push({ kind: kind, app: app, record: r, passedEver: !!(r && r.firstPassed), failingNow: !!(r && r.status === 'fail'), stale: stale });
       });
     });
     var marked = !!manual[item.key];
@@ -45,6 +53,7 @@
       checks: checks,
       broken: broken,
       failing: failing,
+      stale: checks.filter(function (c) { return c.stale; }),
       passedAt: passedAt.length ? passedAt[passedAt.length - 1] : (marked && manual[item.key].time) || null
     };
   }

@@ -67,8 +67,75 @@ fn json_files(dir: &Path) -> Vec<(std::path::PathBuf, String)> {
         .collect()
 }
 
-/// Every result file, the manual ticks and the session, as one JSON object (frgcourse.cpp's ProgressJson).
-pub fn progress_json(dir: &Path) -> Vec<u8> {
+/// The number a file name starts with after `prefix` (Progress.hpp's NumberAfter): "Test05Log.cpp", "Test" gives 5.
+fn number_after(name: &str, prefix: &str) -> Option<u32> {
+    let digits: String = name.strip_prefix(prefix)?.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() || digits.len() > 4 { None } else { digits.parse().ok() }
+}
+
+/// The files that hold a check's expectations, sorted by name (Progress.hpp's ChecksFiles: the same files).
+fn checks_files(course: &Path, kind: &str, lesson: u32, app: &str) -> Vec<std::path::PathBuf> {
+    let scan = |dir: std::path::PathBuf, prefix: &str, keep: &dyn Fn(&str) -> bool| -> Vec<std::path::PathBuf> {
+        let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
+        rd.flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .filter(|p| {
+                let n = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                number_after(&n, prefix) == Some(lesson) && keep(&n)
+            })
+            .collect()
+    };
+    let mut files = match kind {
+        "engine" => scan(course.join("frg").join("tests"), "Test", &|n| n.ends_with(".cpp")),
+        "shader" => scan(course.join("shader-specs"), "lesson", &|n| {
+            let rest = n["lesson".len()..].trim_start_matches(|c: char| c.is_ascii_digit());
+            n.ends_with(".spec") && (rest.starts_with('.') || rest.starts_with('-'))
+        }),
+        "app" => {
+            let f = course.join("Apps").join(format!("{lesson:02}{app}")).join("expected.spec");
+            if f.is_file() { vec![f] } else { vec![] }
+        }
+        _ => vec![],
+    };
+    files.sort_by_key(|p| p.file_name().map(|s| s.to_string_lossy().into_owned()));
+    files
+}
+
+/// A fingerprint of a check's expectations (Progress.hpp's ChecksHash, byte for byte): FNV-1a 64 over each file's
+/// name, "\n", its bytes without '\r', "\n", as 16 hex digits; "" when there is no such file.
+pub fn checks_hash(course: &Path, kind: &str, lesson: u32, app: &str) -> String {
+    let files = checks_files(course, kind, lesson, app);
+    if files.is_empty() {
+        return String::new();
+    }
+    let mut h: u64 = 14695981039346656037;
+    let mut mix = |c: u8| h = (h ^ u64::from(c)).wrapping_mul(1099511628211);
+    for f in &files {
+        f.file_name().unwrap_or_default().to_string_lossy().bytes().for_each(&mut mix);
+        mix(b'\n');
+        std::fs::read(f).unwrap_or_default().into_iter().filter(|&c| c != b'\r').for_each(&mut mix);
+        mix(b'\n');
+    }
+    format!("{h:016x}")
+}
+
+/// A result file's stem as kind, lesson and app: "engine-05", "app-56a"; None for any other name.
+fn result_key(stem: &str) -> Option<(&str, u32, &str)> {
+    let (kind, rest) = stem.split_once('-')?;
+    if !matches!(kind, "engine" | "shader" | "app") {
+        return None;
+    }
+    let (num, app) = rest.split_at(rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len()));
+    if !(2..=3).contains(&num.len()) || !matches!(app, "" | "a" | "b") {
+        return None;
+    }
+    Some((kind, num.parse().ok()?, app))
+}
+
+/// Every result file, the manual ticks, the session and each result's checksNow, as one JSON object (frgcourse.cpp's
+/// ProgressJson): checksNow is the fingerprint of each result's checks as they are on disk now.
+pub fn progress_json(dir: &Path, course: &Path) -> Vec<u8> {
     let gather = |sub: &str| {
         let mut o = b"{".to_vec();
         let mut first = true;
@@ -98,7 +165,19 @@ pub fn progress_json(dir: &Path) -> Vec<u8> {
     o.extend(gather("manual"));
     o.extend_from_slice(b",\"session\":");
     o.extend(session);
-    o.push(b'}');
+    o.extend_from_slice(b",\"checksNow\":{");
+    let mut first = true;
+    for (_, stem) in json_files(&dir.join("results")) {
+        let Some((kind, lesson, app)) = result_key(&stem) else { continue };
+        if !first {
+            o.push(b',');
+        }
+        o.extend(json_string(stem.as_bytes()));
+        o.push(b':');
+        o.extend(json_string(checks_hash(course, kind, lesson, app).as_bytes()));
+        first = false;
+    }
+    o.extend_from_slice(b"}}");
     o
 }
 
@@ -355,6 +434,7 @@ pub fn hub_api(hub: &Hub, app: Option<&tauri::AppHandle>, method: &str, route: &
             if let Err(e) = settings::save(&settings::Settings { course: Some(path.clone()) }) {
                 return fail(500, &e);
             }
+            open::make_copies(&path);
             *hub.workspace.lock().unwrap() = Some(Workspace::new(path));
             Resp::json(200, json!({ "ok": true }))
         }
@@ -403,6 +483,31 @@ mod tests {
         for bad in ["", "lessons/57", "..", "a.json", "a\\b", "a b", "a\0b"] {
             assert!(!note_key(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn checks_hash_matches_progress_hpp() {
+        // The values Progress.hpp's ChecksHash gives for the same files (run on 14 December 2026): the two must agree, or
+        // every result the Hub shows would read "the course has changed the tests".
+        let tmp = std::env::temp_dir().join(format!("frg-hub-checks-test-{}", std::process::id()));
+        for (rel, body) in [
+            ("frg/tests/Test05Log.cpp", &b"a\r\nb\n"[..]), ("frg/tests/Test05Instance.cpp", b"x"), ("frg/tests/Test50Other.cpp", b"no"),
+            ("frg/tests/TestMain.cpp", b"no"), ("shader-specs/lesson05.spec", b"spec\r\n"), ("shader-specs/lesson05-fade.spec", b"fade"),
+            ("shader-specs/lesson050.spec", b"no"), ("shader-specs/lesson05x.spec", b"no"), ("Apps/05a/expected.spec", b"app"),
+        ] {
+            std::fs::create_dir_all(tmp.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(tmp.join(rel), body).unwrap();
+        }
+        assert_eq!(checks_hash(&tmp, "engine", 5, ""), "66a7fe584d8f6d3b");
+        assert_eq!(checks_hash(&tmp, "shader", 5, ""), "b883647ebbff2c4f");
+        assert_eq!(checks_hash(&tmp, "app", 5, "a"), "8fa34f3ab210d89f");
+        assert_eq!(checks_hash(&tmp, "app", 5, "b"), "");
+        assert_eq!(result_key("engine-05"), Some(("engine", 5, "")));
+        assert_eq!(result_key("app-113b"), Some(("app", 113, "b")));
+        for bad in ["engine-5", "app-05c", "notes-05", "engine-1234", "engine-05.json"] {
+            assert_eq!(result_key(bad), None, "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&tmp); // the test's own scratch folder
     }
 
     #[test]

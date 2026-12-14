@@ -12,7 +12,7 @@ from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent
 W = Path(tempfile.mkdtemp(prefix='f46a-'))
-SPEC = next(C.glob('fixit/46a-*/fixit.spec'))
+SPEC = next(C.glob('originals/fixit/46a-*/fixit.spec'))
 FIXED = (H / 'fixed' / 'fade.frag').read_text()
 ENC = '    out_color = vec4(Encode(light), 1.0);'
 assert FIXED.count(ENC) == 1

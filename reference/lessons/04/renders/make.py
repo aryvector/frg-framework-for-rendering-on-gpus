@@ -59,7 +59,7 @@ print('two.png at (128, 128):', rgb('two.png').getpixel((128, 128)))
 
 print()
 print("Step 4 on a 128 by 64 picture, with fixit 04a's spec (a circle, radius 19):")
-spec04a = next(C.glob('fixit/04a-*')) / 'fixit.spec'
+spec04a = next(C.glob('originals/fixit/04a-*')) / 'fixit.spec'
 for f in ('aspect_xonly', 'aspect'):
     log, rc = tool('--file', f + '.frag', '--check', str(spec04a))
     line = next((l.strip() for l in log.splitlines() if l.startswith('  ') and ' passing' in l), '?')

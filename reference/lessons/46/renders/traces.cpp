@@ -699,7 +699,7 @@ TRACE(byhand_fixit_46a)
     CHECK(In(Shortcut, "the 2.2 shortcut   fixit.spec: 3 of 3 passing.  validation errors: 0"));
     CHECK(In(Shortcut, "all 16384 pixels: at most 3 of 255 apart"));
     CHECK(In(Fold(Fixit), "it is never more than 3 of 255 from the curve, inside the checks' tolerance of 4."));
-    CHECK(Count(ReadFile(C + "fixit/46a-the-fade-is-dark-and-so-are-its-ends/fixit.spec"), " tol 4\n") == 3);
+    CHECK(Count(ReadFile(C + "originals/fixit/46a-the-fade-is-dark-and-so-are-its-ends/fixit.spec"), " tol 4\n") == 3);
     CHECK(In(Shortcut, "the middle's green is light 0.217; written as a number it is stored 55, which is light 0.038"));
     CHECK(In(Shortcut, "the green 0.55 is light 0.263; the broken picture stores at pixel (2, 32) a green of 67"));
     CHECK(In(Shortcut, "the fade's darkest channel: the number 0.2, light 0.033"));

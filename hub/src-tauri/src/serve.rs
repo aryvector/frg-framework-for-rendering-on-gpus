@@ -159,7 +159,7 @@ pub fn handle(hub: &Hub, app: Option<&tauri::AppHandle>, method: &str, target: &
     let Some(ws) = hub.workspace.lock().unwrap().clone() else { return Resp::text(404, "no course folder is set") };
 
     if path == "/api/progress" {
-        return Resp::new(200, "application/json; charset=utf-8", api::progress_json(&ws.progress_dir));
+        return Resp::new(200, "application/json; charset=utf-8", api::progress_json(&ws.progress_dir, &ws.course_root));
     }
     if post {
         if let Some(key) = path.strip_prefix("/api/mark/") {

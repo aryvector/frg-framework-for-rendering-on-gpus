@@ -106,6 +106,6 @@ case('Fixit 01a: the capacity of a vector with no reserve after each of six push
      run=True)
 case('Fixit 01b: h = std::move(h), written with one name', USE + '#include <utility>\nint main() { H h{7, D{}}; h = std::move(h); }\n',
      compilers=('cl', 'cl /W4', 'clang++'))
-F01C = next((C / 'fixit').glob('01c-*'))
+F01C = next((C / 'originals' / 'fixit').glob('01c-*'))
 case("Fixit 01c: the colleague's TextureCache.hpp and main.cpp, as shipped", (F01C / 'main.cpp').read_text(),
      compilers=('cl', 'cl /W4'), inc=F01C)

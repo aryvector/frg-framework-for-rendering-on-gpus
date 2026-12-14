@@ -13,6 +13,8 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -113,6 +115,72 @@ inline std::string FieldOf(const std::string& json, const std::string& key)
     return b == std::string::npos ? std::string{} : json.substr(a + k.size(), b - a - k.size());
 }
 
+/// The number a file name starts with after @p prefix ("Test05Log.cpp", "Test" gives 5), or -1.
+inline int NumberAfter(const std::string& name, const std::string& prefix)
+{
+    if (name.compare(0, prefix.size(), prefix) != 0) return -1;
+    size_t i = prefix.size(), n = 0;
+    while (i + n < name.size() && std::isdigit(static_cast<unsigned char>(name[i + n]))) ++n;
+    return n == 0 || n > 4 ? -1 : std::stoi(name.substr(i, n));
+}
+
+/**
+ * @brief   The files that hold a check's expectations, sorted by name: what a result was judged against.
+ *          engine NN: frg/tests/TestNN*.cpp; shader NN: shader-specs/lessonNN.spec and lessonNN-*.spec;
+ *          app NNa: Apps/NNa/expected.spec. hub/src-tauri/src/api.rs checks_files must pick the same files.
+ */
+inline std::vector<fs::path> ChecksFiles(const fs::path& root, const std::string& kind, int lesson, const std::string& app)
+{
+    std::vector<fs::path> files;
+    std::error_code ec;
+    auto scan = [&](const fs::path& dir, const std::string& prefix, auto&& keep) {
+        for (const auto& e : fs::directory_iterator(dir, ec))
+        {
+            const std::string name = e.path().filename().string();
+            if (e.is_regular_file(ec) && NumberAfter(name, prefix) == lesson && keep(name)) files.push_back(e.path());
+        }
+    };
+    auto ends = [](const std::string& s, const std::string& tail) { return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0; };
+    if (kind == "engine") scan(root / "frg" / "tests", "Test", [&](const std::string& n) { return ends(n, ".cpp"); });
+    if (kind == "shader")
+        scan(root / "shader-specs", "lesson", [&](const std::string& n) {
+            const size_t d = n.find_first_not_of("0123456789", 6);   // after "lesson" and the number: "." or "-"
+            return ends(n, ".spec") && d != std::string::npos && (n[d] == '.' || n[d] == '-');
+        });
+    if (kind == "app")
+    {
+        char nn[16]; std::snprintf(nn, sizeof nn, "%02d", lesson);
+        const fs::path f = root / "Apps" / (nn + app) / "expected.spec";
+        if (fs::is_regular_file(f, ec)) files.push_back(f);
+    }
+    std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) { return a.filename().string() < b.filename().string(); });
+    return files;
+}
+
+/**
+ * @brief   A fingerprint of a check's expectations (ChecksFiles): FNV-1a 64 over each file's name, "\n", its bytes
+ *          without '\r', "\n", as 16 hex digits; "" when there is no such file. A result records it when it is
+ *          written, the course server reports today's, and the pages say "the checks changed: run again" when the two
+ *          differ. hub/src-tauri/src/api.rs checks_hash computes the same.
+ */
+inline std::string ChecksHash(const fs::path& root, const std::string& kind, int lesson, const std::string& app)
+{
+    const std::vector<fs::path> files = ChecksFiles(root, kind, lesson, app);
+    if (files.empty()) return {};
+    unsigned long long h = 14695981039346656037ull;
+    auto mix = [&](unsigned char c) { h = (h ^ c) * 1099511628211ull; };
+    for (const fs::path& f : files)
+    {
+        for (unsigned char c : f.filename().string()) mix(c);
+        mix('\n');
+        std::ifstream in(f, std::ios::binary);
+        for (std::istreambuf_iterator<char> it(in), end; it != end; ++it) if (*it != '\r') mix(static_cast<unsigned char>(*it));
+        mix('\n');
+    }
+    char b[17]; std::snprintf(b, sizeof b, "%016llx", h);
+    return b;
+}
+
 /**
  * @brief   Write @p r as progress/results/<kind>-<NN>.json, keeping the first time it
  *          ever passed, so a later failure can be shown as a regression, not a start.
@@ -136,7 +204,8 @@ inline bool WriteRecord(const Record& r)
     o << "{\"kind\":" << JsonString(r.kind) << ",\"lesson\":" << r.lesson
       << ",\"status\":\"" << (r.pass ? "pass" : "fail") << "\",\"time\":\"" << now << "\""
       << ",\"firstPassed\":" << (firstPassed.empty() ? std::string("null") : "\"" + firstPassed + "\"")
-      << ",\"passed\":" << r.passed << ",\"failed\":" << r.failed << ",\"errors\":[";
+      << ",\"passed\":" << r.passed << ",\"failed\":" << r.failed
+      << ",\"checks\":" << JsonString(root.empty() ? std::string{} : ChecksHash(root, r.kind, r.lesson, r.app)) << ",\"errors\":[";
     for (size_t i = 0; i < r.errors.size(); ++i)
     {
         const RecordError& e = r.errors[i];

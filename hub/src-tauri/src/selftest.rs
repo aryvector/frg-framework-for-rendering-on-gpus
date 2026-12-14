@@ -53,6 +53,7 @@ pub fn run(course: Option<String>) -> i32 {
     let fx = tmp.join("course");
     let prog = tmp.join("progress");
     put(&fx.join("START-HERE.html"), "<!DOCTYPE html><title>fixture</title>");
+    put(&fx.join("frg/tests/Test01Handle.cpp"), "TEST_CASE(\"a\") {}\r\n");
     put(&prog.join("results/engine-01.json"), "{\"kind\":\"engine\",\"status\":\"pass\"}");
     put(&prog.join("results/broken.json"), "not json");
     put(&prog.join("results/notes.txt"), "{\"skipped\":true}");
@@ -71,8 +72,9 @@ pub fn run(course: Option<String>) -> i32 {
     // --- the course's /api/ ---
     let r = get("/api/progress");
     let want = "{\"results\":{\"engine-01\":{\"kind\":\"engine\",\"status\":\"pass\"}},\"manual\":{\"L02\":{\"done\":true}},\
-                \"session\":{\"page\":\"lessons/01-a.html\"}}";
-    t.check("GET /api/progress gathers results, manual, session", r.status == 200 && s(&r.body) == want, || s(&r.body));
+                \"session\":{\"page\":\"lessons/01-a.html\"},\"checksNow\":{\"engine-01\":\"CHECKS01\"}}"
+        .replace("CHECKS01", &crate::api::checks_hash(&fx, "engine", 1, ""));
+    t.check("GET /api/progress gathers results, manual, session, checksNow", r.status == 200 && s(&r.body) == want, || s(&r.body));
 
     let r = get("/api/notes");
     let want = "{\"lessons--01-a\":\"[{\\\"q\\\":\\\"why \\\\\\\"this\\\\\\\"?\\\"}]\\n\"}";

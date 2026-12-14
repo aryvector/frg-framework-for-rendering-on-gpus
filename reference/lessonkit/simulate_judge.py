@@ -20,7 +20,7 @@ from wintools import bat_env
 course, n, answer, out = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
 H = Path(__file__).resolve().parent.parent
 lesson = next((course / 'testing').glob(f'{n:02d}-*'))
-shipped = (lesson / 'MyTests.cpp').read_text()
+shipped = (course / 'originals' / 'testing' / lesson.name / 'MyTests.cpp').read_text()   # the course's; yours: testing/
 text = answer.read_text()
 regions = [(int(m.group(1)), m.group(2)) for m in re.finditer(r'//@@ step (\d+)\n(.*?)//@@ end\n', text, re.S)]
 steps = sorted({k for k, _ in regions})

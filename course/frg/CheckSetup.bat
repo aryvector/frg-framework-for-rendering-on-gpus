@@ -62,6 +62,6 @@ echo.
 REM Double-clicked, the window would close before you could read this. Not in VS Code,
 REM whose terminal stays open, and not when another script calls this one.
 if defined TERM_PROGRAM goto :eof
-echo %cmdcmdline% | find /i "%~nx0" >nul && pause
+echo %cmdcmdline% | "%SystemRoot%\System32\find.exe" /i "%~nx0" >nul && pause
 REM A report that ran to the end succeeded, whatever it found: the last command must not decide.
 exit /b 0

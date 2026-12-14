@@ -15,11 +15,13 @@ from wintools import bat_env
 C, BUNDLE = Path(sys.argv[1]).resolve(), Path(__file__).resolve().parents[2]
 W = Path(tempfile.mkdtemp(prefix='crash05a-', dir='C:/tmp/work-0'))
 course = W / 'course'
-F = next((C / 'fixit').glob('05a-*'))
+F = next((C / 'originals' / 'fixit').glob('05a-*'))
 shutil.copytree(C / 'frg' / 'src', course / 'frg' / 'src', ignore=shutil.ignore_patterns('*.cpp'))   # your engine: the reference's
 shutil.copy(C / 'FixIt.bat', course / 'FixIt.bat')
 shutil.copytree(C / 'tools' / 'fixit', course / 'tools' / 'fixit')
-shutil.copytree(F, course / 'fixit' / F.name)
+shutil.copytree(F, course / 'originals' / 'fixit' / F.name)   # FixIt.bat copies it to fixit/ (MyCopies.ps1)
+(course / 'tools' / 'course').mkdir(parents=True)
+shutil.copy(C / 'tools' / 'course' / 'MyCopies.ps1', course / 'tools' / 'course' / 'MyCopies.ps1')
 shutil.copy(C / 'frg' / 'FindCompiler.bat', course / 'frg' / 'FindCompiler.bat')
 shutil.copytree(C / 'frg' / 'third_party', course / 'frg' / 'third_party')
 shutil.copytree(C / 'frg' / 'include', course / 'frg' / 'include')
@@ -28,7 +30,7 @@ shutil.copy(BUNDLE / 'engine_reference' / 'refimpl.cpp', course / 'frg' / 'src' 
 progress = W / 'progress' / 'results'; progress.mkdir(parents=True)
 (progress / 'engine-05.json').write_text('{"kind":"engine","lesson":5,"status":"pass"}')
 
-(course / 'fixit' / F.name / 'MyTest.cpp').write_text('''#include "Check.hpp"
+(course / 'originals' / 'fixit' / F.name / 'MyTest.cpp').write_text('''#include "Check.hpp"
 #include "UnderTest.hpp"
 
 TEST("a missing optional extension does not stop the start")

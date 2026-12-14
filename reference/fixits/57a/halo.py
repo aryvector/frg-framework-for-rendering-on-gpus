@@ -12,8 +12,8 @@ from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent
 W = Path(tempfile.mkdtemp(prefix='f57a-'))
-SPEC = next(C.glob('fixit/57a-*/fixit.spec'))
-GIVEN = next(C.glob('fixit/57a-*/blur.comp')).read_text()
+SPEC = next(C.glob('originals/fixit/57a-*/fixit.spec'))
+GIVEN = next(C.glob('originals/fixit/57a-*/blur.comp')).read_text()
 FIXED = (H / 'fixed' / 'blur.comp').read_text()
 RIGHT = '        tile[65] = Source(p.x + 1);'
 LEFT = '        tile[0] = Source(p.x - 1);'

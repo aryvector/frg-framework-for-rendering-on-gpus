@@ -17,7 +17,7 @@ def without(text, start):
     a = text.index(start); b = text.index('\n        }\n', a) + len('\n        }\n')
     return text[:a] + text[b:]
 W = Path(tempfile.mkdtemp(prefix='fx11a-'))
-shutil.copy(next((C / 'fixit').glob('11a-*')) / 'main.cpp', W / 'main.cpp')
+shutil.copy(next((C / 'originals' / 'fixit').glob('11a-*')) / 'main.cpp', W / 'main.cpp')
 for name, text in (('fixed', FIXED), ('merging with the range after only', without(FIXED, BEFORE[0])),
                    ('merging with the range before only', without(FIXED, AFTER[0]))):
     (W / 'TextureHeap.hpp').write_text(text, encoding='utf-8')

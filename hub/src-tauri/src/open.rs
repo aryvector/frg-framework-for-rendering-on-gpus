@@ -8,6 +8,27 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const NO_CODE: &str = "VS Code's code command is not found. Install VS Code (it adds code to PATH), then close FRG Hub and start it again.";
 
+/// Your copies of the fixits and of each testing lesson's MyTests.cpp, made from the course's originals/ as
+/// OpenCourse.bat makes them (tools/course/MyCopies.ps1 all), so the files the pages name are there. In the background,
+/// without a window; a course folder without the script is left alone.
+pub fn make_copies(course: &Path) {
+    let script = course.join("tools").join("course").join("MyCopies.ps1");
+    let Some(root) = std::env::var_os("SystemRoot") else { return };
+    if !script.is_file() {
+        return;
+    }
+    let _ = Command::new(PathBuf::from(root).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe"))
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script)
+        .arg("all")
+        .current_dir(course)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
+}
+
 /// VS Code's `code` command (code.cmd), found on PATH as cmd would find it; None if it is not installed.
 pub fn code_command() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
@@ -63,6 +84,23 @@ pub fn open(course: &Path, path: &str, line: Option<u64>) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn make_copies_runs_the_course_script_with_all() {
+        let course = std::env::temp_dir().join(format!("frg-hub-copies-test-{}", std::process::id()));
+        std::fs::create_dir_all(course.join("tools").join("course")).unwrap();
+        // A stand-in for MyCopies.ps1: it writes what it was given beside itself.
+        std::fs::write(course.join("tools/course/MyCopies.ps1"), "Set-Content -Path (Join-Path $PSScriptRoot 'ran.txt') -Value $args[0]").unwrap();
+        make_copies(&course);
+        let ran = course.join("tools/course/ran.txt");
+        let t = std::time::Instant::now();
+        while !ran.is_file() && t.elapsed().as_secs() < 30 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(std::fs::read_to_string(&ran).unwrap_or_default().trim(), "all");
+        make_copies(&course.join("no-such-course")); // no script: nothing happens, no panic
+        let _ = std::fs::remove_dir_all(&course); // the test's own scratch folder
+    }
 
     #[test]
     fn open_refuses_a_path_outside_the_course() {

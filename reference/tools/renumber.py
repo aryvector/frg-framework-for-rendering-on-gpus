@@ -9,7 +9,7 @@ ORDER is the new reading order (syllabus-new.txt): one line per lesson, "OLD TRA
 Everything is rewritten in one pass per file, so a number is never mapped twice (15 -> 16 -> 17). What it changes:
   file names   lessons/NN-*.html, lessons/images/NN-* and NNa-*, frg/tests/TestNN*, apps/lessonNN, Apps/NNa and NNb,
                shader-specs/lessonNN.spec,
-               tools/pages/lessonNN.*, fixit/NNx-*
+               tools/pages/lessonNN.*, fixit/NNx-*, originals/fixit/NNx-*
   text         "Lesson(s) N[, N][ and|or|to N]", "lesson N", quoted "LNN", "lesson LNN", TestNN<Name>, lessonNN,
                engine-NN, "@lesson N", "TestEngine/RunApps(.sh|.bat) N", fixit ids "NNx", file names that were renamed,
                "Session S" on each lesson's own page, "after": N in placement files
@@ -142,6 +142,7 @@ def file_renames(root, mp):
             (r'shader-specs/lesson(\d{2,3})(\..+)$', lambda m, n: f'shader-specs/lesson{n}{m.group(2)}'),
             (r'tools/pages/lesson(\d{2,3})(\..+)$', lambda m, n: f'tools/pages/lesson{n}{m.group(2)}'),
             (r'fixit/(\d{2,3})([a-z]-.+)$', lambda m, n: f'fixit/{n}{m.group(2)}'),
+            (r'originals/fixit/(\d{2,3})([a-z]-.+)$', lambda m, n: f'originals/fixit/{n}{m.group(2)}'),
             (r'fixits/(\d{2,3})([a-z].*)$', lambda m, n: f'fixits/{n}{m.group(2)}'),
             (r'lessons/(\d{2,3})$', lambda m, n: f'lessons/{n}'),
             (r'(?:.*/)?lesson(\d{2,3})$', lambda m, n: re.sub(r'lesson\d+$', 'lesson' + n, m.group(0))),

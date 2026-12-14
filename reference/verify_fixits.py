@@ -14,7 +14,7 @@ from wintools import bat_env
 C, H = Path(sys.argv[1]).resolve(), Path(__file__).resolve().parent
 W = Path(tempfile.mkdtemp(prefix='fixits-', dir='/tmp/work-0'))
 course = W / 'course'
-shutil.copytree(C, course, ignore=lambda d, names: ['lessons'] if Path(d) == C else [])
+shutil.copytree(C, course, ignore=lambda d, names: ['lessons', 'fixit'] if Path(d) == C else [])   # fixit/: copies FixIt.bat makes
 shutil.copytree(H / 'engine_reference' / 'include', course / 'frg' / 'include', dirs_exist_ok=True)
 for f in (course / 'frg' / 'src').rglob('*.cpp'): f.unlink()
 shutil.copy(H / 'engine_reference' / 'refimpl.cpp', course / 'frg' / 'src' / 'Reference.cpp')
@@ -28,11 +28,11 @@ def fixit(i):
                        errors='replace', env=env)
     return r.returncode, (r.stdout + r.stderr).replace('\r\n', '\n')
 
-ids = sys.argv[2:] or sorted(p.name.split('-')[0] for p in (C / 'fixit').iterdir() if p.is_dir())
+ids = sys.argv[2:] or sorted(p.name.split('-')[0] for p in (C / 'originals' / 'fixit').iterdir() if p.is_dir())
 good = bad = 0
 for i in ids:
-    d = next((course / 'fixit').glob(f'{i}-*'))
     a, broken = fixit(i)
+    d = next((course / 'fixit').glob(f'{i}-*'))
     shutil.copytree(H / 'fixits' / i / 'fixed', d, dirs_exist_ok=True)
     b, fixed = fixit(i)
     (H / 'fixits' / i).mkdir(parents=True, exist_ok=True)

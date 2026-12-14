@@ -142,8 +142,9 @@ Run them from the `course` folder.
 | `RunApps.bat 56` | both of Lesson 56's apps, a then b |
 | `RunApps.bat 56a window` | the same, built with GLFW and run in a real window |
 | `RunApps.bat list` | which apps there are |
-| `FixIt.bat 11a` | builds, runs and judges one fixit; `FixIt.bat list` lists them all |
+| `FixIt.bat 11a` | builds, runs and judges one fixit (your copy, `fixit\11a-...`); `FixIt.bat list` lists them all |
 | `JudgeTests.bat 52` | judges the tests you wrote in a testing lesson; `JudgeTests.bat list` lists them |
+| `GetNewLessons.bat` | takes the new lessons with git and brings your fixit and test copies up to date |
 | `clean.bat` | removes build output and never touches your code; `clean.bat --dry-run` shows what would go |
 | `VerifyWindows.bat` | runs every script in the course in 27 tests and writes `windows-report.txt` |
 
@@ -167,29 +168,43 @@ device lacks what they need, and fail on every planted bug somewhere.
 
 ## Getting new lessons
 
-New batches arrive with `git pull`. Your progress is safe: git never tracks `progress/`, your notes in
-`NOTEBOOK/annotations/`, or any build folder. Your engine code in `frg/src/`, your apps' `Source/` folders and your
-shader files are not tracked either, so a pull leaves them alone.
+New batches arrive with git. From the `course` folder, run:
 
-> [!WARNING]
-> Two kinds of your work live in files the course also ships: the warm-ups you fix in `fixit/` and the tests you write
-> in `testing/NN-*/MyTests.cpp`. If a batch changes the same file, `git pull` stops with
-> *"Your local changes would be overwritten by merge"*. Put your changes aside, pull, then bring them back:
+```
+GetNewLessons.bat
+```
+
+It runs `git pull --ff-only`, then brings your copies of the fixits and tests up to date. Your work is never in a file
+git tracks, so a pull cannot collide with it:
+
+- `progress/`, your notes in `NOTEBOOK/annotations/` and every build folder are ignored by git;
+- your engine code in `frg/src/`, your apps' `Source/` folders and your shader files are not tracked;
+- the warm-ups you fix are your own copies, in `fixit/`, and so are the tests you write, `testing/NN-*/MyTests.cpp`.
+  The course keeps its versions in `originals/`; `FixIt.bat` and `JudgeTests.bat` make your copy the first time you
+  run them (`OpenCourse.bat` makes them all at once).
+
+When a batch changes a fixit or a `MyTests.cpp` you have not touched, your copy takes the new version, and the script
+says so. If you have changed it, yours is kept and used, and the script tells you how to take the course's new version:
+`FixIt.bat 11a --fresh` (or `JudgeTests.bat 52 --fresh`), which first moves yours to `fixit\.old\` (or
+`testing\.old\`).
+
+When a batch changes a lesson's tests or spec, the lesson's page says so: *"The course has changed the tests since your
+run"*, with the command to run them again. The lesson stays ticked until that run says otherwise. `shadertool.bat` and
+the course helper build themselves again when a batch changes their source.
+
+> [!IMPORTANT]
+> **Once, if your clone is from before 14 December 2026.** Your fixits and `MyTests.cpp` files were then files git
+> tracked, and a plain `git pull` stops on any you changed. Take the new `GetNewLessons.bat` first; it puts your changes
+> aside, pulls, and brings each changed fixit folder and `MyTests.cpp` back where it was. In the `course` folder:
 >
 > ```
-> git stash
-> git pull
-> git stash pop
-> clean.bat
+> git fetch
+> git checkout origin/main -- GetNewLessons.bat tools/course/MyCopies.ps1
+> GetNewLessons.bat
 > ```
 >
-> If `git stash pop` reports a conflict, open the file it names: your version is between `=======` and
-> `>>>>>>> Stashed changes`. Keep your lines and delete the marker lines.
-> `clean.bat` makes the course's tools build again, so a fixed tool (shadertool, for one) reaches you.
-
-> [!NOTE]
-> A lesson that was green stays green after a pull, even if the batch changed its tests. Run its checks again to be
-> sure.
+> If you had already put changes aside with `git stash` on the old advice, run `git stash pop` before these three
+> commands, so the script finds them.
 
 ## FRG Hub
 
@@ -267,7 +282,7 @@ Run `frg\CheckSetup.bat` first: most problems show up there.
 | `vkCreateInstance failed: VK_ERROR_INCOMPATIBLE_DRIVER` | No Vulkan driver the loader can use, or one too old for Vulkan 1.3. Install or update the driver |
 | `clang-tidy is not installed` | Install LLVM. `Review.bat` also looks in `%ProgramFiles%\LLVM\bin` and in Visual Studio's "C++ Clang tools for Windows" |
 | The LLVM installer says "PATH too long" | It installs anyway, and `Review.bat` still finds it. Do not use `setx` to fix PATH: it cuts the value to 1024 characters |
-| `shadertool.bat` runs an old build after an update | Run `clean.bat` (it deletes `shadertool\build`). `shadertool.bat` builds only when it finds no `shadertool.exe` there |
+| `shadertool.bat` runs an old build after an update | It builds again when its source has changed; if a fix still does not show, run `clean.bat` (it deletes `shadertool\build`) |
 | `RunApps.bat` sits at stage 4 | Press Ctrl-C. A hang there is usually a fence or semaphore that is never signalled |
 | A shader misbehaves in shadertool's window | Run `shadertool.bat --file x.frag --headless --out test.png` first. If that works, the problem is in presentation, not in your shader |
 | Lesson 80's timing test fails on lavapipe | Known: a CPU device's timestamps are noisy under load |
@@ -306,8 +321,9 @@ flowchart LR
 | `shadertool/` | the shader runner the shader lessons use. You do not edit it; `shadertool.bat` builds it on first use |
 | `shader-specs/` | 41 specs: what each shader lesson checks, plus the textures they use |
 | `Apps/` | per app: `README.md` (the assignment) and `expected.spec` (what it must draw); your code goes in `Source/` |
-| `fixit/` | the warm-ups' programs, one folder per fixit (`11a-...`), each with a `fixit.txt` naming its kind |
-| `testing/` | the five testing lessons: `MyTests.cpp` (yours), `judge.txt`, the correct `subject/` and the `planted/` bugs |
+| `fixit/` | yours: your copies of the warm-ups' programs, one folder per fixit (`11a-...`), each with a `fixit.txt` naming its kind. Git ignores it |
+| `testing/` | the five testing lessons: `MyTests.cpp` (yours, which git ignores), `judge.txt`, the correct `subject/` and the `planted/` bugs |
+| `originals/` | the course's own versions of the fixits and of each `MyTests.cpp`, which a pull updates; your copies are made from them |
 | `reviews/` | 27 chapter reviews and 12 surprise recall pages |
 | `math-weekends/` | the 24 maths days, `M1` to `M24` |
 | `practice/` | the frame-debugger practice: a scene with eight bugs the validation layer does not report |

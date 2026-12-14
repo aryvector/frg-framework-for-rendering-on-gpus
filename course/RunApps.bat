@@ -334,7 +334,9 @@ REM is left out: it means a body not written yet, which the list of missing func
 :show_warnings
 findstr /I /R /C:"warning C[0-9]" /C:"warning:" "%~1" 2>nul | findstr /I /V /C:"C4506" > "%~1.warnings" 2>nul
 set "NWARN=0"
-for /f %%n in ('find /c /v "" ^< "%~1.warnings"') do set "NWARN=%%n"
+REM find.exe by its full path (Git's find, first on PATH in Git Bash, searches the whole drive); unquoted: for /f's
+REM cmd /c drops a command's first and last quote. %SystemRoot% holds no space.
+for /f %%n in ('%SystemRoot%\System32\find.exe /c /v "" ^< "%~1.warnings"') do set "NWARN=%%n"
 if "!NWARN!"=="0" exit /b 0
 echo   !NWARN! compiler warning(s), in the order the compiler wrote them; up to five of them:
 findstr /N "." "%~1.warnings" | findstr /B /R "^[1-5]:"

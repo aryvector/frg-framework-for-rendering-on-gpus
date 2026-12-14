@@ -115,6 +115,11 @@
              '<button type="button" class="frg-btn" data-mark>Mark complete</button></div>' +
              (st.failing.length ? '<div class="frg-sub">Your latest run is not passing yet:</div>' + errorsHtml(item, st.failing) : '');
     }
+    // A git pull changed the tests or spec a result was judged against: it may no longer hold.
+    html += st.stale.map(function (c) {
+      return '<div class="frg-sub">The course has changed the ' + esc(kindLabel(item, c)) + (c.kind === 'app' ? '\'s checks' : '') +
+             ' since your run on ' + esc(when(c.record.time)) + '. Run <code>' + esc(rerun(item, c.kind, c.app)) + '</code> again to see where you stand.</div>';
+    }).join('');
     box.className = 'frg-status ' + st.state;
     box.innerHTML = html;
     var b = box.querySelector('[data-mark]'); if (b) b.onclick = function () { mark(item.key, true); };
@@ -132,7 +137,8 @@
       var st = S.stateOf(item, progress); ++total; if (st.complete) ++done;
       cb.checked = st.complete;
       var row = cb.closest('.map-row'); if (row) { row.classList.remove('frg-green', 'frg-red'); if (st.state !== 'normal') row.classList.add('frg-' + st.state); }
-      cb.title = st.state === 'red' ? 'Passed before, failing now — see the lesson page' : (st.auto ? 'Completed by your checks' : '');
+      cb.title = [st.state === 'red' ? 'Passed before, failing now — see the lesson page' : (st.auto ? 'Completed by your checks' : ''),
+                  st.stale.length ? 'the course has changed its checks since your run: run them again' : ''].filter(Boolean).join(' · ');
       cb.onclick = function (ev) { if (st.auto) { ev.preventDefault(); return; } mark(item.key, cb.checked); };
     });
     var t = document.getElementById('progress-text'), f = document.getElementById('progress-fill');

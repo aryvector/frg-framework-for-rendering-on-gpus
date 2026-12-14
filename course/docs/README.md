@@ -112,8 +112,9 @@ lessons/        the 154 lesson pages
 math-weekends/  the 24 maths days
 apps/           the app lessons' assignments, from Part 3
 shader-specs/   the shader lessons' specs
-testing/        the testing lessons' folders
-fixit/          the warm-ups' programs
+testing/        the testing lessons' folders (your MyTests.cpp in each)
+fixit/          your copies of the warm-ups' programs, made by FixIt.bat
+originals/      the course's versions of the fixits and MyTests.cpp files
 reviews/        the chapter reviews and surprise recall pages
 reference/      the debugging playbook and the glossary
 NOTEBOOK/       yours: the written work

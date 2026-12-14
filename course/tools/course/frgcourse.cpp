@@ -80,7 +80,20 @@ static std::string ProgressJson(const fs::path& dir)
     };
     std::string session = ReadFile(dir / "session.json");
     if (session.find('{') == std::string::npos) session = "{}";
-    return "{\"results\":" + gather("results") + ",\"manual\":" + gather("manual") + ",\"session\":" + session + "}";
+    // For each result, the fingerprint of its checks as they are on disk now: a result that recorded another one was
+    // judged against checks the course has since changed (status.js shows it as "run again").
+    std::string now = "{"; bool first = true;
+    const fs::path root = CourseRoot();
+    static const std::regex key(R"(^(engine|shader|app)-(\d{2,3})([ab]?)$)");
+    if (!root.empty() && fs::exists(dir / "results", ec))
+        for (const auto& e : fs::directory_iterator(dir / "results", ec))
+        {
+            std::smatch m; const std::string stem = e.path().stem().string();
+            if (e.path().extension() != ".json" || !std::regex_match(stem, m, key)) continue;
+            now += (first ? "" : ",") + JsonString(stem) + ":" + JsonString(ChecksHash(root, m[1], std::stoi(m[2]), m[3])); first = false;
+        }
+    return "{\"results\":" + gather("results") + ",\"manual\":" + gather("manual") + ",\"session\":" + session +
+           ",\"checksNow\":" + now + "}}";
 }
 
 static bool SafeKey(const std::string& k)

@@ -101,6 +101,9 @@ fn main() {
 
     let from_command_line = course.is_some();
     let course = course.or_else(|| settings::load().course.filter(|c| settings::is_course(c)));
+    if let Some(c) = &course {
+        open::make_copies(c);
+    }
     let start = if course.is_some() { "/hub/shell.html" } else { "/hub/welcome.html" };
     let hub = Arc::new(Hub {
         workspace: Mutex::new(course.map(Workspace::new)),

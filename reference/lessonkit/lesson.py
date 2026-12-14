@@ -459,8 +459,8 @@ def render_fixit(ident, ctx):
     parts = re.split(r'^@(output|hint1|hint2|answer)\s*$', body, flags=re.M)
     task, sections = parts[0], dict(zip(parts[1::2], parts[2::2]))
     if not all(k in sections for k in ('hint1', 'hint2', 'answer')): raise Fail(f'fixit {ident}: needs @hint1, @hint2 and @answer')
-    folder = sorted((ctx['course'] / 'fixit').glob(f'{ident}-*'))
-    if not folder: raise Fail(f'fixit {ident}: no folder in the course fixit/')
+    folder = sorted((ctx['course'] / 'originals' / 'fixit').glob(f'{ident}-*'))
+    if not folder: raise Fail(f'fixit {ident}: no folder in the course originals/fixit/')
     inner = md(task, ctx)
     if 'output' in sections:
         if not broken.exists(): raise Fail(f'fixit {ident}: the page shows its output, and there is no broken.txt (run verify_fixits.py)')
@@ -473,7 +473,7 @@ def render_fixit(ident, ctx):
                       'framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p>')
         inner += md(sections['output'], ctx)
     # Windows first since 3 December 2026 (the learner's machine); the fixit's run above is a Windows run.
-    inner += (f'<p>Run it from the course folder: <code>FixIt.bat {ident}</code>. The code is in <code>{folder[0].relative_to(ctx["course"]).as_posix()}</code>.</p>')
+    inner += (f'<p>Run it from the course folder: <code>FixIt.bat {ident}</code>. The code is in <code>fixit/{folder[0].name}</code>.</p>')
     inner += kit.hints(md(sections['hint1'], ctx)[3:-4] if sections['hint1'].strip().count('\n\n') == 0 else md(sections['hint1'], ctx),
                        md(sections['hint2'], ctx)[3:-4] if sections['hint2'].strip().count('\n\n') == 0 else md(sections['hint2'], ctx),
                        md(sections['answer'], ctx))

@@ -9,7 +9,7 @@ from wintools import bat_env
 C = Path(sys.argv[1])
 W = Path(tempfile.mkdtemp(prefix='fx10a-'))
 course = W / 'course'
-shutil.copytree(C, course, ignore=lambda d, names: ['lessons'] if Path(d) == C else [])
+shutil.copytree(C, course, ignore=lambda d, names: ['lessons', 'fixit'] if Path(d) == C else [])   # fixit/: copies FixIt.bat makes
 r = subprocess.run(['cmd', '/c', str(course / 'FixIt.bat'), '10a'], cwd=course, capture_output=True, text=True,
                    errors='replace', env=bat_env({'FRG_NO_RECORD': '1'}))
 print(r.stdout[-1500:])
