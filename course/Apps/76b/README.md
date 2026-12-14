@@ -20,9 +20,9 @@ path.
 
 - An image of the app's own, made with `vkCreateImage`: 2D, 1024 x 1024, `R5G6B5_UNORM_PACK16`, 11 levels (1024 down
   to 1), usage sampled and transfer destination, flags `SPARSE_BINDING` and `SPARSE_RESIDENCY`. Its tiles and its mip
-  tail: `GpuMemory::QuerySparseLayout` (Lesson 73). On the course's GPU a tile of this format is 256 x 128 texels, a
-  page 64 KiB, 50 tiles in all, and there is no mip tail ("mip tail from level 11"): the reference app's log, in
-  Lesson 76's `renders/trace.out`. Its view: all 11 levels.
+  tail: `GpuMemory::QuerySparseLayout` (Lesson 73). On the RX 9070 XT this lesson runs on, a tile of this format is
+  256 x 128 texels, a page 64 KiB, 42 tiles in all, and levels 3 to 10 are the mip tail, 64 KiB: the reference app's
+  log, in Lesson 76's `renders/trace.out`. Its view: all 11 levels.
 - The levels, made in Setup on the CPU: level 0 is `PaintGlass(seed)`, given below; level k's texel (x, y) is the mean,
   channel by channel, of level k - 1's texels (2x, 2y), (2x + 1, 2y), (2x, 2y + 1), (2x + 1, 2y + 1), in `float`. Each
   texel of each level is encoded with `Formats::EncodeTexel(VK_FORMAT_R5G6B5_UNORM_PACK16, {r, g, b, 1})`: two bytes.
@@ -31,17 +31,17 @@ path.
 
 ## The levels arrive
 
-- The levels due by frame f are the last `min(11, (f + 1) x levels_per_frame)`: with the default, level 10 at frame 0,
-  level 9 at frame 1, ..., level 0 at frame 10. Each frame, before the draw, while the finest level with memory is
-  coarser than the finest level due, the next finer level arrives:
+- The levels due by frame f are the last `min(11, (f + 1) x levels_per_frame)`: with the default, level 10 is due at
+  frame 0 and level 0 at frame 10; a level in the mip tail arrives with the whole tail (on the RX 9070 XT levels 3 to
+  10 at frame 0, then level 2 at frame 8, 1 at 9, 0 at 10). Each frame, before the draw, while the finest level with
+  memory is coarser than the finest level due, the next finer level arrives:
   - a level outside the mip tail: one memory object of one page a tile (`TilesInLevel` of it), of the lowest memory
     type the layout allows; tile (x, y) bound to page `y x tiles across + x` with `MakeTileBind`; the binds through
     `ValidateTileBindings` (each problem a failure), then `BindSparse`; log
     `level L: W x H tiles, K KiB; levels L to 10 resident`;
   - a level in the mip tail (`IsInMipTail`): the whole tail at once, one memory object of `mipTailBytes`, bound with
-    `MakeMipTailBind` at offset 0; log `the mip tail: levels T to 10, K KiB`. The course's GPU has no tail, so this has
-    not run here. The checks read frame 8; by the arrival rule they should hold on a GPU whose tail, if it has one,
-    starts at level 2 or later. That is reasoned, not run.
+    `MakeMipTailBind` at offset 0; log `the mip tail: levels T to 10, K KiB`. On the RX 9070 XT the tail is levels 3 to
+    10 and arrives at frame 0 (Lesson 76's `renders/trace.out`).
   - then its texels (or the tail's levels'): their bytes one level after another in one staging buffer
     (`Resources::HostBuffer`, transfer source), kept until the next frame; one copy a level
     (`Resources::MakeBufferImageCopy`, the level's bytes' offset); the texture from the layout it is in to

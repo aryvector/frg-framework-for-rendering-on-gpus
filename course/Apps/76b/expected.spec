@@ -1,6 +1,6 @@
 # Lesson 76, App B: a stained-glass floor streamed level by level. The target is 512 x 512 (the default). The picture is
 # frame 8, the last of 9: levels 2 to 10 have memory, 0 and 1 have none. The horizon is at row 102; the bar's cell k is
-# the 22 x 18 pixels from (16 + 26k, 16). The expected colours are the reference app's on the course's GPU.
+# the 22 x 18 pixels from (16 + 26k, 16). The expected colours are the reference app's on the RX 9070 XT.
 lesson L76b Residency and streaming: a stained-glass floor streamed level by level
 render size 512 512
 shader Shaders/floor.frag
@@ -33,12 +33,12 @@ hint wanted = log2(rho).
 
 pixel 53 25 rgb 41 46 66 tol 1
 title Level 1 has no memory at frame 8
-why The levels arrive one a frame, the coarsest first: level 10 at frame 0, level 2 at frame 8, level 1 at frame 9. At frame 8 the bar's cell for level 1 is dark, (0.16, 0.18, 0.26). Lit, every level arrived at once.
+why The levels arrive the coarsest first: the mip tail (levels 3 to 10 here) at frame 0, level 2 at frame 8, level 1 at frame 9. At frame 8 the bar's cell for level 1 is dark, (0.16, 0.18, 0.26). Lit, every level arrived at once.
 hint The levels due by frame f are the last min(11, (f + 1) x levels_per_frame); cell k is lit when k is at least firstResident.
 
 pixel 79 25 rgb 250 219 115 tol 1
 title Level 2 has arrived by frame 8
-why At frame 8 the eighth level from the coarsest, level 2, arrives, and the bar's cell for it is lit, (0.98, 0.86, 0.45). Dark, the levels came a frame late.
+why At frame 8 level 2 arrives, and the bar's cell for it is lit, (0.98, 0.86, 0.45). Dark, the levels came a frame late.
 hint (f + 1) x levels_per_frame levels are due at frame f, not f x levels_per_frame: frame 0 already brings one.
 
 pixel 300 480 rgb 181 32 49 tol 1

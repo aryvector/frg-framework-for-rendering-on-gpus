@@ -43,17 +43,6 @@ def words():
     return s.html()
 
 
-def plan_flow():
-    """Step 8: PlanRobustness."""
-    return flow('l78-plan', [
-        ('start', ['a request: bufferAccess, bufferAccess2,', 'imageAccess2, nullDescriptor']),
-        ('do', ['each feature planned as asked;', 'robustBufferAccess for bufferAccess2 as well']),
-        ('do', ['the extension: for robustBufferAccess2,', 'robustImageAccess2 or nullDescriptor']),
-        ('if', ['a planned feature the device lacks'], ['refused: every one it lacks, named'], 'red', 'exit'),
-        ('end', ['the plan, for ApplyRobustness']),
-    ], main_w=430, side_w=230, size=12).html()
-
-
 def rounding():
     """Steps 5 and 9: a range of 18 bytes on a GPU with an alignment of 4."""
     s = Svg(760, 170, 'l78-rounding')

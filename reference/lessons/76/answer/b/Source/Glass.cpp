@@ -273,7 +273,7 @@ Result<void> Glass::StreamLevel(uint32_t level, VkCommandBuffer cb)
 }
 
 // The mip tail arrives whole: one memory object, one bind through the image's opaque range, every level in it. Lesson
-// 73, Step 3: a level in the tail cannot be bound tile by tile. Not run on the course's GPU, which has no tail.
+// 73, Step 3: a level in the tail cannot be bound tile by tile.
 Result<void> Glass::StreamTail(VkCommandBuffer cb)
 {
     VkMemoryAllocateInfo info{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};

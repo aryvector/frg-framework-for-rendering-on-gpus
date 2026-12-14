@@ -22,7 +22,7 @@ lesson's, and stage 3 looks for the fragment shader by this path.
 - An image of the app's own, made with `vkCreateImage` (not `ImageBuilder`, which would give it memory): 2D,
   2048 x 2048, `R8G8B8A8_UNORM`, 1 level, usage sampled and transfer destination, flags `SPARSE_BINDING` and
   `SPARSE_RESIDENCY`. Its tiles and pages as the device reports them: `GpuMemory::QuerySparseLayout` (Lesson 73). On
-  the course's GPU a tile is 128 x 128 texels and a page 64 KiB, so the map is 16 x 16 tiles. Tile (tx, ty) has the id
+  the RX 9070 XT a tile is 128 x 128 texels and a page 64 KiB, so the map is 16 x 16 tiles. Tile (tx, ty) has the id
   `ty x 16 + tx`. Its view: every level, colour.
 - The pages: one memory object of `budget x pageBytes` bytes, of the lowest memory type the layout's
   `memoryTypeBits` allows. A tile with memory has one page of it to itself.

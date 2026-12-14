@@ -1,4 +1,12 @@
-# Status, 13 December 2026: the course as delivered
+# Status, 14 December 2026: the course as delivered
+
+## 14 December: Lessons 76 to 80 redone on Windows
+
+- Lessons 76 to 80, their fixits and the files they ship show runs made on Windows 11 with MSVC 19.51 and the Vulkan
+  SDK 1.4.357 (77, 78 and 80 on lavapipe; 76 and 79 on an AMD Radeon RX 9070 XT), and are in the fourth shape. Each
+  was reviewed by an agent that did not write it.
+- Checks run, their results and what is still open: the tag `lessons-76-80` in the course's git repository, and
+  `docs/STATUS.md`.
 
 ## 13 December: Lessons 71 to 75 redone on Windows
 

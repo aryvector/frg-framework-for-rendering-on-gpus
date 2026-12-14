@@ -7,6 +7,28 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 76 TO 80 ON WINDOWS, 14 December
+
+Lessons 76 to 80 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357, as Lessons 01 to 75 below,
+their fixits and shipped files included, and are in the fourth shape. Lessons 77, 78 and 80 ran on lavapipe; Lessons
+76 and 79 on an AMD Radeon RX 9070 XT (driver 26.10.1), the learner's choice: lavapipe has no sparse binding (76's
+apps) and no external memory (79). Each lesson was redone by one agent and reviewed by another that did not write it;
+every finding was fixed and re-checked. Lessons 81 to 154 are not redone yet. Lesson 80's test "A region times the
+work between its begin and its end" now records the work once, untimed, before it times it.
+
+Checked 14 December, each run here:
+- traces: 5 of 5 lessons hold every check (79's on the RX 9070 XT); page code blocks against the traces: 5 of 5;
+- answer lines outside the held parts: 0;
+- shipped files (`lessons/renders/76` to `80`, 121 files): no trace program, no answer, none empty; the lines the
+  answer-line scan flags are generic set-up lines in `measureNN.cpp`, each judged so;
+- fixits 75a to 80a: each broken version fails and each fixed version passes; their outputs are runs made here;
+- pictures on pages 76 to 80: 12, all identical, every channel of every pixel, to a render made here;
+- pages: `tools/check_pages.py` all ok; 14084 links and anchors, 0 broken; terms (138), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (14 December, 27 minutes, lavapipe): exit 0; TestEngine
+  1305 of 1305, reference apps 105 of 107 (76a and 76b need sparse binding); on the RX 9070 XT both apps pass, and
+  Lesson 79's 15 tests pass (one skipped by design: a file descriptor import, not tested on Windows).
+
 ## LESSONS 71 TO 75 ON WINDOWS, 13 December
 
 Lessons 71 to 75 show runs made on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and lavapipe, as Lessons 01 to

@@ -1,5 +1,5 @@
 """Lesson 80, Step 7: masking only the difference of two timestamps gives the same number as masking both first.
-    python3 maskcheck.py > maskcheck.out
+    python maskcheck.py > maskcheck.out
 For n valid bits, ((end - begin) mod 2^64) & mask is compared with (((end & mask) - (begin & mask)) mod 2^64) & mask
 on random 64-bit pairs (a fixed seed, so a rerun prints the same), and on the five pairs of Test80Timestamps.cpp."""
 import random

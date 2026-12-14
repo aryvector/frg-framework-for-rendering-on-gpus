@@ -3,12 +3,11 @@
 // an add, the same four values an element packed into 4 bytes with a multiply and an add, and a kernel doing k fused
 // multiply-adds an element, k = 4, 16, 64, 256 and 1024, at the same bytes, the count in the code or pushed.
 // With "ir MODE K" (MODE 0, the count in the code; 1, pushed): that one kernel compiled and run once on one group, nothing
-// printed; run with GALLIVM_DEBUG=ir, lavapipe prints what it compiled (compiled.sh).
+// printed; run with GALLIVM_DEBUG=ir, lavapipe prints what it compiled (compiled.py).
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -171,26 +170,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -441,7 +421,7 @@ void Intensity(bool pushed)
     Said(mark);
 }
 
-// For compiled.sh: one intensity kernel compiled and run once, on one group. mode 0: the count in the code; 1: pushed.
+// For compiled.py: one intensity kernel compiled and run once, on one group. mode 0: the count in the code; 1: pushed.
 void Compiled(int mode, int k)
 {
     Gpu gpu;

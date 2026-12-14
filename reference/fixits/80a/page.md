@@ -6,13 +6,13 @@ A colleague's `Profiler.hpp` times each pass of a frame with one region of your 
 three frames, each one command buffer: the profiler's `BeginFrame`, then two passes, a fill of 1 MiB and one of 4 MiB,
 each between `BeginPass` and `EndPass`; after each frame has run it reads the timer. It passes when every frame has a
 time for both passes and the validation layer says nothing. It builds on your Lesson 80, so FixIt runs it only once
-`TestEngine 80` has passed. Fix `Profiler.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 80` has passed. Fix `Profiler.hpp`; leave `main.cpp` as it is.
 
 @output
 Frame 0 is timed. Frame 1's four timestamps are each reported by the layer (validation layer 1.4.357), and its
 submission comes back as an error. FRG's messenger returns `VK_FALSE`, so the driver did take the submission:
 `ImmediateSubmit` waited for it, then returned `ValidationFailed` with the layer's last message. The pool's handle
-(0x50000000005) differs from run to run. The four log
+(0x50000000005) is this run's. The four log
 lines end in the file and line that wrote them; this run used the course's own reference engine, `Reference.cpp`, so on
 your machine they name your own file and line instead.
 

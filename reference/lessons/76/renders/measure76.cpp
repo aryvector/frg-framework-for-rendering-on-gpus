@@ -1,11 +1,10 @@
 // Lesson 76's measurements, in plain Vulkan with the validation layer: a sparse 256 x 256 image of 9 levels with only
-// levels 2 to 8 bound, each filled with a colour of its own, sampled by a compute shader at levels of detail from 0 to
-// 4: with textureLod, with sparseTextureLodARB and its residency code, and with the sampler's minLod at 2.
+// levels 2 to 8 bound (a level in the GPU's mip tail is bound with the whole tail), each filled with a colour of its
+// own, sampled by a compute shader at levels of detail from 0 to 3.5: with textureLod, with sparseTextureLodARB and its
+// residency code, and with the sampler's minLod at 2.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -167,27 +166,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
-
+using childprobe::Case;
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
 {
@@ -326,7 +305,7 @@ VkResult Bind(const Gpu& gpu, VkImage image, const std::vector<VkSparseImageMemo
     return r;
 }
 
-// The mip tail's bind, if the image has a mip tail; none if it has not (this GPU's images have none: make.out 16).
+// The mip tail's bind, if the image has a mip tail; none if it has not.
 std::vector<VkSparseMemoryBind> Tail(const Layout& l, VkDeviceMemory memory, VkDeviceSize offset)
 {
     if (l.sparse.imageMipTailFirstLod >= kMips) return {};
@@ -564,17 +543,28 @@ void Sample(float minLod, bool linear)
     const VkImage image = MakeSparse(gpu, false);
     const Layout l = LayoutOf(gpu, image);
     const VkDeviceSize page = l.memory.alignment;
-    const VkDeviceMemory memory = Allocate(gpu, l, 7u * page);
+    const uint32_t tail = l.sparse.imageMipTailFirstLod;   // levels from here on are bound whole, as one range
+    if (tail < 2u)
+    {
+        std::printf("    the mip tail starts at level %u: levels 0 and 1 cannot be left without memory alone\n", tail);
+        return;
+    }
+    const uint32_t tiled = std::min(tail, kMips) - 2u;   // levels 2 up to the tail: one tile each
+    const VkDeviceSize tailBytes = (l.sparse.imageMipTailSize + page - 1u) / page * page;
+    const VkDeviceMemory memory = Allocate(gpu, l, tiled * page + (tail < kMips ? tailBytes : 0u));
     std::vector<VkSparseImageMemoryBind> binds;
     std::vector<Fill> fills;
     for (uint32_t level = 2; level < kMips; ++level)
     {
         const uint32_t side = std::max(kW >> level, 1u);
-        binds.push_back(Tile(0u, 0u, level, memory, (level - 2u) * page, side, side));
+        if (level < tail) binds.push_back(Tile(0u, 0u, level, memory, (level - 2u) * page, side, side));
         fills.push_back({{0, 0}, {side, side}, LevelColour(level), level});
     }
-    const VkResult r = Bind(gpu, image, binds, Tail(l, memory, 0u));
-    std::printf("    levels 2 to 8 bound, 0 and 1 not: %s; mip tail from level %u\n", Name(r), l.sparse.imageMipTailFirstLod);
+    const VkResult r = Bind(gpu, image, binds, Tail(l, memory, tiled * page));
+    std::printf("    levels 2 to 8 bound, 0 and 1 not: %s; tiles of %u x %u, %llu KiB a page; mip tail from level %u, %llu KiB\n",
+                Name(r), l.sparse.formatProperties.imageGranularity.width, l.sparse.formatProperties.imageGranularity.height,
+                static_cast<unsigned long long>(page / 1024u), tail,
+                static_cast<unsigned long long>(l.sparse.imageMipTailSize / 1024u));
     std::vector<std::array<float, 4>> probes;
     const float lods[] = {0.0f, 1.0f, 1.5f, 1.9f, 2.0f, 2.1f, 2.5f, 3.0f, 3.5f};
     for (float lod : lods)
@@ -595,6 +585,13 @@ void Sample(float minLod, bool linear)
 
 int main()
 {
+    {
+        Gpu gpu;
+        VkPhysicalDeviceProperties p;
+        vkGetPhysicalDeviceProperties(gpu.physical, &p);
+        std::printf("the GPU: %s; residencyNonResidentStrict %u\n", p.deviceName,
+                    p.sparseProperties.residencyNonResidentStrict);
+    }
     std::printf("level k's colour: rgb(20 + 25k, 200, 100 - 10k)\n");
     Case("1. linear between levels, the sampler's minLod 0:", [] { Sample(0.0f, true); }, 60u);
     Case("2. the same, the sampler's minLod 2, the first level bound:", [] { Sample(2.0f, true); }, 60u);

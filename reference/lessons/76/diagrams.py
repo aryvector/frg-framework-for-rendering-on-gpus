@@ -25,7 +25,8 @@ def route():
 
 
 def levels():
-    """Step 1: the texture's levels, the small ones bound first (renders/make.out 3)."""
+    """Step 1: the texture's levels, the small ones bound first (renders/make.out 4: on the RX 9070 XT levels 2 to 8 are
+    its mip tail, bound whole)."""
     s = Svg(760, 226, 'l76-levels')
     s.text(20, 18, 'a 256 x 256 texture, 9 levels: the streamer has bound the small ones', 12, INK, bold=True)
     x = 20
@@ -36,7 +37,8 @@ def levels():
         s.rect(x, 40, w, max(w, 6), 'green' if bound else 'grey', dashed=not bound)
         s.text(x + w / 2, 40 + max(w, 6) + 16, str(level), 11, INK, 'middle')
         x += w + 14
-    s.text(20, 218, 'levels 0 and 1, dashed: no memory; 2 to 8: bound, each filled with a colour of its own', 12, INK)
+    s.text(20, 218, 'levels 0 and 1, dashed: no memory; 2 to 8: bound (here as one mip tail), each a colour of its own',
+           12, INK)
     return s.html()
 
 
@@ -143,23 +145,26 @@ def clamp():
 
 
 def arrivals():
-    """Step 17: which levels have memory at each frame, one level a frame, the coarsest first (no mip tail)."""
+    """Step 17: which levels have memory at each frame, one level a frame, the coarsest first, on the RX 9070 XT: its mip
+    tail, levels 3 to 10, arrives whole at frame 0 (renders/trace.out)."""
     s = Svg(760, 330, 'l76-arrivals')
     cell, x0, y0 = 30, 90, 40
-    s.text(x0, 18, 'levels with memory, frame by frame (--levels_per_frame 1, no mip tail)', 12, INK, bold=True)
+    s.text(x0, 18, 'levels with memory, frame by frame (--levels_per_frame 1; the tail: levels 3 to 10)', 12, INK,
+           bold=True)
     for level in range(11):
         s.text(x0 + level * cell + cell / 2 - 1, y0 - 6, str(level), 11, SOFT, 'middle')
     for f in range(11):
         s.text(x0 - 10, y0 + f * 24 + 16, f'frame {f}', 11, INK, 'end')
         for level in range(11):
-            arrived = level >= 10 - f
-            new = level == 10 - f
+            arrived = level >= 3 or level >= 10 - f
+            new = (f == 0 and level >= 3) or (f >= 8 and level == 10 - f)
             s.rect(x0 + level * cell, y0 + f * 24, cell - 4, 20, 'amber' if new else 'green' if arrived else 'grey', 3,
                    dashed=not arrived)
     tx = x0 + 11 * cell + 20
     rows = [('amber: the level that arrives', True), ('that frame; green: arrived', True), ('before; dashed: no memory', True),
             ('', False), ('frame 8, the one the checks', False), ('read: levels 2 to 10, the', False),
-            ('clamp at 2', False), ('', False), ('a GPU with a mip tail binds', False), ('all of its levels at frame 0', False)]
+            ('clamp at 2', False), ('', False), ('frame 0 binds the whole tail;', False),
+            ('frames 1 to 7 bring nothing', False)]
     for i, (t, b) in enumerate(rows):
         if t:
             s.text(tx, 50 + i * 22, t, 12, INK, bold=b)

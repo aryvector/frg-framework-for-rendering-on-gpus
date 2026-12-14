@@ -1,9 +1,10 @@
 // fixit 77a - "Which kernels are bound by bytes?" Run it, read what it reports, and fix Roofline.hpp; leave main.cpp as
 // it is.
 // The roofs are Lesson 77's, measured on the course's GPU for its kernel of one float an invocation with the count of
-// FMAs in the shader's code: 7.22 GB/s and 35.47 GFLOP/s, so the two meet at 4.9 FLOPs a byte (the bytes roof is that
-// kernel's, not the GPU's: vec4 loads moved 15.09 GB/s). main.cpp asks the colleague's roofline about three kernels of
-// 16 Mi elements, 8 bytes an element, whose answers Lesson 77 measured, and passes when every answer is right.
+// FMAs in the shader's code: 29.89 GB/s and 283.29 GFLOP/s, so the two meet at 9.5 FLOPs a byte (the bytes roof is
+// that kernel's, not the GPU's: vec4 loads moved 34.59 GB/s). main.cpp asks the colleague's roofline about three
+// kernels of 16 Mi elements, 8 bytes an element, whose answers Lesson 77 measured, and passes when every answer is
+// right.
 #include "Roofline.hpp"
 
 #include <cmath>
@@ -11,7 +12,7 @@
 
 int main()
 {
-    const double bytesPerSecond = 7.22e9, flopsPerSecond = 35.47e9, elements = 16.0 * 1024 * 1024;
+    const double bytesPerSecond = 29.89e9, flopsPerSecond = 283.29e9, elements = 16.0 * 1024 * 1024;
     struct Case { const char* name; double fmas; bool bytesBound; };
     const Case cases[3] = {{"4 FMAs an element", 4, true}, {"64 FMAs an element", 64, false}, {"1024 FMAs an element", 1024, false}};
     int wrong = 0;

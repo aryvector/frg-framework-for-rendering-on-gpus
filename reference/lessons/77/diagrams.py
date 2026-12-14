@@ -23,21 +23,21 @@ def route():
 
 
 def roofline():
-    """Steps 2 and 3: the measured points, log-log (renders/make.out 6-20), and the blue kernel's two roofs."""
+    """Steps 2 and 3: the measured points, log-log (renders/make.out 8-12 and 16-20), and the blue kernel's two roofs."""
     s = Svg(760, 350, 'l77-roofline')
     x0, y0, w, h = 90, 30, 600, 240          # plot area
     def X(i): return x0 + (math.log2(i) - 0) / 8.0 * w        # 1 to 256 FLOPs a byte
-    def Y(g): return y0 + h - (math.log2(g) - 1) / 5.0 * h     # 2 to 64 GFLOP/s
+    def Y(g): return y0 + h - (math.log2(g) - 4) / 5.0 * h     # 16 to 512 GFLOP/s
     s.line(x0, y0 + h, x0 + w, y0 + h)
     s.line(x0, y0, x0, y0 + h)
     for i in (1, 4, 16, 64, 256):
         s.text(X(i), y0 + h + 16, str(i), 11, INK, 'middle')
-    for g in (2, 4, 8, 16, 32, 64):
+    for g in (16, 32, 64, 128, 256, 512):
         s.text(x0 - 8, Y(g) + 4, str(g), 11, INK, 'end')
     s.text(x0 + w / 2, y0 + h + 34, 'FLOPs a byte moved (8 bytes an element)', 12, INK, 'middle')
     s.text(20, 20, 'GFLOP/s, the course\'s GPU: two kernels, the same bytes, the count of FMAs known or not', 12, INK, bold=True)
-    known = [(1, 7.22), (4, 26.11), (16, 35.47), (64, 22.62), (256, 24.06)]
-    pushed = [(1, 4.00), (4, 8.00), (16, 9.56), (64, 9.92), (256, 9.93)]
+    known = [(1, 29.89), (4, 115.68), (16, 283.29), (64, 75.15), (256, 81.38)]
+    pushed = [(1, 27.52), (4, 61.11), (16, 75.43), (64, 85.68), (256, 83.16)]
     # The blue kernel's roofs: its bytes, the GB/s it reached at 1 FLOP a byte, times the intensity; its arithmetic, the
     # most GFLOP/s it reached. They meet where the two are equal.
     bytes_roof, ceiling = known[0][1], max(g for _, g in known)
@@ -53,7 +53,7 @@ def roofline():
     s.box(540, 228, 170, 26, ['amber: count pushed'], 'amber', 11)
     s.text(20, 322, f'dashed: the blue kernel\'s roofs, {bytes_roof:.2f} GB/s times the FLOPs a byte, and {ceiling:.2f} GFLOP/s; '
                     f'they meet at {ridge:.1f}', 12, INK)
-    s.text(20, 342, 'the amber kernel, its count pushed, stays under both, below 10 GFLOP/s: Step 3 looks at what was compiled', 12, INK)
+    s.text(20, 342, 'from 64 FLOPs a byte both kernels keep a loop and fall to 75 to 86 GFLOP/s: Step 3 looks at the compiled code', 12, INK)
     return s.html()
 
 
@@ -152,7 +152,7 @@ def picture_a():
         s.box(256, y, 220, 56, ['what it lost, x 16, on grey:', 'a corner, four times larger'], 'purple', 12)
         s.rect(20, y + 62, 14, 22, 'green', rx=2)
         s.rect(42, y + 62, [448, 112, 14][k] * 0.48, 9, 'blue', rx=1)
-        s.rect(42, y + 75, [289, 185, 448][k] * 0.48, 9, 'amber', rx=1)   # renders/times.out, 77a's third run
+        s.rect(42, y + 75, [448, 412, 437][k] * 0.48, 9, 'amber', rx=1)   # renders/times.out, 77a's third run
         s.text(500, y + 22, name, 12, INK, bold=True)
         s.text(500, y + 40, size, 12, INK)
     s.text(20, 300, 'green tile: every sum right', 12, INK)
@@ -170,7 +170,7 @@ def picture_b():
         x, y = 20 + 250 * (w % 2), 14 + 130 * (w // 2)
         s.box(x, y, 230, 80, lab + ['a corner of layer ' + str(w)], 'blue' if w < 2 else 'green', 12, bold_first=True)
         s.rect(x, y + 88, 230 if w < 2 else 230 * 1.25 / 17, 9, 'blue', rx=1)
-        s.rect(x, y + 101, 230 * [0.84, 1.0, 0.60, 0.74][w], 9, 'amber', rx=1)   # renders/times.out, 77b's third run
+        s.rect(x, y + 101, 230 * [0.92, 1.0, 0.73, 0.79][w], 9, 'amber', rx=1)   # renders/times.out, 77b's third run
     s.text(530, 40, 'blue bar: reads a texel,', 12, INK)
     s.text(530, 58, 'counted by the shader', 12, INK)
     s.text(530, 82, 'amber bar: the time', 12, INK)

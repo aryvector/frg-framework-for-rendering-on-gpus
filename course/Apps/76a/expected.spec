@@ -1,7 +1,7 @@
 # Lesson 76, App A: a map streamed tile by tile. The target is 512 x 512 (the default) and shows the whole map, 2048 x
 # 2048 texels: pixel (x, y) shows the texels around (4x + 2, 4y + 2), and tile (tx, ty), 128 x 128 texels, is the 32 x
 # 32 pixels from (32 tx, 32 ty). The picture is frame 87, the last of 88. The expected colours are the reference app's
-# on the course's GPU.
+# on the RX 9070 XT.
 lesson L76a Residency and streaming: a map streamed tile by tile
 render size 512 512
 shader Shaders/map.frag

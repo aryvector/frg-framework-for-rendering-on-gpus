@@ -1,70 +1,78 @@
-1. what the device says it can share:
-    deviceUUID 6d65736132352e322e382d3075627500
-    driverUUID 6c6c766d706970655555494400000000
-    a storage buffer, OPAQUE_FD: exportable importable
-    a storage buffer, DMA_BUF: importable
-    a storage buffer, OPAQUE_WIN32: none
-    an RGBA8 image, OPAQUE_FD: exportable importable (VK_SUCCESS)
-    a binary semaphore, OPAQUE_FD: features 0
-    a binary semaphore, SYNC_FD: features 0
-    a binary semaphore, OPAQUE_WIN32: features 0
-    a timeline semaphore, OPAQUE_FD: features 0
-    a timeline semaphore, SYNC_FD: features 0
-    a timeline semaphore, OPAQUE_WIN32: features 0
-    a fence, OPAQUE_FD: features 0
-    a fence, SYNC_FD: features 0
-    a fence, OPAQUE_WIN32: features 0
-    VK_KHR_external_semaphore: listed; VK_KHR_external_semaphore_fd: not listed
-    VK_KHR_external_fence: listed; VK_KHR_external_fence_fd: not listed
+1. what the GPU says it can share:
+    AMD Radeon RX 9070 XT
+    deviceUUID 00000000030000000000000000000000
+    driverUUID 414d442d57494e2d4452560000000000
+    a storage buffer, OPAQUE_WIN32: exportable importable
+    a storage buffer, OPAQUE_WIN32_KMT: exportable importable
+    a storage buffer, OPAQUE_FD: none
+    a storage buffer, DMA_BUF: none
+    a binary semaphore, OPAQUE_WIN32: exportable importable
+    a binary semaphore, OPAQUE_WIN32_KMT: exportable importable
+    a binary semaphore, D3D12_FENCE: importable
+    a binary semaphore, OPAQUE_FD: none
+    a binary semaphore, SYNC_FD: none
+    a timeline semaphore, OPAQUE_WIN32: exportable importable
+    a timeline semaphore, OPAQUE_WIN32_KMT: none
+    a timeline semaphore, D3D12_FENCE: importable
+    a timeline semaphore, OPAQUE_FD: none
+    a timeline semaphore, SYNC_FD: none
+    a fence, OPAQUE_WIN32: exportable importable
+    a fence, OPAQUE_WIN32_KMT: exportable importable
+    a fence, OPAQUE_FD: none
+    a fence, SYNC_FD: none
+    VK_KHR_external_memory_win32: listed
+    VK_KHR_external_memory_fd: not listed
+    VK_KHR_external_semaphore_win32: listed
+    VK_KHR_external_semaphore_fd: not listed
+    VK_KHR_external_fence_win32: listed
+    VK_KHR_external_fence_fd: not listed
+    on a device made without them: vkGetMemoryWin32HandleKHR null, vkGetMemoryFdKHR null
+    a 1024-byte storage buffer: memoryTypeBits 0xf of 16 types; the CPU can map: 1 2 3
+    a 1024-byte storage buffer made for OPAQUE_WIN32: memoryTypeBits 0x1 of 16 types; the CPU can map: none of them
 2. exported by one device, imported by another, in one process:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
-  a second device in this process imports it:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
     the import, 1024 bytes, memory type 0: VK_SUCCESS
-    read through the import: word 0 1, word 255 256
-    word 1, read by the first device after the second wrote it: 1000
+    the handle closed after the import
+    read by the second device's GPU: word 0 1, word 255 256; it then wrote 1000 into word 1
+    word 1, read by the first device's GPU: 1000
     the layer: nothing
-3. exported by one process, imported by another:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
-  another process, with its own instance and device, imports it:
-    the import, 1024 bytes, memory type 0: VK_SUCCESS
-    read through the import: word 0 1, word 255 256
-    word 1, read by the exporting process after the other wrote it: 1000
-    the other process's layer: nothing
-    the layer: nothing
-imports that break a rule:
-4. half the size:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+imports that break a rule, or test one:
+3. half the size:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
     the import, 512 bytes, memory type 0: VK_SUCCESS
     the layer: VUID-vkBindBufferMemory-None-10741
-    read through the import: word 0 1, word 255 256
-5. vkGetMemoryFdPropertiesKHR asked which memory types the file descriptor allows:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
-    the layer: VUID-vkGetMemoryFdPropertiesKHR-handleType-00674
-    vkGetMemoryFdPropertiesKHR VK_SUCCESS, memoryTypeBits 0x1
-6. the buffer made without VkExternalMemoryBufferCreateInfo:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    vkBindBufferMemory of the 1024-byte buffer: VK_SUCCESS
+    (nothing read through it: a read past the memory is undefined)
+4. vkGetMemoryWin32HandlePropertiesKHR asked which memory types the handle allows:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
+    the layer: VUID-vkGetMemoryWin32HandlePropertiesKHR-handleType-00666
+    vkGetMemoryWin32HandlePropertiesKHR VK_SUCCESS, memoryTypeBits 0x1111
+5. the buffer made without VkExternalMemoryBufferCreateInfo:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
     the import, 1024 bytes, memory type 0: VK_SUCCESS
     the layer: VUID-vkBindBufferMemory-memory-02985
-    read through the import: word 0 1, word 255 256
-7. the file descriptor imported twice:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
+    vkBindBufferMemory of a buffer made without it: VK_SUCCESS
+6. the handle imported twice:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the handle after both imports: still open, the caller's
+    read through the second import: word 0 1, word 255 256
+    the layer: nothing
+7. the exporter's buffer and memory freed before the import:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
+    the exporter's buffer destroyed and its memory freed; the handle still open
     the import, 1024 bytes, memory type 0: VK_SUCCESS
     read through the import: word 0 1, word 255 256
-  the same file descriptor imported again:
-    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
     the layer: nothing
-8. the exporter's memory freed before the import:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
-    the exporter's buffer and memory destroyed and freed
-    the import, 1024 bytes, memory type 0: VK_SUCCESS
-    read through the import: word 0 1, word 255 256
+8. an NT handle that is no memory, an event's, with the exporter's size and type:
+    exported: 1024 bytes, memory type 0, vkGetMemoryWin32HandleKHR VK_SUCCESS, a handle given
+    the import, 1024 bytes, memory type 0: VK_ERROR_UNKNOWN
+    the event's handle after the failed import: still open, the caller's
     the layer: nothing
-9. a file descriptor that is not memory, a pipe's, with the exporter's size and type:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
-    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
-    the pipe's descriptor after the failed import: still open, the caller's
+9. a handle closed before the import, with the exporter's size and type:
+    the import, 1024 bytes, memory type 0: VK_ERROR_UNKNOWN
     the layer: nothing
-10. a file descriptor number that is closed, with the exporter's size and type:
-    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, an fd given
-    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
-    the layer: nothing
+10. memory allocated without VkExportMemoryAllocateInfo, exported:
+    the layer: VUID-VkMemoryGetWin32HandleInfoKHR-handleType-00662
+    vkGetMemoryWin32HandleKHR VK_SUCCESS, no handle

@@ -9,10 +9,10 @@ INK, SOFT = '#2D3748', '#718096'
 
 def route():
     s = Svg(760, 92, 'l80-route')
-    boxes = [(130, ['Steps 1 to 5', 'timers, measured'], 'purple'), (70, ['Step 6', 'the file'], 'grey'),
-             (84, ['Step 7', 'ticks'], 'blue'), (84, ['Step 8', 'the timer'], 'blue'),
-             (84, ['Step 9', 'regions'], 'green'), (84, ['Step 10', 'reading'], 'green'),
-             (84, ['Step 11', 'the numbers'], 'blue'), (70, ['Step 12', 'tests'], 'grey')]
+    boxes = [(120, ['Steps 1 to 5', 'timers, measured'], 'purple'), (66, ['Step 6', 'the file'], 'grey'),
+             (86, ['Step 7', 'ticks'], 'blue'), (86, ['Step 8', 'the timer'], 'blue'),
+             (86, ['Step 9', 'regions'], 'green'), (86, ['Step 10', 'reading'], 'green'),
+             (86, ['Step 11', 'the numbers'], 'blue'), (66, ['Step 12', 'tests'], 'grey')]
     x = 8
     for k, (w, text, col) in enumerate(boxes):
         if k:
@@ -25,7 +25,7 @@ def route():
 def regions():
     """Steps 1 and 9: a command buffer with a timer of two regions."""
     s = Svg(760, 200, 'l80-regions')
-    s.text(20, 18, 'one command buffer, a timer of 2 regions: 4 queries', 12, INK, bold=True)
+    s.text(20, 18, 'one command buffer, 2 regions: 4 queries', 12, INK, bold=True)
     cmds = [('reset 0 to 3', 'grey', 100), ('query 0', 'blue', 70), ('shadow pass', 'amber', 120), ('query 1', 'blue', 70),
             ('query 2', 'green', 70), ('lighting', 'amber', 120), ('query 3', 'green', 70)]
     x = 20
@@ -35,7 +35,7 @@ def regions():
     s.text(20, 96, 'region 0, the shadow pass: query 1 minus query 0, in ticks, times the period', 12, INK)
     s.text(20, 116, 'region 1, the lighting: query 3 minus query 2', 12, INK)
     s.text(20, 146, 'begin at TOP_OF_PIPE, end at BOTTOM_OF_PIPE: the end is written once the work before it is done', 12, INK)
-    s.text(20, 166, 'the reset comes first: a query is reset before every write, its first one too (03864)', 12, INK)
+    s.text(20, 166, 'the reset comes first', 12, INK)
     s.text(20, 186, 'the results exist only once the command buffer has run', 12, INK)
     return s.html()
 

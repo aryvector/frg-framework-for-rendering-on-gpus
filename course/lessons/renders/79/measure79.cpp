@@ -1,99 +1,59 @@
-// Lesson 79's measurements, in plain Vulkan with the validation layer: what the device says it can share, memory
-// exported as a file descriptor and imported by a second device, in this process and in another, the import's rules as
-// the layer checks them, imports of descriptors that are not memory, and what the device says of semaphores and fences.
+// Lesson 79's measurements, in plain Vulkan with the validation layer: what the GPU says it can share, memory exported
+// as a Windows NT handle and imported by a second device, imports that break a rule, handles that are no memory, and
+// what the GPU says of semaphores and fences. Each device has an instance of its own, as two programs would.
+// The messenger listens to errors only and answers VK_FALSE: a call the layer reports still goes on to the driver, so
+// what the GPU then does can be seen. Every read and write of the shared memory is the GPU's (vkCmdUpdateBuffer, then a
+// copy into a buffer the CPU can map): on this GPU a buffer made for export allows no memory type the CPU can map.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #include <vulkan/vulkan.h>
-#include <shaderc/shaderc.h>
+#include <vulkan/vulkan_win32.h>
 
-#include <fcntl.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-#include <algorithm>
-#include <array>
-#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace
 {
-std::vector<std::string> g_ids;                                  // the layer's errors in this process, in order
-std::vector<std::pair<std::string, std::string>> g_words;        // each VUID once, with the specification's words
-size_t g_from = 0u;                                              // where the errors of the write being checked begin
+const VkExternalMemoryHandleTypeFlagBits kWin32 = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+const VkBufferUsageFlags kUsage =
+    VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+
+std::vector<std::string> g_ids;                             // the layer's errors, in order
+std::vector<std::string> g_seen;                            // each VUID once, its words written to standard error
 
 VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
                                          const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
 {
-    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+    if (!(severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)) return VK_FALSE;
+    const std::string id = data->pMessageIdName ? data->pMessageIdName : "?";
+    const std::string text = data->pMessage ? data->pMessage : "";
+    g_ids.push_back(id);
+    std::printf("    the layer: %s\n", id.c_str());
+    std::fflush(stdout);
+    bool seen = false;
+    for (const std::string& s : g_seen) seen = seen || s == id;
+    if (!seen)
     {
-        const std::string id = data->pMessageIdName ? data->pMessageIdName : "?";
-        const std::string text = data->pMessage ? data->pMessage : "";
-        // A hazard names the buffer it is on, by the name it was given: "for VkBuffer 0x...[totals]".
-        std::string on;
-        const size_t buffer = text.find("for VkBuffer ");
-        const size_t open = buffer == std::string::npos ? buffer : text.find('[', buffer);
-        const size_t close = open == std::string::npos ? open : text.find(']', open);
-        if (close != std::string::npos && close > open + 1u) on = text.substr(open + 1u, close - open - 1u);
-        const std::string key = on.empty() ? id : id + ", on " + on;
-        bool before = false;
-        for (size_t k = g_from; k < g_ids.size(); ++k) before = before || g_ids[k] == key;
-        g_ids.push_back(key);
-        if (!before)                                             // each kind once, as it first comes; Said counts them
-        {
-            std::printf("    the layer: %s\n", key.c_str());
-            std::fflush(stdout);
-        }
-        const size_t at = text.find("The Vulkan spec states: ");
-        bool seen = false;
-        for (const auto& w : g_words) seen = seen || w.first == id;
-        if (!seen && at == std::string::npos)                    // no specification words: the layer's own message, once
-        {
-            g_words.emplace_back(id, text);
-            std::fprintf(stderr, "%s\n    %s\n", id.c_str(), text.c_str());
-            std::fflush(stderr);
-        }
-        if (!seen && at != std::string::npos)
-        {
-            std::string words = text.substr(at + 24u);
-            const size_t link = words.find(" (https://");
-            if (link != std::string::npos) words.resize(link);
-            g_words.emplace_back(id, words);
-            std::fprintf(stderr, "%s\n    %s\n", id.c_str(), words.c_str());   // at once: a case that hangs is killed
-            std::fflush(stderr);
-        }
+        g_seen.push_back(id);
+        std::fprintf(stderr, "%s\n    %s\n", id.c_str(), text.c_str());
+        std::fflush(stderr);
     }
     return VK_FALSE;
 }
 
-// The words, wrapped at 88 columns after an indent.
-void PrintWrapped(const std::string& text, const char* indent)
-{
-    std::string line;
-    size_t pos = 0u;
-    while (pos < text.size())
-    {
-        size_t space = text.find(' ', pos);
-        if (space == std::string::npos) space = text.size();
-        const std::string word = text.substr(pos, space - pos);
-        if (!line.empty() && std::strlen(indent) + line.size() + 1u + word.size() > 88u)
-        {
-            std::printf("%s%s\n", indent, line.c_str());
-            line.clear();
-        }
-        line += (line.empty() ? "" : " ") + word;
-        pos = space + 1u;
-    }
-    if (!line.empty()) std::printf("%s%s\n", indent, line.c_str());
-}
-
-// The layer's errors are printed as they come (OnMessage); this says so when there were none since the mark.
 void Said(size_t mark)
 {
     if (g_ids.size() == mark) std::printf("    the layer: nothing\n");
-    else if (g_ids.size() - mark > 1u) std::printf("    the layer's errors in all: %zu\n", g_ids.size() - mark);
 }
 
 const char* Name(VkResult r)
@@ -101,17 +61,46 @@ const char* Name(VkResult r)
     switch (r)
     {
         case VK_SUCCESS: return "VK_SUCCESS";
-        case VK_TIMEOUT: return "VK_TIMEOUT";
-        case VK_NOT_READY: return "VK_NOT_READY";
-        case VK_ERROR_DEVICE_LOST: return "VK_ERROR_DEVICE_LOST";
-        case VK_ERROR_INITIALIZATION_FAILED: return "VK_ERROR_INITIALIZATION_FAILED";
+        case VK_ERROR_INVALID_EXTERNAL_HANDLE: return "VK_ERROR_INVALID_EXTERNAL_HANDLE";
+        case VK_ERROR_OUT_OF_DEVICE_MEMORY: return "VK_ERROR_OUT_OF_DEVICE_MEMORY";
         case VK_ERROR_OUT_OF_HOST_MEMORY: return "VK_ERROR_OUT_OF_HOST_MEMORY";
+        case VK_ERROR_INITIALIZATION_FAILED: return "VK_ERROR_INITIALIZATION_FAILED";
+        case VK_ERROR_DEVICE_LOST: return "VK_ERROR_DEVICE_LOST";
         case VK_ERROR_UNKNOWN: return "VK_ERROR_UNKNOWN";
         default: return "another VkResult";
     }
 }
 
-// An instance and a device with the external memory extensions when asked, the validation layer on.
+std::string MemoryFeatures(VkExternalMemoryFeatureFlags f)
+{
+    std::string s;
+    if (f & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) s += " exportable";
+    if (f & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) s += " importable";
+    if (f & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT) s += " dedicated-only";
+    return s.empty() ? " none" : s;
+}
+
+std::string SyncFeatures(uint32_t f)   // the semaphore's and the fence's bits have the same values
+{
+    std::string s;
+    if (f & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT) s += " exportable";
+    if (f & VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT) s += " importable";
+    return s.empty() ? " none" : s;
+}
+
+std::string Hex(const uint8_t* bytes)
+{
+    std::string s;
+    char two[3];
+    for (int k = 0; k < VK_UUID_SIZE; ++k)
+    {
+        std::snprintf(two, sizeof two, "%02x", bytes[k]);
+        s += two;
+    }
+    return s;
+}
+
+// An instance of its own and a device, with VK_KHR_external_memory_win32 when asked, the validation layer on.
 struct Gpu
 {
     VkInstance instance{};
@@ -119,10 +108,11 @@ struct Gpu
     VkPhysicalDevice physical{};
     VkDevice device{};
     VkQueue queue{};
-    PFN_vkGetMemoryFdKHR getFd{};
-    PFN_vkGetMemoryFdPropertiesKHR fdProperties{};
+    VkCommandPool pool{};
+    PFN_vkGetMemoryWin32HandleKHR getHandle{};
+    PFN_vkGetMemoryWin32HandlePropertiesKHR handleProperties{};
 
-    explicit Gpu(bool external = true)
+    explicit Gpu(bool win32 = true)
     {
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.apiVersion = VK_API_VERSION_1_3;
@@ -145,22 +135,31 @@ struct Gpu
         vkEnumeratePhysicalDevices(instance, &n, &physical);
         const float priority = 1.0f;
         VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+        qi.queueFamilyIndex = 0u;   // family 0 draws, computes and copies
         qi.queueCount = 1u;
         qi.pQueuePriorities = &priority;
-        const char* exts[1] = {VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME};
+        VkPhysicalDeviceSynchronization2Features sync2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES};
+        sync2.synchronization2 = VK_TRUE;
+        const char* exts[1] = {VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME};
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+        di.pNext = &sync2;
         di.queueCreateInfoCount = 1u;
         di.pQueueCreateInfos = &qi;
-        di.enabledExtensionCount = external ? 1u : 0u;
+        di.enabledExtensionCount = win32 ? 1u : 0u;
         di.ppEnabledExtensionNames = exts;
         if (vkCreateDevice(physical, &di, nullptr, &device) != VK_SUCCESS) std::exit(1);
         vkGetDeviceQueue(device, 0u, 0u, &queue);
-        getFd = reinterpret_cast<PFN_vkGetMemoryFdKHR>(vkGetDeviceProcAddr(device, "vkGetMemoryFdKHR"));
-        fdProperties = reinterpret_cast<PFN_vkGetMemoryFdPropertiesKHR>(vkGetDeviceProcAddr(device, "vkGetMemoryFdPropertiesKHR"));
+        VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        pi.queueFamilyIndex = 0u;
+        vkCreateCommandPool(device, &pi, nullptr, &pool);
+        getHandle = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(vkGetDeviceProcAddr(device, "vkGetMemoryWin32HandleKHR"));
+        handleProperties = reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
+            vkGetDeviceProcAddr(device, "vkGetMemoryWin32HandlePropertiesKHR"));
     }
     ~Gpu()
     {
         vkDeviceWaitIdle(device);
+        vkDestroyCommandPool(device, pool, nullptr);
         vkDestroyDevice(device, nullptr);
         reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT"))(
             instance, messenger, nullptr);
@@ -168,367 +167,435 @@ struct Gpu
     }
     Gpu(const Gpu&) = delete;
     Gpu& operator=(const Gpu&) = delete;
+
+    // Records body into a command buffer, submits it, and waits for the GPU to finish it.
+    void Run(const std::function<void(VkCommandBuffer)>& body)
+    {
+        VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        ai.commandPool = pool;
+        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        ai.commandBufferCount = 1u;
+        VkCommandBuffer cb{};
+        vkAllocateCommandBuffers(device, &ai, &cb);
+        VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        vkBeginCommandBuffer(cb, &bi);
+        body(cb);
+        vkEndCommandBuffer(cb);
+        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        si.commandBufferCount = 1u;
+        si.pCommandBuffers = &cb;
+        vkQueueSubmit(queue, 1u, &si, VK_NULL_HANDLE);
+        vkQueueWaitIdle(queue);
+        vkFreeCommandBuffers(device, pool, 1u, &cb);
+    }
+
+    uint32_t FirstType(uint32_t bits, VkMemoryPropertyFlags want) const
+    {
+        VkPhysicalDeviceMemoryProperties mp;
+        vkGetPhysicalDeviceMemoryProperties(physical, &mp);
+        for (uint32_t t = 0; t < mp.memoryTypeCount; ++t)
+            if (((bits >> t) & 1u) && (mp.memoryTypes[t].propertyFlags & want) == want) return t;
+        return UINT32_MAX;
+    }
+
+    VkBuffer Buffer(VkBufferUsageFlags usage, bool external) const
+    {
+        VkExternalMemoryBufferCreateInfo x{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
+        x.handleTypes = kWin32;
+        VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bi.pNext = external ? &x : nullptr;
+        bi.size = 1024u;
+        bi.usage = usage;
+        VkBuffer b{};
+        vkCreateBuffer(device, &bi, nullptr, &b);
+        return b;
+    }
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
+// A barrier on the whole buffer that hands it between queue families (VK_QUEUE_FAMILY_EXTERNAL: another device).
+void Hand(VkCommandBuffer cb, VkBuffer buffer, uint32_t from, uint32_t to, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
+          VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess)
 {
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    VkBufferMemoryBarrier2 b{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
+    b.srcStageMask = srcStage;
+    b.srcAccessMask = srcAccess;
+    b.dstStageMask = dstStage;
+    b.dstAccessMask = dstAccess;
+    b.srcQueueFamilyIndex = from;
+    b.dstQueueFamilyIndex = to;
+    b.buffer = buffer;
+    b.size = VK_WHOLE_SIZE;
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.bufferMemoryBarrierCount = 1u;
+    d.pBufferMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(cb, &d);
 }
 
+const VkPipelineStageFlags2 kCopy = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
 
-uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
+// The 256 words of the shared buffer as g's GPU sees them: taken from VK_QUEUE_FAMILY_EXTERNAL, copied into a buffer the
+// CPU can map. write1000, when set, then writes 1000 into word 1; the buffer goes back to VK_QUEUE_FAMILY_EXTERNAL.
+std::vector<uint32_t> Words(Gpu& g, VkBuffer shared, bool write1000 = false)
 {
-    VkPhysicalDeviceMemoryProperties mp;
-    vkGetPhysicalDeviceMemoryProperties(gpu.physical, &mp);
-    for (uint32_t i = 0; i < mp.memoryTypeCount; ++i)
-        if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
-    return 0u;
-}
-
-std::vector<uint32_t> CompileWith(const char* glsl, const std::vector<const char*>& defines)
-{
-    shaderc_compiler_t c = shaderc_compiler_initialize();
-    shaderc_compile_options_t o = shaderc_compile_options_initialize();
-    shaderc_compile_options_set_target_env(o, shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_3);
-    for (const char* d : defines) shaderc_compile_options_add_macro_definition(o, d, std::strlen(d), "1", 1u);
-    shaderc_compilation_result_t r = shaderc_compile_into_spv(c, glsl, std::strlen(glsl), shaderc_compute_shader, "d.comp", "main", o);
-    if (shaderc_result_get_compilation_status(r) != shaderc_compilation_status_success)
-    {
-        std::printf("compile failed: %s\n", shaderc_result_get_error_message(r));
-        std::exit(1);
-    }
-    const auto* w = reinterpret_cast<const uint32_t*>(shaderc_result_get_bytes(r));
-    std::vector<uint32_t> words(w, w + shaderc_result_get_length(r) / 4u);
-    shaderc_result_release(r);
-    shaderc_compile_options_release(o);
-    shaderc_compiler_release(c);
+    const VkBuffer seen = g.Buffer(VK_BUFFER_USAGE_TRANSFER_DST_BIT, false);
+    VkMemoryRequirements r;
+    vkGetBufferMemoryRequirements(g.device, seen, &r);
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    ai.allocationSize = r.size;
+    ai.memoryTypeIndex = g.FirstType(r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkDeviceMemory m{};
+    vkAllocateMemory(g.device, &ai, nullptr, &m);
+    vkBindBufferMemory(g.device, seen, m, 0u);
+    const uint32_t thousand = 1000u;
+    g.Run([&](VkCommandBuffer cb) {
+        Hand(cb, shared, VK_QUEUE_FAMILY_EXTERNAL, 0u, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE, kCopy,
+             VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        const VkBufferCopy all{0u, 0u, 1024u};
+        vkCmdCopyBuffer(cb, shared, seen, 1u, &all);
+        if (write1000)
+        {
+            Hand(cb, shared, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, kCopy, VK_ACCESS_2_NONE, kCopy,
+                 VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdUpdateBuffer(cb, shared, 4u, 4u, &thousand);
+        }
+        Hand(cb, shared, 0u, VK_QUEUE_FAMILY_EXTERNAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE,
+             VK_ACCESS_2_NONE);
+        VkMemoryBarrier2 host{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        host.srcStageMask = kCopy;
+        host.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        host.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+        host.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        d.memoryBarrierCount = 1u;
+        d.pMemoryBarriers = &host;
+        vkCmdPipelineBarrier2(cb, &d);
+    });
+    void* p = nullptr;
+    vkMapMemory(g.device, m, 0u, VK_WHOLE_SIZE, 0u, &p);
+    std::vector<uint32_t> words(static_cast<const uint32_t*>(p), static_cast<const uint32_t*>(p) + 256);
+    vkUnmapMemory(g.device, m);
+    vkDestroyBuffer(g.device, seen, nullptr);
+    vkFreeMemory(g.device, m, nullptr);
     return words;
 }
 
-
-
-
-
-const VkExternalMemoryHandleTypeFlagBits kFd = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
-
-std::string MemoryFeatures(VkExternalMemoryFeatureFlags f)
+// Memory exported by a's device: a 1024-byte buffer made for OPAQUE_WIN32, its memory allocated for export, the values
+// 1 to 256 written into its 256 words by a's GPU, the buffer handed to VK_QUEUE_FAMILY_EXTERNAL, and the NT handle.
+struct Export
 {
-    std::string s;
-    if (f & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT) s += " dedicated-only";
-    if (f & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) s += " exportable";
-    if (f & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) s += " importable";
-    return s.empty() ? " none" : s;
-}
-
-std::string Hex(const uint8_t* bytes, size_t n)
-{
-    std::string s;
-    char b[3];
-    for (size_t k = 0; k < n; ++k) { std::snprintf(b, sizeof(b), "%02x", bytes[k]); s += b; }
-    return s;
-}
-
-void Support()
-{
-    Gpu gpu(false);
-    VkPhysicalDeviceIDProperties ids{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
-    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &ids};
-    vkGetPhysicalDeviceProperties2(gpu.physical, &p2);
-    std::printf("    deviceUUID %s\n    driverUUID %s\n", Hex(ids.deviceUUID, VK_UUID_SIZE).c_str(),
-                Hex(ids.driverUUID, VK_UUID_SIZE).c_str());
-    const struct { VkExternalMemoryHandleTypeFlagBits type; const char* name; } mem[3] = {
-        {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
-        {VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, "DMA_BUF"},
-        {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT, "OPAQUE_WIN32"}};
-    for (const auto& m : mem)
-    {
-        VkPhysicalDeviceExternalBufferInfo bi{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO};
-        bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-        bi.handleType = m.type;
-        VkExternalBufferProperties bp{VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
-        vkGetPhysicalDeviceExternalBufferProperties(gpu.physical, &bi, &bp);
-        std::printf("    a storage buffer, %s:%s\n", m.name,
-                    MemoryFeatures(bp.externalMemoryProperties.externalMemoryFeatures).c_str());
-    }
-    VkPhysicalDeviceExternalImageFormatInfo ei{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
-    ei.handleType = kFd;
-    VkPhysicalDeviceImageFormatInfo2 ii{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &ei};
-    ii.format = VK_FORMAT_R8G8B8A8_UNORM;
-    ii.type = VK_IMAGE_TYPE_2D;
-    ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    VkExternalImageFormatProperties ep{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
-    VkImageFormatProperties2 ip{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2, &ep};
-    const VkResult r = vkGetPhysicalDeviceImageFormatProperties2(gpu.physical, &ii, &ip);
-    std::printf("    an RGBA8 image, OPAQUE_FD:%s (%s)\n", MemoryFeatures(ep.externalMemoryProperties.externalMemoryFeatures).c_str(),
-                Name(r));
-    const struct { VkExternalSemaphoreHandleTypeFlagBits type; const char* name; } sem[3] = {
-        {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
-        {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT, "SYNC_FD"},
-        {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_BIT, "OPAQUE_WIN32"}};
-    for (const VkSemaphoreType kind : {VK_SEMAPHORE_TYPE_BINARY, VK_SEMAPHORE_TYPE_TIMELINE})
-        for (const auto& t : sem)
-        {
-            VkSemaphoreTypeCreateInfo ti{VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
-            ti.semaphoreType = kind;
-            VkPhysicalDeviceExternalSemaphoreInfo si{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO, &ti};
-            si.handleType = t.type;
-            VkExternalSemaphoreProperties sp{VK_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_PROPERTIES};
-            vkGetPhysicalDeviceExternalSemaphoreProperties(gpu.physical, &si, &sp);
-            std::printf("    a %s semaphore, %s: features %u%s%s\n", kind == VK_SEMAPHORE_TYPE_BINARY ? "binary" : "timeline",
-                        t.name, sp.externalSemaphoreFeatures,
-                        (sp.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT) ? " exportable" : "",
-                        (sp.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT) ? " importable" : "");
-        }
-    const struct { VkExternalFenceHandleTypeFlagBits type; const char* name; } fence[3] = {
-        {VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
-        {VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT, "SYNC_FD"},
-        {VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_WIN32_BIT, "OPAQUE_WIN32"}};
-    for (const auto& t : fence)
-    {
-        VkPhysicalDeviceExternalFenceInfo fi{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_FENCE_INFO};
-        fi.handleType = t.type;
-        VkExternalFenceProperties fp{VK_STRUCTURE_TYPE_EXTERNAL_FENCE_PROPERTIES};
-        vkGetPhysicalDeviceExternalFenceProperties(gpu.physical, &fi, &fp);
-        std::printf("    a fence, %s: features %u\n", t.name, fp.externalFenceFeatures);
-    }
-    uint32_t n = 0u;
-    vkEnumerateDeviceExtensionProperties(gpu.physical, nullptr, &n, nullptr);
-    std::vector<VkExtensionProperties> ext(n);
-    vkEnumerateDeviceExtensionProperties(gpu.physical, nullptr, &n, ext.data());
-    auto listed = [&](const char* name) {
-        for (const VkExtensionProperties& e : ext)
-            if (std::strcmp(e.extensionName, name) == 0) return "listed";
-        return "not listed";
-    };
-    std::printf("    VK_KHR_external_semaphore: %s; VK_KHR_external_semaphore_fd: %s\n",
-                listed(VK_KHR_EXTERNAL_SEMAPHORE_EXTENSION_NAME), listed(VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME));
-    std::printf("    VK_KHR_external_fence: %s; VK_KHR_external_fence_fd: %s\n",
-                listed(VK_KHR_EXTERNAL_FENCE_EXTENSION_NAME), listed(VK_KHR_EXTERNAL_FENCE_FD_EXTENSION_NAME));
-}
-
-// A buffer of bytes for external memory, its memory exportable as an opaque file descriptor when export is set.
-struct Shared
-{
-    const Gpu* gpu{};
     VkBuffer buffer{};
     VkDeviceMemory memory{};
-    VkDeviceSize size{};
-    uint32_t type{};
-    void Destroy()
-    {
-        if (buffer) vkDestroyBuffer(gpu->device, buffer, nullptr);
-        if (memory) vkFreeMemory(gpu->device, memory, nullptr);
-        buffer = VK_NULL_HANDLE;
-        memory = VK_NULL_HANDLE;
-    }
+    VkDeviceSize size{0u};
+    uint32_t type{0u};
+    HANDLE handle{nullptr};
 };
 
-VkBuffer MakeBuffer(const Gpu& gpu, VkDeviceSize bytes, bool external)
+Export MakeExport(Gpu& a)
 {
-    VkExternalMemoryBufferCreateInfo xi{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
-    xi.handleTypes = kFd;
-    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    bi.pNext = external ? &xi : nullptr;
-    bi.size = bytes;
-    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-    VkBuffer b{};
-    vkCreateBuffer(gpu.device, &bi, nullptr, &b);
-    return b;
-}
-
-// Memory of the host-visible type, exported as an opaque file descriptor; 1 to 256 written into it.
-Shared Export(const Gpu& gpu, VkDeviceSize bytes, int* fd)
-{
-    Shared s{&gpu};
-    s.buffer = MakeBuffer(gpu, bytes, true);
+    Export e;
+    e.buffer = a.Buffer(kUsage, true);
     VkMemoryRequirements r;
-    vkGetBufferMemoryRequirements(gpu.device, s.buffer, &r);
-    s.size = r.size;
-    s.type = TypeFor(gpu, r.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    VkExportMemoryAllocateInfo ex{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO};
-    ex.handleTypes = kFd;
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &ex};
-    ai.allocationSize = r.size;
-    ai.memoryTypeIndex = s.type;
-    vkAllocateMemory(gpu.device, &ai, nullptr, &s.memory);
-    vkBindBufferMemory(gpu.device, s.buffer, s.memory, 0u);
-    void* p = nullptr;
-    vkMapMemory(gpu.device, s.memory, 0u, VK_WHOLE_SIZE, 0u, &p);
-    for (uint32_t i = 0; i < bytes / 4u; ++i) static_cast<uint32_t*>(p)[i] = i + 1u;
-    vkUnmapMemory(gpu.device, s.memory);
-    VkMemoryGetFdInfoKHR gi{VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR};
-    gi.memory = s.memory;
-    gi.handleType = kFd;
-    const VkResult got = gpu.getFd(gpu.device, &gi, fd);
-    std::printf("    exported: %llu bytes, memory type %u, vkGetMemoryFdKHR %s, an fd %s\n",
-                (unsigned long long)s.size, s.type, Name(got), *fd >= 0 ? "given" : "not given");
-    return s;
+    vkGetBufferMemoryRequirements(a.device, e.buffer, &r);
+    e.size = r.size;
+    e.type = a.FirstType(r.memoryTypeBits, 0u);
+    VkExportMemoryAllocateInfo x{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO};
+    x.handleTypes = kWin32;
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    ai.pNext = &x;
+    ai.allocationSize = e.size;
+    ai.memoryTypeIndex = e.type;
+    vkAllocateMemory(a.device, &ai, nullptr, &e.memory);
+    vkBindBufferMemory(a.device, e.buffer, e.memory, 0u);
+    std::vector<uint32_t> words(256u);
+    for (uint32_t i = 0; i < 256u; ++i) words[i] = i + 1u;
+    a.Run([&](VkCommandBuffer cb) {
+        vkCmdUpdateBuffer(cb, e.buffer, 0u, 1024u, words.data());
+        Hand(cb, e.buffer, 0u, VK_QUEUE_FAMILY_EXTERNAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE,
+             VK_ACCESS_2_NONE);
+    });
+    VkMemoryGetWin32HandleInfoKHR gi{VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR};
+    gi.memory = e.memory;
+    gi.handleType = kWin32;
+    const VkResult got = a.getHandle(a.device, &gi, &e.handle);
+    std::printf("    exported: %llu bytes, memory type %u, vkGetMemoryWin32HandleKHR %s, %s\n", (unsigned long long)e.size,
+                e.type, Name(got), e.handle ? "a handle given" : "no handle");
+    return e;
 }
 
-// The memory behind fd imported into gpu, bound to a buffer made the same way; reads word 0 and the last, writes 1000
-// into word 1. size and type as asked, external saying whether the importing buffer is made for external memory.
-bool Import(const Gpu& gpu, int fd, VkDeviceSize bytes, VkDeviceSize size, uint32_t type, bool external)
+void Free(Gpu& a, Export& e)
 {
-    const VkBuffer buffer = MakeBuffer(gpu, bytes, external);
-    VkImportMemoryFdInfoKHR im{VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR};
-    im.handleType = kFd;
-    im.fd = fd;
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &im};
+    if (e.buffer) vkDestroyBuffer(a.device, e.buffer, nullptr);
+    if (e.memory) vkFreeMemory(a.device, e.memory, nullptr);
+    if (e.handle) CloseHandle(e.handle);
+    e = Export{};
+}
+
+VkDeviceMemory Import(Gpu& b, HANDLE handle, VkDeviceSize size, uint32_t type, VkResult* result = nullptr)
+{
+    VkImportMemoryWin32HandleInfoKHR ii{VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
+    ii.handleType = kWin32;
+    ii.handle = handle;
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    ai.pNext = &ii;
     ai.allocationSize = size;
     ai.memoryTypeIndex = type;
-    VkDeviceMemory memory{};
-    const VkResult ar = vkAllocateMemory(gpu.device, &ai, nullptr, &memory);
-    std::printf("    the import, %llu bytes, memory type %u: %s\n", (unsigned long long)size, type,
-                ar == VK_ERROR_INVALID_EXTERNAL_HANDLE ? "VK_ERROR_INVALID_EXTERNAL_HANDLE" : Name(ar));
-    if (ar != VK_SUCCESS) { vkDestroyBuffer(gpu.device, buffer, nullptr); return false; }
-    vkBindBufferMemory(gpu.device, buffer, memory, 0u);
-    void* p = nullptr;
-    vkMapMemory(gpu.device, memory, 0u, VK_WHOLE_SIZE, 0u, &p);
-    uint32_t* w = static_cast<uint32_t*>(p);
-    std::printf("    read through the import: word 0 %u, word %llu %u\n", w[0], (unsigned long long)(bytes / 4u - 1u),
-                w[bytes / 4u - 1u]);
-    w[1] = 1000u;
-    vkUnmapMemory(gpu.device, memory);
-    vkDestroyBuffer(gpu.device, buffer, nullptr);
-    vkFreeMemory(gpu.device, memory, nullptr);
-    return true;
+    VkDeviceMemory m{};
+    const VkResult r = vkAllocateMemory(b.device, &ai, nullptr, &m);
+    std::printf("    the import, %llu bytes, memory type %u: %s\n", (unsigned long long)size, type, Name(r));
+    if (result) *result = r;
+    return r == VK_SUCCESS ? m : VK_NULL_HANDLE;
 }
 
-uint32_t Word1(const Shared& s)
+bool StillOpen(HANDLE h)
 {
-    void* p = nullptr;
-    vkMapMemory(s.gpu->device, s.memory, 0u, VK_WHOLE_SIZE, 0u, &p);
-    const uint32_t w = static_cast<uint32_t*>(p)[1];
-    vkUnmapMemory(s.gpu->device, s.memory);
-    return w;
-}
-
-void SameProcess()
-{
-    const size_t mark = g_ids.size();
-    {
-        Gpu a, b;
-        int fd = -1;
-        Shared s = Export(a, 1024u, &fd);
-        std::printf("  a second device in this process imports it:\n");
-        Import(b, fd, 1024u, s.size, s.type, true);
-        std::printf("    word 1, read by the first device after the second wrote it: %u\n", Word1(s));
-        s.Destroy();
-    }
-    Said(mark);
-}
-
-void OtherProcess()
-{
-    const size_t mark = g_ids.size();
-    {
-        Gpu a;
-        int fd = -1;
-        Shared s = Export(a, 1024u, &fd);
-        std::fflush(stdout);
-        const pid_t child = fork();
-        if (child == 0)
-        {
-            std::printf("  another process, with its own instance and device, imports it:\n");
-            {
-                Gpu b;
-                Import(b, fd, 1024u, s.size, s.type, true);
-            }
-            std::fflush(stdout);
-            _exit(g_ids.empty() ? 0 : 3);
-        }
-        int status = 0;
-        waitpid(child, &status, 0);
-        close(fd);   // this process's copy: the child's was the one imported
-        std::printf("    word 1, read by the exporting process after the other wrote it: %u\n", Word1(s));
-        std::printf("    the other process's layer: %s\n", WEXITSTATUS(status) == 0 ? "nothing" : "errors, above");
-        s.Destroy();
-    }
-    Said(mark);
-}
-
-// Imports that break a rule: the size, the memory type, the buffer not made for external memory, the fd used twice.
-void Rules(int which)
-{
-    const size_t mark = g_ids.size();
-    {
-        Gpu a, b;
-        int fd = -1;
-        Shared s = Export(a, 1024u, &fd);
-        if (which == 0) Import(b, fd, 1024u, s.size / 2u, s.type, true);
-        if (which == 1)
-        {
-            VkMemoryFdPropertiesKHR props{VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR};
-            const VkResult pr = b.fdProperties(b.device, kFd, fd, &props);
-            std::printf("    vkGetMemoryFdPropertiesKHR %s, memoryTypeBits 0x%x\n", Name(pr), props.memoryTypeBits);
-        }
-        if (which == 2) Import(b, fd, 1024u, s.size, s.type, false);
-        if (which == 4)
-        {
-            const VkDeviceSize size = s.size;
-            const uint32_t type = s.type;
-            s.Destroy();
-            std::printf("    the exporter's buffer and memory destroyed and freed\n");
-            Import(b, fd, 1024u, size, type, true);
-        }
-        if (which == 3)
-        {
-            Import(b, fd, 1024u, s.size, s.type, true);
-            std::printf("  the same file descriptor imported again:\n");
-            Import(b, fd, 1024u, s.size, s.type, true);
-        }
-        if (which == 5 || which == 6)
-        {
-            // A descriptor that is no memory at all: the read end of a pipe, or (6) a number just closed, so that
-            // nothing in this process has it. The exporter's size and type, as a correct import would give them.
-            int ends[2] = {-1, -1};
-            if (pipe(ends) != 0) std::printf("    pipe() failed\n");
-            close(ends[1]);
-            if (which == 6) close(ends[0]);
-            Import(b, ends[0], 1024u, s.size, s.type, true);
-            if (which == 5)
-            {
-                std::printf("    the pipe's descriptor after the failed import: %s\n",
-                            fcntl(ends[0], F_GETFD) != -1 ? "still open, the caller's" : "closed");
-                close(ends[0]);
-            }
-            close(fd);
-        }
-        s.Destroy();
-    }
-    Said(mark);
+    DWORD flags = 0;
+    return GetHandleInformation(h, &flags) != 0;
 }
 } // namespace
 
 int main()
 {
-    Case("1. what the device says it can share:", [] { Support(); });
-    Case("2. exported by one device, imported by another, in one process:", [] { SameProcess(); }, 60u);
-    Case("3. exported by one process, imported by another:", [] { OtherProcess(); }, 60u);
-    std::printf("imports that break a rule:\n");
-    Case("4. half the size:", [] { Rules(0); }, 60u);
-    Case("5. vkGetMemoryFdPropertiesKHR asked which memory types the file descriptor allows:", [] { Rules(1); }, 60u);
-    Case("6. the buffer made without VkExternalMemoryBufferCreateInfo:", [] { Rules(2); }, 60u);
-    Case("7. the file descriptor imported twice:", [] { Rules(3); }, 60u);
-    Case("8. the exporter's memory freed before the import:", [] { Rules(4); }, 60u);
-    Case("9. a file descriptor that is not memory, a pipe's, with the exporter's size and type:", [] { Rules(5); }, 60u);
-    Case("10. a file descriptor number that is closed, with the exporter's size and type:", [] { Rules(6); }, 60u);
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    {
+        std::printf("1. what the GPU says it can share:\n");
+        Gpu g(false);
+        VkPhysicalDeviceIDProperties id{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
+        vkGetPhysicalDeviceProperties2(g.physical, &p2);
+        std::printf("    %s\n", p2.properties.deviceName);
+        std::printf("    deviceUUID %s\n    driverUUID %s\n", Hex(id.deviceUUID).c_str(), Hex(id.driverUUID).c_str());
+        const std::pair<VkExternalMemoryHandleTypeFlagBits, const char*> memoryTypes[] = {
+            {kWin32, "OPAQUE_WIN32"},
+            {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT, "OPAQUE_WIN32_KMT"},
+            {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
+            {VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, "DMA_BUF"}};
+        for (const auto& [type, name] : memoryTypes)
+        {
+            VkPhysicalDeviceExternalBufferInfo bi{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO};
+            bi.usage = kUsage;
+            bi.handleType = type;
+            VkExternalBufferProperties bp{VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+            vkGetPhysicalDeviceExternalBufferProperties(g.physical, &bi, &bp);
+            std::printf("    a storage buffer, %s:%s\n", name,
+                        MemoryFeatures(bp.externalMemoryProperties.externalMemoryFeatures).c_str());
+        }
+        const std::pair<VkExternalSemaphoreHandleTypeFlagBits, const char*> semaphoreTypes[] = {
+            {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_BIT, "OPAQUE_WIN32"},
+            {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT, "OPAQUE_WIN32_KMT"},
+            {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_D3D12_FENCE_BIT, "D3D12_FENCE"},
+            {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
+            {VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT, "SYNC_FD"}};
+        for (const bool timeline : {false, true})
+            for (const auto& [type, name] : semaphoreTypes)
+            {
+                VkSemaphoreTypeCreateInfo ti{VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
+                ti.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+                VkPhysicalDeviceExternalSemaphoreInfo si{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO};
+                si.pNext = timeline ? &ti : nullptr;
+                si.handleType = type;
+                VkExternalSemaphoreProperties sp{VK_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_PROPERTIES};
+                vkGetPhysicalDeviceExternalSemaphoreProperties(g.physical, &si, &sp);
+                std::printf("    a %s semaphore, %s:%s\n", timeline ? "timeline" : "binary", name,
+                            SyncFeatures(sp.externalSemaphoreFeatures).c_str());
+            }
+        const std::pair<VkExternalFenceHandleTypeFlagBits, const char*> fenceTypes[] = {
+            {VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_WIN32_BIT, "OPAQUE_WIN32"},
+            {VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT, "OPAQUE_WIN32_KMT"},
+            {VK_EXTERNAL_FENCE_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
+            {VK_EXTERNAL_FENCE_HANDLE_TYPE_SYNC_FD_BIT, "SYNC_FD"}};
+        for (const auto& [type, name] : fenceTypes)
+        {
+            VkPhysicalDeviceExternalFenceInfo fi{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_FENCE_INFO};
+            fi.handleType = type;
+            VkExternalFenceProperties fp{VK_STRUCTURE_TYPE_EXTERNAL_FENCE_PROPERTIES};
+            vkGetPhysicalDeviceExternalFenceProperties(g.physical, &fi, &fp);
+            std::printf("    a fence, %s:%s\n", name, SyncFeatures(fp.externalFenceFeatures).c_str());
+        }
+        uint32_t n = 0u;
+        vkEnumerateDeviceExtensionProperties(g.physical, nullptr, &n, nullptr);
+        std::vector<VkExtensionProperties> ext(n);
+        vkEnumerateDeviceExtensionProperties(g.physical, nullptr, &n, ext.data());
+        auto listed = [&](const char* name) {
+            for (const VkExtensionProperties& e : ext)
+                if (std::strcmp(e.extensionName, name) == 0) return "listed";
+            return "not listed";
+        };
+        for (const char* name : {"VK_KHR_external_memory_win32", "VK_KHR_external_memory_fd", "VK_KHR_external_semaphore_win32",
+                                 "VK_KHR_external_semaphore_fd", "VK_KHR_external_fence_win32", "VK_KHR_external_fence_fd"})
+            std::printf("    %s: %s\n", name, listed(name));
+        std::printf("    on a device made without them: vkGetMemoryWin32HandleKHR %s, vkGetMemoryFdKHR %s\n",
+                    g.getHandle ? "given" : "null",
+                    vkGetDeviceProcAddr(g.device, "vkGetMemoryFdKHR") ? "given" : "null");
+        VkPhysicalDeviceMemoryProperties mp;
+        vkGetPhysicalDeviceMemoryProperties(g.physical, &mp);
+        for (const bool external : {false, true})
+        {
+            const VkBuffer b = g.Buffer(kUsage, external);
+            VkMemoryRequirements r;
+            vkGetBufferMemoryRequirements(g.device, b, &r);
+            std::string mappable;
+            for (uint32_t t = 0; t < mp.memoryTypeCount; ++t)
+                if (((r.memoryTypeBits >> t) & 1u) && (mp.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+                    mappable += " " + std::to_string(t);
+            std::printf("    a 1024-byte storage buffer%s: memoryTypeBits 0x%x of %u types; the CPU can map:%s\n",
+                        external ? " made for OPAQUE_WIN32" : "", r.memoryTypeBits, mp.memoryTypeCount,
+                        mappable.empty() ? " none of them" : mappable.c_str());
+            vkDestroyBuffer(g.device, b, nullptr);
+        }
+    }
+    {
+        std::printf("2. exported by one device, imported by another, in one process:\n");
+        Gpu a, b;
+        const size_t mark = g_ids.size();
+        Export e = MakeExport(a);
+        const VkDeviceMemory m = Import(b, e.handle, e.size, e.type);
+        CloseHandle(e.handle);
+        e.handle = nullptr;
+        std::printf("    the handle closed after the import\n");
+        const VkBuffer to = b.Buffer(kUsage, true);
+        vkBindBufferMemory(b.device, to, m, 0u);
+        const std::vector<uint32_t> atB = Words(b, to, true);
+        std::printf("    read by the second device's GPU: word 0 %u, word 255 %u; it then wrote 1000 into word 1\n", atB[0],
+                    atB[255]);
+        const std::vector<uint32_t> atA = Words(a, e.buffer);
+        std::printf("    word 1, read by the first device's GPU: %u\n", atA[1]);
+        Said(mark);
+        vkDestroyBuffer(b.device, to, nullptr);
+        vkFreeMemory(b.device, m, nullptr);
+        Free(a, e);
+    }
+    std::printf("imports that break a rule, or test one:\n");
+    {
+        std::printf("3. half the size:\n");
+        Gpu a, b;
+        Export e = MakeExport(a);
+        const size_t mark = g_ids.size();
+        const VkDeviceMemory m = Import(b, e.handle, e.size / 2u, e.type);
+        if (m)
+        {
+            const VkBuffer to = b.Buffer(kUsage, true);
+            std::printf("    vkBindBufferMemory of the 1024-byte buffer: %s\n", Name(vkBindBufferMemory(b.device, to, m, 0u)));
+            std::printf("    (nothing read through it: a read past the memory is undefined)\n");
+            vkDestroyBuffer(b.device, to, nullptr);
+            vkFreeMemory(b.device, m, nullptr);
+        }
+        Said(mark);
+        Free(a, e);
+    }
+    {
+        std::printf("4. vkGetMemoryWin32HandlePropertiesKHR asked which memory types the handle allows:\n");
+        Gpu a, b;
+        Export e = MakeExport(a);
+        const size_t mark = g_ids.size();
+        VkMemoryWin32HandlePropertiesKHR hp{VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
+        const VkResult r = b.handleProperties(b.device, kWin32, e.handle, &hp);
+        std::printf("    vkGetMemoryWin32HandlePropertiesKHR %s, memoryTypeBits 0x%x\n", Name(r), hp.memoryTypeBits);
+        Said(mark);
+        Free(a, e);
+    }
+    {
+        std::printf("5. the buffer made without VkExternalMemoryBufferCreateInfo:\n");
+        Gpu a, b;
+        Export e = MakeExport(a);
+        const size_t mark = g_ids.size();
+        const VkDeviceMemory m = Import(b, e.handle, e.size, e.type);
+        if (m)
+        {
+            const VkBuffer plain = b.Buffer(kUsage, false);
+            std::printf("    vkBindBufferMemory of a buffer made without it: %s\n", Name(vkBindBufferMemory(b.device, plain, m, 0u)));
+            vkDestroyBuffer(b.device, plain, nullptr);
+            vkFreeMemory(b.device, m, nullptr);
+        }
+        Said(mark);
+        Free(a, e);
+    }
+    {
+        std::printf("6. the handle imported twice:\n");
+        Gpu a, b;
+        Export e = MakeExport(a);
+        const size_t mark = g_ids.size();
+        const VkDeviceMemory first = Import(b, e.handle, e.size, e.type);
+        const VkDeviceMemory second = Import(b, e.handle, e.size, e.type);
+        std::printf("    the handle after both imports: %s\n", StillOpen(e.handle) ? "still open, the caller's" : "closed");
+        if (second)
+        {
+            const VkBuffer to = b.Buffer(kUsage, true);
+            vkBindBufferMemory(b.device, to, second, 0u);
+            const std::vector<uint32_t> w = Words(b, to);
+            std::printf("    read through the second import: word 0 %u, word 255 %u\n", w[0], w[255]);
+            vkDestroyBuffer(b.device, to, nullptr);
+            vkFreeMemory(b.device, second, nullptr);
+        }
+        if (first) vkFreeMemory(b.device, first, nullptr);
+        Said(mark);
+        Free(a, e);
+    }
+    {
+        std::printf("7. the exporter's buffer and memory freed before the import:\n");
+        Gpu a, b;
+        Export e = MakeExport(a);
+        const size_t mark = g_ids.size();
+        vkDestroyBuffer(a.device, e.buffer, nullptr);
+        vkFreeMemory(a.device, e.memory, nullptr);
+        e.buffer = VK_NULL_HANDLE;
+        e.memory = VK_NULL_HANDLE;
+        std::printf("    the exporter's buffer destroyed and its memory freed; the handle still open\n");
+        const VkDeviceMemory m = Import(b, e.handle, e.size, e.type);
+        if (m)
+        {
+            const VkBuffer to = b.Buffer(kUsage, true);
+            vkBindBufferMemory(b.device, to, m, 0u);
+            const std::vector<uint32_t> w = Words(b, to);
+            std::printf("    read through the import: word 0 %u, word 255 %u\n", w[0], w[255]);
+            vkDestroyBuffer(b.device, to, nullptr);
+            vkFreeMemory(b.device, m, nullptr);
+        }
+        Said(mark);
+        Free(a, e);
+    }
+    {
+        std::printf("8. an NT handle that is no memory, an event's, with the exporter's size and type:\n");
+        Gpu a, b;
+        Export e = MakeExport(a);
+        const size_t mark = g_ids.size();
+        const HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        const VkDeviceMemory m = Import(b, event, e.size, e.type);
+        if (m) vkFreeMemory(b.device, m, nullptr);
+        std::printf("    the event's handle after the failed import: %s\n", StillOpen(event) ? "still open, the caller's" : "closed");
+        CloseHandle(event);
+        Said(mark);
+        std::printf("9. a handle closed before the import, with the exporter's size and type:\n");
+        const size_t mark2 = g_ids.size();
+        const HANDLE closed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        CloseHandle(closed);
+        const VkDeviceMemory m2 = Import(b, closed, e.size, e.type);
+        if (m2) vkFreeMemory(b.device, m2, nullptr);
+        Said(mark2);
+        Free(a, e);
+    }
+    {
+        std::printf("10. memory allocated without VkExportMemoryAllocateInfo, exported:\n");
+        Gpu a;
+        const size_t mark = g_ids.size();
+        const VkBuffer buffer = a.Buffer(kUsage, true);
+        VkMemoryRequirements r;
+        vkGetBufferMemoryRequirements(a.device, buffer, &r);
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = r.size;
+        ai.memoryTypeIndex = a.FirstType(r.memoryTypeBits, 0u);
+        VkDeviceMemory m{};
+        vkAllocateMemory(a.device, &ai, nullptr, &m);
+        VkMemoryGetWin32HandleInfoKHR gi{VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR};
+        gi.memory = m;
+        gi.handleType = kWin32;
+        HANDLE h = nullptr;
+        const VkResult got = a.getHandle(a.device, &gi, &h);
+        std::printf("    vkGetMemoryWin32HandleKHR %s, %s\n", Name(got), h ? "a handle given" : "no handle");
+        if (h) CloseHandle(h);
+        Said(mark);
+        vkDestroyBuffer(a.device, buffer, nullptr);
+        vkFreeMemory(a.device, m, nullptr);
+    }
     return 0;
 }

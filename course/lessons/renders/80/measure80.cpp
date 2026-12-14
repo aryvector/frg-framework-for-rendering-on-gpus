@@ -1,11 +1,10 @@
 // Lesson 80's measurements, in plain Vulkan with the validation layer: the device's timer, the same dispatch timed
 // again and again, results read before the work is done, results read in 32 bits, the stage a timestamp is written at,
-// a query written without a reset, and two dispatches with no barrier between them.
+// a query written without a reset, two dispatches with no barrier between them, and the first dispatch of a pipeline.
+// Each case runs in a child process (childprobe.hpp, beside this file), which has the seconds it is given to finish.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -13,6 +12,7 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -186,26 +186,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -682,6 +663,41 @@ void Overlap()
     }
     Said(mark);
 }
+// Three regions: one group, then 65,535 groups, then one group again, each between a TOP_OF_PIPE and a BOTTOM_OF_PIPE
+// stamp, in one command buffer, with a pipeline never dispatched before; then the same three regions in a second
+// submission. What it shows is why Test80Timestamps.cpp's test of a region dispatches its pipeline once, untimed,
+// before its regions.
+void FirstDispatch()
+{
+    const size_t mark = g_ids.size();
+    {
+        Timing t(6u);
+        Buf big{t.gpu, VkDeviceSize(65535u) * 64u * 4u};
+        Kernel k(t.gpu, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER}, Glsl(1u).c_str());
+        k.Buffer(0u, big.buffer, 0u, VK_WHOLE_SIZE);
+        auto region = [&](VkCommandBuffer cb, uint32_t q, uint32_t groups) {
+            vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, t.pool, q);
+            vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, k.pipeline);
+            vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, k.layout, 0u, 1u, &k.set, 0u, nullptr);
+            vkCmdDispatch(cb, groups, 1u, 1u);
+            vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, t.pool, q + 1u);
+        };
+        for (const char* which : {"the first submission", "the second"})
+        {
+            t.Submit([&](VkCommandBuffer cb) {
+                vkCmdResetQueryPool(cb, t.pool, 0u, 6u);
+                region(cb, 0u, 1u);
+                region(cb, 2u, 65535u);
+                region(cb, 4u, 1u);
+            });
+            const std::vector<uint64_t> v = t.Read(0u, 6u);
+            std::printf("    %s: 1 group %s ms; 65535 groups %s ms; 1 group again %s ms\n", which,
+                        Ms(double(v[1] - v[0]) * t.period).c_str(), Ms(double(v[3] - v[2]) * t.period).c_str(),
+                        Ms(double(v[5] - v[4]) * t.period).c_str());
+        }
+    }
+    Said(mark);
+}
 } // namespace
 
 int main()
@@ -697,5 +713,6 @@ int main()
     Case("7. timestamps written without a reset:", [] { NoReset(); }, 60u);
     Case("8. queries reset and never written:", [] { NeverWritten(); }, 60u);
     Case("9. two dispatches, no barrier between them:", [] { Overlap(); }, 120u);
+    Case("10. the first dispatch of a pipeline, timed in a region of one group:", [] { FirstDispatch(); }, 120u);
     return 0;
 }

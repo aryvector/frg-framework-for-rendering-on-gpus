@@ -260,6 +260,7 @@ FRG_TEST("A region times the work between its begin and its end",
         GpuTimer timer = MakeTimer(*kit, 2u);
         Fill work(*kit, 65535u);   // the most groups every GPU must take in x: far more work than one group
         RunChecked(*kit, [&](VkCommandBuffer cb) {
+            work.Record(cb, 1u);  // untimed: a GPU may do work once, at a pipeline's first dispatch (Lesson 80, Step 4)
             timer.Reset(cb);
             timer.Begin(cb, 0u);
             work.Record(cb, 1u);
