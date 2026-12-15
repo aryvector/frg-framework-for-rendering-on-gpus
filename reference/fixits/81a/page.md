@@ -6,7 +6,7 @@ A colleague's `Hud.hpp` is a statistics overlay: one statistics query a frame, a
 compute shader's invocations, and the two numbers it shows from the query's values. `main.cpp` makes a pool of one
 such query with your Lesson 81 `QueryPool::CreateStatistics`, runs a dispatch of 16 groups of 64 inside it and no draw,
 and reads it with your `Read`. It passes when the overlay shows 1024 compute invocations and 0 vertex invocations, and
-the validation layer reports nothing. It builds on your Lesson 81, so FixIt runs it only once `TestEngine 81` has
+the validation layer reports nothing. It builds on your Lesson 81, so FixIt runs it only once `TestEngine.bat 81` has
 passed. Fix `Hud.hpp`; leave `main.cpp` as it is.
 
 @output

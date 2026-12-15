@@ -246,7 +246,7 @@ FRG_TEST("An offset that is not a multiple of 4 is reported",
 }
 
 FRG_TEST("A buffer too small for the last command is reported",
-         "Lesson 82 measured 16 commands in 240 bytes: VUID 00488, and, the call let go on, the GPU drew 15; one command "
+         "Lesson 82 measured 16 commands in 240 bytes: VUID 00488, and, the call let go on, a read past the buffer; one command "
          "in 12 bytes: 00487, and nothing drawn.",
          "Against IndirectBytesNeeded; 00488 for more than one command, 00487 for one.")
 {
@@ -319,7 +319,7 @@ FRG_TEST("Each built draw identifies itself through firstInstance",
 FRG_TEST("A firstInstance the device does not allow is reported, command by command",
          "The layer's default checks do not read the buffer: Lesson 82 drew 16 commands with firstInstance i on a device "
          "made without drawIndirectFirstInstance, and the layer said nothing; only its GPU-assisted validation, off by "
-         "default, reported it, after the GPU had read them.",
+         "default, reported it, and the 16 were still drawn.",
          "Without the feature, every command whose firstInstance is not 0; with it, none.")
 {
     IndirectLimits l = Measured();
@@ -341,7 +341,7 @@ FRG_TEST("One indirect call of self-identifying draws draws each in its place",
         FRG::Test::Gpu probe = FRG::Test::MakeGpu();
         const IndirectLimits l = QueryIndirectLimits(probe.device.PhysicalHandle());
         FRG_REQUIRE_GPU_SUPPORT(l.multiDrawIndirect && l.drawIndirectFirstInstance && l.maxDrawIndirectCount >= 16u,
-                                "the GPU lacks multiDrawIndirect or drawIndirectFirstInstance");
+                                "the GPU lacks multiDrawIndirect or drawIndirectFirstInstance, or its maxDrawIndirectCount is below 16");
     }
     const FRG::Test::ValidationWatch watch;
     {

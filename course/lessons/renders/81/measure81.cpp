@@ -2,10 +2,9 @@
 // hidden, half hidden, off screen and multisampled; pipeline statistics of draws and a dispatch; and the rules of a
 // query as the layer checks them.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -173,26 +172,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -467,10 +447,22 @@ VkQueryPool MakePool(const Gpu& g, VkQueryType type, uint32_t count, VkQueryPipe
 void Features()
 {
     Gpu gpu;
+    VkPhysicalDeviceProperties p;
+    vkGetPhysicalDeviceProperties(gpu.physical, &p);
+    uint32_t n = 0u, layer = 0u;
+    vkEnumerateInstanceLayerProperties(&n, nullptr);
+    std::vector<VkLayerProperties> layers(n);
+    vkEnumerateInstanceLayerProperties(&n, layers.data());
+    for (const VkLayerProperties& l : layers)
+        if (std::strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) layer = l.specVersion;
+    std::printf("    %s, Vulkan %u.%u.%u; validation layer %u.%u.%u; built with MSVC %d.%d\n", p.deviceName,
+                VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion),
+                VK_API_VERSION_MAJOR(layer), VK_API_VERSION_MINOR(layer), VK_API_VERSION_PATCH(layer), _MSC_VER / 100,
+                _MSC_VER % 100);
     VkPhysicalDeviceFeatures f;
     vkGetPhysicalDeviceFeatures(gpu.physical, &f);
-    std::printf("    occlusionQueryPrecise %u, pipelineStatisticsQuery %u, inheritedQueries %u\n", f.occlusionQueryPrecise,
-                f.pipelineStatisticsQuery, f.inheritedQueries);
+    std::printf("    occlusionQueryPrecise %u, pipelineStatisticsQuery %u\n", f.occlusionQueryPrecise,
+                f.pipelineStatisticsQuery);
 }
 
 // Each query around one draw; the samples that passed, read with WAIT.
@@ -538,7 +530,7 @@ void Statistics()
                                                  VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
         std::printf("    %s; 7 values a query, in the order of their bits\n", Name(r));
         std::printf("    %-28s %10s %10s %10s\n", "", "in front", "behind", "corner");
-        for (int s = 0; s < 6; ++s)
+        for (int s = 0; s < 7; ++s)
             std::printf("    %-28s %10llu %10llu %10llu\n", kNames[s], (unsigned long long)v[0][s], (unsigned long long)v[1][s],
                         (unsigned long long)v[2][s]);
         vkDestroyQueryPool(gpu.device, pool, nullptr);

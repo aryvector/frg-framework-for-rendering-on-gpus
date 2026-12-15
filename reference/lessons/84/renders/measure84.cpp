@@ -2,15 +2,12 @@
 // conditional rendering with a predicate of 0 and of 1, inverted and not; a predicate written by an occlusion query on
 // the GPU; and the rules of a predicate as the layer checks them.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -192,7 +189,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
+// Runs body in a child process (childprobe.hpp), which has seconds to finish; says how it ended if not normally.
 template <typename Body>
 void Case(const char* title, Body body, unsigned seconds = 10u)
 {
@@ -200,19 +197,8 @@ void Case(const char* title, Body body, unsigned seconds = 10u)
     if (only && std::strncmp(title, (std::string(only) + ".").c_str(), std::strlen(only) + 1u) != 0) return;
     std::printf("%s\n", title);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    const childprobe::Ended e = childprobe::Run([&] { body(); }, seconds, title);
+    if (e.hung || e.crashed || e.missed) std::printf("    the process %s\n", childprobe::How(e).c_str());
 }
 
 
@@ -426,6 +412,10 @@ struct Target
         VkDeviceMemory rm{};
         vkAllocateMemory(gpu.device, &ai, nullptr, &rm);
         vkBindBufferMemory(gpu.device, readback, rm, 0u);
+        void* zero = nullptr;   // 0s first: a command buffer that never ran reads as 0 pixels, not as what the memory held
+        vkMapMemory(gpu.device, rm, 0u, VK_WHOLE_SIZE, 0u, &zero);
+        std::memset(zero, 0, size_t(bi.size));
+        vkUnmapMemory(gpu.device, rm);
         VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
         cai.commandPool = pool;
         cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
@@ -831,8 +821,7 @@ void Versions()
 int main()
 {
     std::fflush(stdout);
-    if (fork() == 0) { Versions(); std::fflush(stdout); _exit(0); }   // in a child, as every case: the parent holds no Vulkan state
-    wait(nullptr);
+    childprobe::Run([] { Versions(); }, 0u);   // in a child, as every case: the parent holds no Vulkan state
     Case("1. the device:", [] { Support(); });
     std::printf("Lesson 83's triangle in each quadrant; draws 2 and 3 inside the condition:\n");
     Case("2. a predicate of 1:", [] { Draws(1u, false); }, 60u);

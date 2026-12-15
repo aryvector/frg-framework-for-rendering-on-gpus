@@ -38,7 +38,7 @@ def bar(s, x0, y, scale, members, sizes, names, cols, stride):
 
 
 def vec3():
-    """Steps 2 and 7: three pairs of members, where the shader put them (make.out 6, 9, 12)."""
+    """Step 2: three pairs of members, where the shader put them (make.out 6, 9, 12)."""
     s = Svg(760, 220, 'l88-vec3')
     s.text(20, 18, 'where the shader put two members, one byte 10 pixels; dashed: the stride of an array of them', 12, INK, bold=True)
     rows = [(6, ['float', 'vec3'], [4, 12], ['blue', 'green'], 'C++, float then float[3]: 0 and 4'),
@@ -54,8 +54,8 @@ def vec3():
 
 
 def record():
-    """Steps 4 and 9: four scene records, 92 bytes in C++, read by a shader that steps by 96 (make.out 21, 47-52)."""
-    s = Svg(760, 268, 'l88-record')
+    """Step 4: four scene records, 92 bytes in C++, read by a shader that steps by 96 (make.out 21, 47-52)."""
+    s = Svg(760, 160, 'l88-record')
     stride, offs = measured(21)
     s.text(20, 18, 'the scene record: what C++ wrote without the padding, and where the shader read', 12, INK, bold=True)
     scale = 1.7
@@ -72,13 +72,6 @@ def record():
     mx = x0 + (stride + offs[5]) * scale
     s.line(mx, 68, mx, 100, col='#C53030')
     s.text(mx + 4, 88, 'element 1\'s material: byte 184, record 2\'s first', 11, '#742A2A')
-    lines = ['element 0: from byte 0 in both; read right',
-             'element 1: from 96, where C++ wrote record 1 from 92: 4 bytes on; its material read 1065353216,',
-             'the bits of 1.0, the first float of record 2\'s transform',
-             'element 2: from 192, 8 bytes on, its last 12 bytes record 3\'s first;',
-             'and length() 368 / 96 = 3: element 3 never read']
-    for k, t in enumerate(lines):
-        s.text(20, 176 + k * 18, t, 11, INK)
     return s.html()
 
 

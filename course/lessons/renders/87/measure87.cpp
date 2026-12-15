@@ -1,14 +1,11 @@
 // Lesson 87's measurements, in plain Vulkan with the validation layer: what the device offers of transform feedback;
 // what a capture writes for lists and strips; a buffer too small and the query that counts it; a capture resumed from
 // a counter and drawn again by its byte count; the rasterizer on and off; and the rules as the layer checks them.
+// Each case of section 9 runs in a child process (childprobe.hpp, beside this file), so that one the driver cannot
+// survive ends only itself.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <dlfcn.h>
-#include <execinfo.h>
-#include <sys/wait.h>
-#include <ucontext.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -117,32 +114,30 @@ const char* Name(VkResult r)
     }
 }
 
-// A crash in a child says where it happened: the libraries of the frames from the faulting instruction outward, each
-// once, as dladdr names them; then the child ends by the same signal, so Case still reports it.
-void OnCrash(int sig, siginfo_t*, void* context)
+// A crash in a child says where it happened: the modules (the program or a DLL) of the frames from the faulting
+// instruction outward, each once, as childprobe::ModuleOf names them; then the child ends with the exception's code,
+// so Case still reports it.
+void OnCrash(unsigned long, const void* address)
 {
-    void* frames[32];
-    const int n = backtrace(frames, 32);
-    const void* pc = reinterpret_cast<const void*>(static_cast<const ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]);
-    int from = 0;
-    while (from < n && frames[from] != pc) ++from;            // the frames before it are this handler's
+    void* frames[62];
+    const USHORT n = CaptureStackBackTrace(0u, 62u, frames, nullptr);
+    USHORT from = 0u;
+    while (from < n && frames[from] != address) ++from;      // the frames before it are this handler's and Windows'
+    std::vector<const void*> chain;
+    if (from < n) chain.assign(frames + from, frames + n);
+    else chain.push_back(address);                           // the walk did not reach it: the faulting module alone
     std::string line = "    the crash was in";
     std::string last;
-    for (int i = from; i < n; ++i)
+    for (const void* f : chain)
     {
-        Dl_info info{};
-        if (!dladdr(frames[i], &info) || !info.dli_fname) continue;
-        const char* slash = std::strrchr(info.dli_fname, '/');
-        const std::string lib = slash ? slash + 1 : info.dli_fname;
-        if (lib == last) continue;
-        line += (last.empty() ? " " : ", called from ") + lib;
-        last = lib;
-        if (lib == "m87") break;                               // this program: what called it is not of interest
+        const std::string module = childprobe::ModuleOf(f);
+        if (module.empty() || module == last) continue;
+        line += (last.empty() ? " " : ", called from ") + module;
+        last = module;
+        if (module == "m87.exe") break;                      // this program: what called it is not of interest
     }
     std::printf("%s\n", line.c_str());
     std::fflush(stdout);
-    signal(sig, SIG_DFL);
-    raise(sig);
 }
 
 template <typename Body>
@@ -150,23 +145,8 @@ void Case(const char* title, Body body, unsigned seconds = 10u)
 {
     std::printf("%s\n", title);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        struct sigaction crash{};
-        crash.sa_sigaction = OnCrash;
-        crash.sa_flags = SA_SIGINFO;
-        sigaction(SIGSEGV, &crash, nullptr);
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    const childprobe::Ended e = childprobe::Run([&] { childprobe::OnCrash(OnCrash); body(); }, seconds, title);
+    if (e.hung || e.crashed || e.missed) std::printf("    the process %s\n", childprobe::How(e).c_str());
 }
 
 

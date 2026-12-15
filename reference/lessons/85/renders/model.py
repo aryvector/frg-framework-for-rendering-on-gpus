@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
 """A model of Lesson 85's two scenes on the CPU, written apart from the apps: each README's objects from the seed
 (PCG32, as Common/CpuRandom.hpp does it), each camera's matrix, its planes, and the test of a bounding sphere against
 them; then the same scene under each wrong test. It prints how many objects each test keeps, and which objects a
-wrong test loses or gains.     python3 model.py > model.out
+wrong test loses or gains.     python model.py > model.out
 
 Floats are numpy float32 where the apps' are float; the matrices and the tests are in double, so an object whose sphere
 only just touches a plane could come out differently on a GPU. None here does: the nearest is printed."""

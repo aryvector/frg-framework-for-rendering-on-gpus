@@ -380,7 +380,8 @@ FRG_TEST("On the GPU: ObjectRecords are read right, and unpadded ones from 4 byt
 
 FRG_TEST("An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it",
          "GpuScene.hpp promises an empty struct size 0 and alignment 4 (std430) or 16 (std140). RecordsInBuffer divides "
-         "by the size: for a size of 0 it must say none, not divide by 0, which ends the whole run with a crash.",
+         "by the size: for a size of 0 it must say none, not divide by 0, which TestEngine reports as a crash, CRASHED "
+         "'Divide by zero error'.",
          "The struct's alignment starts at 4 or 16 before any member raises it; RecordsInBuffer returns 0 for a size of "
          "0 before it divides.")
 {

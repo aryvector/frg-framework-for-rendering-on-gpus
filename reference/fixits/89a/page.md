@@ -6,8 +6,8 @@ A colleague's mesh shader finds its meshlet from its group's place in the launch
 arithmetic in C++, `MeshletOf`, which their tests use to check a launch before it is drawn. `main.cpp` spreads a launch
 for 2500 meshlets with your Lesson 89 `SplitGroupCount`, on a GPU whose x limit is 1000, then walks every group of the
 launch as the GPU would and asks `MeshletOf` which meshlet it draws. It passes when every meshlet is drawn exactly once.
-It builds on your Lesson 89, so FixIt runs it only once `TestEngine 89` has passed. Fix `Meshlets.hpp`; leave `main.cpp`
-as it is.
+It builds on your Lesson 89, so `FixIt.bat 89a` runs it only once `TestEngine.bat 89` has passed. Fix `Meshlets.hpp`;
+leave `main.cpp` as it is.
 
 @output
 The launch is 834 by 3. 334 groups exit as if past the last meshlet, and 332 meshlets are never drawn, the first of

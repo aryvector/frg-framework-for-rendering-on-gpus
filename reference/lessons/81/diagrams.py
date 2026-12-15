@@ -9,9 +9,10 @@ INK, SOFT = '#2D3748', '#718096'
 
 def route():
     s = Svg(760, 92, 'l81-route')
-    boxes = [(150, ['Steps 1 to 5', 'queries, measured'], 'purple'), (80, ['Step 6', 'the file'], 'grey'),
-             (100, ['Step 7', 'statistics'], 'blue'), (100, ['Step 8', 'the pools'], 'blue'),
-             (100, ['Step 9', 'visible?'], 'blue'), (100, ['Step 10', 'record, read'], 'green'), (70, ['Step 11', 'tests'], 'grey')]
+    boxes = [(116, ['Steps 1 to 5', 'measured'], 'purple'), (66, ['Step 6', 'the file'], 'grey'),
+             (90, ['Step 7', 'statistics'], 'blue'), (90, ['Step 8', 'the pools'], 'blue'),
+             (90, ['Step 9', 'visible?'], 'blue'), (90, ['Step 10', 'record, read'], 'green'),
+             (90, ['Step 11', 'copy on GPU'], 'green'), (62, ['Step 12', 'tests'], 'grey')]
     x = 8
     for k, (w, text, col) in enumerate(boxes):
         if k:
@@ -22,7 +23,7 @@ def route():
 
 
 def squares():
-    """Step 2: the 64 x 64 target and the squares drawn, each in its own query (renders/make.out 3-11)."""
+    """Step 2: the 64 x 64 target and the squares drawn, each in its own query (renders/make.out 4-12)."""
     s = Svg(760, 300, 'l81-squares')
     s.text(20, 18, 'the 64 x 64 target, seen from the front; each draw in its own occlusion query', 12, INK, bold=True)
     x0, y0, k = 20, 34, 3.5          # 1 pixel = 3.5 units
@@ -106,32 +107,6 @@ def read_words():
     s.text(20, 238, 'the stride is the values a query and one more word: the availability Vulkan writes after them', 12,
            INK)
     s.text(20, 256, 'an availability of 0: the query has no answer, and its values are not to be read', 12, SOFT)
-    return s.html()
-
-
-def copy_words():
-    """Step 11: the 168-byte buffer of the copy's test: RecordCopyResults(cb, words, 8, 1) of an occlusion pool of 4, then
-    RecordCopyResults(cb, words, 56) of a statistics pool of 2 queries, 6 statistics each."""
-    s = Svg(760, 250, 'l81-copy')
-    gap = 6
-    s.text(20, 18, 'occlusion pool, offset 8, firstQuery 1, count to the last: 3 queries, a stride of 16 bytes', 12, INK,
-           bold=True)
-    x, w = 20, 175
-    for top, bottom, col, dashed in [('bytes 0 to 8', 'the fill, kept', 'grey', True),
-                                     ('bytes 8 to 24', 'query 1: value, availability', 'blue', False),
-                                     ('bytes 24 to 40', 'query 2: value, availability', 'blue', False),
-                                     ('bytes 40 to 56', 'query 3: value, availability', 'blue', False)]:
-        s.box(x, 28, w, 44, [top, bottom], col, 11, bold_first=True, dashed=dashed)
-        x += w + gap
-    s.text(20, 104, 'statistics pool, offset 56, every query: 2 queries, a stride of 56 bytes', 12, INK, bold=True)
-    x, w = 20, 357
-    for top, bottom in [('bytes 56 to 112', 'query 0: 6 values, then availability'),
-                        ('bytes 112 to 168', 'query 1: 6 values, then availability')]:
-        s.box(x, 114, w, 44, [top, bottom], 'green', 11, bold_first=True)
-        x += w + gap
-    s.text(20, 190, 'each query: its values, then its availability, 8 bytes each, as Read reads them (Step 10)', 12, INK)
-    s.text(20, 208, 'the copy waits on the GPU, so every availability copied is not 0', 12, INK)
-    s.text(20, 226, 'query 0 of the occlusion pool is not copied: firstQuery is 1', 12, SOFT)
     return s.html()
 
 

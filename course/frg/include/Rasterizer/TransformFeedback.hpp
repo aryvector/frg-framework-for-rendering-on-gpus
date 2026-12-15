@@ -76,7 +76,8 @@ struct TransformFeedbackSupport final
  * @brief   What is wrong with binding @p bufferSize bytes made with @p usage at capture binding @p binding, from
  *          @p offset, @p size bytes (VK_WHOLE_SIZE: to the end); empty when nothing. Each problem ends with the VUID
  *          the layer gives it (Lesson 87, Step 6), all of vkCmdBindTransformFeedbackBuffersEXT, except a size above the
- *          buffer's: pSizes-02362 is 1.3.275's name, and layer 1.4.357 reports it as pOffsets-02363:
+ *          buffer's, which ends pSizes-02362, a VUID the 1.4.357 registry does not have (layer 1.4.357 reports
+ *          that binding as pOffsets-02363):
  *          * the binding not below @p support's maxBuffers (firstBinding-02356; the layer adds 02357, for the first
  *            binding plus the count, which for one binding is the same rule, so the engine reports one);
  *          * the usage without VK_BUFFER_USAGE_TRANSFORM_FEEDBACK_BUFFER_BIT_EXT (pBuffers-02360);

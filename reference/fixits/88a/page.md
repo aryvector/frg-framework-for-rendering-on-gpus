@@ -7,11 +7,11 @@ A colleague's particles are written by C++ and moved by a compute shader, which 
 side, "the same three members, in the same order". `main.cpp` compares the two with your Lesson 88 `LayoutStruct` and
 `CompareLayout`, then reads three particles from the bytes C++ wrote as the shader would, at the stride and offsets your
 `LayoutStruct` gives. It passes when nothing is reported and each particle reads back what C++ wrote. It builds on your
-Lesson 88, so FixIt runs it only once `TestEngine 88` has passed. Fix `Particles.hpp`; leave `main.cpp` as it is.
+Lesson 88, so FixIt runs it only once `TestEngine.bat 88` has passed. Fix `Particles.hpp`; leave `main.cpp` as it is.
 
 @output
 Three problems: two members at the wrong offsets, and the stride. No particle reads back what C++ wrote, not even the
-first.
+first, and the 84 bytes C++ wrote hold only 2 particles at the shader's stride.
 
 @hint1
 Lesson 88, Step 2: where did the shader put a `vec3` that follows a `vec3`, and a `float` that follows a `vec3`? Then:

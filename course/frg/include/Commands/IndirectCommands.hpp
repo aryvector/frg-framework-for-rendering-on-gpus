@@ -8,7 +8,7 @@
  *          and draws each as vkCmdDraw would with those four numbers. The buffer can be written by the CPU or by a
  *          shader, so a compute pass can decide what is drawn. The validation layer checks the call: the offset, the
  *          stride, the count against the features, the buffer's size and usage. Its default checks do not read what is
- *          in the buffer; its GPU-assisted validation, off by default and slower, does (Lesson 82, Step 2).
+ *          in the buffer; its GPU-assisted validation, off by default, does (Lesson 82, Step 2).
  */
 #pragma once
 
@@ -73,7 +73,7 @@ struct IndirectLimits final
  *          drawIndirectFirstInstance, whose description says: "If this feature is not enabled, the firstInstance member
  *          of all VkDrawIndirectCommand and VkDrawIndexedIndirectCommand structures that are provided to the
  *          vkCmdDrawIndirect and vkCmdDrawIndexedIndirect commands must be 0." The layer's default checks cannot see
- *          them: they are in the buffer. Its GPU-assisted validation, off by default and slower, reports them
+ *          them: they are in the buffer. Its GPU-assisted validation, off by default, reports them
  *          (VUID-VkDrawIndirectCommand-firstInstance-00501; Lesson 82, Step 2). Empty with the feature.
  */
 [[nodiscard]] std::vector<uint32_t> FirstInstanceViolations(const std::vector<VkDrawIndirectCommand>& commands,

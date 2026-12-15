@@ -7,6 +7,28 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 81 TO 90 ON WINDOWS, 15 December
+
+Lessons 81 to 90 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357 on lavapipe, as Lessons 01
+to 80 below, their fixits and shipped files included, and are in the fourth shape (the app lessons 83, 85, 86 and 90
+in the mixed shape: a shader step that holds the lesson's idea is a "Work it out" step). Each lesson was redone by one
+agent and reviewed by another that did not write it; every finding was fixed and re-checked. Lessons 91 to 154 are
+not redone yet.
+
+Checked 15 December, each run here:
+- traces: 10 of 10 lessons hold every check; page code blocks against the traces: 10 of 10;
+- answer lines outside the held parts: 0;
+- shipped files (`lessons/renders/81` to `90`, 353 files): no trace program, no answer, none empty; the lines the
+  answer-line scan flags are the app lessons' `variants/*.patch` and generic set-up lines in `measureNN.cpp`, each
+  judged so;
+- fixits 80a to 90a: each broken version fails and each fixed version passes; their outputs are runs made here;
+- pictures on pages 81 to 90: 37, all identical, every channel of every pixel, to a render made here;
+- pages: `tools/check_pages.py` all ok; 13979 links and anchors, 0 broken; terms (140), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (28 minutes, lavapipe): exit 0. Its report against
+  the run for Lessons 76 to 80, times aside, differs in no line: the engine's tests against the reference engine
+  1305 of 1305, the reference apps 105 of 107 (the two failures Lesson 76's apps, which need sparse binding).
+
 ## LESSONS 76 TO 80 ON WINDOWS, 14 December
 
 Lessons 76 to 80 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357, as Lessons 01 to 75 below,

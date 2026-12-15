@@ -1,5 +1,5 @@
 """Lesson 83, App A: how many houses of each kind the README's Hash and KindOf give for seed 83, by range of plots.
-Lists are [cottages, barns, towers].   python3 kinds.py > kinds.out"""
+Lists are [cottages, barns, towers].   python kinds.py > kinds.out"""
 M=0xFFFFFFFF
 def Hash(x):
     state=(x*747796405+2891336453)&M

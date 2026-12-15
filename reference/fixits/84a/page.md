@@ -7,7 +7,7 @@ each, "all a yes or no needs". `main.cpp` writes the predicates of eight objects
 each one's place with your Lesson 84 `ValidatePredicate`, reads each as the GPU does, the 32 bits at its offset, and
 asks your `Executes` whether its draw would run (past the buffer's end nothing is defined; `main.cpp` reads 0 there).
 It passes when nothing is reported and exactly the seen objects would be drawn. It builds on your Lesson 84, so FixIt
-runs it only once `TestEngine 84` has passed. Fix `Predicates.hpp`; leave `main.cpp` as it is.
+runs it only once `TestEngine.bat 84` has passed. Fix `Predicates.hpp`; leave `main.cpp` as it is.
 
 @output
 Your check reports most offsets. Hidden objects 1 and 2 would be drawn, and seen object 7 would not be.

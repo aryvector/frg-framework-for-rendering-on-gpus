@@ -1,3 +1,4 @@
+== the synchronization feature alone
 64 objects of radius 0.15 on an 8 x 8 grid, the region -0.5 to 0.5; # drawn, . not:
 1. kept when the bounds touch the region:
     the count after each frame: 32; objects drawn: 32
@@ -62,39 +63,144 @@
     the layer: nothing
 7. as 6, no barrier from the shader to the indirect read:
     the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
-      SYNC_DRAW_INDIRECT_INDIRECT_COMMAND_READ,
-      after SYNC_COMPUTE_SHADER_SHADER_STORAGE_WRITE
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+8. as 6, no barrier from the fill to the shader:
     the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
-      SYNC_DRAW_INDIRECT_INDIRECT_COMMAND_READ,
-      after SYNC_COPY_TRANSFER_WRITE
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+      a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+9. as 6, that barrier's source stage CLEAR instead of ALL_TRANSFER:
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+    the layer: nothing
+10. as 7, the commands' binding without writeonly:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+11. as 6, the fill recorded after the dispatch, the barriers where they were:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+      a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
+    the count after each frame: 0; objects drawn: 0
+    the picture: no object at all
+12. as 1, the device made without multiDrawIndirect enabled:
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+    the layer: nothing
+13. as 1, every object a slot, the culled ones written with instanceCount 0:
+    the count after each frame: 64; objects drawn: 32
+       . . . . . . . .
+       . . # # # # . .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . . # # # # . .
+       . . . . . . . .
+    the layer: nothing
+== with syncval_shader_accesses_heuristic on
+64 objects of radius 0.15 on an 8 x 8 grid, the region -0.5 to 0.5; # drawn, . not:
+1. kept when the bounds touch the region:
+    the count after each frame: 32; objects drawn: 32
+    firstInstance in slots 0 to 7: 10 11 12 13 17 18 19 20
+       . . . . . . . .
+       . . # # # # . .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . . # # # # . .
+       . . . . . . . .
+    the layer: nothing
+2. kept when the centre is in the region:
+    the count after each frame: 16; objects drawn: 16
+       . . . . . . . .
+       . . . . . . . .
+       . . # # # # . .
+       . . # # # # . .
+       . . # # # # . .
+       . . # # # # . .
+       . . . . . . . .
+       . . . . . . . .
+    the layer: nothing
+3. kept when the centre is in the region grown by the radius:
+    the count after each frame: 36; objects drawn: 36
+       . . . . . . . .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . . . . . . . .
+    the layer: nothing
+4. as 1, firstInstance the slot instead of the object:
+    the count after each frame: 32; objects drawn: 32
+    firstInstance in slots 0 to 7: 0 1 2 3 4 5 6 7
+       # # # # # # # #
+       # # # # # # # #
+       # # # # # # # #
+       # # # # # # # #
+       . . . . . . . .
+       . . . . . . . .
+       . . . . . . . .
+       . . . . . . . .
+    the layer: nothing
+5. as 1, three frames, the count never filled with 0:
+    the count after each frame: 32, 64, 96; objects drawn: 32
+       . . . . . . . .
+       . . # # # # . .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . # # # # # # .
+       . . # # # # . .
+       . . . . . . . .
+    the layer: nothing
+6. as 1, synchronization validation on:
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+    the layer: nothing
+7. as 6, no barrier from the shader to the indirect read:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads indirect VkBuffer, which was previously written by vkCmdDispatch
+      a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
     the count after each frame: 32; objects drawn: 32
     the picture: the same objects as case 1
     the layer's errors in all: 2
 8. as 6, no barrier from the fill to the shader:
     the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDispatch:
-      SYNC_COMPUTE_SHADER_SHADER_STORAGE_READ,
-      after SYNC_COPY_TRANSFER_WRITE
+      Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer, which was previously written by vkCmdFillBuffer
+      through descriptor binding 1
+      a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
     the count after each frame: 32; objects drawn: 32
     the picture: the same objects as case 1
 9. as 6, that barrier's source stage CLEAR instead of ALL_TRANSFER:
-    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDispatch:
-      SYNC_COMPUTE_SHADER_SHADER_STORAGE_READ,
-      after SYNC_COPY_TRANSFER_WRITE
     the count after each frame: 32; objects drawn: 32
     the picture: the same objects as case 1
+    the layer: nothing
 10. as 7, the commands' binding without writeonly:
     the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
-      SYNC_DRAW_INDIRECT_INDIRECT_COMMAND_READ,
-      after SYNC_COPY_TRANSFER_WRITE
+      vkCmdDrawIndirectCount reads indirect VkBuffer, which was previously written by vkCmdDispatch
+      a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
     the count after each frame: 32; objects drawn: 32
     the picture: the same objects as case 1
+    the layer's errors in all: 2
 11. as 6, the fill recorded after the dispatch, the barriers where they were:
     the layer: SYNC-HAZARD-WRITE-AFTER-READ, at vkCmdFillBuffer:
-      SYNC_COPY_TRANSFER_WRITE,
-      after SYNC_COMPUTE_SHADER_SHADER_STORAGE_READ
+      vkCmdFillBuffer writes to dstBuffer VkBuffer, which was previously read by vkCmdDispatch
+      a prior read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT
     the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
-      SYNC_DRAW_INDIRECT_INDIRECT_COMMAND_READ,
-      after SYNC_COPY_TRANSFER_WRITE
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+      a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
     the count after each frame: 0; objects drawn: 0
     the picture: no object at all
     the layer's errors in all: 2

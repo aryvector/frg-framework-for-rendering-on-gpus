@@ -24,7 +24,7 @@ hint One barrier after the count is set to 0, and one after the meshlets are tes
 
 pixel 393 206 rgb 140 63 34 tol 3
 title A triangle has the colour of its own facet
-why This pixel is in the second triangle of a square of meshlet 42, on the head. Its colour is the meshlet's tint in the light its facet gets: rgb(140, 63, 34). A colour handed over as a flat output of the vertices is the provoking vertex's (Lesson 22, Step 4), and a meshlet's vertices are shared: this triangle's first vertex is also the first vertex of the triangle to its right, whose colour it would then show. A triangle whose vertices are in the wrong order is culled as a back face, and what shows here is the inside of the head's far side.
+why This pixel is in the second triangle of a square of meshlet 42, on the head. Its colour is the meshlet's tint in the light its facet gets: rgb(140, 63, 34). A colour handed over as a flat output of the vertices is the provoking vertex's (Lesson 22, Step 4), and a meshlet's vertices are shared: this triangle's first vertex is also the first vertex of the triangle to its right, whose colour it would then show. A triangle whose vertices are in the wrong order is culled as a back face, and this pixel then shows another colour.
 hint The colour is a perprimitiveEXT output, written once a triangle, beside its three vertex numbers. The triangles: (a, b, d) and (d, b, c), with a top left, b below a, c below d.
 
 pixel 407 207 rgb 109 49 26 tol 3

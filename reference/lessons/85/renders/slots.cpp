@@ -1,6 +1,6 @@
 // Lesson 85, App B's table of materials: the calls App B makes to Lesson 41's BindlessIndexAllocator over its first
 // three frames (12 slots, 1 frame in flight), and what each slot holds while each frame is being drawn, after the app
-// has made the next season's materials ready. Run against the reference allocator by slots.sh.
+// has made the next season's materials ready. Run against the reference allocator by slots.py.
 //   name      a material the frame being drawn reads, and the next frame will too
 //   (name)    given back for the next season: the frame being drawn still reads it, so the slot waits
 //   +name     the next season's, written while the frame is drawn into a slot no draw reads

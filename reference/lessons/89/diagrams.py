@@ -25,7 +25,7 @@ def pipelines():
     """Steps 1 and 8: the stages of a classic pipeline and of a mesh pipeline."""
     s = Svg(760, 190, 'l89-pipelines')
     s.text(20, 18, 'the stages of a classic pipeline, then of a mesh pipeline', 12, INK, bold=True)
-    classic = [('vertex input', 'grey'), ('input assembly', 'grey'), ('vertex shader', 'blue'), ('rasterizer', 'grey'),
+    classic = [('vertex input', 'grey'), ('vertex shader', 'blue'), ('primitive assembly', 'grey'), ('rasterizer', 'grey'),
                ('fragment shader', 'blue')]
     mesh = [('task shader, optional', 'green'), ('mesh shader', 'green'), ('rasterizer', 'grey'), ('fragment shader', 'blue')]
     for row, (items, y) in enumerate([(classic, 34), (mesh, 110)]):
@@ -55,7 +55,7 @@ def launch():
              'without it: a sixth, from group (2, 1), id 5',
              'a launch of 5 x 1: the same five, nothing to exit',
              '',
-             'SplitGroupCount makes 3 x 2 when x allows 3: rows,',
+             'the launch Step 9 makes is 3 x 2 when x allows 3: rows,',
              '5 over 3 rounded up, 2; columns, 5 over 2', 'rounded up, 3']
     for k, t in enumerate(lines):
         if t:
@@ -63,29 +63,3 @@ def launch():
     return s.html()
 
 
-def split():
-    """Step 9: SplitGroupCount, the order of its questions, in words."""
-    return flow('l89-split', [
-        ('start', ['SplitGroupCount(groups, limits, taskShader)']),
-        ('if', ['no groups at all?', 'nothing to launch'], ['{0, 0, 0}'], 'grey', 'exit'),
-        ('do', ['take the task limits with a task shader,', 'the mesh limits without one']),
-        ('if', ['an x limit of 0?', 'limits never read from a device'], ['{0, 0, 0}: no launch,', 'and no division by 0'], 'red', 'exit'),
-        ('if', ['do they all fit on x?', 'no more groups than the x limit'], ['one row: {groups, 1, 1}'], 'green', 'exit'),
-        ('do', ['rows: the fewest rows of at most the x limit;', 'columns: the fewest per row that cover the groups', '(both in 64 bits)']),
-        ('if', ['more than one launch can hold?', 'rows past the y limit, or rows x columns', 'past the total'],
-         ['{0, 0, 0}: the caller splits', 'the work into draws'], 'red', 'exit'),
-        ('end', ['{columns, rows, 1}: at most rows - 1 groups', 'more than asked, each of which exits']),
-    ], main_w=440, side_w=250, size=12).html()
-
-
-def walk():
-    """Step 10: NeedsMaintenance4's walk through the SPIR-V, in words."""
-    return flow('l89-walk', [
-        ('start', ['NeedsMaintenance4(spirv)']),
-        ('do', ['skip the five-word header: start at word 5']),
-        ('if', ['no words left?', 'the walk reached the end'], ['false: nothing found'], 'grey', 'exit'),
-        ('do', ['read this instruction\'s first word:', 'its length (high 16 bits) and opcode (low 16)']),
-        ('if', ['a length of 0, or past the end?', 'the stream is broken'], ['false: stop, rather than loop', 'or read past the array'], 'red', 'exit'),
-        ('if', ['OpExecutionModeId of 3 words or more,', 'its mode LocalSizeId?'], ['true: maintenance4 needed'], 'green', 'exit'),
-        ('do', ['move on by the length, to the next instruction;', 'then back to "no words left?"']),
-    ], main_w=440, side_w=250, size=12).html()

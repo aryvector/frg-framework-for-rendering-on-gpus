@@ -4,13 +4,11 @@
 // LocalSizeId without maintenance4, outputs past the limits, a launch past the group limit.
 // The callback returns VK_FALSE, so a call the layer reports goes on to the driver; STOP=1 makes it return VK_TRUE, as
 // the tests' callback does, and the layer then stops the call it reported.
+// Each case runs in a child process (childprobe.hpp, beside this file), so that one the driver cannot survive ends only
+// itself.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <dlfcn.h>
-#include <sys/wait.h>
-#include <ucontext.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -186,22 +184,14 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// A crash in a child: which call of ours it was inside, and in which library the faulting instruction is.
-void OnFault(int sig, siginfo_t*, void* context)
+// A crash in a child: which call of ours it was inside, and in which module (the program or a DLL) the faulting
+// instruction is. The child then ends with the exception's code, and Case reports it.
+void OnFault(unsigned long code, const void* address)
 {
-    const auto* uc = static_cast<const ucontext_t*>(context);
-    void* ip = reinterpret_cast<void*>(uc->uc_mcontext.gregs[REG_RIP]);
-    Dl_info info{};
-    const char* lib = "an unknown place";
-    if (dladdr(ip, &info) != 0 && info.dli_fname != nullptr)
-        lib = std::strrchr(info.dli_fname, '/') ? std::strrchr(info.dli_fname, '/') + 1 : info.dli_fname;
+    const std::string module = childprobe::ModuleOf(address);
+    std::printf("    exception 0x%08lX inside %s; the fault in %s\n", code, g_call ? g_call : "none of our calls",
+                module.empty() ? "an unknown place" : module.c_str());
     std::fflush(stdout);
-    char line[200];
-    const int n = std::snprintf(line, sizeof line, "    signal %d inside %s; the fault in %s\n", sig,
-                                g_call ? g_call : "none of our calls", lib);
-    if (n > 0) (void)!write(1, line, size_t(n));
-    signal(sig, SIG_DFL);
-    raise(sig);
 }
 
 // Runs body in a child process, which has seconds to finish; says how it ended if not normally.
@@ -210,23 +200,8 @@ void Case(const char* title, Body body, unsigned seconds = 10u)
 {
     std::printf("%s\n", title);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        struct sigaction fault{};
-        fault.sa_sigaction = OnFault;
-        fault.sa_flags = SA_SIGINFO;
-        sigaction(SIGSEGV, &fault, nullptr);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    const childprobe::Ended e = childprobe::Run([&] { childprobe::OnCrash(OnFault); body(); }, seconds, title);
+    if (e.hung || e.crashed || e.missed) std::printf("    the process %s\n", childprobe::How(e).c_str());
 }
 
 

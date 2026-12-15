@@ -316,12 +316,12 @@ FRG_TEST("On the GPU: a mesh pipeline draws five meshlets from a 3 x 2 launch",
     FRG_CHECK_NO_VALIDATION_ERRORS(watch);
 }
 
-// Last in the lesson: without its guards, SplitGroupCount divides by 0 here, and on x86-64 a division by 0 stops the
-// whole run.
+// Last in the lesson: without its guards, SplitGroupCount divides by 0 here, an integer division by zero that ends
+// this test as a crash (TestEngine: CRASHED, "Divide by zero error").
 FRG_TEST("Limits never read, or a count near 2^32, give nothing rather than a division by 0",
          "MeshLimits starts at 0: an x limit of 0 is a device without mesh shaders, and groups over it divides by 0. Near "
          "2^32 groups, groups + the x limit - 1 passes 32 bits; wrapped, the rows come out 0 and the columns divide by "
-         "them. On x86-64 a division by 0 stops the program, so if this test crashed, that is where to look.",
+         "them. A division by 0 crashes the test, so if this test crashed, that is where to look.",
          "count[0] of 0: {0, 0, 0} before anything divides by it; rows and columns worked out in 64 bits.")
 {
     const GroupCount n = SplitGroupCount(10u, MeshLimits{});   // a device without mesh shaders

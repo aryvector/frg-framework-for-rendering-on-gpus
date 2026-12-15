@@ -6,7 +6,7 @@ A colleague's `MeshPool.hpp` appends meshes to one vertex array and one index ar
 its own first vertex, and returns the indexed indirect command that draws each. `main.cpp` adds a triangle, a quad and
 a triangle, checks the call with your Lesson 82 `ValidateIndirectDraw`, and works out, as `vkCmdDrawIndexedIndirect`
 does, which vertices each command reads: index `firstIndex + k`, plus `vertexOffset`. It passes when every command
-reads exactly its own mesh's vertices. It builds on your Lesson 82, so FixIt runs it only once `TestEngine 82` has
+reads exactly its own mesh's vertices. It builds on your Lesson 82, so FixIt runs it only once `TestEngine.bat 82` has
 passed. Fix `MeshPool.hpp`; leave `main.cpp` as it is.
 
 @output

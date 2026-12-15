@@ -329,7 +329,7 @@ FRG_TEST("A capture buffer bound by the rules has no problem",
 FRG_TEST("Each broken rule of a capture buffer is reported with its VUID",
          "Lesson 87 measured layer 1.4.357 reporting each: 02356 for binding 4 of 4, 02360 for the usage, 02359 for an offset "
          "of 2, 02358 for an offset of 256 in 256 bytes, 02363 for a size of 512 and for 200 bytes from offset 100; "
-         "1.3.275's registry calls the size of 512 02362, as this test does.",
+         "this test expects the engine's own 02362 for the size of 512, a VUID the 1.4.357 registry does not have.",
          "One problem a rule, each ending with its VUID; all of them collected; offset + size compared without "
          "wrapping.")
 {

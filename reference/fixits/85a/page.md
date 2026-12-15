@@ -7,8 +7,8 @@ runs: the two buffers every frame shares, 64 commands and the count, and `Cull`,
 does. `main.cpp` culls three frames with it, the region moved each frame, checks each frame's draw with your Lesson 82
 `ValidateIndirectDraw`, a count of commands as the count buffer holds it, and draws as `vkCmdDrawIndirectCount` does: as
 many commands as the count says, at most 64. It passes when nothing is reported and each frame draws exactly the objects
-it keeps. It builds on your Lesson 82, so FixIt runs it only once `TestEngine 82` has passed. Fix `CullModel.hpp`; leave
-`main.cpp` as it is.
+it keeps. It builds on your Lesson 82, so FixIt runs it only once `TestEngine.bat 82` has passed. Fix `CullModel.hpp`;
+leave `main.cpp` as it is.
 
 @output
 The first frame is right. The second draws objects it did not keep, and some twice; the third is reported, draws more

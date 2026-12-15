@@ -104,7 +104,7 @@ All three start with `#version 460` and require the extension `GL_EXT_mesh_shade
   `gl_WorkGroupID.x + gl_WorkGroupID.y x gl_NumWorkGroups.x`. A number of 198 or more is no meshlet: nothing is
   kept, and nothing is read, for it.
 - A meshlet is kept when its sphere, `MeshletBound`, reaches into the view: for each of the view's four sides, left,
-  right, bottom and top, the sphere's centre is no further outside than its radius. The four sides come from the
+  right, top and bottom, the sphere's centre is no further outside than its radius. The four sides come from the
   matrix: with its rows r0 to r3, `r3 + r0`, `r3 - r0`, `r3 + r1` and `r3 - r1` are four planes; a plane's four numbers
   times the point (x, y, z, 1), divided by the length of its first three, is the point's distance from that side,
   positive inside.
@@ -184,9 +184,9 @@ needs it, and push constants made for a stage the pipeline does not have. Stages
 by the app's own `ValidateMeshStages`. Three things no check can see on this GPU; write them as above, and check them
 by reading. The `barrier()` after the count is set to 0: without it the picture is right in every run here, by the
 order in which this GPU happens to run a workgroup's invocations, and with the 0 set by the last invocation instead the
-same app crashed in every run. `SetMeshOutputsEXT` told 32 triangles for a block at a pole, which writes 28: the other
-four drew nothing here. And `SplitGroupCount` told there is no task shader: this GPU's task and mesh limits are the
-same.
+same app crashed in four of five runs here, and the fifth drew what the count set to 0 by every invocation draws.
+`SetMeshOutputsEXT` told 32 triangles for a block at a pole, which writes 28: the other four drew nothing here. And
+`SplitGroupCount` told there is no task shader: this GPU's task and mesh limits are the same.
 
 ## Running it
 

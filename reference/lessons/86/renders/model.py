@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """A CPU model of Lesson 86's city (the READMEs' scene): the occluders' depth by a ray through each pixel's centre, the
 pyramid of the farthest depths, each building's test at the pyramid's level, and the count of its pixels the occluders
-leave seen. Written apart from the apps, to design the scene; versus.sh prints it beside what the apps log.
+leave seen. Written apart from the apps, to design the scene; versus.out shows its answer beside what the apps
+logged. Needs Python 3 with numpy (pip install numpy).
 
-    python3 model.py [--wall H]"""
+    python model.py [--wall H]"""
 import math, sys
 import numpy as np
 
@@ -62,7 +63,8 @@ def cast(boxes, d):
     return best
 
 def depth_of(t):
-    z = FAR * (t - NEAR) / (t * (FAR - NEAR))
+    with np.errstate(invalid='ignore'):   # a ray that hits nothing (t = inf) gives nan here; np.where puts 1.0 there
+        z = FAR * (t - NEAR) / (t * (FAR - NEAR))
     return np.where(np.isfinite(t) & (t < FAR), z, 1.0)
 
 def project(p):

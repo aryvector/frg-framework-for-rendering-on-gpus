@@ -6,7 +6,7 @@ A colleague's `Batch.hpp` packs indexed draws into the bytes of an indirect buff
 `vkCmdDrawIndexedIndirect`. `main.cpp` packs eight, draw k of 3 (k + 1) indices with first instance k, checks the call
 with your Lesson 82 `ValidateIndirectDraw`, and reads each command back from the bytes at the batch's stride, as the
 GPU would. It passes when nothing is reported and every command reads back as it was packed. It builds on your Lesson
-82, so FixIt runs it only once `TestEngine 82` has passed. Fix `Batch.hpp`; leave `main.cpp` as it is.
+82, so FixIt runs it only once `TestEngine.bat 82` has passed. Fix `Batch.hpp`; leave `main.cpp` as it is.
 
 @output
 Your check reports the stride and the buffer's size. Every command reads back with the right index count and a first
