@@ -285,7 +285,7 @@ FRG_TEST("On the GPU: one invocation a meshlet runs once a meshlet, makes the tr
 
         // One query each; reset before the draw, outside the rendering. The mesh draw's statistics leave the clipping
         // count out: a statistics query counting clipping must not be active during a mesh draw (VUID-vkCmdDrawMeshTasksEXT-
-        // pipelineStatistics-07076; layer 1.4.357 reports it, 1.3.275 does not). Its triangles come from a third query,
+        // pipelineStatistics-07076; layer 1.4.357 reports it: Lesson 92, renders/vuid07076.out). Its triangles come from a third query,
         // VK_QUERY_TYPE_MESH_PRIMITIVES_GENERATED_EXT, which the meshShaderQueries feature allows.
         const VkQueryPipelineStatisticFlags kClassic =
             VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT | VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
@@ -344,11 +344,11 @@ FRG_TEST("On the GPU: one invocation a meshlet runs once a meshlet, makes the tr
     FRG_CHECK_NO_VALIDATION_ERRORS(watch);
 }
 
-// Last in the lesson: without its guard, the lane count divides by 0 here, and a division by 0 stops the whole run.
+// Last in the lesson: without its guard, the lane count divides by 0 here, and TestEngine reports this test as CRASHED.
 FRG_TEST("An empty build, an empty meshlet, no triangle room or no invocations give 0, not a division by 0",
          "Each ratio has a divisor that can be 0: no vertices, a limit of 0 triangles, 0 invocations; and a meshlet that "
          "holds nothing has no vertices either. 0 over 0 as floats is not a number, and a lane count divided by 0 as "
-         "integers stops the program: if this test crashed, that is where to look.",
+         "integers crashes this test: if it crashed, that is where to look.",
          "Each ratio computed only when its divisor is above 0; the lane count only when threadsPerGroup is.")
 {
     const MeshletStats e = ComputeMeshletStats(MeshletBuild{}, 124u, 32u);

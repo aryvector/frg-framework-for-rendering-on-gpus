@@ -91,8 +91,8 @@ def packing(name='l99-bytes'):
     """Step 3: VkBool32 data against C++ bools, and what each entry read (make.out 2-5, 10-14)."""
     assert 'the shader saw on: tangents, fog' in OUT[3]
     seen = OUT[12].split('the shader saw on: ')[1].split(', ')
-    assert seen == ['normal map', 'tangents', 'alpha blend', 'shadows', 'soft shadows', 'fog'], seen
-    s = Svg(760, 360, name)
+    assert seen == ['normal map', 'tangents', 'alpha blend', 'shadows', 'soft shadows', 'fog', 'height fog'], seen
+    s = Svg(760, 336, name)
     s.text(20, 18, 'right: a VkBool32 for each feature, four bytes at offset 4 x i', 12, INK, bold=True)
     b, x0 = 20, 80
     for i in range(8):
@@ -119,8 +119,7 @@ def packing(name='l99-bytes'):
         asked = i in (1, 6)
         verdict = ('on' if on else 'off') + ('' if on == asked else ', wrongly')
         s.text(x0 + 12 * b, y + 11, f'entry {i}, {NAMES[i]}: reads {" ".join(reads)}, seen {verdict}', 10, '#742A2A' if on != asked else INK)
-    s.text(20, 322, 'Here a 1 in any of its four bytes made an entry read as on. The layer reported entries 5, 6 and 7, which reach', 11, INK)
-    s.text(20, 340, 'past the data; entries 0 to 4 are valid as Vulkan checks them, and read their own byte and the next three.', 11, INK)
+    s.text(20, 322, 'Entries 0 to 6 read as on exactly when one of their bytes held a 1; entry 7 read as on from what lay past the data.', 11, INK)
     return s.html()
 
 

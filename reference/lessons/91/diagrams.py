@@ -26,7 +26,7 @@ def route():
 
 def cut():
     """Steps 1 and 7: a strip of four quads cut at 4 triangles: each meshlet its own vertex list."""
-    s = Svg(760, 250, 'l91-cut')
+    s = Svg(760, 170, 'l91-cut')
     s.text(20, 18, 'four quads, eight triangles, cut into meshlets of at most 4 triangles', 12, INK, bold=True)
     x0, y0, w = 40, 50, 110
     for q in range(4):
@@ -40,12 +40,6 @@ def cut():
             s.text(x0 + v * w, yy + 4, str(n), 10, INK, 'middle')
     s.text(x0 + w, y0 + 104, 'meshlet 0: vertices 0 to 5, local 0 to 5', 12, '#1A365D', 'middle')
     s.text(x0 + 3 * w, y0 + 104, 'meshlet 1: vertices 4 to 9, local 0 to 5', 12, '#1C4532', 'middle')
-    lines = ['vertices 4 and 5 are in both: each meshlet is drawn alone, from its own list, so they are stored twice',
-             'a triangle keeps its three local indices, one byte each: at most 256 vertices a meshlet',
-             'the map from mesh vertex to local index starts empty in each meshlet: kept from meshlet 0, vertex 4',
-             'would keep local index 4 in meshlet 1, whose own list then holds only 6, 7, 8 and 9: it has no slot 4']
-    for k, t in enumerate(lines):
-        s.text(20, 182 + k * 18, t, 11, INK)
     return s.html()
 
 
@@ -103,22 +97,3 @@ def cone():
             s.text(cx, cy + 112 + k * 18, t, 11, INK, 'middle')
     s.text(20, 292, 'culled when dot(axis, view) > cutoff: sin(half-angle) when it is under 90 degrees, else 1', 11, INK)
     return s.html()
-
-
-def check():
-    """Step 8: one meshlet through ValidateMeshlets, then the one comparison; the lines are those the tests expect."""
-    return flow('l91-check', [
-        ('start', ['meshlet i of the build, i from 0', 'every line starts "meshlet i"']),
-        ('if', ['over a limit?', 'its vertexCount or triangleCount past the maximum'],
-         ['a line for each, and go on down:', '"meshlet 0: 10 vertices, more than 4"'], 'red', 'join'),
-        ('if', ['a range past its array?', 'offset + count, in 64 bits; triangles times 3'],
-         ['a line for each, none of it read, next meshlet:', '"meshlet 1: 6 vertices from 10,', 'past the build\'s 12"'], 'red', 'exit'),
-        ('do', ['each triangle t from 0, each of its 3 corners:', 'read the local index from the triangles']),
-        ('if', ['local index >= its vertexCount?', 'a slot this meshlet never filled'],
-         ['a line, ~0u onto the list given back,', 'then the next corner', '"meshlet 1, triangle 0: local index 60,', 'past its 6 vertices"'], 'red', 'exit'),
-        ('if', ['its vertex >= the mesh\'s vertexCount?', 'a vertex the mesh does not have'],
-         ['a line, and go on down:', '"meshlet 0: vertex 99, past the mesh\'s 10"'], 'red', 'join'),
-        ('do', ['the vertex onto the list given back', 'then the next corner, triangle, meshlet']),
-        ('end', ['after every meshlet, the list against the index list:', 'lengths differ: one line, the two triangle counts', 'else the first index that differs, and only that one']),
-    ], main_w=370, side_w=320, size=12).html()
-

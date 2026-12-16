@@ -1,5 +1,5 @@
 // Lesson 98, Step 9: does ValidateFrame see a plan that marks a live resource unused, or a wrong totalBytes?
-// The lesson's frame (Step 2), planned by PlanFrame, then changed by hand. Run by used98.sh; output in used98.out.
+// The lesson's frame (Step 2), planned by PlanFrame, then changed by hand. Run by used98.py; output in used98.out.
 #include "Pch.hpp"
 #include <FrameGraph/FramePlan.hpp>
 using namespace FRG::FrameGraph;

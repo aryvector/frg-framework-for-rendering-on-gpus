@@ -1,29 +1,28 @@
 # Needs files from the course maintainers' folder, MAINTAINERS, which is not part of the course: see lessons/renders/README.md.
-"""Lesson 93's mutations: each one change to the reference engine's Lesson 93 code; Test93DrawGeneration.cpp must catch every
-one not marked "(passes)".
-    python3 mutations.py COURSE > mutations.out
-The tests (TestMain, TestCraft, Test93DrawGeneration: 4 + 15 = 19 tests) are compiled once, before the loop, at -O0 as
-before (the tests' results do not depend on the optimisation); refimpl.cpp is compiled as lessonkit/fastref.py's pieces,
-so a mutation recompiles only the piece it changed, then everything is linked and run, one mutation at a time.
-A name with "sanitize" in it is built as TestEngine's sanitize mode builds (AddressSanitizer and UBSan, on the reference
-engine's pieces and at the link): such a mutation reads past the end of a vector, which the sanitizer stops on where it happens.
-ONLY='name|name' runs only those (with "unchanged"); KEEP=file keeps the whole test output of the last run; python3 /home/you/frgtools/mutcheck.py 93 counts the search
-strings without running anything.
-A mutation is CAUGHT when a test fails (or the sanitizer stops the run); MISSED when nothing failed; CRASHED when nothing
-failed but the run died (no "passing" line); BUILD FAILED when it does not compile.
-Each name starts with the build step whose rule it breaks (FRG edition, 13 November 2026); the first twenty-seven are the
-earlier edition's, renamed. A name ending "(passes)" breaks a rule no test of this lesson can see: the page says
-"checked only by reading it" (or, for the two normal-run copies of the sanitize mutations, that only sanitize mode stops
-on them), and the run shows that the tests pass. Of those two, Step 8's passes; Step 10's, measured 21 November, is
-caught in a normal run too: what lies past the list is counted as the GPU's objects, and the test gets lines it did not
-expect (ONLY='10 compare: past not checked, normal run' KEEP=keep10.out shows them)."""
-import os, shutil, subprocess, sys, tempfile
+"""Lesson 93's mutations: each one change to the reference engine's Lesson 93 code (refimpl.cpp); Test93DrawGeneration.cpp
+must catch every one not marked "(passes)".
+    python mutations.py <course folder> > mutations.out      (in a shell where cl runs: a VS Developer prompt)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (validation layer 1.4.357,
+shaderc) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, with cl and TestEngine.bat's flags.
+The tests (TestMain.cpp, TestCraft.cpp and Test93DrawGeneration.cpp: 4 + 15 = 19 tests) are compiled once, before the
+loop, against the reference's headers copied over the course's; each mutation compiles the changed refimpl.cpp again,
+links, and runs the tests. A name with "sanitize" in it is built as `TestEngine.bat 93 sanitize` builds (cl's
+/fsanitize=address, the tests compiled the same way): such a mutation reads past the end of a vector, which
+AddressSanitizer stops on where it happens.
+In cmd, `set "ONLY=name|name"` first runs only those (with "unchanged"); `set KEEP=file` keeps the whole test output of
+the last run in that file.
+Verdicts: CAUGHT when a test fails or crashes, the sanitizer stops the run, or the whole program ends before the tests'
+summary (its exit code and last line printed); MISSED when every test passed; BUILD FAILED when it does not compile.
+Each name starts with the build step whose rule it breaks. A name ending "(passes)" breaks a rule no test of this
+lesson can see: the page says "checked only by reading it", and the run shows that the tests pass. The two "normal
+run" copies of the sanitize mutations read past the end of a vector in an ordinary build: what lies there decides
+whether a test fails."""
+import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'MAINTAINERS/lessonkit')
-import fastref
 
 C = Path(sys.argv[1]); H = Path('MAINTAINERS/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     ('8 generate: no mesh check', '        if (object >= meshOfObject.size() || meshOfObject[object] >= meshes.size()) return {};', '        (void)object;'),
     ('8 generate: object id unchecked, sanitize', '        if (object >= meshOfObject.size() || meshOfObject[object] >= meshes.size()) return {};', '        if (meshOfObject[object] >= meshes.size()) return {};'),
@@ -55,7 +54,7 @@ M = [
     # FRG edition (13 November): one for each rule that had none, and the two sanitize mutations built normally
     ('8 generate: nothing visible, nothing made', '    for (const uint32_t object : visibleObjects)   // every visible object must have a mesh, before anything is counted', '    if (visibleObjects.empty()) return {};\n    for (const uint32_t object : visibleObjects)'),
     ('8 generate: room for every object', '    draws.instances.assign(total, 0u);', '    draws.instances.assign(meshOfObject.size(), 0u);'),
-    ('8 generate: object id unchecked, normal run (passes)', '        if (object >= meshOfObject.size() || meshOfObject[object] >= meshes.size()) return {};', '        if (meshOfObject[object] >= meshes.size()) return {};'),
+    ('8 generate: object id unchecked, normal run', '        if (object >= meshOfObject.size() || meshOfObject[object] >= meshes.size()) return {};', '        if (meshOfObject[object] >= meshes.size()) return {};'),
     ('9 validate: lines sorted', '        else if (visible && extra > 0) problems.push_back(name + ": in the list " + std::to_string(extra + 1) + " times");\n    }\n    return problems;', '        else if (visible && extra > 0) problems.push_back(name + ": in the list " + std::to_string(extra + 1) + " times");\n    }\n    std::sort(problems.begin(), problems.end());\n    return problems;'),
     ('9 validate: end in 32 bits (passes)', '        const uint64_t begin = cmd.firstInstance, end = uint64_t(cmd.firstInstance) + cmd.instanceCount;', '        const uint64_t begin = cmd.firstInstance, end = uint32_t(cmd.firstInstance + cmd.instanceCount);'),
     ('9 validate: end at the list\'s end refused', '        if (end > draws.instances.size())\n        {\n            problems.push_back(name + ": " + Slots(', '        if (end >= draws.instances.size())\n        {\n            problems.push_back(name + ": " + Slots('),
@@ -65,56 +64,70 @@ M = [
 ]
 for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
 
-W = Path(tempfile.mkdtemp())
-shutil.copytree(C / 'frg' / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-V = C / 'frg'
-FLAGS = ['-std=c++20', '-O0', '-I', str(W / 'include'), '-I', 'third_party', '-I', 'tests', '-DFRG_HAS_SHADERC=1']
-SAN = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']   # as TestEngine's sanitize mode
-LIBS = ['-lshaderc', '-pthread', '-lvulkan']
-env = {**os.environ, 'FRG_NO_RECORD': '1', 'ASAN_OPTIONS': 'detect_leaks=0'}
-TESTS = []                                            # compiled once: no mutation touches them
-for t in ('TestMain', 'TestCraft', 'Test93DrawGeneration'):
-    subprocess.run(['g++', *FLAGS, '-c', f'tests/{t}.cpp', '-o', str(W / f'{t}.o')], cwd=V, check=True)
-    TESTS.append(str(W / f'{t}.o'))
+SDK = os.environ['VULKAN_SDK']
+W = Path(tempfile.mkdtemp(prefix='mut93-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')                  # TestMain.cpp reads Progress.hpp
+shutil.copytree(H / 'include', W / 'frg' / 'include', dirs_exist_ok=True)       # the reference's headers over the course's
+F = W / 'frg'
+FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
+         '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1',          # TestEngine.bat's, with shaderc
+         '/I', 'include', '/I', 'third_party', '/I', 'tests', '/I', SDK + '\\Include']
+SAN = ['/fsanitize=address']                          # as TestEngine.bat's sanitize mode
+LINK = ['/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib', 'shaderc_shared.lib']
+env = {**os.environ, 'FRG_NO_RECORD': '1', 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
+TESTS = {}                                            # compiled once for each build: no mutation touches them
+for san in (False, True):
+    for t in ('TestMain', 'TestCraft', 'Test93DrawGeneration'):
+        obj = f'{t}{"-san" if san else ""}.obj'
+        subprocess.run(['cl'] + FLAGS + (SAN if san else []) + ['/c', f'tests\\{t}.cpp', f'/Fo:{obj}'], cwd=F, check=True,
+                       capture_output=True)
+        TESTS.setdefault(san, []).append(obj)
 
 
 def errors(text):
-    return [l for l in (text or '').splitlines() if 'error' in l][:2]
+    return [l.strip() for l in (text or '').splitlines() if re.search(r'error (C|LNK)\d', l)][:2]
 
 
 def run(src, tag):
-    san = SAN if 'sanitize' in tag else []
+    san = 'sanitize' in tag
+    (F / 'refimpl.cpp').write_text(src, encoding='utf-8')
+    c = subprocess.run(['cl'] + FLAGS + (SAN if san else []) + ['/c', 'refimpl.cpp', '/Fo:refimpl.obj'], cwd=F,
+                       capture_output=True, text=True, errors='replace')
+    if c.returncode: return 'BUILD FAILED', errors(c.stdout)
+    b = subprocess.run(['cl', '/nologo', *(SAN if san else []), *TESTS[san], 'refimpl.obj', '/Fe:t.exe'] + LINK, cwd=F,
+                       capture_output=True, text=True, errors='replace')
+    if b.returncode: return 'BUILD FAILED', errors(b.stdout)
     try:
-        objs = fastref.objects(src, FLAGS + san, cwd=V)    # only the piece a mutation changed is compiled again
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', errors((e.output or '') + (e.stderr or ''))
-    b = subprocess.run(['g++', *san, *TESTS, *objs, '-o', str(W / 't'), *LIBS], cwd=V, capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr)
-    try:
-        r = subprocess.run([str(W / 't'), '-r=plain'], cwd=V, capture_output=True, text=True, env=env, timeout=600)
+        r = subprocess.run([str(F / 't.exe'), '-r=plain'], cwd=F, capture_output=True, text=True, errors='replace',
+                           env=env, timeout=600)
     except subprocess.TimeoutExpired:
         return 'TIMED OUT after 600 s', ['(timed out)']
     if os.environ.get('KEEP'):                        # KEEP=file: the whole test output of the last run, kept
-        Path(os.environ['KEEP']).write_text(r.stdout + r.stderr)
-    if san and r.returncode != 0 and not any(l.strip().startswith('FAILED') for l in r.stdout.splitlines()):
-        stop = next((l.strip() for l in r.stderr.splitlines() if 'ERROR: AddressSanitizer' in l or 'runtime error' in l), 'stopped')
-        return 'stopped by the sanitizer', [stop[:120]]
+        t = tempfile.gettempdir()                     # the temporary folder holds the account's name: shown as %TEMP%
+        Path(os.environ['KEEP']).write_text((r.stdout + r.stderr).replace(t.replace('\\', '/'), '%TEMP%').replace(t, '%TEMP%'),
+                                            encoding='utf-8')
     lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if 'passing' in l), '?')
-    return passing, [l.strip() for l in lines if l.strip().startswith('FAILED')]
+    named = [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]
+    stop = next((l.strip() for l in (r.stdout + r.stderr).splitlines() if re.search(r'ERROR: AddressSanitizer', l, re.I)), None)
+    if san and stop:
+        return 'stopped by the sanitizer', named + [re.sub(r'0x[0-9a-f]+', '0x...', stop, flags=re.I)[:120]]
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), None)
+    if passing is None:                               # the whole program ended before its summary: caught
+        last = next((l.strip() for l in reversed(lines) if l.strip()), '(nothing printed)')
+        return f'no summary: the test program ended with exit code 0x{r.returncode & 0xFFFFFFFF:08X}', named + [
+            'last line: ' + last]
+    return passing, named
 
 
 p, f = run(REF, 'unchanged')
-print(f'{"unchanged":40s} {p.split(".")[0]}  {f}', flush=True)
+print(f'{"unchanged":52s} {p.split(".")[0]}  {f}', flush=True)
 ONLY = os.environ.get('ONLY', '')
 for name, a, b in M:
     if ONLY and name not in ONLY.split('|'): continue
     p, f = run(REF.replace(a, b), name)
     if p == 'BUILD FAILED':
-        print(f'{name:40s} BUILD FAILED  {f}', flush=True); continue
-    verdict = 'CAUGHT' if f else ('CRASHED' if p == '?' else 'MISSED')
-    print(f'{name:40s} {verdict} {p.split(".")[0]}  {f}', flush=True)
-shutil.rmtree(W)
-for fl in (FLAGS, FLAGS + SAN):                       # this run's objects
-    shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(fl) + '|' + str(V)), ignore_errors=True)
+        print(f'{name:52s} BUILD FAILED  {f}', flush=True); continue
+    caught = f or p.startswith(('no summary', 'stopped'))
+    print(f'{name:52s} {"CAUGHT" if caught else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

@@ -39,8 +39,8 @@ struct TargetSize final
  * rounded as asked, and never below 1.
  *
  * @warning Half of an odd size is not a whole number. Rounding 127 down gives 63, and a pass reading texel x / 2 for
- *          pixel x asks for texel 63 at its last column, one past the end: black on lavapipe (the maintainer's
- *          software GPU), and nothing from validation layer 1.4.357 (Lesson 94, Step 2). A reader that divides wants Up.
+ *          pixel x asks for texel 63 at its last column, one past the end: black on lavapipe (Mesa's software
+ *          GPU), and nothing from validation layer 1.4.357 (Lesson 94, Step 2). A reader that divides wants Up.
  */
 [[nodiscard]] VkExtent2D ResolveExtent(const TargetSize& size, VkExtent2D output) noexcept;
 

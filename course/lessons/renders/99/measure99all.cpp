@@ -1,18 +1,16 @@
 // Lesson 99, Step 3: measure99.cpp with its messenger listening to warnings and information too, and to messages of the
 // general and performance types as well as the validation type, not only to validation errors: anything that is not an
-// error is printed as "[severity ...]". Built as make.sh builds measure99.cpp; its output, with the loader's own
-// "Loader Message" lines taken out as make.sh takes them out, is all.out (22 November 2026, and again 23 November,
-// validation layer 1.4.357 on lavapipe): the same lines as make.out. all.unfiltered.out: a run with them left in.
+// error is printed as "[severity ...]". Built and run by make.py with ALL set (in cmd: set ALL=1, then
+// python make.py > all.out), which takes out the Vulkan loader's own "Loader Message" lines and counts them.
 // Lesson 99's measurements, in plain Vulkan with the validation layer: one compute shader with eight bool specialization
 // constants, each written out as the shader sees it; the specialization data as four-byte VkBool32s at their own
 // offsets, numbered from 0; numbered from 1; and packed as C++ bools, one byte each.
-// STOP=1 bash make.sh > stop.out: the messenger returns VK_TRUE, as the tests' does, and each case prints what
-// vkCreateComputePipelines returned; without a pipeline nothing is dispatched.
+// With STOP set (in cmd: set STOP=1, then python make.py > stop.out): the messenger returns VK_TRUE, as the tests'
+// does, and each case prints what vkCreateComputePipelines returned; without a pipeline nothing is dispatched.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <csignal>
 #include <cstdint>
@@ -143,26 +141,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)

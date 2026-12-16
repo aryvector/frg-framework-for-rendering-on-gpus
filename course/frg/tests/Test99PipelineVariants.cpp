@@ -192,7 +192,7 @@ FRG_TEST("Each constant is a four-byte VkBool32",
          "offsets are 0, 1, 2 ... and each entry reads its own byte and the next "
          "three, the last three entries past the data. Measured with a messenger "
          "that lets the call through: validation flagged only those three, and the "
-         "shader saw four features on that the key had off; with the tests' "
+         "shader saw five features on that the key had off; with the tests' "
          "messenger the layer stops the call and no pipeline is made.",
          "size = sizeof(VkBool32), offset = i * sizeof(VkBool32).")
 {
@@ -231,7 +231,7 @@ FRG_TEST("The specialization info points at the data",
 
 FRG_TEST("On the GPU: the shader sees the features the key has on, and only those",
          "Eight bool specialization constants, each written out by the shader as it sees it, for two keys. Step 3 "
-         "measured what wrong data does: ids from 1 moved the features along, and C++ bools switched four more on, "
+         "measured what wrong data does: ids from 1 moved the features along, and C++ bools switched five more on, "
          "with a messenger that lets the call through; under this test's messenger the layer stops that call and no "
          "pipeline is made.",
          "Build a compute pipeline with ComputePipelineBuilder's SetSpecialization(SpecializationFor(features, key)); "

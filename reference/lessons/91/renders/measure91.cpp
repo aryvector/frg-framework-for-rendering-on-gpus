@@ -3,10 +3,8 @@
 // triangles of each patch face the camera; each patch's normal cone, and what the cone test decides; then the same
 // mesh cut into meshlets of two sizes, and how many the cone test can cull.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"   // Case: each probe in a child process (beside this file)
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -14,6 +12,7 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -183,28 +182,21 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
+// Runs body in a child process (childprobe.hpp), which has seconds to finish; says how it ended if not normally.
 template <typename Body>
 void Case(const char* title, Body body, unsigned seconds = 10u)
 {
     std::printf("%s\n", title);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
+    const childprobe::Ended e = childprobe::Run([&] { body(); }, seconds, title);
+    if (e.hung || e.crashed || e.missed)
     {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
+        std::printf("    the process %s\n", childprobe::How(e).c_str());
+        g_failed = true;
     }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-    else if (WIFEXITED(status) && WEXITSTATUS(status) != 0)   // no instance with the layer, or no device: said, not passed over
+    else if (e.code != 0)   // no instance with the layer, or no device: said, not passed over
     {
-        std::printf("    the process exited with code %d before it finished\n", WEXITSTATUS(status));
+        std::printf("    the process exited with code %d before it finished\n", int(e.code));
         g_failed = true;
     }
 }

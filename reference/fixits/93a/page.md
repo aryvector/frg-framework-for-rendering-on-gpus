@@ -6,8 +6,8 @@ A colleague's `Batcher.hpp` makes one instanced draw per mesh "as the engine's `
 phases, with no copy of the starts: each mesh's start moves along its range as objects are placed, and the commands are
 written once, at the end". `main.cpp` batches Lesson 93's scene with it, checks the draws with your Lesson 93
 `ValidateGeneratedDraws`, and compares them with your `GenerateInstancedDraws`. It passes when neither reports anything.
-It builds on your Lesson 93, so FixIt runs it only once `TestEngine 93` has passed. Fix `Batcher.hpp`; leave `main.cpp`
-as it is.
+It builds on your Lesson 93, so FixIt runs it only once `TestEngine.bat 93` has passed. Fix `Batcher.hpp`; leave
+`main.cpp` as it is.
 
 @output
 Every `instanceCount` right, every `firstInstance` one count late: 10, 21 and 32. The check's first four lines are

@@ -107,7 +107,8 @@ struct Specialization final
  *          saw alpha test and height fog, and the layer said nothing, since an id the shader does not declare is
  *          allowed and ignored. With a messenger that lets the call through (Lesson 99's measure99.cpp), C++ bools,
  *          one byte each, at offsets 0 to 7, each entry four bytes: the layer reported the three entries that reach
- *          past the eight bytes, and the shader saw normal map, alpha blend, shadows and soft shadows on as well.
+ *          past the eight bytes, and the shader saw normal map, alpha blend, shadows, soft shadows and
+ *          height fog on as well.
  *          With a messenger that stops reported calls, as the tests' does, the layer stopped both bool packings
  *          and no pipeline was made (layer 1.4.357).
  */

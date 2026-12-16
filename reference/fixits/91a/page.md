@@ -6,7 +6,7 @@ A colleague's `Cutter.hpp` cuts meshes into meshlets "as the engine's `BuildMesh
 whole mesh". Their renderer draws the first meshlet right; every later one has triangles that stretch across the screen.
 `main.cpp` cuts a grid of 8 by 8 quads with it, at 16 vertices and 8 triangles, and checks the cut with your Lesson 91
 `ValidateMeshlets`. It passes when nothing is reported. It builds on your Lesson 91, so FixIt runs it only once
-`TestEngine 91` has passed. Fix `Cutter.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 91` has passed. Fix `Cutter.hpp`; leave `main.cpp` as it is.
 
 @output
 Meshlet 0 is clean. From meshlet 1 on, triangles have local indices past their own meshlet's vertices: dozens of

@@ -1,6 +1,6 @@
 """Lesson 97, App A: how far the two lit halves of the reference app's picture are apart. Reads reference-a.png, the
-capture appvariants.sh keeps of the reference app's run (a maintainer's file: your course has your own capture, in
-Apps/97a/Output/RunApps/).   python3 halves.py > halves.out"""
+capture appvariants.py keeps of the reference app's run (a maintainer's file: your course has your own capture, in
+Apps/97a/Output/RunApps/).   python halves.py > halves.out"""
 from pathlib import Path
 import numpy as np
 from PIL import Image

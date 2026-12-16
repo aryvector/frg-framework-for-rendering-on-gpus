@@ -52,7 +52,7 @@ parts, 3 and 4, and both fill STEPS.
 |---|---|---|
 | PROBLEM | Part 1 · The problem | 2 lines, own words |
 | WHERE | Part 2 · Where the code goes | files, why there, older lessons used |
-| STEPS | every step: Part 1's background steps, then Part 3 · Build it (or Work it out, or Write the tests), and "Your turn" where a lesson has one. In Lessons 01 to 90: from a step's opening lines (what it is for) and, in a build step, "The contract"; from Lesson 91 on: from "The job" and "The idea" | one line per step, in the form `job -> X because Y`; never copy the trace, "What to write" or the pseudocode, the code is in the repo |
+| STEPS | every step: Part 1's background steps, then Part 3 · Build it (or Work it out, or Write the tests), and "Your turn" where a lesson has one. In Lessons 01 to 101: from a step's opening lines (what it is for) and, in a build step, "The contract"; from Lesson 102 on: from "The job" and "The idea" | one line per step, in the form `job -> X because Y`; never copy the trace, "What to write" or the pseudocode, the code is in the repo |
 | TRIPPED | anything that went wrong while building | the mistake, then the fix |
 | Q | questions as they come up | see "Questions" below |
 | RESULT | Run the tests, Run it, Run the checks, or Run the judge | pass or fail, plus any number you measured |

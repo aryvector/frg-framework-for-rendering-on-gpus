@@ -5,7 +5,7 @@ whose: a colleague's scene report
 A colleague's `CutReport.hpp` says how full a scene's mesh workgroups are, "over the whole scene, not mesh by mesh".
 For a scene of 256 small cubes, each a mesh of its own, it says every lane does work. `main.cpp` cuts one cube, asks
 your Lesson 92 `ComputeMeshletStats` how full its workgroup of 32 is, and asks `SceneLaneUse` the same of one cube and
-of 256. It passes when all three agree. It builds on your Lesson 92, so FixIt runs it only once `TestEngine 92` has
+of 256. It passes when all three agree. It builds on your Lesson 92, so FixIt runs it only once `TestEngine.bat 92` has
 passed. Fix `CutReport.hpp`; leave `main.cpp` as it is.
 
 @output

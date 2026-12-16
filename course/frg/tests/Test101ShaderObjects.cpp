@@ -379,8 +379,8 @@ FRG_TEST("Shader objects draw the triangle a pipeline draws, with every state re
 FRG_TEST("Shader objects draw on a device made with each of depth clamp, alpha to one, tessellation and geometry shaders it offers",
          "Lesson 101 measured each of these features adding a state a draw needs: 07620 without "
          "vkCmdSetDepthClampEnableEXT, 07625 without vkCmdSetAlphaToOneEnableEXT, and 08685 to 08687 with the "
-         "tessellation and geometry stages never bound. The device gets each the GPU offers, so a GPU without one, as "
-         "an AMD Radeon RX 9070 XT is without alphaToOne, runs the test with the others.",
+         "tessellation and geometry stages never bound. The device gets each the GPU offers, so a GPU without one "
+         "runs the test with the others.",
          "Load keeps Device::EnabledFeatures' depthClamp and alphaToOne; RecordState sets the two when the device has "
          "them; Bind binds the tessellation and geometry stages to nothing.")
 {

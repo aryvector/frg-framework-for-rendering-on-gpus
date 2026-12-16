@@ -1,12 +1,12 @@
 // Lesson 92's measurements, in plain Vulkan with VK_EXT_mesh_shader and the validation layer: a grid of 8192
 // triangles, in row order and in 7 x 7 tiles, cut into meshlets of 64 vertices and 124 triangles; what the cut costs,
 // counted; and the grid drawn by a classic pipeline and by a mesh pipeline, the two pictures compared byte for byte, and
-// what the pipeline statistics counted for each.
+// what the pipeline statistics counted for each. Last, the device and the validation layer's version it ran on.
+// Each case runs in a child process (childprobe.hpp, beside this file), so that a case that crashes or hangs ends
+// only itself, and says so.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -186,28 +186,17 @@ struct Gpu
 };
 
 // Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-bool g_caseFailed = false;   // a case that ended any other way than exit 0: main then returns 1, so make.sh fails
+bool g_caseFailed = false;   // a case that ended any other way than exit 0: main then returns 1, so make.py fails
 template <typename Body>
 void Case(const char* title, Body body, unsigned seconds = 10u)
 {
     std::printf("%s\n", title);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) g_caseFailed = true;
-    if (WIFEXITED(status) && WEXITSTATUS(status) != 0)
-        std::printf("    the process ended with exit code %d: this case measured nothing\n", WEXITSTATUS(status));
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    const childprobe::Ended e = childprobe::Run([&] { body(); }, seconds, title);
+    if (e.hung || e.crashed || e.missed || e.code != 0) g_caseFailed = true;
+    if (!e.hung && !e.crashed && !e.missed && e.code != 0)
+        std::printf("    the process ended with exit code %d: this case measured nothing\n", int(e.code));
+    if (e.hung || e.crashed || e.missed) std::printf("    the process %s\n", childprobe::How(e).c_str());
 }
 
 
@@ -318,7 +307,7 @@ Cut MakeCut(const std::vector<uint32_t>& idx, uint32_t maxV, uint32_t maxT)
         ++c.count;
         c.emitted += vCnt;
         c.triangleCount += tCnt;
-        c.lanes += uint64_t((vCnt + 31u) / 32u) * 32u;
+        for (uint32_t left = vCnt; left > 0u; left -= std::min(left, 32u)) c.lanes += 32u;   // a pass of 32 lanes each
         vOff = uint32_t(c.vertices.size());
         tOff = uint32_t(c.triangles.size());
         vCnt = tCnt = 0u;
@@ -823,6 +812,22 @@ void Small()
     Report("256 cubes, cut together", merged);
     std::printf("      cut together, the first meshlet: %u vertices, %u triangles\n", merged.meshlets[1], merged.meshlets[3]);
 }
+// The device and the validation layer this program ran on, as Vulkan names them.
+void Machine()
+{
+    Gpu gpu;
+    VkPhysicalDeviceProperties props{};
+    vkGetPhysicalDeviceProperties(gpu.physical, &props);
+    std::printf("    the device: %s\n", props.deviceName);
+    uint32_t n = 0u;
+    vkEnumerateInstanceLayerProperties(&n, nullptr);
+    std::vector<VkLayerProperties> layers(n);
+    vkEnumerateInstanceLayerProperties(&n, layers.data());
+    for (const VkLayerProperties& l : layers)
+        if (std::string(l.layerName) == "VK_LAYER_KHRONOS_validation")
+            std::printf("    the validation layer: %u.%u.%u\n", VK_API_VERSION_MAJOR(l.specVersion),
+                        VK_API_VERSION_MINOR(l.specVersion), VK_API_VERSION_PATCH(l.specVersion));
+}
 } // namespace
 
 int main()
@@ -833,5 +838,6 @@ int main()
     Case("2. the same triangles in tiles of 7 x 7 quads:", [] { Compare(true); }, 300u);
     Case("3. the 64 x 64 grid against a 16 x 16 one, both drawn by the classic pipeline:", [] { Coarse(); }, 300u);
     Case("4. small meshes: cubes of 24 vertices, 12 triangles:", [] { Small(); }, 60u);
+    Case("5. the machine:", [] { Machine(); }, 60u);
     return g_caseFailed ? 1 : 0;
 }

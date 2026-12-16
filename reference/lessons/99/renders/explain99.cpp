@@ -1,8 +1,8 @@
 // Lesson 99, Step 6: what ExplainInvalid says for the figure's keys, and what a feature table outside the
-// precondition does (a mask naming a bit no feature owns). Built and run by hand, from the course's folder, with your
-// PipelineVariants.cpp once Step 6 passes (explain99.out is from the course's reference code, which is "My code"):
-//   g++ -std=c++20 -I frg/include -I frg/src/Shaders lessons/renders/99/explain99.cpp frg/src/Shaders/PipelineVariants.cpp -o explain99
-//   ./explain99 > explain99.out          (g++ 13.3.0, 22 November 2026)
+// precondition does (a mask naming a bit no feature owns). Built and run by hand, from the course's folder in a VS Developer
+// prompt, with your PipelineVariants.cpp once Step 6 passes (explain99.out is from "My code"; MSVC 19.51):
+//   cl /nologo /std:c++20 /EHsc /I frg\include /I frg\src\Shaders /I "%VULKAN_SDK%\Include" lessons\renders\99\explain99.cpp frg\src\Shaders\PipelineVariants.cpp
+//   explain99.exe > explain99.out
 #include <Shaders/PipelineVariants.hpp>
 
 #include <cstdio>

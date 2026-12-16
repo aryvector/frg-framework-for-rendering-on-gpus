@@ -5,7 +5,7 @@ floor y = 0) and the tiles of tiles.bin (in this folder): the sixteen of 0.6 wid
 resolve takes them. Counts the sixteen tiles' pixels, and those whose horizontal rate is the larger; then the narrow
 tile's, with the level each asks for, log2 of the larger rate, and the level with the vertical rate alone; then, over
 the narrow tile's pixels, the horizontal rate over the vertical, and the pixels of a row its coordinate takes from 0 to 1.
-    python3 rates.py > rates.out"""
+    python rates.py > rates.out"""
 import math
 S, C = 0.4327, 0.9015          # measure96.cpp's Project: sin and cos of the camera's pitch
 W, H = 256, 192

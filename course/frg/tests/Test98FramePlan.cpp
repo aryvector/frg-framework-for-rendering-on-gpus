@@ -165,7 +165,8 @@ FRG_TEST("A history resource never shares memory",
 
 FRG_TEST("The lesson's frame fits in four targets' memory",
          "Lesson 98, Step 2: the debug view culled, the gradient and the mask read until the last pass, the scene and the "
-         "legend live together at the end: slots 0, 1, none, 2, 3, and every pixel of the scene within 1 of 255 of right.",
+         "legend live together at the end: slots 0, 1, none, 2, 3, and every pixel of the scene no channel more than 1 "
+         "(of 0 to 255) from right.",
          "PlanAliases over the four used resources' lives, the outputs to the end.")
 {
     const FramePlan plan = PlanFrame(LessonFrame(), {kScene, kLegend}, {}, {}, kBytes);

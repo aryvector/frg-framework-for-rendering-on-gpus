@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -86,7 +86,7 @@ def determinant():
     s.text(300, 52, 'row 0: a b c, the first row; m[0], m[4], m[8]', 12, INK)
     s.text(300, 98, 'row 1: d e f; m[1], m[5], m[9]', 12, INK)
     s.text(300, 144, 'row 2: g h i; m[2], m[6], m[10]', 12, INK)
-    s.text(20, 190, 'its determinant, expanded along the first row (the hint has the expansion); below 0, the transform mirrors', 12, INK, bold=True)
+    s.text(20, 190, 'its determinant: a (e i - f h) - b (d i - f g) + c (d h - e g); below 0, the transform mirrors', 12, INK, bold=True)
     return s.html()
 
 
@@ -103,14 +103,3 @@ def tracker_record():
     s.text(20, 176, 'Set and BindPipeline come in any order, as often as the command buffer records them.', 11, SOFT)
     return s.html()
 
-
-def tracker():
-    """Step 11: what a draw checks, in CheckDraw's order."""
-    return flow('l100-tracker', [
-        ('start', ['CheckDraw(): what is wrong with a draw recorded now']),
-        ('if', ['no pipeline bound?', 'then nothing else can be checked'], ['"no pipeline is bound",', 'and nothing else'], 'red', 'exit'),
-        ('if', ['a dynamic state of the bound pipeline', 'with no valid value?'], ['its name, "has no value set",', 'and its VUID: 07831, 07832,', '07840 to 07845'], 'red', 'join'),
-        ('if', ['a state set since the bind', 'that the pipeline has static?'], ['its name, "was set, but ...',
-         'static" (08608)'], 'red', 'join'),
-        ('end', ['the problems found; empty: the draw may be recorded']),
-    ], main_w=450, side_w=230, size=12).html()

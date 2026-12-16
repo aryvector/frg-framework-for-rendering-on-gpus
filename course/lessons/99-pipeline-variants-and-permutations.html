@@ -17,7 +17,7 @@
 <li data-step="step-1"><button type="button" class="tick" aria-label="Mark step 1 done"></button><a href="#step-1"><span class="kind basics"></span><span class="n">1</span><span class="t">One shader, many pipelines</span></a></li>
 <li data-step="step-2"><button type="button" class="tick" aria-label="Mark step 2 done"></button><a href="#step-2"><span class="kind basics"></span><span class="n">2</span><span class="t">Counting the pipelines</span></a></li>
 <li data-step="step-3"><button type="button" class="tick" aria-label="Mark step 3 done"></button><a href="#step-3"><span class="kind basics"></span><span class="n">3</span><span class="t">Measured: telling the shader</span></a></li>
-<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">What the framework decides</span></a></li>
+<li data-step="step-4"><button type="button" class="tick" aria-label="Mark step 4 done"></button><a href="#step-4"><span class="kind basics"></span><span class="n">4</span><span class="t">The features as data</span></a></li>
 </ol>
 <p class="rail-group"><a href="#sec-part-2-where-the-code-goes" style="color:inherit;text-decoration:none">Part 2 · Where the code goes</a></p>
 <ol>
@@ -43,16 +43,17 @@
 <h1><span class="emoji">🎛️</span>Engine: Pipeline variants and permutations</h1>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 98, about ten minutes. A colleague's pass culler does in one loop over each pass's uses what the
-framework's <code>LivePasses</code> does in two, and their frame's blur, an in-place <span class="no-term">filter</span>, reads an image that holds nothing. Before
-you open a hint, say what the set of needed resources holds after the blur's read is put in and its write, which comes
-after it, is taken out.</p>
+framework's <code>LivePasses</code> does in two, and their frame's blur, an in-place <span class="no-term">filter</span>, reads an image that holds nothing.
+Before you open a hint, say what the set of needed resources holds after the blur's read is put in and its write, which
+comes after it, is taken out.</p>
 <div id="fixit-98a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 98a: The blur reads nothing</strong><span class="fixit-who">a colleague's pass culler</span></div>
 <p>A colleague's <code>Culler.hpp</code> finds the passes a frame needs "as the engine's <code>LivePasses</code> does, in one loop over each
 pass's uses, not two". Their frame's blur, an in-place filter, reads an image that holds nothing. <code>main.cpp</code> describes
 a frame of three passes, light, blur and tonemap, the blur declaring a read and a write of the lit image, and asks the
 colleague's <code>Live</code> and your Lesson 98 <code>LivePasses</code> which passes run. It passes when they agree. It builds on your Lesson
-98, so FixIt runs it only once <code>TestEngine 98</code> has passed. Fix <code>Culler.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 98a · The blur reads nothing
+98, so FixIt runs it only once <code>TestEngine.bat 98</code> has passed. Fix <code>Culler.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 98a - The blur reads nothing
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
@@ -62,7 +63,7 @@ FAIL: the frame would run without 'light'
 
 [3/3] judging
   Not yet. Read the output above against the code, then try again.</code></pre><p>The colleague's passes: blur and tonemap. <code>LivePasses</code>: light, blur and tonemap. The light pass, which makes what the
-blur reads, is culled.</p><p>Run it from the course folder: <code>FixIt.bat 98a</code> on Windows, <code>./FixIt.sh 98a</code> on Linux. The code is in <code>fixit/98a-the-blur-reads-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 98, Step 4: in which order does the walk take a live pass's writes out and put its reads in?</p></details><details><summary>Hint 2: what it means</summary><p>The blur declares its read first and its write second. In one loop the read goes in, then the write takes the lit image
+blur reads, is culled.</p><p>Run it from the course folder: <code>FixIt.bat 98a</code>. The code is in <code>fixit/98a-the-blur-reads-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 98, Step 4: in which order does the walk take a live pass's writes out and put its reads in?</p></details><details><summary>Hint 2: what it means</summary><p>The blur declares its read first and its write second. In one loop the read goes in, then the write takes the lit image
 out again: going on back, nothing needs the lit image, and the light pass is culled. Every write out first, then every
 read in: the lit image is needed from before the blur, and the light pass runs.</p></details><details><summary>Answer</summary><pre><code>        for (const FRG::FrameGraph::ResourceUse&amp; u : passes[i].uses)   // first what it overwrites
             if (u.access == FRG::FrameGraph::Access::Write) needed.erase(u.resource);
@@ -77,11 +78,10 @@ read in: the lit image is needed from before the blur, and the light pass runs.<
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 99 · Pipeline variants and permutations
 
   16 of 16 passing.</code></pre></div>
-<p>A renderer's shader features, a normal map, alpha testing, shadows, fog, as a key of bits, and the rules between them:
-which keys are valid, which are the same pipeline as another, and the specialization data that tells one compiled
-shader which variant it is. Measured first, on the course's GPU: one shader with eight bool specialization constants,
-handed its data the right way, with its constants numbered from 1, and packed as C++ bools. Then
-<code>PipelineVariants.cpp</code>: the rules, the keys that are one pipeline, and the constants.</p>
+<p>A renderer's shader features as a key of bits, with the rules between them: which keys are valid, which keys are the
+same pipeline, and the data that tells one compiled shader which <span class="no-term">variant</span> it is. Measured first, on the course's GPU:
+what a shader sees when that data is right, numbered wrong, or packed as C++ <code>bool</code>s. Then <code>PipelineVariants.cpp</code>: the
+rules, one pipeline per canonical key, and the constants. 16 tests, one of which needs a GPU.</p>
 <p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
 <div class="fig"><!-- diagram:l99-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -110,7 +110,7 @@ handed its data the right way, with its constants numbered from 1, and packed as
   <text x="685.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 9</text>
   <text x="685.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
 </svg></div>
-<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
 
 <h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
 
@@ -118,19 +118,25 @@ handed its data the right way, with its constants numbered from 1, and packed as
 <div class="bite" id="step-1" data-title="Step 1 · One shader, many pipelines">
 <h3><span class="num">Step 1</span>One shader, many pipelines</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A material can have a normal map or not, be alpha-tested or not, receive shadows or not. One way is a single shader that
-carries every feature's code and tests each feature as it runs. The other is a pipeline for each combination, each
-carrying only the code of the features it has. The second does not need a shader source for each: a specialization
-constant is a value the shader declares and the pipeline gives when it is made, after the SPIR-V is compiled. To the
-driver's compiler it is a constant like any other, so a branch on it can be decided before the shader ever runs. One
-SPIR-V module, a pipeline for each combination. Lesson 21 wrote <code>Specialization::Info</code>, and Lesson 55's
-<code>ComputePipelineBuilder::SetSpecialization</code> takes a <code>Specialization</code> and hands its info to a compute pipeline when it
-builds.</p>
-<p>A key names the combination: bit i on, feature i on. Eight features make 2^8 = 256 keys. Three kinds of rule bind
-them. A feature <strong>needs</strong> another: a normal map is read along the <span class="no-term">surface</span>'s tangents. Two features <strong>exclude</strong> each other: in
-this renderer a material's fragments are alpha-tested, kept whole or dropped, or alpha-blended, mixed with what is
-behind them, not both. And a feature
-matters <strong>only with</strong> another: soft shadows soften shadows that are there, and without shadows they change nothing.</p>
+<p><strong>What it is for.</strong> A material can have a normal map or not, be alpha-tested or not, receive shadows or not. One shader
+can carry every feature's code and test each feature as it runs, on every pixel; or each combination gets a pipeline
+of its own, made from one compiled shader told, when each pipeline is made, which features it has.</p>
+<p><strong>Where it sits.</strong> Lesson 21, Step 12, taught the tool. A <em>specialization constant</em> is a constant in a shader whose
+value the pipeline chooses when it is built. A <code>Specialization</code> holds the values in <code>data</code> and one <em>map entry</em> per
+constant in <code>entries</code>: which constant it fills (its <span class="no-term">id</span>), the byte its value starts at, and its size. <code>Info</code> points
+a <code>VkSpecializationInfo</code> at them:</p>
+<pre><code>Specialization spec;
+spec.entries = {{0u, 0u, 4u}};          // constant 0: its value at byte 0, 4 bytes long
+spec.data = {200u};                     // that value: 200
+VkSpecializationInfo info = spec.Info();
+    // mapEntryCount 1, pMapEntries spec.entries.data()
+    // dataSize 4: in bytes, not values; pData spec.data.data()
+</code></pre>
+<p>Its value is fixed when the pipeline is made, so a driver's compiler can treat it as a constant like any other and
+decide a branch on it before the shader runs; nothing here measures what lavapipe's compiler does with it.
+Lesson 55's <code>ComputePipelineBuilder::SetSpecialization</code> hands a <code>Specialization</code> to a compute pipeline.</p>
+<p><strong>One key, by numbers.</strong> A <strong>key</strong> names a combination: bit i on means feature i on. This lesson's renderer has eight
+features, so 2^8 = 256 keys. Tangents (bit 1) and fog (bit 6) on, the rest off, is the key <code>0b01000010</code>, 66:</p>
 <div class="fig"><!-- diagram:l99-features -->
 <svg viewBox="0 0 760 232" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-features" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -198,16 +204,21 @@ matters <strong>only with</strong> another: soft shadows soften shadows that are
   <text x="708.0" y="189.0" text-anchor="middle" font-size="11" fill="#2D3748">bit 7: 0</text>
   <text x="20" y="220" text-anchor="start" font-size="11" fill="#2D3748">Valid: nothing on needs a feature that is off, and nothing on excludes one that is on.</text>
 </svg></div>
+<p>Three kinds of rule bind the features, one at a time:</p>
+<ul>
+<li>A feature <strong>needs</strong> another: a normal map is read along the <span class="no-term">surface</span>'s tangents (the directions along it
+  in which the texture's u and v grow: Lesson 33, Step 3), so normal map without tangents is no material.</li>
+<li>Two features <strong>exclude</strong> each other: here a material's fragments are alpha-tested (kept whole or dropped) or
+  alpha-blended (mixed with what is behind them), never both.</li>
+<li>A feature matters <strong>only with</strong> another: soft shadows soften shadows that are there, so without shadows they
+  change nothing. Height fog, fog that varies with height, likewise changes nothing without fog.</li>
+</ul>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Counting the pipelines</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-2" data-title="Step 2 · Counting the pipelines">
 <h3><span class="num">Step 2</span>Counting the pipelines</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A quarter of the 256 keys have a normal map without tangents; of the rest, a quarter have both alpha modes. The rules
-leave 256 x 3/4 x 3/4 = 144 valid keys. Among those, soft shadows without shadows is the same pipeline as neither, so
-the four settings of those two bits are three pipelines; fog and height fog the same. 144 x 3/4 x 3/4 = 81 different
-pipelines, from 256 keys:</p>
 <div class="fig"><!-- diagram:l99-grid -->
 <svg viewBox="0 0 760 370" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-grid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -564,28 +575,25 @@ pipelines, from 256 keys:</p>
   <text x="380" y="290" text-anchor="start" font-size="11" fill="#2D3748">x 3/4 (soft shadows without shadows)</text>
   <text x="380" y="306" text-anchor="start" font-size="11" fill="#2D3748">x 3/4 (height fog without fog)  = 81 pipelines</text>
 </svg></div>
+<p>A quarter of the 256 keys have a normal map without tangents, and a quarter of the rest have both alpha modes:
+256 x 3/4 x 3/4 = 144 keys break no rule. They are the <strong>valid</strong> keys.</p>
+<p>Soft shadows without shadows is the same pipeline as no shadows, so the four settings of those two bits are three
+pipelines; fog and height fog the same. 144 x 3/4 x 3/4 = 81 different pipelines, from the 144 valid keys.</p>
 <p>Two keys are the same pipeline when they have the same <strong>canonical</strong> form: the key with every bit that changes nothing
-cleared. Clearing one bit can make another change nothing: if C only matters with B, and B only with A, a key with C and
-B but not A loses B, and then C. So the clearing is repeated until a pass clears nothing.</p>
-<p>A key can also have a bit no feature owns: bit 8 of eight features, from a material saved when there were nine. Built,
-it would be some pipeline under a key no one can read; the framework calls it invalid and says which bit.</p>
+cleared. Soft shadows alone, <code>0b00100000</code>, has the canonical form 0, the key with nothing on.</p>
+<p>A key can also have a bit no feature owns: bit 8 of eight features, from a material saved when there were nine. Such
+a <strong>stray</strong> bit makes the key invalid: built, it would be some pipeline under a key no one can read.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: telling the shader</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-3" data-title="Step 3 · Measured: telling the shader">
 <h3><span class="num">Step 3</span>Measured: telling the shader</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>One compute shader with the eight features as <code>layout(constant_id = i) const bool</code> constants, false unless given, each
-written out to a buffer as the shader sees it.</p>
-<p>Vulkan gets the constants' values as bytes of data, with a <strong>map entry</strong> for each constant: which constant it fills (its
-<span class="no-term">id</span>), where its value starts in the data (its offset), and how many bytes it takes (its size). Lesson 21, Step 12,
-wrote the <code>Info</code> that points a <code>VkSpecializationInfo</code> at the entries and the data.</p>
-<p>Asked for tangents and fog, bits 1 and 6, with the validation layer on: measured with validation layer 1.4.357 on
-lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318). The program is <a href="renders/99/measure99.cpp"><code>renders/measure99.cpp</code></a>, run by <a href="renders/99/make.sh"><code>renders/make.sh</code></a>;
-what it printed is in <a href="renders/99/make.out"><code>renders/make.out</code></a>, and the layer's words for each VUID in <a href="renders/99/words.out"><code>renders/words.out</code></a>. The run files do
-not print those versions: they are this machine's, read with <code>vulkaninfo --summary</code>. The program's messenger only listens, and
-only to the layer's errors: it returns <code>VK_FALSE</code>, so the layer reports and lets each call through, and a pipeline is
-made whatever the layer says:</p>
+<p>One compute shader with the eight features as <code>layout(constant_id = i) const bool</code> constants, each false unless the
+pipeline says otherwise, writes each one out to a buffer as it sees it. The program is <a href="renders/99/measure99.cpp"><code>renders/measure99.cpp</code></a>, built
+and run by <a href="renders/99/make.py"><code>renders/make.py</code></a> on the course's GPU, lavapipe (a software GPU), with the SDK's validation layer (1.4.357)
+on. Its messenger listens to the layer's errors and returns <code>VK_FALSE</code>, so the layer reports and lets each call through,
+and a pipeline is made whatever it says. Asked for tangents and fog:</p>
 <pre><code>eight bool specialization constants, ids 0 to 7; asked for: tangents and fog
 1. VkBool32 data, four bytes a constant, at offset 4 * i, ids 0 to 7:
     making the pipeline
@@ -595,21 +603,17 @@ made whatever the layer says:</p>
     making the pipeline
     the shader saw on: alpha test, height fog
     the layer: nothing</code></pre>
-<p>With each constant a four-byte <code>VkBool32</code> at offset 4 x i, its <span class="no-term">id</span> the feature's bit, the shader saw tangents and fog.
-With the same data and the <span class="no-term">ids</span> numbered from 1, it saw alpha test and height fog: each value went to the constant after
-its own. <span class="no-term">Id</span> 0, normal map, got nothing and kept its default, off; the last value went to <span class="no-term">id</span> 8, which the shader does not
-declare. The layer reported no error; and the same program listening for warnings and information too
-(<a href="renders/99/measure99all.cpp"><code>renders/measure99all.cpp</code></a>) printed the same lines, and no message from the layer (<a href="renders/99/all.out"><code>renders/all.out</code></a>; the Vulkan
-loader's own information messages, "Loader Message", are taken out of it as <code>make.sh</code> takes them out of <code>make.out</code>,
-and <a href="renders/99/all.unfiltered.out"><code>renders/all.unfiltered.out</code></a> is a run with them left in: 128 of them, and no other message). The layer said
-nothing, and that is the rule: the Vulkan specification (Vulkan-Docs 1.4.357) says that an entry whose <span class="no-term">id</span> is no
-constant of the shader "does not affect the behavior of the pipeline".</p>
+<p>Case 1 saw what was asked. In case 2 each value went to the constant after its own: <span class="no-term">id</span> 0, normal map, got nothing
+and kept its default, off, and the last value went to <span class="no-term">id</span> 8, which the shader does not declare. The layer said
+nothing, even listening to warnings and information as well (<a href="renders/99/all.out"><code>renders/all.out</code></a>): the specification (1.4.357,
+<a href="renders/99/spec-1.4.357.txt"><code>renders/spec-1.4.357.txt</code></a>) says an entry whose <span class="no-term">id</span> is no constant of the shader "does not affect the behavior of
+the pipeline".</p>
 <p>A GLSL <code>bool</code> constant is a SPIR-V boolean, and Vulkan requires its data to be a <code>VkBool32</code>'s size, four bytes
-(<code>VUID-VkSpecializationMapEntry-constantID-00776</code>). The obvious C++ is an array of <code>bool</code>, one byte each:</p>
+(<code>VUID-VkSpecializationMapEntry-constantID-00776</code>). A C++ <code>bool</code> is one byte:</p>
 <pre><code>3. C++ bool data, one byte a constant, offsets counted in bools, each entry 4 bytes:
     making the pipeline
     the layer: VUID-VkSpecializationInfo-pMapEntries-00774
-    the shader saw on: normal map, tangents, alpha blend, shadows, soft shadows, fog
+    the shader saw on: normal map, tangents, alpha blend, shadows, soft shadows, fog, height fog
     the layer's errors in all: 3
 4. C++ bool data, each entry 1 byte:
     making the pipeline
@@ -617,7 +621,7 @@ constant of the shader "does not affect the behavior of the pipeline".</p>
     the shader saw on: tangents, fog
     the layer's errors in all: 8</code></pre>
 <div class="fig"><!-- diagram:l99-bytes -->
-<svg viewBox="0 0 760 360" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
+<svg viewBox="0 0 760 336" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-bytes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
   <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">right: a VkBool32 for each feature, four bytes at offset 4 x i</text>
   <rect x="80" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
@@ -733,21 +737,19 @@ constant of the shader "does not affect the behavior of the pipeline".</p>
   <rect x="200.0" y="268.0" width="78.0" height="14.0" rx="2" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
   <text x="320" y="279" text-anchor="start" font-size="10" fill="#2D3748">entry 6, fog: reads 1 0 ? ?, seen on</text>
   <rect x="220.0" y="286.0" width="78.0" height="14.0" rx="2" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="320" y="297" text-anchor="start" font-size="10" fill="#2D3748">entry 7, height fog: reads 0 ? ? ?, seen off</text>
-  <text x="20" y="322" text-anchor="start" font-size="11" fill="#2D3748">Here a 1 in any of its four bytes made an entry read as on. The layer reported entries 5, 6 and 7, which reach</text>
-  <text x="20" y="340" text-anchor="start" font-size="11" fill="#2D3748">past the data; entries 0 to 4 are valid as Vulkan checks them, and read their own byte and the next three.</text>
+  <text x="320" y="297" text-anchor="start" font-size="10" fill="#742A2A">entry 7, height fog: reads 0 ? ? ?, seen on, wrongly</text>
+  <text x="20" y="322" text-anchor="start" font-size="11" fill="#2D3748">Entries 0 to 6 read as on exactly when one of their bytes held a 1; entry 7 read as on from what lay past the data.</text>
 </svg></div>
-<p>With each entry still four bytes and the offsets counted in bools, the layer reported only the three entries that reach
-past the eight bytes of data (<code>VUID-VkSpecializationInfo-pMapEntries-00774</code>): entries 0 to 4 are within the data, so
-Vulkan's checks pass them, and each read its own byte and the next three. The shader saw six features on, four of
-them off in the key: normal map, alpha blend, shadows and soft shadows. Entries 5, 6 and 7 also read past the data,
-which no rule defines: 5 and 6 had a 1 within the data and read as on, and 7 read as off here, from whatever lay past it.</p>
-<p>With each entry one byte, the course's GPU gave the right answer, and the layer reported all eight entries: the wrong
-size works here and is still wrong, and another driver may read four bytes.</p>
-<p>The tests' messenger does not let such a call through: it returns <code>VK_TRUE</code>, which asks the layer to stop the call. The
-same program with its messenger doing that (<code>STOP=1 bash make.sh</code>, its output in <a href="renders/99/stop.out"><code>renders/stop.out</code></a>) printed what making
-each pipeline returned. Runs 1 and 2 were as above; in runs 3 and 4 the layer stopped the call, and there was no
-pipeline to run:</p>
+<p>In case 3 the layer reported three entries (<code>VUID-VkSpecializationInfo-pMapEntries-00774</code>); make.out does not say
+which. By arithmetic they are 5, 6 and 7: entry i reads bytes i to i + 3, and only those three reach past the 8 bytes
+of data. Entries 0 to 4 are within the data, so Vulkan's rules allow them. The shader saw five
+features on that the key has off: normal map, alpha blend, shadows, soft shadows and height fog. What entries 5 to 7
+read past the data no rule defines.</p>
+<p>In case 4 the shader saw what was asked, and the layer still reported all eight entries. The layer's words
+for both VUIDs are in <a href="renders/99/words.out"><code>renders/words.out</code></a>.</p>
+<p>The tests' messenger returns <code>VK_TRUE</code> instead, which asks the layer to stop the call. The same program run that way
+(in cmd, <code>set STOP=1</code> before <code>python make.py</code>) printed what making each pipeline returned. Cases 1 and 2 were as above;
+in 3 and 4 the layer stopped the call, and there was no pipeline to run:</p>
 <pre><code>3. C++ bool data, one byte a constant, offsets counted in bools, each entry 4 bytes:
     making the pipeline
     the layer: VUID-VkSpecializationInfo-pMapEntries-00774
@@ -758,19 +760,28 @@ pipeline to run:</p>
     the layer: VUID-VkSpecializationMapEntry-constantID-00776
     vkCreateComputePipelines: VK_ERROR_VALIDATION_FAILED, pipeline VK_NULL_HANDLE
     the layer's errors in all: 8</code></pre>
-<div class="step-next"><a href="#step-4">Next: Step 4 · What the framework decides</a><button type="button" data-step="step-3">Mark this step done</button></div>
+<div class="step-next"><a href="#step-4">Next: Step 4 · The features as data</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
-<div class="bite" id="step-4" data-title="Step 4 · What the framework decides">
-<h3><span class="num">Step 4</span>What the framework decides</h3>
+<div class="bite" id="step-4" data-title="Step 4 · The features as data">
+<h3><span class="num">Step 4</span>The features as data</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<ul>
-<li><strong>Valid</strong>: no bit past the features; every feature that is on has all of its <code>needs</code> on and none of its <code>excludes</code>.
-  An invalid key says why, one sentence per broken rule, naming the features.</li>
-<li><strong>One pipeline</strong>: a key's canonical form, every bit whose <code>onlyWith</code> is not all on cleared, until nothing changes.
-  What to build for the keys a scene uses: the valid ones, canonical, each once, in ascending order.</li>
-<li><strong>The constants</strong>: constant <span class="no-term">id</span> i for feature i, four bytes at offset 4 x i, <code>VK_TRUE</code> or <code>VK_FALSE</code>.</li>
-</ul>
+<p>A <code>Feature</code>, given in <code>PipelineVariants.hpp</code>, is a name and three masks. A <strong>mask</strong> is a key used as a set of features:
+bit j on names feature j. <code>needs</code> holds the features that must be on whenever this one is, <code>excludes</code> those that must
+then be off, and <code>onlyWith</code> those without which this one changes nothing (0: it always matters). The tests' eight
+features:</p>
+<pre><code>std::vector&lt;Feature&gt; eight = {
+    {&quot;normal map&quot;, 1u &lt;&lt; 1, 0u, 0u},     // needs bit 1: tangents
+    {&quot;tangents&quot;, 0u, 0u, 0u},
+    {&quot;alpha test&quot;, 0u, 1u &lt;&lt; 3, 0u},     // excludes bit 3: alpha blend
+    {&quot;alpha blend&quot;, 0u, 1u &lt;&lt; 2, 0u},    // excludes bit 2: alpha test
+    {&quot;shadows&quot;, 0u, 0u, 0u},
+    {&quot;soft shadows&quot;, 0u, 0u, 1u &lt;&lt; 4},   // only with bit 4: shadows
+    {&quot;fog&quot;, 0u, 0u, 0u},
+    {&quot;height fog&quot;, 0u, 0u, 1u &lt;&lt; 6},     // only with bit 6: fog
+};
+</code></pre>
+<p>The traces of Steps 6 to 8 use this <code>eight</code>.</p>
 <div class="step-next"><a href="#step-5">Next: Step 5 · One file</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
 
@@ -796,10 +807,10 @@ pipeline to run:</p>
 </tr>
 </tbody>
 </table>
-<p>The new functions go beside <code>Specialization::Info</code>, in the module's namespace, <code>FRG::Shaders</code>; the file uses no other
-module, so it needs no <code>using</code> line. <code>PipelineVariants.hpp</code> is given, with <code>Feature</code>, <code>Specialization</code>, and the sentences
-<code>ExplainInvalid</code> gives. Run
-<code>TestEngine.bat 99</code> (Linux: <code>./TestEngine.sh 99</code>) before writing anything. All 16 tests wait:</p>
+<p>The new functions go below <code>Specialization::Info</code>, in the module's namespace, <code>FRG::Shaders</code>; the file uses no other
+module, so it needs no <code>using</code> line. <code>PipelineVariants.hpp</code> is given, with <code>Feature</code>, <code>Specialization</code> and the
+sentences <code>ExplainInvalid</code> gives. Run <code>TestEngine.bat 99</code> from the <code>frg</code> folder before writing anything. All 16 tests
+wait:</p>
 <pre><code>Lesson 99 · Pipeline variants and permutations
 
 <span class="waiting">  waiting   A feature without what it needs is not a valid key</span>
@@ -835,21 +846,7 @@ module, so it needs no <code>using</code> line. <code>PipelineVariants.hpp</code
 <span class="waiting">  waiting   On the GPU: the shader sees the features the key has on, and only those</span>
             for SpecializationFor(std::vector&lt;Feature&gt; const&amp;, unsigned int), in src/Shaders/PipelineVariants.cpp
 
-  0 of 16 passing.  16 waiting for functions not written yet.
-
-
-Not implemented yet: lesson 99 needs 7 functions.
-
-  src/Shaders/PipelineVariants.cpp
-    Canonical(std::vector&lt;Feature&gt; const&amp;, unsigned int)
-    CountDistinct(std::vector&lt;Feature&gt; const&amp;)
-    CountValid(std::vector&lt;Feature&gt; const&amp;)
-    ExplainInvalid(std::vector&lt;Feature&gt; const&amp;, unsigned int)
-    IsValidKey(std::vector&lt;Feature&gt; const&amp;, unsigned int)
-    SpecializationFor(std::vector&lt;Feature&gt; const&amp;, unsigned int)
-    VariantsToBuild(std::vector&lt;Feature&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;)
-
-Write these, then run  ./TestEngine.sh 99  again.</code></pre>
+  0 of 16 passing.  16 waiting for functions not written yet.</code></pre>
 <div class="step-next"><a href="#step-6">Next: Step 6 · The rules</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -859,36 +856,8 @@ Write these, then run  ./TestEngine.sh 99  again.</code></pre>
 <div class="bite" id="step-6" data-title="Step 6 · The rules">
 <h3><span class="num">Step 6</span>The rules</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>bool IsValidKey(const std::vector&lt;Feature&gt;&amp; features, uint32_t key) noexcept;   std::vector&lt;std::string&gt; ExplainInvalid(const std::vector&lt;Feature&gt;&amp; features, uint32_t key);</code></div>
-<p class="part-of-step">The job</p><p><code>IsValidKey</code> says whether a key obeys every rule: no bit past the features, and each feature that is on has everything it
-<code>needs</code> on and nothing it <code>excludes</code> on. <code>ExplainInvalid</code> says why a key is not valid, one sentence for each broken rule,
-naming the features; for a valid key it returns an empty list. Both go in your <code>PipelineVariants.cpp</code>, Lesson 21's file,
-below its <code>Specialization::Info</code>. Neither can fail.</p>
-<p>Both take the feature table as correct, a precondition that no test checks: at most 32 features, since a key has no bit
-for more, and masks that name only bits of the features. Outside it the two disagree: for a feature that needs bit 5
-of two features, <code>IsValidKey</code> said false and <code>ExplainInvalid</code> gave no sentence (<a href="renders/99/explain99.cpp"><code>renders/explain99.cpp</code></a>, its output in
-<a href="renders/99/explain99.out"><code>renders/explain99.out</code></a>).</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>A feature's rules are masks over the key's bits.</strong> A <code>Feature</code>'s <code>needs</code>, <code>excludes</code> and <code>onlyWith</code> hold a bit
-   for each feature, as the key does. So each rule is one comparison of the key with a mask (the figure: the key 0x0d
-   against the masks of the features it has on).</li>
-<li><strong>Stray bits first.</strong> A key's bits at or past the number of features name no feature (Step 2): a material saved when
-   there were more. Such a key is invalid whatever else it holds. The trap is 32 features: then no bit is stray, and the
-   mask of "the bits past" cannot be made by shifting 1 by 32, which C++ leaves undefined.</li>
-<li><strong>A rule binds only while its feature is on.</strong> A feature that is off asks nothing of the others: alpha test off says
-   nothing about alpha blend.</li>
-<li><strong>Needs: all of them on.</strong> A feature that is on needs every bit of its <code>needs</code> on: the key, masked with <code>needs</code>, must
-   be <code>needs</code> itself. A feature that needs two others needs both.</li>
-<li><strong>Excludes: none of them on.</strong> A feature that is on needs every bit of its <code>excludes</code> off: the key, masked with
-   <code>excludes</code>, must be 0.</li>
-<li><strong>Explaining: the same questions, a pair at a time.</strong> <code>ExplainInvalid</code> asks, of each feature that is on, about each
-   feature in turn, so that its sentence can name both. "invalid key 0x0d" costs whoever reads it an afternoon; "normal
-   map needs tangents" costs nothing.</li>
-<li><strong>A pair said once, without losing a one-way rule.</strong> Alpha test and alpha blend exclude each other: one broken rule,
-   said once, under the earlier of the two. An exclusion that only the later feature makes must still be said, under
-   that later feature: skipping every feature before the one at hand, to say a pair once, would lose it (the figure's
-   lower half).</li>
-<li><strong>Then the stray bits, lowest first.</strong> A stray bit is a broken key: an empty list would call it valid.</li>
-</ol>
+<p><code>IsValidKey</code> says whether a key obeys every rule. <code>ExplainInvalid</code> says why one does not, one sentence per broken rule
+and naming the features: "invalid key 0x0d" costs whoever reads it an afternoon, "normal map needs tangents" nothing.</p>
 <div class="fig"><!-- diagram:l99-masks -->
 <svg viewBox="0 0 760 440" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-masks" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -1015,47 +984,79 @@ of two features, <code>IsValidKey</code> said false and <code>ExplainInvalid</co
   <text x="302" y="405" text-anchor="start" font-size="11" fill="#742A2A">a is on and does not exclude b: said under b, &quot;b and a cannot both be on&quot;</text>
   <text x="12" y="430" text-anchor="start" font-size="11" fill="#2D3748">Skipping every feature before the one at hand would say a pair once, and lose this sentence.</text>
 </svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>PipelineVariants.cpp</code>, below Lesson 21's <code>Specialization::Info</code>, in an unnamed namespace: a helper that says
-   whether bit i of a key is on, and one that gives a key's stray bits, none when there are 32 features, and
-   otherwise the key with its low bits, one for each feature, cleared.</li>
-<li>In <code>IsValidKey</code> (<code>noexcept</code>, as the header declares it): if the key has stray bits, return false.</li>
-<li>For each feature that is on: if the key lacks a bit of its <code>needs</code>, return false; if the key has a bit of its
-   <code>excludes</code>, return false. After the last feature, return true.</li>
-<li>In <code>ExplainInvalid</code>: for each feature i that is on, in the features' order, and within it each feature j, in order:
-   if i needs j and j is off, add the sentence on a need; if i excludes j and j is on, add the sentence on an exclusion,
-   unless j comes before i and excludes i too (the sentence was then said under j).</li>
-<li>Then, for each bit from the number of features up to bit 31 that is on in the key, add the sentence on a stray bit.
-   Return the list.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a key with a bit at or past the number of features is invalid</strong></td><td style="padding:4px 8px">the header: "False when key has a bit at or past the number of features". Step 2: a bit no feature owns is a pipeline under a key no one can read. The test asks for bit 8 of eight features, and bit 31 with tangents. Allowing stray bits, and a mask that leaves out bit N, the first past the features, are caught (renders/mutations.out, "6 valid: stray bits allowed", "6 valid: stray mask off by one").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>with 32 features no bit is stray</strong></td><td style="padding:4px 8px">every bit is then a feature's: the test expects bits 31 and 0 of 32 plain features to be valid. <code>1u &lt;&lt; 32</code> is undefined in C++, so the mask cannot be made by that shift. Made that way anyway, built with g++ at -O0 (the flag is in <a href="renders/99/mutations.py"><code>renders/mutations.py</code></a>; the compiler here is g++ 13.3.0, which the run file does not print), the test "A bit past the features is not a valid key" failed ("6 valid: the 32-feature shift"). The run records the failing test, not which of its checks failed: with eight features the change alters nothing, so only its 32-feature check can fail under it. Another compiler may do something else, which is what undefined means.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a feature's rules count only while it is on</strong></td><td style="padding:4px 8px">the header: "when a feature that is on has one of its needs off; or when a feature that is on has one of its excludes on". Counting the rules of features that are off is caught, among others by "The rules cut 256 keys to 144" ("6 valid: rules of features that are off").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>needs</code> is all of its bits on, not any one</strong></td><td style="padding:4px 8px">the header's <code>Feature</code>: "Bits that must also be on when this one is". The test's <code>c</code> needs <code>a</code> and <code>b</code>, and with only <code>a</code> on its key is invalid. Any one of them, and <code>needs</code> ignored, are caught ("6 valid: needs as any", "6 valid: needs ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>excludes</code> is none of its bits on</strong></td><td style="padding:4px 8px">the header's <code>Feature</code>: "Bits that must be off when this one is on". The test expects alpha test with alpha blend to be invalid. <code>excludes</code> ignored is caught ("6 valid: excludes ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>ExplainInvalid</code> goes through each feature i that is on, in the features' order, and within it each feature j in order: i needs j and j is off is "normal map needs tangents, which is off"; i excludes j and j is on is "alpha test and alpha blend cannot both be on", i's name first</strong></td><td style="padding:4px 8px">the header, "What to say, in this order". The test compares the whole list: for normal map, alpha test and alpha blend on, exactly those two sentences, in that order. A need left unsaid, and the features taken from the last, are caught ("6 explain: needs missing", "6 explain: features from the last").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a pair that excludes each other both ways is said once, under the earlier feature</strong></td><td style="padding:4px 8px">the header: "Two features that exclude each other both ways are one sentence, under the earlier of the two". The test expects one sentence for alpha test and alpha blend; two are caught ("6 explain: mutual said twice").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a one-way exclusion is said under the feature whose rule it is, even when that feature comes later</strong></td><td style="padding:4px 8px">the header: "the feature whose rule it is first". The test's <code>b</code> excludes <code>a</code>, and <code>a</code> excludes nothing: it expects "b and a cannot both be on". Skipping every j before i is caught ("6 explain: one-way said never").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then each stray bit, lowest first, up to bit 31: "bit 9 names no feature; there are 8"</strong></td><td style="padding:4px 8px">the header: "Then each bit at or past the number of features, lowest first". The test gives two features and bits 1, 2 and 3, and expects bit 2's sentence, then bit 3's, each with "there are 2". Leaving them out is caught ("6 explain: stray bits silent"). No test has a key with a broken rule and a stray bit both, so the stray bits' place after the rules' sentences is checked only by reading it ("6 explain: stray bits before the rules (passes)").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A feature without what it needs is not a valid key</span></li><li><span class="no-term">Exclusive features cannot both be on</span></li><li><span class="no-term">A bit past the features is not a valid key</span></li><li><span class="no-term">An invalid key says which rule it breaks</span></li><li><span class="no-term">A one-way exclusion and stray bits are explained too</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>Two small <span class="no-term">helpers</span> in an unnamed namespace make both functions read as the rules do: whether bit i of a key is on, and
-the key's stray bits (0 when there are 32 features, the most a key has bits for; otherwise the key with its low N bits cleared, through a
-mask of N ones). <code>Feature</code>'s <code>needs</code>, <code>excludes</code> and <code>onlyWith</code> are masks of bits, as the key is. <code>std::to_string</code>
-gives the numbers in the stray-bit sentence.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>FeatureOn(key, i)   = bit i of key is 1             (unnamed namespace)
-StrayBits(n, key)   = 0 if n &gt;= 32,
-                      else key &amp; ~((1 &lt;&lt; n) - 1)    (bits 0 to n-1 cleared)
-
-IsValidKey(features, key):
-    if StrayBits(number of features, key) != 0: return false
-    for each feature i that is on in key:
-        if (key &amp; needs) != needs:  return false     (one it needs is off)
-        if (key &amp; excludes) != 0:   return false     (one it excludes is on)
-    return true
-
-ExplainInvalid(features, key):
-    why = an empty list;  n = the number of features
-    for each feature i that is on, in order:
-        for each feature j, in order:
-            if i needs j and j is off:
-                add &quot;I needs J, which is off&quot;
-            if i excludes j and j is on,
-               and (i comes before j, or j does not exclude i):
-                add &quot;I and J cannot both be on&quot;
-    for each bit b from n to 31 that is on in key:
-        add &quot;bit B names no feature; there are N&quot;
-    return why</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>namespace
+<pre><code>bool a = IsValidKey(eight, 0b00000011);   // a: true: normal map, with the tangents it needs
+bool b = IsValidKey(eight, 0b00000001);   // b: false: normal map without tangents
+bool c = IsValidKey(eight, 0b00001100);   // c: false: alpha test and alpha blend
+bool d = IsValidKey(eight, 1u &lt;&lt; 8);      // d: false: bit 8 names no feature
+std::vector&lt;std::string&gt; why = ExplainInvalid(eight, 0b00001101);
+// why: &quot;normal map needs tangents, which is off&quot;, &quot;alpha test and alpha blend cannot both be on&quot;
+std::vector&lt;std::string&gt; none = ExplainInvalid(eight, 0b00000010);   // none: empty: tangents alone is valid
+</code></pre>
+<p><strong>The contract.</strong> A key is valid when it has no stray bit, and each feature that is on has all of its <code>needs</code> on and
+none of its <code>excludes</code> on. <code>ExplainInvalid</code> gives the header's sentences, in its order, for each broken rule: empty for
+a valid key.</p>
+<details><summary>Need a reminder? Bits of a whole number</summary><p><code>0b1101</code> is 13 written in bits, bit 0 last. <code>1u &lt;&lt; 3</code> is a number with only bit 3 on: 8. <code>x &amp; m</code> keeps the bits on in
+both, so <code>0b1101 &amp; 0b0110</code> is <code>0b0100</code>, and <code>~m</code> turns every bit of <code>m</code> over. Shifting a 32-bit number by 32 or more is
+undefined in C++. <code>std::to_string(9)</code> (<code>&lt;string&gt;</code>) is the text <code>"9"</code>.</p></details>
+<p>Further cases, each a test's:</p>
+<table>
+<thead>
+<tr>
+<th>Features</th>
+<th>Key</th>
+<th><code>IsValidKey</code></th>
+<th><code>ExplainInvalid</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code>, <code>b</code>, and <code>c</code> that needs both</td>
+<td><code>0b101</code>: <code>a</code> and <code>c</code></td>
+<td>false: all of <code>needs</code>, not any</td>
+<td><code>c needs b, which is off</code></td>
+</tr>
+<tr>
+<td>the same</td>
+<td><code>0b111</code></td>
+<td>true</td>
+<td>empty</td>
+</tr>
+<tr>
+<td><code>eight</code></td>
+<td>tangents and bit 31</td>
+<td>false</td>
+<td><code>bit 31 names no feature; there are 8</code></td>
+</tr>
+<tr>
+<td>32 features, no rules</td>
+<td>bits 31 and 0</td>
+<td>true: with 32 features no bit is stray</td>
+<td>empty</td>
+</tr>
+<tr>
+<td><code>a</code>; <code>b</code> that excludes <code>a</code></td>
+<td><code>0b11</code></td>
+<td>false</td>
+<td><code>b and a cannot both be on</code>: the rule is <code>b</code>'s</td>
+</tr>
+<tr>
+<td>the same</td>
+<td><code>0b1110</code></td>
+<td>false</td>
+<td><code>bit 2 names no feature; there are 2</code>, then the same for bit 3</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Alpha blend alone, <code>0b00001000</code>?</p><details><summary>The answer</summary><p>Valid. Alpha blend excludes alpha test, which is off; alpha test's own rule binds only while alpha test is on.</p></details></li><li><p>A version that says a pair that excludes each other both ways under each of the two. What is <code>why</code>?</p><details><summary>The answer</summary><p>Three sentences: the two above, then "alpha blend and alpha test cannot both be on". The header says such a pair once, under the earlier feature. "An invalid key says which rule it breaks" fails (<a href="renders/99/mutations.out"><code>renders/mutations.out</code></a>, "6 explain: mutual said twice").</p></details></li><li><p>A version that, to say each pair once, skips every feature before the one it is at. What does the fifth row give?</p><details><summary>The answer</summary><p>An empty list for a key <code>IsValidKey</code> calls invalid: <code>b</code>'s rule names <code>a</code>, which comes before <code>b</code>, so it is never said. "A one-way exclusion and stray bits are explained too" fails ("6 explain: one-way said never").</p></details></li><li><p>A version that is content with any one of the <code>needs</code> on. The first row?</p><details><summary>The answer</summary><p><code>IsValidKey</code> says true. "A feature without what it needs is not a valid key" fails ("6 valid: needs as any").</p></details></li><li><p>A version that makes the stray-bit mask by shifting 1 by the number of features, 32 included. The fourth row?</p><details><summary>The answer</summary><p>A shift by 32 is undefined in C++, so no compiler promises an answer. Built by cl here, "A bit past the features is not a valid key" failed ("6 valid: the 32-feature shift"). With eight features the change alters nothing, so only that test's 32-feature check can be the one that failed.</p></details></li></ol></div>
+<p><strong>Also required.</strong> <code>noexcept</code> on <code>IsValidKey</code>'s definition, as the header declares it; cl refuses a definition without
+it (MSVC 19.51): <code>error C2382: 'FRG::Shaders::IsValidKey': redefinition; different exception specifications</code>. The
+stray bits' sentences come after the rules' sentences; no test has a key with both, so that order is checked only by
+reading ("6 explain: stray bits before the rules (passes)").</p>
+<p><strong>Write</strong> <code>IsValidKey</code> and <code>ExplainInvalid</code>.</p>
+<details><summary>Deeper: outside the header&#x27;s precondition</summary><p>Both functions take the feature table as correct, and no test checks it: at most 32 features, and masks that name only
+bits of the features. Outside it they can disagree. For two features, <code>a</code> needing bit 5, the key <code>0b01</code> is invalid to
+<code>IsValidKey</code> and gets no sentence (<a href="renders/99/explain99.cpp"><code>renders/explain99.cpp</code></a>, built with "My code"):</p><pre><code>outside the precondition: a needs bit 5 of two features, key 0x1: IsValidKey false, ExplainInvalid gives 0</code></pre></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A feature's <code>needs</code> is a mask. Masked with it, what must the key give when every feature it needs is on?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>With 32 features, which bits are stray? Why can that answer not come from a shift?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>You reach alpha blend, and alpha test is on. How do you know the pair was said already, and when would it not have been?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>namespace
 {
 bool FeatureOn(uint32_t key, uint32_t i) noexcept { return ((key &gt;&gt; i) &amp; 1u) != 0u; }
 
@@ -1104,40 +1105,26 @@ std::vector&lt;std::string&gt; ExplainInvalid(const std::vector&lt;Feature&gt;&a
 <span class="ok">  ok        Exclusive features cannot both be on</span>
 <span class="ok">  ok        A bit past the features is not a valid key</span>
 <span class="ok">  ok        An invalid key says which rule it breaks</span>
-<span class="ok">  ok        A one-way exclusion and stray bits are explained too</span></code></pre></div>
+<span class="ok">  ok        A one-way exclusion and stray bits are explained too</span></code></pre><p>Five pass now: the three of <code>IsValidKey</code> and the two of <code>ExplainInvalid</code>. The other eleven wait for Steps 7 and 8.</p></div>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One pipeline</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-7" data-title="Step 7 · One pipeline">
 <h3><span class="num">Step 7</span>One pipeline</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>uint32_t Canonical(const std::vector&lt;Feature&gt;&amp; features, uint32_t key) noexcept;   uint64_t CountValid(const std::vector&lt;Feature&gt;&amp; features);   std::vector&lt;uint32_t&gt; VariantsToBuild(const std::vector&lt;Feature&gt;&amp; features, const std::vector&lt;uint32_t&gt;&amp; used);   uint64_t CountDistinct(const std::vector&lt;Feature&gt;&amp; features);</code></div>
-<p class="part-of-step">The job</p><p>Four functions about which keys are one pipeline. <code>Canonical</code> clears from a key every bit that changes nothing (Step 2).
-<code>CountValid</code> counts the valid keys among all 2^N. <code>VariantsToBuild</code> turns the keys a scene uses into the pipelines to
-build: the valid keys only, canonical, each once, ascending. <code>CountDistinct</code> counts the different pipelines that the
-valid keys among all 2^N are.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>A bit that changes nothing.</strong> Feature i changes nothing when its <code>onlyWith</code> is not 0 and not all of its bits are on
-   (<code>onlyWith</code> 0 means the feature always matters). Such a bit is cleared: two keys that differ only there are one
-   pipeline (Step 2).</li>
-<li><strong>Clearing is not one pass.</strong> Clearing one bit can make another change nothing: C only matters with B, and B only
-   with A. A pass that looks at C before it clears B leaves C behind. No fixed order of a single pass saves you, since
-   the chain can be declared either way round; so the pass repeats until it clears nothing. The figure is that chain
-   declared both ways, a pass at a time.</li>
-<li><strong>Counting every key.</strong> <code>CountValid</code> asks <code>IsValidKey</code> (Step 6: true or false) of each key from 0 to 2^N - 1. The
-   loop's key must be able to hold 2^N itself: in a <code>uint32_t</code>, with 32 features, the loop would never end. A loop that ends is
-   still not a loop you can run: 32 features are 4294967296 keys, and <code>CountDistinct</code> would first hold them all in a vector of 16
-   GiB. These counts are for a handful of features, as here.</li>
-<li><strong>What to build: valid as asked, then canonical.</strong> <code>VariantsToBuild</code> checks each key a scene uses as it was asked
-   for, before making it canonical: canonical form can hide a contradiction. A material asking for one gets no pipeline,
-   and <code>ExplainInvalid</code> (Step 6: one sentence per broken rule) says why. Take rain; wet, which only matters with rain; and dry, which excludes wet. A
-   material asking for wet and dry, made canonical first, loses wet and passes as dry alone; checked as asked, it is
-   refused.</li>
-<li><strong>Each pipeline once, in order.</strong> Sorted ascending, repeats removed: the same keys in any order give the same list,
-   and no pipeline is built twice.</li>
-<li><strong>The distinct pipelines: the list of every key.</strong> <code>CountDistinct</code> is the length of <code>VariantsToBuild</code> over every
-   key, so that "the same pipeline" has one meaning, and the count and the list cannot disagree. Step 2's figure is
-   all 256 keys: which are valid, and which are one pipeline.</li>
-</ol>
+<p>Four functions about which keys are one pipeline. A renderer gives <code>VariantsToBuild</code> the keys its materials use, and
+builds what it returns.</p>
+<pre><code>uint32_t s = Canonical(eight, 0b00100000);   // s: 0: soft shadows without shadows changes nothing
+uint32_t t = Canonical(eight, 0b00110000);   // t: 0b00110000: with shadows, soft shadows stays
+uint64_t valid = CountValid(eight);          // valid: 144
+uint64_t pipelines = CountDistinct(eight);   // pipelines: 81
+std::vector&lt;uint32_t&gt; build = VariantsToBuild(eight, {0b01000000, 0b01100000, 0b01000000});
+// build: {0b01000000}: fog; fog with soft shadows is fog, and each pipeline comes once
+</code></pre>
+<p><strong>The contract.</strong> <code>Canonical</code> clears each bit that is on whose <code>onlyWith</code> is not 0 and not all on, pass after pass,
+until a pass clears nothing. <code>CountValid</code> counts the valid keys from 0 to 2^N - 1, N the number of features.
+<code>VariantsToBuild</code> keeps each used key that is valid as asked, in its canonical form, ascending, each once.
+<code>CountDistinct</code> is the length of <code>VariantsToBuild</code> over every key.</p>
 <div class="fig"><!-- diagram:l99-chain -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-chain" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -1214,49 +1201,73 @@ valid keys among all 2^N are.</p>
   <text x="12" y="218" text-anchor="start" font-size="11" fill="#2D3748">One pass alone, first feature to last: right on the right, and c is left on in the left table.</text>
   <text x="12" y="236" text-anchor="start" font-size="11" fill="#2D3748">One pass alone, last feature to first: the other way round. Until a pass clears nothing: right in both.</text>
 </svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>Canonical</code> (<code>noexcept</code>, as the header declares it): pass over the features, again and again until a pass clears
-   nothing. In a pass, for each feature that is on whose <code>onlyWith</code> is not 0 and not all on in the key, clear its bit
-   and note that something changed. Then return the key.</li>
-<li>In <code>CountValid</code>: for every key from 0 up to, not including, 2 to the power of the number of features, with the
-   loop's key a <code>uint64_t</code>, count it when <code>IsValidKey</code> accepts it. Return the count.</li>
-<li>In <code>VariantsToBuild</code>: for each used key that <code>IsValidKey</code> accepts as it is, add its <code>Canonical</code> form to a list. Sort
-   the list, remove its repeats, and return it.</li>
-<li>In <code>CountDistinct</code>: make a list of every key, counted as in <code>CountValid</code>, and return the length of what
-   <code>VariantsToBuild</code> gives for it.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a bit is cleared when it is on, its <code>onlyWith</code> is not 0, and not all of its <code>onlyWith</code> bits are on</strong></td><td style="padding:4px 8px">the header's <code>Feature</code>: "This bit changes nothing unless all of these are on. 0: always matters." All, not any one: the test's <code>c</code> only matters with <code>a</code> and <code>b</code>, and with <code>a</code> alone it is cleared. Any one of them, and a bit of <code>onlyWith</code> 0 cleared, are caught (renders/mutations.out, "7 canonical: any of onlyWith", "7 canonical: onlyWith 0 cleared").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the clearing passes repeat until one clears nothing</strong></td><td style="padding:4px 8px">the header: "the clearing goes on until a pass over the bits clears nothing". The tests have the chain of Step 2 declared both ways round. One pass, from the first feature or from the last, is caught ("7 canonical: one pass", "7 canonical: one pass, last feature first").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>CountValid</code> counts each key from 0 to 2^N - 1 that <code>IsValidKey</code> accepts, the loop's key a <code>uint64_t</code></strong></td><td style="padding:4px 8px">the header: "How many of the 2^N keys obey every rule". The test expects 144 for the lesson's eight features; starting at 1 is caught ("7 count: one key short"). 2^32 does not fit in a <code>uint32_t</code>, but no test has more than eight features: a <code>uint32_t</code> key passes every test ("7 count: a uint32_t key (passes)"), so the type of the loop's key, here and in <code>CountDistinct</code>, is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>VariantsToBuild</code> keeps a used key only when it is valid as asked, and then makes it canonical</strong></td><td style="padding:4px 8px">the header: "the valid ones only, canonical"; "An invalid key gets no pipeline". The rain, wet and dry material is refused: the test expects nothing built. Building invalid keys, not making them canonical, and checking the canonical form are each caught ("7 build: invalid built", "7 build: not canonical", "7 build: canonical form checked").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the list is sorted ascending, each key once</strong></td><td style="padding:4px 8px">the header: "each once, ascending". The test gives fog, fog with soft shadows, and fog again, and expects fog alone; and a second list back in ascending order. Not sorting, and keeping the repeats, are caught ("7 build: not sorted", "7 build: repeats kept").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>CountDistinct</code> is the number of different canonical forms among the valid keys</strong></td><td style="padding:4px 8px">the header: "the number of different canonical forms among them". The test expects 81; counting the valid keys instead is caught ("7 distinct: valid keys counted").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The rules cut 256 keys to 144</span></li><li><span class="no-term">A bit that changes nothing is cleared</span></li><li><span class="no-term">Clearing continues until nothing changes</span></li><li><span class="no-term">The 144 valid keys are 81 pipelines</span></li><li><span class="no-term">Materials that differ only in a bit that changes nothing share a pipeline</span></li><li><span class="no-term">Invalid keys are not built</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::sort</code>, then <code>std::unique</code> followed by an <code>erase</code>: <code>std::unique</code> gathers the kept keys at the front and returns
-where they end. What is left after that end is not the repeats: each element there "has a valid but unspecified
-state" (cppreference, <code>std::unique</code>), and {1, 1, 2, 3} left 1 2 3, then 3 (<a href="renders/99/unique99.cpp"><code>renders/unique99.cpp</code></a>, its output in
-<a href="renders/99/unique99.out"><code>renders/unique99.out</code></a>). So <code>erase</code> from that end to the vector's end. <code>uint64_t{1} &lt;&lt; features.size()</code> is 2^N in a
-type that holds it. A <code>bool</code> that the outer loop tests, set whenever a bit is cleared, is the "until nothing clears".</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Canonical(features, key):
-    repeat:
-        changed = false
-        for each feature i:
-            with = features[i].onlyWith
-            if i is on, with != 0, and (key &amp; with) != with:
-                clear bit i of key;  changed = true
-    until changed is false
-    return key
-
-CountValid(features):
-    count = 0
-    for key from 0 to 2^N - 1 (the counter a uint64_t):
-        if IsValidKey(features, key): count += 1
-    return count
-
-VariantsToBuild(features, used):
-    build = an empty list
-    for each key of used:
-        if IsValidKey(features, key): append Canonical(features, key)
-    sort build;  remove the repeats (std::unique, then erase)
-    return build
-
-CountDistinct(features):
-    every = each key from 0 to 2^N - 1 (the counter a uint64_t)
-    return the size of VariantsToBuild(features, every)</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>uint32_t Canonical(const std::vector&lt;Feature&gt;&amp; features, uint32_t key) noexcept
+<p>Further cases, each a test's:</p>
+<table>
+<thead>
+<tr>
+<th>Features</th>
+<th>Call</th>
+<th>Result</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code>, <code>b</code>, and <code>c</code> that only matters with both</td>
+<td><code>Canonical</code>, <code>0b101</code>; <code>0b111</code></td>
+<td><code>0b001</code>; <code>0b111</code></td>
+<td>all of <code>onlyWith</code>, not any; with all on, <code>c</code> stays</td>
+</tr>
+<tr>
+<td><code>c</code> only with <code>b</code>, <code>b</code> only with <code>a</code>, declared <code>c</code>, <code>b</code>, <code>a</code></td>
+<td><code>Canonical</code>, <code>0b011</code></td>
+<td>0</td>
+<td><code>b</code> goes (<code>a</code> is off), then <code>c</code></td>
+</tr>
+<tr>
+<td>the same chain declared <code>a</code>, <code>b</code>, <code>c</code></td>
+<td><code>Canonical</code>, <code>0b110</code></td>
+<td>0</td>
+<td>the same, from the other end</td>
+</tr>
+<tr>
+<td><code>eight</code></td>
+<td><code>Canonical</code>, height fog and tangents</td>
+<td><code>0b00000010</code></td>
+<td>height fog without fog</td>
+</tr>
+<tr>
+<td><code>eight</code></td>
+<td><code>VariantsToBuild</code> of normal map, tangents, both</td>
+<td><code>{0b10, 0b11}</code></td>
+<td>normal map alone gets no pipeline</td>
+</tr>
+<tr>
+<td><code>eight</code></td>
+<td><code>VariantsToBuild</code> of <code>0b00110000</code>, <code>0b10</code>, <code>0b11000000</code>, <code>0b10</code></td>
+<td><code>{0b10, 0b00110000, 0b11000000}</code></td>
+<td>ascending, once</td>
+</tr>
+<tr>
+<td>rain; wet, only with rain; dry, which excludes wet</td>
+<td><code>VariantsToBuild</code> of wet and dry, <code>0b110</code></td>
+<td>empty</td>
+<td>invalid as asked</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that makes one pass, first feature to last. The second row?</p><details><summary>The answer</summary><p><code>0b001</code>: the pass looks at <code>c</code> while <code>b</code> is still on, so <code>c</code> stays; then <code>b</code> is cleared. "Clearing continues until nothing changes" fails (<a href="renders/99/mutations.out"><code>renders/mutations.out</code></a>, "7 canonical: one pass"). One pass from the last feature fails on the third row ("7 canonical: one pass, last feature first").</p></details></li><li><p>The rain, wet and dry material, made canonical first and then checked?</p><details><summary>The answer</summary><p>Wet only matters with rain, which is off, so the canonical form is dry alone, <code>0b100</code>: valid, and built. The material asked for a contradiction. "Invalid keys are not built" fails ("7 build: canonical form checked").</p></details></li><li><p>A version of <code>CountValid</code> whose loop starts at 1?</p><details><summary>The answer</summary><p>143: the key 0, nothing on, is valid and never counted. "The rules cut 256 keys to 144" fails ("7 count: one key short").</p></details></li></ol></div>
+<p><strong>Also required.</strong> The loop's key in <code>CountValid</code> and <code>CountDistinct</code> holds 2^N: with 32 features a <code>uint32_t</code> key
+never reaches 2^32. No test has more than eight features, so the key's type is checked only by reading ("7 count: a
+<code>uint32_t</code> key (passes)").</p>
+<details><summary>Need a reminder? std::sort and std::unique</summary><p><code>std::sort(v.begin(), v.end())</code> (<code>&lt;algorithm&gt;</code>) puts <code>v</code> in ascending order. <code>std::unique(v.begin(), v.end())</code> <span class="no-term">moves</span>
+the first of each run of equal neighbours to the front and returns where they end; what follows is left, not removed:
+<code>{1, 1, 2, 3}</code> became 1 2 3, then a 3 (<a href="renders/99/unique99.out"><code>renders/unique99.out</code></a>). <code>v.erase(from, v.end())</code> removes the elements from
+<code>from</code> on.</p></details>
+<p><strong>Write</strong> <code>Canonical</code>, <code>CountValid</code>, <code>VariantsToBuild</code> and <code>CountDistinct</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>c</code> only matters with <code>b</code>, and <code>b</code> only with <code>a</code>. When can clearing <code>b</code> make <code>c</code> change nothing, and how does your loop
+see it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What is the largest key a <code>uint32_t</code> holds, and how many keys does a loop over 32 features count?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>For the rain, wet and dry material, which key must <code>IsValidKey</code> be asked about: the one the material asked for, or its
+canonical form?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>uint32_t Canonical(const std::vector&lt;Feature&gt;&amp; features, uint32_t key) noexcept
 {
     for (bool changed = true; changed;)   // until a pass clears nothing
     {
@@ -1304,170 +1315,30 @@ uint64_t CountDistinct(const std::vector&lt;Feature&gt;&amp; features)
 <span class="ok">  ok        Clearing continues until nothing changes</span>
 <span class="ok">  ok        The 144 valid keys are 81 pipelines</span>
 <span class="ok">  ok        Materials that differ only in a bit that changes nothing share a pipeline</span>
-<span class="ok">  ok        Invalid keys are not built</span></code></pre></div>
+<span class="ok">  ok        Invalid keys are not built</span></code></pre><p>Eleven pass now. The five of <code>SpecializationFor</code> wait for Step 8.</p></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The constants</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-8" data-title="Step 8 · The constants">
 <h3><span class="num">Step 8</span>The constants</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>Specialization SpecializationFor(const std::vector&lt;Feature&gt;&amp; features, uint32_t key);</code></div>
-<p class="part-of-step">The job</p><p><code>SpecializationFor</code> makes the <code>Specialization</code> that tells the one compiled shader which variant a key is: for each
-feature, a map entry and a value. Feature i is the shader's <code>layout(constant_id = i) const bool</code> constant (Step 3), so
-its entry says which constant it fills, where its value is in the data, and how many bytes it takes; the value says on
-or off.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>One entry and one value for each feature.</strong> A <code>Specialization</code> holds its map entries and its values in two lists.
-   Lesson 21's <code>Specialization::Info</code> points a <code>VkSpecializationInfo</code> at them, with the data's size as four bytes for
-   each value: so the two lists, in the features' order, are all there is to make.</li>
-<li><strong>The constant's <span class="no-term">id</span> is the feature's bit.</strong> Step 3: numbered from 1, every value landed on the constant after its
-   own, and the layer said nothing, since an entry whose <span class="no-term">id</span> is no constant of the shader is allowed and ignored.</li>
-<li><strong>Four bytes each, at offset 4 x i.</strong> A bool constant's data must be a <code>VkBool32</code>'s size, four bytes. Step 3: packed
-   as C++ bools, the layer reported only the three entries past the data, while the five within it each read their
-   own byte and the next three. The figure is the right packing and the wrong one, and what each entry read.</li>
-<li><strong><code>VK_TRUE</code> or <code>VK_FALSE</code>, never the bit itself.</strong> Vulkan takes nothing else where a <code>VkBool32</code> is expected, and
-   fog's bit left in place is 64.</li>
-</ol>
-<div class="fig"><!-- diagram:l99-bytes-again -->
-<svg viewBox="0 0 760 360" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l99-bytes-again" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">right: a VkBool32 for each feature, four bytes at offset 4 x i</text>
-  <rect x="80" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="90.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="100" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="110.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="120" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="130.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="140" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="150.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="120" y="66" text-anchor="middle" font-size="10" fill="#2D3748">normal map</text>
-  <rect x="160" y="30" width="19" height="20" fill="#C6F6D5" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="170.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
-  <rect x="180" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="190.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="200" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="210.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="220" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="230.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="200" y="66" text-anchor="middle" font-size="10" fill="#2D3748">tangents</text>
-  <rect x="240" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="250.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="260" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="270.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="280" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="290.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="300" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="310.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="280" y="66" text-anchor="middle" font-size="10" fill="#2D3748">alpha test</text>
-  <rect x="320" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="330.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="340" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="350.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="360" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="370.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="380" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="390.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="360" y="66" text-anchor="middle" font-size="10" fill="#2D3748">alpha blend</text>
-  <rect x="400" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="410.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="420" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="430.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="440" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="450.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="460" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="470.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="440" y="66" text-anchor="middle" font-size="10" fill="#2D3748">shadows</text>
-  <rect x="480" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="490.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="500" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="510.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="520" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="530.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="540" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="550.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="520" y="66" text-anchor="middle" font-size="10" fill="#2D3748">soft shadows</text>
-  <rect x="560" y="30" width="19" height="20" fill="#C6F6D5" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="570.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
-  <rect x="580" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="590.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="600" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="610.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="620" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="630.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="600" y="66" text-anchor="middle" font-size="10" fill="#2D3748">fog</text>
-  <rect x="640" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="650.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="660" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="670.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="680" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="690.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="700" y="30" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="710.0" y="44" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="680" y="66" text-anchor="middle" font-size="10" fill="#2D3748">height fog</text>
-  <text x="20" y="44" text-anchor="start" font-size="10" fill="#718096">bytes</text>
-  <text x="20" y="100" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">wrong: a C++ bool each, offsets 0 to 7, every entry still four bytes</text>
-  <rect x="80" y="112" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="90.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="100" y="112" width="19" height="20" fill="#C6F6D5" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="110.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
-  <rect x="120" y="112" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="130.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="140" y="112" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="150.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="160" y="112" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="170.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="180" y="112" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="190.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="200" y="112" width="19" height="20" fill="#C6F6D5" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="210.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">1</text>
-  <rect x="220" y="112" width="19" height="20" fill="#EDF2F7" stroke="#A0AEC0" stroke-width="0.6"/>
-  <text x="230.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <rect x="240" y="112" width="19" height="20" fill="#FED7D7" stroke="#A0AEC0" stroke-width="0.6" stroke-dasharray="3 2"/>
-  <text x="250.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">?</text>
-  <rect x="260" y="112" width="19" height="20" fill="#FED7D7" stroke="#A0AEC0" stroke-width="0.6" stroke-dasharray="3 2"/>
-  <text x="270.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">?</text>
-  <rect x="280" y="112" width="19" height="20" fill="#FED7D7" stroke="#A0AEC0" stroke-width="0.6" stroke-dasharray="3 2"/>
-  <text x="290.0" y="126" text-anchor="middle" font-size="10" fill="#2D3748">?</text>
-  <text x="20" y="126" text-anchor="start" font-size="10" fill="#718096">bytes</text>
-  <text x="244" y="148" text-anchor="start" font-size="10" fill="#742A2A">past the 8 bytes</text>
-  <rect x="80.0" y="160.0" width="78.0" height="14.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320" y="171" text-anchor="start" font-size="10" fill="#742A2A">entry 0, normal map: reads 0 1 0 0, seen on, wrongly</text>
-  <rect x="100.0" y="178.0" width="78.0" height="14.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320" y="189" text-anchor="start" font-size="10" fill="#2D3748">entry 1, tangents: reads 1 0 0 0, seen on</text>
-  <rect x="120.0" y="196.0" width="78.0" height="14.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320" y="207" text-anchor="start" font-size="10" fill="#2D3748">entry 2, alpha test: reads 0 0 0 0, seen off</text>
-  <rect x="140.0" y="214.0" width="78.0" height="14.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320" y="225" text-anchor="start" font-size="10" fill="#742A2A">entry 3, alpha blend: reads 0 0 0 1, seen on, wrongly</text>
-  <rect x="160.0" y="232.0" width="78.0" height="14.0" rx="2" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320" y="243" text-anchor="start" font-size="10" fill="#742A2A">entry 4, shadows: reads 0 0 1 0, seen on, wrongly</text>
-  <rect x="180.0" y="250.0" width="78.0" height="14.0" rx="2" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="320" y="261" text-anchor="start" font-size="10" fill="#742A2A">entry 5, soft shadows: reads 0 1 0 ?, seen on, wrongly</text>
-  <rect x="200.0" y="268.0" width="78.0" height="14.0" rx="2" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="320" y="279" text-anchor="start" font-size="10" fill="#2D3748">entry 6, fog: reads 1 0 ? ?, seen on</text>
-  <rect x="220.0" y="286.0" width="78.0" height="14.0" rx="2" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="320" y="297" text-anchor="start" font-size="10" fill="#2D3748">entry 7, height fog: reads 0 ? ? ?, seen off</text>
-  <text x="20" y="322" text-anchor="start" font-size="11" fill="#2D3748">Here a 1 in any of its four bytes made an entry read as on. The layer reported entries 5, 6 and 7, which reach</text>
-  <text x="20" y="340" text-anchor="start" font-size="11" fill="#2D3748">past the data; entries 0 to 4 are valid as Vulkan checks them, and read their own byte and the next three.</text>
-</svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>SpecializationFor</code>, start an empty <code>Specialization</code>.</li>
-<li>For each feature i, in order: add a map entry with constant <span class="no-term">id</span> i, offset i times the size of a <code>VkBool32</code>, and size
-   the size of a <code>VkBool32</code>. Convert the offset to a <code>uint32_t</code> with a cast: the product is a <code>size_t</code>, and Clang
-   refuses the line without it.</li>
-<li>Then add the value: <code>VK_TRUE</code> when bit i of the key is on, <code>VK_FALSE</code> when it is off.</li>
-<li>After the last feature, return the <code>Specialization</code>.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>feature i's entry has <code>constantID</code> i</strong></td><td style="padding:4px 8px">the header: "constant_id i". Step 3: numbered from 1, tangents and fog came out as alpha test and height fog, and the layer said nothing, since an entry whose <span class="no-term">id</span> is no constant of the shader "does not affect the behavior of the pipeline". The test checks all eight; <span class="no-term">ids</span> from 1 are caught (renders/mutations.out, "8 spec: <span class="no-term">ids</span> from 1").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each entry is <code>sizeof(VkBool32)</code> bytes, four, at offset 4 x i</strong></td><td style="padding:4px 8px">the header: "at byte offset 4 * i, four bytes"; a bool constant's data must be a <code>VkBool32</code>'s size (<code>VUID-VkSpecializationMapEntry-constantID-00776</code>). Step 3: with a messenger that lets the call through, C++ bools at one-byte offsets switched four more features on, and one-byte entries worked here and broke the rule eight times; under the tests' messenger, which stops a reported call, neither made a pipeline (<a href="renders/99/stop.out"><code>renders/stop.out</code></a>). The test checks the size and the offset of all eight; offsets counted in bools, and one-byte entries, are caught ("8 spec: bool offsets", "8 spec: one byte each").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one entry and one value per feature, in the features' order, and nothing more</strong></td><td style="padding:4px 8px">the header: "One constant per feature". The tests check there are eight of each for eight features before reading them, and the info test, through Lesson 21's <code>Info</code>, expects 8 entries and 32 bytes, its pointers at your two vectors. Entries only for the features that are on are caught ("8 spec: entries only for features that are on").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>value i is <code>VK_TRUE</code> when bit i of the key is on, <code>VK_FALSE</code> when it is off, never the bit itself</strong></td><td style="padding:4px 8px">the header: "holding bit i of key as VK_TRUE or VK_FALSE"; the specification, in its Fundamentals chapter: "Applications must not pass any other values than VK_TRUE or VK_FALSE into a Vulkan implementation where a VkBool32 is expected". The test asks for tangents and fog, and expects 1 at 1 and 6, 0 everywhere else; the bit left in place is caught ("8 spec: bit left in place").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">One specialization constant per feature, numbered as the feature</span></li><li><span class="no-term">Each constant is a four-byte VkBool32</span></li><li><span class="no-term">The data holds each feature&#x27;s bit, as 0 or 1</span></li><li><span class="no-term">The specialization info points at the data</span></li><li><span class="no-term">On the GPU: the shader sees the features the key has on, and only those</span></li></ul><p>The info test reads your result through Lesson 21's <code>Specialization::Info</code>, written already. The GPU test builds a compute pipeline for two keys with Lesson 55's <code>SetSpecialization</code> and reads back what the shader saw: it runs on your GPU, and without a Vulkan device it is reported as skipped.</p>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>VkSpecializationMapEntry</code> is <code>{constantID, offset, size}</code>, and <code>sizeof(VkBool32)</code> is the four. The offset is a
-<code>uint32_t</code> while <code>i * sizeof(VkBool32)</code> is a <code>size_t</code>: inside braces that is a narrowing conversion, which Clang refuses
-and GCC warns of, so cast it with <code>static_cast&lt;uint32_t&gt;</code> (<a href="renders/99/narrow99.cpp"><code>renders/narrow99.cpp</code></a>; what g++ 13.3.0, clang++ 18.1.3 and
-MinGW's g++ 13 said is in <a href="renders/99/narrow99.out"><code>renders/narrow99.out</code></a>; MSVC was not tried).</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>s = an empty Specialization
-for each feature i, in order:
-    append to s.entries { constantID = i,
-                          offset = i * sizeof(VkBool32),
-                          size = sizeof(VkBool32) }
-    append to s.data: VK_TRUE if bit i of key is on, else VK_FALSE
-return s</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>Specialization SpecializationFor(const std::vector&lt;Feature&gt;&amp; features, uint32_t key)
+<p><code>SpecializationFor</code> makes the <code>Specialization</code> that tells the one compiled shader which <span class="no-term">variant</span> a key is: for each
+feature, a map entry and a value. Feature i is the shader's <code>layout(constant_id = i) const bool</code> constant (Step 3).</p>
+<pre><code>Specialization s = SpecializationFor(eight, 0b01000010);
+// s.entries: 8; entry i: constantID i, offset 4 x i, size 4
+// s.data: 0, 1, 0, 0, 0, 0, 1, 0
+VkSpecializationInfo info = s.Info();
+// info: mapEntryCount 8, dataSize 32, pMapEntries s.entries.data(), pData s.data.data()
+</code></pre>
+<p><strong>The contract.</strong> One entry and one value per feature, in the features' order: entry i fills constant i with the four
+bytes at offset 4 x i, and value i is <code>VK_TRUE</code> when bit i of the key is on, <code>VK_FALSE</code> when it is off.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Entry 6 and value 6, for this key?</p><details><summary>The answer</summary><p>Constant 6, offset 24, size 4; value 1, <code>VK_TRUE</code>: fog is on.</p></details></li><li><p>A version that numbers the <span class="no-term">ids</span> from 1. What does the shader see for this key?</p><details><summary>The answer</summary><p>Alpha test and height fog, Step 3's case 2, and the layer says nothing. "One specialization constant per feature, numbered as the feature" fails, and so does the GPU test (<a href="renders/99/mutations.out"><code>renders/mutations.out</code></a>, "8 spec: <span class="no-term">ids</span> from 1").</p></details></li><li><p>A version that leaves the bit in place. What is value 6?</p><details><summary>The answer</summary><p>64. The specification allows only <code>VK_TRUE</code> or <code>VK_FALSE</code> where a <code>VkBool32</code> is expected (<a href="renders/99/spec-1.4.357.txt"><code>renders/spec-1.4.357.txt</code></a>). "The data holds each feature's bit, as 0 or 1" fails ("8 spec: bit left in place").</p></details></li><li><p>A version that counts offsets in values, not bytes. Entry 6's offset?</p><details><summary>The answer</summary><p>6, not 24. "Each constant is a four-byte VkBool32" fails, and the GPU test ("8 spec: bool offsets").</p></details></li><li><p>A version that makes entries only for the features that are on?</p><details><summary>The answer</summary><p>Two entries for eight values. Three tests fail: the <span class="no-term">ids</span>, the four bytes, and the info ("8 spec: entries only for features that are on").</p></details></li></ol></div>
+<p><strong>Also required.</strong> The offset is a <code>uint32_t</code>, and <code>i * sizeof(VkBool32)</code> a <code>size_t</code>: inside braces that is a
+narrowing conversion, which C++ does not allow. cl, MSVC 19.51, builds it without a word at TestEngine's warning level,
+/W3, so the cast that says the conversion is meant is checked only by reading.</p>
+<p><strong>Write</strong> <code>SpecializationFor</code>.</p>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Step 3's case 3 put the values at bytes 0 to 7. Which byte does value i start at, and how do you say that without
+writing 4?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>VK_TRUE</code> is 1. What does <code>key &amp; (1u &lt;&lt; 6)</code> give when fog is on, and is that <code>VK_TRUE</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>Specialization SpecializationFor(const std::vector&lt;Feature&gt;&amp; features, uint32_t key)
 {
     Specialization s;
     for (uint32_t i = 0; i &lt; features.size(); ++i)
@@ -1480,7 +1351,7 @@ return s</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my 
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>16 of 16 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 99 · Pipeline variants and permutations
 
-  16 of 16 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">One specialization constant per feature, numbered as the feature</span></li><li><span class="no-term">Each constant is a four-byte VkBool32</span></li><li><span class="no-term">The data holds each feature&#x27;s bit, as 0 or 1</span></li><li><span class="no-term">The specialization info points at the data</span></li><li><span class="no-term">On the GPU: the shader sees the features the key has on, and only those</span></li></ul></div>
+  16 of 16 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">One specialization constant per feature, numbered as the feature</span></li><li><span class="no-term">Each constant is a four-byte VkBool32</span></li><li><span class="no-term">The data holds each feature&#x27;s bit, as 0 or 1</span></li><li><span class="no-term">The specialization info points at the data</span></li><li><span class="no-term">On the GPU: the shader sees the features the key has on, and only those</span></li></ul><p>All 16. The info test reads your result through Lesson 21's <code>Specialization::Info</code>. The GPU test builds a compute pipeline for two keys with Lesson 55's <code>SetSpecialization</code> and reads back what the shader saw; without a Vulkan device it is reported as skipped.</p></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · Run the tests</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
@@ -1490,10 +1361,9 @@ return s</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my 
 <div class="bite" id="step-9" data-title="Step 9 · Run the tests">
 <h3><span class="num">Step 9</span>Run the tests</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
+<p>From the <code>frg</code> folder, the first line runs this lesson's tests, and the second this lesson's and every one before it.</p>
 <pre><code>cd frg
-REM this lesson (Linux: ./TestEngine.sh 99)
 TestEngine.bat 99
-REM this lesson and every one before it
 TestEngine.bat 99 upto
 </code></pre>
 <table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
@@ -1514,22 +1384,23 @@ TestEngine.bat 99 upto
 <tr><td>The specialization info points at the data</td><td>Step 8</td><td>the info</td></tr>
 <tr><td>On the GPU: the shader sees the features the key has on, and only those</td><td>Step 8</td><td>on the GPU</td></tr>
 </table>
-<p><strong>Done when</strong> all 16 pass, and <code>TestEngine.bat 99 upto</code> passes too. One needs a GPU; elsewhere it is skipped, and says
-so.</p>
-<p>Of 30 small changes to the reference's code for this lesson, at least one aimed at each rule of Steps 6 to 8, the 28 aimed
-at a rule a test checks were all caught by these tests; the two marked "(passes)" break a rule no test can see, and every
-test passes with them (<a href="renders/99/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/99/mutations.out"><code>renders/mutations.out</code></a>).</p>
+<p><strong>Done when</strong> all 16 pass, and <code>TestEngine.bat 99 upto</code> passes too. The GPU test needs a GPU; without one it is
+skipped, and says so.</p>
+<details><summary>Deeper: how the tests themselves were tested</summary><p>30 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, at least one against each rule of Steps 6 to 8,
+were run against the tests (<a href="renders/99/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/99/mutations.out"><code>renders/mutations.out</code></a>). The 28 aimed at a rule a test checks
+were all caught. The two marked "(passes)" break a rule no test can see, and every test passes with them.</p></details>
 <div class="box"><span class="box-title">At work</span><p>A renderer with a material system builds what its scenes use, not every key: the materials' keys go through
 <code>VariantsToBuild</code> when content is loaded, and an invalid key stops the load with <code>ExplainInvalid</code>'s sentences. The
-pipelines are built through Lesson 47's pipeline cache, so that a driver that keeps compiled code there need not compile
-them again on the next run.</p></div>
+pipelines go through <a href="47-pipeline-caching.html">Lesson 47</a>'s pipeline cache, so that a driver that keeps compiled code there need not
+compile them again on the next run.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
 <ul>
 <li><a href="100-dynamic-state.html">Lesson 100</a> is dynamic state: state the command buffer sets before each draw instead of a pipeline
-  fixing it, so that one pipeline does the work of many.</li>
+  fixing it, so that one pipeline does the work of many. It counts its pipelines as Step 2 did.</li>
+<li><a href="101-shader-objects-and-pipeline-libraries.html">Lesson 101</a>, shader objects and pipeline libraries, starts from Step 2's count too.</li>
 </ul>
 
 <div class="bottom-nav">

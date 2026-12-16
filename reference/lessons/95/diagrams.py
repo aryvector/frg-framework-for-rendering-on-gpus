@@ -133,7 +133,7 @@ def perspective():
     """Steps 2 and 10: halfway across the screen is not halfway along the floor."""
     s = Svg(760, 250, 'l95-perspective')
     s.text(20, 18, 'an example: an edge from near (w = 1) to far (w = 4), seen on the screen', 12, INK, bold=True)
-    s.text(20, 36, 'round numbers for the picture; this lesson\'s floor runs from w = 1 to w = 5', 11, SOFT)
+    s.text(20, 36, 'round numbers for the picture, not this lesson\'s floor', 11, SOFT)
     # the screen segment, halfway marked
     x0, x1, y = 60, 700, 80
     s.line(x0, y, x1, y, col=INK)

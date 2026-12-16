@@ -1,5 +1,5 @@
 // Lesson 93, Step 9: the two forms of the "past the list's" line that no test has, from this lesson's answer.
-// Built and run by zero.sh; its output is zero.out.
+// Built and run by zero.py; its output is zero.out.
 #include "GpuDriven/DrawGeneration.hpp"
 #include <cstdio>
 #include <tuple>

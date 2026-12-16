@@ -2,12 +2,12 @@
 // mesh, turned into one instanced draw per mesh and an instance list by one compute workgroup, and drawn with
 // vkCmdDrawIndirectCount; the prefix sum exclusive, inclusive and left at 0; the barrier after counting left out; the
 // barrier after the dispatch reaching one reader of two; the order of the instances over five runs; and an instance list
-// with room for the visible objects only.
+// with room for the visible objects only, in five processes, with what the reads past its end gave.
+// `m93 noheur` runs cases 8 to 10 only, with the layer setting syncval_shader_accesses_heuristic never passed.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -27,6 +27,7 @@ namespace
 std::vector<std::string> g_ids;                                  // the layer's errors in this process, in order
 std::vector<std::pair<std::string, std::string>> g_words;        // each VUID once, with the specification's words
 size_t g_from = 0u;                                              // where the errors of the write being checked begin
+bool g_noheur = false;                                           // `noheur`: the heuristic never passed
 
 // Handles are addresses that change from run to run: each is printed as 0x... so the words are the same every run.
 std::string Masked(const std::string& text)
@@ -169,7 +170,7 @@ struct Gpu
         static const VkLayerSettingEXT set[2] = {
             {"VK_LAYER_KHRONOS_validation", "enable_message_limit", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1u, &off},
             {"VK_LAYER_KHRONOS_validation", "syncval_shader_accesses_heuristic", VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1u, &on}};
-        VkLayerSettingsCreateInfoEXT settings{VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT, nullptr, sync ? 2u : 1u, set};
+        VkLayerSettingsCreateInfoEXT settings{VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT, nullptr, sync && !g_noheur ? 2u : 1u, set};
         vf.pNext = &settings;
         VkInstanceCreateInfo ici{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
         ici.pNext = sync ? static_cast<const void*>(&vf) : &settings;
@@ -199,6 +200,7 @@ struct Gpu
         VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &v13};
         f2.features.multiDrawIndirect = multi ? VK_TRUE : VK_FALSE;
         f2.features.drawIndirectFirstInstance = firstInstance ? VK_TRUE : VK_FALSE;
+        f2.features.vertexPipelineStoresAndAtomics = VK_TRUE;   // case 5's vertex shader writes what it read
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &f2};
         di.queueCreateInfoCount = 1u;
         di.pQueueCreateInfos = &qi;
@@ -217,26 +219,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -328,6 +311,24 @@ void main()
     vId = uvec2(object, gl_VertexIndex < 3 ? 0u : (gl_VertexIndex < 9 ? 1u : 2u));
 }
 )";
+// Case 5's: the same, and each instance writes the object it read into a buffer of its own, at its instance index.
+const char* kVertSeen = R"(#version 450
+layout(set = 0, binding = 0) readonly buffer Instances { uint instances[]; };
+layout(set = 0, binding = 1) writeonly buffer Seen { uint seen[]; };
+const vec2 kPool[15] = vec2[15](
+    vec2(-1, -1), vec2( 1, -1), vec2( 0,  1),
+    vec2(-1, -1), vec2( 1, -1), vec2( 1,  1),   vec2(-1, -1), vec2( 1,  1), vec2(-1,  1),
+    vec2( 0, -1), vec2( 1,  0), vec2( 0,  1),   vec2( 0, -1), vec2( 0,  1), vec2(-1,  0));
+layout(location = 0) flat out uvec2 vId;
+vec2 ObjectCentre(uint i) { return vec2(-0.875 + 0.25 * float(i % 8u), -0.875 + 0.25 * float(i / 8u)); }
+void main()
+{
+    const uint object = instances[gl_InstanceIndex];
+    seen[gl_InstanceIndex] = object;
+    gl_Position = vec4(ObjectCentre(object) + 0.08 * kPool[gl_VertexIndex], 0.0, 1.0);
+    vId = uvec2(object, gl_VertexIndex < 3 ? 0u : (gl_VertexIndex < 9 ? 1u : 2u));
+}
+)";
 const char* kFrag = R"(#version 450
 layout(location = 0) flat in uvec2 vId;
 layout(location = 0) out vec4 colour;
@@ -340,6 +341,7 @@ struct Way
     bool counted = true;        // the barrier between counting and the scan
     VkPipelineStageFlags2 dst = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
     uint32_t listSlots = 64u;   // the instance list's room
+    bool seen = false;          // the vertex shader writes each instance's object into Frame::seen
 };
 
 std::string Generator(const Way& w)
@@ -484,6 +486,7 @@ struct Frame
     uint32_t shapes[64]{};   // a bit for each mesh whose shape has pixels of the object's colour
     uint32_t commands[12]{};
     std::vector<uint32_t> list;
+    std::vector<uint32_t> seen;   // with Way::seen: the object each instance read, by instance index; 0xEEEEEEEE none
 };
 
 // One frame: the count filled with 0, the generating dispatch, a barrier to w.dst, then vkCmdDrawIndirectCount of at
@@ -496,7 +499,9 @@ Frame Run(const Gpu& gpu, const Way& w)
     std::memset(commands.data, 0xFF, 3u * 16u);
     std::memset(list.data, 0xFF, w.listSlots * 4u);
     Set gen(gpu, VK_SHADER_STAGE_COMPUTE_BIT, {commands.buffer, count.buffer, list.buffer});
-    Set draw(gpu, VK_SHADER_STAGE_VERTEX_BIT, {list.buffer});
+    Buf seenBuf(gpu, 64u * 4u, usage);
+    std::memset(seenBuf.data, 0xEE, 64u * 4u);
+    Set draw(gpu, VK_SHADER_STAGE_VERTEX_BIT, w.seen ? std::vector<VkBuffer>{list.buffer, seenBuf.buffer} : std::vector<VkBuffer>{list.buffer});
     VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pli.setLayoutCount = 1u;
     pli.pSetLayouts = &gen.layout;
@@ -511,7 +516,7 @@ Frame Run(const Gpu& gpu, const Way& w)
     VkPipeline genPipeline{};
     vkCreateComputePipelines(gpu.device, VK_NULL_HANDLE, 1u, &cpi, nullptr, &genPipeline);
     // the graphics pipeline: no vertex input, triangles, no culling, one RGBA8 colour attachment
-    const VkShaderModule vs = Module(gpu.device, Compile(kVert, shaderc_vertex_shader));
+    const VkShaderModule vs = Module(gpu.device, Compile(w.seen ? kVertSeen : kVert, shaderc_vertex_shader));
     const VkShaderModule fs = Module(gpu.device, Compile(kFrag, shaderc_fragment_shader));
     VkPipelineShaderStageCreateInfo stages[2] = {
         {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0u, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", nullptr},
@@ -657,6 +662,7 @@ Frame Run(const Gpu& gpu, const Way& w)
     }
     std::memcpy(out.commands, commands.data, sizeof out.commands);
     out.list.assign(static_cast<const uint32_t*>(list.data), static_cast<const uint32_t*>(list.data) + w.listSlots);
+    out.seen.assign(static_cast<const uint32_t*>(seenBuf.data), static_cast<const uint32_t*>(seenBuf.data) + 64u);
     vkDestroyCommandPool(gpu.device, pool, nullptr);
     vkDestroyImageView(gpu.device, view, nullptr);
     vkDestroyImage(gpu.device, image, nullptr);
@@ -720,15 +726,26 @@ void One(const Way& w, bool sync = false)
     }
     Said(mark);
 }
+// Case 5: what the diamonds' 11 reads past the end of a list of 32 gave (instances 32 to 42), and what was drawn.
+void PastTheList(const Frame& f)
+{
+    uint32_t zero = 0u, grid = 0u, beyond = 0u;
+    for (uint32_t i = 32u; i < 43u; ++i)
+        (f.seen[i] == 0u ? zero : f.seen[i] < 64u ? grid : beyond) += 1u;
+    std::printf("    the diamonds' 11 reads past the list gave: 0 in %u, 1 to 63 in %u, 64 or more in %u; "
+                "object 0 drawn as a diamond: %s\n", zero, grid, beyond, (f.shapes[0] & 4u) != 0u ? "yes" : "no");
+}
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    g_noheur = argc > 1 && std::strcmp(argv[1], "noheur") == 0;
     uint32_t visible[3] = {};
     for (uint32_t i = 0; i < 64u; ++i) visible[i % 3u] += Visible(i) ? 1u : 0u;
     std::printf("64 objects on an 8 x 8 grid, object i of mesh i %% 3: a triangle, a quad, a diamond\n");
     std::printf("visible on the CPU: %u triangles, %u quads, %u diamonds, %u in all\n", visible[0], visible[1], visible[2],
                 visible[0] + visible[1] + visible[2]);
+    if (!g_noheur) {
     Case("1. firstInstance the counts before the mesh's (exclusive):", [] { One(Way{}); }, 60u);
     Case("2. the same, five runs: each run's commands, list and picture against the first's:", [] {
         const size_t mark = g_ids.size();
@@ -757,7 +774,45 @@ int main()
         for (int i = 0; i < 64; ++i) differ += a.pixels[i] != b.pixels[i] || a.shapes[i] != b.shapes[i] ? 1u : 0u;
         std::printf("    objects drawn differently: %u\n", differ);
     }, 60u);
-    Case("5. as 3, the list with room for 32, the visible objects:", [] { Way w; w.scan = 1; w.listSlots = 32u; One(w); }, 60u);
+    Case("5. as 3, the list with room for 32, the visible objects:", [] {
+        const size_t mark = g_ids.size();
+        {
+            Gpu gpu;
+            Way w;
+            w.scan = 1;
+            w.listSlots = 32u;
+            w.seen = true;
+            const Frame f = Run(gpu, w);
+            for (uint32_t m = 0; m < 3u; ++m)
+                std::printf("    command %u: vertexCount %u, instanceCount %u, firstVertex %u, firstInstance %u\n", m,
+                            f.commands[4u * m], f.commands[4u * m + 1u], f.commands[4u * m + 2u], f.commands[4u * m + 3u]);
+            uint32_t written = 0u;
+            for (uint32_t s : f.list) written += s != 0xFFFFFFFFu ? 1u : 0u;
+            uint32_t own = 0u, ownOf = 0u, diamonds = 0u, diamondsOf = 0u;   // visible objects drawn in their own shape only
+            for (uint32_t i = 0; i < 64u; ++i)
+                if (Visible(i))
+                {
+                    const uint32_t right = f.pixels[i] > 0u && f.shapes[i] == 1u << (i % 3u) ? 1u : 0u;
+                    if (i % 3u == 2u) { diamonds += right; ++diamondsOf; }
+                    else { own += right; ++ownOf; }
+                }
+            std::printf("    the list: %u of %zu slots written\n", written, f.list.size());
+            std::printf("    visible triangles and quads drawn in their own shape: %u of %u; visible diamonds: %u of %u\n", own,
+                        ownOf, diamonds, diamondsOf);
+            PastTheList(f);
+        }
+        Said(mark);
+    }, 60u);
+    for (const char* again : {"5, run 2, in a new process:", "5, run 3, in a new process:", "5, run 4, in a new process:",
+                              "5, run 5, in a new process:"})
+        Case(again, [] {
+            Gpu gpu;
+            Way w;
+            w.scan = 1;
+            w.listSlots = 32u;
+            w.seen = true;
+            PastTheList(Run(gpu, w));
+        }, 60u);
     Case("6. firstInstance always 0:", [] { Way w; w.scan = 2; One(w); }, 60u);
     Case("7. no barrier between counting and the scan, five runs:", [] {
         const size_t mark = g_ids.size();
@@ -776,6 +831,7 @@ int main()
         }
         Said(mark);
     }, 120u);
+    }
     Case("8. synchronization validation on, the barrier after the dispatch to both readers:", [] { One(Way{}, true); }, 120u);
     Case("9. as 8, the barrier to DRAW_INDIRECT only:", [] { Way w; w.dst = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT; One(w, true); }, 120u);
     Case("10. as 8, the barrier to VERTEX_SHADER only:", [] { Way w; w.dst = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT; One(w, true); }, 120u);

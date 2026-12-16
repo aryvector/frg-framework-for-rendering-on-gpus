@@ -13,12 +13,12 @@ Four of the five levels too fine, by more the further back the pixel is, up to 3
 halfway back, 2 for 5 far back, 3 for 6 at the horizon. Only the pixel whose two rates are equal agrees.
 
 @hint1
-Lesson 96, Step 2: which of the two rates did the level follow, and which one could be left out with nothing changed?
+Lesson 96, Step 2: which of the two rates did the level follow, and which one, left out, changed the fewest pixels?
 
 @hint2
 The sampler takes its level from the larger rate: a pixel must average every texel it spans, in the direction it spans
-the most. On a floor seen from above that is the vertical rate. The finer of the two is a level too sharp for the
-pixel, by the ratio of the rates: at the horizon, 64 times.
+the most. On a floor seen from above that is the vertical rate. At the horizon the two rates are 8 and 512 texels a
+pixel, 64 times apart: the finer gives level 3, the larger level 9, held to the last level, 6.
 
 @answer
 ```

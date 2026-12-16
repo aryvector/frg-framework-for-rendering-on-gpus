@@ -6,7 +6,7 @@ A colleague's `Packer.hpp` plans memory for render targets "as the engine's `Pla
 our frames list their targets in pass order anyway, and with a slot free again as soon as its last pass comes". It saves
 more memory than the engine's plan. `main.cpp` packs Lesson 94's deferred frame with it and checks the plan with your
 Lesson 94 `ValidateAliases`. It passes when nothing is reported. It builds on your Lesson 94, so FixIt runs it only once
-`TestEngine 94` has passed. Fix `Packer.hpp`; leave `main.cpp` as it is.
+`TestEngine.bat 94` has passed. Fix `Packer.hpp`; leave `main.cpp` as it is.
 
 @output
 A plan of 58060800 bytes in four slots, smaller than the engine's, and two pairs of targets that share a slot while both

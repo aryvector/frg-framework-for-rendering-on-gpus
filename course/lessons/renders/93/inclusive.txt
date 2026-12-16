@@ -1,4 +1,5 @@
-building...
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+building with cl...
 
 Lesson 93 · Indirect command generation
 
@@ -16,14 +17,78 @@ Lesson 93 · Indirect command generation
              Count, prefix sum, place: instanceCount the count, firstInstance
              0, the objects in the order given.
 
+  FAILED   The scene's firstInstance is the counts before each mesh's: 0, 10, 21
+           Same(d.commands[0], 3u, 10u, 0u, 0u)
+             got: false
+           Same(d.commands[1], 6u, 11u, 3u, 10u)
+             got: false
+           Same(d.commands[2], 6u, 11u, 9u, 21u)
+             got: false
 
-  The tests did not fail: they crashed (signal 6).
+           Why this matters
+             Lesson 93, Step 2: 10 triangles, 11 quads and 11 diamonds visible,
+             and the GPU's commands started their ranges at 0, 10 and 21. The
+             counts up to and with each mesh's would start them at 10, 21 and
+             32.
+
+           Hint
+             first[m] is the running total before mesh m's count is added to
+             it.
+
+  FAILED   Each object is placed in its own mesh's range, in the order given
+           d.instances == std::vector<uint32_t>({12u, 18u, 21u, 27u, 30u, 33u, 36u, 42u, 45u, 51u, 10u, 13u, 19u, 22u, 25u, 28u, 34u, 37u, 43u, 46u, 52u, 11u, 17u, 20u, 26u, 29u, 35u, 38u, 41u, 44u, 50u, 53u})
+             got: {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 18, 21, 27, 30, 33, 36, 42, 45, 51, 0, 10, 13, 19, 22, 25, 28, 34, 37, 43, 46, 52} == {12, 18, 21, 27, 30, 33, 36, 42, 45, 51, 10, 13, 19, 22, 25, 28, 34, 37, 43, 46, 52, 11, 17, 20, 26, 29, 35, 38, 41, 44, 50, 53}
+
+           Why this matters
+             Lesson 93, Step 2: the GPU's list held, range by range, exactly
+             these objects in this order, the order its atomics placed them in
+             on the course's GPU.
+
+           Hint
+             A cursor per mesh starting at its firstInstance; each object into
+             its mesh's cursor, which then moves on.
+
+  FAILED   KeepSlot keeps an empty mesh's command; Compact leaves it out, and the others are unchanged
+           Same(keep.commands[0], 3u, 2u, 0u, 0u)
+             got: false
+           Same(keep.commands[2], 6u, 1u, 9u, 2u)
+             got: false
+           Same(compact.commands[0], 3u, 2u, 0u, 0u)
+             got: false
+           Same(compact.commands[1], 6u, 1u, 9u, 2u)
+             got: false
+           keep.instances == std::vector<uint32_t>({0u, 3u, 2u})
+             got: {0, 0, 0} == {0, 3, 2}
+
+           Why this matters
+             Objects 0, 2 and 3 are triangles and a diamond; no quad. KeepSlot:
+             three commands, the quad's with instanceCount 0 at firstInstance
+             2. Compact: two commands, the same two ranges.
+
+           Hint
+             With Compact, skip the command of a mesh whose count is 0; the
+             prefix sum is the same either way.
+
+  FAILED   The reference's draws validate cleanly, kept or compacted
+           ValidateGeneratedDraws(GenerateInstancedDraws(vis, MeshOf(), kMeshes, mode), vis, MeshOf(), kMeshes).empty()
+             got: false
+           ValidateGeneratedDraws(GenerateInstancedDraws(vis, MeshOf(), kMeshes, mode), vis, MeshOf(), kMeshes).empty()
+             got: false
+           ValidateGeneratedDraws(GenerateInstancedDraws({0u, 2u, 3u}, MeshOf(), kMeshes, EmptyMeshes::KeepSlot), {0u, 2u, 3u}, MeshOf(), kMeshes) .empty()
+             got: false
+
+           Why this matters
+             The rules hold for any scene: the ranges tile the list, each holds
+             its mesh's objects, each visible object once.
+
+           Hint
+             Nothing reported for a correct generation.
+
+
+  The tests did not fail: they crashed (exit code -1073740940).
   That usually means your code wrote or read out of bounds, and the
   crash came later, somewhere unrelated to the mistake.
-  Run the same lesson under the sanitizers to find the line:
+  Run the same lesson under AddressSanitizer to find the line:
 
-      ./TestEngine.sh 93 sanitize
+      TestEngine.bat 93 sanitize
 
-malloc(): invalid size (unsorted)
-malloc(): invalid size (unsorted)
-./TestEngine.sh: line 217: 22831 Aborted                 ./build/FrgTests "$@"

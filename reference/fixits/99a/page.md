@@ -6,8 +6,8 @@ A colleague's `Variants.hpp` lists the pipelines to build "as the engine's `Vari
 canonical first, so that the check sees the key that is built". A material that asks for a contradiction gets a
 pipeline. `main.cpp` describes three features, rain, wet, which only matters with rain, and dry, which excludes wet, and
 one material that asks for wet and dry; it asks the colleague's `Variants` and your Lesson 99 `VariantsToBuild` what to
-build. It passes when they agree. It builds on your Lesson 99, so FixIt runs it only once `TestEngine 99` has passed.
-Fix `Variants.hpp`; leave `main.cpp` as it is.
+build. It passes when they agree. It builds on your Lesson 99, so FixIt runs it only once `TestEngine.bat 99` has
+passed. Fix `Variants.hpp`; leave `main.cpp` as it is.
 
 @output
 The material is invalid: dry and wet cannot both be on. The colleague builds a pipeline for dry; `VariantsToBuild` builds

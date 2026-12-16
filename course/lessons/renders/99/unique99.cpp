@@ -1,5 +1,7 @@
-// Lesson 99, Step 7's hint: what std::unique leaves after the end it returns. Built and run by hand:
-//   g++ -std=c++20 unique99.cpp -o unique99 && ./unique99 > unique99.out   (g++ 13.3.0, rerun 21 November 2026)
+// Lesson 99, Step 7: what std::unique leaves after the end it returns. Built and run by hand, in a VS Developer prompt
+// (MSVC 19.51):
+//   cl /nologo /std:c++20 /EHsc unique99.cpp
+//   unique99.exe > unique99.out
 #include <algorithm>
 #include <cstdio>
 #include <vector>

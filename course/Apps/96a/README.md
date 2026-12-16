@@ -128,8 +128,8 @@ The **sampler** of every texture: linear between texels and between levels, repe
 The **table**: one descriptor set of one binding, an array of 16 combined image samplers for the fragment stage,
 with the flags `Descriptors::RequiredBindingFlags()` gives, in a layout made with
 `VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT`, allocated with a count of 16 from a pool of its own
-made with `VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT`, as in App 95a (not Lesson 42's `BindlessTable` itself,
-whose `Create` refuses the framework's device).
+made with `VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT`, as in App 95a (not Lesson 42's `BindlessTable` itself:
+its `Create` accepts this device too, but this app builds each part, so you see each flag).
 
 - A texture's place in the table is what a `Descriptors::BindlessIndexAllocator` of 16 places (and 1 frame in
   flight) gives: `Acquire()`. The missing material is placed first, so it has place 0; then materials 0 to 5.

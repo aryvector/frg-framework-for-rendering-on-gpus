@@ -67,8 +67,8 @@ struct LibraryPlan final
  *          nothing:
  *          * each of the four parts of a graphics pipeline held by no library, or by more than one. Held twice is
  *            against VUID-VkGraphicsPipelineCreateInfo-pLibraries-06611. Held by none, the specification asks for
- *            the pre-rasterization part always, the vertex input part with a vertex shader, and the fragment shader
- *            and fragment output parts with the rasterizer on (VUID-VkGraphicsPipelineCreateInfo-flags-08909); FRG
+ *            the vertex input and pre-rasterization parts only under conditions on the libraries' flags, and for
+ *            the fragment shader and fragment output parts with the rasterizer on (VUID-VkGraphicsPipelineCreateInfo-flags-08909); FRG
  *            asks for all four, its pipelines having a vertex shader and the rasterizer on. Layer 1.4.357 reports a
  *            link without its fragment output part (08909), but the call returned VK_SUCCESS on the course's GPU
  *            when it was let through (Lesson 101, Step 4): FRG checks it itself, from the part

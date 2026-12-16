@@ -6,7 +6,7 @@ A colleague's `Culler.hpp` finds the passes a frame needs "as the engine's `Live
 pass's uses, not two". Their frame's blur, an in-place filter, reads an image that holds nothing. `main.cpp` describes
 a frame of three passes, light, blur and tonemap, the blur declaring a read and a write of the lit image, and asks the
 colleague's `Live` and your Lesson 98 `LivePasses` which passes run. It passes when they agree. It builds on your Lesson
-98, so FixIt runs it only once `TestEngine 98` has passed. Fix `Culler.hpp`; leave `main.cpp` as it is.
+98, so FixIt runs it only once `TestEngine.bat 98` has passed. Fix `Culler.hpp`; leave `main.cpp` as it is.
 
 @output
 The colleague's passes: blur and tonemap. `LivePasses`: light, blur and tonemap. The light pass, which makes what the

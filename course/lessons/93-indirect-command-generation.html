@@ -51,9 +51,10 @@ make, and so what share of its lanes the report should give the scene.</p>
 <p>A colleague's <code>CutReport.hpp</code> says how full a scene's mesh workgroups are, "over the whole scene, not mesh by mesh".
 For a scene of 256 small cubes, each a mesh of its own, it says every lane does work. <code>main.cpp</code> cuts one cube, asks
 your Lesson 92 <code>ComputeMeshletStats</code> how full its workgroup of 32 is, and asks <code>SceneLaneUse</code> the same of one cube and
-of 256. It passes when all three agree. It builds on your Lesson 92, so FixIt runs it only once <code>TestEngine 92</code> has
-passed. Fix <code>CutReport.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 92a · 256 cubes fill every lane
+of 256. It passes when all three agree. It builds on your Lesson 92, so FixIt runs it only once <code>TestEngine.bat 92</code> has
+passed. Fix <code>CutReport.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 92a - 256 cubes fill every lane
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
@@ -64,7 +65,7 @@ SceneLaneUse, 256 cubes:        100.0%
 FAIL: 256 workgroups, each 75.0% full, reported as 100.0% together
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>One cube: 75 per cent from both. 256 of the same cube: 100 per cent from <code>SceneLaneUse</code>.</p><p>Run it from the course folder: <code>FixIt.bat 92a</code> on Windows, <code>./FixIt.sh 92a</code> on Linux. The code is in <code>fixit/92a-256-cubes-fill-every-lane</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 92, Step 8: the lanes are counted a meshlet at a time. In <code>SceneLaneUse</code>, where does one meshlet's last pass end?</p></details><details><summary>Hint 2: what it means</summary><p>Each meshlet is a workgroup of its own. A cube's 24 vertices take one pass of 32, and 8 lanes wait; the next cube is
+  Not yet. Read the output above against the code, then try again.</code></pre><p>One cube: 75 per cent from both. 256 of the same cube: 100 per cent from <code>SceneLaneUse</code>.</p><p>Run it from the course folder: <code>FixIt.bat 92a</code>. The code is in <code>fixit/92a-256-cubes-fill-every-lane</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 92, Step 8: the lanes are counted a meshlet at a time. In <code>SceneLaneUse</code>, where does one meshlet's last pass end?</p></details><details><summary>Hint 2: what it means</summary><p>Each meshlet is a workgroup of its own. A cube's 24 vertices take one pass of 32, and 8 lanes wait; the next cube is
 another workgroup, with its own pass. Summing every cube's vertices first and rounding once packs the next cube's
 vertices into those 8 lanes, which no GPU does: 6144 vertices round to 192 passes exactly, every lane full.</p></details><details><summary>Answer</summary><pre><code>    if (threadsPerGroup == 0u) return 0.0f;
     uint64_t vertices = 0u, lanes = 0u;
@@ -86,14 +87,13 @@ are, and a report of it no longer hides the cost Lesson 92, Step 5 measured.</p>
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 93 · Indirect command generation
 
   15 of 15 passing.</code></pre></div>
-<p>One instanced draw per mesh, made on the GPU from the objects culling kept, and a CPU reference to check it against.
+<p>One instanced draw per mesh, made on the GPU from the objects culling kept, and a CPU <span class="no-term">reference</span> to check it against.
 Measured first, on the course's GPU: one compute workgroup that counts 32 visible objects of three meshes, gives each
-mesh its range, and places the objects; the same with the ranges one count late, which draws the same picture; with every
-range at 0; without the <span class="no-term">barrier</span> between counting and the ranges; and with the barrier after the dispatch reaching one of
-its two readers. Then <code>DrawGeneration.cpp</code>: the reference, a check that needs nothing to compare against, and a
-comparison of the GPU's draws with the reference's.</p>
-<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty-five of reading with measurements, then three steps,
-each tested.</p>
+mesh its range, and places the objects; the same with every range one count late; every range at 0; a barrier left out;
+and a barrier that reaches one of the two stages where the draw reads the shader's writes. Then <code>DrawGeneration.cpp</code>:
+the <span class="no-term">reference</span>, a check that needs nothing to compare against, and a comparison of the GPU's draws with the
+<span class="no-term">reference</span>'s.</p>
+<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
 <div class="fig"><!-- diagram:l93-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l93-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -121,7 +121,7 @@ each tested.</p>
   <text x="685.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
   <text x="685.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">tests</text>
 </svg></div>
-<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
 
 <h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
 
@@ -129,18 +129,53 @@ each tested.</p>
 <div class="bite" id="step-1" data-title="Step 1 · One draw per mesh">
 <h3><span class="num">Step 1</span>One draw per mesh</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Lesson 85's culling wrote one command per visible object. Objects that share a mesh can share one instanced command
-instead: its <code>instanceCount</code> is how many of them are visible, and each <span class="no-term">instance</span> finds its object in an instance
-list, a buffer of object numbers read in the vertex shader at <code>gl_InstanceIndex</code>. That counts from the command's
-<code>firstInstance</code>: in Lesson 83, Step 1, <code>gl_InstanceIndex</code> was the draw's <code>firstInstance</code>, which is what a command's
-first <span class="no-term">instance</span> gets; each <span class="no-term">instance</span> after the first is one more. Each mesh's objects take a range of the list,
-one range after another.</p>
-<p>Made in three phases. Count the visible objects of each mesh. Give each mesh the start of its range: the counts of the
-meshes before it, an exclusive prefix sum (the same choice as Lesson 63's slot: the kept values before this one). A
-prefix sum is also called a scan; the measurements below call this phase that. Then
-place each object in the next slot of its mesh's range: a cursor per mesh, starting at its range's start and <span class="no-term">moved</span> on
-by one after each object. It is a counting sort, the mesh the key and the objects the
-values.</p>
+<p><strong>What it is for.</strong> Lesson 85's culling wrote one draw command per visible object: 32 visible objects, 32 commands.
+Objects that share a mesh can share one instanced command instead, one command per mesh. Three meshes, three commands.</p>
+<p><strong>Where it sits.</strong> An instanced command draws its mesh <code>instanceCount</code> times. Each copy, an <span class="no-term">instance</span>, must find its
+own object. It finds it in the
+{{instance list|instance list|instance lists|A buffer of object numbers, grouped by mesh: instance k of a command reads slot firstInstance + k.}}:
+a buffer of object numbers. The vertex shader reads it at <code>gl_InstanceIndex</code>, which counts from the command's
+<code>firstInstance</code> (<a href="82-indirect-command-buffers.html#step-1">Lesson 82</a>, Step 1). So each mesh's objects take a <em>range</em> of the list:
+<code>instanceCount</code> slots from slot <code>firstInstance</code>.</p>
+<p><strong>One frame, by numbers.</strong> Seven objects, object i of mesh i % 3: mesh 0 a triangle, mesh 1 a <span class="no-term">quad</span>, mesh 2 a
+diamond. Culling kept objects 6, 1, 0 and 4, in that order. Three phases make the draws:</p>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Triangle</th>
+<th><span class="no-term">Quad</span></th>
+<th>Diamond</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. count: the mesh's visible objects</td>
+<td>2</td>
+<td>2</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2. start: the counts of the meshes before it</td>
+<td>0</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3. place 6, 1, 0, 4 in turn, each at its mesh's next slot</td>
+<td>slot 0: 6, slot 1: 0</td>
+<td>slot 2: 1, slot 3: 4</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>The list is 6 0 1 4. The commands draw 2 triangles from slot 0, 2 quads from slot 2, and 0 diamonds from slot 4, which
+draws nothing.</p>
+<p>Phase 2 is an exclusive prefix sum (<a href="58-reductions.html#step-4">Lesson 58</a>, Step 4): a running total that gives each mesh the
+total <em>before</em> its own count is added. Phase 3 keeps a
+<dfn id="term-cursor" data-forms="cursors" data-def="A per-mesh counter that starts at the mesh&#x27;s range and moves on by one after each object placed.">cursor</dfn>
+per mesh: it starts at the mesh's start, and <span class="no-term">moves</span> on by one after each object. Counting first, then placing by key,
+is a counting sort, with the mesh as the key.</p>
 <div class="fig"><!-- diagram:l93-phases -->
 <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l93-phases" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -212,28 +247,33 @@ values.</p>
   <text x="20" y="300" text-anchor="start" font-size="11" fill="#2D3748">instance k of command m reads instances[firstInstance + k] at gl_InstanceIndex: the object it draws</text>
   <text x="20" y="318" text-anchor="start" font-size="11" fill="#718096">a counting sort: the mesh is the key, the objects the values</text>
 </svg></div>
-<p>On the GPU each phase reads what the one before it wrote, so inside the workgroup the shader's <code>barrier()</code> stands
-between them (<a href="57-workgroups-and-shared-memory.html">Lesson 57</a>, Step 3). After the dispatch comes a different thing with the same name, a <span class="no-term">pipeline</span>
-barrier, which must reach the draw's two readers of what the shader wrote: the indirect read of the commands, and the
-vertex shader's read of the list. Below, "the <span class="no-term">barrier</span> between counting and the scan" is the first kind, and "the barrier
-after the dispatch" the second.</p>
-<p>A command whose <code>firstInstance</code> is not 0 needs the device feature <code>drawIndirectFirstInstance</code>, and several commands in
-one call need <code>multiDrawIndirect</code> (<a href="82-indirect-command-buffers.html">Lesson 82</a>, Step 1). The measurements enable both. Without the first,
-every range would have to start at slot 0, and one list could not hold three ranges.</p>
+<p><strong>On the GPU.</strong> One workgroup does all three phases, one invocation per object. The counts and the cursors are in
+<span class="no-term">shared memory</span> (<a href="57-workgroups-and-shared-memory.html#step-1">Lesson 57</a>, Step 1), and each invocation adds to its mesh's with <code>atomicAdd</code>
+(<a href="57-workgroups-and-shared-memory.html#step-8">Lesson 57</a>, Step 8: an add that no other invocation's access to the same value can come between).
+Invocation 0 alone works out the starts, writes the commands, and writes their number, 3, as the count of draws. Each
+phase reads what the one before wrote, so the shader's <code>barrier()</code> stands between them (<a href="57-workgroups-and-shared-memory.html#step-3">Lesson 57</a>,
+Step 3).</p>
+<p>The draw is one <code>vkCmdDrawIndirectCount</code> (<a href="85-compute-frustum-culling.html#step-1">Lesson 85</a>, Step 1): it reads the count of draws from one
+buffer, then that many commands from another. So it reads the shader's writes three times, in two stages: the count
+and the commands at <code>VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT</code> with <code>VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT</code>, and the
+list at <code>VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT</code> with <code>VK_ACCESS_2_SHADER_STORAGE_READ_BIT</code>. The <span class="no-term">pipeline</span>
+<span class="no-term">barrier</span> after the dispatch, from the compute shader's <code>VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT</code>, must reach both, as
+culling's draw needed (<a href="85-compute-frustum-culling.html#step-4">Lesson 85</a>, Step 4). A <code>firstInstance</code> that is not 0 needs
+the device feature <code>drawIndirectFirstInstance</code>, and several commands in one call need <code>multiDrawIndirect</code>
+(<a href="82-indirect-command-buffers.html#step-1">Lesson 82</a>, Step 1). The measurements enable both.</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Measured: the scene, generated on the GPU</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-2" data-title="Step 2 · Measured: the scene, generated on the GPU">
 <h3><span class="num">Step 2</span>Measured: the scene, generated on the GPU</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>64 objects on Lesson 85's 8 by 8 grid, object i of mesh i % 3: a triangle, a <span class="no-term">quad</span>, a diamond, from one pool of
-vertices. Kept when its bounds, a circle of radius 0.15, touch the region from -0.5 to 0.5, as in Lesson 85. One
-workgroup of 64 invocations generates the draws; one <code>vkCmdDrawIndirectCount</code> draws them into a 64 by 64 picture, the
-shape from the command and the colour from the object, so the picture says which object was drawn with which shape
-(<a href="renders/93/measure93.cpp"><code>renders/measure93.cpp</code></a>, run by <a href="renders/93/make.sh"><code>renders/make.sh</code></a>; what it printed is in <a href="renders/93/make.out"><code>renders/make.out</code></a>, and the layer's messages
-in full in <a href="renders/93/words.out"><code>renders/words.out</code></a>). Measured with validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU;
-Vulkan 1.4.318). The program's own messenger listens for validation errors only, not warnings, and returns <code>VK_FALSE</code>,
-so a call the layer reports still runs. "the layer: nothing" below means no validation error:</p>
+<p>64 objects on Lesson 85's 8 by 8 grid, object i of mesh i % 3, kept when its bounds, a circle of radius 0.15, touch
+the region from -0.5 to 0.5. One workgroup of 64 invocations generates the draws. One <code>vkCmdDrawIndirectCount</code> draws
+them into a 64 by 64 picture, the shape from the command and the colour from the object, so the picture says which
+object was drawn with which shape (<a href="renders/93/measure93.cpp"><code>renders/measure93.cpp</code></a>, built and run by <a href="renders/93/make.py"><code>renders/make.py</code></a>; its output is
+<a href="renders/93/make.out"><code>renders/make.out</code></a>, the layer's messages in full <a href="renders/93/words.out"><code>renders/words.out</code></a>). Validation layer 1.4.357 on lavapipe (llvmpipe, a
+software GPU; Vulkan 1.4.318). The program's messenger listens for validation errors only and returns <code>VK_FALSE</code>, so a
+call the layer reports still runs. "the layer: nothing" means no validation error:</p>
 <pre><code>64 objects on an 8 x 8 grid, object i of mesh i % 3: a triangle, a quad, a diamond
 visible on the CPU: 10 triangles, 11 quads, 11 diamonds, 32 in all
 1. firstInstance the counts before the mesh's (exclusive):
@@ -256,20 +296,19 @@ visible on the CPU: 10 triangles, 11 quads, 11 diamonds, 32 in all
     command 1's objects in the list: 10 13 19 22 25 28 34 37 43 46 52
     command 2's objects in the list: 11 17 20 26 29 35 38 41 44 50 53
     the layer: nothing</code></pre>
-<p>The CPU's own count of what is visible agrees with the GPU's: 10, 11 and 11, ranges at 0, 10 and 21, every object
-drawn once, each with its own shape. Five runs left the same commands, the same list and the same picture, and within
-each range the objects came in rising order, as one invocation after another would place them.</p>
-<p>That order is this GPU's. Vulkan's specification says, in its chapter on shaders, "The relative execution order of
-invocations of the same shader type is undefined." So <code>atomicAdd</code> hands out the slots of a range in an order that another
-GPU, or another run, can change. Which objects a range holds is fixed; where in the range each one sits is not.</p>
+<p>The CPU's own count agrees with the GPU's: 10, 11 and 11, ranges at 0, 10 and 21, every object drawn once, each in its
+own shape. Five runs left the same commands, list and picture. Within each range the objects came in rising order.</p>
+<p>That order is this GPU's. Vulkan's specification (1.4.357), in its section "Shader Execution", says "The relative
+execution order of invocations of the same shader type is undefined." So another GPU, or another run, may place a
+range's objects in another order. Which objects a range holds is fixed; where in the range each one sits is not.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the ranges one count late</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-3" data-title="Step 3 · Measured: the ranges one count late">
 <h3><span class="num">Step 3</span>Measured: the ranges one count late</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The same shader with the counts up to and with each mesh's, an inclusive prefix sum: 10, 21 and 32. Then the picture
-against Step 2's, and the same with an instance list of room for the 32 visible objects only:</p>
+<p>The same shader with each start the count <em>up to and with</em> the mesh's own, an inclusive prefix sum: 10, 21 and 32.
+The cursors start there too. First with the list's room for 64, then for 32, the visible objects:</p>
 <pre><code>3. firstInstance the counts up to and with the mesh's (inclusive):
     command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
@@ -290,16 +329,18 @@ against Step 2's, and the same with an instance list of room for the 32 visible 
     command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
     command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 32
-    the list: 21 of 32 slots written; 22 objects drawn, 1 in another mesh's shape
-       d . . . . . . .
-       . . q . t q . .
-       . . t q . t q .
-       . q . t q . t .
-       . t q . t q . .
-       . . t q . t q .
-       . . . t q . . .
-       . . . . . . . .
-    the layer: nothing</code></pre>
+    the list: 21 of 32 slots written
+    visible triangles and quads drawn in their own shape: 21 of 21; visible diamonds: 0 of 11
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes
+    the layer: nothing
+5, run 2, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes
+5, run 3, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 5, 1 to 63 in 0, 64 or more in 6; object 0 drawn as a diamond: yes
+5, run 4, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 5, 1 to 63 in 0, 64 or more in 6; object 0 drawn as a diamond: yes
+5, run 5, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 5, 1 to 63 in 0, 64 or more in 6; object 0 drawn as a diamond: yes</code></pre>
 <div class="fig"><!-- diagram:l93-shifted -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l93-shifted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -424,24 +465,26 @@ against Step 2's, and the same with an instance list of room for the 32 visible 
   <text x="20" y="222" text-anchor="start" font-size="11" fill="#2D3748">grey: the list&#x27;s slots; below each, a command&#x27;s range: red triangles 10 to 19, green quads 21 to 31,</text>
   <text x="20" y="240" text-anchor="start" font-size="11" fill="#2D3748">blue diamonds 32 to 42. No command&#x27;s: slots 0 to 9 and 20, and with room for 64, 43 to 63 too.</text>
 </svg></div>
-<p>With room for 64, the picture is Step 2's, not one object different. The commands and the cursors that place the
-objects were shifted alike, so each draw read exactly the slots its objects were written to: slots 10 to 19 and 21 to
-42 of the 64, where they should have been 0 to 31. Slots 0 to 9, slot 20, and 43 to 63 were no command's. No picture
-can see that.</p>
-<p>With room for 32, the list the visible objects need, the diamonds' range is slots 32 to 42, past the end. Their writes
-did not land in the list: 21 of its 32 slots were written. At least one of their reads past the end gave object 0, which
-culling had removed, drawn as a diamond in its corner; no diamond was drawn where one should be (the picture counts objects 0 to 63 only: a read that
-gave a larger number would draw off the grid, and this run would not show it). The layer reported no error. Reading and writing past
-the end of a buffer is undefined without the robustness features (Lesson 78); what this GPU did is not what another
-will.</p>
+<p>With room for 64, the picture is Step 2's, not one object different. The commands and the cursors were shifted alike,
+so each draw read exactly the slots its objects were written to: slots 10 to 42, where they should be 0 to 31. No
+picture can see that.</p>
+<p>With room for 32, the diamonds' range is slots 32 to 42, past the end. Only 21 of the 32 slots were written: the
+diamonds' writes did not land in the list. The triangles and quads were drawn right, and no diamond was drawn where one
+should be. The layer reported no error. Without the robustness features (<a href="78-robustness-and-null-descriptors.html#step-1">Lesson 78</a>, Step 1),
+reading or writing past the end of a buffer is undefined: what this GPU did, another need not.</p>
+<details><summary>Deeper: what the diamonds&#x27; reads past the end gave</summary><p>In this case the vertex shader also wrote the object it read into a buffer of its own, so the run could count what
+the diamonds' reads past the end gave. It changed from process to process: 0 every time in two runs; 0 five times and
+numbers of 64 or more six times in the other three. A 0 draws object 0, which culling removed, as a diamond in its
+corner. A number of 64 or more would be drawn outside the picture: by the shader's position formula its row is 8 or
+more, its centre at y 1.125 or more (arithmetic; no run looked where).</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: ranges at 0, and the barriers</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-4" data-title="Step 4 · Measured: ranges at 0, and the barriers">
 <h3><span class="num">Step 4</span>Measured: ranges at 0, and the barriers</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Every <code>firstInstance</code> left at 0; the <span class="no-term">barrier</span> between counting and the scan left out, five runs; and with the layer's
-synchronization validation (Lesson 85), the barrier after the dispatch to both readers, then to one of them:</p>
+<p>Every <code>firstInstance</code> left at 0; the <code>barrier()</code> between counting and the prefix sum left out, five runs; then, with the
+layer's synchronization validation, the barrier after the dispatch to both stages, then to one of them:</p>
 <pre><code>6. firstInstance always 0:
     command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 0
@@ -490,76 +533,81 @@ synchronization validation (Lesson 85), the barrier after the dispatch to both r
     the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
     the layer's errors in all: 2</code></pre>
 <p>With every range at 0, all three commands read from slot 0: the ten triangle objects, and the <span class="no-term">quad</span>'s and the
-diamond's commands one more, object 10. Eleven objects drawn, each with more than one shape (<code>*</code>), the rest not at all.</p>
-<p>Without the <span class="no-term">barrier</span> after counting, invocation 0 read the counts before the other invocations had added to them, on
-this GPU: every <code>instanceCount</code> 0, nothing drawn, in each of five runs. Without the barrier the order of the two is not
-defined, so another GPU may read some of the counts, or all. The layer reported no error: this case ran with
-core validation only, and no check this run had on covers the order of a workgroup's invocations.</p>
+diamond's commands one more each, object 10. Eleven objects drawn, each with more than one shape (<code>*</code>), the rest not at
+all.</p>
+<p>Without the <code>barrier()</code> after counting, invocation 0 read the counts before the other invocations had added to them:
+every <code>instanceCount</code> 0, nothing drawn, in each of five runs on this GPU. Without the barrier the order of the two is
+not defined, so another GPU may read some of the counts, or all. The layer reported no error: no check that run had on
+covers the order of a workgroup's invocations.</p>
 <p>After the dispatch, a barrier that reached only <code>DRAW_INDIRECT</code> left the vertex shader's read of the list unordered
-after the shader's writes; one that reached only <code>VERTEX_SHADER</code> left the two indirect reads, of the commands and of the
-count of draws, both written by the shader. Synchronization validation (layer 1.4.357) reported each read, at the draw:
-one report in case 9, two in case 10. It sees the vertex shader's read of the list only with the layer setting
-<code>syncval_shader_accesses_heuristic</code> on; the program turns it on, as your framework does
-(<a href="37-frame-pacing.html#step-14">Lesson 37</a>, Step 14). With the setting never passed (<a href="renders/93/noheur.out"><code>renders/noheur.out</code></a>: cases 8 to 10 from
-<a href="renders/93/noheur.cpp"><code>renders/noheur.cpp</code></a>, the same program with that one line changed), case 9 gave "the layer: nothing", and case 10 one
-report, not two: the read of the count of draws, with <code>vkCmdFillBuffer</code> named as the earlier writer, not the dispatch. The rest of each case's first report says which barrier was missing; for case
-9, "The current synchronization allows VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT accesses at
+after the shader's writes: one report, at the draw. One that reached only <code>VERTEX_SHADER</code> left the two indirect reads
+unordered, of the commands and of the count of draws: two reports. The program's messenger let each reported call go
+on, and the picture was right both times on this GPU.</p>
+<details><summary>Deeper: what the layer says, and the setting it needs</summary><p>The rest of case 9's report says which barrier was missing (<a href="renders/93/words.out"><code>renders/words.out</code></a>, each handle printed as 0x..., since a
+handle changes from run to run): "The current synchronization allows VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT accesses at
 VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, but to prevent this hazard, it must allow VK_ACCESS_2_SHADER_STORAGE_READ_BIT
-accesses at VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT." (<a href="renders/93/words.out"><code>renders/words.out</code></a>, each handle printed as 0x..., since a handle
-changes from run to run). The program's messenger
-let each reported call go on (the tests' messenger, which returns <code>VK_TRUE</code>, would have stopped the draw), and the
-picture was right both times on this GPU, which runs one command after another.</p>
+accesses at VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT."</p>
+<p>The layer sees the vertex shader's read of the list only with its setting <code>syncval_shader_accesses_heuristic</code> on. The
+program turns it on, as your framework does (<a href="37-frame-pacing.html#step-14">Lesson 37</a>, Step 14). The same program with that
+setting never passed (<code>make.py</code> runs it as <code>m93 noheur</code>, cases 8 to 10 only):</p><pre><code>8. synchronization validation on, the barrier after the dispatch to both readers:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+    the layer: nothing
+9. as 8, the barrier to DRAW_INDIRECT only:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+    the layer: nothing
+10. as 8, the barrier to VERTEX_SHADER only:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer 0x...,
+      which was previously written by vkCmdFillBuffer.
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape</code></pre><p>Case 9 gave "the layer: nothing", and case 10 one report, not two: the read of the count of draws, with
+<code>vkCmdFillBuffer</code> named as the earlier writer, not the dispatch (<a href="renders/93/noheur-words.out"><code>renders/noheur-words.out</code></a>).</p></details>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Measured: the CPU's own mistake</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-5" data-title="Step 5 · Measured: the CPU&#x27;s own mistake">
 <h3><span class="num">Step 5</span>Measured: the CPU's own mistake</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The CPU reference can make Step 3's mistake too: the same three phases, the prefix sum inclusive. In a <code>std::vector</code>
-sized for the visible objects, the last range writes past the end. The tests, built with every earlier lesson's reference
-code and this lesson's answer with that mistake put in, through <code>TestEngine.sh 93</code> (<a href="renders/93/inclusive.txt"><code>renders/inclusive.txt</code></a>):</p>
+<p>The CPU <span class="no-term">reference</span> can make Step 3's mistake too: the same three phases, the prefix sum inclusive. In a <code>std::vector</code>
+sized for the visible objects, the last range writes past the end. The tests, built with every earlier lesson's
+<span class="no-term">reference</span> code and this lesson's answer with that mistake put in, through <code>TestEngine.bat 93</code>
+(<a href="renders/93/inclusive.txt"><code>renders/inclusive.txt</code></a>):</p>
 <pre><code>Lesson 93 · Indirect command generation
 
 <span class="failed">  FAILED   One mesh: one command, every visible object an instance, in the order given</span>
            Same(d.commands[0], 3u, 3u, 0u, 0u)
              got: false
            d.instances == std::vector&lt;uint32_t&gt;({6u, 0u, 3u})
-             got: {0, 0, 0} == {6, 0, 3}
-
-           Why this matters
-             Objects 0, 3 and 6 all of the triangle: one instanced draw of
-             three, its range the whole list.
-
-           Hint
-             Count, prefix sum, place: instanceCount the count, firstInstance
-             0, the objects in the order given.
-
-
-  The tests did not fail: they crashed (signal 6).
+             got: {0, 0, 0} == {6, 0, 3}</code></pre>
+<p>Five tests failed like this one. Its three triangles start at slot 3 of a list of 3, so all three writes landed past
+the end, and the list kept its three 0s. Then the run ended:</p>
+<pre><code>  The tests did not fail: they crashed (exit code -1073740940).
   That usually means your code wrote or read out of bounds, and the
   crash came later, somewhere unrelated to the mistake.
-  Run the same lesson under the sanitizers to find the line:
+  Run the same lesson under AddressSanitizer to find the line:
 
-      ./TestEngine.sh 93 sanitize
-
-malloc(): invalid size (unsorted)
-malloc(): invalid size (unsorted)
-./TestEngine.sh: line 217: 22831 Aborted                 ./build/FrgTests "$@"</code></pre>
-<p>One test failed; then the program stopped, with a message from <code>malloc</code> that names nothing of this lesson's
-("The tests did not fail: they crashed" is TestEngine's fixed wording for a run that stopped; here one test had failed
-first). The write
-past the end broke the heap's own records, and the next allocation found them broken. <code>TestEngine.sh 93 sanitize</code>
-builds the tests with AddressSanitizer, which checks each access as it happens (<a href="renders/93/inclusive-sanitize.txt"><code>renders/inclusive-sanitize.txt</code></a>):</p>
-<pre><code>==24191==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x50200000021c at pc 0x559f55bc35c3 bp 0x7ffea2593d70 sp 0x7ffea2593d60
-WRITE of size 4 at 0x50200000021c thread T0
-    #0 0x559f55bc35c2 in FRG::GpuDriven::GenerateInstancedDraws(std::vector&lt;unsigned int, std::allocator&lt;unsigned int&gt; &gt; const&amp;, std::vector&lt;unsigned int, std::allocator&lt;unsigned int&gt; &gt; const&amp;, std::vector&lt;FRG::GpuDriven::MeshRange, std::allocator&lt;FRG::GpuDriven::MeshRange&gt; &gt; const&amp;, FRG::GpuDriven::EmptyMeshes) src/GpuDriven/DrawGeneration.cpp:34
-    #1 0x559f55b8816e in DOCTEST_ANON_FUNC_23 tests/Test93DrawGeneration.cpp:65</code></pre>
+      TestEngine.bat 93 sanitize</code></pre>
+<p>-1073740940 is 0xC0000374, the code Windows ends a program with when it finds its heap corrupted: the writes past the
+end broke the heap's own records. <code>TestEngine.bat 93 sanitize</code> builds the tests with MSVC's AddressSanitizer, which
+checks each access as it happens (<a href="renders/93/inclusive-sanitize.txt"><code>renders/inclusive-sanitize.txt</code></a>; the folder in front of <code>frg</code> is shortened to
+<code>...</code>):</p>
+<pre><code>=================================================================
+==3712==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x11ce4d3a37fc at pc 0x7ff7984ccf86 bp 0x00a7d1f3d9a0 sp 0x00a7d1f3d9a0
+WRITE of size 4 at 0x11ce4d3a37fc thread T0
+    #0 0x7ff7984ccf85 in FRG::GpuDriven::GenerateInstancedDraws(class std::vector&lt;unsigned int, class std::allocator&lt;unsigned int&gt;&gt; const &amp;, class std::vector&lt;unsigned int, class std::allocator&lt;unsigned int&gt;&gt; const &amp;, class std::vector&lt;struct FRG::GpuDriven::MeshRange, class std::allocator&lt;struct FRG::GpuDriven::MeshRange&gt;&gt; const &amp;, enum FRG::GpuDriven::EmptyMeshes) ...\frg\src\GpuDriven\DrawGeneration.cpp:34</code></pre>
 <p>And, further down the same report, where that address lies:</p>
-<pre><code>0x50200000021c is located 0 bytes after 12-byte region [0x502000000210,0x50200000021c)</code></pre>
-<p>A write of 4 bytes just past a 12-byte vector, in <code>GenerateInstancedDraws</code>, at line 34 of <code>DrawGeneration.cpp</code>: the
-line that places the objects. Line 34 is that line in the file the course's simulation built from this lesson's answer
-with the mistake put in; in your own file the report names your own line. When the tests crash instead of failing, that mode
-says where.</p>
+<pre><code>0x11ce4d3a37fc is located 0 bytes after 12-byte region [0x11ce4d3a37f0,0x11ce4d3a37fc)</code></pre>
+<p>A write of 4 bytes just past a 12-byte vector, the three triangles' list, in <code>GenerateInstancedDraws</code>, at line 34 of
+<code>DrawGeneration.cpp</code>: the line that places the objects. Line 34 is that line in the file the course's simulation built
+from this lesson's answer with the mistake put in; in your own file the report names your own line.</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -567,16 +615,13 @@ says where.</p>
 <h3><span class="num">Step 6</span>What the framework decides</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <ul>
-<li><strong>The reference</strong>: count, exclusive prefix sum, place, in the order given; a command for every mesh with <code>KeepSlot</code>,
-  so command m is mesh m and the number of commands is known before anything runs, or only for meshes with a visible
-  object with <code>Compact</code>. A command of 0 <span class="no-term">instances</span> draws nothing (Lesson 82, Step 4). Nothing at all when a visible object
-  has no mesh.</li>
+<li><strong>The <span class="no-term">reference</span></strong>: count, exclusive prefix sum, place, in the order given. A command for every mesh with
+  <code>KeepSlot</code>, so command m is mesh m and the number of commands is known before anything runs; only for meshes with a
+  visible object with <code>Compact</code>. Nothing at all when a visible object has no mesh.</li>
 <li><strong>The check</strong>, with nothing to compare against: each command's vertices a mesh's, its range inside the list and no
-  one else's, its objects of its mesh; every slot in a range; every visible object in the list once. Each problem said
-  with the command, the slot or the object.</li>
-<li><strong>The comparison</strong> of a GPU's draws with the reference's: the commands exactly, field by field; each range's objects
-  as a collection, in any order. Not as one collection for the whole list: with a triangle's object swapped into the
-  quads' range, the whole list still holds the right objects.</li>
+  one else's, its objects of its mesh; every slot in a range; every visible object in the list once.</li>
+<li><strong>The comparison</strong> of a GPU's draws with the <span class="no-term">reference</span>'s: the commands exactly, field by field; each range's
+  objects as a collection, in any order (Step 2).</li>
 </ul>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
@@ -598,17 +643,17 @@ says where.</p>
 <tbody>
 <tr>
 <td><code>frg/src/GpuDriven/DrawGeneration.cpp</code> (new)</td>
-<td>the reference; the check; the comparison</td>
+<td>the <span class="no-term">reference</span>; the check; the comparison</td>
 <td>8 to 10</td>
 </tr>
 </tbody>
 </table>
-<p>Start the file as frg/src/README.md shows: the GpuDriven module's <code>Pch.hpp</code> first (it already has <code>&lt;map&gt;</code> and
-<code>&lt;algorithm&gt;</code>, which Steps 9 and 10 use), then <code>&lt;GpuDriven/DrawGeneration.hpp&gt;</code>; the definitions inside the module's
-namespace, <code>FRG::GpuDriven</code>. This file names nothing from another module (only the standard library and Vulkan's
-<code>VkDrawIndirectCommand</code>), so it needs no <code>using namespace</code> line.</p>
-<p><code>GpuDriven/DrawGeneration.hpp</code> is given, with <code>MeshRange</code>, <code>EmptyMeshes</code> and <code>GeneratedDraws</code>, and the messages the
-check and the comparison give. Run <code>TestEngine.bat 93</code> (Linux: <code>./TestEngine.sh 93</code>) before writing anything. All 15 tests wait:</p>
+<p>The file starts as frg/src/README.md shows: the GpuDriven module's <code>Pch.hpp</code> first (it already has <code>&lt;map&gt;</code> and
+<code>&lt;algorithm&gt;</code>), then <code>&lt;GpuDriven/DrawGeneration.hpp&gt;</code>. The definitions go inside the module's namespace,
+<code>FRG::GpuDriven</code>. The file uses nothing from another module of FRG, so it needs no <code>using namespace</code> line.</p>
+<p><code>GpuDriven/DrawGeneration.hpp</code> is given, with <code>MeshRange</code> (a mesh's <code>firstVertex</code> and <code>vertexCount</code> in the shared
+vertex pool), <code>EmptyMeshes</code> and <code>GeneratedDraws</code> (the <code>commands</code>, and the list, <code>instances</code>). Run <code>TestEngine.bat 93</code>
+before writing anything. All 15 tests wait:</p>
 <pre><code>Lesson 93 · Indirect command generation
 
 <span class="waiting">  waiting   One mesh: one command, every visible object an instance, in the order given</span>
@@ -652,7 +697,7 @@ Not implemented yet: lesson 93 needs 3 functions.
     GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes)
     ValidateGeneratedDraws(GeneratedDraws const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;)
 
-Write these, then run  ./TestEngine.sh 93  again.</code></pre>
+Write these, then run  TestEngine.bat 93  again.</code></pre>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The reference</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -662,138 +707,81 @@ Write these, then run  ./TestEngine.sh 93  again.</code></pre>
 <div class="bite" id="step-8" data-title="Step 8 · The reference">
 <h3><span class="num">Step 8</span>The reference</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>GeneratedDraws GenerateInstancedDraws(const std::vector&lt;uint32_t&gt;&amp; visibleObjects, const std::vector&lt;uint32_t&gt;&amp; meshOfObject, const std::vector&lt;MeshRange&gt;&amp; meshes, EmptyMeshes mode);</code></div>
-<p class="part-of-step">The job</p><p><code>GenerateInstancedDraws</code> is the CPU's answer to Step 2's shader. From the objects culling kept (<code>visibleObjects</code>, their
-numbers), the mesh of every object (<code>meshOfObject</code>) and where each mesh's vertices are (<code>meshes</code>), it makes a
-<code>GeneratedDraws</code>: one instanced <code>VkDrawIndirectCommand</code> per mesh, and the instance list their ranges index into. <code>mode</code>
-says what a mesh with no visible object gets: a command of 0 <span class="no-term">instances</span> (<code>KeepSlot</code>) or none (<code>Compact</code>). A visible
-object with no mesh gives nothing at all. It goes in the new file <code>frg/src/GpuDriven/DrawGeneration.cpp</code>.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>Every object checked, before any is counted.</strong> Each visible object's number must be a place in <code>meshOfObject</code>,
-   and the mesh found there a place in <code>meshes</code>. Counting an object that fails either would index past the end of a
-   vector. Checking them all first means a bad input gives an empty <code>GeneratedDraws</code>, with nothing half made.</li>
-<li><strong>Count.</strong> One counter per mesh, all 0; each visible object adds 1 to its mesh's counter. Step 1's first phase.</li>
-<li><strong>The starts: an exclusive prefix sum.</strong> A running total, from 0, walks the meshes in order. Each mesh's start is
-   the total <em>before</em> its own count is added; then its count is added. That order is the one decision that matters:
-   with the count added first, every range starts one count late and the last runs past the list (Step 3 on the GPU,
-   Step 5 on the CPU). It is the slot of <a href="63-ballot-shuffle-clustered.html">Lesson 63</a>, Step 2 again: a kept value's slot is the number of
-   kept values before it. At the end, the total is how many objects are visible: the list's length.</li>
-<li><strong>One command per mesh.</strong> In the order of <code>meshes</code>: the mesh's vertex count and first vertex, its count as the
-   instance count, its start as the first instance. A mesh with no visible object keeps a command of 0 <span class="no-term">instances</span> with
-   <code>KeepSlot</code>, which draws nothing (<a href="82-indirect-command-buffers.html">Lesson 82</a>, Step 4), so command m is always mesh m; <code>Compact</code> leaves
-   that command out.</li>
-<li><strong>Place.</strong> A cursor per mesh, starting at the mesh's start. Each object, in the order given, goes into the slot its
-   mesh's cursor points at, and that cursor <span class="no-term">moves</span> on by one. On the GPU, <code>atomicAdd</code> on a shared cursor does the same
-   (Step 2), but in an order of its own; Step 10 allows for that.</li>
-</ol>
-<div class="fig"><!-- diagram:l93-phases -->
-<svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l93-phases-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the 32 visible objects of three meshes, made into three instanced draws</text>
-  <text x="20" y="50" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">1. count</text>
-  <rect x="110" y="34" width="110" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="165.0" y="53.0" text-anchor="middle" font-size="11" fill="#742A2A">triangles: 10</text>
-  <rect x="230" y="34" width="110" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="285.0" y="53.0" text-anchor="middle" font-size="11" fill="#1C4532">quads: 11</text>
-  <rect x="350" y="34" width="110" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="405.0" y="53.0" text-anchor="middle" font-size="11" fill="#1A365D">diamonds: 11</text>
-  <text x="20" y="104" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">2. prefix sum</text>
-  <rect x="110" y="88" width="110" height="30" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="165.0" y="107.0" text-anchor="middle" font-size="11" fill="#742A2A">first 0</text>
-  <rect x="230" y="88" width="110" height="30" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="285.0" y="107.0" text-anchor="middle" font-size="11" fill="#1C4532">first 10</text>
-  <rect x="350" y="88" width="110" height="30" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="405.0" y="107.0" text-anchor="middle" font-size="11" fill="#1A365D">first 21</text>
-  <text x="480" y="100" text-anchor="start" font-size="11" fill="#2D3748">each the counts before it: 0, 0 + 10, 0 + 10 + 11</text>
-  <text x="480" y="116" text-anchor="start" font-size="11" fill="#718096">the counts up to and with it would give 10, 21, 32</text>
-  <text x="20" y="158" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">3. place</text>
-  <rect x="110" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="129" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="148" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="167" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="186" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="205" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="224" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="243" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="262" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="281" y="142" width="17" height="26" fill="#FED7D7" stroke="#C53030" stroke-width="1"/>
-  <rect x="300" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="319" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="338" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="357" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="376" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="395" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="414" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="433" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="452" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="471" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="490" y="142" width="17" height="26" fill="#C6F6D5" stroke="#2F855A" stroke-width="1"/>
-  <rect x="509" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="528" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="547" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="566" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="585" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="604" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="623" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="642" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="661" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="680" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <rect x="699" y="142" width="17" height="26" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1"/>
-  <text x="118.5" y="184" text-anchor="middle" font-size="10" fill="#2D3748">0</text>
-  <text x="308.5" y="184" text-anchor="middle" font-size="10" fill="#2D3748">10</text>
-  <text x="517.5" y="184" text-anchor="middle" font-size="10" fill="#2D3748">21</text>
-  <text x="707.5" y="184" text-anchor="middle" font-size="10" fill="#2D3748">31</text>
-  <text x="110" y="204" text-anchor="start" font-size="11" fill="#2D3748">the instance list: each object into the next slot of its mesh&#x27;s range, a cursor per mesh</text>
-  <text x="20" y="240" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">the draws</text>
-  <rect x="110" y="224" width="210" height="44" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="215.0" y="242.5" text-anchor="middle" font-size="11" font-weight="600" fill="#742A2A">command 0: triangle</text>
-  <text x="215.0" y="257.5" text-anchor="middle" font-size="11" fill="#742A2A">instanceCount 10, firstInstance 0</text>
-  <rect x="325" y="224" width="210" height="44" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="430.0" y="242.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1C4532">command 1: quad</text>
-  <text x="430.0" y="257.5" text-anchor="middle" font-size="11" fill="#1C4532">instanceCount 11, firstInstance 10</text>
-  <rect x="540" y="224" width="210" height="44" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="645.0" y="242.5" text-anchor="middle" font-size="11" font-weight="600" fill="#1A365D">command 2: diamond</text>
-  <text x="645.0" y="257.5" text-anchor="middle" font-size="11" fill="#1A365D">instanceCount 11, firstInstance 21</text>
-  <text x="20" y="300" text-anchor="start" font-size="11" fill="#2D3748">instance k of command m reads instances[firstInstance + k] at gl_InstanceIndex: the object it draws</text>
-  <text x="20" y="318" text-anchor="start" font-size="11" fill="#718096">a counting sort: the mesh is the key, the objects the values</text>
-</svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>DrawGeneration.cpp</code>, <code>GenerateInstancedDraws</code>: for each visible object, if its number is at or past the size of
-   <code>meshOfObject</code>, or the mesh <code>meshOfObject</code> gives it is at or past the size of <code>meshes</code>, return an empty
-   <code>GeneratedDraws</code>.</li>
-<li>Make a count for each mesh, every one <code>0u</code>. For each visible object, add 1 to its mesh's count.</li>
-<li>Make a start for each mesh (the pseudocode and my code call it <code>first</code>), and a running total of <code>0u</code>. For each mesh in order: set its start to the total, then
-   add its count to the total.</li>
-<li>Make an empty <code>GeneratedDraws</code>. For each mesh in order: with <code>Compact</code> and a count of 0, go on to the next mesh;
-   otherwise add a <code>VkDrawIndirectCommand</code> to its commands with, in this order, the mesh's vertex count, the mesh's
-   count, the mesh's first vertex, and the mesh's start.</li>
-<li>Fill its instance list with as many <code>0u</code> as the total.</li>
-<li>Copy the starts, as the cursors. For each visible object, in the order given: write the object's number into the
-   list at its mesh's cursor, then add 1 to that cursor.</li>
-<li>Return the draws.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a visible object whose number is at or past the size of <code>meshOfObject</code>, or whose mesh is at or past the size of <code>meshes</code>: an empty <code>GeneratedDraws</code>, every object checked before any is counted</strong></td><td style="padding:4px 8px">the header's "Return": nothing, if a visible object has no mesh. Counting it would index past <code>meshOfObject</code> or past the counts. The test gives object 70 of 64, then an object of mesh 3 of 3, and expects no command, and for the second an empty list too; no check at all is caught (<a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>, "8 generate: no mesh check"). Check only the mesh, and the number past <code>meshOfObject</code> is read anyway: only sanitize mode stops on that ("8 generate: object <span class="no-term">id</span> unchecked, sanitize": measured on Linux, g++ with AddressSanitizer; <code>TestEngine.bat 93 sanitize</code> uses MSVC's AddressSanitizer, which was not run here); the normal run passes ("8 generate: object <span class="no-term">id</span> unchecked, normal run (passes)").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each mesh's start is the sum of the counts of the meshes before it, taken before its own count is added: an exclusive prefix sum</strong></td><td style="padding:4px 8px">the header's "What must hold". Step 2's ranges start at 0, 10 and 21, and the test of the scene expects exactly those. With the count added first (10, 21 and 32), every range starts one count late and the last runs past the list: caught, by a failed test and then the run stopping, as in Step 5 ("8 generate: inclusive").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>one command per mesh, in the order of <code>meshes</code>, its four fields in <code>VkDrawIndirectCommand</code>'s order (vertexCount, instanceCount, firstVertex, firstInstance): the mesh's vertex count, its visible count, the mesh's first vertex, its start</strong></td><td style="padding:4px 8px">the draw reads the four fields in the order the structure declares them. The tests compare all four of every command: (3, 10, 0, 0), (6, 11, 3, 10) and (6, 11, 9, 21) for the scene. Every <code>firstInstance</code> left at 0 is caught ("8 generate: firstInstance 0").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>KeepSlot</code> keeps a command for a mesh with no visible object, <code>instanceCount</code> 0 and its start as <code>firstInstance</code>; <code>Compact</code> leaves it out and changes nothing else</strong></td><td style="padding:4px 8px">the header's <code>EmptyMeshes</code>. The test of objects 0, 2 and 3 (two triangles and a diamond) expects the <span class="no-term">quad</span>'s command as (6, 0, 3, 2) with <code>KeepSlot</code>, and with <code>Compact</code> the two others unchanged, and the same list. The mode ignored, and every empty mesh compacted whatever the mode, are both caught ("8 generate: compact ignored", "8 generate: compact always").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>nothing visible: with <code>KeepSlot</code> one command a mesh, each <code>instanceCount</code> 0 and <code>firstInstance</code> 0; with <code>Compact</code> none; the list empty either way</strong></td><td style="padding:4px 8px">a frame with everything culled still draws (the test's reason). Returning nothing at once for an empty input is caught ("8 generate: nothing visible, nothing made").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the list holds exactly one slot for each visible object</strong></td><td style="padding:4px 8px">the ranges tile it: the scene's is 32 long, and the test checks that length. A list with a slot for every object, 64, is caught ("8 generate: room for every object").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each object goes into the next free slot of its mesh's range, in the order given</strong></td><td style="padding:4px 8px">the header's "What must hold": each mesh's range holds its visible objects in the order given. The tests expect the list exactly: (6, 0, 3) stays (6, 0, 3), and the scene's is the order Step 2's GPU placed its objects in. A cursor that does not move on, and the objects left in the order they are visible, are both caught ("8 generate: cursor not <span class="no-term">moved</span>", "8 generate: placed in order of visibility").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">One mesh: one command, every visible object an instance, in the order given</span></li><li><span class="no-term">The scene&#x27;s firstInstance is the counts before each mesh&#x27;s: 0, 10, 21</span></li><li><span class="no-term">Each object is placed in its own mesh&#x27;s range, in the order given</span></li><li><span class="no-term">KeepSlot keeps an empty mesh&#x27;s command; Compact leaves it out, and the others are unchanged</span></li><li><span class="no-term">Nothing visible: a command of 0 per mesh, or none, and an empty list</span></li><li><span class="no-term">A visible object with no mesh: nothing generated</span></li></ul><p>A prefix sum with the count added first makes the last range run past the list, and the placing then writes past its end: on Linux a test fails and then the run stops with a message from <code>malloc</code>, as in Step 5 (what Windows says then was not checked here). Sanitize mode names the line (measured with <code>TestEngine.sh 93 sanitize</code>, Step 5; <code>TestEngine.bat 93 sanitize</code>, MSVC's, was not run here).</p>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>std::vector&lt;uint32_t&gt;</code> of <code>meshes.size()</code> zeros holds the counts, another the starts; a running <code>total</code> makes the
-prefix sum, and is the list's length at the end. A <code>VkDrawIndirectCommand</code> can be made with its four fields in braces.
-The cursors are a copy of the starts: <code>cursor[mesh]++</code> gives the slot and <span class="no-term">moves</span> on, in one expression.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>for each visible object o:
-    if o &gt;= meshOfObject.size() or meshOfObject[o] &gt;= meshes.size():
-        return an empty GeneratedDraws
-count = one 0 per mesh
-for each visible object o: count[meshOfObject[o]] += 1
-first = one 0 per mesh; total = 0
-for each mesh m, in order:
-    first[m] = total                  (before adding its own count)
-    total += count[m]
-for each mesh m, in order:
-    if mode is Compact and count[m] == 0: no command for it
-    else: add the command { meshes[m].vertexCount, count[m],
-                            meshes[m].firstVertex, first[m] }
-draws.instances = total zeros
-cursor = a copy of first
-for each visible object o, in the order given:
-    draws.instances[cursor[meshOfObject[o]]] = o
-    cursor[meshOfObject[o]] += 1
-return draws</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuDriven/DrawGeneration.cpp</code></p><pre><code>GeneratedDraws GenerateInstancedDraws(const std::vector&lt;uint32_t&gt;&amp; visibleObjects, const std::vector&lt;uint32_t&gt;&amp; meshOfObject,
+<p><code>GenerateInstancedDraws</code> is the CPU's answer to Step 2's shader: Step 1's three phases, on the objects culling kept
+(<code>visibleObjects</code>), the mesh of every object (<code>meshOfObject</code>) and where each mesh's vertices are (<code>meshes</code>). <code>mode</code> says
+what a mesh with no visible object gets: a command of 0 <span class="no-term">instances</span> (<code>KeepSlot</code>), or none (<code>Compact</code>). Step 1's
+frame, run:</p>
+<pre><code>std::vector&lt;MeshRange&gt; meshes = {{0u, 3u}, {3u, 6u}, {9u, 6u}};   // triangle, quad, diamond: {firstVertex, vertexCount}
+std::vector&lt;uint32_t&gt; meshOf = {0u, 1u, 2u, 0u, 1u, 2u, 0u};      // object i is of mesh i % 3
+std::vector&lt;uint32_t&gt; visible = {6u, 1u, 0u, 4u};                 // the objects culling kept, in its order
+GeneratedDraws d = GenerateInstancedDraws(visible, meshOf, meshes, EmptyMeshes::KeepSlot);
+// d.commands: {3, 2, 0, 0}  {6, 2, 3, 2}  {6, 0, 9, 4}      each {vertexCount, instanceCount, firstVertex, firstInstance}
+// d.instances: 6 0 1 4
+GeneratedDraws c = GenerateInstancedDraws(visible, meshOf, meshes, EmptyMeshes::Compact);
+// c.commands: {3, 2, 0, 0}  {6, 2, 3, 2}       c.instances: 6 0 1 4
+</code></pre>
+<p><strong>The contract.</strong> Every visible object is checked first: one whose number is at or past the size of <code>meshOfObject</code>, or
+whose mesh is at or past the size of <code>meshes</code>, gives an empty <code>GeneratedDraws</code>. Otherwise one command per mesh, in the
+order of <code>meshes</code>, as <code>{vertexCount, count, firstVertex, start}</code>, the start the exclusive prefix sum (<code>Compact</code> leaves
+out a count of 0); the list as long as the visible objects, each mesh's range holding its objects in the order given.</p>
+<p>More cases, each a test's, on the tests' scene (Step 2's 64 objects):</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Result</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the scene's 32 visible, <code>KeepSlot</code></td>
+<td>(3, 10, 0, 0), (6, 11, 3, 10), (6, 11, 9, 21); a list of 32</td>
+<td>Step 2's ranges</td>
+</tr>
+<tr>
+<td>objects 0, 2, 3 (two triangles, a diamond), <code>KeepSlot</code></td>
+<td>the <span class="no-term">quad</span>'s command (6, 0, 3, 2); the list 0 3 2</td>
+<td>an empty mesh keeps its command, at its start</td>
+</tr>
+<tr>
+<td>the same, <code>Compact</code></td>
+<td>(3, 2, 0, 0), (6, 1, 9, 2); the same list</td>
+<td>only the empty mesh's command goes</td>
+</tr>
+<tr>
+<td>nothing visible, <code>KeepSlot</code></td>
+<td>three commands, each 0 <span class="no-term">instances</span> from slot 0; an empty list</td>
+<td>a frame with everything culled still draws</td>
+</tr>
+<tr>
+<td>nothing visible, <code>Compact</code></td>
+<td>no command, an empty list</td>
+<td></td>
+</tr>
+<tr>
+<td>objects 0 and 70 (of 64)</td>
+<td>no command, an empty list</td>
+<td>object 70 has no mesh</td>
+</tr>
+<tr>
+<td>objects 0 and 5, object 5 of mesh 3 (of 3)</td>
+<td>no command, an empty list</td>
+<td>mesh 3 does not exist</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The cursor never <span class="no-term">moved</span> on: each object written at its mesh's start. What is the trace's list?</p><details><summary>The answer</summary><p>0 0 4 0. Objects 6 then 0 both go to slot 0, and 1 then 4 both to slot 2; slots 1 and 3 keep the 0 they were made with. A test fails ("8 generate: cursor not <span class="no-term">moved</span>" in <a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>The list made a copy of <code>visibleObjects</code>. What does the triangles' range hold?</p><details><summary>The answer</summary><p>Objects 6 and 1, so <span class="no-term">quad</span> 1 is drawn as a triangle. The list 6 1 0 4 has the right objects, in the wrong ranges ("8 generate: placed in order of visibility").</p></details></li><li><p>With <code>KeepSlot</code>, every empty mesh's command left out anyway. How many commands does the trace get?</p><details><summary>The answer</summary><p>Two, so command m is no longer mesh m. The test of objects 0, 2 and 3 expects three ("8 generate: compact always").</p></details></li><li><p>The start set after the count is added, the inclusive sum. What are the trace's starts, and what does placing do?</p><details><summary>The answer</summary><p>2, 4 and 4. The quads' cursor starts at slot 4 and writes slots 4 and 5 of a list of 4: past the end of the vector, the mistake Step 5 measured.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Check every visible object before counting any, both its number and its mesh. Check the mesh but not
+the object's number, and object 70's mesh is read from past the end of <code>meshOfObject</code>: <code>TestEngine.bat 93 sanitize</code>
+stops on that read ("8 generate: object <span class="no-term">id</span> unchecked, sanitize"). In a normal build what lies past the vector
+decides: one run of <a href="renders/93/mutations.py"><code>renders/mutations.py</code></a> failed a test, the next passed every one ("8 generate: object <span class="no-term">id</span>
+unchecked, normal run").</p>
+<p><strong>Write</strong> <code>GenerateInstancedDraws</code>.</p>
+<details><summary>Need a reminder? Brace initialisation of a structure</summary><p><code>VkDrawIndirectCommand cmd{3u, 2u, 0u, 0u};</code> sets the members in the order the structure declares them:
+<code>vertexCount</code>, <code>instanceCount</code>, <code>firstVertex</code>, <code>firstInstance</code>. <code>commands.push_back({...})</code> makes one the same way.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>How many objects of each mesh are visible? How long must the list be?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Where does each mesh's range start, given the counts of the meshes before it? Is a mesh's own count part of its start?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>After an object is placed at its mesh's next slot, where does that mesh's next object go? What must still hold the
+starts when the commands are written?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuDriven/DrawGeneration.cpp</code></p><pre><code>GeneratedDraws GenerateInstancedDraws(const std::vector&lt;uint32_t&gt;&amp; visibleObjects, const std::vector&lt;uint32_t&gt;&amp; meshOfObject,
                                       const std::vector&lt;MeshRange&gt;&amp; meshes, EmptyMeshes mode)
 {
     for (const uint32_t object : visibleObjects)   // every visible object must have a mesh, before anything is counted
@@ -826,97 +814,91 @@ return draws</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for
 <span class="ok">  ok        Each object is placed in its own mesh's range, in the order given</span>
 <span class="ok">  ok        KeepSlot keeps an empty mesh's command; Compact leaves it out, and the others are unchanged</span>
 <span class="ok">  ok        Nothing visible: a command of 0 per mesh, or none, and an empty list</span>
-<span class="ok">  ok        A visible object with no mesh: nothing generated</span></code></pre></div>
+<span class="ok">  ok        A visible object with no mesh: nothing generated</span></code></pre><p>Six of the 15 pass: every test of the <span class="no-term">reference</span>.</p></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · The check</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-9" data-title="Step 9 · The check">
 <h3><span class="num">Step 9</span>The check</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateGeneratedDraws(const GeneratedDraws&amp; draws, const std::vector&lt;uint32_t&gt;&amp; visibleObjects, const std::vector&lt;uint32_t&gt;&amp; meshOfObject, const std::vector&lt;MeshRange&gt;&amp; meshes);</code></div>
-<p class="part-of-step">The job</p><p><code>ValidateGeneratedDraws</code> checks a set of generated draws against the inputs they were made from, with nothing to compare
-them with, so it can check the GPU's draws for a scene no reference has seen. It returns one line of text for each
-problem, in the order the rules below give, and nothing for draws that are right. It must not read past the list, whatever
-the commands say.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>Whose command is it?</strong> A command's mesh is the first mesh whose first vertex and vertex count are both the
-   command's. When there is none, the command draws a shape that is no mesh's, half a <span class="no-term">quad</span> say, and the layer says
-   nothing: "a command that points at the wrong vertices is still a valid command" (<a href="83-draw-indirect-and-multi-draw.html">Lesson 83</a>, Step 2).
-   Which objects its range should hold cannot be said, so it is reported and read no further.</li>
-<li><strong>Is its range inside the list?</strong> The range starts at the command's first instance and is instance-count slots
-   long. Its end is added up in 64 bits, where a huge first instance plus a count cannot wrap round to a small number
-   and look inside. A range past the list's end is reported and read no further: past the end is not the list, and
-   on this GPU it drew a culled object (Step 3).</li>
-<li><strong>Each slot: whose, and what.</strong> An owner per slot, none at first. The first command to reach a slot becomes its
-   owner; a later one is reported with that first owner, which never changes, so however many commands share a slot,
-   the lines name the same one. Then the same slot's object: past the objects, or another mesh's.</li>
-<li><strong>The slots no command owns.</strong> After the commands, the owners are walked once, and each run of slots with no owner
-   is one line: Step 3's shifted ranges, in a list of 32, give two lines, not eleven. One slot reads "instance 20",
-   a run "<span class="no-term">instances</span> 0 to 9": one small function writes both, and idea 2's "past the list's" line uses it too.</li>
-<li><strong>Each visible object once.</strong> By object, a count: 1 more for each slot holding it, 1 less for each time it is
-   visible. A <code>std::map</code> walks its keys in increasing order, so the same draws always give the same lines in the
-   same order. Above 0 and not visible: in the list, not visible. Visible and below 0: missing. Visible and above 0:
-   there more than once.</li>
-</ol>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>ValidateGeneratedDraws</code>, start an empty list of lines, and an owner for each slot of the draws' instance list,
-   every one <code>-1</code> (none), in signed 64-bit numbers.</li>
-<li>For each command, by its number: find the first mesh whose first vertex and vertex count are both the command's.
-   If there is none, add the "are no mesh's" line and go on to the next command.</li>
-<li>Take the range's start, the command's first instance, and its end, the first instance plus the instance count,
-   added in 64 bits. If the end is past the list's length, add the "past the list's" line, its slots written as one
-   slot or a run, and go on to the next command.</li>
-<li>For each slot of the range, in order: if it has an owner, add the overlap line naming that owner and this
-   command; if not, make this command its owner. Then, for the same slot: if its object is at or past the size of
-   <code>meshOfObject</code>, add the "past the objects" line; otherwise, if the object's mesh is not the command's mesh, add the
-   "is mesh M's" line.</li>
-<li>After the commands, walk the owners. For each run of slots with no owner, add one "in no command's range" line,
-   naming the one slot or the run.</li>
-<li>Count by object, in a map: add 1 for each slot of the list holding it, take 1 away for each time it is visible.</li>
-<li>Walk the map in increasing object number and add the line that fits: above 0 and not visible, "in the list, not
-   visible"; visible and below 0, "visible, not in the list"; visible and above 0, "in the list N times", N the count
-   plus 1.</li>
-<li>Return the lines.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the lines come command by command, then the slots in no range, then the objects; each command's in the order below</strong></td><td style="padding:4px 8px">the tests compare the whole list returned with an exact list of lines: every word, and the order. The lines sorted before they are returned is caught (<a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>, "9 validate: lines sorted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a command's mesh is the first mesh whose <code>firstVertex</code> and <code>vertexCount</code> are both the command's; none: <code>command C: V vertices from F are no mesh's</code>, and the command is read no further</strong></td><td style="padding:4px 8px">which mesh's objects its range should hold cannot be said, so its slots are not checked, and they show as in no range. The test <span class="no-term">moves</span> the diamonds' <code>firstVertex</code> to 8, then gives the <span class="no-term">quad</span>'s command 3 vertices (half the <span class="no-term">quad</span>, its <code>firstVertex</code> a mesh's), and expects for each its line and then <code>instance 2: in no command's range</code> (or <code>instance 1</code>). Never reporting it, and matching the first vertex only, are both caught ("9 validate: vertex range", "9 validate: firstVertex only").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a range is <code>instanceCount</code> slots from <code>firstInstance</code>, its end, <code>firstInstance + instanceCount</code>, added up in 64 bits; past the list's end: <code>command C: instances A to B, past the list's N</code>, B its last slot, or <code>command C: instance A, past the list's N</code> for a range of one slot, as for the runs below; and the command read no further</strong></td><td style="padding:4px 8px">Step 3: a range past the end reads what is not the list. The test named after the inclusive sum takes the reference's draws and adds each command's count to its <code>firstInstance</code> (10, 21 and 32), the list left as the reference filled it: a mistake in the commands alone, where Step 3's GPU and Step 5's CPU shifted the cursors too. So it expects first a line for each of the 21 objects that now lie in another mesh's command's range ("instance 10: object 10 is mesh 1's, in command 0's range" and 20 more), then "command 2: <span class="no-term">instances</span> 32 to 42, past the list's 32"; not checking is caught ("9 validate: past the list"). Checked only by reading it: the 64 bits (no test has numbers that large; the sum in 32 bits passes every test, "9 validate: end in 32 bits (passes)"), and the one-slot form (no test has it; <a href="renders/93/zero.out"><code>renders/zero.out</code></a> shows it: "command 2: instance 3, past the list's 3"). A command of 0 <span class="no-term">instances</span> whose <code>firstInstance</code> is past the list is reported the same way, B one less than A ("<span class="no-term">instances</span> 40 to 39, past the list's 3": <a href="renders/93/zero.out"><code>renders/zero.out</code></a>, this lesson's code run by <a href="renders/93/zero.sh"><code>renders/zero.sh</code></a> on three triangles and a diamonds' command of 0 from slot 40): it draws nothing, so this is stricter than the GPU needs; no test has the case.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each slot of a range already owned: <code>instance S: in command O's range and command C's</code>, O staying the first owner; a slot not owned becomes this command's</strong></td><td style="padding:4px 8px">two commands reading one slot draw one object twice and leave another undrawn. The test of three commands on slot 0 expects command 0 in both lines. Never reporting it, and the owner overwritten by each later command, are both caught ("9 validate: overlap", "9 validate: owner overwritten").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>then, for that same slot, its object: at or past the size of <code>meshOfObject</code>, <code>instance S: object X, past the N objects</code>; of another mesh, <code>instance S: object X is mesh M's, in command C's range</code></strong></td><td style="padding:4px 8px">an object number past the objects reads past the per-object data; an object in another mesh's range is drawn with the wrong shape. In the test of three commands on slot 0, each overlap line comes just before its object line. Leaving out either check is caught ("9 validate: object past", "9 validate: wrong mesh").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>after the commands, each run of slots no command owns, once, in the order of the slots: <code>instances A to B: in no command's range</code>, or <code>instance A: in no command's range</code> for a run of one</strong></td><td style="padding:4px 8px">the same test's shifted commands, on its list of 32, leave slots 0 to 9 and slot 20 in no range: two lines, not eleven. A line for each empty slot, and no line at all, are both caught ("9 validate: gaps each", "9 validate: gaps none").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>last, by object, in increasing number, the times it is in the list less the times it is visible: not visible and in the list, <code>object X: in the list, not visible</code>; visible and missing, <code>object X: visible, not in the list</code>; visible and there more than once, <code>object X: in the list N times</code>, N the times it is there (each visible object listed once in <code>visibleObjects</code>)</strong></td><td style="padding:4px 8px">each object once, in a fixed order, so the same draws always give the same lines; a list that lost one object and holds another twice draws the wrong scene. The test that writes object 70 into a slot expects "object 4: visible, not in the list" before "object 70: in the list, not visible". Leaving out any one of the three lines is caught ("9 validate: not visible", "9 validate: lost", "9 validate: twice").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>draws that are right give no line</strong></td><td style="padding:4px 8px">the reference's draws, kept or compacted, validate cleanly (a test). A range that ends exactly at the list's end reported as past it is caught ("9 validate: end at the list's end refused").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The reference&#x27;s draws validate cleanly, kept or compacted</span></li><li><span class="no-term">The inclusive sum&#x27;s draws: a range past the list, slots in no range, objects not drawn</span></li><li><span class="no-term">A vertex range that is no mesh&#x27;s is reported, and its command read no further</span></li><li><span class="no-term">Overlapping ranges, an object past the objects, and the list against the visible objects are reported</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A small function in an unnamed namespace, <code>Slots</code>, that writes "instance 4" or "<span class="no-term">instances</span> 0 to 9", serves both the range
-past the list and the runs of empty slots. Keep the owners in a <code>std::vector&lt;int64_t&gt;</code> of the list's length, -1 meaning
-none. A <code>std::map&lt;uint32_t, int64_t&gt;</code> walks its keys in increasing order: +1 for each slot's object, -1 for each visible
-object. <code>std::find</code> over <code>visibleObjects</code> says whether an object is visible.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>(a message split over two lines is one line of text)
-Slots(a, b) = &quot;instance {a}&quot; if a == b, else &quot;instances {a} to {b}&quot;
-owner = one -1 per slot of draws.instances
-for each command c:
-    mesh = the first mesh with c&#x27;s firstVertex and c&#x27;s vertexCount
-    if none: add &quot;command {c}: {vertexCount} vertices from
-                  {firstVertex} are no mesh&#x27;s&quot;; next command
-    begin = firstInstance; end = begin + instanceCount  (64 bits)
-    if end &gt; the list&#x27;s size:
-        add &quot;command {c}: &quot; + Slots(begin, end - 1)
-            + &quot;, past the list&#x27;s {the list&#x27;s size}&quot;; next command
-    for each slot s from begin to end - 1:
-        if owner[s] &gt;= 0:
-            add &quot;instance {s}: in command {owner[s]}&#x27;s range
-                 and command {c}&#x27;s&quot;
-        else: owner[s] = c
-        x = draws.instances[s]
-        if x &gt;= meshOfObject.size():
-            add &quot;instance {s}: object {x}, past the
-                 {meshOfObject.size()} objects&quot;
-        else if meshOfObject[x] != mesh:
-            add &quot;instance {s}: object {x} is mesh {meshOfObject[x]}&#x27;s,
-                 in command {c}&#x27;s range&quot;
-for each run of slots a to b with no owner, in order:
-    add Slots(a, b) + &quot;: in no command&#x27;s range&quot;
-times = a map, object -&gt; +1 per slot holding it, -1 if visible
-for each object x in times, in increasing order:
-    visible = x is in visibleObjects
-    if not visible and times[x] &gt; 0:
-        add &quot;object {x}: in the list, not visible&quot;
-    else if visible and times[x] &lt; 0:
-        add &quot;object {x}: visible, not in the list&quot;
-    else if visible and times[x] &gt; 0:
-        add &quot;object {x}: in the list {times[x] + 1} times&quot;
-return the lines</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuDriven/DrawGeneration.cpp</code></p><pre><code>namespace
+<p><code>ValidateGeneratedDraws</code> checks draws against the inputs they were made from, with nothing to compare them with: so it
+can check a GPU's draws for a scene no <span class="no-term">reference</span> has seen. It returns one line of text for each problem, and nothing
+for draws that are right. Step 8's draws, with the quads' range <span class="no-term">moved</span> one slot early:</p>
+<pre><code>GeneratedDraws d = GenerateInstancedDraws(visible, meshOf, meshes, EmptyMeshes::KeepSlot);   // Step 8's: list 6 0 1 4
+d.commands[1].firstInstance = 1u;   // the quads' range: slots 1 and 2, where it was 2 and 3
+std::vector&lt;std::string&gt; lines = ValidateGeneratedDraws(d, visible, meshOf, meshes);
+// lines[0]: &quot;instance 1: in command 0's range and command 1's&quot;
+// lines[1]: &quot;instance 1: object 0 is mesh 0's, in command 1's range&quot;
+// lines[2]: &quot;instance 3: in no command's range&quot;
+</code></pre>
+<p>Each slot has an owner, the first command whose range reaches it. Slot 1 already had command 0 when command 1 reached
+it; its object, 0, is a triangle in the quads' range. No range reaches slot 3.</p>
+<p><strong>The contract.</strong> Command by command: its mesh, the first whose <code>firstVertex</code> and <code>vertexCount</code> are both the command's,
+else a "no mesh's" line and the next command; its range's end, <code>firstInstance + instanceCount</code> in 64 bits, past the
+list: a "past the list's" line and the next command; then each slot of the range: owned already (the overlap line,
+naming the first owner), and its object past the objects or of another mesh. Then each run of slots no command owns,
+one line a run. Last, by object in increasing number: in the list but not visible, visible but not in the list, or in
+the list more than once.</p>
+<p>More cases, each a test's input:</p>
+<table>
+<thead>
+<tr>
+<th>The draws</th>
+<th>Lines</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the scene's, <code>KeepSlot</code> or <code>Compact</code></td>
+<td>none</td>
+<td>right draws</td>
+</tr>
+<tr>
+<td>the scene's commands with each <code>firstInstance</code> plus its count (10, 21, 32), the list as made</td>
+<td>21 lines "instance 10: object 10 is mesh 1's, in command 0's range" and the like; "command 2: <span class="no-term">instances</span> 32 to 42, past the list's 32"; "<span class="no-term">instances</span> 0 to 9: in no command's range"; "instance 20: in no command's range"</td>
+<td>Step 3's commands; a run of empty slots is one line, a single slot says "instance"</td>
+</tr>
+<tr>
+<td>objects 0, 1, 2; the diamond's <code>firstVertex</code> 8</td>
+<td>"command 2: 6 vertices from 8 are no mesh's"; "instance 2: in no command's range"</td>
+<td>no mesh starts at 8; its range is not read</td>
+</tr>
+<tr>
+<td>the same; the <span class="no-term">quad</span>'s <code>vertexCount</code> 3</td>
+<td>"command 1: 3 vertices from 3 are no mesh's"; "instance 1: in no command's range"</td>
+<td>half the <span class="no-term">quad</span>: both numbers must match a mesh</td>
+</tr>
+<tr>
+<td>objects 0, 1, 3, 4, <code>Compact</code>; slot 3 holds 70</td>
+<td>"instance 3: object 70, past the 64 objects"; "object 4: visible, not in the list"; "object 70: in the list, not visible"</td>
+<td>an object past the objects is reported where it sits, then by object</td>
+</tr>
+<tr>
+<td>the same; slot 1 holds 0</td>
+<td>"object 0: in the list 2 times"; "object 3: visible, not in the list"</td>
+<td>each visible object once</td>
+</tr>
+<tr>
+<td>objects 0, 1, 2; all three commands from slot 0</td>
+<td>"instance 0: in command 0's range and command 1's"; "instance 0: object 0 is mesh 0's, in command 1's range"; the same two for command 2; "<span class="no-term">instances</span> 1 to 2: in no command's range"</td>
+<td>the first owner stays named</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The mesh found by <code>firstVertex</code> alone. What does the half-<span class="no-term">quad</span> row give?</p><details><summary>The answer</summary><p>No line at all: the <span class="no-term">quad</span> matches by its first vertex, and its one slot holds a <span class="no-term">quad</span>. A test fails ("9 validate: firstVertex only").</p></details></li><li><p>Each later command made the slot's owner. What is the three-commands row's third line?</p><details><summary>The answer</summary><p>"instance 0: in command 1's range and command 2's", where the test expects command 0 ("9 validate: owner overwritten").</p></details></li><li><p>The range's end added in 32 bits. What is the end of a range of 2 from slot 4294967295?</p><details><summary>The answer</summary><p>1, which wraps round and looks inside a list of 32. In 64 bits it is 4294967297, past it. No test has numbers that large, so the 64 bits are checked only by reading ("9 validate: end in 32 bits (passes)").</p></details></li></ol></div>
+<p><strong>Also required.</strong> The lines in the order of the contract, every word as the header's examples: the tests compare the
+whole list returned. A range past the list of one slot says "instance", as a run of one empty slot does; no test has
+it, so only the run in the Deeper box below shows it. Nothing is read past the list, whatever a command says.</p>
+<p><strong>Write</strong> <code>ValidateGeneratedDraws</code>.</p>
+<details><summary>Deeper: two ranges past the list that no test has</summary><p>Three triangles' draws, the diamond's command changed, run on this lesson's code (<a href="renders/93/zero.out"><code>renders/zero.out</code></a>): 1 instance from
+slot 3 of 3 gives "command 2: instance 3, past the list's 3"; 0 <span class="no-term">instances</span> from slot 40 gives "command 2:
+<span class="no-term">instances</span> 40 to 39, past the list's 3". The second is stricter than the GPU needs, since 0 <span class="no-term">instances</span> draw
+nothing.</p></details>
+<details><summary>Need a reminder? std::map, walked in order</summary><p><code>std::map&lt;uint32_t, int64_t&gt; times; ++times[7]; --times[3];</code> makes an entry the first time a key is used, starting at
+0. A <code>for (const auto&amp; [key, value] : times)</code> loop visits the keys in increasing order: 3 first, then 7.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Where does a command's range end? Can that sum pass 2^32 before it is compared?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>When a second command reaches a slot that already has an owner, which of the two should the line name, and should
+the owner change?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>How can one pass over the owners find each run of slots that has none, and say it once?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuDriven/DrawGeneration.cpp</code></p><pre><code>namespace
 {
 std::string Slots(const char* one, uint64_t a, uint64_t b)   // "instance 4" or "instances 0 to 9"
 {
@@ -989,83 +971,82 @@ std::vector&lt;std::string&gt; ValidateGeneratedDraws(const GeneratedDraws&amp; 
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>10 of 15 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        The reference's draws validate cleanly, kept or compacted</span>
 <span class="ok">  ok        The inclusive sum's draws: a range past the list, slots in no range, objects not drawn</span>
 <span class="ok">  ok        A vertex range that is no mesh's is reported, and its command read no further</span>
-<span class="ok">  ok        Overlapping ranges, an object past the objects, and the list against the visible objects are reported</span></code></pre></div>
+<span class="ok">  ok        Overlapping ranges, an object past the objects, and the list against the visible objects are reported</span></code></pre><p>Ten of the 15 pass: the check's four tests too.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · The comparison</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-10" data-title="Step 10 · The comparison">
 <h3><span class="num">Step 10</span>The comparison</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; CompareGeneratedDraws(const GeneratedDraws&amp; expected, const GeneratedDraws&amp; actual);</code></div>
-<p class="part-of-step">The job</p><p><code>CompareGeneratedDraws</code> compares the GPU's draws, <code>actual</code>, read back after the dispatch, with the reference's,
-<code>expected</code>, made from the same visible objects. It returns a line for each difference, in the order the rules below give,
-and nothing when the GPU's draws are the reference's in every way this scene's picture depends on. The GPU's list may be longer
-than the reference's, and either list may be too short for a range: nothing past a list is read.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>The number of commands, first.</strong> If the GPU wrote a different number of commands, that is the first line. Then
-   the commands both have are compared, one by one, up to the smaller of the two numbers.</li>
-<li><strong>Each command exactly, field by field.</strong> The four fields, in <code>VkDrawIndirectCommand</code>'s order; each one that
-   differs is a line, the GPU's value first. A command that differs in any field is already reported, so its
-   objects are not compared. With another <code>instanceCount</code> or <code>firstInstance</code> its range is a different set of slots,
-   and comparing them would say the same difference again, slot after slot. With another <code>vertexCount</code> or
-   <code>firstVertex</code> its range is the same slots, and every object in them is drawn in the wrong shape, whichever
-   objects they are: comparing them adds nothing.</li>
-<li><strong>The range, inside both lists.</strong> The reference's range, its end added up in 64 bits as in Step 9. The GPU's list
-   may be longer than the reference's: its buffer has room for every object, and only the ranges are the draws. But
-   either list may be too short, so the range is checked against the GPU's list, then the reference's, and past
-   either it is not read.</li>
-<li><strong>A range's objects, as a collection.</strong> Which objects a range holds is fixed; where in the range each one sits is
-   the GPU's to choose (Step 2: Vulkan does not order the invocations). So, for each range and by object, a count:
-   1 more for each time the GPU's range holds it, 1 less for each time the reference's does. A count of 0 is
-   agreement, in any order; a count of 2 is two lines. Range by range, not as one collection for the whole list: with
-   a triangle's object swapped into the quads' range, the whole list still holds the right objects.</li>
-</ol>
-<p class="part-of-step">What to write</p><ol>
-<li>In <code>CompareGeneratedDraws</code>, start an empty list of lines. If the two numbers of commands differ, add the "the GPU
-   wrote" line.</li>
-<li>For each command both have, up to the smaller number: compare its four fields in the order vertex count, instance
-   count, first vertex, first instance, and for each that differs add a line with the GPU's value and the
-   reference's. If any differed, go on to the next command.</li>
-<li>Take the end of the reference's range, its first instance plus its instance count, added in 64 bits. If the end is
-   past the GPU's list, add the "past the GPU's list" line; if it is past the reference's list, add the same line
-   naming the reference's. If either was added, go on to the next command.</li>
-<li>For each slot of the range, in a map by object: add 1 for the GPU's object in that slot, and take 1 away for the
-   reference's.</li>
-<li>Walk the map in increasing object number: for a count above 0, add the "in the GPU's range" line that many times;
-   for a count below 0, the "in the reference's range" line that many times.</li>
-<li>Return the lines.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the lines come in the order below, command by command</strong></td><td style="padding:4px 8px">the tests compare the whole list returned with an exact list of lines: every word, and the order. The lines sorted before they are returned is caught (<a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>, "10 compare: lines sorted").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a different number of commands first: <code>the GPU wrote A commands, the reference E</code>; then each command both have</strong></td><td style="padding:4px 8px">the test of a GPU that wrote two commands of three expects that line first, then the one difference of the two it has. Not reporting the number is caught ("10 compare: number").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>each of a command's four fields that differs, in the order vertexCount, instanceCount, firstVertex, firstInstance: <code>command C: FIELD A, the reference E</code>, A the GPU's</strong></td><td style="padding:4px 8px">the inclusive sum's commands differ in <code>firstInstance</code> only, each by its own count: the test expects "command 0: firstInstance 10, the reference 0" and the two others, and nothing more. Not comparing the fields is caught ("10 compare: fields").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a command that differs in any field: its range is not read</strong></td><td style="padding:4px 8px">the command is already reported. With another <code>instanceCount</code> or <code>firstInstance</code> its range is a different set of slots, and comparing them would repeat the one difference many times; with another <code>vertexCount</code> or <code>firstVertex</code> every object of its range is drawn in the wrong shape, and comparing the objects adds nothing. In the test of the inclusive sum's commands the GPU's list holds each mesh's objects at the shifted slots, as Step 3's GPU left them; in the test of two commands of three, command 1's <code>vertexCount</code> is 3 and of that command only that field's line is expected. Reading the range anyway is caught ("10 compare: differing range read").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the range, from the reference's command, its end in 64 bits as in Step 9, past the GPU's list: <code>command C: instances A to B, past the GPU's list of N</code>; past the reference's: the same with <code>the reference's</code>; always "<span class="no-term">instances</span> A to B", even for one slot, unlike Step 9; the GPU's checked first, and after either the range is not read</strong></td><td style="padding:4px 8px">reading past a list reads memory that is not the list. The test cuts the GPU's list to 30 and expects "command 2: <span class="no-term">instances</span> 21 to 31, past the GPU's list of 30", and with the two swapped, "the reference's list of 30". A check that reports the line and reads the range anyway is caught both ways: sanitize mode stops at the read ("10 compare: past not checked, sanitize"; on Linux, g++ with AddressSanitizer; MSVC's was not run here), and in the normal run the values past the list were counted as objects, so the test got lines it did not expect, such as "command 2: object 114369 in the GPU's range, not the reference's" ("10 compare: past not checked, normal run"; that run's whole output is <a href="renders/93/keep10.out"><code>renders/keep10.out</code></a>; what lies past a list changes from run to run, so the numbers do too). Checked only by reading it: the 64 bits, as in Step 9; both lists too short together (both lines, the GPU's first); and a range of one slot.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the GPU's list may be longer than the reference's</strong></td><td style="padding:4px 8px">the GPU's buffer has room for every object; only the ranges are the draws. The test pads the GPU's list to 64 and expects no line. Comparing the two lists' lengths is caught ("10 compare: lists' lengths compared").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>within a range, by object in increasing number: once for each time the GPU's range holds it more often, <code>command C: object X in the GPU's range, not the reference's</code>; once for each time less often, <code>command C: object X in the reference's range, not the GPU's</code></strong></td><td style="padding:4px 8px">an object in another mesh's range is drawn with the wrong shape: the test swaps objects 12 and 10 and expects four lines, two in each range. A range holding one object three times draws it twice too often: two lines, not one. One line per object however many times, and the whole list compared as one collection, are both caught ("10 compare: once per object", "10 compare: one set for all").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the order within a range is not compared</strong></td><td style="padding:4px 8px">Step 2: Vulkan does not order the invocations; a check that fails on a correct GPU teaches its readers to ignore it. The test reverses every range and expects no line. Comparing slot by slot is caught ("10 compare: element by element").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>5 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">The same draws with each range in another order: no difference</span></li><li><span class="no-term">Commands that differ are reported field by field, and so is their number</span></li><li><span class="no-term">An object in another mesh&#x27;s range is reported in both ranges, and once for each time it is out of place</span></li><li><span class="no-term">A range past either list is reported, not read</span></li><li><span class="no-term">On the GPU: the generator&#x27;s draws agree with the reference; the inclusive sum&#x27;s differ in every firstInstance</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p><code>std::min</code> of the two numbers of commands bounds the loop. The four fields with their names can be a small array of
-(name, the GPU's value, the reference's value), walked once. Take the range's end as
-<code>uint64_t(firstInstance) + instanceCount</code>. A <code>std::map&lt;uint32_t, int64_t&gt;</code> again: +1 for each of the GPU's objects in the range, -1 for each of
-the reference's; an entry of +2 is two lines.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>(a message split over two lines is one line of text)
-if the two numbers of commands differ:
-    add &quot;the GPU wrote {actual&#x27;s number} commands,
-         the reference {expected&#x27;s number}&quot;
-for each command c that both have, e = expected&#x27;s, a = actual&#x27;s:
-    for each field, in the order vertexCount, instanceCount,
-                    firstVertex, firstInstance:
-        if a&#x27;s differs from e&#x27;s:
-            add &quot;command {c}: {field} {a&#x27;s}, the reference {e&#x27;s}&quot;
-    if any field differed: next command
-    end = e.firstInstance + e.instanceCount          (64 bits)
-    if end &gt; actual.instances.size():
-        add &quot;command {c}: instances {e.firstInstance} to {end - 1},
-             past the GPU&#x27;s list of {actual.instances.size()}&quot;
-    if end &gt; expected.instances.size():
-        add the same, with &quot;the reference&#x27;s&quot; and its size
-    if either: next command
-    times = a map, object -&gt; count
-    for each slot s of the range:
-        times[actual.instances[s]] += 1
-        times[expected.instances[s]] -= 1
-    for each object x in times, in increasing order:
-        if times[x] &gt; 0, that many times: add &quot;command {c}:
-            object {x} in the GPU&#x27;s range, not the reference&#x27;s&quot;
-        if times[x] &lt; 0, that many times: add &quot;command {c}:
-            object {x} in the reference&#x27;s range, not the GPU&#x27;s&quot;
-return the lines</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuDriven/DrawGeneration.cpp</code></p><pre><code>std::vector&lt;std::string&gt; CompareGeneratedDraws(const GeneratedDraws&amp; expected, const GeneratedDraws&amp; actual)
+<p><code>CompareGeneratedDraws</code> compares a GPU's draws, <code>actual</code>, read back after the dispatch, with the <span class="no-term">reference</span>'s,
+<code>expected</code>, made from the same visible objects. It returns a line for each difference, and nothing when the GPU's
+draws are the <span class="no-term">reference</span>'s in every way the picture depends on: the order within a range is the GPU's to choose
+(Step 2). Step 8's draws as the <span class="no-term">reference</span>, and a GPU's copy changed twice:</p>
+<pre><code>GeneratedDraws expected = GenerateInstancedDraws(visible, meshOf, meshes, EmptyMeshes::KeepSlot);   // list 6 0 1 4
+GeneratedDraws actual = expected;                        // the GPU's, read back: the same, so far
+std::swap(actual.instances[0], actual.instances[1]);     // actual's list: 0 6 1 4, the triangles the other way round
+std::vector&lt;std::string&gt; none = CompareGeneratedDraws(expected, actual);   // none: empty
+std::swap(actual.instances[1], actual.instances[2]);     // actual's list: 0 1 6 4, a triangle and a quad swapped
+std::vector&lt;std::string&gt; lines = CompareGeneratedDraws(expected, actual);
+// lines: &quot;command 0: object 1 in the GPU's range, not the reference's&quot;
+//        &quot;command 0: object 6 in the reference's range, not the GPU's&quot;
+//        &quot;command 1: object 1 in the reference's range, not the GPU's&quot;
+//        &quot;command 1: object 6 in the GPU's range, not the reference's&quot;
+</code></pre>
+<p><strong>The contract.</strong> A different number of commands is the first line; then each command both have: each of its four fields
+that differs, the GPU's value first, and then its range is not read. Otherwise the <span class="no-term">reference</span>'s range, its end in 64
+bits, past the GPU's list or the <span class="no-term">reference</span>'s: a line for each list it is past, the GPU's first, and the range is not
+read. Otherwise, by object in increasing
+number, one line for each time the GPU's range holds it more often than the <span class="no-term">reference</span>'s, or less often.</p>
+<p>More cases, each a test's, on the tests' scene:</p>
+<table>
+<thead>
+<tr>
+<th>The GPU's draws</th>
+<th>Lines</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>two commands of three, command 1's <code>vertexCount</code> 3</td>
+<td>"the GPU wrote 2 commands, the <span class="no-term">reference</span> 3"; "command 1: vertexCount 3, the <span class="no-term">reference</span> 6"</td>
+<td>the number first, then the two it has</td>
+</tr>
+<tr>
+<td>Step 3's: each <code>firstInstance</code> plus its count, the list of 64 filled from those slots</td>
+<td>"command 0: firstInstance 10, the <span class="no-term">reference</span> 0" and the same for 21 and 32</td>
+<td>the ranges of differing commands are not read</td>
+</tr>
+<tr>
+<td>the list cut to 30</td>
+<td>"command 2: <span class="no-term">instances</span> 21 to 31, past the GPU's list of 30"</td>
+<td>not read past a list</td>
+</tr>
+<tr>
+<td>the <span class="no-term">reference</span>'s list cut to 30</td>
+<td>the same, "past the <span class="no-term">reference</span>'s list of 30"</td>
+<td></td>
+</tr>
+<tr>
+<td>the list padded to 64</td>
+<td>none</td>
+<td>the GPU's buffer has room past the ranges</td>
+</tr>
+<tr>
+<td>object 12 three times in the triangles' range</td>
+<td>object 12 "in the GPU's range" twice; objects 18 and 21 "in the <span class="no-term">reference</span>'s range"</td>
+<td>once for each time out of place</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Compared as one collection for the whole list, not range by range. What does the trace's second comparison give?</p><details><summary>The answer</summary><p>Nothing: 0 1 6 4 holds the same objects as 6 0 1 4, while object 1, a <span class="no-term">quad</span>, is drawn as a triangle. The test of objects 12 and 10 swapped fails ("10 compare: one set for all").</p></details></li><li><p>Compared slot by slot. What does the trace's first comparison find?</p><details><summary>The answer</summary><p>A difference at slots 0 and 1, though a GPU may place a range's objects in any order. The test that reverses every range fails ("10 compare: element by element").</p></details></li><li><p>One line per object, however many times it is out of place. How many lines for object 12 three times?</p><details><summary>The answer</summary><p>Three in all, one for object 12; the test expects four ("10 compare: once per object").</p></details></li><li><p>Step 3's draws, with the range read even after a field differs. What more?</p><details><summary>The answer</summary><p>More lines, about the objects the two lists hold in the <span class="no-term">reference</span>'s ranges, which are not where the GPU's commands read. The test expects only the three <code>firstInstance</code> lines ("10 compare: differing range read").</p></details></li></ol></div>
+<p><strong>Also required.</strong> The lines in the order of the contract. The GPU's list may be longer than the <span class="no-term">reference</span>'s: never
+compare the two lengths.</p>
+<p><strong>Write</strong> <code>CompareGeneratedDraws</code>.</p>
+<details><summary>Need a reminder? Widening before adding</summary><p><code>uint32_t a = 4294967295u;</code> then <code>a + 2u</code> is made in 32 bits and wraps to 1. <code>uint64_t(a) + 2u</code> converts first, so the
+sum is made in 64 bits: 4294967297.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Once a command's fields differ, what would reading its range add?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which list must the range fit in before a slot is read, the GPU's or the <span class="no-term">reference</span>'s?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>A count per object, +1 for the GPU's range and −1 for the <span class="no-term">reference</span>'s: what does a count of 0 mean, and what does 2?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuDriven/DrawGeneration.cpp</code></p><pre><code>std::vector&lt;std::string&gt; CompareGeneratedDraws(const GeneratedDraws&amp; expected, const GeneratedDraws&amp; actual)
 {
     std::vector&lt;std::string&gt; problems;
     if (expected.commands.size() != actual.commands.size())
@@ -1114,7 +1095,7 @@ return the lines</code></pre></div><div class="frg-reveal-stage" data-hold="Hold
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>15 of 15 passing.</strong> Nothing is missing any more, so TestEngine runs the tests together and prints only the count:</p><pre><code>Lesson 93 · Indirect command generation
 
-  15 of 15 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">The same draws with each range in another order: no difference</span></li><li><span class="no-term">Commands that differ are reported field by field, and so is their number</span></li><li><span class="no-term">An object in another mesh&#x27;s range is reported in both ranges, and once for each time it is out of place</span></li><li><span class="no-term">A range past either list is reported, not read</span></li><li><span class="no-term">On the GPU: the generator&#x27;s draws agree with the reference; the inclusive sum&#x27;s differ in every firstInstance</span></li></ul></div>
+  15 of 15 passing.</code></pre><p>New at this step:</p><ul><li><span class="no-term">The same draws with each range in another order: no difference</span></li><li><span class="no-term">Commands that differ are reported field by field, and so is their number</span></li><li><span class="no-term">An object in another mesh&#x27;s range is reported in both ranges, and once for each time it is out of place</span></li><li><span class="no-term">A range past either list is reported, not read</span></li><li><span class="no-term">On the GPU: the generator&#x27;s draws agree with the <span class="no-term">reference</span>; the inclusive sum&#x27;s differ in every firstInstance</span></li></ul><p>All 15 pass, the GPU test with them.</p></div>
 <div class="step-next"><a href="#step-11">Next: Step 11 · Run the tests</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
 
@@ -1125,7 +1106,7 @@ return the lines</code></pre></div><div class="frg-reveal-stage" data-hold="Hold
 <h3><span class="num">Step 11</span>Run the tests</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
 <pre><code>cd frg
-REM this lesson (Linux: ./TestEngine.sh 93)
+REM this lesson
 TestEngine.bat 93
 REM this lesson and every one before it
 TestEngine.bat 93 upto
@@ -1139,36 +1120,32 @@ TestEngine.bat 93 sanitize
 <tr><td>KeepSlot keeps an empty mesh&#x27;s command; Compact leaves it out, and the others are unchanged</td><td>Step 8</td><td>both ways of an empty mesh</td></tr>
 <tr><td>Nothing visible: a command of 0 per mesh, or none, and an empty list</td><td>Step 8</td><td>an empty frame still makes valid draws</td></tr>
 <tr><td>A visible object with no mesh: nothing generated</td><td>Step 8</td><td>nothing is indexed past the counts</td></tr>
-<tr><td>The reference&#x27;s draws validate cleanly, kept or compacted</td><td>Step 9</td><td>the check finds nothing in right draws</td></tr>
-<tr><td>The inclusive sum&#x27;s draws: a range past the list, slots in no range, objects not drawn</td><td>Step 9</td><td>the check finds commands shifted as Step 3's were, on a list left as the reference filled it</td></tr>
+<tr><td>The <span class="no-term">reference</span>&#x27;s draws validate cleanly, kept or compacted</td><td>Step 9</td><td>the check finds nothing in right draws</td></tr>
+<tr><td>The inclusive sum&#x27;s draws: a range past the list, slots in no range, objects not drawn</td><td>Step 9</td><td>the check finds Step 3's commands</td></tr>
 <tr><td>A vertex range that is no mesh&#x27;s is reported, and its command read no further</td><td>Step 9</td><td>both of a mesh's vertex numbers are matched</td></tr>
 <tr><td>Overlapping ranges, an object past the objects, and the list against the visible objects are reported</td><td>Step 9</td><td>each slot's first owner, each object's <span class="no-term">id</span>, each object once</td></tr>
 <tr><td>The same draws with each range in another order: no difference</td><td>Step 10</td><td>the order within a range is not compared</td></tr>
 <tr><td>Commands that differ are reported field by field, and so is their number</td><td>Step 10</td><td>a differing command's range is not read</td></tr>
 <tr><td>An object in another mesh&#x27;s range is reported in both ranges, and once for each time it is out of place</td><td>Step 10</td><td>ranges are compared one by one, by count</td></tr>
 <tr><td>A range past either list is reported, not read</td><td>Step 10</td><td>nothing is read past a list</td></tr>
-<tr><td>On the GPU: the generator&#x27;s draws agree with the reference; the inclusive sum&#x27;s differ in every firstInstance</td><td>Step 10</td><td>the comparison works on a real GPU's draws</td></tr>
+<tr><td>On the GPU: the generator&#x27;s draws agree with the <span class="no-term">reference</span>; the inclusive sum&#x27;s differ in every firstInstance</td><td>Step 10</td><td>the comparison works on a real GPU's draws</td></tr>
 </table>
 <p><strong>Done when</strong> all 15 pass, and <code>TestEngine.bat 93 upto</code> passes too. One needs a GPU; elsewhere it is skipped, and says
 so.</p>
-<p>The maintainer made 36 small changes to the reference implementation's code for this lesson, one at a time, and ran
-these tests on each, on Linux with g++ (<a href="renders/93/mutations.py"><code>renders/mutations.py</code></a>; its output, <a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>, 19 tests in each run: the 15 here and
-the 4 of TestCraft.cpp, linked into every run). Each of the 34 changes that breaks a rule the tests can see was caught.
-Two of them are the same read past the end of a vector, in Step 10, once in <code>sanitize</code> mode, which stopped at the read,
-and once in a normal build, where what it read gave lines the test did not expect. A third, Step 8's read past
-<code>meshOfObject</code>, was caught in <code>sanitize</code> mode, which stopped at the read. One, the inclusive sum, was caught by a failed
-test and then the run stopping, as in Step 5. The 32 that failed a test each failed one that needs no GPU, and the two
-<code>sanitize</code> stops come from inputs only those tests give (object 70 of 64, a list cut to 30), so all 34 are caught where
-the GPU test is skipped too. The two marked "(passes)" were not, and the steps say so where their rules are:</p>
-<ul>
-<li><strong>A range's end added up in 32 bits</strong> (Step 9): no test has a first instance and a count near 2^32.</li>
-<li><strong>Step 8's read past <code>meshOfObject</code>, in a normal build</strong>: what it read happened not to change a result; only
-  <code>sanitize</code> mode stops on it.</li>
-</ul>
-<div class="box"><span class="box-title">At work</span><p>A renderer that draws from the GPU keeps a CPU reference like this one beside it, and in its tests reads the GPU's
+<details><summary>Deeper: what these tests catch</summary><p>Of 36 small changes to the <span class="no-term">reference</span> FRG's code for this lesson, 34 were seen by these tests
+(<a href="renders/93/mutations.py"><code>renders/mutations.py</code></a>, run with cl; its output <a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>, 19 tests in each run: the 15 here and the 4
+of TestCraft.cpp, linked into every run). 31 fail a test. The inclusive sum fails some tests first (nine in this
+run, four in the run before it, five in Step 5's), then ends the program with 0xC0000374, as in Step 5. Two read past
+the end of a vector and are built as <code>sanitize</code> mode builds, which stops at the read: Step 8's object number left
+unchecked (object 70 of 64), and Step 10's range read past a list cut to 30.</p>
+<p>The same two built normally: Step 10's fails its test, which got lines it did not expect from what lay past the list
+(<a href="renders/93/keep10.out"><code>renders/keep10.out</code></a>; those numbers change from run to run). Step 8's passed every test in this run and failed one
+in the run before it (<a href="renders/93/mutations-run1.out"><code>renders/mutations-run1.out</code></a>, where its name still ended "(passes)"): what lies past the vector
+decides. The other one missed is a range's end added up in 32 bits (Step 9): no test has numbers that large.</p></details>
+<div class="box"><span class="box-title">At work</span><p>A renderer that draws from the GPU keeps a CPU <span class="no-term">reference</span> like this one beside it, and in its tests reads the GPU's
 draws back and compares them, for scenes chosen to have empty meshes, full meshes and objects at every edge of the
-region. At scale the phases split: many workgroups count, one scans, many place, each phase its own dispatch with a
-barrier between, since a <code>barrier()</code> in a shader reaches only its own workgroup. The reference does not change.</p></div>
+region. At scale the phases split: many workgroups count, one sums, many place, each phase its own dispatch with a
+barrier between, since a <code>barrier()</code> in a shader reaches only its own workgroup. The <span class="no-term">reference</span> does not change.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 

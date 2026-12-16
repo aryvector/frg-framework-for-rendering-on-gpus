@@ -23,15 +23,15 @@ def route():
 
 
 def frame():
-    """Steps 1 and 2: pass 1 into the half-size target, pass 2 reading texel x / 2 (make.out 5-11)."""
+    """Steps 1 and 2: pass 0 into the half-size target, pass 1 reading texel x / 2 (make.out 5-11)."""
     s = Svg(760, 290, 'l94-frame')
     s.text(20, 18, 'two passes: the target at half the output, read back texel (x / 2, y / 2) for pixel (x, y)', 12, INK, bold=True)
     assert 'black: 253' in OUT[9] and 'black: 0' in OUT[4] and '7104 of 16129; black: 0' in OUT[19] and 'the layer: nothing' in OUT[11]
-    s.box(20, 40, 200, 56, ['pass 1, at half size', 'each texel writes its own place'], 'blue', 11, bold_first=True)
-    s.arrow(222, 68, 268, 68)
-    s.box(270, 40, 200, 56, ['the target', 'colour attachment, then sampled'], 'amber', 11, bold_first=True)
-    s.arrow(472, 68, 518, 68)
-    s.box(520, 40, 220, 56, ['pass 2, at 127 x 127', 'texelFetch(t, ivec2(xy) / 2, 0)'], 'green', 11, bold_first=True)
+    s.box(20, 40, 220, 56, ['pass 0, at half size', 'each texel writes its own place'], 'blue', 11, bold_first=True)
+    s.arrow(242, 68, 268, 68)
+    s.box(270, 40, 200, 56, ['the target', 'drawn into, then sampled'], 'amber', 11, bold_first=True)
+    s.arrow(472, 68, 498, 68)
+    s.box(500, 40, 240, 56, ['pass 1, at 127 x 127', 'texelFetch(t, ivec2(xy) / 2, 0)'], 'green', 11, bold_first=True)
     # the last columns of the output and the texels they read
     s.text(20, 134, 'the output\'s last three columns, and the texel each reads:', 12, INK, bold=True)
     for k, x in enumerate((124, 125, 126)):
