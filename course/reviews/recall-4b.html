@@ -20,28 +20,28 @@
 <p class="review-from">3 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/110-measuring-what-the-cpu-stopped-doing.html#fixit-109a">110. Engine: Measuring what the CPU stopped doing</a>.</p>
 <div id="fixit-109a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 109a: Half of what the shader printed</strong><span class="fixit-who">a colleague's printf reader</span></div>
 <p>A colleague's <code>Printf.hpp</code> reads the words a shader printed out of the layer's debug printf message, as Lesson 109's
-<code>PrintfText</code> does. <code>main.cpp</code> gives it two messages in the form layer 1.3.275 wrote in Lesson 109, for what
-invocations 0 and 3 printed there, a third in that form, and a fourth in which the shader itself printed a bar, <code>a | b</code>.
-It needs no engine. Fix <code>Printf.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 109a · Half of what the shader printed
+<code>PrintfText</code> does. <code>main.cpp</code> gives it two messages in the form layer 1.4.357 wrote in Lesson 109, for what invocations
+0 and 3 printed there, a third in that form, and a fourth whose printed words run over two lines, <code>light 7</code> and <code>of 9</code>.
+Each line break shows as <code>\n</code> in the output. It needs no engine. Fix <code>Printf.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 109a - Half of what the shader printed
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
 printed "invocation 0 wrote 0", read "invocation 0 wrote 0"
 printed "invocation 3 wrote 21", read "invocation 3 wrote 21"
 printed "tile (2, 5) light 7", read "tile (2, 5) light 7"
-printed "a | b", read "b"  &lt;- wrong
+printed "light 7\nof 9", read "of 9"  &lt;- wrong
 FAIL: 1 of 4 messages read wrong
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The first three are read right. Of the fourth, only <code>b</code> comes back: the shader printed <code>a | b</code>.</p><p>Run it from the course folder: <code>FixIt.bat 109a</code> on Windows, <code>./FixIt.sh 109a</code> on Linux. The code is in <code>fixit/109a-half-of-what-the-shader-printed</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 109, Step 9: which bar does <code>PrintfText</code> start from, and why not the last one in the message?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The message is the layer's text, then the shader's: "... | MessageID = 0x76589099 | vkQueueSubmit():  a | b". The
-colleague starts after the last "| ", which is the shader's own when it printed one. The layer's last bar is the one
-after the message ID: find "MessageID = " first, and the first "| " after it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    const size_t id = message.find(&quot;MessageID = &quot;);   // the shader's words follow the bar after the ID
-    if (id == std::string_view::npos) return {};
-    const size_t bar = message.find(&quot;| &quot;, id);
-    if (bar == std::string_view::npos) return {};
+  Not yet. Read the output above against the code, then try again.</code></pre><p>The first three are read right. Of the fourth, only <code>of 9</code> comes back: the shader printed <code>light 7\nof 9</code>.</p><p>Run it from the course folder: <code>FixIt.bat 109a</code>. The code is in <code>fixit/109a-half-of-what-the-shader-printed</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Lesson 109, Step 9: after what does <code>PrintfText</code> start, and why not after the last line break?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>The message is the layer's line, then the shader's words: "vkQueueSubmit(): pSubmits[0] DebugPrintf:\nlight 7\nof 9".
+The colleague starts after the last line break, which is the shader's own when it printed two lines. The layer's line
+ends at the first one, after "DebugPrintf:": find "DebugPrintf:\n" and take everything after it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>    const size_t header = message.find(&quot;DebugPrintf:\n&quot;);   // the shader's words follow this line, all of them
+    if (header == std::string_view::npos) return {};
+    return std::string(message.substr(header + 13u));
 </code></pre>
-<p>All four are read right. Lesson 109's test checks the same case: a message whose printed text holds a bar.</p></div></details>
+<p>All four are read right. Lesson 109's test checks the same case: a print of two lines, <code>a | b</code> and <code>c</code>.</p></div></details>
 </div>
 <p class="review-from">8 lessons back, counting the one you have just finished. From the warm-up of <a href="../lessons/105-coverage-and-sample-masks.html#fixit-104a">105. Coverage and sample masks</a>.</p>
 <div id="fixit-104a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 104a: The corner pixel is left out</strong><span class="fixit-who">a colleague's touch test</span></div>
@@ -49,8 +49,9 @@ after the message ID: find "MessageID = " first, and the first "| " after it.</p
 104's <code>OverestimateCovers</code> does: whether a triangle touches a pixel's square, by separating axes. <code>main.cpp</code> asks it
 about five pixels: four at the first corner of Lesson 103's needle, (2, 3), which is the corner of four pixels, and
 one far from the needle. It needs no engine.
-Fix <code>Touch.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 104a · The corner pixel is left out
+Fix <code>Touch.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 104a - The corner pixel is left out
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 

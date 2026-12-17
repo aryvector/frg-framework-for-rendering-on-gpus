@@ -1,13 +1,12 @@
 // Lesson 107's measurements, in plain Vulkan with the validation layer: a compute pass that checks eight draw commands a
-// culling pass might have generated, the test card (card.txt, written out as bytes by make.sh), and reports each rule
+// culling pass might have generated, the test card (card.txt, written out as bytes by make.py), and reports each rule
 // each breaks as one pixel of an 8 x 4 image; the checks as the lesson writes them and changed one way at a time; the
 // report worked out on the CPU, for comparison; and the same checks with debugPrintfEXT, the layer's debug printf
 // switched on, its lines as the layer delivered them, alone and with synchronization validation beside it.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -196,26 +195,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)

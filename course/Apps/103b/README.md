@@ -142,7 +142,7 @@ wire pipeline, Lesson 23) and polygon mode Point (the validation layer: no point
 RunApps.bat 103b
 ```
 
-Was not run here: the GPU's own mode (lavapipe lacks the extension), Windows, a window. On the AMD Radeon RX 9070 XT the
+Was not run here: the GPU's own mode (lavapipe lacks the extension). On the AMD Radeon RX 9070 XT the
 log should say `the GPU's own`, and the checks should pass as they do here. Its mode also counts a cell a sliver only
 touches, at a corner or along a side, which the emulation leaves out: the fan's spokes pass exactly through some cells'
 corners, so a few cells of the right map may count one more there than in the course's picture; no check reads such a

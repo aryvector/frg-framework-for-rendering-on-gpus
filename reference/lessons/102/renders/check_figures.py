@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lesson 102: does App A's rule, written again in Python (diagrams.py's street_code, and the street's shading as
 street.frag works it out, at the rates emulated), give the picture the reference app drew (reference-a.png, from
-appvariants.sh)? Every pixel compared; and the tiles of each code counted.
+appvariants.py)? Every pixel compared; and the tiles of each code counted.
     python3 check_figures.py > figures.out"""
 import math, sys
 from collections import Counter

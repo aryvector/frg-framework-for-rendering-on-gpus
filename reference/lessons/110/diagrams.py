@@ -35,7 +35,7 @@ def streams():
     """Steps 1 and 2: the two recordings of Lesson 93's frame, command by command (make.out cases 1 and 2)."""
     gpu, cpu = counts(1), counts(2)
     assert gpu[0] == 12 and cpu[0] == 70
-    s = Svg(760, 300, 'l110-streams')
+    s = Svg(760, 250, 'l110-streams')
     s.text(20, 18, 'what the CPU recorded for the same picture: a square for each command, in order', 12, INK, bold=True)
     kinds = {'P': ('blue', 'bind a pipeline'), 'S': ('purple', 'bind a set'), 'C': ('amber', 'push constants'),
              'D': ('green', 'draw'), 'X': ('red', 'dispatch'), 'I': ('green', 'indirect draw')}
@@ -60,8 +60,6 @@ def streams():
         fill, stroke, _ = COL[col]
         s.parts.append(f'<rect x="{20 + (k % 3) * 220}" y="{196 + (k // 3) * 22}" width="12" height="12" fill="{fill}" stroke="{stroke}"/>')
         s.text(38 + (k % 3) * 220, 207 + (k // 3) * 22, name + (', heavy outline' if key in 'XI' else ''), 11, INK)
-    s.text(20, 260, 'The same 32 objects drawn: CPU-driven, two commands for each, a push and a draw; GPU-driven, one indirect', 11, INK)
-    s.text(20, 278, 'draw for each material, and the compute pass that wrote its commands. The two pictures differ in no pixel.', 11, INK)
     return s.html()
 
 
@@ -87,7 +85,7 @@ def growth():
     s.text(x0, y0 + h + 18, '0', 10, SOFT, 'middle')
     s.text(X(3200), y0 + h + 18, '3200 visible', 10, SOFT, 'middle')
     s.text(x0 - 6, Y(6406) + 4, '6406', 10, SOFT, 'end')
-    s.text(20, 244, 'Each point counted as a real recording made it. The times those recordings take are not measured here.', 11, INK)
+    s.text(20, 244, 'Each point counted as a real recording made it.', 11, INK)
     return s.html()
 
 
@@ -100,4 +98,4 @@ def bind():
          ['bind its material\'s pipeline', 'bind its material\'s set', 'remember that material as bound'], 'purple', 'join'),
         ('do', ['push the constants', 'draw the object, one instance']),
         ('end', ['next object; at the end, return the list']),
-    ], note='Sorted, the condition is true three times for the 32 objects; unsorted, 29 times (Step 3).').html()
+    ]).html()

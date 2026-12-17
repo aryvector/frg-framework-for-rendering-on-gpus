@@ -50,7 +50,7 @@ def route():
 
 
 def slots():
-    """Steps 1 and 3: one object's two stale bits over six frames, cleared by its own slot, and cleared by both at once."""
+    """Step 3: one object's two stale bits over six frames, cleared by its own slot, and cleared by both at once."""
     s = Svg(760, 300, 'l106-slots')
     s.text(20, 18, 'object 2, which moves on frames 1 and 4: each slot\'s bit, set by a move, cleared when that slot uploads', 12, INK, bold=True)
     x0, w = 200, 90

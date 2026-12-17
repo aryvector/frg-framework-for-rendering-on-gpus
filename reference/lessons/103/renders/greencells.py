@@ -1,6 +1,6 @@
 # Counts, in captures of App A, the cells whose fill (the commonest colour of the inner 7 x 7 pixels) is green alone.
-# python3 greencells.py reference-a.png captures/a05-no-sign.png captures/a19-wires-culled.png > greencells.out
-# (the captures are pictures, kept by the maintainers: KEEP=captures bash appvariants.sh NAME makes one again)
+# python greencells.py reference-a.png captures/a05-no-sign.png captures/a19-wires-culled.png > greencells.out
+# (the captures are pictures kept by the maintainers, not in your copy: appvariants.py with KEEP set makes them)
 import sys
 from collections import Counter
 from PIL import Image

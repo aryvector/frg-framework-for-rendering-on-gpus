@@ -1,7 +1,7 @@
 /**
  * @file    Test109LayerTools.cpp
- * @brief   Lesson 109. Which of the layer's tools may be asked for together, how they are asked for, and what their
- *          messages say: a hazard found by synchronization validation, and a shader's printf read back.
+ * @brief   Lesson 109. How the layer's tools are asked for, and what their messages say: the tools the layer turns
+ *          on, and a shader's printf read back.
  */
 #include "GpuSupport.hpp"
 #include "Test109Spirv.hpp"
@@ -28,19 +28,14 @@ TEST_SUITE("L109")
 
 namespace
 {
-// A shader's print as each layer gave it, measured (Lesson 109: renders/make.out, case 7, layer 1.3.275;
-// renders/make357.out, case 7, layer 1.4.357).
-const LayerMessage k275Printf{MessageSeverity::Info, "WARNING-DEBUG-PRINTF",
-                              "Validation Information: [ WARNING-DEBUG-PRINTF ] | MessageID = 0x76589099 | vkQueueSubmit():  "
-                              "invocation 2 wrote 14"};
-const LayerMessage k357Printf{MessageSeverity::Info, "VVL-DEBUG-PRINTF", "vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2 wrote 14"};
+// A shader's print as the layer gave it (Lesson 109: renders/make.out, case 7).
+const LayerMessage kPrintf{MessageSeverity::Info, "VVL-DEBUG-PRINTF", "vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 2 wrote 14"};
 
-/// Whether @p m is the layer's status message listing synchronization validation as on: 1.3.275's "Current Enables:"
-/// line, or 1.4.357's list, a tool a line (renders/make.out and renders/make357.out, case 8).
+/// Whether @p m is the layer's status message listing synchronization validation as on: a list, a tool a line
+/// (renders/make.out, case 8).
 bool ListsSync(const std::string& m)
 {
-    return m.find("Current Enables: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION") != std::string::npos ||
-           (m.find("Enabled:\n") != std::string::npos && m.find("- Synchronization\n") != std::string::npos);
+    return m.find("Enabled:\n") != std::string::npos && m.find("- Synchronization\n") != std::string::npos;
 }
 
 /// Sets the environment variable @p name to @p value, or removes it when @p value is null.
@@ -62,7 +57,7 @@ struct Heard
         return false;
     }
     /// For a failure's message: how many were heard, and some of them, cut, so a layer that words things otherwise
-    /// (a version other than the two Lesson 109 measured, 1.3.275 and 1.4.357) shows what it said. The ones
+    /// (a version other than the one Lesson 109 measured, 1.4.357) shows what it said. The ones
     /// containing @p word come first; when none does, the first eight, leaving out the loader's notices about other
     /// layers ("Removing layer", "Layer VK_LAYER_..."), which come first on some machines and say nothing about the
     /// tool asked for.
@@ -183,23 +178,20 @@ void Submit(const Device& device, Record record)
 }
 } // namespace
 
-FRG_TEST("Each tool is asked for once, and printf not with GPU-assisted validation",
-         "Lesson 109 measured layer 1.3.275 reporting 02968 for printf asked for with GPU-assisted validation, turning "
-         "printf off itself, and the process crashing when the shader that prints was then run; layer 1.4.357 ran both.",
-         "One enable a tool, in LayerTool's order; printf with GPU-assisted validation left out, as a problem with the VUID.")
+FRG_TEST("Each tool is asked for once, in LayerTool's order",
+         "Lesson 109 measured the layer running the tools in any order, named once or twice, and GPU-assisted "
+         "validation with debug printf, every print back (renders/make.out, cases 6 and 9).",
+         "One enable a tool, in LayerTool's order.")
 {
     const std::array<LayerTool, 3> three{LayerTool::BestPractices, LayerTool::Synchronization, LayerTool::Synchronization};
     const LayerToolPlan a = PlanLayerTools(three);
     REQUIRE(a.enables.size() == 2u);
     CHECK(a.enables[0] == VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);
     CHECK(a.enables[1] == VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);
-    CHECK(a.problems.empty());
-    const std::array<LayerTool, 2> clash{LayerTool::DebugPrintf, LayerTool::GpuAssisted};
-    const LayerToolPlan b = PlanLayerTools(clash);
-    REQUIRE(b.enables.size() == 1u);
-    CHECK(b.enables[0] == VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);
-    REQUIRE(b.problems.size() == 1u);
-    CHECK(b.problems[0].find("02968") != std::string::npos);
+    const std::array<LayerTool, 2> both{LayerTool::DebugPrintf, LayerTool::GpuAssisted};
+    const LayerToolPlan b = PlanLayerTools(both);
+    CHECK(b.enables == std::vector<VkValidationFeatureEnableEXT>{VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT,
+                                                                 VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT});
     const std::array<LayerTool, 1> printf{LayerTool::DebugPrintf};
     CHECK(PlanLayerTools(printf).enables == std::vector<VkValidationFeatureEnableEXT>{VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT});
     CHECK(PlanLayerTools({}).enables.empty());
@@ -210,23 +202,16 @@ FRG_TEST("Each tool is asked for once, and printf not with GPU-assisted validati
 FRG_TEST("The environment variable names the tools, joined by commas",
          "Lesson 109 measured VK_KHRONOS_VALIDATION_ENABLES with two names joined by a comma turning both tools on, "
          "with no VkValidationFeaturesEXT and no extension.",
-         "Each enable's name, in the plan's order, joined by commas; nothing for an empty plan; a plan with problems "
-         "is refused.")
+         "Each enable's name, in the plan's order, joined by commas; nothing for an empty plan.")
 {
     const std::array<LayerTool, 2> two{LayerTool::Synchronization, LayerTool::BestPractices};
     CHECK(LayerToolEnables(PlanLayerTools(two)) ==
           "VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT,VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT");
     CHECK(LayerToolEnables(LayerToolPlan{}).empty());
-    const std::array<LayerTool, 2> clash{LayerTool::GpuAssisted, LayerTool::DebugPrintf};
-    REQUIRE(RequestLayerTools(LayerToolPlan{}));   // cleared first, so that what follows is this test's own doing
-    const Result<void> refused = RequestLayerTools(PlanLayerTools(clash));
-    REQUIRE_FALSE(refused);
-    CHECK(refused.GetError().Code() == ErrorCode::InvalidArgument);
-    CHECK(std::getenv("VK_KHRONOS_VALIDATION_ENABLES") == nullptr);   // a refused plan sets nothing
 }
 
 FRG_TEST("Tools asked for while VK_LAYER_ENABLES names others are refused",
-         "Lesson 109 measured layers 1.3.275 and 1.4.357 reading VK_LAYER_ENABLES, the name in the manifest, in place of "
+         "Lesson 109 measured the layer reading VK_LAYER_ENABLES, the name in the manifest, in place of "
          "VK_KHRONOS_VALIDATION_ENABLES when both are set: debug printf asked for under it brought back nothing.",
          "VK_LAYER_ENABLES read first: set and naming other tools, NotSupported, and nothing set.")
 {
@@ -251,33 +236,22 @@ FRG_TEST("Tools asked for while VK_LAYER_ENABLES names others are refused",
 }
 
 FRG_TEST("A message's ID says which tool sent it, and a printf message what the shader printed",
-         "Lesson 109 measured each tool's IDs on two layers: SYNC-HAZARD-... on both; UNASSIGNED-BestPractices-... "
-         "(1.3.275) and BestPractices-... (1.4.357); WARNING-DEBUG-PRINTF and VVL-DEBUG-PRINTF, the shader's words laid "
-         "out differently by each; and GPU-assisted validation reporting with a core VUID.",
-         "ToolOf: SYNC- at the start, or BestPractices or DEBUG-PRINTF inside. PrintfText: a shader's print only; after "
-         "\"DebugPrintf:\" and its line break, or after the MessageID's bar and the call.")
+         "Lesson 109 measured each tool's IDs: SYNC-HAZARD-...; BestPractices-...; VVL-DEBUG-PRINTF, the shader's words "
+         "after \"DebugPrintf:\" and a line break; and GPU-assisted validation reporting with a core VUID.",
+         "ToolOf: SYNC- at the start, or BestPractices or DEBUG-PRINTF inside. PrintfText: VVL-DEBUG-PRINTF only; the "
+         "words after \"DebugPrintf:\" and its line break.")
 {
     CHECK(ToolOf("SYNC-HAZARD-WRITE-AFTER-WRITE") == LayerTool::Synchronization);
-    CHECK(ToolOf("UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation") == LayerTool::BestPractices);
     CHECK(ToolOf("BestPractices-vkBindBufferMemory-small-dedicated-allocation") == LayerTool::BestPractices);
-    CHECK(ToolOf("WARNING-DEBUG-PRINTF") == LayerTool::DebugPrintf);
     CHECK(ToolOf("VVL-DEBUG-PRINTF") == LayerTool::DebugPrintf);
-    CHECK(ToolOf("UNASSIGNED-DEBUG-PRINTF") == LayerTool::DebugPrintf);
-    CHECK_FALSE(ToolOf("VUID-vkCmdDispatch-None-08613").has_value());
     CHECK_FALSE(ToolOf("VUID-vkCmdDispatch-storageBuffers-06936").has_value());
     CHECK_FALSE(ToolOf("CURRENT-VALIDATION-ENABLED").has_value());
     CHECK_FALSE(ToolOf("").has_value());
-    CHECK(PrintfText(k275Printf) == "invocation 2 wrote 14");
-    CHECK(PrintfText(k357Printf) == "invocation 2 wrote 14");
+    CHECK(PrintfText(kPrintf) == "invocation 2 wrote 14");
     const auto print = [](const char* id, const char* text) { return LayerMessage{MessageSeverity::Info, id, text}; };
-    CHECK(PrintfText(print("WARNING-DEBUG-PRINTF", "Validation Information: [ WARNING-DEBUG-PRINTF ] | MessageID = 0x1 | vkQueueSubmit():  a | b")) == "a | b");
-    CHECK(PrintfText(print("WARNING-DEBUG-PRINTF", "Validation Information: [ WARNING-DEBUG-PRINTF ] | MessageID = 0x1 | f(): g")) == "f(): g");   // a shader's words
     CHECK(PrintfText(print("VVL-DEBUG-PRINTF", "vkQueueSubmit(): pSubmits[0] DebugPrintf:\na | b\nc")) == "a | b\nc");
     CHECK(PrintfText(print("VVL-DEBUG-PRINTF", "no layout known")).empty());
-    CHECK(PrintfText(print("SYNC-HAZARD-WRITE-AFTER-WRITE", k357Printf.text.c_str())).empty());   // the ID decides, not the words
-    // printf's own setup error, in the form of Lesson 109's case 5 on layer 1.3.275: not a shader's words
-    CHECK(PrintfText(print("UNASSIGNED-DEBUG-PRINTF",
-                           "Validation Error: [ UNASSIGNED-DEBUG-PRINTF ] | MessageID = 0x1 | vkCreateDevice():  Setup Error.")).empty());
+    CHECK(PrintfText(print("SYNC-HAZARD-WRITE-AFTER-WRITE", kPrintf.text.c_str())).empty());   // the ID decides, not the words
 }
 
 FRG_TEST("A listener hears each message with its ID, of the severities asked, until it is gone",
@@ -339,12 +313,8 @@ FRG_TEST("A listener hears each message with its ID, of the severities asked, un
 }
 
 FRG_TEST("Synchronization validation asked for in the environment is what the layer turns on",
-         "Lesson 109 measured the layer's status message naming the tools it turned on: 1.3.275's \"Current Enables:\" "
-         "line, None with nothing asked and VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION with the variable "
-         "set; 1.4.357's list, \"  - Synchronization\" on a line of its own (renders/make.out and make357.out, case 8). The "
-         "hazard itself is shown in Step 2, in a process of its own: made here, in the test process, it left layer "
-         "1.3.275 crashing in other tests, Lesson 10's (renders/instability.out); layer 1.4.357 did not crash "
-         "(renders/instability357.out).",
+         "Lesson 109 measured the layer's status message naming the tools it turned on, \"  - Synchronization\" on a "
+         "line of its own with the variable set (renders/make.out, case 8).",
          "RequestLayerTools before the instance is made; cleared after, so that no other test runs with the tool; "
          "messages from info up, where the status message comes.")
 {
@@ -359,8 +329,8 @@ FRG_TEST("Synchronization validation asked for in the environment is what the la
 }
 
 FRG_TEST("Debug printf asked for in the environment brings back what the shader printed",
-         "Lesson 109 measured four invocations each printing what it wrote: four messages, 0, 7, 14 and 21, on layers "
-         "1.3.275 and 1.4.357. Heard here by a LayerListener, which gives each message's ID.",
+         "Lesson 109 measured four invocations each printing what it wrote: four messages, 0, 7, 14 and 21 "
+         "(renders/make.out, case 3). Heard here by a LayerListener, which gives each message's ID.",
          "RequestLayerTools with DebugPrintf; a LayerListener for info and up; PrintfText of each message.")
 {
     FRG_REQUIRE_GPU();

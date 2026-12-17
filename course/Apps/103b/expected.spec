@@ -8,7 +8,7 @@ shader Shaders/count.frag
 
 requires OpTerminateInvocation or OpDemoteToHelperInvocation
 title Emulated, a cell the sliver does not overlap adds nothing
-why count.frag writes 1, and the pipeline adds what it writes to the cell: a fragment that returns without writing still blends something in. Only discard stops the add. It compiles to OpTerminateInvocation with glslang up to 15.3 (the course machine has 15.1), and to OpDemoteToHelperInvocation with glslang 15.4 and later for Vulkan 1.3: either passes.
+why count.frag writes 1, and the pipeline adds what it writes to the cell: a fragment that returns without writing still blends something in. Only discard stops the add. It compiles to OpTerminateInvocation with glslang up to 15.3, and to OpDemoteToHelperInvocation with glslang 15.4 and later for Vulkan 1.3 (the course machine's, 16.4.0): either passes.
 hint When the test says no overlap: discard.
 
 pixel 177 263 rgb 33 89 184 tol 2

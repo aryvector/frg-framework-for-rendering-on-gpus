@@ -2,7 +2,7 @@
 # fill is the line's colour there, rgb(146, 143, 133), counted apart), and, by the colour of the cell under them, the inner
 # pixels a wire's line changed (pixels that are not their cell's fill, the commonest colour of its inner 7 x 7).
 # In captures of App B: the cells of each map that are lit.
-# python3 wirepixels.py a reference-a.png captures/a18-cells-culled.png captures/a19-wires-culled.png \
+# python wirepixels.py a reference-a.png captures/a18-cells-culled.png captures/a19-wires-culled.png \
 #     b reference-b.png captures/b12-origin-left-out.png captures/b13-right-map-at-0.png > wirepixels.out
 import sys
 from collections import Counter

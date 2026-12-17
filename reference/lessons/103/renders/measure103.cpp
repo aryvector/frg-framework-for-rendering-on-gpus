@@ -4,10 +4,8 @@
 // and a check on the CPU by another method, each triangle clipped to each square. The course's GPU has no
 // VK_EXT_conservative_rasterization: the hardware's conservative mode is not measured.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -196,26 +194,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -883,13 +862,13 @@ int main(int argc, char** argv)
         for (uint32_t i = 0; i < kN * kN; ++i) differ += centre[i] != raster[i];
         std::printf("    against the rasterizer's: %d pixels differ\n", differ);
     }
-    // The squares RunApps checks are black: how near each triangle comes to each, in double (0: a touch, no area).
-    std::printf("7. the black squares RunApps checks, and how near each triangle comes:\n");
+    // Three squares near the triangles that none covers: how near each triangle comes to each, in double (0: a touch, no area).
+    std::printf("7. three squares near the triangles that none covers, and how near each triangle comes:\n");
     for (const auto& [x, y] : {std::pair<uint32_t, uint32_t>{14u, 11u}, {13u, 16u}, {4u, 18u}})
         std::printf("    (%u, %u): covered %s; the needle %.2f, the triangle %.2f, the spike %.2f\n", x, y, truth[y * kN + x] ? "yes" : "no",
                     Distance(Triangle(0), x, y), Distance(Triangle(1), x, y), Distance(Triangle(2), x, y));
     // Each picture, a row of 32 characters a pixel row, # covered: for the page's figures.
-    FILE* f = std::fopen(argv[2], "w");
+    FILE* f = std::fopen(argv[2], "wb");   // "wb": \n line ends, as on every other output
     const std::pair<const char*, Picture> pictures[5] = {{"clipping", truth}, {"separating axes", Compute(g_tris, {})}, {"rasterizer", Raster(g_tris)},
                                                          {"edges only", Compute(g_tris, {"EDGES_ONLY"})},
                                                          {"centre within half", Compute(g_tris, {"CENTRE_WITHIN_HALF"})}};

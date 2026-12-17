@@ -59,9 +59,9 @@ the same on every GPU.
   `hot pixel (%d, %d): firefly %u, r2 = %f`, the pixel's whole-number coordinates, the firefly's number, and r2.
 - **The layer**: its debug printf must be on when the instance is made. The framework makes the instance inside
   `CreateDevice`, so before that the app sets the environment variable `VK_KHRONOS_VALIDATION_ENABLES` to
-  `VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT` (`setenv`; on Windows `_putenv_s`). Both layers measured for this
-  course read that variable, 1.3.275 and 1.4.357; the newer one also has `VK_LAYER_PRINTF_ENABLE`, which the older
-  does not know. If `VK_LAYER_ENABLES` is set where you run the app, the layer reads that one instead (Lesson 109
+  `VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT` (`_putenv_s` with MSVC, `setenv` elsewhere). Layer
+  1.4.357 reads that variable, and also its own `VK_LAYER_PRINTF_ENABLE=1`, which switches printf on just as well.
+  If `VK_LAYER_ENABLES` is set where you run the app, the layer reads that one instead (Lesson 109
   measures it): unset it.
 - **The messenger**: the layer hands a shader's lines to messengers that ask for the information severity; the
   framework's asks for warnings and errors only. The app makes one of its own on `Instance().Handle()` with
@@ -118,8 +118,8 @@ Apps\107b\Build\app.exe --frames 2 --guard
 
 On the course's GPU: no line from the shader, no marker, and the three pixels as bright as their neighbours. The
 layer's warnings, three with layer 1.4.357, are in every run of this app with validation on: that the variable is
-deprecated (the newer layer would rather have `VK_LAYER_PRINTF_ENABLE`), that printf's lines come at the information
+deprecated (its next lines name the new one, `VK_LAYER_PRINTF_ENABLE=1`), that printf's lines come at the information
 severity, and, as the device is made, which features the layer switched on for its own use.
 
-Only `setenv` was run for this course: the Windows branch, `_putenv_s`, was not. What a division by 0 gives is the
+Only `_putenv_s` was run for this course (MSVC); the `setenv` branch was not. What a division by 0 gives is the
 GPU's to decide: on another GPU the three pixels may not be black, and the shader's test may not see them.

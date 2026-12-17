@@ -92,8 +92,8 @@ private:
  * @details The specification, since 1.4.358 (in these words since 1.4.360; still in 1.4.369, 21 November 2026): "Each
  *          memory location accessed by this command must not be accessed by more than one destination region"
  *          (VUID-vkCmdCopyBuffer-pRegions-12482).
- *          A rule newer than both registries this course was checked with, 1.3.275 and 1.4.357, neither of which has
- *          that statement; the 1.4.357 validation layer, listening for errors only, reported no error for two regions
+ *          A rule newer than the 1.4.357 registry this course was checked with, which has no such statement; the
+ *          1.4.357 validation layer, listening for errors only, reported no error for two regions
  *          that overlap (Lesson 106, Step 4). This check does not depend on the version.
  */
 [[nodiscard]] std::vector<std::string> ValidateRanges(const std::vector<CopyRange>& ranges,

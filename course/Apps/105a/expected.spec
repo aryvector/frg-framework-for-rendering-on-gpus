@@ -19,12 +19,12 @@ hint floor() of alpha * 4.0 plus the threshold, not round().
 
 forbids OpTerminateInvocation
 title No discard
-why The pane gives up samples through its mask, not by throwing the fragment away. A discard, which glslang up to 15.3 (the course machine has 15.1) turns into OpTerminateInvocation, throws away every sample of the fragment at once: the pixel is all pane or all backdrop, with no samples in between.
+why The pane gives up samples through its mask, not by throwing the fragment away. A discard, which glslang up to 15.3 turns into OpTerminateInvocation, throws away every sample of the fragment at once: the pixel is all pane or all backdrop, with no samples in between.
 hint Write gl_SampleMask[0], and no discard.
 
 forbids OpDemoteToHelperInvocation
 title No demote
-why demote, like discard, gives up every sample of the fragment together. The mask is the only way the pane is see-through here. With glslang 15.4 and later, discard itself compiles to OpDemoteToHelperInvocation for Vulkan 1.3, so a discard fails this check instead of the one above.
+why demote, like discard, gives up every sample of the fragment together. The mask is the only way the pane is see-through here. With glslang 15.4 and later (the Vulkan SDK 1.4.357 has 16.4.0), discard itself compiles to OpDemoteToHelperInvocation for Vulkan 1.3, so a discard fails this check instead of the one above.
 hint Write gl_SampleMask[0], and no demote.
 
 pixel 40 40 rgb 237 227 204 tol 3

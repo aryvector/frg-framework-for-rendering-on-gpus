@@ -1,6 +1,6 @@
 """Lesson 102: does previous_frame.png tell the lesson's rule from one whose loops stop at 7 (the tile's last row and
 column of pairs left out)? The tile's largest step, in luminance, both ways, over all 256 tiles.
-    python3 last_row.py > last_row.out   (previous_frame.png: the copy beside this script)"""
+    python last_row.py > last_row.out   (it reads previous_frame.png from beside it: not in your copy)"""
 from pathlib import Path
 from PIL import Image
 im = Image.open(Path(__file__).resolve().parent / 'previous_frame.png').convert('RGB')

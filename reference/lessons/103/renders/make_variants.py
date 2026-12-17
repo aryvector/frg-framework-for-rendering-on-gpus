@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes variants/*.patch: each one mistake made in Lesson 103's finished reference app (answer/a or answer/b, as
-unmark.py writes it), as a unified diff that appvariants.sh applies with patch -p1 in the app's folder. The first two
+unmark.py writes it), as a unified diff that appvariants.py applies with git apply -p1 in the app's folder. The first two
 lines of each patch say what the mistake is and which lesson it belongs to.  python3 make_variants.py"""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path

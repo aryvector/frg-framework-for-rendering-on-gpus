@@ -1,19 +1,25 @@
-"""Lesson 108's mutations: each one change to the reference framework's Lesson 108 code (refimpl.cpp), a mistake against
-one of the page's rules, named with its step. Test108Diagnostics.cpp must catch every one, except those marked (passes):
-the ones the page says no test can see here ("checked only by reading it").
-    python3 mutations.py COURSE > mutations.out
-The tests, TestMain and TestCraft are compiled once; refimpl.cpp is compiled as lessonkit/fastref.py's pieces, so a
-mutation recompiles only the piece it changed, then links. -O0, as before: the tests' results do not depend on the
-optimisation. ONLY='name|name' runs only those (and "unchanged"); KEEP=file keeps the last run's whole test output.
-Each search string must occur exactly once.
-The first line names the validation layer that ran."""
-import os, shutil, subprocess, sys, tempfile
+"""Lesson 108's mutations: each one change to the reference engine's Lesson 108 code (refimpl.cpp), a mistake against
+one of the page's rules, named with its step. Test108Diagnostics.cpp must catch every one not marked "(passes)".
+    python mutations.py <your course folder> > mutations.out      (in a shell where cl runs: a VS Developer prompt)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (validation layer 1.4.357,
+shaderc) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, for the tests that need a GPU.
+The tests (TestMain.cpp, TestCraft.cpp and Test108Diagnostics.cpp: 4 + 8 = 12 tests) are compiled once, before the
+loop, with TestEngine.bat's flags, against the reference's headers copied over the course's; each mutation compiles
+the changed refimpl.cpp again, links, and runs the tests.
+In cmd, `set "ONLY=name|name"` first runs only those (with "unchanged"); `set KEEP=file` keeps the whole test output of
+the last run in that file; `set DRYRUN=1` only checks the search strings.
+Verdicts: CAUGHT when a test fails or crashes, or the whole program ends before the tests' summary (its exit code and
+last line printed); MISSED when every test passed; BUILD FAILED when it does not compile.
+A name ending "(passes)" breaks a rule no test of this lesson can see: the page says "checked only by reading", and the
+run shows that the tests pass. The first line names the validation layer that ran."""
+import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, '/tmp/bundle/lessonkit')
-import fastref  # noqa: E402
 
-C = Path(sys.argv[1]); H = Path('/tmp/bundle/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
+OVERLAP = '            if (k.size > 0u && r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)   // the two ranges overlap'
+UNMATCHED = '            problems.push_back("a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)");'
 M = [
     # Step 7: names and labels
     ('7 load: no check', '    if (!out.name_ || !out.begin_ || !out.end_ || !out.insert_ || !out.queueBegin_ || !out.queueEnd_)\n        return Error(ErrorCode::FeatureUnsupported, "the instance', '    if (false)\n        return Error(ErrorCode::FeatureUnsupported, "the instance'),
@@ -29,10 +35,8 @@ M = [
     # Step 8: a queue's labels
     ('8 labels: a stack per command buffer', 'std::vector<std::string> QueueLabels::Submit(std::span<const LabelEvent> events)\n{\n    std::vector<std::string> problems;', 'std::vector<std::string> QueueLabels::Submit(std::span<const LabelEvent> events)\n{\n    open_.clear();\n    std::vector<std::string> problems;'),
     ('8 labels: the outermost ended', '        open_.pop_back();   // the innermost', '        open_.erase(open_.begin());'),
-    ('8 labels: an end with none open not reported', '            problems.push_back("a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)");', ''),
-    ('8 labels: break after an unmatched end', '''            problems.push_back("a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)");
-            continue;''', '''            problems.push_back("a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)");
-            break;'''),
+    ('8 labels: an end with none open not reported', UNMATCHED, ''),
+    ('8 labels: break after an unmatched end', UNMATCHED + '\n            continue;', UNMATCHED + '\n            break;'),
     ('8 submit: a region left open reported', '        open_.pop_back();   // the innermost\n    }\n    return problems;', '        open_.pop_back();   // the innermost\n    }\n    if (!open_.empty()) problems.push_back("a label left open at the end of a command buffer");\n    return problems;'),
     ('8 where: innermost first', '    for (const std::string& name : open_) where += (where.empty() ? "" : " > ") + name;', '    for (auto it = open_.rbegin(); it != open_.rend(); ++it) where += (where.empty() ? "" : " > ") + *it;'),
     ('8 lost: any error', '    return result == VK_ERROR_DEVICE_LOST;', '    return result < 0;'),
@@ -46,54 +50,73 @@ M = [
     ('9 describe: only the first region named', '''                in += (in.empty() ? "" : ", ") + ("'" + k.name + "'");''', '''                { in += (in.empty() ? "" : ", ") + ("'" + k.name + "'"); break; }'''),
     ('9 describe: hexadecimal in decimal', '    std::snprintf(text, sizeof text, "0x%llx", static_cast<unsigned long long>(value));', '    std::snprintf(text, sizeof text, "0x%llu", static_cast<unsigned long long>(value));'),
     ('9 describe: execute named as read', 'case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT";', 'case VK_DEVICE_FAULT_ADDRESS_TYPE_EXECUTE_INVALID_EXT: return "VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT";'),
-    ('9 describe: regions by the reported address only', '            if (k.size > 0u && r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)   // the two ranges overlap', '            if (k.size > 0u && a.reportedAddress >= k.address && a.reportedAddress < k.address + k.size)'),
-    ('9 describe: last byte past the end', '            if (k.size > 0u && r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)   // the two ranges overlap', '            if (k.size > 0u && r.lower < k.address + (k.size - 1u) && k.address <= r.upper)'),
-    ('9 describe: end by address + size (wraps)', '            if (k.size > 0u && r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)   // the two ranges overlap', '            if (k.size > 0u && r.lower < k.address + k.size && k.address <= r.upper)'),
-    ('9 describe: size 0 not excluded', '            if (k.size > 0u && r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)   // the two ranges overlap', '            if (r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)'),
+    ('9 describe: regions by the reported address only', OVERLAP, '            if (k.size > 0u && a.reportedAddress >= k.address && a.reportedAddress < k.address + k.size)'),
+    ('9 describe: last byte past the end', OVERLAP, '            if (k.size > 0u && r.lower < k.address + (k.size - 1u) && k.address <= r.upper)'),
+    ('9 describe: end by address + size (wraps)', OVERLAP, '            if (k.size > 0u && r.lower < k.address + k.size && k.address <= r.upper)'),
+    ('9 describe: size 0 not excluded', OVERLAP, '            if (r.lower <= k.address + (k.size - 1u) && k.address <= r.upper)'),
     ('9 describe: vendor faults dropped', '    for (const VkDeviceFaultVendorInfoEXT& v : vendor)\n        lines.push_back', '    for (const VkDeviceFaultVendorInfoEXT& v : vendor)\n        if (false) lines.push_back'),
 ]
-for name, a, b in M: assert REF.count(a) == 1, (name, REF.count(a))
+for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
 
-V = C / 'frg'
-W = Path(tempfile.mkdtemp())
-shutil.copytree(V / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-FLAGS = ['-std=c++20', '-O0', '-I', str(W / 'include'), '-I', str(V / 'third_party'), '-I', str(V / 'tests'), '-DFRG_HAS_SHADERC=1']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
-TESTS = []
-for t in ('TestMain', 'TestCraft', 'Test108Diagnostics'):          # compiled once, before the loop
-    o = W / f'{t}.o'
-    subprocess.run(['g++', *FLAGS, '-c', str(V / 'tests' / f'{t}.cpp'), '-o', str(o)], check=True)
-    TESTS.append(str(o))
+SDK = os.environ['VULKAN_SDK']
+W = Path(tempfile.mkdtemp(prefix='mut108-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')                  # TestMain.cpp reads Progress.hpp
+shutil.copytree(H / 'include', W / 'frg' / 'include', dirs_exist_ok=True)       # the reference's headers over the course's
+F = W / 'frg'
+FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
+         '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1',          # TestEngine.bat's, with shaderc
+         '/I', 'include', '/I', 'third_party', '/I', 'tests', '/I', SDK + '\\Include']
+LINK = ['/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib', 'shaderc_shared.lib']
+env = {**os.environ, 'FRG_NO_RECORD': '1', 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
+TESTS = []                                            # compiled once: no mutation touches them
+for t in ('TestMain', 'TestCraft', 'Test108Diagnostics'):
+    subprocess.run(['cl'] + FLAGS + ['/c', f'tests\\{t}.cpp', f'/Fo:{t}.obj'], cwd=F, check=True, capture_output=True)
+    TESTS.append(f'{t}.obj')
+
+
+def errors(text):
+    return [l.strip() for l in (text or '').splitlines() if re.search(r'error (C|LNK)\d', l)][:2]
 
 
 def run(src):
+    (F / 'refimpl.cpp').write_text(src, encoding='utf-8')
+    c = subprocess.run(['cl'] + FLAGS + ['/c', 'refimpl.cpp', '/Fo:refimpl.obj'], cwd=F, capture_output=True, text=True,
+                       errors='replace')
+    if c.returncode: return 'BUILD FAILED', errors(c.stdout)
+    b = subprocess.run(['cl', '/nologo', *TESTS, 'refimpl.obj', '/Fe:t.exe'] + LINK, cwd=F, capture_output=True,
+                       text=True, errors='replace')
+    if b.returncode: return 'BUILD FAILED', errors(b.stdout)
     try:
-        objs = fastref.objects(src, FLAGS, cwd=str(V))
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', [l for l in (e.stderr or '').splitlines() if 'error' in l][:2]
-    b = subprocess.run(['g++', *TESTS, *objs, '-lshaderc', '-o', str(W / 't'), '-pthread', '-lvulkan'], capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', [l for l in b.stderr.splitlines() if 'error' in l or 'undefined' in l][:2]
-    r = subprocess.run([str(W / 't'), '-r=plain'], cwd=V, capture_output=True, text=True, env=env, timeout=600)
-    if os.environ.get('KEEP'):                        # KEEP=file: the whole test output of the last run, kept
-        Path(os.environ['KEEP']).write_text(r.stdout + r.stderr)
+        r = subprocess.run([str(F / 't.exe'), '-r=plain'], cwd=F, capture_output=True, text=True, errors='replace',
+                           env=env, timeout=600)
+    except subprocess.TimeoutExpired:
+        return 'TIMED OUT after 600 s', ['(timed out)']
+    if os.environ.get('KEEP'):                        # the whole test output of the last run, kept
+        Path(os.environ['KEEP']).write_text(r.stdout + r.stderr, encoding='utf-8')
     lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if 'passing' in l), None)
-    failed = [l.strip() for l in lines if l.strip().startswith('FAILED')]
-    if passing is None: return f'CRASHED (exit {r.returncode})', failed or [f'CRASHED (exit {r.returncode})']
-    return passing, failed
+    named = [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), None)
+    if passing is None:                               # the whole program ended before its summary: caught
+        last = next((l.strip() for l in reversed(lines) if l.strip()), '(nothing printed)')
+        return f'no summary: the test program ended with exit code 0x{r.returncode & 0xFFFFFFFF:08X}', named + [
+            'last line: ' + last]
+    return passing, named
 
 
-layer = subprocess.run('vulkaninfo --summary 2>/dev/null | grep -o "VK_LAYER_KHRONOS_validation .*" | head -1', shell=True,
-                       capture_output=True, text=True).stdout.split()
-print(f'the validation layer: {layer[-3] if len(layer) >= 3 else "not found"}', flush=True)
+layer = subprocess.run(['vulkaninfo', '--summary'], capture_output=True, text=True, errors='replace').stdout
+found = re.search(r'VK_LAYER_KHRONOS_validation\b.*?(\d+\.\d+\.\d+)', layer)
+print(f'the validation layer: {found.group(1) if found else "not found"}', flush=True)
 p, f = run(REF)
 print(f'{"unchanged":55s} {p.split(".")[0]}  {f}', flush=True)
 ONLY = os.environ.get('ONLY', '')
 for name, a, b in M:
     if ONLY and name not in ONLY.split('|'): continue
     p, f = run(REF.replace(a, b))
-    verdict = 'BUILD FAILED' if p == 'BUILD FAILED' else 'CAUGHT' if f else 'MISSED'
-    print(f'{name:55s} {verdict} {p.split(".")[0] if verdict != "BUILD FAILED" else ""}  {f}', flush=True)
-shutil.rmtree(W)
-shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(FLAGS) + '|' + str(V)), ignore_errors=True)   # this run's objects
+    if p == 'BUILD FAILED':
+        print(f'{name:55s} BUILD FAILED  {f}', flush=True); continue
+    caught = f or p.startswith('no summary')
+    print(f'{name:55s} {"CAUGHT" if caught else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

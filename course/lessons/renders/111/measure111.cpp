@@ -3,10 +3,9 @@
 // key's colour, row 1 its id); as the lesson writes it and changed one way at a time; against a stable sort on the CPU;
 // and the runs of equal keys, each one indirect draw.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -195,26 +194,7 @@ struct Gpu
     Gpu& operator=(const Gpu&) = delete;
 };
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 uint32_t TypeFor(const Gpu& gpu, uint32_t bits, VkMemoryPropertyFlags want)
@@ -524,10 +504,13 @@ void main()
 
 std::string g_draws;                                              // objects.bin
 std::vector<std::string> g_prints;                                // what debug printf delivered
+size_t g_warnings = 0u;                                            // the layer's warnings and errors, in all five cases
+std::string g_gpu;                                                 // the device's name and Vulkan version
 
-VKAPI_ATTR VkBool32 VKAPI_CALL OnPrint(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT,
+VKAPI_ATTR VkBool32 VKAPI_CALL OnPrint(VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
                                        const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
 {
+    if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) ++g_warnings;
     const std::string id = data->pMessageIdName ? data->pMessageIdName : "";
     if (id.find("DEBUG-PRINTF") != std::string::npos) g_prints.push_back(data->pMessage ? data->pMessage : "");
     else if (id.find("VUID") != std::string::npos || id.find("UNASSIGNED") != std::string::npos)
@@ -569,6 +552,10 @@ std::vector<std::string> Run(const std::vector<const char*>& defines, bool print
             instance, &mi, nullptr, &messenger);
         uint32_t n = 1u;
         vkEnumeratePhysicalDevices(instance, &n, &physical);
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(physical, &props);
+        g_gpu = std::string(props.deviceName) + ", Vulkan " + std::to_string(VK_API_VERSION_MAJOR(props.apiVersion)) + "." +
+                std::to_string(VK_API_VERSION_MINOR(props.apiVersion)) + "." + std::to_string(VK_API_VERSION_PATCH(props.apiVersion));
         const float priority = 1.0f;
         VkDeviceQueueCreateInfo qi{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qi.queueCount = 1u;
@@ -619,7 +606,7 @@ std::vector<std::string> Run(const std::vector<const char*>& defines, bool print
         ii.extent = {32u, 2u, 1u};
         ii.mipLevels = ii.arrayLayers = 1u;
         ii.samples = VK_SAMPLE_COUNT_1_BIT;
-        ii.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        ii.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         VkImage image{};
         vkCreateImage(device, &ii, nullptr, &image);
         VkMemoryRequirements ir;
@@ -700,8 +687,15 @@ std::vector<std::string> Run(const std::vector<const char*>& defines, bool print
         vkAllocateCommandBuffers(device, &cai, &cb);
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         vkBeginCommandBuffer(cb, &begin);
-        Layout(cb, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0u, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-               VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        // The image cleared to black first: a slot no invocation writes reads black, not what its memory held before
+        // (on Windows the driver may hand back memory an earlier case of this process used).
+        Layout(cb, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0u, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+               VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
+        const VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};
+        vkCmdClearColorImage(cb, image, VK_IMAGE_LAYOUT_GENERAL, &black, 1u, &whole);
+        Barrier(cb, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
         vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
         vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0u, 1u, &set, 0u, nullptr);
         vkCmdDispatch(cb, 4u, 1u, 1u);
@@ -812,5 +806,17 @@ int main(int argc, char** argv)
     Show("3. equal keys not broken by index", Run({"NO_TIE_BREAK"}));
     Show("4. culled objects counted in the ranks", Run({"CULLED_COUNTED"}));
     Show("5. the key built mesh first: (mesh << 8) | material", Run({"MESH_FIRST"}));
+    // The GPU, the layer, and what the layer reported over the five cases (warnings and errors).
+    uint32_t layers = 0u;
+    vkEnumerateInstanceLayerProperties(&layers, nullptr);
+    std::vector<VkLayerProperties> lp(layers);
+    vkEnumerateInstanceLayerProperties(&layers, lp.data());
+    std::string layer = "?";
+    for (const VkLayerProperties& l : lp)
+        if (std::strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0)
+            layer = std::to_string(VK_API_VERSION_MAJOR(l.specVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(l.specVersion)) + "." +
+                    std::to_string(VK_API_VERSION_PATCH(l.specVersion));
+    std::printf("the GPU: %s; validation layer %s: %zu warnings or errors in the five cases\n", g_gpu.c_str(), layer.c_str(),
+                g_warnings);
     return 0;
 }

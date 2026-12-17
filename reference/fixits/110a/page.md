@@ -7,7 +7,7 @@ A colleague's `Recorder.hpp` records a CPU-driven frame for a tool that estimate
 check". A frame whose first objects are of material 0 draws them with no pipeline bound. `main.cpp` takes six visible
 objects, sorted, two of each of materials 0, 1 and 2, records them with the colleague's `Record` and with your Lesson
 110 `RecordCpuDriven`, and checks that every draw has a material bound before it. It passes when the two recordings
-agree. It builds on your Lesson 110, so FixIt runs it only once `TestEngine 110` has passed. Fix `Recorder.hpp`; leave
+agree. It builds on your Lesson 110, so FixIt runs it only once `TestEngine.bat 110` has passed. Fix `Recorder.hpp`; leave
 `main.cpp` as it is.
 
 @output
@@ -36,5 +36,4 @@ pipeline at all. A flag that says whether anything is bound yet makes the first 
         }
 ```
 
-The count is then one bind higher, and right. On the GPU the colleague's frame would be worse than miscounted: a draw
-with no pipeline bound is invalid.
+The count is then one bind higher, and right.

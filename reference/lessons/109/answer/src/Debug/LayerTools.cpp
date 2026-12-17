@@ -14,14 +14,7 @@ LayerToolPlan PlanLayerTools(std::span<const LayerTool> tools)
     LayerToolPlan plan;
     if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);
     if (asked(LayerTool::GpuAssisted)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);
-    if (asked(LayerTool::DebugPrintf))
-    {
-        if (asked(LayerTool::GpuAssisted))   // layer 1.3.275 turns printf off itself; say so, and leave it out
-            plan.problems.push_back("debug printf left out: layer 1.3.275 turns it off with GPU-assisted validation "
-                                    "(VUID-VkValidationFeaturesEXT-pEnabledValidationFeatures-02968, in its specification)");
-        else
-            plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);
-    }
+    if (asked(LayerTool::DebugPrintf)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);
     if (asked(LayerTool::BestPractices)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);
     return plan;
 }
@@ -42,7 +35,6 @@ std::string LayerToolEnables(const LayerToolPlan& plan)
 
 Result<void> RequestLayerTools(const LayerToolPlan& plan)
 {
-    if (!plan.problems.empty()) return Error(ErrorCode::InvalidArgument, plan.problems.front());
     const std::string enables = LayerToolEnables(plan);
     const char* manifest = std::getenv("VK_LAYER_ENABLES");   // read by the layer in place of this framework's variable
     if (!enables.empty() && manifest != nullptr && *manifest != '\0' && enables != manifest)
@@ -116,19 +108,10 @@ std::optional<LayerTool> ToolOf(std::string_view messageId) noexcept
 
 std::string PrintfText(const LayerMessage& message)
 {
-    if (message.id != "WARNING-DEBUG-PRINTF" && message.id != "VVL-DEBUG-PRINTF") return {};   // not printf's setup error
-    const std::string_view all = message.text;
-    const size_t header = all.find("DebugPrintf:\n");   // layer 1.4.357: the call, then this line, then the words
-    if (header != std::string_view::npos) return std::string(all.substr(header + 13u));
-    const size_t id = all.find("MessageID = ");   // layer 1.3.275: one line, the words after the bar that follows the ID
-    if (id == std::string_view::npos) return {};
-    const size_t bar = all.find("| ", id);
-    if (bar == std::string_view::npos) return {};
-    std::string_view text = all.substr(bar + 2u);
-    const size_t call = text.find("(): ");
-    if (text.starts_with("vk") && call != std::string_view::npos) text.remove_prefix(call + 4u);   // the call it came from
-    while (!text.empty() && text.front() == ' ') text.remove_prefix(1u);
-    return std::string(text);
+    if (message.id != "VVL-DEBUG-PRINTF") return {};   // a shader's print, and nothing else
+    const size_t header = message.text.find("DebugPrintf:\n");   // the call, then this line, then the words
+    if (header == std::string::npos) return {};
+    return message.text.substr(header + 13u);
 }
 //@@ end
 

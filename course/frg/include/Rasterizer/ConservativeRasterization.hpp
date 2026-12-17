@@ -46,7 +46,7 @@ struct ConservativeSupport final
 /**
  * @brief   What is wrong with drawing @p topology in @p mode with @p extraSize; empty when nothing. Nothing at all for
  *          VK_CONSERVATIVE_RASTERIZATION_MODE_DISABLED_EXT. Otherwise:
- *          * the device without the extension. Layers 1.3.275 and 1.4.357 said nothing of the state chained there
+ *          * the device without the extension. Layer 1.4.357 said nothing of the state chained there
  *            (errors and warnings, through renders/measure104.cpp's messenger, which returns VK_FALSE), and the
  *            pipeline was made (Lesson 104, Step 2): the engine checks it itself. It sees what the device offers, not
  *            whether the extension was enabled at device creation, which the specification also needs;
@@ -57,7 +57,7 @@ struct ConservativeSupport final
  *          * a point or line topology without conservativePointAndLineRasterization
  *            (VUID-VkGraphicsPipelineCreateInfo-conservativePointAndLineRasterization-08892: in 1.4.357, any
  *            "effective rasterization input topology" in the point or line class, the two line topologies with
- *            adjacency included; 1.3.275's named only POINT_LIST, LINE_LIST and LINE_STRIP). Only the topology is
+ *            adjacency included). Only the topology is
  *            given: points or lines a geometry, tessellation or mesh shader makes, or a polygon mode of lines or
  *            points, are not seen here; and a geometry shader that turns lines into triangles is refused all the same.
  */

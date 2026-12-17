@@ -202,7 +202,7 @@ FRG_TEST("An object that does not exist is refused",
 
 FRG_TEST("Ranges come out in order, never overlapping",
          "The specification, since 1.4.358, forbids two destination regions of one vkCmdCopyBuffer that write the "
-         "same bytes (VUID-vkCmdCopyBuffer-pRegions-12482); neither registry here, 1.3.275 nor 1.4.357, has such a "
+         "same bytes (VUID-vkCmdCopyBuffer-pRegions-12482); the 1.4.357 registry here has no such "
          "rule, and the 1.4.357 layer reported no error for it (Lesson 106, Step 4). Sorted ranges make the merge a "
          "single pass.",
          "Walk objects in increasing order.")

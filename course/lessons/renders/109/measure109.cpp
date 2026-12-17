@@ -4,16 +4,13 @@
 // (debug printf), and a tiny allocation of its own (best practices); then two tools asked for together, tools asked
 // for in the environment with no structure and no extension (in either order, twice, each tool, and with the
 // manifest's name VK_LAYER_ENABLES set as well), three messages printed whole, the layer's status message, the two
-// tools asked for together with a shader that prints, and the warnings a later layer gives about its own settings.
-// Every message is named by its ID from the callback data's pMessageIdName, which layers 1.3.275 and 1.4.357 both
-// give; the texts differ, and each layout the two use is read here (make.out: 1.3.275; make357.out: 1.4.357).
+// tools asked for together with a shader that prints, and the warnings the layer gives about its own settings.
+// Every message is named by its ID from the callback data's pMessageIdName (make.out).
+// Each case runs in a process of its own (childprobe.hpp), so a crash or a hang is one printed line.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
-
-#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -26,7 +23,7 @@ namespace
 std::vector<std::string> g_seen;   // each id once a case
 bool g_full = false;                // case 7: three messages printed whole, and nothing else
 bool g_status = false;              // case 8: the layer's status message, its list of tools turned on
-bool g_settings = false;            // case 10: layer 1.4.357's two warnings about its own settings, whole
+bool g_settings = false;            // case 10: the layer's two warnings about its own settings, whole
 
 const char* Severity(VkDebugUtilsMessageSeverityFlagBitsEXT s)
 {
@@ -99,18 +96,8 @@ std::string Escaped(const std::string& text)
 // What some of the messages say beyond their id: each of these is printed every time, with its id.
 std::string Detail(const std::string& id, const std::string& text)
 {
-    if (id == "SYNC-HAZARD-WRITE-AFTER-WRITE") return Between(text, "usage: ", ")");
-    if (id == "VUID-vkCmdDispatch-storageBuffers-06936")   // layer 1.4.357's GPU-assisted report
+    if (id == "VUID-vkCmdDispatch-storageBuffers-06936")   // GPU-assisted validation's report
         return Between(text, "size is", "\n") + "; " + Between(text, "Global invocation ID", "\n");
-    if (id == "VUID-vkCmdDispatch-None-08613")
-        return Between(text, "Descriptor size", " Command buffer") + "; " + Between(text, "Global invocation ID", " Unable");
-    if (id == "UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation")
-        return Between(text, "a VkDeviceMemory of size", ".") + "; " + Between(text, "current threshold is", ")");
-    if (id == "UNASSIGNED-BestPractices-vkBindMemory-small-dedicated-allocation")
-        return Between(text, "The required size", ",") + "; " + Between(text, "Current threshold is", ")");
-    if (id == "UNASSIGNED-BestPractices-vkCreateInstance-specialuse-extension-debugging") return Between(text, "enable extension ", ",");
-    if (id == "UNASSIGNED-BestPractices-vkCreateInstance-deprecated-extension")
-        return Between(text, "deprecated extension ", ",") + "; " + Between(text, "deprecated by ", ".");
     return {};
 }
 
@@ -121,23 +108,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT 
 {
     const std::string id = d->pMessageIdName ? d->pMessageIdName : "?";
     const std::string text = d->pMessage ? d->pMessage : "";
-    if (id == "CURRENT-VALIDATION-ENABLED")   // layer 1.4.357's status message: a list, one tool a line
+    if (id == "CURRENT-VALIDATION-ENABLED")   // the layer's status message: a list, one tool a line
     {
         if (g_status)
         {
             g_seen.push_back(id);
             std::printf("    %s:\n", id.c_str());
             PrintExact(Escaped(text));
-        }
-        return VK_FALSE;
-    }
-    if (id == "WARNING-CreateInstance-status-message")
-    {
-        const size_t at = text.find("Current Enables: ");
-        if (g_status && at != std::string::npos)
-        {
-            g_seen.push_back(id);
-            std::printf("    %s\n", text.substr(at, text.find('\n', at) - at).c_str());
         }
         return VK_FALSE;
     }
@@ -153,9 +130,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT 
     }
     if (g_full)
     {
-        if (id == "SYNC-HAZARD-WRITE-AFTER-WRITE" ||
-            (id == "UNASSIGNED-BestPractices-vkAllocateMemory-small-allocation" && text.find("size 256.") != std::string::npos) ||
-            ((id == "WARNING-DEBUG-PRINTF" || id == "VVL-DEBUG-PRINTF") && text.find("invocation 2 ") != std::string::npos))
+        if (id == "SYNC-HAZARD-WRITE-AFTER-WRITE" || id == "BestPractices-vkBindBufferMemory-small-dedicated-allocation" ||
+            (id == "VVL-DEBUG-PRINTF" && text.find("invocation 2 ") != std::string::npos))
         {
             g_seen.push_back(id);
             PrintExact(Escaped(text));
@@ -164,9 +140,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT 
     }
     if (id.find("printf") != std::string::npos || id.find("PRINTF") != std::string::npos)
     {
-        const size_t bar = text.rfind("| ");
         g_seen.push_back(id);
-        PrintWrapped(std::string("    ") + Severity(severity) + " " + id + ":", Escaped(bar == std::string::npos ? text : text.substr(bar + 2)));
+        PrintWrapped(std::string("    ") + Severity(severity) + " " + id + ":", Escaped(text));
         std::fflush(stdout);
         return VK_FALSE;
     }
@@ -433,19 +408,15 @@ void Case(const char* title, Body body, unsigned seconds = 60u)
 {
     std::printf("  %s\n", title);
     std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        g_seen.clear();
-        body();
-        if (g_seen.empty()) std::printf("    the layer: nothing\n");
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status)) std::printf("    the process was killed by signal %d\n", WTERMSIG(status));
+    const childprobe::Ended e = childprobe::Run(
+        [&] {
+            g_seen.clear();
+            body();
+            if (g_seen.empty()) std::printf("    the layer: nothing\n");
+            std::fflush(stdout);
+        },
+        seconds, title);
+    if (e.hung || e.crashed || e.missed) std::printf("    the process %s\n", childprobe::How(e).c_str());
 }
 
 // Whether `layer` (null: the loader and the implicit layers) lists the instance extension `name`.

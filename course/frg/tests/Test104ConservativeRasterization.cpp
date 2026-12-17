@@ -141,8 +141,8 @@ FRG_TEST("Underestimation covers only pixels inside the triangle whole",
 }
 
 FRG_TEST("Each rule of conservative rasterization's state is reported",
-         "Lesson 104's measure104.cpp (its own messenger: errors and warnings, returning VK_FALSE) measured layers 1.3.275 "
-         "and 1.4.357 saying nothing of the state chained on a device without the extension, and the "
+         "Lesson 104's measure104.cpp (its own messenger: errors and warnings, returning VK_FALSE) measured layer 1.4.357 "
+         "saying nothing of the state chained on a device without the extension, and the "
          "pipeline made: so the engine reports it, with the range of the extra size (01769) and what the device lacks.",
          "Nothing for DISABLED; the extension; the extra size in 0 to the maximum, in every mode (01769 has no condition); "
          "underestimation; "

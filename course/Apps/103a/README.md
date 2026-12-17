@@ -185,7 +185,7 @@ test's sign of the area takes either winding). Write them as this README says, a
 RunApps.bat 103a
 ```
 
-Was not run here: the GPU's own mode (lavapipe lacks the extension), Windows, a window. On the AMD Radeon RX 9070 XT,
+Was not run here: the GPU's own mode (lavapipe lacks the extension). On the AMD Radeon RX 9070 XT,
 whose report gives `primitiveOverestimationSize` 0.0, the log should say `the GPU's own` and that size, and the checks
 should pass as they do here. The GPU's mode also counts a cell a triangle only touches, which the emulation leaves out,
 so a few cells there may be lit, or brighter, where the course's picture has none; no check reads such a cell.

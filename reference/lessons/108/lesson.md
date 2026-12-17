@@ -2,6 +2,7 @@ lesson: 108
 title: Device lost, device fault and debug labels
 emoji: 🏷
 kind: Engine
+shape: 4
 time: about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 # Warm-up
@@ -14,11 +15,8 @@ overlaps the next. Before you open a hint, say which slot `firstInstance + insta
 # Before you start
 
 @outcome
-What helps when work on the GPU goes wrong. **Names** for Vulkan objects, which the layer's reports then list;
-**labels** for regions of command buffers and queues, kept balanced over a queue's submissions; the **device lost**
-recognised; and a **device fault**, the GPU's own account of what it was doing, read and described. Measured first, on
-the course's GPU: one mistake reported without names and with them, labels in the layer's reports and the layer's
-checks of them, and what the GPU offers of device faults. Then `Diagnostics.cpp`.
+What helps when work on the GPU goes wrong: **names** and **labels** in the layer's reports, a queue's labels kept
+balanced, the **device lost** recognised, and a **device fault** described. Measured first, then `Diagnostics.cpp`.
 
 **Time:** about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each
 tested.
@@ -31,155 +29,136 @@ tested.
 
 ## Step 1 · When the GPU goes wrong {background}
 
-A mistake the layer catches comes with a report, and the report lists its objects by their handles: each a number
-that says nothing about which buffer of yours it was. `vkSetDebugUtilsObjectNameEXT` gives an object a name. You have used it
-since [Lesson 15](lesson:15#step-11): `Device::SetObjectName` calls it, and `Buffer`, `Fence` and `CommandPool` pass
-it their `debugName`. This lesson adds labels, from the same extension, `VK_EXT_debug_utils`.
+**What it is for.** When a frame goes wrong, the first question is where. A mistake the validation layer catches comes
+with a report that lists its objects by handle, a number that says nothing about which buffer of yours it was.
+[Lesson 15](lesson:15#step-7), Step 7, gave objects names with `vkSetDebugUtilsObjectNameEXT`, from the extension
+`VK_EXT_debug_utils`: a named buffer is "particles" in every report about it. A mistake the layer cannot see shows up
+on the GPU, a shader reading out of bounds or a command running too long, and the driver may give up the device. Then
+what is left to go on is where the work was.
 
-A mistake the layer cannot see shows up on the GPU: a shader that reads out of bounds, a command that runs too long. The
-driver may then lose the device: from then on, the calls that can report it may return `VK_ERROR_DEVICE_LOST`, and the
-work in flight is gone.
-What is left to go on is where the work was. **Labels**, `vkCmdBeginDebugUtilsLabelEXT` and its end, mark regions of
-a command buffer, "frame", "shadows", so that a capture tool, a profiler or a crash report can say which region was
-running; `vkCmdInsertDebugUtilsLabelEXT` marks a single point in one, a point label. **`VK_EXT_device_fault`** lets the application ask the device, after it is lost, what happened: the addresses
-it faulted on, their kind, and a vendor's own codes.
+One new word: a {{label|debug label|labels|A name for a region of a command buffer's commands, or of a queue's submissions, from VK_EXT_debug_utils; regions nest, and the layer's reports and capture tools list the ones open.}}
+names a region of commands. `vkCmdBeginDebugUtilsLabelEXT` begins one in a command buffer, "frame", and
+`vkCmdEndDebugUtilsLabelEXT` ends the innermost one open, so regions nest: "shadows" inside "frame". Three command
+buffers submitted to one queue, in order; a region may begin in one command buffer and end in a later one:
 
 @figure labels
 
+Three more label commands: `vkCmdInsertDebugUtilsLabelEXT` marks a single point, a *point label*, such as "here"; a
+queue gets regions of its own, around submissions, with `vkQueueBeginDebugUtilsLabelEXT` and
+`vkQueueEndDebugUtilsLabelEXT`.
+
+A second new word: the {{device lost|device lost|device lost|The state a device is in once the driver can no longer run its work: work in flight is gone, and the calls that can report it return VK_ERROR_DEVICE_LOST.}}.
+The driver can no longer run the device's work: the work in flight is gone, and the calls that can report it return
+`VK_ERROR_DEVICE_LOST`. For example, a frame waits for its fence with `vkWaitForFences`; that wait has
+`VK_ERROR_DEVICE_LOST` among its results (the registry, `vk.xml`), returned in place of `VK_SUCCESS` once the device is
+lost.
+
+A third: a {{device fault|device fault|device faults|What VK_EXT_device_fault lets an application ask a device after it is lost: the addresses it faulted on and their kind, and the vendor's own codes.}},
+what `VK_EXT_device_fault` lets an application ask a lost device: the addresses it faulted on, their kind, and the
+vendor's own codes. For example, Step 9's fault, made up: a read at address 0x20010, which the device knows only to
+within 0x10 bytes.
+
+**Where it sits.**
+
+| What | Comes from | Says |
+|---|---|---|
+| a name | `vkSetDebugUtilsObjectNameEXT` (`VK_EXT_debug_utils`) | which object a report is about |
+| a label | the five label commands (`VK_EXT_debug_utils`) | which region a report, or a crash, came from |
+| the device lost | the result `VK_ERROR_DEVICE_LOST` | that the GPU stopped |
+| a device fault | `VK_EXT_device_fault` | where the GPU faulted |
+
 ## Step 2 · Measured: a name in a message {background}
 
-One mistake, a fill at offset 2, which must be a multiple of 4, reported once with no names, and once with the buffer
-named "particles", the command buffer named "frame 12", and the fill inside two labels (`renders/measure108.cpp`, run
-by `renders/make.sh`; what it printed is in `renders/make.out`, without the loader's own "Loader Message" lines, and
-its error output, which was empty, in `renders/words.out`).
-
-Every measurement of this lesson ran with validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan
-1.4.318). This program's messenger hears errors only and returns `VK_FALSE`: the layer reports and the call goes on,
-except in cases 11 and 12, which say so. `make.out` does not print the layer's version; `renders/make.sh` sets that
-layer up before it runs, and `renders/probe108.out` (Step 3) and `renders/mutations.out` print it in their first
-line.
+One mistake, a fill at offset 2 (`vkCmdFillBuffer`'s offset must be a multiple of 4), reported with no names, then
+with the buffer named "particles", the command buffer "frame 12", and the fill inside two labels. Measured by
+`renders/measure108.cpp`, which `renders/make.py` builds with cl and runs on this machine's lavapipe,
+`llvmpipe (LLVM 21.1.7, 256 bits)`, under validation layer 1.4.357; its messenger hears errors only and returns
+`VK_FALSE`, so a reported call goes on:
 
 @terminal renders/make.out 1-15
 
-The names changed the report's objects, not its text. The layer, version 1.4.357, lists two objects for the fill, the
-command buffer and the buffer, and in case 2 each carries its name, "frame 12" and "particles"; the text does not name
-the buffer. So a messenger that wants names in its log prints the objects' names (`pObjects[i].pObjectName`), and the
-test checks the objects. [Lesson 15](lesson:15#step-7) measured the same with a buffer named `named-probe`. Case 2's
-report also lists the command buffer's two open labels, "upload" and "frame": Step 3 finds out when labels appear.
+The names changed the report's objects, not its text, which names neither. So the naming test reads the objects'
+names. Case 2 also lists the command buffer's two open labels.
 
 ## Step 3 · Measured: labels, and what the layer makes of them {background}
 
-Three more reports, each with labels open around the mistake: a one-time command buffer submitted twice inside the queue
-label "submit 7"; a dispatch with no pipeline bound, in the command buffer "frame 12", inside "frame" (with a colour)
-and "upload", after the point label "here"; and a submit with a fence that is already signalled, inside "submit 7" and
-again after that label ended:
+Three more reports, labels open around each mistake. Case 3: a one-time command buffer submitted twice, inside the
+queue's label "submit 7". Case 4: a dispatch with no pipeline bound, in the command buffer "frame 12", inside "frame"
+(in a colour) and "upload", after the point label "here". Case 5: a submit with a fence already signalled, inside
+"submit 7", then again after that label ended:
 
 @terminal renders/make.out 16-45
 
-- **Case 3** lists one object, the command buffer, which has no labels of its own; the queue is not among its objects,
-  so "submit 7" is not listed either.
-- **Case 4**'s object is the command buffer, and the layer, version 1.4.357, lists its labels in the reverse of the
-  order they were recorded: the point label "here", then the begun regions innermost first, "upload" before "frame",
-  with "frame"'s colour. The command buffer's name, "frame 12", is there too.
-- **Case 5**'s objects are the queue and the fence: "submit 7" is listed while it is open, and not after
-  `vkQueueEndDebugUtilsLabelEXT`.
-
-So a report carries a command buffer's labels when one of its objects is that command buffer, and the queue's when one
-is the queue: case 2's objects were the command buffer and the buffer, so its labels came too. The layer lists the
-innermost region first; the framework's `QueueLabels` will keep them the other way, outermost first (Step 8).
-
-These mistakes have a cost. A call the specification forbids is one no driver promises to survive, even one only
-recorded. Two accounts of that, neither rerun here and neither with a kept output. On the learner's AMD Radeon RX 9070
-XT (reported 9 November; the layer installed on that machine, its version not recorded, and a messenger that
-returned `VK_FALSE`, so the call went on to the driver) the
-course's test that repeats cases 4 and 5 crashed the whole test run right after the layer reported the dispatch with
-no pipeline, before any submit. And when this program first submitted one signalled fence twice (7 November, layer
-1.3.275 and an earlier lavapipe, the same `VK_FALSE` messenger), the program ended at the second submit. The lavapipe
-here now, Vulkan 1.4.318, took both and went on: case 13, below. A driver may take such a call, or may end the
-program. So the tests stop their mistakes in the layer: those that get their GPU from the tests' own
-`frg/tests/GpuDevice.hpp` do, and this lesson's two use a messenger of their own. (A few tests make their own
-instance and stop nothing, Lesson 10's among them.) A
-messenger that returns `VK_TRUE` for a report makes the layer, version 1.4.357, skip the call: a submit returns
-`VK_ERROR_VALIDATION_FAILED_EXT` (case 11, three submits of one signalled fence, all stopped, and the program went
-on), and a recorded command is left out (case 12: the fill at offset 2 wrote its bytes with `VK_FALSE`, none with
-`VK_TRUE`). The report itself comes first, labels and all (this lesson's label test reads "submit 7" from a report
-its own messenger stopped: Step 7); case 13 is the same submit given to the driver:
-
-@terminal renders/make.out 79-139
-
-What `VK_TRUE` does is up to the layer: "The callback returns a VkBool32, which is interpreted in a layer-specified
-manner. The application should always return VK_FALSE. The VK_TRUE value is reserved for use in layer development."
-So an application keeps `VK_FALSE`; a test that makes mistakes on purpose is the place to stop them. Another layer
-version may do otherwise, so the test checks the submits (both must return `VK_ERROR_VALIDATION_FAILED_EXT`).
+A report lists a command buffer's labels when one of its objects is that command buffer, and the queue's when one is
+the queue: case 3's only object is the command buffer, so "submit 7" is missing. Case 4 lists the point label first,
+then the regions innermost first. Case 5 lists "submit 7" while it is open, and nothing once it is ended.
 
 Then a label ended that was never begun, and one begun and never ended, each recorded and then submitted:
 
 @terminal renders/make.out 46-59
 
-The layer, version 1.4.357, reports the end with none open (01912), with the command buffer as its object, but only
-when the command buffer is submitted, not while it is recorded. The label left open is not reported at all, recorded
-or submitted.
-
-That program's messenger hears errors only, so a warning would not show there. A second program,
-`renders/probe108.cpp`, hears every severity and every type of message, with the same layer (its first line) and a
-messenger that returns `VK_FALSE`; it prints the first 160 characters of each message. Its case (a) is the end with
-none open, (b) the label left open, (b2) an end in a new command buffer after (b), and (c) a region begun in one
-command buffer and ended in the next, each submitted:
+That program hears errors only. `renders/probe108.cpp` hears every severity and type, and prints the first 160
+characters of each message. Its (a) is the end with none open, (b) the label left open, (b2) an end in a new command
+buffer after (b), and (c) a region begun in one command buffer and ended in the next:
 
 @terminal renders/probe108.out 1-8
 
-Only (a) gets a line: the error 01912, at the submit. Nothing is said at any severity about the label left open, and
-nothing about the ends of (b2) and (c), which close a region begun in an earlier command buffer.
+Only (a) gets a line, and only at the submit. (b2) and (c) are allowed: "When viewed from the linear series of
+submissions to a single queue, the calls to vkCmdBeginDebugUtilsLabelEXT and vkCmdEndDebugUtilsLabelEXT must be matched
+and balanced", and an end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the
+vkCmdEndDebugUtilsLabelEXT on the queue" (01912). So the balance belongs to the queue, not to one command buffer. The
+layer checks the ends, not a region left open, and only where it is loaded.
 
-The specification allows a region to begin in one command buffer and end in another, but "When viewed from the linear
-series of submissions to a single queue, the calls to vkCmdBeginDebugUtilsLabelEXT and vkCmdEndDebugUtilsLabelEXT must
-be matched and balanced", and an end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the
-vkCmdEndDebugUtilsLabelEXT on the queue" (01912). So the layer checks each end against what is open on the queue, and
-not a region left open; and it checks only where it is loaded, which is when the framework validates. The framework
-follows a queue's labels itself, with the layer or without it, which also tells it what was open when something went
-wrong.
+A messenger that returns `VK_TRUE` makes layer 1.4.357 skip the reported call (cases 11 and 12, in the box below). The
+two tests of this lesson that read the layer's reports make their mistakes on purpose, so each uses a messenger of its
+own that returns `VK_TRUE`, and no driver is given them.
+
+@details Deeper: why the tests stop their mistakes
+A call the specification forbids is one no driver promises to survive. Case 13 gave lavapipe two submits of one
+signalled fence, and it went on. Your AMD Radeon RX 9070 XT crashed the whole test run at case 4's dispatch
+with no pipeline (reported 9 November; not rerun here). Under `VK_TRUE` a submit returns
+`VK_ERROR_VALIDATION_FAILED_EXT` (case 11), and a recorded command is left out (case 12: the fill wrote its bytes under
+`VK_FALSE`, none under `VK_TRUE`); the report still comes first (Step 7's trace shows its labels under `VK_TRUE`):
+
+@terminal renders/make.out 79-139
+
+What `VK_TRUE` does is up to the layer: "The callback returns a VkBool32, which is interpreted in a layer-specified
+manner. The application should always return VK_FALSE. The VK_TRUE value is reserved for use in layer development."
+So FRG's messenger, an app's, returns `VK_FALSE`, and the label test checks that both its submits returned
+`VK_ERROR_VALIDATION_FAILED_EXT`: another layer version may do otherwise.
+@end
 
 ## Step 4 · Measured: device faults, and the device lost {background}
 
 @terminal renders/make.out 60-61
 
-The course's GPU does not offer `VK_EXT_device_fault`, and it was not made to lose the device for this course: a
-device lost cannot be measured here on purpose and safely. So the fault's report is checked against made-up values,
-from the specification's rules: an address comes with a precision, a power of two, and the address lies between
-`reportedAddress & ~(addressPrecision - 1)` and `reportedAddress | (addressPrecision - 1)`.
+The course's GPU does not offer `VK_EXT_device_fault`: vulkaninfo names no device fault at all
+(`renders/fault-extensions.out`). And no device was lost for this course: a device lost cannot be made on purpose and
+safely. So the fault's report (Step 9) is checked against made-up values, by the specification's rules.
 
-Vulkan's headers at 1.4.357 also have a newer extension, `VK_KHR_device_fault`, with a features structure and a
-query of its own. The address and vendor structures of `VK_EXT_device_fault` are now second names for that
-extension's: `VkDeviceFaultAddressInfoEXT` is `VkDeviceFaultAddressInfoKHR`, and `VkDeviceFaultVendorInfoEXT` is
-`VkDeviceFaultVendorInfoKHR`. That is why the test runner in Step 6 prints `...KHR` where this page's signatures say
-`...EXT`: they are the same types. The framework looks for `VK_EXT_device_fault` only, so a device that offers only
-the KHR extension reads as having none. The course's GPU offers neither (`renders/fault-extensions.out`).
-
-@figure fault
+@details Deeper: VK_KHR_device_fault, and the KHR names in the test runner
+Vulkan's 1.4.357 headers also have a newer extension, `VK_KHR_device_fault`. The address and vendor structures of
+`VK_EXT_device_fault` are now second names for that extension's: `VkDeviceFaultAddressInfoEXT` is
+`VkDeviceFaultAddressInfoKHR`, and `VkDeviceFaultVendorInfoEXT` is `VkDeviceFaultVendorInfoKHR`. That is why the test
+runner (Step 6) prints `...KHR` where this page's signatures say `...EXT`: they are the same types. The framework looks
+for `VK_EXT_device_fault` only, so a device that offers only the KHR extension reads as having none: checked only by
+reading the code, as no GPU here offers either.
+@end
 
 ## Step 5 · What the framework decides {background}
 
-Two last measurements, for loading the commands: a name given with `VK_OBJECT_TYPE_UNKNOWN` in place of its type, and
-where the six commands the framework uses for names and labels are found:
+Two last measurements: a name given with `VK_OBJECT_TYPE_UNKNOWN` in place of its type, and where the six commands the
+framework uses for names and labels are found:
 
 @terminal renders/make.out 62-78
 
-The layer, version 1.4.357, reports a name given without its type under 02587, the rule it breaks, and under 02590
-too, whose own words begin "If objectType is not VK_OBJECT_TYPE_UNKNOWN" and so do not cover this name (the layer's
-02590 message is about the handle: `renders/probe108.out`, case (d)). The call still returns `VK_SUCCESS` here, where
-the messenger returns `VK_FALSE`. Under the tests' messenger, which returns `VK_TRUE`, the layer
-stops the call instead, and it returns `VK_ERROR_VALIDATION_FAILED_EXT` (Step 7 shows that run). An instance made without `VK_EXT_debug_utils` gives none of the six commands, with the layer or without
-it; made with it, all six, with the layer or without it. And `vkGetDeviceProcAddr` finds the naming command too:
-Lesson 15's `SetObjectName` looks it up that way.
+The name is reported under 02587, the rule it breaks (the type "must not be VK_OBJECT_TYPE_UNKNOWN"), and under 02590,
+about the handle (`renders/probe108.out`, case (d), has its text). An instance made without `VK_EXT_debug_utils` gives
+none of the six commands, made with it all six, with the layer or without it.
 
-- **Names and labels, loaded from the instance**: `VK_EXT_debug_utils` is an instance extension, which the course's
-  instances have whenever validation is on (Lesson 10). Loaded once, all six commands; without them, `Load` says so.
-  Without validation the framework does not ask for the extension, so there are no labels: a release build that wants them
-  in its crash reports has to ask for it itself, with `InstanceBuilder::AddOptionalExtension`, which the loader allows
-  without the layer (case 10, its fourth line).
-- **A queue's labels, followed in submission order**: what is open, an end with none open reported with 01912, and the
-  open regions as one line, "frame > lighting", for a report: the regions the framework last saw submitted, not a reading of
-  where the GPU was.
+- **Names and labels, loaded from the instance**: all six, or none and an error. FRG's instances have
+  `VK_EXT_debug_utils` whenever they validate ([Lesson 10](lesson:10#step-9), Step 9).
+- **A queue's labels, followed in submission order**: what is open, and each end with none open reported (01912).
 - **The device lost, recognised by one value**, so that no other error is mistaken for it.
 - **A fault described**: each address's kind and range, and which named buffer it falls in.
 
@@ -191,317 +170,285 @@ Lesson 15's `SetObjectName` looks it up that way.
 |---|---|---|
 | `frg/src/Debug/Diagnostics.cpp` (new) | names and labels; a queue's labels; a device fault | 7 to 9 |
 
-The file's functions go in the module's namespace, `FRG::Debug`, which `Diagnostics.hpp` declares them in. The file
-starts with the module's `Pch.hpp`, then `Debug/Diagnostics.hpp`, and has one `using` line, for `FRG::Core`: `Load`
-returns Lesson 10's `Result`, and its refusal is an `Error` with an `ErrorCode`.
+`Debug/Diagnostics.hpp` is given, with `DebugUtils`, `LabelEvent`, `QueueLabels`, `DeviceFaultSupport`,
+`AddressRange` and `KnownRegion`. The new file starts with the module's `Pch.hpp` and `Debug/Diagnostics.hpp`; its
+definitions go inside `FRG::Debug`, with a `using namespace` line for `FRG::Core` (`Load` returns Lesson 10's
+`Result`). Run `TestEngine.bat 108` before writing anything. All 8 tests wait (the `...KHR` type names in it are
+Step 4's box):
 
-`Diagnostics.hpp` is given, with `DebugUtils`, `LabelEvent`, `QueueLabels`, `DeviceFaultSupport`, `AddressRange` and
-`KnownRegion`. Run `TestEngine.bat 108` (Linux: `./TestEngine.sh 108`) before writing anything. All 8 tests wait:
-
-@terminal sim/step-0.txt 3-22
+@terminal sim/step-0.txt 4-23
 
 # Part 3 · Build it
 
-## Step 7 · Names and labels {quick} `static Core::Result<DebugUtils> Load(VkInstance instance);   VkResult Name(VkDevice device, VkObjectType type, uint64_t handle, const char* name) const;   void Begin(VkCommandBuffer cmd, const char* name, std::array<float, 4> colour = {}) const;   void End(VkCommandBuffer cmd) const;   void Insert(VkCommandBuffer cmd, const char* name) const;   void BeginQueue(VkQueue queue, const char* name) const;   void EndQueue(VkQueue queue) const;`
+## Step 7 · Names and labels {quick sim=7} `static Core::Result<DebugUtils> Load(VkInstance instance);   VkResult Name(VkDevice device, VkObjectType type, uint64_t handle, const char* name) const;   void Begin(VkCommandBuffer cmd, const char* name, std::array<float, 4> colour = {}) const;   void End(VkCommandBuffer cmd) const;   void Insert(VkCommandBuffer cmd, const char* name) const;   void BeginQueue(VkQueue queue, const char* name) const;   void EndQueue(VkQueue queue) const;`
 
-@job
-`DebugUtils` holds six commands of `VK_EXT_debug_utils`: the one that names objects and five of its six label
-commands (Step 1; the queue's point label, `vkQueueInsertDebugUtilsLabelEXT`, is left out). `Load` finds all
-six on an instance, or says the instance has none. `Name` gives one object a name, and returns what Vulkan answered.
-`Begin` and `End` mark a region of a command buffer, `Insert` a single point in one, and `BeginQueue` and `EndQueue` a
-region of a queue's submissions. They go in the new file `frg/src/Debug/Diagnostics.cpp`.
+`DebugUtils` (given) holds six commands of `VK_EXT_debug_utils`: the naming command and Step 1's five label commands.
+`Load` finds them; each other function fills one small structure and calls one of them.
 
-@idea
-1. **Six commands, asked of the instance.** The loader exports Vulkan's core commands as functions you can call by
-   name, and of the extensions' commands only those for surfaces, swapchains and displays; none of
-   `VK_EXT_debug_utils` (`renders/loader-exports.out`: the Linux loader here, 1.4.357; Windows' was not looked at).
-   So you ask the instance for each one with
-   `vkGetInstanceProcAddr`, which gives a pointer to it, or null when the instance does not have it. Step 5 measured
-   the answers: an instance made with the extension gives all six, one made without it gives none, with the layer or
-   without it.
-2. **All six, or no `DebugUtils` at all.** A `DebugUtils` holding a null pointer would crash at its first call, far
-   from the cause. So `Load` looks at all six before it hands anything back, and when one is missing it returns an
-   `Error` instead: Lesson 10's `Result` holds either the value or that error, with its `ErrorCode`. This is all the
-   thinking of the step: `Name`, `Begin`, `Insert` and `BeginQueue` each fill one small structure and call through,
-   and `End` and `EndQueue` only call through.
-3. **A name: the type, the handle, the name.** `Name` puts the three in a `VkDebugUtilsObjectNameInfoEXT` and calls
-   the naming command. The handle arrives as a `uint64_t`, which every Vulkan handle fits in: on a 64-bit build every
-   handle is a pointer, and on a 32-bit one a buffer's and the other non-dispatchable handles are 64-bit numbers
-   already. The caller turns its handle into one with a cast, and the type says what it was. The type must be the
-   real one: Step 5 measured the layer reporting a name given as `VK_OBJECT_TYPE_UNKNOWN`.
-4. **The answer goes back to the caller.** A name is a help, not a requirement: the caller may ignore a failure, but
-   should be able to see one, so `Name` returns what the call returned. Lesson 15's `Device::SetObjectName`
-   ([its Step 11](lesson:15#step-11)) returns nothing, for a different caller: a buffer being made, which must not fail
-   over its name.
-5. **A label: a name, and a colour if you like.** `Begin` and `Insert` fill a `VkDebugUtilsLabelEXT` with the name;
-   `Begin` copies the four numbers of the colour in too. The specification says "If all elements in color are 0.0, then
-   it is ignored", which is why the colour defaults to all 0: no colour. `BeginQueue` gives the same kind of
-   label to a queue.
-6. **An end names nothing.** `End` and `EndQueue` close the innermost open region; Vulkan keeps the nesting, so they
-   pass only the command buffer or the queue. The figure is what the labels are for: regions over a queue's
-   submissions.
+**`Load`.** Re-explained from [Lesson 101](lesson:101#step-9), Step 9: an extension's commands are not in the loader's
+library (`vulkan-1.dll` exports none of these: `renders/loader-exports.out`). An instance's extension command is asked
+of the instance by name: `vkGetInstanceProcAddr(instance, "vkCmdBeginDebugUtilsLabelEXT")` returns a generic
+`PFN_vkVoidFunction`, null when the instance does not have it, which `reinterpret_cast` turns into the command's own
+type, `PFN_vkCmdBeginDebugUtilsLabelEXT`. A call through null crashes, so `Load` checks all six first, and returns
+[Lesson 10](lesson:10#step-12)'s `Result`: the value, or an `Error` with its `ErrorCode`.
 
-@figure labels
+**The two structures.** A name: `VkDebugUtilsObjectNameInfoEXT`, with `sType`, `objectType`, `objectHandle` (the
+handle as a `uint64_t`, as in Lesson 15) and `pObjectName`. A label: `VkDebugUtilsLabelEXT`, with `sType`,
+`pLabelName` and `color`, four floats; "If all elements in color are 0.0, then it is ignored", so the default colour
+is none. An end names nothing: Vulkan keeps the nesting.
 
-@plan
-1. In the new file `Diagnostics.cpp`, in `DebugUtils::Load`: make a `DebugUtils`. Ask `vkGetInstanceProcAddr`, with
-   the instance you were given, for each of the six commands by its name: `vkSetDebugUtilsObjectNameEXT`,
-   `vkCmdBeginDebugUtilsLabelEXT`, `vkCmdEndDebugUtilsLabelEXT`, `vkCmdInsertDebugUtilsLabelEXT`,
-   `vkQueueBeginDebugUtilsLabelEXT` and `vkQueueEndDebugUtilsLabelEXT`. Turn each answer into that command's own
-   pointer type and keep it in the matching private member.
-2. If any of the six is null, return an error with `ErrorCode::FeatureUnsupported` and the detail
-   `"the instance was made without VK_EXT_debug_utils"`. Otherwise return the `DebugUtils`.
-3. `Name`: fill a `VkDebugUtilsObjectNameInfoEXT` with its structure type and the caller's type, handle and name. Call
-   the naming member with the device and that structure, and return what it returned.
-4. `Begin`: fill a `VkDebugUtilsLabelEXT` with its structure type and the name, copy the colour's four numbers into
-   its colour, and call the begin member with the command buffer and the label.
-5. `Insert`: the same label with no colour, given to the insert member with the command buffer. `BeginQueue`: the same
-   label, given to the queue-begin member with the queue.
-6. `End`: call the end member with the command buffer. `EndQueue`: call the queue-end member with the queue.
+Here `plain` is an FRG instance made without validation, so without the extension, `instance` one made with it,
+`device` a device on it, `buffer` a 256-byte buffer that transfers may write, and `cmd` a command buffer being
+recorded. A messenger like the label test's keeps each error's objects and labels, and returns `VK_TRUE` (Step 3).
+Each fill is Step 2's mistake, made for its report:
 
-@rules
-each of the six commands is asked of the instance `Load` is given, with `vkGetInstanceProcAddr`, by its own name | the header: "VK_EXT_debug_utils's naming and labelling commands, from the instance". Step 5 measured `vkGetInstanceProcAddr` finding all six on an instance made with the extension. One command asked for by a wrong name is caught (`renders/mutations.out`, "7 load: the insert command asked by a wrong name").
-any of the six null: `FeatureUnsupported` | the header: `Load` returns "FeatureUnsupported when instance was made without VK_EXT_debug_utils"; a `DebugUtils` with a null pointer would crash at its first call. The load test makes an instance without validation, which has no `VK_EXT_debug_utils`, and expects that code; it reads the code, not the words. No check at all is caught ("7 load: no check").
-`Name` gives Vulkan the object's type, its handle and the name, through `vkSetDebugUtilsObjectNameEXT` | the header: the name is one "which the layer's reports then list among their objects". The name is what turns a handle in the layer's report into a buffer of yours (Step 2). The naming test names a buffer "lesson 108 particles", makes a mistake with it, and looks for that name among the report's objects. A `Name` that calls nothing is caught ("7 name: never given").
-the type is the caller's, never `VK_OBJECT_TYPE_UNKNOWN` | the specification, VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02587: the type "must not be VK_OBJECT_TYPE_UNKNOWN"; Step 5 measured the layer reporting it (02587, 02590). The naming test watches the layer while it names the buffer, and fails on any report. Caught ("7 name: the type ignored"): in that run's own output (`renders/mutation-7-type-ignored.out`) the layer reported 02587, `Name` returned `VK_ERROR_VALIDATION_FAILED_EXT`, and the report's objects had no name.
-`Name` returns what `vkSetDebugUtilsObjectNameEXT` returned | the job: the caller may ignore a failed name, but should be able to see it. A failure is real: under the tests' messenger, which returns `VK_TRUE`, the layer stopped a name given as `VK_OBJECT_TYPE_UNKNOWN` and the call returned `VK_ERROR_VALIDATION_FAILED_EXT` (the output of "7 name: the type ignored"). But every test names its objects right, and then the call returns `VK_SUCCESS`, so a `Name` that always returns `VK_SUCCESS` passes every test ("7 name: result dropped (passes)"): checked only by reading it.
-`Begin` records a region with the name and all four numbers of the colour; `Insert` records a point label with the name | Step 3: the layer lists a command buffer's labels, the colour and the point label too, in a report about that command buffer. The label test begins "frame" in (1, 0.5, 0, 1), begins "upload", inserts "here", makes a mistake, and expects all three names in the report, and "frame"'s colour exactly. The colour left out is caught ("7 begin: colour ignored"), and so is an `Insert` that calls nothing ("7 insert: never called").
-`BeginQueue` begins a region of the queue with the name; `End` and `EndQueue` end the innermost open region | the header: `End` "Records the end of the innermost open region", and `BeginQueue` and `EndQueue` are "The same for a queue". The label test expects "submit 7" as the queue's only label in a report while it is open, and no queue label in one made after `EndQueue`; a `BeginQueue` or an `EndQueue` that calls nothing is caught ("7 queue: begin never called", "7 queue: end never called"). An `End` that calls nothing passes every test ("7 end: never called (passes)"): the label test reads the labels of a report made before its ends, and the layer reported no label left open (Step 3). That one is checked only by reading it.
+```
+Result<DebugUtils> none = DebugUtils::Load(plain.Handle());       // none: an error, FeatureUnsupported
+Result<DebugUtils> utils = DebugUtils::Load(instance.Handle());   // utils: the six commands
+uint64_t number = reinterpret_cast<uint64_t>(buffer.Handle());    // the buffer's handle, as a number
+VkResult named = utils->Name(device.Handle(), VK_OBJECT_TYPE_BUFFER, number, "particles");
+                                                                  // named: VK_SUCCESS; no report
+utils->Begin(cmd, "frame", {1.0f, 0.5f, 0.0f, 1.0f});             // cmd: "frame" begun, in (1, 0.5, 0, 1)
+utils->Begin(cmd, "upload");                                      // cmd: "upload" begun inside it
+utils->Insert(cmd, "here");                                       // cmd: the point "here"
+vkCmdFillBuffer(cmd, buffer.Handle(), 2u, 16u, 0u);               // reported: objects cmd and "particles",
+                                                                  // labels "here", "upload", "frame"
+utils->End(cmd);                                                  // cmd: "upload" ended
+utils->End(cmd);                                                  // cmd: "frame" ended
+vkCmdFillBuffer(cmd, buffer.Handle(), 2u, 16u, 0u);               // reported again: no labels
+```
 
-@checks Two of these tests make mistakes on purpose to read the layer's reports, and stop each mistake in the layer with a messenger of their own that returns `VK_TRUE` (Step 3), so no driver is given it. Without the validation layer they are skipped, and say so; all three need a GPU. The label test also checks that the layer stopped both submits (each returns `VK_ERROR_VALIDATION_FAILED_EXT`): that is the layer's behaviour with the test's messenger, measured on layer 1.4.357 (Step 3). If only those two checks fail, the cause is the layer, not this step's code.
+The queue's two, with `queue` the device's queue, `signalled` a fence made signalled and `nothing` a submit info with
+no command buffers: each submit is Step 3's case 5.
 
-@hint
-`vkGetInstanceProcAddr` returns a `PFN_vkVoidFunction`; turn it into the command's own type, such as
-`PFN_vkCmdBeginDebugUtilsLabelEXT`, with `reinterpret_cast`, and keep it in the matching private member. A label is a
-`VkDebugUtilsLabelEXT` (`sType`, `pLabelName`, `color`). Its `color` is a `float[4]`, which cannot be assigned from a
-`std::array`: copy it with `std::memcpy`, `sizeof label.color` bytes.
+```
+utils->BeginQueue(queue, "submit 7");                             // the queue: "submit 7" begun
+VkResult s = vkQueueSubmit(queue, 1u, &nothing, signalled);       // reported: the queue's label "submit 7";
+                                                                  // s: VK_ERROR_VALIDATION_FAILED_EXT
+utils->EndQueue(queue);                                           // the queue: "submit 7" ended
+s = vkQueueSubmit(queue, 1u, &nothing, signalled);                // reported again: no queue label
+```
 
-@pseudo
-Load(instance):
-    for each of the six names:
-        the matching member = vkGetInstanceProcAddr(instance, name),
-                              cast to its PFN_ type
-    if any of the six is null:
-        return Error(FeatureUnsupported,
-                     "the instance was made without VK_EXT_debug_utils")
-    return the DebugUtils
+**The contract.** `Load` asks the instance it is given for each of the six by its own name, and returns
+`FeatureUnsupported` if any is null. Each other function calls its command once: `Name` with the caller's type, handle
+and name, returning what the call returned; `Begin` with the name and all four numbers of the colour.
 
-Name(device, type, handle, name):
-    info = { sType, objectType = type, objectHandle = handle,
-             pObjectName = name }
-    return name_(device, &info)
+@byhand
+Q: `Load` without its check for null. What does the trace's first line give?
+A: A `DebugUtils` of six null pointers, and no error. The load test fails ("7 load: no check" in `renders/mutations.out`).
+Q: `Name` passes `VK_OBJECT_TYPE_UNKNOWN` in place of the caller's type. What happens at the `Name` line?
+A: One report, 02587, the first of Step 5's two. The trace's messenger returns `VK_TRUE`, so the layer stops the call: `named` is `VK_ERROR_VALIDATION_FAILED_EXT`, and the first fill's report lists the buffer with no name. The naming test fails (its run: `renders/mutation-7-type-ignored.out`).
+Q: `Name` returns `VK_SUCCESS` whatever the call returned. What changes?
+A: Nothing here: every name in the trace and the tests is given right, so the call returns `VK_SUCCESS` anyway. Every test passes ("7 name: result dropped (passes)"): checked only by reading your code.
+Q: `Begin` leaves the colour out. What does the first fill's report give for "frame"?
+A: The colour (0, 0, 0, 0): no colour. The label test fails ("7 begin: colour ignored").
+Q: `End` calls nothing. What does the second fill's report list?
+A: "here", "upload" and "frame": nothing was ended, and the point label is still listed with them. The label test passes ("7 end: never called (passes)"): it reads its report before its ends, and the layer reports no label left open (Step 3). Checked only by reading your code.
+Q: `Insert`, `BeginQueue` or `EndQueue` calls nothing. Which report shows it?
+A: The first fill's lists no "here"; the first submit's no "submit 7"; the second submit's still "submit 7". The label test fails each time ("7 insert: never called", "7 queue: begin never called", "7 queue: end never called").
 
-Begin(cmd, name, colour):
-    label = { sType, pLabelName = name };  copy colour into label.color
-    begin_(cmd, &label)
-End(cmd):        end_(cmd)
-Insert(cmd, name):
-    label = { sType, pLabelName = name };  insert_(cmd, &label)
-BeginQueue(queue, name):
-    label = { sType, pLabelName = name };  queueBegin_(queue, &label)
-EndQueue(queue): queueEnd_(queue)
+**Also required.** Each command asked for by its exact name: one name wrong, the insert command's, makes `Load` fail on
+every instance, and two tests fail ("7 load: the insert command asked by a wrong name"). The error's detail is "the
+instance was made without VK_EXT_debug_utils"; the load test reads only the code, so the words are checked only by
+reading.
+
+**Write** the seven functions of `DebugUtils`, in the new `Diagnostics.cpp`.
+
+@details Need a reminder? Copying into a C array
+A C array, such as `float c[4]`, cannot be assigned: MSVC 19.51 says error C3863, "array type 'float [4]' is not
+assignable". `std::memcpy(to, from, n)` (`<cstring>`) copies `n` bytes from one place to another.
+@end
 
 @mine
 
-@seen
+@seen Three of the 8: the naming, loading and label tests.
 
-## Step 8 · A queue's labels {think} `std::vector<std::string> Submit(std::span<const LabelEvent> events);   std::string Where() const;   bool IsDeviceLost(VkResult result) noexcept;`
+## Step 8 · A queue's labels {think sim=8} `std::vector<std::string> Submit(std::span<const LabelEvent> events);   std::string Where() const;   bool IsDeviceLost(VkResult result) noexcept;`
 
-@job
-A `QueueLabels` follows one queue's labels in submission order. `Submit` is given the label commands of one command
-buffer as it is submitted, each a begin with a name or an end, and returns one problem for each end with nothing open
-on the queue. `Where` says where the queue is: the open regions as one line, "frame > lighting", for a log or a crash
-report. `IsDeviceLost` says whether a result means the device is lost.
+A `QueueLabels` (given) follows one queue's labels in submission order. `Submit` is given one command buffer's label
+commands as it is submitted, each a `LabelEvent` (given: `begin`, false for an end, and `name`), and returns one
+problem for each end with nothing open. `Where` gives the open regions as one line, for a log or a crash report.
 
-@idea
-1. **The open labels are a stack.** Labels nest: a begin opens a region inside whatever is open, and an end closes
-   the innermost one. So a begin pushes its name, and an end pops the name pushed last.
-2. **The stack is the queue's.** The specification balances begins and ends "from the linear series of submissions
-   to a single queue": a region may begin in one command buffer and end in the next (Step 3). So the stack is a member
-   of the `QueueLabels`, `open_`, and outlives each `Submit`: each submission starts where the last one left it.
-3. **An end with nothing open: reported, then skipped.** VUID 01912 needs an open region before every end. The layer
-   reported such an end only at the submit, and a label left open not at all (Step 3), and it is there only when the
-   framework validates. So `Submit` adds a problem naming the VUID, and goes on with the next event. The end is not kept as a debt that would cancel a later begin, and the rest of the
-   command buffer still counts.
-4. **The problems go back to the caller.** `Submit` returns them, an empty list for a balanced submission, and so for
-   one that leaves a region open for the next command buffer to end; the caller decides whether to log them or stop.
-5. **Where: the stack read from the bottom.** `Where` joins the open names outermost first, "frame > lighting", which
-   reads from the frame inward; nothing open gives an empty text. The layer lists them the other way, innermost first
-   (Step 3). It is where the queue had been told to be after the last command buffer `Submit` saw, not where the GPU
-   was: with frames in flight, the GPU may still be on an earlier submission when the device is lost. Where the GPU
-   itself was needs a marker the GPU writes (the extensions `VK_AMD_buffer_marker` and
-   `VK_NV_device_diagnostic_checkpoints` are for that), which this lesson does not build, and no device was lost here
-   to compare (Step 4).
-6. **The device lost is one value.** `IsDeviceLost` is a single comparison with `VK_ERROR_DEVICE_LOST`. An
-   out-of-memory or a timeout leaves the device working; treating either as lost would throw a working device away.
-
-The figure is that queue, and what `QueueLabels` makes of it.
+**The open regions are a stack.** One new word: a *stack* is a list where the last thing put on is the first taken
+off. A begin puts its name on; an end takes off the innermost, the last one put on. The given member `open_`, a
+`std::vector<std::string>`, is that stack. It belongs to the queue, so it outlives each `Submit`.
 
 @figure queue
 
-@plan
-1. In `QueueLabels::Submit`: start an empty list of problems.
-2. Go through the events in order. For a begin, add its name to the end of `open_` and go on to the next event.
-3. For an end while `open_` is empty, add the problem
-   `"a label ended with none open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)"` and go on to the
-   next event.
-4. For any other end, remove the last name of `open_`.
-5. After the last event, return the problems.
-6. `QueueLabels::Where`: join the names of `open_`, first to last, with `" > "` between each two; with none open, return
-   an empty text.
-7. `IsDeviceLost`: return whether the result is `VK_ERROR_DEVICE_LOST`.
+**An end with nothing open** breaks 01912, which the layer reports only at the submit and only when loaded (Step 3).
+`Submit` reports it always, as "a label ended with none open on the queue
+(VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)"; the end changes nothing, and the events after it still count.
+A region left open is no problem: a later command buffer may end it.
 
-@rules
-one stack for the queue, kept from one `Submit` to the next | the specification: "When viewed from the linear series of submissions to a single queue", begins and ends "must be matched and balanced"; the header: "A queue's labels, followed in submission order". The test begins "frame" and "shadows" in one command buffer, and in the next ends one and begins "lighting", and expects "frame > lighting". A stack cleared at each `Submit` is caught (`renders/mutations.out`, "8 labels: a stack per command buffer").
-a begin pushes its name; an end pops the innermost, the last one pushed | labels nest (Step 1): an end closes "the innermost open region", in the words of the header's `DebugUtils::End`. Ending the outermost instead would leave "shadows" open; caught ("8 labels: the outermost ended").
-an end with nothing open adds one problem naming VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912, and changes nothing | the header: "a problem for each end with nothing open on the queue (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912); the end is then ignored". 01912: an end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the vkCmdEndDebugUtilsLabelEXT on the queue". The test ends one more than it began and expects exactly one problem, holding "01912", and nothing open. No problem added is caught ("8 labels: an end with none open not reported").
-the events after such an end still count | the header: the end "is then ignored", it does not end the reading. The test submits an end with none open, then a begin of "post", and expects one problem and "post" open. Stopping at the problem is caught ("8 labels: break after an unmatched end").
-`Submit` returns those problems and no others: a submission that leaves a region open gives an empty list | the header's @return: "a problem for each end with nothing open"; a region may end in a later command buffer (the specification, above). The test expects an empty list from each of its first three submissions, none of which has an end with nothing open; the first leaves "frame" and "shadows" open. A region left open reported as a problem is caught ("8 submit: a region left open reported").
-`Where` joins the open names, outermost first, with " > ", and is empty when nothing is open | the header: "the open regions joined by " > ", "" when none", and `Open()` gives "The regions open now, outermost first". The test expects "frame > shadows", then "frame > lighting", then "" once all are ended. Innermost first is caught ("8 where: innermost first").
-`IsDeviceLost` is true for `VK_ERROR_DEVICE_LOST` and nothing else | the header: "VK_ERROR_DEVICE_LOST, and nothing else". The test expects false for `VK_SUCCESS`, `VK_TIMEOUT`, `VK_ERROR_OUT_OF_DEVICE_MEMORY` and `VK_ERROR_UNKNOWN`. Any error taken for it is caught ("8 lost: any error").
+**Where** joins the open names outermost first with " > ", "frame > lighting"; nothing open gives "". **The device
+lost** is `VK_ERROR_DEVICE_LOST` alone: an out-of-memory or a timeout leaves the device working.
 
-@checks
+```
+QueueLabels q;
+std::vector<std::string> p;
+p = q.Submit(std::array{LabelEvent{true, "frame"}, LabelEvent{true, "shadows"}});
+                                          // p: empty; q.Where(): "frame > shadows"
+p = q.Submit(std::array{LabelEvent{false, ""}, LabelEvent{true, "lighting"}});
+                                          // p: empty; q.Where(): "frame > lighting"
+p = q.Submit(std::array{LabelEvent{false, ""}, LabelEvent{false, ""}});
+                                          // p: empty; q.Where(): ""
+p = q.Submit(std::array{LabelEvent{false, ""}});
+                                          // p: one problem, naming 01912; q.Where(): ""
+bool lost = IsDeviceLost(VK_ERROR_DEVICE_LOST);   // lost: true
+```
 
-@hint
-`open_`, the header's `std::vector<std::string>`, is the stack: `push_back` and `pop_back`, and `empty()` before any
-pop. Each `LabelEvent` has `begin` and `name`. `Open()` is given in the header and returns `open_`; the test reads it
-too.
+**The contract.** `Submit` goes through the events in order on the one stack: a begin puts its name on, an end takes
+the innermost off, or, with nothing open, adds the 01912 problem and changes nothing. `Where` joins `open_` from first
+to last with " > "; `IsDeviceLost` is true for `VK_ERROR_DEVICE_LOST` alone.
 
-@pseudo
-Submit(events):
-    problems = []
-    for each event e, in order:
-        if e.begin: push e.name on open_; go on to the next
-        if open_ is empty:
-            add "a label ended with none open on the queue
-                 (VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912)"
-            go on to the next
-        pop the last name off open_
-    return problems
+Two more cases, each a test's:
 
-Where():
-    the names of open_, first to last, joined by " > " ("" if none)
+| The call | Result | Why |
+|---|---|---|
+| with nothing open, `q.Submit` of an end, then a begin of "post" | one problem; `q.Where()`: "post" | the end changes nothing; the begin after it still counts |
+| `IsDeviceLost` of `VK_SUCCESS`, `VK_TIMEOUT`, `VK_ERROR_OUT_OF_DEVICE_MEMORY` or `VK_ERROR_UNKNOWN` | false | each leaves the device working |
 
-IsDeviceLost(result): result == VK_ERROR_DEVICE_LOST
+@byhand
+Q: `open_` cleared at the start of each `Submit`. What does the trace's second submission give?
+A: One problem, the end finding nothing open, and `q.Where()` "lighting": "frame" is forgotten. The labels test fails ("8 labels: a stack per command buffer" in `renders/mutations.out`).
+Q: An end that takes off the outermost name. What is `q.Where()` after the second submission?
+A: "shadows > lighting" ("8 labels: the outermost ended").
+Q: `Submit` that stops at an end with nothing open. What does the table's first row give?
+A: The one problem, but "post" is never put on: `q.Where()` is "" ("8 labels: break after an unmatched end").
+Q: A region left open reported as a problem. What does the first submission return?
+A: One problem where there is none: the second submission ends "shadows" lawfully ("8 submit: a region left open reported").
+Q: `Where` joined from the innermost. What is it after the first submission?
+A: "shadows > frame" ("8 where: innermost first").
+Q: `IsDeviceLost` written as "any negative result". Which rows of the table change?
+A: `VK_ERROR_OUT_OF_DEVICE_MEMORY` and `VK_ERROR_UNKNOWN` give true. `VK_TIMEOUT`, 2, is no error ("8 lost: any error").
+
+**Also required.** The problem's words as above: the test reads only "01912" in them, so the rest is checked only by
+reading. `noexcept` on `IsDeviceLost`, as in the header: MSVC 19.51 refuses a definition without it, error C2382,
+"redefinition; different exception specifications".
+
+**Write** `QueueLabels::Submit`, `QueueLabels::Where` and `IsDeviceLost`.
+
+@details Need a reminder? A std::vector as a stack
+`v.push_back(x)` adds `x` at the end; `v.pop_back()` removes the last element, and on an empty vector is undefined
+behaviour; `v.back()` is the last element; `v.empty()` says whether there is none.
+@end
+
+@nudge
+The second submission ends a region the first one began. Where must the stack live for that end to find it?
+
+@nudge
+What must `Submit` ask before it takes a name off?
+
+@nudge
+`open_` holds the names in the order they were put on. Which end of it is the outermost?
 
 @mine
 
-@seen
+@seen Two more: the labels and the device lost.
 
-## Step 9 · A device fault {think} `DeviceFaultSupport QueryDeviceFault(VkPhysicalDevice physical);   AddressRange FaultAddressRange(VkDeviceAddress reported, VkDeviceSize precision) noexcept;   std::vector<std::string> DescribeFault(std::string_view description, std::span<const VkDeviceFaultAddressInfoEXT> addresses, std::span<const VkDeviceFaultVendorInfoEXT> vendor, std::span<const KnownRegion> regions);`
+## Step 9 · A device fault {think sim=9} `DeviceFaultSupport QueryDeviceFault(VkPhysicalDevice physical);   AddressRange FaultAddressRange(VkDeviceAddress reported, VkDeviceSize precision) noexcept;   std::vector<std::string> DescribeFault(std::string_view description, std::span<const VkDeviceFaultAddressInfoEXT> addresses, std::span<const VkDeviceFaultVendorInfoEXT> vendor, std::span<const KnownRegion> regions);`
 
-@job
-`QueryDeviceFault` reports whether a physical device has `VK_EXT_device_fault`, and, only then, its two features.
-`FaultAddressRange` turns a fault's reported address and its precision into the range of addresses it may stand for,
-both ends included. `DescribeFault` turns a fault into lines a person can read: the fault's description; each address
-with its kind, its range and the known buffers the range overlaps; then each vendor fault. None can fail.
+`QueryDeviceFault` says what a GPU offers of `VK_EXT_device_fault`, in a `DeviceFaultSupport` (given: three `bool`s,
+false to start). `FaultAddressRange` gives the addresses a reported one may stand for; `DescribeFault` turns a fault
+into lines a person can read. None of them can fail.
 
-@idea
-1. **The extension first, then its features.** `VkPhysicalDeviceFaultFeaturesEXT` is a structure only a device with
-   `VK_EXT_device_fault` knows, so `QueryDeviceFault` looks for the extension by name first, and puts the structure
-   into `vkGetPhysicalDeviceFeatures2` only when it is there. This is Lesson 104's `QueryConservative`
-   ([its Step 6](lesson:104#step-6), which gives a `ConservativeSupport`, every field false or 0 without the extension)
-   again, with features where that had properties. Without the extension, `DeviceFaultSupport`'s defaults already say
-   "none of it": on the course's GPU that is the whole answer (Step 4).
-2. **An address stands for a block.** The specification gives each address with a precision, a power of two: the
-   fault is somewhere in the aligned block of that size that holds the address. The address with its low bits cleared is the
-   block's first byte; with them set, its last (Step 4's figure). The reported address itself is only a hint inside
-   it.
-3. **A precision of 0 is taken as 1.** 0 is no power of two, and "the precision minus 1" would then wrap round to a
-   number with every bit set: every address would be the fault's. Taken as 1, the block is the address alone.
-4. **The description, then one line per address.** The first line says what the device said, after "device fault: ".
-   Each address then gets its type's name, the enumerator's own (one case for each of the seven types; a value outside
-   the seven gets a text that says the framework does not know it), its range in hexadecimal, and the known regions
-   the range falls in.
-5. **In a buffer when the two overlap.** A buffer is "in" the fault when it overlaps the block, not only when it holds
-   the reported address: the fault may be anywhere in the block. Two ranges overlap when each one's first byte is at
-   or before the other's last byte.
-6. **The last byte, never the end.** A region's end, its address plus its size, can wrap round to 0 for a region at
-   the top of the address space; its last byte, the address plus one less than the size, cannot. A region of size 0
-   holds no byte, and one less than 0 would wrap to the largest number: it is left out before the comparison.
-7. **Then the vendor's own faults.** Each one's description, code and data, the numbers in hexadecimal like the
-   addresses. Nothing here can fail: there are always lines to give back.
+**`QueryDeviceFault`** is [Lesson 104](lesson:104#step-6)'s `QueryConservative` (Step 6) with features where that had
+properties. Re-explained: `vkEnumerateDeviceExtensionProperties`, called for the count and then the list, gives the
+GPU's extensions; an extension's structure goes in the `pNext` chain of a `VkPhysicalDeviceFeatures2`
+([Lesson 06](lesson:6#step-5), Step 5), filled by `vkGetPhysicalDeviceFeatures2`, only when the GPU lists the
+extension. Here: `VkPhysicalDeviceFaultFeaturesEXT`, with `deviceFault` and `deviceFaultVendorBinary`.
 
-The figure is one fault's range, and the buffer it falls in.
+**An address stands for a block.** A device reports each address with a *precision*: a power of two, the size of an
+aligned block the fault is somewhere in. One address, by numbers: reported 0x10234, precision 0x100. Then
+precision - 1 is 0xff, the low eight bits. The reported address with them cleared, 0x10200, is the block's first
+byte; with them set, 0x102ff, its last. The specification's formulas: `reportedAddress & ~(addressPrecision - 1)` and
+`reportedAddress | (addressPrecision - 1)`. A precision of 0 is no power of two, and 0 - 1 would wrap round to a number
+with every bit set: the block would be every address. FRG takes 0 as 1: the block is the address alone.
+
+**A buffer is in the fault when it overlaps the block.** A `KnownRegion` (given) is a buffer known by name, device
+address and size. The fault may be anywhere in the block, so a region counts when it overlaps the block. Two ranges
+overlap when each one's first byte is at or before the other's last. A region's last byte is its address plus one less
+than its size; its address plus its size can wrap round to 0 at the top. A region of size 0 overlaps nothing.
 
 @figure fault
 
-@plan
-1. In `QueryDeviceFault`: start with a `DeviceFaultSupport`, all false. List the device's extensions with
-   `vkEnumerateDeviceExtensionProperties` (once for the count, once for the list), and set its extension flag when
-   `VK_EXT_DEVICE_FAULT_EXTENSION_NAME` is among them.
-2. Without the extension, return the support as it is.
-3. With it, chain a `VkPhysicalDeviceFaultFeaturesEXT` into a `VkPhysicalDeviceFeatures2` and call
-   `vkGetPhysicalDeviceFeatures2`. Set each of the two feature flags to whether the device's field is `VK_TRUE`, and
-   return the support.
-4. In `FaultAddressRange`: take the precision, or `1u` when it is `0u`. Return as the lower end the reported address
-   with the bits below the precision cleared, and as the upper end the same address with those bits set.
-5. In `DescribeFault`: start the lines with `"device fault: "` followed by the description.
-6. For each address, in order: get its range from `FaultAddressRange`, and start a line with the type's name, a space,
-   the lower end in hexadecimal, `" to "`, and the upper end in hexadecimal. The type's name is the enumerator's own
-   name as text, for each of the seven types; for any other value, `"an address type this framework does not know"`.
-7. Go through the regions in order, and keep each one whose size is above `0u`, whose first byte is at most the range's
-   upper end, and whose last byte is at least the range's lower end. If any were kept, add `", in "` and their names,
-   each in single quotes, joined by a comma and a space; if none, add `", in no known buffer"`. Add the line.
-8. For each vendor fault, add a line: `"vendor fault: "`, its description, `", code "`, its code in hexadecimal,
-   `", data "`, its data in hexadecimal. Return the lines.
+**The lines** are those of the trace below. A type's name is its enumerator's own, for each of the seven,
+`VK_DEVICE_FAULT_ADDRESS_TYPE_NONE_EXT` to `VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT`; any other
+value gives "an address type this framework does not know". Several regions are named in order, each in single quotes,
+joined by a comma and a space. Every number is hexadecimal, lower case, with no leading zeros, after "0x".
 
-@rules
-`extension` is true exactly when `VK_EXT_device_fault` is in the device's list; only then does a `VkPhysicalDeviceFaultFeaturesEXT` go into `vkGetPhysicalDeviceFeatures2`, and the two features are `true` exactly when the device's are `VK_TRUE` | the header: "the features are asked for only when it has the extension"; Lesson 104, Step 6: a structure only for an extension the device has. The test lists the extensions itself, compares, watches the layer, and without the extension expects both features false. The course's GPU does not have it (Step 4), so the extension never found, and the features asked for without it, pass every test here (`renders/mutations.out`, "9 support: extension never found (passes)", "9 support: features without the extension (passes)"): checked only by reading it.
-a precision of 0 is taken as 1 | the header: "A precision of 0, which is no power of two, is taken as 1". The test expects 0x10234 with precision 0 to be exactly 0x10234 to 0x10234. A precision of 0 kept is caught ("9 range: precision 0 kept").
-the range is `reported & ~(p - 1)` to the reported address with `p - 1` or-ed in (a bitwise OR): its low bits cleared, then set | the specification's formulas, which the header quotes; "It is valid for the reportedAddress to contain a more precise address than indicated by addressPrecision", and it is then "an additional hint". The test expects 0x10234 with 0x100 to be 0x10200 to 0x102ff, with 1 to be itself, and 0xfffffffffffffff0 with 0x1000 to be 0xfffffffffffff000 to 0xffffffffffffffff. An upper end made by adding the precision, and the reported address kept as the lower end, are caught ("9 range: upper by adding", "9 range: reported as lower").
-the first line is "device fault: " and the description | the test expects "device fault: a page fault" as the first line. The description alone is caught ("9 describe: the first line without its prefix").
-then one line for each address, in order: its type's name, a space, the range as "0xLOWER to 0xUPPER", then ", in " and the names of the regions it overlaps, each in single quotes, in the order of `regions`, joined by a comma and a space; or ", in no known buffer" when it overlaps none | names are what turn an address into a buffer the reader knows (Step 2). The test compares the lines whole: "VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT 0x20010 to 0x2001f, in 'particles'", "VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT 0x90000 to 0x900ff, in no known buffer", and "..., in 'particles', 'sparks'" when two regions overlap. Only the first region named is caught ("9 describe: only the first region named").
-the numbers are hexadecimal, lower case, with no leading zeros, after "0x" | the test compares the lines whole: "0x2001f", not "0x2001F" or "0x131103". Decimal digits after the "0x" are caught ("9 describe: hexadecimal in decimal").
-the type's name is the enumerator's own, for each of the seven | the header: "its type's name (VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT and the rest)". The test gives each of the seven types and expects its full name, `VK_DEVICE_FAULT_ADDRESS_TYPE_NONE_EXT` to `VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_FAULT_EXT`; one type given another's name is caught ("9 describe: execute named as read").
-a region overlaps the range when its first byte is at most the range's upper end and its last byte is at least the lower end | the header: the regions "the range overlaps"; the whole range is the fault's, not the reported address. The test has a region whose last byte is 0x20010, the range's first, and one that starts at 0x20018, inside the range but past the reported address, and expects both named. Regions found by the reported address alone are caught ("9 describe: regions by the reported address only"), and so is a last byte compared with `<` ("9 describe: last byte past the end").
-the region's last byte is its address plus one less than its size; its address plus its size is never compared | the address plus the size can wrap at the top of the address space. The test has a region filling the last page, 0xfffffffffffff000 with 0x1000 bytes, and expects it named for a fault there. The end compared instead is caught ("9 describe: end by address + size (wraps)").
-a region of size 0 overlaps nothing | it holds no byte, and one less than 0 would wrap to the largest number. The test puts an empty region inside the range and expects it left out. Caught ("9 describe: size 0 not excluded").
-then one line for each vendor fault: "vendor fault: DESCRIPTION, code 0xCODE, data 0xDATA" | the header: "then each vendor fault's description, code and data". The test expects "vendor fault: shader core 3, code 0x2a, data 0x7", after every address line. Vendor faults left out are caught ("9 describe: vendor faults dropped").
+Here `addresses` holds the test's two: a read at 0x20010, precision 0x10, and a write at 0x90000, precision 0x100.
+`vendor` is one vendor fault, "shader core 3", code 0x2a, data 0x7; `regions` holds "particles" at 0x20000 and
+"lights" at 0x30000, 0x100 bytes each; `device` is a device on the course's GPU:
 
-@checks
+```
+DeviceFaultSupport s = QueryDeviceFault(device.PhysicalHandle());   // s: all three false
+AddressRange r = FaultAddressRange(0x20010u, 0x10u);                // r: 0x20010 to 0x2001f
+std::vector<std::string> lines = DescribeFault("a page fault", addresses, std::span(&vendor, 1u), regions);
+// lines[0]: "device fault: a page fault"
+// lines[1]: "VK_DEVICE_FAULT_ADDRESS_TYPE_READ_INVALID_EXT 0x20010 to 0x2001f, in 'particles'"
+// lines[2]: "VK_DEVICE_FAULT_ADDRESS_TYPE_WRITE_INVALID_EXT 0x90000 to 0x900ff, in no known buffer"
+// lines[3]: "vendor fault: shader core 3, code 0x2a, data 0x7"
+```
 
-@hint
-`QueryDeviceFault` is Lesson 104's `QueryConservative` with `VK_EXT_DEVICE_FAULT_EXTENSION_NAME`,
-`VkPhysicalDeviceFaultFeaturesEXT` and `vkGetPhysicalDeviceFeatures2`. `std::snprintf` with `"0x%llx"` writes the
-hexadecimal; cast the number to `unsigned long long` first, which is what `%llx` reads. A small helper for that, and a
-`switch` over the seven types, fit in an unnamed namespace. `VkDeviceFaultVendorInfoEXT::description` is a `char`
-array: `std::string(v.description)` reads it up to its zero.
+**The contract.** `extension` is true exactly when the GPU lists `VK_EXT_device_fault`; only then are the two features
+read, each true exactly when it is `VK_TRUE`. `FaultAddressRange` gives the two formulas, a precision of 0 taken as 1;
+`DescribeFault` gives the lines above, in that order.
 
-@pseudo
-QueryDeviceFault(physical):
-    support = {}                          (all false)
-    support.extension = VK_EXT_device_fault is among the extensions
-    if not: return support
-    fault = { sType of VkPhysicalDeviceFaultFeaturesEXT }
-    vkGetPhysicalDeviceFeatures2(physical, { sType, pNext = &fault })
-    support.deviceFault = fault.deviceFault == VK_TRUE
-    support.deviceFaultVendorBinary = (the same for the vendor binary)
-    return support
+More cases, each a test's:
 
-FaultAddressRange(reported, precision):
-    p = 1 if precision is 0, else precision
-    return { reported & ~(p - 1), reported | (p - 1) }
+| The call | Result | Why |
+|---|---|---|
+| `FaultAddressRange(0x10234u, 0x100u)` | 0x10200 to 0x102ff | the low eight bits cleared, then set |
+| `FaultAddressRange(0x10234u, 1u)`, and the same with `0u` | 0x10234 to 0x10234 | nothing to clear; 0 taken as 1 |
+| `FaultAddressRange(0xfffffffffffffff0, 0x1000u)` | 0xfffffffffffff000 to 0xffffffffffffffff | the last page of the address space |
+| the read, with one region at 0x1ff00 of 0x111 bytes | named | its last byte is 0x20010, the block's first |
+| the read, with one region at 0x20018 of 8 bytes | named | inside the block, past the reported address |
+| the read, with "particles", "empty" (0x20018, size 0) and "sparks" (0x20010, 4 bytes) | ", in 'particles', 'sparks'" | in order; size 0 overlaps nothing |
+| a write at 0xffffffffffffff00, precision 0x10, with a region at 0xfffffffffffff000 of 0x1000 bytes | named | its last byte is 0xffffffffffffffff |
+| each of the seven types at 0x40000, precision 1 | its own name | |
 
-DescribeFault(description, addresses, vendor, regions):
-    lines = [ "device fault: " + description ]
-    for each address a:
-        r = FaultAddressRange(a.reportedAddress, a.addressPrecision)
-        line = TypeName(a.addressType) + " " + Hex(r.lower)
-               + " to " + Hex(r.upper)
-        names = each region k, in order, with k.size > 0 and
-                r.lower <= k.address + (k.size - 1) and
-                k.address <= r.upper, as 'k.name', joined by ", "
-        line += ", in " + names, or ", in no known buffer" if none
-        add line
-    for each vendor fault v:
-        add "vendor fault: " + v.description + ", code "
-            + Hex(v.vendorFaultCode) + ", data " + Hex(v.vendorFaultData)
-    return lines
+@byhand
+Q: The upper end made as the lower end plus the precision. What is `r` in the trace?
+A: 0x20010 to 0x20020: one byte past the block. The range test and the description test fail ("9 range: upper by adding" in `renders/mutations.out`).
+Q: The reported address kept as the lower end. What does the table's first row give?
+A: 0x10234 to 0x102ff ("9 range: reported as lower").
+Q: A precision of 0 not taken as 1. What does `FaultAddressRange(0x10234u, 0u)` give?
+A: 0x0 to 0xffffffffffffffff: every address ("9 range: precision 0 kept").
+Q: The numbers written in decimal after the "0x". What is `lines[1]`'s range?
+A: "0x131088 to 0x131103": 0x20010 is 131088 and 0x2001f is 131103 ("9 describe: hexadecimal in decimal").
+Q: A region found only when it holds the reported address. Which rows of the table change?
+A: Two rows. The region at 0x20018: not named, as it does not hold 0x20010. And the last page's: its address plus its size wraps to 0, so no reported address is below its end, and it is not named ("9 describe: regions by the reported address only").
+Q: The region's end, its address plus its size, compared in place of its last byte. Which row changes?
+A: The last page's: 0xfffffffffffff000 + 0x1000 wraps to 0, so the region is not named ("9 describe: end by address + size (wraps)").
+Q: The size-0 check left out. What does the three-region row give?
+A: ", in 'particles', 'empty', 'sparks'": 0x20018 plus one less than 0 wraps to 0x20017, inside the block ("9 describe: size 0 not excluded").
+Q: The extension never found, or the features read without it. What do the tests see on the course's GPU?
+A: Nothing: it has no `VK_EXT_device_fault`, so every field reads false either way, and every test passes ("9 support: extension never found (passes)", "9 support: features without the extension (passes)"). Checked only by reading your code.
+
+**Also required.** The text for an address type outside the seven: no test gives one, so checked only by reading. No
+validation error from `QueryDeviceFault`: the support test listens to the layer.
+
+**Write** `QueryDeviceFault`, `FaultAddressRange` and `DescribeFault`.
+
+@details Need a reminder? Bits, and hexadecimal text
+`a & b` keeps the bits set in both, `a | b` the bits set in either, and `~a` turns every bit over: so `x & ~m` clears
+the bits of `m` in `x`, and `x | m` sets them. `std::snprintf(buffer, sizeof buffer, "%llx", n)` writes `n`, an
+`unsigned long long`, in lower-case hexadecimal.
+@end
+
+@nudge
+Which of the two support steps must come first, and what do you return when the first finds nothing?
+
+@nudge
+What is precision - 1 as bits, for a power of two? And for 0?
+
+@nudge
+A region's last byte: why not compare its address plus its size?
 
 @mine
 
-@seen
+@seen All 8.
 
 # Run the tests
 
@@ -509,7 +456,7 @@ DescribeFault(description, addresses, vendor, regions):
 
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 108)
+REM this lesson
 TestEngine.bat 108
 REM this lesson and every one before it
 TestEngine.bat 108 upto
@@ -526,26 +473,28 @@ A fault is described by its addresses' types, ranges and buffers | the report
 The device fault support is what Vulkan reports for it | support
 
 **Done when** all 8 pass, and `TestEngine.bat 108 upto` passes too. Four need a GPU, and two of them the validation
-layer. No test reads a real device fault: the course's GPU has none to give, and no device was lost for this course.
+layer; without it they are skipped, and say so. No test reads a real device fault: the course's GPU has none to give.
 
-Of 31 small changes to the reference framework's code for this lesson, 27 were caught by these tests
-(`renders/mutations.py`, `renders/mutations.out`). Two of the four missed cannot be seen here: `VK_EXT_device_fault` never
-found, and its features read without it, both leave the support reading false on a GPU without the extension. The
-other two could be seen, and are only not tested: `Name` returning `VK_SUCCESS` whatever the call returned, because
-every test names its objects right (Step 7); and an `End` that records nothing, because the label test reads its
-report before the ends, and the layer reports no label left open (Step 3).
+@details Deeper: what these tests catch
+Of 31 small changes to the [[reference]] FRG's code for this lesson, 27 were caught by these tests
+(`renders/mutations.py`, `renders/mutations.out`). Two of the four missed need another GPU: `VK_EXT_device_fault`
+never found, and its features read without it. The other two could be seen by a test, and are not tested: `Name`
+returning `VK_SUCCESS` whatever the call returned (Step 7), and an `End` that records nothing (Step 7). The order the
+layer lists labels in is not tested either: another layer version may list them otherwise.
+@end
 
-**What the tests do not pin**: where the GPU was when a device is lost (Step 8: no device was lost here), a real
-device fault's report (Step 4), and the order the layer lists labels in, which the test does not read, since another
-layer version may list them otherwise. Nor the text for an address type outside the seven (Step 9), which no test
-gives.
+@details Deeper: where the GPU itself was
+`Where` is the regions the framework last saw submitted. With frames in flight, the GPU may still be on an earlier
+submission when the device is lost. Where the GPU itself was needs a marker the GPU writes as it goes: the extensions
+`VK_AMD_buffer_marker` and `VK_NV_device_diagnostic_checkpoints` are for that. This lesson builds neither, and no
+device was lost here to compare.
+@end
 
 @box At work
 Crash reports from players' machines are often all there is of a device lost: the regions open when it happened, the
-fault's addresses, and the names of the buffers they fall in. Engines write labels around every pass for this, and
-tools that capture GPU crashes can show the same labels and names. The framework asks for `VK_EXT_debug_utils` only
-when it validates (Step 5), so its release builds have no labels to report: a game that wants them adds the extension
-itself.
+fault's addresses, and the names of the buffers they fall in. Labels around every pass give the first of these. FRG
+asks for `VK_EXT_debug_utils` only when it validates (Step 5), so a game that wants labels in its release builds adds
+the extension itself.
 @end
 
 # Where this shows up next

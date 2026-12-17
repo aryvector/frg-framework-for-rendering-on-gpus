@@ -24,5 +24,4 @@ one past the end of the visible ones. Strictly smaller indices only.
         if (Key(objects[k]) < Key(objects[o]) || (Key(objects[k]) == Key(objects[o]) && k < o)) ++rank;
 ```
 
-`k < o`: the objects before this one, never itself. On the GPU the colleague's version would also write one slot past
-the visible objects, over a slot that should be black.
+`k < o`: the objects before this one, never itself.

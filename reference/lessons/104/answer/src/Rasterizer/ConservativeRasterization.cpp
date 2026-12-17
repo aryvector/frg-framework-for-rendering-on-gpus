@@ -41,7 +41,7 @@ std::vector<std::string> ValidateConservative(const ConservativeSupport& support
     std::vector<std::string> problems;
     if (mode == VK_CONSERVATIVE_RASTERIZATION_MODE_DISABLED_EXT) return problems;   // nothing asked of the device
     if (!support.extension)
-        problems.push_back("the device lacks VK_EXT_conservative_rasterization; layer 1.3.275 does not say so");
+        problems.push_back("the device lacks VK_EXT_conservative_rasterization; layer 1.4.357 does not say so");
     if (!(extraSize >= 0.0f && extraSize <= support.maxExtraPrimitiveOverestimationSize))   // in every mode; NaN fails both
         problems.push_back("an extra size of " + std::to_string(extraSize) + ", outside 0 to " +
                            std::to_string(support.maxExtraPrimitiveOverestimationSize) +

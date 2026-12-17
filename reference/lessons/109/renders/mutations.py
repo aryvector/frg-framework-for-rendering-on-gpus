@@ -1,33 +1,35 @@
-"""Lesson 109's mutations: each one change to the reference framework's Lesson 109 code (refimpl.cpp), a mistake against
-one of the page's rules, named with its step. Test109LayerTools.cpp must catch every one, except those marked (passes):
-the ones the page says no test can see here ("checked only by reading it").
-    python3 mutations.py COURSE > mutations.out                         (the course's layer, 1.4.357)
-The tests, TestMain and TestCraft are compiled once; refimpl.cpp is compiled as lessonkit/fastref.py's pieces, so a
-mutation recompiles only the piece it changed, then links. -O0, as before: the tests' results do not depend on the
-optimisation. ONLY='name|name' runs only those (and "unchanged"). KEEP=folder keeps each run's whole test output. Each search string must occur exactly once.
-The first line names the validation layer that ran."""
-import os, shutil, subprocess, sys, tempfile
+"""Lesson 109's mutations: each one change to the reference engine's Lesson 109 code (refimpl.cpp), a mistake against
+one of the page's rules, named with its step. Test109LayerTools.cpp must catch every one not marked "(passes)".
+    python mutations.py <your course folder> > mutations.out      (in a shell where cl runs: a VS Developer prompt)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (validation layer 1.4.357,
+shaderc) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, for the tests that need a GPU.
+The tests (TestMain.cpp, TestCraft.cpp and Test109LayerTools.cpp) are compiled once, before the loop, with
+TestEngine.bat's flags, against the reference's headers copied over the course's; each mutation compiles the changed
+refimpl.cpp again, links, and runs the tests.
+In cmd, `set "ONLY=name|name"` first runs only those (with "unchanged"); `set KEEP=folder` keeps each run's whole test
+output there, as <name>.txt; `set DRYRUN=1` only checks the search strings.
+Verdicts: CAUGHT when a test fails or crashes, or the whole program ends before the tests' summary (its exit code and
+last line printed); MISSED when every test passed; BUILD FAILED when it does not compile.
+A name ending "(passes)" breaks a rule no test of this lesson can see: the page says "checked only by reading it", and
+the run shows that the tests pass."""
+import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, '/tmp/bundle/lessonkit')
-import fastref  # noqa: E402
 
-C = Path(sys.argv[1]); H = Path('/tmp/bundle/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     # Step 8: asking for the tools
-    ('8 plan: best practices first', '    if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);', '    if (asked(LayerTool::BestPractices)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);\n    if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);'),
+    ('8 plan: best practices first', '    if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);\n    if (asked(LayerTool::GpuAssisted)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);\n    if (asked(LayerTool::DebugPrintf)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);\n    if (asked(LayerTool::BestPractices)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);', '    if (asked(LayerTool::BestPractices)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);\n    if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);\n    if (asked(LayerTool::GpuAssisted)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);\n    if (asked(LayerTool::DebugPrintf)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);'),
     ('8 plan: sync never added', '    if (asked(LayerTool::Synchronization)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);', ''),
-    ('8 plan: printf planned as GPU-assisted', '            plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);', '            plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);'),
-    ('8 plan: printf kept with GPU-AV', '        if (asked(LayerTool::GpuAssisted))   // layer 1.3.275 turns printf off itself; say so, and leave it out', '        if (false)'),
+    ('8 plan: printf planned as GPU-assisted', '    if (asked(LayerTool::DebugPrintf)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT);', '    if (asked(LayerTool::DebugPrintf)) plan.enables.push_back(VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT);'),
     ('8 enables: semicolons', '        text += (text.empty() ? "" : ",") + std::string(name);', '        text += (text.empty() ? "" : ";") + std::string(name);'),
     ('8 enables: GPU-assisted misspelt', '? "VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT"', '? "VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED"'),
-    ('8 request: never set', '    else setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);', '    else (void)enables;'),
-    ('8 request: a name the layer does not read', '    else setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);', '    else setenv("VK_LAYER_ENABLES_UNREAD", enables.c_str(), 1);'),
-    ('8 request: problems ignored', '    if (!plan.problems.empty()) return Error(ErrorCode::InvalidArgument, plan.problems.front());', ''),
-    ('8 request: set, then refused', '    if (!plan.problems.empty()) return Error(ErrorCode::InvalidArgument, plan.problems.front());\n    const std::string enables = LayerToolEnables(plan);', '    const std::string enables = LayerToolEnables(plan);\n    setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);\n    if (!plan.problems.empty()) return Error(ErrorCode::InvalidArgument, plan.problems.front());'),
+    ('8 request: never set', '    _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());', '    (void)enables;'),
+    ('8 request: a name the layer does not read', '    _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());', '    _putenv_s("VK_LAYER_ENABLES_UNREAD", enables.c_str());'),
     ('8 request: VK_LAYER_ENABLES not checked', "    if (!enables.empty() && manifest != nullptr && *manifest != '\\0' && enables != manifest)", '    if (false)'),
     ('8 request: refused under the same tools', "*manifest != '\\0' && enables != manifest)", "*manifest != '\\0')"),
-    ('8 request: an empty plan sets an empty value', '    if (enables.empty()) unsetenv("VK_KHRONOS_VALIDATION_ENABLES");', '    if (enables.empty()) setenv("VK_KHRONOS_VALIDATION_ENABLES", "", 1);'),
+    ('8 request: an empty plan leaves the variable', '    _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());', '    if (!enables.empty()) _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());'),
     # Step 9: hearing and reading what the tools say
     ('9 listener: null callback taken', '    if (!callback) return Error(ErrorCode::InvalidArgument, "a listener needs a callback");\n', ''),
     ('9 listener: no severity taken', '    if (severities == 0u) return Error(ErrorCode::InvalidArgument, "a listener needs at least one severity");\n', ''),
@@ -43,61 +45,72 @@ M = [
     ('9 listener: severity always info', '    m.severity = SeverityOf(severity);\n', ''),
     ('9 listener: VK_TRUE returned (passes)', '    return VK_FALSE;   // what the specification asks of an application: the call goes on', '    return VK_TRUE;'),
     ('9 tool: sync anywhere (passes)', '    if (messageId.starts_with("SYNC-")) return LayerTool::Synchronization;', '    if (messageId.find("SYNC") != std::string_view::npos) return LayerTool::Synchronization;'),
-    ('9 tool: best practices by 1.3.275\'s prefix only', '    if (messageId.find("BestPractices") != std::string_view::npos) return LayerTool::BestPractices;', '    if (messageId.starts_with("UNASSIGNED-BestPractices")) return LayerTool::BestPractices;'),
     ('9 tool: VUIDs called GPU-assisted', '    return std::nullopt;   // a VUID: the core checks\', or GPU-assisted validation\'s', '    return LayerTool::GpuAssisted;'),
-    ('9 printf: any message ID', '    if (message.id != "WARNING-DEBUG-PRINTF" && message.id != "VVL-DEBUG-PRINTF") return {};   // not printf\'s setup error\n', ''),
-    ('9 printf: 1.4.357 ID not known', ' && message.id != "VVL-DEBUG-PRINTF") return {};', ') return {};'),
-    ('9 printf: 1.4.357 layout not read', '    if (header != std::string_view::npos) return std::string(all.substr(header + 13u));\n', ''),
-    ('9 printf: line break kept', 'return std::string(all.substr(header + 13u));', 'return std::string(all.substr(header + 12u));'),
-    ('9 printf: last bar', '    const size_t bar = all.find("| ", id);', '    const size_t bar = all.rfind("| ");'),
-    ('9 printf: call kept', '    if (text.starts_with("vk") && call != std::string_view::npos) text.remove_prefix(call + 4u);   // the call it came from', ''),
-    ('9 printf: call stripped without vk', '    if (text.starts_with("vk") && call != std::string_view::npos) text.remove_prefix(call + 4u);', '    if (call != std::string_view::npos) text.remove_prefix(call + 4u);'),
+    ('9 printf: any message ID', '    if (message.id != "VVL-DEBUG-PRINTF") return {};   // a shader\'s print, and nothing else\n', ''),
+    ('9 printf: the whole text when no landmark', '    if (header == std::string::npos) return {};', '    if (header == std::string::npos) return message.text;'),
+    ('9 printf: line break kept', 'return message.text.substr(header + 13u);', 'return message.text.substr(header + 12u);'),
+    ('9 printf: after the last line break', '    const size_t header = message.text.find("DebugPrintf:\\n");   // the call, then this line, then the words\n    if (header == std::string::npos) return {};\n    return message.text.substr(header + 13u);', '    const size_t header = message.text.rfind(\'\\n\');\n    if (header == std::string::npos) return {};\n    return message.text.substr(header + 1u);'),
 ]
-for name, a, b in M: assert REF.count(a) == 1, (name, REF.count(a))
+for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
 
-V = C / 'frg'
-W = Path(tempfile.mkdtemp())
-shutil.copytree(V / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-FLAGS = ['-std=c++20', '-O0', '-I', str(W / 'include'), '-I', str(V / 'third_party'), '-I', str(V / 'tests'), '-DFRG_HAS_SHADERC=1']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
-TESTS = []
-for t in ('TestMain', 'TestCraft', 'Test109LayerTools'):          # compiled once, before the loop
-    o = W / f'{t}.o'
-    subprocess.run(['g++', *FLAGS, '-c', str(V / 'tests' / f'{t}.cpp'), '-o', str(o)], check=True)
-    TESTS.append(str(o))
+SDK = os.environ['VULKAN_SDK']
+W = Path(tempfile.mkdtemp(prefix='mut109-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')                  # TestMain.cpp reads Progress.hpp
+shutil.copytree(H / 'include', W / 'frg' / 'include', dirs_exist_ok=True)       # the reference's headers over the course's
+F = W / 'frg'
+FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
+         '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1',          # TestEngine.bat's, with shaderc
+         '/I', 'include', '/I', 'third_party', '/I', 'tests', '/I', SDK + '\\Include']
+LINK = ['/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib', 'shaderc_shared.lib']
+env = {**os.environ, 'FRG_NO_RECORD': '1', 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
+for k in ('VK_KHRONOS_VALIDATION_ENABLES', 'VK_LAYER_ENABLES'): env.pop(k, None)
+TESTS = []                                            # compiled once: no mutation touches them
+for t in ('TestMain', 'TestCraft', 'Test109LayerTools'):
+    subprocess.run(['cl'] + FLAGS + ['/c', f'tests\\{t}.cpp', f'/Fo:{t}.obj'], cwd=F, check=True, capture_output=True)
+    TESTS.append(f'{t}.obj')
+KEEP = os.environ.get('KEEP', '')
+if KEEP: os.makedirs(KEEP, exist_ok=True)
 
 
-def run(src):
+def errors(text):
+    return [l.strip() for l in (text or '').splitlines() if re.search(r'error (C|LNK)\d', l)][:2]
+
+
+def run(src, name):
+    (F / 'refimpl.cpp').write_text(src, encoding='utf-8')
+    c = subprocess.run(['cl'] + FLAGS + ['/c', 'refimpl.cpp', '/Fo:refimpl.obj'], cwd=F, capture_output=True, text=True,
+                       errors='replace')
+    if c.returncode: return 'BUILD FAILED', errors(c.stdout)
+    b = subprocess.run(['cl', '/nologo', *TESTS, 'refimpl.obj', '/Fe:t.exe'] + LINK, cwd=F, capture_output=True,
+                       text=True, errors='replace')
+    if b.returncode: return 'BUILD FAILED', errors(b.stdout)
     try:
-        objs = fastref.objects(src, FLAGS, cwd=str(V))
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', [l for l in (e.stderr or '').splitlines() if 'error' in l][:2]
-    b = subprocess.run(['g++', *TESTS, *objs, '-lshaderc', '-o', str(W / 't'), '-pthread', '-lvulkan'], capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', [l for l in b.stderr.splitlines() if 'error' in l or 'undefined' in l][:2]
-    r = subprocess.run([str(W / 't'), '-r=plain'], cwd=V, capture_output=True, text=True, env=env, timeout=600)
-    if os.environ.get('KEEP'):                        # KEEP=folder: each run's whole test output, as <name>.txt
-        Path(os.environ['KEEP'], CURRENT.replace('/', '_') + '.txt').write_text(r.stdout + r.stderr)
+        r = subprocess.run([str(F / 't.exe'), '-r=plain'], cwd=F, capture_output=True, text=True, errors='replace',
+                           env=env, timeout=600)
+    except subprocess.TimeoutExpired:
+        return 'TIMED OUT after 600 s', ['(timed out)']
+    if KEEP: Path(KEEP, re.sub(r'[^A-Za-z0-9.-]+', '_', name) + '.txt').write_text(r.stdout + r.stderr, encoding='utf-8')
     lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if 'passing' in l), None)
-    failed = [l.strip() for l in lines if l.strip().startswith('FAILED')]
-    if passing is None: return f'CRASHED (exit {r.returncode})', failed or [f'CRASHED (exit {r.returncode})']
-    return passing, failed
+    named = [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), None)
+    if passing is None:                               # the whole program ended before its summary: caught
+        last = next((l.strip() for l in reversed(lines) if l.strip()), '(nothing printed)')
+        return f'no summary: the test program ended with exit code 0x{r.returncode & 0xFFFFFFFF:08X}', named + [
+            'last line: ' + last]
+    return passing, named
 
 
-layer = subprocess.run('vulkaninfo --summary 2>/dev/null | grep -o "VK_LAYER_KHRONOS_validation .*" | head -1', shell=True,
-                       capture_output=True, text=True).stdout.split()
-print(f'the validation layer: {layer[-3] if len(layer) >= 3 else "not found"}', flush=True)
-CURRENT = 'unchanged'
-if os.environ.get('KEEP'): os.makedirs(os.environ['KEEP'], exist_ok=True)
-p, f = run(REF)
+p, f = run(REF, 'unchanged')
 print(f'{"unchanged":55s} {p.split(".")[0]}  {f}', flush=True)
 ONLY = os.environ.get('ONLY', '')
 for name, a, b in M:
     if ONLY and name not in ONLY.split('|'): continue
-    CURRENT = name
-    p, f = run(REF.replace(a, b))
-    verdict = 'BUILD FAILED' if p == 'BUILD FAILED' else 'CAUGHT' if f else 'MISSED'
-    print(f'{name:55s} {verdict} {p.split(".")[0] if verdict != "BUILD FAILED" else ""}  {f}', flush=True)
-shutil.rmtree(W)
-shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(FLAGS) + '|' + str(V)), ignore_errors=True)   # this run's objects
+    p, f = run(REF.replace(a, b), name)
+    if p == 'BUILD FAILED':
+        print(f'{name:55s} BUILD FAILED  {f}', flush=True); continue
+    caught = f or p.startswith('no summary')
+    print(f'{name:55s} {"CAUGHT" if caught else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

@@ -39,7 +39,7 @@ def ranges():
     """Steps 1 and 2: the instance list, each command's range on it, and the ids (the test card, draws.bin)."""
     s = Svg(760, 330, 'l107-ranges')
     s.text(20, 18, 'the 20 slots of the instance list, each with its object id, the room after it, and each command\'s range', 12, INK, bold=True)
-    x0, w = 160, 24
+    x0, w = 190, 23
     for i in range(ROOM):
         past = i >= LIST
         s.parts.append(f'<rect x="{x0 + i * w}" y="36" width="{w - 2}" height="22" fill="{COL["red"][0] if past else "#EDF2F7"}" stroke="#A0AEC0" stroke-width="0.6"{" stroke-dasharray=\"3 2\"" if past else ""}/>')
@@ -58,7 +58,7 @@ def ranges():
             tx = x0 + first * w + 8 if first < LIST else x0
             s.text(tx, y + 13, f'starts at {first}, {where}: no slot drawn' if first < LIST else f'no instances; its first instance, {first}, is {where}, and nothing is read', 10, SOFT)
             continue
-        s.text(20, y + 13, f'command {c}: {first} to {first + n - 1}', 11, INK, bold=True)
+        s.text(20, y + 13, f'command {c}: slots {first} to {first + n - 1}', 11, INK, bold=True)
         col = 'red' if first + n > LIST else 'blue'
         s.rect(x0 + first * w, y + 2, n * w - 2, 16, col, rx=3)
     s.text(20, 304, 'Commands 1 and 7 share slots 5 and 6; 2 and 4 share 18 and 19. Command 4 runs past the list; slot 10 names object 70', 11, INK)
@@ -112,13 +112,13 @@ def overlap():
         s.parts.append(f'<line x1="{x0 + (first - lo) * w - 1}" y1="{y - 2}" x2="{x0 + (first - lo) * w - 1}" y2="{y + 14}" stroke="#4A5568" stroke-width="2"/>')
 
     rows = [
-        (40, 3, 9, [(1, 4, 3, 'blue'), (7, 5, 2, 'blue')], 'commands 1 and 7: 4 to 6, 5 to 6',
+        (40, 3, 9, [(1, 4, 3, 'blue'), (7, 5, 2, 'blue')], 'commands 1 and 7: slots 4 to 6, 5 to 6',
          'each starts before the other ends: they share 5 and 6'),
-        (110, 0, 8, [(0, 0, 4, 'blue'), (1, 4, 3, 'blue')], 'commands 0 and 1: 0 to 3, 4 to 6',
+        (110, 0, 8, [(0, 0, 4, 'blue'), (1, 4, 3, 'blue')], 'commands 0 and 1: slots 0 to 3, 4 to 6',
          'command 0 ends at 4, where command 1 starts: no slot shared'),
-        (180, 8, 14, [(6, 9, 3, 'blue'), (5, 10, 0, None)], 'command 6, 9 to 11; command 5, empty at 10',
+        (180, 8, 14, [(6, 9, 3, 'blue'), (5, 10, 0, None)], 'command 6: slots 9 to 11; command 5: empty at 10',
          '10 is before 12 and 9 before 10, yet 5 draws no slot: empty first'),
-        (250, 16, 24, [(4, 18, 4, 'red')], 'command 4: 18 to 21, a list of 20',
+        (250, 16, 24, [(4, 18, 4, 'red')], 'command 4: slots 18 to 21, a list of 20',
          'its end, 22, is past 20: the range is broken; its ids are read at 18 and 19 only'),
     ]
     for y, lo, hi, cmds, left, note in rows:
@@ -244,7 +244,7 @@ def printf_path():
     s.text(20, 18, 'App B: from the shader to the marker, across two frames', 12, INK, bold=True)
     s.text(20, 48, 'frame 0', 11, INK, bold=True)
     s.box(90, 30, 150, 44, ['meadow.frag', 'debugPrintfEXT(...)'], 'blue', 11, bold_first=True)
-    s.box(280, 30, 190, 44, ['the layer\'s buffer', '1024 bytes a command buffer'], 'amber', 11, bold_first=True)
+    s.box(280, 30, 190, 44, ['the layer\'s buffer', '1024 bytes by default'], 'amber', 11, bold_first=True)
     s.arrow(240, 52, 278, 52)
     s.text(20, 118, 'the wait', 11, INK, bold=True)
     s.text(20, 132, 'for frame 0', 9, SOFT)

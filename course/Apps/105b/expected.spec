@@ -14,7 +14,7 @@ hint texture(grass, uv), not textureLod or texelFetch.
 
 requires OpTerminateInvocation or OpDemoteToHelperInvocation
 title The cut-out discards
-why A cut-out is drawn opaque, with its gaps thrown away: a fragment whose alpha is below 0.5 is discarded (Lesson 44, Step 6). discard compiles to OpTerminateInvocation with glslang up to 15.3 (the course machine has 15.1), and to OpDemoteToHelperInvocation with glslang 15.4 and later for Vulkan 1.3: either passes. Without it, the left hedge is a solid band, gaps and all.
+why A cut-out is drawn opaque, with its gaps thrown away: a fragment whose alpha is below 0.5 is discarded (Lesson 44, Step 6). discard compiles to OpTerminateInvocation with glslang up to 15.3, and to OpDemoteToHelperInvocation with glslang 15.4 and later (the Vulkan SDK 1.4.357 has 16.4.0) for Vulkan 1.3: either passes. Without it, the left hedge is a solid band, gaps and all.
 hint If the push says cut-out and the texel's alpha is below 0.5: discard.
 
 pixel 10 10 rgb 102 161 235 tol 3
