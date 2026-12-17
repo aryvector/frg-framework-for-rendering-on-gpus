@@ -101,8 +101,8 @@ first `min(count, 400)` slots.
 | `--faults none` or `--faults planted` | the culling's faults, made on purpose: boat 6 left out, boat 7 kept, boat 8 kept twice | none |
 
 The checks run with `--frames 3 --faults planted` (the spec's `args` line): frame 2 is captured, and it shows the
-check of frame 1's list. Without the faults every boat is green, grey or amber. Try `--window` on a machine with a
-display: this course's machine has none, so no window has been opened here.
+check of frame 1's list. Without the faults every boat is green, grey or amber. Try `--window` to watch it in a
+window: `RunApps.bat 112a window`.
 
 ## The checks (`expected.spec`)
 

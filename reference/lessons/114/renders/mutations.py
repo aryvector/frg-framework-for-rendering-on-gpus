@@ -1,28 +1,35 @@
-"""Lesson 114's mutations: each one change to the reference implementation's Lesson 114 code; Test114AccelerationInputs.cpp
-must catch every one.
-    python3 mutations.py COURSE > mutations.out
-A mutation whose name starts with 'header:' changes AlignUp in the reference header RayTracing/AccelerationInputs.hpp.
-The tests (TestMain, TestCraft, Test114AccelerationInputs) are compiled once, before the loop; refimpl.cpp is compiled as
-lessonkit/fastref.py's pieces, so a mutation of refimpl.cpp recompiles only the piece it changed, then everything is
-linked and run, one mutation at a time. A header mutation gets an include tree of its own, the lesson's tests compiled
-again against it, and every piece compiled again with it: refimpl.cpp calls AlignUp too (AsBuild, Lesson 118), and two
-different inline bodies of one function in one program would let the linker keep either. The flags are the earlier
-runner's (-O0: the tests' results do not depend on the optimisation).
-ONLY='name|name' runs only those (with "unchanged"); KEEP=file keeps the whole test output of the last run; python3 /home/you/frgtools/mutcheck.py 114 counts the refimpl.cpp
-search strings without running anything (the header's are asserted below).
-A mutation is CAUGHT when a test fails and the run completes (its passing count plus its FAILED lines make every test);
-CRASHED when tests are missing from the count; MISSED when nothing failed; BUILD FAILED when it does not compile. A name
-ending "(does not build)" breaks a rule the compiler holds: the run shows BUILD FAILED (here C++ refuses a definition
-that differs from the constexpr declaration).
-The last three mutations were added for the FRG edition (13 November 2026), one for each rule that had none."""
+"""Lesson 114's mutations: each one change to the reference engine's Lesson 114 code, a mistake against one rule of
+Steps 8 to 10. Test114AccelerationInputs.cpp must catch every one.
+    python mutations.py <your course folder> > mutations.out      (Git Bash or cmd; TestEngine.bat finds cl)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), as TestEngine.bat builds: cl, /W3, and Mesa's
+lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, for the one test that needs a GPU, with validation layer 1.4.357 and the
+tests' messenger, which returns VK_TRUE: the layer stops each call it reports.
+Each mutation edits refimpl.cpp, puts it in a copy of the course's frg/ as its only source (src/Reference.cpp), and
+runs TestEngine.bat 114 there, as the learner runs it from a Windows prompt (Git's Unix tools off PATH). The reference's
+headers are copied over the course's once, before the first run. A mutation whose name starts with 'header:' changes
+AlignUp in the reference header RayTracing/AccelerationInputs.hpp instead, for that run only: the tests and
+refimpl.cpp, which calls AlignUp too, are compiled with the same header. TestEngine.bat builds every file again on
+each run. A run still going after LIMIT seconds is ended with taskkill /T /F, and what it printed up to then is
+reported.
+ONLY='name|name' runs only those (a name that matches none runs only "unchanged"). PART=k/n runs every n-th mutation
+from the k-th (part 1 also runs "unchanged"). DRYRUN=1 checks every search string and stops before any compile.
+KEEP=DIR writes what each run printed to DIR/<name>.txt. BASE='FAILED   name|...' gives the unchanged run's failures
+to a part that does not run it.
+Each search string must occur exactly once in refimpl.cpp (a header mutation's, in the header).
+A mutation is CAUGHT when a test fails or crashes that the unchanged run passed, or the whole run crashes; MISSED when
+its failures are only the unchanged run's, or none; WAITS (a function is still to write), NOT BUILT (the mutation
+does not compile: "header: AlignUp not constexpr (does not build)" breaks a rule the compiler holds, a definition
+that differs from the constexpr declaration), NO COUNT (no summary line: nothing to count).
+The last three mutations were added for the FRG edition (13 November 2026), one for each rule that had none.
+Moved to Windows on 17 December 2026, the list of 38 mutations unchanged."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, '/tmp/bundle/lessonkit')
-import fastref
 
-C = Path(sys.argv[1]); H = Path('/tmp/bundle/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
-HDR = (H / 'include' / 'RayTracing' / 'AccelerationInputs.hpp').read_text()
+C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
+HDR = (H / 'include' / 'RayTracing' / 'AccelerationInputs.hpp').read_text(encoding='utf-8')
+LIMIT = 900   # seconds: a run builds every file again first
 M = [
     ('maxVertex: the count', '    t.maxVertex = mesh.vertexCount == 0u ? 0u : mesh.vertexCount - 1u;', '    t.maxVertex = mesh.vertexCount;'),
     ('maxVertex: no vertices wraps', '    t.maxVertex = mesh.vertexCount == 0u ? 0u : mesh.vertexCount - 1u;', '    t.maxVertex = mesh.vertexCount - 1u;'),
@@ -65,77 +72,69 @@ M = [
 ]
 
 for name, a, b in M: assert (HDR if name.startswith('header:') else REF).count(a) == 1, name
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp and the header: every search string found exactly once'); sys.exit(0)
 
-W = Path(tempfile.mkdtemp())
-shutil.copytree(C / 'frg' / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-FRG = C / 'frg'
-
-
-def flags(inc):
-    return ['-std=c++20', '-O0', '-I', str(inc), '-I', 'third_party', '-I', 'tests', '-DFRG_HAS_SHADERC=1']
-
-
-FLAGS = flags(W / 'include')
-LIBS = ['-lshaderc', '-pthread', '-lvulkan']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
-TESTS = []                                            # compiled once: no mutation of refimpl.cpp touches them
-for t in ('TestMain', 'TestCraft', 'Test114AccelerationInputs'):
-    o = W / f'{t}.o'
-    subprocess.run(['g++', *FLAGS, '-c', f'tests/{t}.cpp', '-o', str(o)], cwd=FRG, check=True)
-    TESTS.append(str(o))
-
-
-def errors(text):
-    return [l for l in (text or '').splitlines() if 'error' in l][:2]
+W = Path(tempfile.mkdtemp(prefix='mut114-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+for d in ('lessons', 'apps', 'progress'): (W / d).mkdir()
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')
+for f in (C / 'lessons').glob('*.html'): (W / 'lessons' / f.name).touch()
+for f in (W / 'frg' / 'src').rglob('*.cpp'): f.unlink()
+for f in (H / 'include').rglob('*.hpp'):                       # the reference's headers, its templates written in
+    (W / 'frg' / 'include' / f.relative_to(H / 'include')).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(f, W / 'frg' / 'include' / f.relative_to(H / 'include'))
+# As from a Windows prompt: Git's Unix folders off PATH, or `find` and `sort` in the .bat resolve to the Unix tools.
+PATH = [p for p in os.environ['PATH'].split(os.pathsep)
+        if not any(s in p.lower().replace('\\', '/') + '/' for s in ('/git/usr/', '/git/mingw64/', '/git/bin/'))]
+env = {**os.environ, 'PATH': os.pathsep.join(PATH), 'FRG_NO_RECORD': '1'}
+KEEP = Path(os.environ['KEEP']) if os.environ.get('KEEP') else None
+if KEEP: KEEP.mkdir(parents=True, exist_ok=True)
+CRASH = re.compile(r'(?i)crash|exception|violation|divide|0xc0')
 
 
-def run(src, fl=FLAGS, tests=TESTS):
+def run(ref, hdr=None):
+    (W / 'frg' / 'src' / 'Reference.cpp').write_text(ref, encoding='utf-8')
+    (W / 'frg' / 'include' / 'RayTracing' / 'AccelerationInputs.hpp').write_text(hdr or HDR, encoding='utf-8')
+    p = subprocess.Popen(['cmd', '/c', str(W / 'frg' / 'TestEngine.bat'), '114'], cwd=W / 'frg', stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors='replace', env=env)
+    stopped = False
     try:
-        objs = fastref.objects(src, fl, cwd=FRG)       # only the piece a mutation changed is compiled again
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', errors((e.output or '') + (e.stderr or ''))
-    b = subprocess.run(['g++', *tests, *objs, '-o', str(W / 't'), *LIBS], cwd=FRG, capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr)
-    try:
-        r = subprocess.run([str(W / 't'), '-r=plain'], cwd=FRG, capture_output=True, text=True, env=env, timeout=600)
+        out, _ = p.communicate(timeout=LIMIT)
     except subprocess.TimeoutExpired:
-        return 'TIMED OUT after 600 s', []
-    if os.environ.get('KEEP'):                        # KEEP=file: the whole test output of the last run, kept
-        Path(os.environ['KEEP']).write_text(r.stdout + r.stderr)
-    lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if re.match(r'^\s*\d+ of \d+ passing', l)), '?')
-    return passing, [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]   # a crash is said as one
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)   # the run and every process it started
+        stopped = True
+        out, _ = p.communicate()
+    lines = out.splitlines()
+    failed = [l.strip() for l in lines if l.startswith('  FAILED') or l.startswith('  CRASHED')]
+    if 'BUILD FAILED' in lines:      # cl's first error, without its folder: "file(line): error Cnnnn: ..."
+        err = next((re.sub(r'^.*\\frg\\', '', l.strip()) for l in lines if re.search(r'error C\d', l)), 'see build.log')
+        return 'NOT BUILT', 'BUILD FAILED', [err[:200]], lines
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), 'no summary')
+    if passing == 'no summary' and any('they crashed' in l for l in lines):   # the whole run died: TestEngine.bat says so
+        return 'CAUGHT', 'the run crashed, no summary', failed, lines
+    if stopped: passing = f'stopped with taskkill after {LIMIT} s; {passing}'
+    verdict = 'CAUGHT' if set(failed) - BASE else 'WAITS' if any('waiting for functions' in l for l in lines) else \
+              'MISSED' if passing != 'no summary' else 'NO COUNT'
+    return verdict, passing.split('.')[0], failed, lines
 
 
-def run_header(header, name):
-    inc = W / ('include_' + re.sub(r'[^A-Za-z0-9]+', '_', name))   # a tree of its own: its flags, its fastref objects
-    shutil.copytree(W / 'include', inc)
-    (inc / 'RayTracing' / 'AccelerationInputs.hpp').write_text(header)
-    fl = flags(inc)
-    o = W / f'{inc.name}_T114.o'
-    b = subprocess.run(['g++', *fl, '-c', 'tests/Test114AccelerationInputs.cpp', '-o', str(o)], cwd=FRG,
-                       capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr)
-    return run(REF, fl, [TESTS[0], TESTS[1], str(o)])
-
-
-def verdict(p, f):
-    if p == 'BUILD FAILED': return 'BUILD FAILED'
-    if p.startswith('TIMED OUT'): return p
-    m = re.match(r'(\d+) of (\d+) passing', p)
-    whole = bool(m) and int(m.group(1)) + len([x for x in f if x.startswith('FAILED')]) == int(m.group(2))
-    if not whole: return 'CRASHED'
-    return 'CAUGHT' if f else 'MISSED'
-
-
-p, f = run(REF)
-print(f'{"unchanged":40s} {p.split(".")[0]}  {f}', flush=True)
-ONLY = os.environ.get('ONLY', '')   # 'a|b': run only these, for a quick check
-for name, a, b in M:
-    if ONLY and name not in ONLY.split('|'): continue
-    p, f = run_header(HDR.replace(a, b), name) if name.startswith('header:') else run(REF.replace(a, b))
-    v = verdict(p, f)
-    shown = p.split(".")[0] if v in ('CAUGHT', 'MISSED', 'CRASHED') else ''
-    print(f'{name:40s} {v} {shown}  {f}', flush=True)
-shutil.rmtree(W)
+BASE = {x for x in os.environ.get('BASE', '').split('|') if x}   # the unchanged run's failures
+ONLY = os.environ.get('ONLY', '')
+k, n = (int(x) for x in os.environ.get('PART', '1/1').split('/'))
+JOBS = [(name, a, b) for i, (name, a, b) in enumerate(M) if i % n == k - 1 and (not ONLY or name in ONLY.split('|'))]
+if k == 1:
+    v, p, f, _ = run(REF)
+    BASE = set(f)
+    print(f'{"unchanged":40s} {p}  {f}', flush=True)
+for name, a, b in JOBS:
+    v, p, f, lines = run(REF, HDR.replace(a, b)) if name.startswith('header:') else run(REF.replace(a, b))
+    if KEEP:
+        (KEEP / (re.sub(r'[^A-Za-z0-9]+', '_', name).strip('_') + '.txt')).write_text(
+            ''.join(l.replace(str(W), '<copy>') + '\n' for l in lines), encoding='utf-8')
+    print(f'{name:40s} {v} {p}  {f}', flush=True)
+    if p.startswith('the run crashed') or any(x.startswith('CRASHED') for x in f):
+        for l in lines:
+            if CRASH.search(l) and not l.startswith('  FAILED') and not l.startswith('  CRASHED'):
+                print(f'    | {l.strip()}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

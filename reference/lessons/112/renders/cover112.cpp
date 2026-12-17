@@ -1,7 +1,7 @@
 // Lesson 112, App A, worked out apart from the app: the 200 boats as the README makes them, the reference with the
 // band 10 u times the sum of the terms' sizes (the page's) and with 5 u (rounding to nearest, which no shader here is
 // promised), how near the seeded boats come to a plane, and which boats' discs lie on a checked boat's middle pixel.
-// Run by cover112.sh.
+// Run by cover112.py.
 #include <Common/CpuRandom.hpp>
 #include <Common/Maths.hpp>
 #include <array>

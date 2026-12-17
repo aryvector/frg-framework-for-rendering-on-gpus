@@ -35,7 +35,7 @@ hint Compare the dot product with kSunCosRadius, the cosine of 2.2 degrees: more
 
 pixel 415 126 rgb 237 195 171 tol 4
 title Just outside the disc, the glow
-why 22 pixels above the centre is 2.9 degrees from the sun: outside the disc, where the sky's colour is lit by the glow, the dot product to the power 400.
+why 22 pixels above the centre is 2.6 degrees from the sun: outside the disc, where the sky's colour is lit by the glow, the dot product to the power 400.
 hint kSunCosRadius is a cosine, 0.99926; the glow is kSunColour times 0.6 times the dot product to the power 400, added to the sky.
 
 pixel 600 300 rgb 197 137 87 tol 3

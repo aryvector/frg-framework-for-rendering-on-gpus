@@ -82,8 +82,8 @@ rim `3B4B6B` within 1.5 pixels of its edge.
 ## Options
 
 None of its own. The checks run with `--frames 2` (the spec's `args` line): frame 1 is captured, and its panel shows the
-statistics of frame 0; frame 0's has no answer yet. Try `--window` on a machine with a display: this course's machine
-has none, so no window has been opened here.
+statistics of frame 0; frame 0's has no answer yet. Try `--window` to watch it in a window: `RunApps.bat 112b
+window`.
 
 ## The checks (`expected.spec`)
 

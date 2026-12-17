@@ -77,7 +77,7 @@ FRG_TEST("The storage buffer ends where the last structure does",
 
 FRG_TEST("Batched builds get scratch regions of their own",
          "In one build command, no two scratch regions may overlap (VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704): "
-         "shared, the process was killed before the build command finished (Lesson 118, Step 4). With alignment 8: 0, 1,000 and "
+         "shared, the process crashed before the build command finished (Lesson 118, Step 4). With alignment 8: 0, 1,000 and "
          "4,000, 4,500 in all.",
          "Each region after the last, at the next multiple of scratchAlignment.")
 {
@@ -368,7 +368,7 @@ FRG_TEST("On the GPU: three structures in one buffer, built in one command, as t
         const AsMemoryPlan plan = PlanAsMemory(sizes, align, BuildRecording::Batched);
         REQUIRE(ValidateAsPlan(plan, sizes, align, BuildRecording::Batched).empty());
         // The test's own check before anything is built, whatever ValidateAsPlan said: scratch regions that share bytes in
-        // one build command killed the measuring process (Lesson 118, Step 4), and these tests share one process.
+        // one build command crashed the measuring process (Lesson 118, Step 4), and these tests share one process.
         REQUIRE(plan.structureOffsets.size() == 3u);
         REQUIRE(plan.scratchOffsets.size() == 3u);
         for (size_t i = 0; i < 3u; ++i)

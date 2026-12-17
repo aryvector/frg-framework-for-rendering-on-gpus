@@ -28,7 +28,7 @@ hint translate x scale, read from the right: scale the cube first, then move it;
 
 pixel 302 292 rgb 218 179 22 tol 8
 title A drone is where frame 11 puts it
-why This pixel is on the yellow drone, number 3, as frame 11 has it. Its top level is rebuilt every frame from records written for that frame. Built only in Setup, built from records written into the other slot's buffer, or traced with the other slot's set, the drone is elsewhere and this pixel is a tower's wall, rgb(92, 101, 118) (measured, Lesson 117, Step 6).
+why This pixel is on the yellow drone, number 3, as frame 11 has it. Its top level is rebuilt every frame from records written for that frame. Built only in Setup, built from records written into the other slot's buffer, or traced with the other slot's set, the drone is elsewhere and this pixel is a tower's roof, rgb(92, 101, 118) (measured, Lesson 117, Step 6).
 hint Every frame: write this frame's records into this frame's slot, rebuild its top level, then trace with this slot's set.
 
 pixel 268 296 rgb 140 130 69 tol 8

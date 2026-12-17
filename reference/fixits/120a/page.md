@@ -12,7 +12,7 @@ the bottom row's and the left column's, and passes when each ray points the way 
 The top row's ray points down and the bottom row's up; the left column's points left, as it should.
 
 @hint1
-Lesson 120, Step 3: which way does launch y run, and which way world y?
+Lesson 120, Steps 3 and 10: which way does launch y run, and which way world y?
 
 @hint2
 Launch y counts rows down the image, from row 0 at the top; world y goes up. `py` is -1 for the top row, so the ray's y

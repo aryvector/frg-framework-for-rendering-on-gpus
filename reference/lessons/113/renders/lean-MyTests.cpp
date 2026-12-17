@@ -1,8 +1,8 @@
-// Lesson 113, renders/lean.sh: the reference tests without two checks of the third test, the count of exactly one
+// Lesson 113, judged by renders/judged.py: the reference tests without two checks of the third test, the count of exactly one
 // error and the VUID the layer names (Step 7). Otherwise as answer/MyTests.cpp.
 // Lesson 113: your tests of QueryCopy (subject/QueryCopy.hpp). Write each body; keep each title as it is: the judge's
 // report and the lesson's page name the tests by them. As shipped, every test checks nothing, so each passes and proves nothing:
-// run ./JudgeTests.sh 113 (JudgeTests.bat 113 on Windows) to see what that misses.
+// run JudgeTests.bat 113 to see what that misses.
 #include "GpuKit.hpp"
 #include "QueryCopy.hpp"
 #include "TestSupport.hpp"
@@ -48,7 +48,7 @@ QueryCopy Base()
 /// One rule broken, and only that one: the case's name, the copy, and the VUID it must be reported with.
 struct Broken
 {
-    std::string name;   // not const char*: doctest writes that as a pointer (here: 1)
+    std::string name;   // not const char*: doctest printed one first in a message as 1
     QueryCopy copy;
     std::string vuid;
 };

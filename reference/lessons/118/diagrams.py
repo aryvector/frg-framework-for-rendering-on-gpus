@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 OUT = Path(__file__).with_name('renders').joinpath('make.out').read_text().splitlines()
@@ -51,8 +51,7 @@ def storage():
             x = 200 + offsets[k] * scale
             s.parts.append(f'<rect x="{x:.1f}" y="{y}" width="{sizes[k] * scale:.1f}" height="22" fill="{COLS[k]}" opacity="0.8"/>')
             s.text(x + 3, y + 15, f'{NAMES[k]} {sizes[k]}', 9, '#FFFFFF')
-    s.text(20, 184, 'Dashed: multiples of 256. End to end, the square and the triangle start between them, which the layer reported', 11, INK)
-    s.text(20, 200, 'for both; the picture was the same.', 11, INK)
+    s.text(20, 184, 'Dashed: multiples of 256. End to end, the square and the triangle start between them.', 11, INK)
     return s.html()
 
 
@@ -61,7 +60,7 @@ def scratch():
     and one region shared by three commands one at a time (make.out cases 1, 3 and 4)."""
     s = Svg(760, 268, 'l118-scratch')
     s.text(20, 18, 'scratch for three builds: a region each, or one region shared', 12, INK, bold=True)
-    rows = [('1. ', 'one command,', 'a region each', 'right'), ('3. ', 'one command,', 'one region shared', 'killed by signal 11'),
+    rows = [('1. ', 'one command,', 'a region each', 'right'), ('3. ', 'one command,', 'one region shared', 'the process crashed'),
             ('4. ', 'one at a time,', 'one region shared', 'right, the same picture')]
     scale = 400 / 123808
     for r, (case, how, title, outcome) in enumerate(rows):
@@ -81,39 +80,7 @@ def scratch():
             s.text(170 + end * scale + 8, y + 26, f'{end:,} bytes: {outcome}', 10, INK, bold=True)
         else:
             s.text(170 + end * scale + 8, y + 15, f'{end:,} bytes: {outcome}', 10, INK, bold=True)
-    s.text(20, 238, 'In one command the three builds run together and share the same bytes, and the process was killed. One at a time,', 11, INK)
-    s.text(20, 254, 'with a barrier after each, they take turns, and one region the size of the largest build was enough.', 11, INK)
+    s.text(20, 238, 'In one command the three builds run together on the same bytes. One at a time, with a barrier after each,', 11, INK)
+    s.text(20, 254, 'they take turns, and one region the size of the largest build was enough.', 11, INK)
     return s.html()
 
-
-def check():
-    """Step 9: the order ValidateAsPlan asks its questions in, and what it says."""
-    s = Svg(760, 250, 'l118-check')
-    s.text(20, 18, 'ValidateAsPlan: the counts first, then each build on its own, then each pair of builds', 12, INK, bold=True)
-    s.box(20, 40, 190, 70, ['an offset for each build?', 'if not: said alone,', 'and nothing else'], 'amber', 11, bold_first=True)
-    s.arrow(212, 75, 238, 75)
-    s.box(240, 40, 240, 150, ['each build, in order', 'its structure: on a multiple of 256?',
-                              'its structure: ends inside storage?', 'its scratch: on the alignment?',
-                              'its scratch: ends inside scratch?', '', 'however the builds are recorded'], 'blue', 11, bold_first=True)
-    s.arrow(482, 115, 508, 115)
-    s.box(510, 60, 230, 110, ['each pair, i before j', 'two structures share a byte?',
-                              'two scratch regions share a byte?', '(asked only when batched)'], 'green', 11, bold_first=True)
-    s.text(20, 216, 'Two ranges share a byte when the later start is before the earlier end: ranges that only meet are fine.', 11, INK)
-    s.text(20, 236, 'Every sentence names its builds and its bytes; nothing stops the check early but the counts.', 11, INK)
-    return s.html()
-
-
-def build():
-    """Step 10: what Build does, in order: two refusals, then the sizes, the structure, the scratch, one waited
-    submission, the address (AsBuild.hpp's "What must hold")."""
-    return flow('l118-build', [
-        ('start', ['Build: one structure of a type, from geometries and ranges']),
-        ('if', ['the build functions missing?', 'Require (Lesson 10) says so'], ['NotSupported, logged once'], 'red', 'exit'),
-        ('if', ['nothing to build?', 'no geometry, or not one range each'], ['InvalidArgument, logged once'], 'red', 'exit'),
-        ('do', ['the sizes', 'the structure\'s bytes, the build\'s scratch bytes']),
-        ('do', ['the structure', 'a buffer of exactly its size, the structure at 0']),
-        ('do', ['the scratch', 'its size plus the alignment; its address rounded up']),
-        ('do', ['one submission, waited for', 'barrier, build, barrier']),
-        ('end', ['the address asked; the structure returned']),
-    ], main_w=400, side_w=250, size=12,
-       note='A buffer or the submission that fails: its error, as it is. The structure refused: VulkanCallFailed, logged.').html()

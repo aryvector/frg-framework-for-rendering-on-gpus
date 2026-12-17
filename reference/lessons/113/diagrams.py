@@ -104,7 +104,7 @@ def watches():
     return s.html()
 
 
-FAILS = {  # from renders/matrix.txt: bug -> the tests (0 to 3) that fail on it
+FAILS = {  # from renders/matrix.out: bug -> the tests (0 to 3) that fail on it
     '01': {0, 2}, '02': {1}, '03': {0, 1, 2}, '04': {0, 1, 2, 3}, '05': {0, 1, 2}, '06': {1}, '07': {0, 2}, '08': {2},
     '09': {3}, '10': {1}, '11': {1}, '12': {1}, '13': {0, 2}, '14': {3}, '15': {3}}
 
@@ -117,7 +117,7 @@ BUGS = {  # judge.txt's bug lines, a few words each
 
 
 def matrix():
-    """Step 7: which of the four tests fails on which bug (renders/matrix.txt)."""
+    """Step 7: which of the four tests fails on which bug (renders/matrix.out)."""
     rows = list(FAILS)
     s = Svg(760, 92 + 24 * len(rows), 'l113-matrix')
     tests = [['Step 9', 'each rule alone'], ['Step 10', 'each edge'], ['Step 11', 'the layer'], ['Step 12', 'a run']]

@@ -108,7 +108,7 @@ def bounds():
     """Step 13: why the top level is updated after the refit, even where no record changed: it holds a box for each
     bottom level, worked out when the top level was last built or updated."""
     s = Svg(760, 230, 'l116-bounds')
-    s.text(20, 18, 'the top level keeps a box round each bottom level, as the bottom level was at the top level\'s last build or update', 12, INK, bold=True)
+    s.text(20, 18, 'on this GPU, the top level acts as if it kept a box round each bottom level, from its last build or update', 12, INK, bold=True)
     for k, (title, lean, box_lean, note) in enumerate((('built, first frame', 10, 10, 'the box fits the blades'),
                                                        ('refitted, top level not updated', 44, 10, 'tips outside the old box: missed'),
                                                        ('refitted, then updated', 44, 44, 'the box fits again'))):
@@ -156,7 +156,7 @@ def results():
         q = k // 2
         s.box(x, 40, 112, 44, [f'query {q}', 'size' if k % 2 == 0 else 'available'], 'blue' if k % 2 == 0 else 'green', 11, bold_first=True)
         s.text(x + 4, 102, f'byte {8 * k}', 10, SOFT)
-    s.text(20, 132, 'Each query: its value, then its availability, "directly after". The stride is the step from one query to the next.', 11, INK)
+    s.text(20, 132, 'Each query: its value, then one word, its availability. The stride is the step from one query to the next.', 11, INK)
     return s.html()
 
 

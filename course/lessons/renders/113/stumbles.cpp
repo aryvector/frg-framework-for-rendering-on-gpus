@@ -1,6 +1,6 @@
 // Lesson 113: what doctest prints for the two stumbles the hints of Steps 9 and 12 name, and what a WARN_MESSAGE that
 // does not hold does to its test (Step 12). Each CHECK_MESSAGE fails on purpose, so that doctest prints its message:
-// stumbles.sh COURSE > stumbles.out
+// python stumbles.py <your course folder> > stumbles.out
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 #include <cstdint>

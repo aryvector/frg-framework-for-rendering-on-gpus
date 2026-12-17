@@ -47,7 +47,7 @@ QueryCopy Base()
 /// One rule broken, and only that one: the case's name, the copy, and the VUID it must be reported with.
 struct Broken
 {
-    std::string name;   // not const char*: doctest writes that as a pointer (here: 1)
+    std::string name;   // not const char*: doctest printed one first in a message as 1
     QueryCopy copy;
     std::string vuid;
 };

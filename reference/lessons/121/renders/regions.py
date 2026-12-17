@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
 """Lesson 121, App A: the brightness and spread of the two regions the checks read, in the reference's capture
-(reference-a.png, kept by appvariants.sh), worked out as shadertool works them out: each pixel's brightness
-(r + g + b) / 3 / 255, then their mean and their standard deviation.  python3 regions.py > regions.out"""
+(reference-a.png, kept by appvariants.py), worked out as shadertool works them out: each pixel's brightness
+(r + g + b) / 3 / 255, then their mean and their standard deviation.  python regions.py > regions.out"""
 from pathlib import Path
 import statistics
 from PIL import Image

@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 OUT = Path(__file__).with_name('renders').joinpath('make.out').read_text().splitlines()
@@ -82,26 +82,12 @@ def sizes():
         s.text(20, y + 12, title, 11, INK, bold=True)
         top = max(inst, merged)
         for j, (label, v, col) in enumerate((('instanced', inst, 'green'), ('merged', merged, 'amber'))):
-            w = max(2, 440 * v / top)
+            w = max(2, 400 * v / top)
             s.rect(200, y + j * 24, w, 18, col, 2)
             s.text(200 + w + 8 if w < 520 else 650, y + j * 24 + 13, f'{label}: {v:,}', 11, INK)
         s.text(20, y + 32, f'{merged / inst:.1f} times', 11, SOFT)
     s.text(20, 196, 'Instancing stores the mesh once; merging stores every copy. The bigger the mesh, the more it saves.', 11, INK)
     return s.html()
-
-
-def build():
-    """Step 11: what BuildStructure does with one geometry, in order, in words. Drawn in the left 350 units of 600, as
-    Lesson 56's flowcharts are, so that a phone shows it whole."""
-    return flow('l115-build', [
-        ('start', ['BuildStructure(type, geometry, count)', 'one structure from one geometry']),
-        ('do', ['ask the device for the sizes:', 'the build described, and its count;', 'no data is read yet']),
-        ('do', ['a buffer of the structure\'s size,', 'for acceleration structure storage,', 'and the structure made on it']),
-        ('do', ['scratch: its size plus the', 'alignment, a storage buffer;', 'its address rounded up']),
-        ('do', ['record the build, then a barrier', 'from its writes to the later', 'builds\' and the shader\'s reads'], 'amber'),
-        ('do', ['submit and wait: on return,', 'the structure is built']),
-        ('end', ['its device address: what an', 'instance names its bottom', 'level by']),
-    ], main_w=310, side_w=0, size=12, total_w=600).html()
 
 
 def levels():
@@ -118,15 +104,13 @@ def levels():
     s.text(20, 146, 'App B: two bottom levels, four records, in the order they are stored', 12, INK, bold=True)
     s.box(20, 160, 150, 44, ['the sphere', '3,968 triangles'], 'blue', 11, bold_first=True)
     s.box(20, 228, 150, 44, ['the square', '2 triangles'], 'amber', 11, bold_first=True)
-    rows = [('0  the planet', 'material 1', 'mask 0x03', 'blue'), ('1  the lamp', 'material 3', 'mask 0x01', 'blue'),
-            ('2  the floor', 'material 0', 'mask 0x03', 'amber'), ('3  the moon', 'material 2', 'mask 0x03', 'blue')]
-    for k, (name, material, mask, col) in enumerate(rows):
+    rows = [('0  the planet', 'blue'), ('1  the lamp', 'blue'), ('2  the floor', 'amber'), ('3  the moon', 'blue')]
+    for k, (name, col) in enumerate(rows):
         x = 230 + k * 130
-        s.box(x, 172, 120, 78, [name, material, mask], col, 11, bold_first=True)
+        s.box(x, 172, 120, 78, [name], col, 11, bold_first=True)
     s.line(170, 182, 230, 182, dashed=True)
     s.line(170, 250, 490, 250, dashed=True)
     s.text(230, 272, 'a record\'s colour is its mesh: three records name the sphere, one the square', 11, SOFT)
-    s.text(230, 288, 'the material is the custom index; the stored position is only the order', 11, SOFT)
     return s.html()
 
 
@@ -196,19 +180,6 @@ def chain():
     s.text(x0, 290, 'r = 0.7 / (2 sin(180 degrees / 12)) = 1.35:', 11, INK)
     s.text(x0, 306, 'neighbouring centres are 0.7 apart.', 11, SOFT)
     return s.html()
-
-
-def frame_a():
-    """Step 13: App A's frame, in the order it is recorded: one command buffer, one Submit."""
-    return flow('l115-frame-a', [
-        ('start', ['ExecuteIteration: one command buffer', 'begun, recorded, ended, submitted once']),
-        ('do', ['the camera: projection x view,', 'inverted, for the push constants']),
-        ('do', ['the picture: UNDEFINED to GENERAL,', 'the layout a storage image is written in']),
-        ('do', ['the pipeline, the set, the push constants;', 'the dispatch: 64 x 64 groups of 8 x 8']),
-        ('do', ['the picture: GENERAL to TRANSFER_SRC_OPTIMAL;', 'this waits for the shader\'s writes'], 'amber'),
-        ('do', ['the target: UNDEFINED to TRANSFER_DST_OPTIMAL;', 'the blit: the picture onto the target']),
-        ('end', ['the target: TRANSFER_DST_OPTIMAL to', 'FinalLayout(); then Submit']),
-    ], main_w=420, side_w=0, size=12, total_w=600).html()
 
 
 def own():
@@ -336,7 +307,7 @@ def shadow():
     hx = px - 52 * 0.82
     s.arrow(ax, fy - 3, 283, 147)
     s.parts.append(f'<circle cx="{ax}" cy="{fy}" r="4" fill="#2D3748"/>')
-    s.text(ax - 6, fy + 18, 'in shadow: the ray hits the planet', 11, INK, 'middle') if False else s.text(40, fy + 18, 'in shadow: this ray hits the planet', 11, INK)
+    s.text(40, fy + 18, 'in shadow: this ray hits the planet', 11, INK)
     bx = 520
     s.arrow(bx, fy - 3, lx - 2, ly + 5)
     s.parts.append(f'<circle cx="{bx}" cy="{fy}" r="4" fill="#2D3748"/>')

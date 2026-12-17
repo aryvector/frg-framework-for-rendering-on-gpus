@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """Lesson 121, App A: the level of the leaf's mip chain each hit shader reads, at the pixels three checks read, worked out
-from the README's numbers as the shaders work it out.  python3 levels.py > levels.out"""
+from the README's numbers as the shaders work it out.  python levels.py > levels.out"""
 import math
 
 TAN_HALF, W, H, TEXELS_PER_UNIT = 0.40, 640, 360, 256.0

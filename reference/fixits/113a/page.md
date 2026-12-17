@@ -5,8 +5,8 @@ whose: a colleague's tests
 A colleague's `MyTests.cpp` tests Lesson 113's `QueryCopy` for its 64-bit alignment rule: a copy of 64-bit results at
 offset 4, "with a buffer too short as well, to be sure it is refused", must give a problem. It passes. FixIt judges it
 as `JudgeTests` judged yours: on the correct `QueryCopy` and on one planted bug, which checks 64-bit results against 4,
-as if they were 32-bit. It builds on your Lesson 110, so FixIt runs it only once `TestEngine 110` has passed. Fix
-`MyTests.cpp`; leave `subject/` and `planted/` as they are.
+as if they were 32-bit. It builds on your Lesson 110, so FixIt runs it only once `TestEngine.bat 110` has passed. Fix
+`MyTests.cpp`; leave `subject\` and `planted\` as they are.
 
 @output
 The test passes on the correct code, and on the planted bug too: the copy is refused by both.

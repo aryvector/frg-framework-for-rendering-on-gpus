@@ -63,8 +63,9 @@ enum class BuildRecording : uint8_t
  * scratch. An alignment of 0 is taken as 1. No builds: an empty plan, 0 bytes.
  *
  * @warning Using the shared, one-at-a-time plan for a batched build is the bug the
- *          lesson measures: on the course's GPU the process was killed (signal 11)
- *          before the build command finished; the validation layer 1.4.357 reported
+ *          lesson measures: on the course's GPU the process crashed with exception
+ *          0xC0000005 (an access violation) before the build command finished;
+ *          the validation layer 1.4.357 reported
  *          VUID-vkCmdBuildAccelerationStructuresKHR-scratchData-03704 first, and the
  *          measuring program's messenger returns VK_FALSE, so the layer let the call through.
  */

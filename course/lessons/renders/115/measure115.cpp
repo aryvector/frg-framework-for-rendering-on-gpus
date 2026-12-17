@@ -1,12 +1,11 @@
 // Lesson 115's measurements, in plain Vulkan with the validation layer: two bottom-level acceleration structures, an
 // arrow and a glass panel, four instances in a top-level one stored out of the order of their custom indices, and one
 // ray per pixel by ray query with a cull mask. As the lesson writes it, then changed one way at a time; then the build
-// sizes of instancing against merging. Each case runs in a process of its own. bash make.sh > make.out 2> words.out
+// sizes of instancing against merging. Each case runs in a process of its own. python make.py > make.out 2> words.out
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -127,26 +126,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

@@ -105,8 +105,6 @@ def sky():
     s.text(x0, 136, 'the cosine of the angle between the two', 10, SOFT)
     s.text(x0, 152, 'more than cos(2.2 degrees) = 0.99926: the disc', 10, SOFT)
     s.text(x0, 168, 'otherwise the sky, plus the glow: 0.6 toSun^400', 10, SOFT)
-    s.text(x0, 204, 'Both questions need length 1: Vulkan hands the miss shader', 11, INK)
-    s.text(x0, 220, 'the direction the ray was traced with, as it was traced.', 11, INK)
     return s.html()
 
 

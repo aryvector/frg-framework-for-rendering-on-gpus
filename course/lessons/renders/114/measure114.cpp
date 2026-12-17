@@ -1,14 +1,13 @@
 // Lesson 114's measurements, in plain Vulkan with the validation layer: an arrow-shaped mesh in a bottom-level
 // acceleration structure, three instances of it in a top-level one, and one ray per pixel by ray query, each pixel the
 // custom index of the instance it hits. The inputs filled as the lesson fills them, then changed one way at a time.
-// Each case runs in a process of its own. bash make.sh > make.out 2> words.out
+// Each case runs in a process of its own (childprobe.hpp). python make.py > make.out 2> words.out
 // Cases 1 to 7 let every call through to the driver (the messenger returns VK_FALSE); case 8 returns VK_TRUE, as the
 // tests' messenger does, so the layer stops each call it reports.
 #include <vulkan/vulkan.h>
 #include <shaderc/shaderc.h>
+#include "childprobe.hpp"
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <array>
 #include <cmath>
@@ -129,26 +128,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

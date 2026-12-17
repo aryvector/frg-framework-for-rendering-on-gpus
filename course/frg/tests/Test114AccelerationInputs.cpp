@@ -38,8 +38,8 @@ std::array<float, 16> TurnAndMove()
 TEST_SUITE("L114") {
 
 FRG_TEST("maxVertex is the vertex count minus one",
-         "The specification (1.3.275): maxVertex 'is the highest index of a vertex that will be addressed'; later "
-         "versions: the number of vertices minus one. Four vertices, maxVertex 3; the count, 4, promises a vertex the "
+         "The specification (1.4.357): maxVertex 'is the number of vertices in vertexData minus one'. Four "
+         "vertices, maxVertex 3; the count, 4, promises a vertex the "
          "buffer does not have, and validation layer 1.4.357 reported nothing (Lesson 114, Step 4). A mesh with no "
          "vertices gives 0, not the 4,294,967,295 that 0 - 1 wraps to.",
          "vertexCount - 1, and 0 when vertexCount is 0.")

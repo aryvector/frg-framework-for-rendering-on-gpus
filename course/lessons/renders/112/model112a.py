@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """App A's hand-placed boats against the beam's six planes, worked out apart from the app, in double (numpy):
-    python3 model112a.py > model112a.out
+    python model112a.py > model112a.out
 The camera is the README's: Common::Perspective(50 degrees, 1.6, 1, 64) (glm's perspectiveRH_ZO with y flipped) times
 LookAt from the lamp (0, 4, 34) towards (0, 4, 33). Each plane is a row sum of the matrix, scaled to a normal of
 length 1 (Lesson 85, Step 5). For each boat: the margin on each plane (the plane's sum at the centre, plus the radius),

@@ -16,8 +16,8 @@
  *          For occlusion and timestamp pools only: their queries give one value each. Query i's result is written at
  *          dstOffset + i * stride: its value, then, with VK_QUERY_RESULT_WITH_AVAILABILITY_BIT, its availability; each
  *          value 8 bytes with VK_QUERY_RESULT_64_BIT, 4 without. So the last query needs its own result, not a whole
- *          stride: the copy ends at dstOffset + (queryCount - 1) * stride + one result. The validation layer, versions
- *          1.3.275 and 1.4.357, asks for dstOffset + queryCount * stride (Lesson 113, Step 4): the check keeps the
+ *          stride: the copy ends at dstOffset + (queryCount - 1) * stride + one result. The validation layer
+ *          1.4.357 asks for dstOffset + queryCount * stride (Lesson 113, Step 4): the check keeps the
  *          specification's words, and says so.
  */
 #pragma once

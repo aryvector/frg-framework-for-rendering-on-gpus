@@ -1,0 +1,64 @@
+
+Lesson 113 · Testing: from the spec to a test
+
+  ok        Each rule broken alone is reported once, with its own VUID
+  FAILED   At each rule's edge the copy is allowed, and ends where the specification puts it
+           QueryCopyEnd(e.copy) == e.end
+             got: 104 == 96
+             the copy every case starts from: the results end at 104, want 96
+           QueryCopyProblems(e.copy).empty()
+             got: false
+             a buffer of 96 bytes, exactly the results: want no problem, got
+  
+             the results end at byte 104, past the buffer's 96
+             (VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824)
+           QueryCopyEnd(e.copy) == e.end
+             got: 104 == 96
+             a buffer of 96 bytes, exactly the results: the results end at 104,
+             want 96
+           QueryCopyEnd(e.copy) == e.end
+             got: 56 == 48
+             firstQuery 2, queryCount 2: up to the pool's last query: the
+             results end at 56, want 48
+           QueryCopyEnd(e.copy) == e.end
+             got: 8 == 24
+             firstQuery 3, queryCount 1, stride 0: the results end at 8, want
+             24
+           QueryCopyEnd(e.copy) == e.end
+             got: 8 == 24
+             one query, stride 0, a buffer of 24 bytes: the results end at 8,
+             want 24
+           QueryCopyProblems(e.copy).empty()
+             got: false
+             32-bit values, dstOffset 4, stride 12, a buffer of 48 bytes: want
+             no problem, got
+    the results end at byte 52, past the buffer's
+             48 (VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824)
+           QueryCopyEnd(e.copy) == e.end
+             got: 52 == 48
+             32-bit values, dstOffset 4, stride 12, a buffer of 48 bytes: the
+             results end at 52, want 48
+           QueryCopyEnd(e.copy) == e.end
+             got: 104 == 96
+             PARTIAL on an occlusion pool: the results end at 104, want 96
+           one
+             got: false
+             a buffer the results do not fit (end 8, size 23): want only 00824,
+             got none
+
+           Why this matters
+             A check that refuses too much is as wrong as one that refuses too
+             little, and only a case at the edge of a rule tells the two apart:
+             the last query of the pool, a buffer that holds the results
+             exactly, a stride of 0 for one query.
+
+           Hint
+             Copies on the allowed side of each edge give no problem, and
+             QueryCopyEnd is the specification's arithmetic: dstOffset +
+             (queryCount - 1) * stride + one result. One byte short is 00824; a
+             stride too large to add up is not wrapped round.
+  ok        A broken copy is refused and records nothing; recorded anyway, the layer names the same rule
+  ok        A copy run writes each query's value and availability where the specification says, and nothing else
+
+  3 of 4 passing.  1 failed.
+

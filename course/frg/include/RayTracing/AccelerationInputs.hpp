@@ -47,11 +47,9 @@ struct BlasGeometry final
  *
  * @par What must hold
  * The triangles data holds the vertex format, address and stride, and the index type
- * and address, of @p mesh. The specification (1.3.275): maxVertex "is the highest
- * index of a vertex that will be addressed by a build command using this structure";
- * later versions define it as the number of vertices minus one. For a mesh that
- * uses its last vertex, vertexCount - 1 is both; it is 0 for a mesh with no
- * vertices (which ValidateTriangles reports).
+ * and address, of @p mesh. The specification (1.4.357): maxVertex "is the number
+ * of vertices in vertexData minus one", so vertexCount - 1; it is 0 for a mesh with
+ * no vertices (which ValidateTriangles reports).
  * primitiveCount, for triangles, "is the number of triangles to be built", so
  * indexCount / 3. An opaque mesh has VK_GEOMETRY_OPAQUE_BIT_KHR, which lets rays skip
  * any-hit shaders. The range's offsets and firstVertex are 0.
