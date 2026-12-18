@@ -28,7 +28,7 @@ def route():
 
 
 def passes():
-    """Steps 1 and 8: two compute passes in one command buffer, the guides between them."""
+    """Step 1: two compute passes in one command buffer, the guides between them."""
     s = Svg(760, 250, 'l131-passes')
     s.text(20, 18, 'one command buffer: pass 1 writes the guides, a barrier, pass 2 reads them and writes the frame', 12, INK, bold=True)
     s.box(20, 50, 190, 110, ['pass 1: trace.comp', 'the camera ray', 'one occlusion ray, rotated', 'at each pixel'], 'green', 11, bold_first=True)
@@ -46,7 +46,7 @@ def passes():
 
 
 def filter():
-    """Steps 2 and 7: the weight of one neighbour, and a window that meets the arrow's edge."""
+    """Step 2: the weight of one neighbour, and a window that meets the arrow's edge."""
     s = Svg(760, 300, 'l131-filter')
     s.text(20, 18, 'the weight of neighbour j for pixel k: three factors, multiplied', 12, INK, bold=True)
     x0, y0, c = 40, 44, 22
@@ -76,7 +76,7 @@ def filter():
 
 
 def frame_a():
-    """App A's frame: the trace adds one ray to each pixel's sum, which the buffer keeps from frame to frame."""
+    """Step 5, App A's frame: the trace adds one ray to each pixel's sum, which the buffer keeps from frame to frame."""
     s = Svg(760, 260, 'l131-frame-a')
     s.text(20, 18, 'frame f: one command buffer; the pixels buffer keeps its sums from one frame to the next', 12, INK, bold=True)
     s.box(20, 44, 200, 120, ['trace.comp', 'the camera ray: id, normal, t', 'one occlusion ray,', 'turned by hash(x, y, f)',
@@ -131,7 +131,7 @@ def guides():
 
 
 def bent():
-    """App B: the bent normal, the mean of the directions that get out."""
+    """Step 18, App B: the bent normal, the mean of the directions that get out."""
     s = Svg(760, 280, 'l131-bent')
     s.text(20, 18, 'sixteen rays about the normal; the ones that get out, added up, point along the bent normal', 12, INK, bold=True)
     cx, cy, r = 250, 230, 150

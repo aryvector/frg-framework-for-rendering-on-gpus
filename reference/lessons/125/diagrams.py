@@ -22,7 +22,7 @@ def route():
 
 
 def twins():
-    """Steps 5 and 12: the painted line against the paving, and the shadow ray against the surface it starts on."""
+    """Step 5: the painted line against the paving, and the shadow ray against the surface it starts on."""
     s = Svg(760, 250, 'l125-twins')
     s.text(20, 18, 'one trouble, twice: a surface that meets itself, decided by rounding', 12, INK, bold=True)
     # Left: the paint and the paving, the same plane; depth along a pixel row, two roundings.
@@ -34,7 +34,7 @@ def twins():
         dy = (-2, 2, 1, -1, 2, -2, -1, 1, -2, 2)[k]
         s.parts.append(f'<circle cx="{x}" cy="{150 + dy}" r="3" fill="{"#C05621" if dy < 0 else "#A0AEC0"}"/>')
     s.text(40, 176, 'orange: the paint nearer the eye, it wins; grey: the paving wins', 10, SOFT)
-    s.box(20, 190, 340, 50, ['the fix: a depth bias towards the eye', 'constant -1 and slope -1: every paint fragment wins'], 'green', 11, bold_first=True)
+    s.box(20, 190, 340, 50, ['the fix: a depth bias towards the eye', 'constant -1, slope -1: the paint wins where checked'], 'green', 11, bold_first=True)
     # Right: the shadow ray from the wall, starting on the wall.
     s.box(400, 34, 340, 40, ['the shadow ray on its own surface (this lesson)', 'it starts on the wall, where rounding put it'], 'amber', 11, bold_first=True)
     s.line(470, 92, 470, 176, col='#4A5568')
@@ -50,7 +50,7 @@ def twins():
 
 
 def mirror():
-    """Steps 5 and 16: the eye, the floor's point, the mapped normal, the reflected ray, and Schlick's angle."""
+    """Step 16: the eye, the floor's point, the mapped normal, the reflected ray, and Schlick's angle."""
     s = Svg(760, 260, 'l125-mirror')
     s.text(20, 18, "the floor's point asks what it mirrors: the eye's ray turned about the normal, then how much by Fresnel", 12, INK, bold=True)
     s.line(30, 210, 470, 210, col='#4A5568')
@@ -74,7 +74,7 @@ def mirror():
 
 
 def loop():
-    """Steps 1 and 11: what rayQueryProceedEXT does with each triangle the ray meets, and what the shader decides."""
+    """Step 1: what rayQueryProceedEXT does with each triangle the ray meets, and what the shader decides."""
     s = Svg(760, 260, 'l125-loop')
     s.text(20, 18, 'a ray query: the traversal decides what it can; for the rest, Proceed returns true and the shader decides', 12, INK, bold=True)
     s.box(20, 44, 200, 50, ['rayQueryInitializeEXT', 'scene, flags, origin, direction'], 'grey', 11, bold_first=True)
@@ -94,7 +94,7 @@ def loop():
 
 
 def side():
-    """Step 1: a schematic side view, the two panes, and shadow rays from the backdrop towards the light."""
+    """Step 2: a schematic side view, the two panes, and shadow rays from the backdrop towards the light."""
     s = Svg(760, 330, 'l125-side')
     s.text(20, 18, 'from the side, not to scale: each backdrop point asks whether anything lies between it and the light', 12, INK, bold=True)
     # z runs left to right: the backdrop at z -0.6, the arrow's plane at z 0, the near pane at z 1, the light at z 2,

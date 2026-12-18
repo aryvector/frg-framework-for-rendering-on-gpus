@@ -1,6 +1,6 @@
 // Lesson 128: the plan for two frames of {copy, build, fragment trace, compute trace}, and what the engine's
-// ValidateHybridBarriers says of it, and of the same plan changed as make.sh's measurements change it.
-// bash plans.sh COURSE > plans.out (it compiles this file with the answer's HybridFrame.cpp, and runs it)
+// ValidateHybridBarriers says of it, and of the same plan changed as make.py's measurements change it.
+// python plans.py <your course folder> > plans.out (it compiles this file with the answer's HybridFrame.cpp, and runs it)
 #include <RayTracing/HybridFrame.hpp>
 
 #include <cstdio>

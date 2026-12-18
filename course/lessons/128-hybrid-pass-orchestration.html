@@ -51,8 +51,9 @@ you open a hint, say what a geometry index counts: the geometries of the whole s
 records, chosen by the committed hit's custom index and geometry index. The arrows are custom indices 0 and 1, each of
 two geometries, head 0 and shaft 1; the backdrop is custom index 2, one geometry. The backdrop comes out red, as a head.
 <code>main.cpp</code> asks <code>Which</code> about every hit the scene can commit and passes when each is the part it is. It needs no
-engine. Fix <code>Branch.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 127a · The backdrop is drawn as a head
+engine. Fix <code>Branch.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 127a - The backdrop is drawn as a head
 
+  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
 [2/3] running
 
@@ -64,7 +65,7 @@ custom index 2, geometry 0, the backdrop: drawn as head
 FAIL: 1 of 5 hits drawn as another part
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Every arrow's part is right; the backdrop, custom index 2, geometry 0, is drawn as a head.</p><p>Run it from the course folder: <code>FixIt.bat 127a</code> on Windows, <code>./FixIt.sh 127a</code> on Linux. The code is in <code>fixit/127a-backdrop-drawn-as-head</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 127, Step 1: a geometry index says which part of an instance's bottom level was hit. Which instance's?</p></details><details><summary>Hint 2: what it means</summary><p>Geometry indices are counted within each bottom level: the backdrop's only geometry is index 0, as the arrow's head is.
+  Not yet. Read the output above against the code, then try again.</code></pre><p>Every arrow's part is right; the backdrop, custom index 2, geometry 0, is drawn as a head.</p><p>Run it from the course folder: <code>FixIt.bat 127a</code>. The code is in <code>fixit/127a-backdrop-drawn-as-head</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 127, Step 1: a geometry index says which part of an instance's bottom level was hit. Which instance's?</p></details><details><summary>Hint 2: what it means</summary><p>Geometry indices are counted within each bottom level: the backdrop's only geometry is index 0, as the arrow's head is.
 The colleague decides by the geometry first, so the backdrop never reaches its own test. Decide the instance first, by
 its custom index, as the binding table did with the record offset.</p></details><details><summary>Answer</summary><pre><code>    if (customIndex == 2u) return Part::Backdrop;     // the instance first: its geometry 0 is not a head
     return geometryIndex == 0u ? Part::Head : Part::Shaft;
@@ -111,7 +112,7 @@ three steps.</p>
   <text x="685.0" y="43.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">Step 11</text>
   <text x="685.0" y="58.5" text-anchor="middle" font-size="11" fill="#2D3748">run it</text>
 </svg></div>
-<p>Each step is small. Steps marked <span class="chip basics">background</span> explain an idea the next step needs. <span class="chip quick">quick</span> steps are a few lines of code. <span class="chip think">think it through</span> steps are where the bugs live, and they get a picture of the logic.</p><p>A build step tells you what to write, never the lines. <strong>The job</strong>: what the code must do. <strong>The idea</strong>: the thinking that makes it work. <strong>The rules</strong>: what it must obey, each with its reason. <strong>What the tests check</strong>: the tests that start passing when it is right. Then you write it. If you are stuck, three things wait under <strong>When you are stuck</strong>, each behind its own press-and-hold, in this order: a hint, the pseudocode, and my code. Take only as much as you need.</p><p>Every build step ends with <strong>What you see now</strong>: the count, and the lines of the tests that start passing at that step, as <code>TestEngine</code> prints them (your screen lists every test; the page shows only the new ones). Once nothing is missing, <code>TestEngine</code> prints only the count, so from then on the page names the new tests in a list.</p>
+<p>Each step is small, and holds one idea. Steps marked <span class="chip basics">background</span> explain it: what it is for, where it sits, then one example followed through with numbers. <span class="chip quick">quick</span> and <span class="chip think">think it through</span> steps ask you to write code; the second kind is where the bugs live.</p><p>A step that asks for code never gives the lines. It gives a <em>trace</em>: code that calls your function, with a comment after each line saying what is true once that line has finished. A trace shows your function from outside, never how it works inside: that part is yours. Then come any further cases, and <strong>By hand</strong>: a few questions to answer on paper before you write. If you are stuck, <strong>When you are stuck</strong> holds questions that point the way, then my code, each behind its own press-and-hold.</p><p>Every such step ends with <strong>What you see now</strong>: the count, and the tests that start passing at that step, as <code>TestEngine</code> prints them.</p>
 
 <h2 id="sec-part-1-the-problem">Part 1 · The problem</h2>
 
@@ -119,41 +120,15 @@ three steps.</p>
 <div class="bite" id="step-1" data-title="Step 1 · A frame of steps, and what each touches">
 <h3><span class="num">Step 1</span>A frame of steps, and what each touches</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Lessons 125 and 126 built the top level once and then traced. A scene that <span class="no-term">moves</span> rebuilds it every frame: the frame
-copies its instance records into the instance buffer, builds the top level from them, then reads the structure from
-passes in different stages, here a fragment shader's ray query and a compute shader's. The framework calls these steps
-<code>HybridStep</code> (<code>WriteInstances</code>, <code>BuildBlas</code>, <code>BuildTlas</code>, <code>UpdateTlas</code>, <code>TraceFromFragment</code>, <code>TraceFromCompute</code>,
-<code>TraceFromPipeline</code>) and what they touch <code>AsResource</code>: the instance buffer, the bottom levels, the top level.</p>
-<p>Each step reads or writes each resource in one stage, with one access, and the specification says which (its words
-here and in Step 2 as in Vulkan-Docs 1.4.357):</p>
-<ul>
-<li>The build's input buffers, <code>VkAccelerationStructureGeometryInstancesDataKHR::data</code> among them, "must be synchronized
-  with the VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR <span class="no-term">pipeline</span> stage and an access type of
-  VK_ACCESS_SHADER_READ_BIT". The instance buffer is a buffer the build reads, not a structure.</li>
-<li>The build's source and destination structures: the same stage, and "VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR or
-  VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR, as appropriate".</li>
-<li>A ray query reads the top level with <code>ACCELERATION_STRUCTURE_READ</code>, in the stage of the shader that asks it: the
-  layer's own words in Step 4 ask for that access "at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT" for a fragment shader's
-  query. With the
-  <code>rayQuery</code> feature enabled, a barrier's stages for that access may include "one of the
-  <code>VK_PIPELINE_STAGE_*_SHADER_BIT</code> stages" (<code>VUID-VkMemoryBarrier2-dstAccessMask-03927</code>); without it, they must include
-  the ray tracing stage, a build or copy stage, or all commands: "If dstAccessMask includes
-  VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR, and the rayQuery feature is not enabled, dstStageMask must include
-  VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-  VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_COPY_BIT_KHR, or VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT"
-  (<code>VUID-VkMemoryBarrier2-dstAccessMask-06256</code>, in the words of the 1.4.357 registry; the 1.3.275 registry worded it
-  "must not include any of the <code>VK_PIPELINE_STAGE_*_SHADER_BIT</code> stages except
-  VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR").</li>
-<li>The bottom levels a top level's <span class="no-term">instances</span> name are the framework's choice. The specification says only that the top
-  level "takes a reference to any bottom level acceleration structure referenced by its <span class="no-term">instances</span>. Those bottom level
-  acceleration structure objects must be valid when the top level acceleration structure is accessed". A top-level
-  build and a query both use them, so a rebuilt bottom level must be finished first, and the framework synchronises
-  them as structures: <code>ACCELERATION_STRUCTURE_READ</code>, in the build's stage or the querying shader's.</li>
-<li>The copy, <code>vkCmdCopyBuffer</code>, writes with <code>TRANSFER_WRITE</code> in the <code>COPY</code> stage (Lesson 68, Step 5: the stage of
-  "all copy commands"). The framework names <code>TRANSFER</code> for it: in Vulkan's header <code>VK_PIPELINE_STAGE_2_TRANSFER_BIT</code> is
-  the same bit as <code>VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT</code>, every transfer command's stage, <code>COPY</code> among them. So the
-  layer's words in Step 4 say <code>COPY</code> where the plan says <code>TRANSFER</code>, and Step 3's run shows the wider name is enough.</li>
-</ul>
+<p><strong>What it is for.</strong> Lessons 125 and 126 built the top level once and then traced. A scene that <span class="no-term">moves</span> rebuilds it
+every frame: the frame copies its instance records into the instance buffer, builds the top level from them, then
+reads the structure from passes in different stages, here a fragment shader's ray query and a compute shader's. Each
+pair of steps that touch one thing needs the right barrier between them, frame after frame.</p>
+<p><strong>Where it sits.</strong> The framework calls these steps <code>HybridStep</code>: <code>WriteInstances</code>, <code>BuildBlas</code>, <code>BuildTlas</code>,
+<code>UpdateTlas</code> (a refit of the top level in place), <code>TraceFromFragment</code>, <code>TraceFromCompute</code> and <code>TraceFromPipeline</code> (a
+ray tracing pipeline's trace). The enumerators and the tests say trace where this page says query, a shader's ray
+query. What they touch is an <code>AsResource</code>: the instance buffer, the bottom levels, the top level. Two frames of four
+steps:</p>
 <div class="fig"><!-- diagram:l128-frame -->
 <svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l128-frame" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -226,18 +201,100 @@ here and in Step 2 as in Vulkan-Docs 1.4.357):</p>
   <text x="20" y="328" text-anchor="start" font-size="10" fill="#718096">BUILD: ACCELERATION_STRUCTURE_BUILD; AS_READ, AS_WRITE: ACCELERATION_STRUCTURE_READ, _WRITE</text>
   <text x="20" y="342" text-anchor="start" font-size="10" fill="#718096">FRAGMENT, COMPUTE: FRAGMENT_SHADER, COMPUTE_SHADER</text>
 </svg></div>
-<p>The red bars are the barriers Step 9's plan gives for these eight steps, B1 to B5; Steps 2 to 5 say why each is there,
-and what happens without it.</p>
+<p>The red bars are the barriers Step 9's plan gives, B1 to B5. Step 2 says why a barrier goes between two steps, and
+Step 4 shows what happens without them.</p>
+<p><strong>Short names.</strong> A barrier names stages and accesses by synchronization2's flags (<a href="26-images-and-layouts.html">Lesson 26</a>, Step 3).
+From here on they are written without <code>VK_PIPELINE_STAGE_2_</code> or <code>VK_ACCESS_2_</code> in front and <code>_BIT</code> or <code>_BIT_KHR</code> behind:
+<code>ACCELERATION_STRUCTURE_BUILD</code> is <code>VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR</code>. In tables and traces,
+<code>BUILD</code> is <code>ACCELERATION_STRUCTURE_BUILD</code>, and <code>AS_READ</code>, <code>AS_WRITE</code> are <code>ACCELERATION_STRUCTURE_READ</code>,
+<code>ACCELERATION_STRUCTURE_WRITE</code>.</p>
+<p><strong>One use of each kind.</strong> Each step reads or writes each resource in one stage, with one access:</p>
+<table>
+<thead>
+<tr>
+<th>A step</th>
+<th>does what to which resource</th>
+<th>stage</th>
+<th>access</th>
+<th>decided by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>the copy, <code>vkCmdCopyBuffer</code></td>
+<td>writes the instance buffer</td>
+<td><code>TRANSFER</code></td>
+<td><code>TRANSFER_WRITE</code></td>
+<td>the copy's stage (below)</td>
+</tr>
+<tr>
+<td>a build</td>
+<td>reads the instance buffer, a build input</td>
+<td><code>BUILD</code></td>
+<td><code>SHADER_READ</code></td>
+<td>the specification</td>
+</tr>
+<tr>
+<td>a build</td>
+<td>reads or writes a structure</td>
+<td><code>BUILD</code></td>
+<td><code>AS_READ</code> or <code>AS_WRITE</code></td>
+<td>the specification</td>
+</tr>
+<tr>
+<td>a ray query</td>
+<td>reads the top level</td>
+<td>the stage of its shader: <code>FRAGMENT_SHADER</code>, <code>COMPUTE_SHADER</code>, <code>RAY_TRACING_SHADER</code></td>
+<td><code>AS_READ</code></td>
+<td>the specification, and the layer in Step 4</td>
+</tr>
+<tr>
+<td>a build or a query</td>
+<td>reads the bottom levels</td>
+<td>as it reads the top level</td>
+<td><code>AS_READ</code></td>
+<td>the framework</td>
+</tr>
+</tbody>
+</table>
+<p>The instance buffer is a buffer the build reads, not a structure, so its access is <code>SHADER_READ</code>. The bottom levels
+are the framework's choice: the specification only says they must be valid when the top level is used, so a rebuilt
+bottom level must be finished before a top-level build or a query uses it, and the framework synchronises them as
+structures. A copy runs at <code>COPY</code> (<a href="68-barriers-stages-access-masks.html#step-5">Lesson 68</a>, Step 5). The framework names <code>TRANSFER</code>: in Vulkan's
+header <code>VK_PIPELINE_STAGE_2_TRANSFER_BIT</code> is the same bit as <code>VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT</code>, every transfer
+command's stage, <code>COPY</code> among them. So the layer says <code>COPY</code> in Step 4 where the plan says <code>TRANSFER</code>, and Step 3's
+run shows the wider name is enough.</p>
+<details><summary>Deeper: the specification&#x27;s words (Vulkan-Docs 1.4.357)</summary><ul>
+<li>The build's input buffers, <code>VkAccelerationStructureGeometryInstancesDataKHR::data</code> among them, "must be synchronized
+  with the VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR <span class="no-term">pipeline</span> stage and an access type of
+  VK_ACCESS_SHADER_READ_BIT".</li>
+<li>The build's source and destination structures: the same stage, and "VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR or
+  VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR, as appropriate".</li>
+<li>The top level "takes a <span class="no-term">reference</span> to any bottom level acceleration structure referenced by its <span class="no-term">instances</span>. Those
+  bottom level acceleration structure objects must be valid when the top level acceleration structure is accessed".</li>
+<li>With the <code>rayQuery</code> feature enabled, a barrier's stages for <code>ACCELERATION_STRUCTURE_READ</code> may include "one of the
+  <code>VK_PIPELINE_STAGE_*_SHADER_BIT</code> stages" (<code>VUID-VkMemoryBarrier2-dstAccessMask-03927</code>). Without it: "If
+  dstAccessMask includes VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR, and the rayQuery feature is not enabled,
+  dstStageMask must include VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR,
+  VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_COPY_BIT_KHR,
+  or VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT" (<code>VUID-VkMemoryBarrier2-dstAccessMask-06256</code>). The course's GPU test
+  enables the feature.</li>
+</ul></details>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Three hazards, and one barrier for many readers</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-2" data-title="Step 2 · Three hazards, and one barrier for many readers">
 <h3><span class="num">Step 2</span>Three hazards, and one barrier for many readers</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p><a href="68-barriers-stages-access-masks.html#step-1">Lesson 68</a>, Step 1: a barrier's stage masks order the work (an <em>execution dependency</em>), and its
-access masks make what was written visible to the work after (a <em>memory dependency</em>). Two steps that touch one
-resource, at least one of them writing, need a barrier between them. The specification names
-three kinds: "Write-after-read hazards can be solved with just an execution dependency, but read-after-write and
+<p>Two steps that touch one resource, at least one of them writing, make a <em>hazard</em>. The copy writes the instance buffer
+and the build reads it: the build must not start before the copy ends, and it must see what the copy wrote. A barrier
+between the two steps answers in two halves (<a href="68-barriers-stages-access-masks.html#step-1">Lesson 68</a>, Step 1).</p>
+<p>Its stage masks give an <em>execution dependency</em>: the work after the barrier waits for the work before it. The second
+frame's build needs only that against the first frame's queries: they read the top level it rewrites, and must end
+first.</p>
+<p>Its access masks add a <em>memory dependency</em>: the work after the barrier also sees what the work before it wrote. A
+query after a build needs both: it must wait, and it must see the built top level. The specification names three
+kinds of hazard: "Write-after-read hazards can be solved with just an execution dependency, but read-after-write and
 write-after-write hazards need appropriate memory dependencies to be included between them."</p>
 <div class="fig"><!-- diagram:l128-hazards -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -270,43 +327,41 @@ write-after-write hazards need appropriate memory dependencies to be included be
   <text x="625.0" y="145.0" text-anchor="middle" font-size="11" fill="#652B19">destination: the second&#x27;s</text>
   <text x="625.0" y="160.0" text-anchor="middle" font-size="11" fill="#652B19">stage and access</text>
   <text x="625" y="206" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">a memory dependency</text>
-  <text x="20" y="238" text-anchor="start" font-size="11" fill="#2D3748">Only the stages a barrier names are in its access scope: BUILD to RAY_TRACING_SHADER does not reach a fragment shader.</text>
+  <text x="20" y="238" text-anchor="start" font-size="11" fill="#2D3748">Only the stages a barrier names are covered by it: BUILD to RAY_TRACING_SHADER does not reach a fragment shader.</text>
 </svg></div>
-<p>A barrier names stages and accesses on each side, and only what it names counts: "only the stages the application
-specifies are considered part of each access scope". So a barrier from the build to <code>RAY_TRACING_SHADER</code>, as if every read of a
-structure were a ray tracing <span class="no-term">pipeline</span>'s, does not make the build's writes visible to a fragment shader's query. For an
-execution dependency a barrier also takes in the stages logically earlier, on its source side, or later, on its
-destination side, in the same <span class="no-term">pipeline</span>'s order of stages. The five stages these steps use are in five different orders:
-the transfer <span class="no-term">pipeline</span>'s, the acceleration structure build's, the graphics <span class="no-term">pipeline</span>'s (the fragment shader), the compute
-<span class="no-term">pipeline</span>'s and the ray tracing <span class="no-term">pipeline</span>'s. So the earlier or later stages a barrier takes in are never another step's,
-and the framework asks for each stage by its name.</p>
-<p>A barrier orders the work of its source stages recorded before it against the work of its destination stages recorded
-after it, however many steps later. So the fragment query and the compute query after one build need one barrier,
-before the first of them, whose destination names both stages; the second barrier the frame would otherwise get is not
-needed.</p>
-<p>Two barriers can also make one dependency between them: the specification's <em>execution dependency chain</em>, which
-exists when the second scope of the first barrier and the first scope of the second have stages in common, that is when
-the first's destination stages and the second's source stages meet. A build, then a barrier to <code>FRAGMENT_SHADER</code>, then
-one from <code>FRAGMENT_SHADER</code> to <code>COMPUTE_SHADER</code>, orders the build before the compute query. The plan below never needs
-a chain for a read, and the check counts one in a single case, which Step 6 names.</p>
+<p>So a write after a read needs the reader's stage in the barrier's source, and no access. A barrier counts only the
+stages it names. A barrier from the build to <code>RAY_TRACING_SHADER</code>, as if every read of a structure were a ray tracing
+<span class="no-term">pipeline</span>'s, does not make the build's writes visible to a fragment shader's query (Step 4 measures it).</p>
+<p><strong>One barrier for many readers.</strong> A barrier orders the work of its source stages recorded before it against the work of
+its destination stages recorded after it, however many steps later. So the fragment query and the compute query after
+one build need one barrier, before the first of them, whose destination names both stages: B2 in Step 1's figure.</p>
+<details><summary>Deeper: earlier and later stages, and chains</summary><p>For an execution dependency, a barrier also takes in the stages logically earlier on its source side, and later on its
+destination side, in one <span class="no-term">pipeline</span>'s order of stages. The five stages here belong to five different orders (the
+transfer, the acceleration structure build, the graphics <span class="no-term">pipeline</span>'s fragment shader, compute and ray tracing), so
+those earlier or later stages are never another step's, and the framework names each stage. This is read from the
+specification's order of stages, not run here.</p>
+<p>Two barriers can also make one dependency: an <em>execution dependency chain</em>, when the first's destination stages and the
+second's source stages meet. A build, a barrier to <code>FRAGMENT_SHADER</code>, then one from <code>FRAGMENT_SHADER</code> to
+<code>COMPUTE_SHADER</code> orders the build before the compute query: the specification's rule, and no run here records a
+chain. The plan never needs a chain for a read; the check counts one in a single case (Step 6).</p></details>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: two frames with the plan's barriers</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-3" data-title="Step 3 · Measured: two frames with the plan&#x27;s barriers">
 <h3><span class="num">Step 3</span>Measured: two frames with the plan's barriers</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Lesson 125's backdrop and arrow (in <a href="renders/128/shaders"><code>renders/shaders</code></a>: its <code>scene.vert</code> and <code>arrow.frag</code> as they are, and
-<code>backdrop.frag</code>, which is its <code>shader.frag</code> with three switches this program leaves off), the arrow at x 0.5 in the
-first frame and x 0.1 in the second; a compute pass, the new <code>grid.comp</code>, asking one ray query for each of 32 by 32 points on the backdrop whether it is in
-shadow. Both frames in one command buffer, eight steps, with the barriers the plan of Step 9 gives for
-them (written out in <a href="renders/128/measure128.cpp"><code>renders/measure128.cpp</code></a>, and compared with what the answer's <code>PlanHybridBarriers</code> returns: the
-same five), and the image barriers the drawing needs; validation layer 1.4.357 with synchronization validation on, and with
-the setting the course's tests turn on beside it, <code>syncval_shader_accesses_heuristic</code> (off unless asked for; Step 4
-shows what the layer says without it). The program is <a href="renders/128/measure128.cpp"><code>renders/measure128.cpp</code></a>, run by <a href="renders/128/make.sh"><code>renders/make.sh</code></a>; everything it
-printed is in <a href="renders/128/make.out"><code>renders/make.out</code></a> (its second line names the layer and the device it ran on), and the layer's own words
-in <a href="renders/128/words.out"><code>renders/words.out</code></a>, each case's under its title:</p>
+<p>The program <a href="renders/128/measure128.cpp"><code>renders/measure128.cpp</code></a> records Lesson 125's backdrop and arrow, the arrow at x 0.5 in the first frame and
+x 0.1 in the second. Its shaders are in <a href="renders/128/shaders"><code>renders/shaders</code></a>: <code>scene.vert</code> and <code>arrow.frag</code> are Lesson 125's, and
+<code>backdrop.frag</code> is its <code>shader.frag</code> with four switches the program leaves unset, so the same shader. A compute pass,
+the new <code>grid.comp</code>, asks one ray query for each of 32 by 32 points on the backdrop: is it in shadow? Both frames go in
+one command buffer, eight steps, with Step 9's five barriers (the same five the answer's <code>PlanHybridBarriers</code> gives)
+and the image barriers the drawing needs.</p>
+<p>It runs with validation layer 1.4.357, synchronization validation on, and the setting the course's tests turn on beside
+it, <code>syncval_shader_accesses_heuristic</code> (off unless asked for; Step 4 shows what the layer says without it).
+<a href="renders/128/make.py"><code>renders/make.py</code></a> builds and runs it. Everything it printed is in <a href="renders/128/make.out"><code>renders/make.out</code></a> (its second line names the layer
+and the device), and the layer's own words in <a href="renders/128/words.out"><code>renders/words.out</code></a>, each case's under its title:</p>
 <pre><code>two frames in one command buffer; synchronization validation on
-validation layer 1.4.357; device llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.318
+validation layer 1.4.357; device llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318
 1. the planned barriers
     second frame: 1115 shadow pixels; grid points in shadow: frame 1 114, frame 2 122
     unlike the planned run: 0 pixels, 0 grid points
@@ -315,8 +370,7 @@ validation layer 1.4.357; device llvmpipe (LLVM 20.1.2, 256 bits), Vulkan 1.4.31
 <p>1,115 of the backdrop's pixels are in shadow in the second frame. Of the grid's 1,024 points, 114 were in shadow in the
 first frame and 122 in the second. The layer said nothing.</p>
 <p>That the counts differ says only that the two frames' queries read different top levels. To see that each read its own,
-the same two frames were recorded again, with one instance in both: x 0.5 twice, then x 0.1 twice (case 6 of the
-same program):</p>
+the same two frames were recorded again with one instance in both: x 0.5 twice, then x 0.1 twice (case 6):</p>
 <pre><code>6. the planned barriers, one instance in both frames
     x 0.5 in both: frame 1's grid points unlike the planned run's: 0
     x 0.1 in both: frame 2's grid points unlike the planned run's: 0
@@ -358,35 +412,32 @@ not waiting for the first frame's queries; and no barriers at all.</p>
     unlike the planned run: 0 pixels, 0 grid points
     layer errors in all: 8</code></pre>
 <figure class="render"><img src="images/128-none.png" width="256" height="256" alt="No barriers at all: the same second frame."><figcaption>No barriers at all: the same second frame.</figcaption></figure>
-<p>Every frame came out as the plan's, to the pixel and the grid point. The layer, 1.4.357, with the setting on, reported
-every one of the four mistakes, at the command that suffered from it:</p>
+<p>Every frame came out as the plan's, to the pixel and the grid point. Layer 1.4.357, with the setting on, reported each
+of the four mistakes at the command that suffered from it:</p>
 <ul>
-<li><strong>The barriers to <code>RAY_TRACING_SHADER</code></strong>: a read after a write at the fragment pass's draw, <code>vkCmdDrawIndexed</code>, two
-  errors in all. In its words: "Shader stage VK_SHADER_STAGE_FRAGMENT_BIT traces rays against
-  VkAccelerationStructureKHR ..., which was previously written by vkCmdBuildAccelerationStructuresKHR", and "The
-  current synchronization allows VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR accesses at
+<li><strong><code>RAY_TRACING_SHADER</code> for the queries</strong>: a read after a write at the fragment pass's draw, <code>vkCmdDrawIndexed</code>, two
+  errors in all: "The current synchronization allows VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR accesses at
   VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT|VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR, but to prevent this hazard, it
-  must allow these accesses at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT." (The handles it names are left out here: they
-  are the layer's numbers for this program's objects, and say nothing about yours.)</li>
+  must allow these accesses at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT."</li>
 <li><strong><code>SHADER_READ</code> for the queries</strong>: the same read after a write at the draw and at the compute pass's <code>vkCmdDispatch</code>,
   four errors; at the draw: "The current synchronization allows VK_ACCESS_2_SHADER_READ_BIT accesses at
   VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, but to prevent this hazard, it must
   allow VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR accesses at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT."</li>
-<li><strong>The second build not waiting</strong>: one error, a write after a read at the second build: "vkCmdBuildAccelerationStructuresKHR
-  writes to VkBuffer ..., which was previously read by vkCmdDrawIndexed", with the hint "An execution dependency is
-  sufficient to prevent this hazard", as Step 2 said of a write after a read. It names the fragment pass's read, and not
-  the compute pass's read before the same build.</li>
-<li><strong>No barriers at all</strong>: eight errors of five kinds, at the builds, the draws, the dispatches and the second copy,
-  which writes the instance buffer "previously read by vkCmdBuildAccelerationStructuresKHR".</li>
+<li><strong>The second build not waiting</strong>: one error, a write after a read at the second build: "No sufficient
+  synchronization is present to ensure that a write (VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR) at
+  VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR does not conflict with a prior read
+  (VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR) at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT.", with the hint "An
+  execution dependency is sufficient to prevent this hazard.", as Step 2 said. It names the fragment query, and not
+  the compute query.</li>
+<li><strong>No barriers at all</strong>: eight errors of five kinds, at the builds, the draws, the dispatches and the second copy.</li>
 </ul>
-<p>So here the picture shows none of these mistakes, and the layer shows each, one command at a time. The program's
-messenger answers <code>VK_FALSE</code>, so every reported command was still recorded, and that is how the frames above were
-drawn; the course's tests answer <code>VK_TRUE</code>, which the validation layer takes as a request to stop the reported call.
-The course's GPU is llvmpipe (<code>make.out</code>'s second line), a CPU pretending to be a
-GPU; a GPU that overlaps a build with the work around it may draw a wrong frame from the same commands. That was not
-tested here: the course has no such GPU.</p>
+<p>The whole messages are in <a href="renders/128/words.out"><code>renders/words.out</code></a>; the handles in them are the layer's numbers for this program's objects.
+The program's messenger answers <code>VK_FALSE</code>, so every reported command was still recorded, and that is how the frames
+were drawn; the course's tests answer <code>VK_TRUE</code>, which asks the layer to stop the reported call. The course's GPU is
+llvmpipe, a CPU pretending to be a GPU. A GPU that overlaps a build with the work around it may draw a wrong frame from
+the same commands; that cannot be tested here, which has no such GPU.</p>
 <p>The same four sets once more, with <code>syncval_shader_accesses_heuristic</code> left at the layer's default, off (the last four
-cases of the same program, the same messenger):</p>
+cases, the same messenger):</p>
 <pre><code>7. case 2's barriers, syncval_shader_accesses_heuristic not asked for
     second frame: 1115 shadow pixels; grid points in shadow: frame 1 114, frame 2 122
     unlike the planned run: 0 pixels, 0 grid points
@@ -406,18 +457,17 @@ cases of the same program, the same messenger):</p>
     second frame: 1115 shadow pixels; grid points in shadow: frame 1 114, frame 2 122
     unlike the planned run: 0 pixels, 0 grid points
     layer errors in all: 4</code></pre>
-<p>Of the three wrong sets the layer said nothing, for the same frames. With no barriers at all it found four errors, at
-the builds and the second copy, and none at a draw or a dispatch, where the shaders' queries read. So without the
-setting, layer 1.4.357 reported no hazard of a shader's ray query here: that is why the course's tests turn it on.</p>
+<p>Of the three wrong sets the layer said nothing. With no barriers it found four errors, at the builds and the second
+copy, and none at a draw or a dispatch, where the queries read. Without the setting, layer 1.4.357 reported no hazard
+of a shader's ray query here: that is why the course's tests turn it on.</p>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Measured: what the check says of the same five</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-5" data-title="Step 5 · Measured: what the check says of the same five">
 <h3><span class="num">Step 5</span>Measured: what the check says of the same five</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>What the check of Step 10, <code>ValidateHybridBarriers</code>, says when given the same eight steps and each of the five sets of
-barriers (<a href="renders/128/plans.cpp"><code>renders/plans.cpp</code></a>, run with my answer to Steps 9 and 10, its output in <a href="renders/128/plans.out"><code>renders/plans.out</code></a>; your own check
-should print the same):</p>
+<p>Step 10's check, <code>ValidateHybridBarriers</code>, given the same eight steps and each of the five sets of barriers.
+<a href="renders/128/plans.out"><code>renders/plans.out</code></a> holds the run with the course's own <code>HybridFrame.cpp</code>:</p>
 <pre><code>the plan: 5 barriers, before steps 1 2 4 5 6
 1. the plan: 0 problems
 2. the ray tracing stage in place of the fragment stage: 2 problems
@@ -443,51 +493,9 @@ should print the same):</p>
       barrier between them waits for FRAGMENT_SHADER
     step 5 (BuildTlas) rewrites the top level after step 3 (TraceFromCompute), but no
       barrier between them waits for COMPUTE_SHADER</code></pre>
-<div class="fig"><!-- diagram:l128-check -->
-<svg viewBox="0 0 760 404" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l128-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <rect x="20" y="14" width="340" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="190.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">one hazard, step a to step b:</text>
-  <text x="190.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">src, the first side; dst, the second</text>
-  <line x1="190.0" y1="62" x2="190.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <rect x="20" y="96" width="340" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="190.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">one barrier after a, up to b, names</text>
-  <text x="190.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">src&#x27;s and dst&#x27;s stages and accesses?</text>
-  <line x1="190.0" y1="144" x2="190.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <text x="198.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="420" y="96.0" width="330" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="585.0" y="116.3" text-anchor="middle" font-size="12" fill="#1C4532">covered: nothing to say</text>
-  <text x="585.0" y="132.3" text-anchor="middle" font-size="12" fill="#1C4532">(a write after a read: stages only)</text>
-  <line x1="360" y1="120.0" x2="418" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <text x="386.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="178" width="340" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="190.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no barrier between a and b at all?</text>
-  <text x="190.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">none recorded after a, up to b</text>
-  <line x1="190.0" y1="226" x2="190.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <text x="198.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="420" y="186.0" width="330" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="585.0" y="206.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;, with no barrier between them&quot;</text>
-  <line x1="360" y1="202.0" x2="418" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <text x="386.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="260" width="340" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="190.0" y="280.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">none names both sides&#x27; stages?</text>
-  <text x="190.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">some barriers, no stages match</text>
-  <line x1="190.0" y1="308" x2="190.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <text x="198.0" y="329.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="420" y="244.0" width="330" height="80" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="585.0" y="264.3" text-anchor="middle" font-size="12" fill="#742A2A">one names dst&#x27;s stage: &quot;, but no barrier</text>
-  <text x="585.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">between them waits for &quot; src&#x27;s stage;</text>
-  <text x="585.0" y="296.3" text-anchor="middle" font-size="12" fill="#742A2A">else &quot;: it runs in &quot; dst&#x27;s stage</text>
-  <text x="585.0" y="312.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;, which no barrier between them names&quot;</text>
-  <line x1="360" y1="284.0" x2="418" y2="284.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check)"/>
-  <text x="386.0" y="278.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="342" width="340" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="190.0" y="362.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;: the barrier has the stages but not</text>
-  <text x="190.0" y="378.3" text-anchor="middle" font-size="12" fill="#742A2A">the access, &quot; src&#x27;s access &quot; to &quot; dst&#x27;s</text>
-</svg></div>
-<p>The plan: nothing to say. The barriers to <code>RAY_TRACING_SHADER</code>: both fragment queries, with no barrier naming their
-stage; the compute queries are still covered. <code>SHADER_READ</code> for the queries: all four, with the stages and not the
-access. The second build not waiting: once for each query before it.</p>
+<p>The plan: nothing to say. <code>RAY_TRACING_SHADER</code>: both fragment queries, with no barrier naming their stage; the compute
+queries are still covered. <code>SHADER_READ</code>: all four queries, which have the stages and not the access. The second build
+not waiting: once for each query before it.</p>
 <pre><code>5. no barriers at all: 11 problems
     step 1 (BuildTlas) reads the instance buffer after step 0 (WriteInstances), with
       no barrier between them
@@ -511,30 +519,22 @@ access. The second build not waiting: once for each query before it.</p>
       barrier between them
     step 7 (TraceFromCompute) reads the top level after step 5 (BuildTlas), with no
       barrier between them</code></pre>
-<p>With no barriers: eleven hazards, every read after a write and every rewrite in the two frames, each sentence naming
-both steps. For the same frames layer 1.4.357 gave eight errors (Step 4), each at the command that comes second; and
-for the second build not waiting, the check names both queries before it, where the layer named the fragment pass's
-read only.</p>
+<p>With no barriers: eleven hazards, each sentence naming both steps. For the same frames the layer gave eight errors
+(Step 4), each at the command that comes second; and for the second build not waiting, the check names both queries,
+where the layer named the fragment query only.</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
 <h3><span class="num">Step 6</span>What the framework decides</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<ul>
-<li><strong>The scopes</strong>: each step's read and write of each resource, from Step 1's rules; an empty scope where a step does
-  not touch a resource.</li>
-<li><strong>The plan</strong>: the steps in order. A read after a resource's last write joins the latest barrier recorded since that
-  write, or gets one before its own step: source the write's stage and access, destination the read's. A write waits
-  for the reads since the last write, their stages, and for that write, its stage and access, in the barrier before
-  its own step. At most one barrier before a step.</li>
-<li><strong>The check</strong>: every hazard in the steps: each read after the resource's last write; each write after every read
-  since that write, and after the write. A hazard from step a to step b is covered when one barrier, recorded after a
-  and before b or at b, names both sides' stages and, but for a write after a read, both accesses. That is stricter
-  than the specification, which also lets a chain of barriers cover a hazard; the one chain the check counts is a
-  write's: a reader before a write is not checked again at the next write, since the write between them waited for the
-  reader and the next write waits for that write. One sentence a hazard, in step order, with one of four endings.</li>
-</ul>
+<p>Steps 8, 9 and 10 write the scopes, the plan and the check. One choice is the framework's: the check counts a hazard
+as covered only by one barrier between its two steps, never by a chain of two (Step 2's Deeper box), so it is stricter
+than the specification. A build, a barrier from it to <code>FRAGMENT_SHADER</code> before a fragment query, then one from
+<code>FRAGMENT_SHADER</code> to <code>COMPUTE_SHADER</code> before a compute query: the check says "step 2 (TraceFromCompute) reads the top
+level after step 0 (BuildTlas), but no barrier between them waits for ACCELERATION_STRUCTURE_BUILD". The one chain the
+check counts is a write's: a reader before a write is not checked again at the next write, since the write between
+them waited for the reader and the next write waits for that write.</p>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -560,13 +560,12 @@ read only.</p>
 </tr>
 </tbody>
 </table>
-<p><code>HybridFrame.hpp</code> is given, with <code>HybridStep</code>, <code>AsResource</code>, <code>SyncScope</code>, <code>HybridBarrier</code> and the sentences
-<code>ValidateHybridBarriers</code> gives. It is in <code>frg/include/RayTracing/</code>, and declares everything in the RayTracing module's
-namespace, <code>FRG::RayTracing</code>. The new file starts as every file of the module does, with the module's <code>Pch.hpp</code> (the
-standard library), then its own header, <code>RayTracing/HybridFrame.hpp</code>. Its functions go inside
-<code>namespace FRG::RayTracing { ... }</code>, and its small helper functions in an unnamed namespace inside that one. It needs no
-<code>using namespace</code> line: everything it uses is in its own module, the standard library or Vulkan's header. Run <code>TestEngine.bat 128</code> (Linux: <code>./TestEngine.sh 128</code>) before writing anything. No test
-passes; 19 wait:</p>
+<p><code>HybridFrame.hpp</code> is given, in <code>frg/include/RayTracing/</code>, with <code>HybridStep</code>, <code>AsResource</code>, <code>SyncScope</code> (a stage and an
+access), <code>HybridBarrier</code> (the step it is recorded before, <code>beforeStep</code>, and a <code>SyncScope</code> for each side, <code>src</code> and
+<code>dst</code>) and the sentences of Step 10. Everything is in <code>FRG::RayTracing</code>. The new file starts with the module's
+<code>Pch.hpp</code> (the standard library), then <code>RayTracing/HybridFrame.hpp</code>; its functions go inside
+<code>namespace FRG::RayTracing { ... }</code>, and its small <span class="no-term">helpers</span> in an unnamed namespace inside that one. It needs no
+<code>using namespace</code> line. Run <code>TestEngine.bat 128</code> before writing anything. No test passes; 19 wait:</p>
 <pre><code>Lesson 128 · Hybrid pass orchestration
 
 <span class="waiting">  waiting   A build writes its structure in the build stage</span>
@@ -618,35 +617,16 @@ passes; 19 wait:</p>
 <div class="bite" id="step-8" data-title="Step 8 · The scopes">
 <h3><span class="num">Step 8</span>The scopes</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>SyncScope ReadScope(HybridStep step, AsResource resource) noexcept;   SyncScope WriteScope(HybridStep step, AsResource resource) noexcept;</code></div>
-<p class="part-of-step">The job</p><p>For any step of a hybrid frame and any of the three resources, say how the step reads it (<code>ReadScope</code>) and how it
-writes it (<code>WriteScope</code>): the <code>SyncScope</code>'s stage and access, or an empty scope, stage 0 and access 0, when the step
-does not touch the resource that way. Nothing can fail: these are a table, written as code. Both go in the new
-<code>HybridFrame.cpp</code>, and Steps 9 and 10 build everything on them.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>The names on this page.</strong> <code>SyncScope</code> holds a <code>VkPipelineStageFlags2</code> and a <code>VkAccessFlags2</code>, so the stages and
-   accesses are synchronization2's, <code>VK_PIPELINE_STAGE_2_...</code> and <code>VK_ACCESS_2_...</code>. From here on they are written
-   without that start and without the <code>_BIT</code> or <code>_BIT_KHR</code> at the end: <code>ACCELERATION_STRUCTURE_BUILD</code> is
-   <code>VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR</code>.</li>
-<li><strong>A table already decided.</strong> Step 1 settled every entry: the specification says which stage and which access each
-   kind of use is synchronised with, but for the bottom levels behind a top level, where Step 1 gave the framework's
-   choice. The figure is that table, and writing the two functions is filling it in.</li>
-<li><strong>The reads of a build.</strong> A top-level build reads the instance buffer as a build input, <code>SHADER_READ</code>, not as a
-   structure (Step 1's rule for a build's input buffers), and the bottom levels as structures,
-   <code>ACCELERATION_STRUCTURE_READ</code> (the framework's choice, Step 1), both in <code>ACCELERATION_STRUCTURE_BUILD</code>. An update reads the same, and also the top
-   level itself: it refits the structure in place, so it reads what it rewrites, a reader and a writer of one resource.</li>
-<li><strong>The trace's stage, the one thing to think about.</strong> A ray query reads in the stage of the shader that asks it, so
-   the three trace steps differ only in that stage: <code>FRAGMENT_SHADER</code>, <code>COMPUTE_SHADER</code>, <code>RAY_TRACING_SHADER</code>. A small
-   helper that maps a trace step to its shader stage, and any other step to 0, keeps it from being written out three
-   times. A trace reads both levels with <code>ACCELERATION_STRUCTURE_READ</code> (the bottom levels by the framework's choice,
-   Step 1), and never the instance buffer: the build reads
-   that, and a query reads the top level made from it.</li>
-<li><strong>The writes.</strong> The copy, <code>vkCmdCopyBuffer</code>, writes the instance buffer in <code>TRANSFER</code> (the wider name for its
-   <code>COPY</code> stage, Step 1) with <code>TRANSFER_WRITE</code>; each
-   build writes its own level, and an update the top level, in <code>ACCELERATION_STRUCTURE_BUILD</code> with
-   <code>ACCELERATION_STRUCTURE_WRITE</code>.</li>
-<li><strong>Everything else: an empty scope.</strong> A stage of 0 means "does not", and Steps 9 and 10 skip it. Both functions are a
-   lookup, so they cannot fail, and the header declares them <code>noexcept</code>.</li>
-</ol>
+<p><code>ReadScope</code> says how a step reads a resource and <code>WriteScope</code> how it writes it: Step 1's table, written as code. Steps
+9 and 10 build everything on them:</p>
+<pre><code>SyncScope a = ReadScope(HybridStep::BuildTlas, AsResource::Instances);        // a: BUILD, SHADER_READ
+SyncScope b = ReadScope(HybridStep::BuildTlas, AsResource::Blas);             // b: BUILD, AS_READ
+SyncScope c = ReadScope(HybridStep::TraceFromFragment, AsResource::Tlas);     // c: FRAGMENT_SHADER, AS_READ
+SyncScope d = WriteScope(HybridStep::WriteInstances, AsResource::Instances);  // d: TRANSFER, TRANSFER_WRITE
+SyncScope e = WriteScope(HybridStep::TraceFromFragment, AsResource::Tlas);    // e: stage 0, access 0
+</code></pre>
+<p><strong>The contract.</strong> Each pair gets the stage and access of Step 1's table: R for a read, W for a write in the figure. A
+pair the step does not read, or does not write, gets an empty scope: stage 0 and access 0, which Steps 9 and 10 skip.</p>
 <div class="fig"><!-- diagram:l128-scopes -->
 <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l128-scopes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -692,52 +672,17 @@ does not touch the resource that way. Nothing can fail: these are a table, writt
   <text x="552" y="280" text-anchor="start" font-size="10" fill="#2D3748">R: RAY_TRACING_SHADER, AS_READ</text>
   <text x="20" y="312" text-anchor="start" font-size="10" fill="#718096">BUILD: ACCELERATION_STRUCTURE_BUILD; AS_READ, AS_WRITE: ACCELERATION_STRUCTURE_READ, _WRITE</text>
 </svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In the new <code>HybridFrame.cpp</code>, in an unnamed namespace, write a helper that gives a trace step's shader stage:
-   <code>VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT</code> for <code>TraceFromFragment</code>, <code>VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT</code> for
-   <code>TraceFromCompute</code>, <code>VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR</code> for <code>TraceFromPipeline</code>, and <code>0u</code> for any other
-   step.</li>
-<li><code>ReadScope</code>, for <code>BuildTlas</code>: the build stage, <code>VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR</code>, with
-   <code>VK_ACCESS_2_SHADER_READ_BIT</code> for the instance buffer; the build stage with
-   <code>VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR</code> for the bottom levels; an empty scope for the top level.</li>
-<li>For <code>UpdateTlas</code>: the build stage with the shader read access for the instance buffer, and the build stage with the
-   structure read access for either level.</li>
-<li>For the three trace steps: an empty scope for the instance buffer; for either level, the helper's stage with the
-   structure read access.</li>
-<li>For any other step, an empty scope.</li>
-<li><code>WriteScope</code>: <code>WriteInstances</code> writes the instance buffer in <code>VK_PIPELINE_STAGE_2_TRANSFER_BIT</code> with
-   <code>VK_ACCESS_2_TRANSFER_WRITE_BIT</code>. <code>BuildBlas</code> writes the bottom levels, and <code>BuildTlas</code> and <code>UpdateTlas</code> the top
-   level, in the build stage with <code>VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR</code>. Every other pair is an empty
-   scope.</li>
-<li>Keep <code>noexcept</code> on both definitions, as the header declares them.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>BuildTlas</code> reads the instance buffer in <code>ACCELERATION_STRUCTURE_BUILD</code> with <code>SHADER_READ</code>, and the bottom levels in the same stage with <code>ACCELERATION_STRUCTURE_READ</code>; it does not read the top level</strong></td><td style="padding:4px 8px">the header: "A build reads its <span class="no-term">instances</span> as SHADER_READ and its bottom levels as ACCELERATION_STRUCTURE_READ"; Step 1: the specification's rule for a build's input buffers, the instance data among them, is <code>SHADER_READ</code>, and with <code>ACCELERATION_STRUCTURE_READ</code> instead the copy is not made visible to the build. The <span class="no-term">instances</span> read as a structure, and the bottom levels not read, are each caught (<a href="renders/128/mutations.out"><code>renders/mutations.out</code></a>, "8 scope: <span class="no-term">instances</span> read as a structure", "8 scope: build reads no bottom level").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong><code>UpdateTlas</code> reads the instance buffer and the bottom levels as <code>BuildTlas</code> does, and the top level too, in the build stage with <code>ACCELERATION_STRUCTURE_READ</code></strong></td><td style="padding:4px 8px">the header: "an update reads the same, and the top level it rewrites". The test checks its instance read and its top-level read. The update's instance read left out is caught ("8 scope: update reads no <span class="no-term">instances</span>").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a trace step reads both levels with <code>ACCELERATION_STRUCTURE_READ</code>, in its shader's stage: <code>FRAGMENT_SHADER</code> for <code>TraceFromFragment</code>, <code>COMPUTE_SHADER</code> for <code>TraceFromCompute</code>, <code>RAY_TRACING_SHADER</code> for <code>TraceFromPipeline</code></strong></td><td style="padding:4px 8px">the header: "a trace reads both structures in its own shader stage". Step 2: only the stages a barrier names are in its access scope; Step 5: a barrier to <code>RAY_TRACING_SHADER</code> left both fragment queries uncovered. Without the <code>rayQuery</code> feature, a barrier with this access that names only a fragment or compute stage breaks <code>VUID-VkMemoryBarrier2-dstAccessMask-06256</code> (Step 1); the GPU test enables the feature. A fragment trace and a pipeline trace given the compute stage are each caught ("8 scope: fragment trace as compute", "8 scope: pipeline trace as compute").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a trace does not read the instance buffer</strong></td><td style="padding:4px 8px">the header names only the structures for a trace. The build reads the instance buffer; a query reads the top level made from it. A trace reading it is caught ("8 scope: trace reads <span class="no-term">instances</span>").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the writes: <code>WriteInstances</code> the instance buffer in <code>TRANSFER</code> with <code>TRANSFER_WRITE</code>; <code>BuildBlas</code> the bottom levels, and <code>BuildTlas</code> and <code>UpdateTlas</code> the top level, in <code>ACCELERATION_STRUCTURE_BUILD</code> with <code>ACCELERATION_STRUCTURE_WRITE</code></strong></td><td style="padding:4px 8px">the header's rules: "a build's source and destination structures: the ACCELERATION_STRUCTURE_BUILD stage, and ACCELERATION_STRUCTURE_READ or _WRITE access"; Step 1: the copy, <code>vkCmdCopyBuffer</code>, writes in the transfer stage. The copy as a shader write, an update that writes nothing, and a bottom-level build that writes nothing are each caught ("8 scope: copy as a shader write", "8 scope: update writes nothing", "8 scope: BLAS build writes nothing").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>every other pair is an empty scope, <code>{}</code>: <code>WriteInstances</code> and <code>BuildBlas</code> read nothing, a trace writes nothing, a build writes only its own level</strong></td><td style="padding:4px 8px">the header: "an empty scope if it does not". Steps 9 and 10 skip an empty scope: an empty stage means "does not". The test asks three such pairs, all of the top level: a trace's write, a copy's read and a bottom-level build's write. A bottom-level build that writes the top level too is caught ("8 scope: BLAS build writes the top level too").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>both are <code>noexcept</code></strong></td><td style="padding:4px 8px">the header declares them so, and a definition must say what its declaration says: a <code>ReadScope</code> without it does not build ("8 scope: ReadScope not noexcept (does not build)").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>4 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A build writes its structure in the build stage</span></li><li><span class="no-term">A build reads its <span class="no-term">instances</span> as SHADER_READ, not as a structure</span></li><li><span class="no-term">A trace reads in the stage of the shader that runs it</span></li><li><span class="no-term">Steps that do not touch a resource have empty scopes</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A <code>switch</code> on the step, with an <code>if</code> on the resource inside each case, reads like the figure. A helper in an unnamed
-namespace that returns a trace step's shader stage, and 0 for any other step, serves all three trace cases at once. A
-<code>SyncScope</code> can be returned as <code>{stage, access}</code>, and an empty one as <code>{}</code>.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>TraceStage(step):                                 (unnamed namespace)
-    TraceFromFragment -&gt; FRAGMENT_SHADER
-    TraceFromCompute  -&gt; COMPUTE_SHADER
-    TraceFromPipeline -&gt; RAY_TRACING_SHADER
-    any other step    -&gt; 0
-
-ReadScope(step, resource):        (BUILD: ACCELERATION_STRUCTURE_BUILD)
-    BuildTlas:  instance buffer -&gt; { BUILD, SHADER_READ }
-                bottom levels   -&gt; { BUILD, ACCELERATION_STRUCTURE_READ }
-                top level       -&gt; {}
-    UpdateTlas: instance buffer -&gt; { BUILD, SHADER_READ }
-                either level    -&gt; { BUILD, ACCELERATION_STRUCTURE_READ }
-    a trace:    instance buffer -&gt; {}
-                either level    -&gt; { TraceStage(step),
-                                     ACCELERATION_STRUCTURE_READ }
-    any other step -&gt; {}
-
-WriteScope(step, resource):
-    WriteInstances, instance buffer -&gt; { TRANSFER, TRANSFER_WRITE }
-    BuildBlas, bottom levels   -&gt; { BUILD, ACCELERATION_STRUCTURE_WRITE }
-    BuildTlas or UpdateTlas, top level
-                               -&gt; { BUILD, ACCELERATION_STRUCTURE_WRITE }
-    anything else -&gt; {}</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HybridFrame.cpp</code></p><pre><code>namespace
+<p>A trace's three steps differ only in the stage. <code>UpdateTlas</code> refits the top level in place, so it reads what it
+rewrites.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Which resources does <code>UpdateTlas</code> read, and with what? Which does it write?</p><details><summary>The answer</summary><p>All three: the instance buffer with <code>BUILD</code>, <code>SHADER_READ</code>, and both levels with <code>BUILD</code>, <code>AS_READ</code>. It writes the top level only, <code>BUILD</code>, <code>AS_WRITE</code>.</p></details></li><li><p>A version gives <code>TraceFromFragment</code> the compute stage. Step 9's plan follows the scopes. What does B2's destination name for Step 3's frames, and which test fails?</p><details><summary>The answer</summary><p><code>COMPUTE_SHADER</code> alone, and B5's the same: the fragment query is in no barrier's destination. Step 10's check says nothing of this plan, since it reads the same wrong scope; the test "A trace reads in the stage of the shader that runs it" fails. Step 4's first wrong set is the same kind of mistake with <code>RAY_TRACING_SHADER</code>; the layer's words for this plan were not measured.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Both are <code>noexcept</code>, as the header declares them: a definition must say what its declaration says.
+MSVC 19.51 refuses a <code>ReadScope</code> without it: "error C2382: 'FRG::RayTracing::ReadScope': redefinition; different
+exception specifications". No test checks that <code>UpdateTlas</code> reads the bottom levels (By hand 1): checked only by
+reading.</p>
+<p><strong>Write</strong> <code>ReadScope</code> and <code>WriteScope</code> in the new <code>HybridFrame.cpp</code>.</p>
+<details><summary>Need a reminder? Cases that share code</summary><p>In a <code>switch</code>, cases written one under another with nothing between them share the code after the last one:
+<code>case A: case B: return x;</code> returns <code>x</code> for both. <code>default:</code> takes every value no case names.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The three trace steps differ in one thing. Where can that one thing live, so it is written once?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Most pairs are blanks in the figure. What does one <code>return</code> give for all of them?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HybridFrame.cpp</code></p><pre><code>namespace
 {
 constexpr VkPipelineStageFlags2 kAsBuild = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
 
@@ -786,195 +731,72 @@ SyncScope WriteScope(HybridStep step, AsResource resource) noexcept
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 19 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        A build writes its structure in the build stage</span>
 <span class="ok">  ok        A build reads its instances as SHADER_READ, not as a structure</span>
 <span class="ok">  ok        A trace reads in the stage of the shader that runs it</span>
-<span class="ok">  ok        Steps that do not touch a resource have empty scopes</span></code></pre></div>
+<span class="ok">  ok        Steps that do not touch a resource have empty scopes</span></code></pre><p>Four: the tests of the scopes.</p></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · The plan</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-9" data-title="Step 9 · The plan">
 <h3><span class="num">Step 9</span>The plan</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;HybridBarrier&gt; PlanHybridBarriers(const std::vector&lt;HybridStep&gt;&amp; steps);</code></div>
-<p class="part-of-step">The job</p><p>Given a frame's steps in submission order, return the barriers that make it safe: each a <code>HybridBarrier</code>, recorded
-just before its <code>beforeStep</code>, at most one before any step, in step order. Every read after a write must see the write,
-and every write must wait for the reads and the write before it. Nothing can fail; a frame with no hazards gets no
-barriers.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>One walk, with a history for each resource.</strong> Walk the steps once, in order, keeping for each of the three
-   resources what has happened to it so far: the step that last wrote it (none at first), how it was written (that
-   write's scope), and the stages that have read it since. Each step asks its questions of that history, through Step
-   8's scopes.</li>
-<li><strong>A read asks: has this been written?</strong> If not, there is nothing in this frame for it to wait for. If so, the write
-   must be made visible to it, a memory dependency (Step 2; Lesson 68, Step 1: the access masks' half of a barrier): the barrier's source gains the write's stage and access,
-   its destination the read's.</li>
-<li><strong>One barrier for many readers.</strong> A barrier orders the work before it against the work after it, however many steps
-   later (Step 2). So a read first looks for the latest barrier recorded after the write and no later than its own
-   step, and widens that one; only when there is none does it make one before its own step. That is how the fragment
-   and the compute query after one build share B2.</li>
-<li><strong>A write asks: has this been read or written since?</strong> If so, it waits in the barrier before its own step: the
-   source gains the stages of the reads since the last write, without their accesses (a write after a read needs only
-   an execution dependency, the stage masks' half of a barrier: Lesson 68, Step 1), and the last write's stage and access (a write after a write needs a memory dependency);
-   the destination gains the write's own stage and access. A first write, with nothing before it, needs nothing.</li>
-<li><strong>At most one barrier before a step, in step order.</strong> One small function gives the barrier before a step, making it
-   only when there is none yet: a second need at the same step widens the barrier already there. And since a barrier
-   is only ever made before the step being looked at, each new one comes after all the others: the list is in step
-   order without being sorted.</li>
-<li><strong>Inside one step: reads first, the top level first.</strong> A step's reads are planned before its writes, so an update's
-   read of the top level joins the barrier since the build, as every other read does; the other order gives a correct
-   plan too, but another one. The resources are looked at top level first: a query reads both levels, so its top-level
-   read makes the barrier before it, and its bottom-level read then joins that one, instead of widening the barrier
-   before the build.</li>
-<li><strong>Then the step becomes history.</strong> A write makes it the resource's last write, keeps its scope, and forgets the
-   readers since: the write already waited for them, and the next write waits for this one. A read only adds its
-   stage to the readers since. An update, which does both, counts as the write. The flowchart is this walk; the frame
-   figure is what it gives for Step 3's two frames.</li>
-</ol>
-<div class="fig"><!-- diagram:l128-plan -->
-<svg viewBox="0 0 760 420" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l128-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <rect x="20" y="14" width="600" height="32" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="320.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">for each step i, in order</text>
-  <line x1="320.0" y1="46" x2="320.0" y2="78" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-plan)"/>
-  <rect x="20" y="80" width="600" height="64" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320.0" y="100.3" text-anchor="middle" font-size="12" fill="#1A365D">first its reads, the top level first; each one after the resource&#x27;s last write:</text>
-  <text x="320.0" y="116.3" text-anchor="middle" font-size="12" fill="#1A365D">join the latest barrier since that write, up to step i,</text>
-  <text x="320.0" y="132.3" text-anchor="middle" font-size="12" fill="#1A365D">or add one before step i; its source gains the write&#x27;s scope, its destination the read&#x27;s</text>
-  <line x1="320.0" y1="144" x2="320.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-plan)"/>
-  <rect x="20" y="178" width="600" height="64" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="320.0" y="198.3" text-anchor="middle" font-size="12" fill="#1C4532">then its writes; each one after reads or a write of the resource:</text>
-  <text x="320.0" y="214.3" text-anchor="middle" font-size="12" fill="#1C4532">the barrier before step i; its source gains the readers&#x27; stages</text>
-  <text x="320.0" y="230.3" text-anchor="middle" font-size="12" fill="#1C4532">and the last write&#x27;s scope, its destination the write&#x27;s</text>
-  <line x1="320.0" y1="242" x2="320.0" y2="274" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-plan)"/>
-  <rect x="20" y="276" width="600" height="64" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="320.0" y="296.3" text-anchor="middle" font-size="12" fill="#2D3748">last, remember: a write becomes the last write and forgets</text>
-  <text x="320.0" y="312.3" text-anchor="middle" font-size="12" fill="#2D3748">the readers; a read adds its stage to the readers since;</text>
-  <text x="320.0" y="328.3" text-anchor="middle" font-size="12" fill="#2D3748">then the next step, from the top</text>
-  <line x1="320.0" y1="340" x2="320.0" y2="372" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-plan)"/>
-  <rect x="20" y="374" width="600" height="32" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="320.0" y="394.3" text-anchor="middle" font-size="12" fill="#1C4532">the barriers, in step order</text>
-</svg></div>
-<div class="fig"><!-- diagram:l128-frame -->
-<svg viewBox="0 0 760 350" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l128-frame-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <text x="20" y="18" text-anchor="start" font-size="12" font-weight="600" fill="#2D3748">two frames, eight steps: W writes, R reads; a bar is a barrier, recorded before the step to its right</text>
-  <rect x="134" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="168.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 0</text>
-  <text x="168.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">copy</text>
-  <rect x="210" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="244.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 1</text>
-  <text x="244.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">build</text>
-  <rect x="286" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="320.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 2</text>
-  <text x="320.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">fragment</text>
-  <rect x="362" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="396.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 3</text>
-  <text x="396.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">compute</text>
-  <rect x="438" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="472.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 4</text>
-  <text x="472.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">copy</text>
-  <rect x="514" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="548.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 5</text>
-  <text x="548.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">build</text>
-  <rect x="590" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="624.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 6</text>
-  <text x="624.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">fragment</text>
-  <rect x="666" y="34" width="68" height="40" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="700.0" y="50.5" text-anchor="middle" font-size="11" font-weight="600" fill="#2D3748">step 7</text>
-  <text x="700.0" y="65.5" text-anchor="middle" font-size="11" fill="#2D3748">compute</text>
-  <text x="282" y="92" text-anchor="middle" font-size="11" fill="#718096">frame 1</text>
-  <text x="586" y="92" text-anchor="middle" font-size="11" fill="#718096">frame 2</text>
-  <text x="20" y="132" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">instance buffer</text>
-  <rect x="130.0" y="112.0" width="608.0" height="30.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <rect x="152" y="115" width="32" height="24" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="168.0" y="131.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">W</text>
-  <rect x="228" y="115" width="32" height="24" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="244.0" y="131.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">R</text>
-  <rect x="456" y="115" width="32" height="24" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="472.0" y="131.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">W</text>
-  <rect x="532" y="115" width="32" height="24" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="548.0" y="131.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">R</text>
-  <text x="20" y="172" text-anchor="start" font-size="11" font-weight="600" fill="#2D3748">top level</text>
-  <rect x="130.0" y="152.0" width="608.0" height="30.0" rx="4" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <rect x="228" y="155" width="32" height="24" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="244.0" y="171.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">W</text>
-  <rect x="304" y="155" width="32" height="24" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="320.0" y="171.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">R</text>
-  <rect x="380" y="155" width="32" height="24" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="396.0" y="171.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">R</text>
-  <rect x="532" y="155" width="32" height="24" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="548.0" y="171.3" text-anchor="middle" font-size="12" font-weight="600" fill="#742A2A">W</text>
-  <rect x="608" y="155" width="32" height="24" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="624.0" y="171.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">R</text>
-  <rect x="684" y="155" width="32" height="24" rx="6" fill="#BEE3F8" stroke="#2B6CB0" stroke-width="1.5"/>
-  <text x="700.0" y="171.3" text-anchor="middle" font-size="12" font-weight="600" fill="#1A365D">R</text>
-  <line x1="206.0" y1="102.0" x2="206.0" y2="196.0" stroke="#C53030" stroke-width="1.5"/>
-  <text x="206" y="212" text-anchor="middle" font-size="11" font-weight="600" fill="#C53030">B1</text>
-  <line x1="282.0" y1="102.0" x2="282.0" y2="196.0" stroke="#C53030" stroke-width="1.5"/>
-  <text x="282" y="212" text-anchor="middle" font-size="11" font-weight="600" fill="#C53030">B2</text>
-  <line x1="434.0" y1="102.0" x2="434.0" y2="196.0" stroke="#C53030" stroke-width="1.5"/>
-  <text x="434" y="212" text-anchor="middle" font-size="11" font-weight="600" fill="#C53030">B3</text>
-  <line x1="510.0" y1="102.0" x2="510.0" y2="196.0" stroke="#C53030" stroke-width="1.5"/>
-  <text x="510" y="212" text-anchor="middle" font-size="11" font-weight="600" fill="#C53030">B4</text>
-  <line x1="586.0" y1="102.0" x2="586.0" y2="196.0" stroke="#C53030" stroke-width="1.5"/>
-  <text x="586" y="212" text-anchor="middle" font-size="11" font-weight="600" fill="#C53030">B5</text>
-  <text x="20" y="238" text-anchor="start" font-size="11" fill="#2D3748">B1, before step 1: TRANSFER, TRANSFER_WRITE to BUILD, SHADER_READ (the build reads the copy)</text>
-  <text x="20" y="256" text-anchor="start" font-size="11" fill="#2D3748">B2, before step 2: BUILD, AS_WRITE to FRAGMENT | COMPUTE, AS_READ (both queries, one barrier)</text>
-  <text x="20" y="274" text-anchor="start" font-size="11" fill="#2D3748">B3, before step 4: BUILD | TRANSFER, TRANSFER_WRITE to TRANSFER, TRANSFER_WRITE (the build read it; the copy before)</text>
-  <text x="20" y="292" text-anchor="start" font-size="11" fill="#2D3748">B4, before step 5: the reads since, the copy and the build before, to BUILD, AS_WRITE | SHADER_READ</text>
-  <text x="20" y="310" text-anchor="start" font-size="11" fill="#2D3748">B5, before step 6: as B2, for the second frame</text>
-  <text x="20" y="328" text-anchor="start" font-size="10" fill="#718096">BUILD: ACCELERATION_STRUCTURE_BUILD; AS_READ, AS_WRITE: ACCELERATION_STRUCTURE_READ, _WRITE</text>
-  <text x="20" y="342" text-anchor="start" font-size="10" fill="#718096">FRAGMENT, COMPUTE: FRAGMENT_SHADER, COMPUTE_SHADER</text>
-</svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li><code>PlanHybridBarriers</code>: start an empty list of <code>HybridBarrier</code>s. Keep, for each of the three resources, a history:
-   the step of its last write (none yet), that write's scope, and the stages of the reads since, <code>0u</code>.</li>
-<li>Write two small lambdas. One finds the barrier whose step is a given step, or adds one with that step and empty
-   scopes, and gives it back. The other finds, of the barriers recorded after one step and no later than another, the
-   one with the largest step, or nothing.</li>
-<li>Go through the steps in order. For each resource, the top level first, then the bottom levels, then the instance
-   buffer: ask <code>ReadScope</code> how this step reads it. When it does, and the resource has a last write, take the latest
-   barrier since that write, up to this step, or, if there is none, the barrier before this step. Add the write's
-   stage and access to its source, and the read's stage and access to its destination.</li>
-<li>Then, for each resource in the same order, ask <code>WriteScope</code> how this step writes it. When it does, and the resource
-   has been read since its last write or has a last write, take the barrier before this step. Add the readers' stages
-   to its source, and, when there is a last write, that write's stage and access; add this write's stage and access to
-   its destination.</li>
-<li>Then, for each resource: when this step writes it, this step becomes its last write, with this scope, and the
-   readers' stages go back to <code>0u</code>; otherwise, when this step reads it, add the read's stage to the readers' stages.</li>
-<li>After the last step, return the list.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>at most one barrier before a step: a second need at the same step widens the barrier already there</strong></td><td style="padding:4px 8px">the header: "at most one before each step". The tests count the barriers: 2 for one frame of copy, two builds and a fragment trace, 1 for two traces after one build, 5 for Step 3's two frames. A barrier for every reader is caught (<a href="renders/128/mutations.out"><code>renders/mutations.out</code></a>, "9 plan: a barrier for every reader").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the barriers come out in step order</strong></td><td style="padding:4px 8px">the header: "in step order"; the tests read them by position. The barriers listed in reverse order are caught ("9 plan: barriers in reverse order").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a read after the resource's last write joins the latest barrier recorded after that write and up to its own step, or, if there is none, gets a new one before its own step</strong></td><td style="padding:4px 8px">the header: "before a write's first reader, one barrier that every reader until the next write shares". Step 2: the plan's B2 serves both queries. The test of a fragment and a compute trace after one build expects one barrier, before step 1, whose destination stages are <code>FRAGMENT_SHADER</code> and <code>COMPUTE_SHADER</code>. Reads not planned at all, and a reader that joins a barrier at its write's own step, are each caught ("9 plan: reads not planned", "9 plan: reader joins too early").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the barrier a read joins gains the write's stage and access in its source, and the read's stage and access in its destination</strong></td><td style="padding:4px 8px">a read after a write needs a memory dependency (Step 2): the write made available, and visible to the read. In the four-step frame the test expects the barrier before the top-level build to have source <code>TRANSFER</code> and <code>ACCELERATION_STRUCTURE_BUILD</code> with <code>TRANSFER_WRITE</code> and <code>ACCELERATION_STRUCTURE_WRITE</code>, destination the build stage with <code>SHADER_READ</code> and <code>ACCELERATION_STRUCTURE_READ</code>. The read's access left out, and the write's stage left out, are each caught ("9 plan: read without its access", "9 plan: read waits for no stage").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a read of a resource no earlier step wrote needs nothing</strong></td><td style="padding:4px 8px">there is no write in the frame for it to wait for. The test of two compute traces after one build expects one barrier: the build's reads of the instance buffer and the bottom levels, which nothing wrote, add none. Planning them is caught ("9 plan: a read with no write before it planned").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a step's reads are planned before its writes, and a step that writes a resource also has its reads planned</strong></td><td style="padding:4px 8px">a choice the tests pin: the other order gives a correct plan too, but another one. Reads first, a read at a step that also writes joins the latest barrier since its resource's write, as every other read does; writes first, it would join the step's own new barrier instead. The update test expects the update's read of the top level in the barrier before the trace, the build stage among that barrier's destination stages. Writes planned first, and an update's read left out, are each caught ("9 plan: writes before reads", "9 plan: an update's read left out").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the resources are looked at top level first, then the bottom levels, then the instance buffer</strong></td><td style="padding:4px 8px">a query reads both levels: its top-level read makes the barrier before it, and its bottom-level read joins that one instead of widening the barrier before the build. In the four-step frame the test expects the barrier before the build to have the build stage alone as its destination, which the other order breaks ("9 plan: resources in the other order").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a write after reads or a write of its resource uses the barrier before its own step: the source gains the stages of the reads since the last write, without their accesses, and, if there was a write, that write's stage and access; the destination gains the write's stage and access</strong></td><td style="padding:4px 8px">the header: "before each rewrite, one that waits for the reads since (their stages, an execution dependency) and for the write before it (stage and access)". The update test expects the barrier before the update to have <code>RAY_TRACING_SHADER</code> and the build stage in its source, and the build stage with <code>ACCELERATION_STRUCTURE_WRITE</code> in its destination. Writes not planned, a write that waits for no reader, and one that waits for no writer are each caught ("9 plan: writes not planned", "9 plan: write waits for no reader", "9 plan: write waits for no writer").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the first write of a resource, with nothing before it, needs nothing</strong></td><td style="padding:4px 8px">nothing has touched the resource yet in this frame. In the four-step frame the copy and both builds are first writes, and the test expects two barriers, both for reads. A barrier for a first write is caught ("9 plan: a first write gets a barrier").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>after a step, a write of a resource makes it the last write, keeps its scope, and forgets the readers since; a read only adds its stage to the readers since; an update, which does both, counts as the write</strong></td><td style="padding:4px 8px">the write already waited for those readers: the next write waits for the readers since, and for this write. With three builds of the top level, a fragment trace after the first and a compute trace after the second, the test expects the third build's barrier to wait for <code>COMPUTE_SHADER</code> and the build stage, and not for <code>FRAGMENT_SHADER</code>. Readers kept past a write, and reads not remembered, are each caught ("9 plan: readers kept past a write", "9 plan: reads not remembered").</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>6 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">A frame gets a barrier before the top-level build and one before the trace</span></li><li><span class="no-term">Readers in several stages share one barrier</span></li><li><span class="no-term">Reads after reads need nothing</span></li><li><span class="no-term">An update waits for the traces before it</span></li><li><span class="no-term">The two frames&#x27; plan: five barriers, the traces sharing one</span></li><li><span class="no-term">Two frames recorded with the plan&#x27;s barriers trace each frame&#x27;s own <span class="no-term">instances</span></span></li></ul><p>The test that records two frames on the GPU passes here: it checks your plan with its own check, not Step 10's, and records nothing if a barrier is missing or wrong. It needs a GPU with ray queries and the validation layer; elsewhere it is skipped, and says why. "Every planned frame validates" and "Readers before an earlier write are not waited for again" check your plan too, but then call Step 10's check, so they wait for Step 10.</p>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>A small struct for each resource's history (the last write's step, -1 for none; its <code>SyncScope</code>; the readers' stages)
-in an array of three, indexed by <code>size_t(resource)</code>, holds the walk's state. Two lambdas carry the barrier logic: one
-returns a reference to the barrier before a given step, pushing a new one if there is none; one returns a pointer to
-the latest barrier after a given step and up to another, or <code>nullptr</code>. The trap: a reference into the vector is good
-only until the next <code>push_back</code>, which can reallocate the vector, so widen the barrier at once and do not keep it.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>kOrder = top level, bottom levels, instance buffer
-barriers = empty
-for each resource: lastWrite = none, written = {}, readStages = 0
-
-before(i):  the barrier with beforeStep i; if none, push one and use it
-latestSince(w, i):  of the barriers with w &lt; beforeStep &lt;= i,
-                    the one with the largest beforeStep, or none
-
-for each step i:
-    for each resource r in kOrder:                     (the reads)
-        read = ReadScope(step i, r)
-        if read is empty, or r has no lastWrite: go on
-        b = latestSince(r&#x27;s lastWrite, i), or before(i) if none
-        b.src gains r&#x27;s written stage and access
-        b.dst gains read&#x27;s stage and access
-    for each resource r in kOrder:                     (the writes)
-        write = WriteScope(step i, r)
-        if write is empty: go on
-        if r&#x27;s readStages is 0 and r has no lastWrite: go on
-        b = before(i)
-        b.src.stage gains r&#x27;s readStages
-        if r has a lastWrite: b.src gains written&#x27;s stage and access
-        b.dst gains write&#x27;s stage and access
-    for each resource r in kOrder:                     (the history)
-        if step i writes r:
-            lastWrite = i; written = the write; readStages = 0
-        else if step i reads r: readStages gains the read&#x27;s stage
-return barriers</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HybridFrame.cpp</code></p><pre><code>namespace
+<p><code>PlanHybridBarriers</code> takes a frame's steps in submission order and returns the barriers that make it safe, each recorded
+just before its <code>beforeStep</code>. A frame of a copy, a bottom-level build, a top-level build and a fragment query:</p>
+<pre><code>std::vector&lt;HybridStep&gt; frame = {HybridStep::WriteInstances, HybridStep::BuildBlas, HybridStep::BuildTlas,
+                                 HybridStep::TraceFromFragment};
+std::vector&lt;HybridBarrier&gt; plan = PlanHybridBarriers(frame);
+// plan: 2 barriers
+// plan[0]: beforeStep 2; src TRANSFER|BUILD, TRANSFER_WRITE|AS_WRITE; dst BUILD, SHADER_READ|AS_READ
+// plan[1]: beforeStep 3; src BUILD, AS_WRITE; dst FRAGMENT_SHADER, AS_READ
+</code></pre>
+<p>The build reads two things written before it, so <code>plan[0]</code> carries both writes. The copy and both builds are first
+writes of their resource: nothing came before them to wait for.</p>
+<p><strong>The contract.</strong> A read after a resource's last write joins the latest barrier since that write, up to its own step,
+or gets one before its step; a write after reads or a write gets the barrier before its step, which waits for them. At
+most one barrier before a step, in step order; a frame with no hazard gets none.</p>
+<p>More frames:</p>
+<table>
+<thead>
+<tr>
+<th>Frame</th>
+<th>Barriers</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BuildTlas</code>, <code>TraceFromFragment</code>, <code>TraceFromCompute</code></td>
+<td>one, before step 1: <code>BUILD</code>, <code>AS_WRITE</code> to <code>FRAGMENT_SHADER\|COMPUTE_SHADER</code>, <code>AS_READ</code></td>
+<td>the compute query joins the barrier the fragment query made</td>
+</tr>
+<tr>
+<td><code>BuildTlas</code>, <code>TraceFromCompute</code>, <code>TraceFromCompute</code></td>
+<td>one, before step 1</td>
+<td>the second query joins it too</td>
+</tr>
+<tr>
+<td><code>BuildTlas</code>, <code>TraceFromPipeline</code>, <code>UpdateTlas</code></td>
+<td>before step 1: <code>BUILD</code>, <code>AS_WRITE</code> to <code>RAY_TRACING_SHADER\|BUILD</code>, <code>AS_READ</code>; before step 2: <code>RAY_TRACING_SHADER\|BUILD</code>, <code>AS_WRITE</code> to <code>BUILD</code>, <code>AS_WRITE</code></td>
+<td>the update's read of the top level joins the first barrier; its write waits for the query and the build</td>
+</tr>
+<tr>
+<td>Step 3's two frames</td>
+<td>five, before steps 1, 2, 4, 5 and 6</td>
+<td>B1 to B5 of Step 1's figure</td>
+</tr>
+</tbody>
+</table>
+<p>A step's reads are planned before its writes, so the update's read joins the barrier since the build, as every other
+read does; the other order would also give a safe plan, but another one, and the tests pin this one. The resources are
+looked at top level first, then the bottom levels, then the instance buffer.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version makes a new barrier for every reader, never looking for one since the write. How many barriers does it give the table's first frame?</p><details><summary>The answer</summary><p>Two, before step 1 and before step 2. "Readers in several stages share one barrier" fails.</p></details></li><li><p>A version looks at the instance buffer first, then the bottom levels, then the top level. What is <code>plan[0]</code>'s destination stage in the trace?</p><details><summary>The answer</summary><p><code>BUILD|FRAGMENT_SHADER</code>. The query's bottom-level read comes first; the latest barrier since <code>BuildBlas</code> wrote them is <code>plan[0]</code>, so it widens that one. Its top-level read then makes <code>plan[1]</code>.</p></details></li><li><p>Three builds of the top level, a fragment query after the first and a compute query after the second. What does the barrier before the third build wait for? And in a version that keeps the readers after a write?</p><details><summary>The answer</summary><p><code>BUILD|COMPUTE_SHADER</code>: the second build already waited for the fragment query. The version waits for <code>BUILD|FRAGMENT_SHADER|COMPUTE_SHADER</code>, and "Readers before an earlier write are not waited for again" fails.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Each hazard adds its two sides to its barrier: the source gains the earlier step's stage and access
+(a reader's stage only), the destination the later step's. The walk keeps, for each resource, its last write (the step
+and the scope) and the stages read since.
+After a step, a write makes it the last write and forgets the readers; a read only adds its stage; an update, which
+does both, counts as the write.</p>
+<p><strong>Write</strong> <code>PlanHybridBarriers</code>.</p>
+<details><summary>Need a reminder? A reference into a std::vector</summary><p><code>T&amp; x = v.back();</code> names the last element in place. A later <code>push_back</code> may move every element to new memory, and <code>x</code>
+then names memory that is gone. Use such a reference at once, before the vector grows.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>For each resource, what must the walk remember from the steps before?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A read looks for a barrier to join. Recorded after which step, and up to which?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>An update reads and writes the top level. Which one does the history keep?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HybridFrame.cpp</code></p><pre><code>namespace
 {
 // The top level first, so a trace's barrier is the one its top level gets.
 constexpr AsResource kOrder[] = {AsResource::Tlas, AsResource::Blas, AsResource::Instances};
@@ -1048,157 +870,119 @@ std::vector&lt;HybridBarrier&gt; PlanHybridBarriers(const std::vector&lt;HybridS
 <span class="ok">  ok        Reads after reads need nothing</span>
 <span class="ok">  ok        An update waits for the traces before it</span>
 <span class="ok">  ok        The two frames' plan: five barriers, the traces sharing one</span>
-<span class="ok">  ok        Two frames recorded with the plan's barriers trace each frame's own instances</span></code></pre></div>
+<span class="ok">  ok        Two frames recorded with the plan's barriers trace each frame's own instances</span></code></pre><p>10 of 19 pass: the 4 scope tests, 5 of the plan's, and the GPU test. That one checks your plan with a check of its own, not Step 10's, records two frames of {copy, build, compute query} with synchronization validation on, and records nothing if a barrier is missing or wrong. "Every planned frame validates" and "Readers before an earlier write are not waited for again" check your plan too, but call Step 10's check, so they wait for Step 10.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · The check</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-10" data-title="Step 10 · The check">
 <h3><span class="num">Step 10</span>The check</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;std::string&gt; ValidateHybridBarriers(const std::vector&lt;HybridStep&gt;&amp; steps, const std::vector&lt;HybridBarrier&gt;&amp; barriers);</code></div>
-<p class="part-of-step">The job</p><p>Given a frame's steps and a set of barriers, from Step 9's plan or from anywhere else, return one sentence for every
-hazard the barriers leave uncovered, in step order; an empty list means the barriers are enough. Each sentence names
-the two steps, what the second does to which resource, and one of four endings that says what is missing. The
-sentences are the header's, and the tests compare them exactly.</p>
-<p class="part-of-step">The idea</p><ol>
-<li><strong>The same hazards, by the same walk.</strong> The check walks the steps as the plan does (Step 6), with Step 8's
-   <code>ReadScope</code> and <code>WriteScope</code> giving each side's stage and access, the resources in Step 9's order, and a history for each
-   resource: its last write, and the steps that have read it since, each by its number, because here each reader is a
-   hazard of its own and has its own sentence (the plan only needed their stages).</li>
-<li><strong>Which hazards.</strong> At each step: each read of a resource after its last write, stages and accesses; then each write
-   after every reader since the last write, stages only (Step 2: an execution dependency is enough), and after the last
-   write itself, stages and accesses. Then the history goes on as the plan's does: a write forgets the readers, since
-   the write between them waited for them and the next write waits for that write (the one chain the check counts,
-   Step 6); a read joins the list.</li>
-<li><strong>Covered by one barrier between the two steps.</strong> A barrier recorded before step <code>beforeStep</code> lies between a and b
-   when a &lt; <code>beforeStep</code> ≤ b: one at or before a orders nothing of a's work, one after b comes too late. It covers when
-   its source stages include the first side's stage, its destination stages the second side's, and, but for a write
-   after a read, its accesses likewise. A mask includes another when it has every one of its bits; it may have more.
-   One barrier is asked for, not a chain of two: that is stricter than the specification, and Step 6 says why.</li>
-<li><strong>Saying what is missing.</strong> When no barrier covers, the failures are told apart in a fixed order: no barrier between
-   at all; barriers, but none with both sides' stages, and then whether one of them names the second side's stage (so
-   it is the first side's stage that no barrier waits for) or none does (so the second side's stage is named by none);
-   or a barrier with the stages but not the accesses. The flowchart is this question for one hazard, step <code>a</code> to step
-   <code>b</code>; Step 5 showed the four endings on the five measured sets of barriers.</li>
-<li><strong>The names in a sentence.</strong> A step by its enumerator's name, a resource in words, a stage or an access by its bit's
-   name without prefix and suffix. A side of a hazard is one step's scope, one stage and one access, so a sentence only
-   ever names one; joining several with <code>|</code>, and <code>none</code> for none, is there for a mask of more.</li>
-</ol>
-<div class="fig"><!-- diagram:l128-check -->
-<svg viewBox="0 0 760 404" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
-  <defs><marker id="ah-l128-check-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
-  <rect x="20" y="14" width="340" height="48" rx="6" fill="#EDF2F7" stroke="#718096" stroke-width="1.5"/>
-  <text x="190.0" y="34.3" text-anchor="middle" font-size="12" font-weight="600" fill="#2D3748">one hazard, step a to step b:</text>
-  <text x="190.0" y="50.3" text-anchor="middle" font-size="12" fill="#2D3748">src, the first side; dst, the second</text>
-  <line x1="190.0" y1="62" x2="190.0" y2="94" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <rect x="20" y="96" width="340" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="190.0" y="116.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">one barrier after a, up to b, names</text>
-  <text x="190.0" y="132.3" text-anchor="middle" font-size="12" fill="#652B19">src&#x27;s and dst&#x27;s stages and accesses?</text>
-  <line x1="190.0" y1="144" x2="190.0" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <text x="198.0" y="165.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="420" y="96.0" width="330" height="48" rx="6" fill="#C6F6D5" stroke="#2F855A" stroke-width="1.5"/>
-  <text x="585.0" y="116.3" text-anchor="middle" font-size="12" fill="#1C4532">covered: nothing to say</text>
-  <text x="585.0" y="132.3" text-anchor="middle" font-size="12" fill="#1C4532">(a write after a read: stages only)</text>
-  <line x1="360" y1="120.0" x2="418" y2="120.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <text x="386.0" y="114.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="178" width="340" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="190.0" y="198.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">no barrier between a and b at all?</text>
-  <text x="190.0" y="214.3" text-anchor="middle" font-size="12" fill="#652B19">none recorded after a, up to b</text>
-  <line x1="190.0" y1="226" x2="190.0" y2="258" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <text x="198.0" y="247.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="420" y="186.0" width="330" height="32" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="585.0" y="206.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;, with no barrier between them&quot;</text>
-  <line x1="360" y1="202.0" x2="418" y2="202.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <text x="386.0" y="196.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="260" width="340" height="48" rx="6" fill="#FEEBC8" stroke="#C05621" stroke-width="1.5"/>
-  <text x="190.0" y="280.3" text-anchor="middle" font-size="12" font-weight="600" fill="#652B19">none names both sides&#x27; stages?</text>
-  <text x="190.0" y="296.3" text-anchor="middle" font-size="12" fill="#652B19">some barriers, no stages match</text>
-  <line x1="190.0" y1="308" x2="190.0" y2="340" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <text x="198.0" y="329.0" text-anchor="start" font-size="12" fill="#2D3748">no</text>
-  <rect x="420" y="244.0" width="330" height="80" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="585.0" y="264.3" text-anchor="middle" font-size="12" fill="#742A2A">one names dst&#x27;s stage: &quot;, but no barrier</text>
-  <text x="585.0" y="280.3" text-anchor="middle" font-size="12" fill="#742A2A">between them waits for &quot; src&#x27;s stage;</text>
-  <text x="585.0" y="296.3" text-anchor="middle" font-size="12" fill="#742A2A">else &quot;: it runs in &quot; dst&#x27;s stage</text>
-  <text x="585.0" y="312.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;, which no barrier between them names&quot;</text>
-  <line x1="360" y1="284.0" x2="418" y2="284.0" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l128-check-2)"/>
-  <text x="386.0" y="278.0" text-anchor="middle" font-size="12" fill="#2D3748">yes</text>
-  <rect x="20" y="342" width="340" height="48" rx="6" fill="#FED7D7" stroke="#C53030" stroke-width="1.5"/>
-  <text x="190.0" y="362.3" text-anchor="middle" font-size="12" fill="#742A2A">&quot;: the barrier has the stages but not</text>
-  <text x="190.0" y="378.3" text-anchor="middle" font-size="12" fill="#742A2A">the access, &quot; src&#x27;s access &quot; to &quot; dst&#x27;s</text>
-</svg></div>
-<p class="part-of-step">What to write</p><ol>
-<li>In an unnamed namespace, write four small functions: a step's name, from a list of the seven enumerators' names in the
-   enum's order; a resource's name, <code>"instance buffer"</code>, <code>"bottom levels"</code> or <code>"top level"</code>; a stage mask's names and
-   an access mask's names, each bit the mask has by its short name, joined by <code>"|"</code>, or <code>"none"</code> for none. And a test
-   that one mask has every bit of another.</li>
-<li><code>ValidateHybridBarriers</code>: start an empty list of sentences.</li>
-<li>Write a lambda for one hazard: the first step and the second, both sides' scopes, whether the accesses matter, the
-   resource and the verb, <code>"reads"</code> or <code>"rewrites"</code>. It goes through the barriers recorded after the first step and no
-   later than the second, noting that there was one. When a barrier's source stages have the first side's stage and its
-   destination stages the second side's, it notes that too; and when, besides, the accesses do not matter or both are
-   covered the same way, the hazard is covered: return.</li>
-<li>Otherwise build the sentence's start: the second step's number and name, the verb, the resource's name, then the
-   first step's number and name. Add one ending: with no barrier between, the no-barrier ending; with none that had
-   both stages, the waits-for ending with the first side's stage when a barrier between names the second side's stage
-   in its destination, else the it-runs-in ending with the second side's stage; otherwise the access ending, the first
-   side's access, then the second's.</li>
-<li>Keep, for each resource, the step of its last write (none yet) and a list of the steps that read it since.</li>
-<li>Go through the steps in order. For each resource, in Step 9's order: when this step reads it and it has a last
-   write, check the hazard from that write, with that step's write scope and this read, the accesses mattering, verb
-   <code>"reads"</code>.</li>
-<li>Then, for each resource in the same order, when this step writes it: for each reader in the list, in the order they
-   read, check the hazard from that reader, with the reader's stage and this write's stage, no accesses, the accesses
-   not mattering, verb <code>"rewrites"</code>. Then, when it has a last write, check the hazard from that write, the accesses
-   mattering, verb <code>"rewrites"</code>.</li>
-<li>Then, for each resource: when this step writes it, this step becomes its last write and the list is emptied;
-   otherwise, when this step reads it, add this step to the list.</li>
-<li>After the last step, return the list.</li>
-</ol>
-<p class="part-of-step">The rules</p><table class="why rules"><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a hazard from step <code>a</code> to step <code>b</code> is covered when one barrier with <code>a &lt; beforeStep ≤ b</code> has every stage and access the hazard needs: source stages including the first side's stage, destination stages including the second side's, and, but for a write after a read, source access including the first side's access and destination access including the second's</strong></td><td style="padding:4px 8px">the header: "A barrier covers a hazard between steps a and b when it is recorded after a and before b, or at b, and names both sides' stages, and, for a read after a write or a write after a write, their accesses". One barrier that names both sides needs no further reasoning; two barriers make one dependency only as a chain, so the check asks for one, and can report a hazard a chain would cover (Step 6). The test of a barrier at the build, one after the trace, and one between expects the first two to leave the trace uncovered. A barrier at the writer counted, one after the reader counted, the accesses ignored, the source access ignored, and the stages ignored are each caught (<a href="renders/128/mutations.out"><code>renders/mutations.out</code></a>, "10 check: barrier at the writer counts", "10 check: barrier after the reader counts", "10 check: access ignored", "10 check: source access ignored", "10 check: stages ignored").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a mask includes another when it has every one of its bits, and it may have more</strong></td><td style="padding:4px 8px">a barrier must name each stage and access the hazard needs, and a barrier shared by several readers names more than any one of them needs. Asking for the same bits exactly is caught ("10 check: covers only the same bits").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the hazards, as in Step 9's walk: a read of a resource after its last write; a write after each reader since the last write, stages only; a write after the last write, with accesses</strong></td><td style="padding:4px 8px">Step 2: an execution dependency is enough for a write after a read. The test of a copy after a copy, with a barrier naming the stages and no access, expects <code>"... the barrier has the stages but not the access, TRANSFER_WRITE to TRANSFER_WRITE"</code>. No read after write checked, no write after read, no write after write, and a rewrite without its accesses are each caught ("10 check: no read after write", "10 check: no write after read", "10 check: no write after write", "10 check: rewrite without its access").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the readers are forgotten at a write</strong></td><td style="padding:4px 8px">as the plan's: the write between them waited for them, and the next write waits for it, a chain through that write's stage; saying it again would be a hazard that is not there. With three builds and no barriers, the test expects six sentences, not seven. Readers kept past a write are caught ("10 check: readers kept past a write").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the order: steps in order; at each step its reads (top level, bottom levels, instance buffer), then its writes, each write's readers in the order they read, then its last write</strong></td><td style="padding:4px 8px">the header: "one sentence each, in step order"; the tests read sentences by position. With Step 3's two frames and no barriers, the test expects eleven, step 4's rewrite after its reader at step 1 before its rewrite after the write at step 0, and step 5's after its reader at step 2 before the one after the write at step 1. The write checked before its readers is caught ("10 check: the write before its readers"). The order of the resources within one step is checked only by reading it: no test of the check has one step with a hazard on each of two resources.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the sentence starts <code>"step B (Name) reads the R after step A (Name)"</code>, <code>rewrites</code> for a write, Name the step's enumerator as written (<code>WriteInstances</code>, <code>BuildBlas</code>, <code>BuildTlas</code>, <code>UpdateTlas</code>, <code>TraceFromFragment</code>, <code>TraceFromCompute</code>, <code>TraceFromPipeline</code>), R <code>instance buffer</code>, <code>bottom levels</code> or <code>top level</code></strong></td><td style="padding:4px 8px">the header's form, which the tests compare exactly, for example <code>"step 1 (TraceFromCompute) reads the top level after step 0 (BuildTlas), with no barrier between them"</code>. Step names shifted by one, and two resource names swapped, are each caught ("10 check: step names shifted", "10 check: resource names swapped").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>no barrier with <code>a &lt; beforeStep ≤ b</code> at all: <code>", with no barrier between them"</code></strong></td><td style="padding:4px 8px">the header's first ending; Step 5: add a barrier. The test of a compute trace right after its build, with no barriers, expects it. That ending never said is caught ("10 check: no-barrier ending never said").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>barriers there, but none with both sides' stages, and none naming the second side's stage in its destination: <code>": it runs in S, which no barrier between them names"</code>, S the second side's stage</strong></td><td style="padding:4px 8px">the header's second ending. Step 5: name the second side's stage (in Step 5, the reader's). The test of a barrier to <code>RAY_TRACING_SHADER</code> before a fragment query expects <code>"...: it runs in FRAGMENT_SHADER, which no barrier between them names"</code>. This ending never said, the next one given in its place, is caught ("10 check: reader sentence always").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>barriers there, none with both sides' stages, but one naming the second side's stage: <code>", but no barrier between them waits for S"</code>, S the first side's stage</strong></td><td style="padding:4px 8px">the header's third ending: a barrier between the two names the second step's stage, and none waits for the first's. Step 5: wait for the first side's stage (in Step 5, the queries' before the second build); the first side can be a writer too, and then the fix is to wait for the write. The test of an update after a ray tracing trace, whose barrier waits only for the build, expects <code>"..., but no barrier between them waits for RAY_TRACING_SHADER"</code>. That ending never said is caught ("10 check: waits-for ending never said").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a barrier with both sides' stages but not the accesses: <code>": the barrier has the stages but not the access, A to B"</code>, A the first side's access and B the second's, what the hazard needs, not what the barrier has</strong></td><td style="padding:4px 8px">the header's fourth ending. Step 5: add the access. The test expects <code>"ACCELERATION_STRUCTURE_WRITE to ACCELERATION_STRUCTURE_READ"</code> whether the barrier's destination access is wrong (<code>SHADER_READ</code>) or its source access (<code>ACCELERATION_STRUCTURE_READ</code>); and <code>"TRANSFER_WRITE to SHADER_READ"</code> for an instance buffer synchronised as a structure. The two accesses named the other way round are caught ("10 check: access ending reversed").</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>a stage or an access is named by its bit's name without the <code>VK_PIPELINE_STAGE_2_</code> or <code>VK_ACCESS_2_</code> prefix and the <code>_BIT</code> or <code>_BIT_KHR</code> suffix: <code>TRANSFER</code>, <code>ACCELERATION_STRUCTURE_BUILD</code>, <code>FRAGMENT_SHADER</code>, <code>COMPUTE_SHADER</code>, <code>RAY_TRACING_SHADER</code>; <code>TRANSFER_WRITE</code>, <code>SHADER_READ</code>, <code>ACCELERATION_STRUCTURE_READ</code>, <code>ACCELERATION_STRUCTURE_WRITE</code></strong></td><td style="padding:4px 8px">the names the header's sentences use, and the tests read. <code>SHADER_READ</code> left without a name is caught ("10 check: access names short"). A side of a hazard is always one step's scope, one stage and one access, so a sentence only ever names one; joining several with <code>|</code>, and <code>none</code> for none, is there for a mask of more, and is checked only by reading it.</td></tr><tr><td style="padding:4px 8px;white-space:nowrap;vertical-align:top"><strong>the plan's own barriers leave nothing to say</strong></td><td style="padding:4px 8px">Step 9's plan and this check agree on every hazard: three hundred random frames of one to nine steps, planned and checked, must give no sentence. A plan that leaves out a write's wait for its readers fails this test, as other mistakes of Step 9's do ("9 plan: write waits for no reader", for one).</td></tr></table>
-<p class="part-of-step">What the tests check</p><p>9 tests start passing when this step is right. Each name says what it checks:</p><ul><li><span class="no-term">Every planned frame validates</span></li><li><span class="no-term">A missing barrier is reported</span></li><li><span class="no-term">A barrier for the ray tracing stage does not cover a fragment shader&#x27;s query</span></li><li><span class="no-term">The right stage without the right access is reported</span></li><li><span class="no-term">An update that does not wait for the trace before it is reported</span></li><li><span class="no-term">Instance data synchronised as a structure is reported</span></li><li><span class="no-term">A barrier counts only between the two steps</span></li><li><span class="no-term">Readers before an earlier write are not waited for again</span></li><li><span class="no-term">Two frames: every problem said, in step order</span></li></ul>
-<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: a hint, the pseudocode, my code.</p><details class="frg-staged"><summary>A hint, the pseudocode, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for a hint"><p class="part-of-step">A hint</p><p>The step names can come from an array in the enum's order, indexed by <code>size_t(step)</code>; the resource names from a
-three-way choice. A lambda <code>check(a, b, src, dst, accessMatters, resource, word)</code> does one hazard: it loops over the
-barriers, returns as soon as one covers, and otherwise remembers whether any barrier was between and whether any had
-the stages, to choose the ending. The walk is Step 9's, but each resource keeps the list of its readers' step numbers,
-since each reader is a hazard of its own.</p></div><div class="frg-reveal-stage" data-hold="Hold for the pseudocode"><p class="part-of-step">The pseudocode</p><pre class="pseudo"><code>Covers(have, need) = (have &amp; need) == need
-
-check(a, b, src, dst, accessMatters, r, word):
-    for each barrier h with a &lt; h.beforeStep &lt;= b:
-        stages = Covers(h.src.stage, src.stage)
-                 and Covers(h.dst.stage, dst.stage)
-        if stages, and (not accessMatters
-                        or both accesses are covered): return
-    head = &quot;step &quot; + b + &quot; (&quot; + name of step b + &quot;) &quot; + word + &quot; the &quot;
-           + name of r + &quot; after step &quot; + a + &quot; (&quot; + name of step a + &quot;)&quot;
-    if no barrier lay between a and b:
-        add head + &quot;, with no barrier between them&quot;
-    else if none of them had the stages:
-        if one of them names dst.stage in its destination:
-            add head + &quot;, but no barrier between them waits for &quot;
-                + name of src.stage
-        else:
-            add head + &quot;: it runs in &quot; + name of dst.stage
-                + &quot;, which no barrier between them names&quot;
-    else:
-        add head + &quot;: the barrier has the stages but not the access, &quot;
-            + name of src.access + &quot; to &quot; + name of dst.access
-
-for each resource: lastWrite = none, readers = empty list
-for each step i:
-    for each r in kOrder, if step i reads r and r has a lastWrite:
-        check(lastWrite, i, WriteScope(that step, r),
-              the read, true, r, &quot;reads&quot;)
-    for each r in kOrder, if step i writes r:
-        for each reader c of r:
-            check(c, i, { c&#x27;s read stage, no access },
-                  { the write&#x27;s stage, no access }, false, r,
-                  &quot;rewrites&quot;)
-        if r has a lastWrite:
-            check(lastWrite, i, WriteScope(that step, r),
-                  the write, true, r, &quot;rewrites&quot;)
-    for each r in kOrder:
-        if step i writes r: lastWrite = i; readers emptied
-        else if step i reads r: add i to readers
-return problems</code></pre></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HybridFrame.cpp</code></p><pre><code>namespace
+<p><code>ValidateHybridBarriers</code> takes a frame's steps and any set of barriers, and returns one sentence for each hazard the
+barriers leave uncovered. An empty list means the barriers are enough:</p>
+<pre><code>std::vector&lt;HybridStep&gt; steps = {HybridStep::BuildTlas, HybridStep::TraceFromFragment};
+std::vector&lt;HybridBarrier&gt; plan = PlanHybridBarriers(steps);   // plan: 1 barrier, before step 1: BUILD, AS_WRITE to FRAGMENT_SHADER, AS_READ
+std::vector&lt;std::string&gt; said = ValidateHybridBarriers(steps, plan);   // said: empty: the plan covers the one hazard
+said = ValidateHybridBarriers(steps, {});
+// said: &quot;step 1 (TraceFromFragment) reads the top level after step 0 (BuildTlas), with no barrier between them&quot;
+plan[0].dst.stage = VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR;   // plan[0]: BUILD, AS_WRITE to RAY_TRACING_SHADER, AS_READ
+said = ValidateHybridBarriers(steps, plan);
+// said: &quot;step 1 (TraceFromFragment) reads the top level after step 0 (BuildTlas): it runs in FRAGMENT_SHADER, which
+//        no barrier between them names&quot;
+plan[0].dst.stage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+plan[0].dst.access = VK_ACCESS_2_SHADER_READ_BIT;                      // plan[0]: BUILD, AS_WRITE to FRAGMENT_SHADER, SHADER_READ
+said = ValidateHybridBarriers(steps, plan);
+// said: &quot;step 1 (TraceFromFragment) reads the top level after step 0 (BuildTlas): the barrier has the stages but not
+//        the access, ACCELERATION_STRUCTURE_WRITE to ACCELERATION_STRUCTURE_READ&quot;
+</code></pre>
+<p><strong>The contract.</strong> The hazards are Step 9's: each read after its resource's last write; each write after every reader
+since the last write (stages only), then after the last write. A hazard from step a to step b is covered by one barrier
+with a &lt; <code>beforeStep</code> ≤ b whose source stages include the first side's stage and destination stages the second's, and,
+but for a write after a read, the same for the accesses. Otherwise one sentence, in step order, a step's reads before
+its rewrites.</p>
+<p>"Include" means every bit, and more may be there: B2 names two stages and covers each query. Each sentence starts
+<code>step B (Name) reads the R after step A (Name)</code>, <code>rewrites</code> for a write: the step's number and enumerator name, R one of
+<code>instance buffer</code>, <code>bottom levels</code>, <code>top level</code>. It ends in one of four ways:</p>
+<table>
+<thead>
+<tr>
+<th>The barriers between a and b</th>
+<th>The sentence ends</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>none</td>
+<td><code>, with no barrier between them</code></td>
+</tr>
+<tr>
+<td>some, none with both stages, none whose destination names the second side's stage</td>
+<td><code>: it runs in S, which no barrier between them names</code>, S the second side's stage</td>
+</tr>
+<tr>
+<td>some, none with both stages, one whose destination names the second side's stage</td>
+<td><code>, but no barrier between them waits for S</code>, S the first side's stage</td>
+</tr>
+<tr>
+<td>one with both stages, without the accesses</td>
+<td><code>: the barrier has the stages but not the access, A to B</code>, the first side's access, then the second's</td>
+</tr>
+</tbody>
+</table>
+<p>More cases:</p>
+<table>
+<thead>
+<tr>
+<th>Steps</th>
+<th>Barriers</th>
+<th>Sentences</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BuildTlas</code>, <code>TraceFromPipeline</code>, <code>UpdateTlas</code></td>
+<td>before 1: <code>BUILD</code>, <code>AS_WRITE</code> to <code>RAY_TRACING_SHADER\|BUILD</code>, <code>AS_READ</code>; before 2: <code>BUILD</code>, <code>AS_WRITE</code> to <code>BUILD</code>, <code>AS_WRITE</code></td>
+<td>"step 2 (UpdateTlas) rewrites the top level after step 1 (TraceFromPipeline), but no barrier between them waits for RAY_TRACING_SHADER"</td>
+</tr>
+<tr>
+<td><code>WriteInstances</code>, <code>WriteInstances</code></td>
+<td>before 1: <code>TRANSFER</code>, no access, to <code>TRANSFER</code>, no access</td>
+<td>"step 1 (WriteInstances) rewrites the instance buffer after step 0 (WriteInstances): the barrier has the stages but not the access, TRANSFER_WRITE to TRANSFER_WRITE"</td>
+</tr>
+<tr>
+<td><code>WriteInstances</code>, <code>BuildTlas</code></td>
+<td>before 1: <code>TRANSFER</code>, <code>TRANSFER_WRITE</code> to <code>BUILD</code>, <code>AS_READ</code></td>
+<td>"step 1 (BuildTlas) reads the instance buffer after step 0 (WriteInstances): the barrier has the stages but not the access, TRANSFER_WRITE to SHADER_READ"</td>
+</tr>
+<tr>
+<td><code>BuildTlas</code>, <code>TraceFromCompute</code></td>
+<td>before 1: <code>BUILD</code>, <code>AS_READ</code> to <code>COMPUTE_SHADER</code>, <code>AS_READ</code></td>
+<td>the access sentence, "ACCELERATION_<wbr>STRUCTURE_<wbr>WRITE to ACCELERATION_<wbr>STRUCTURE_<wbr>READ": the source's access is wrong</td>
+</tr>
+<tr>
+<td>three builds of the top level, a fragment query after the first, a compute query after the second</td>
+<td>none</td>
+<td>six; the last two: the third build after the compute query, then after the second build. Not a seventh for the fragment query</td>
+</tr>
+<tr>
+<td>Step 3's two frames</td>
+<td>none</td>
+<td>eleven (Step 5): step 4's rewrite after its reader at step 1 comes before its rewrite after the write at step 0; step 5's read of the instance buffer comes before its three rewrites of the top level</td>
+</tr>
+</tbody>
+</table>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>In the trace, the plan's barrier is recorded before step 0 instead of step 1. What does the check say? And recorded before step 2?</p><details><summary>The answer</summary><p>Both times "step 1 (TraceFromFragment) reads the top level after step 0 (BuildTlas), with no barrier between them". Before step 0 it orders nothing of the build's work; before step 2 it comes after the query.</p></details></li><li><p>A version's mask test asks for the same bits exactly. What does it say of the plan for <code>BuildTlas</code>, <code>TraceFromFragment</code>, <code>TraceFromCompute</code>?</p><details><summary>The answer</summary><p>Two sentences, "step 1 (TraceFromFragment) reads the top level after step 0 (BuildTlas): it runs in FRAGMENT_SHADER, which no barrier between them names", and the same for step 2 with <code>COMPUTE_SHADER</code>: the shared barrier names both stages, so it equals neither.</p></details></li></ol></div>
+<p><strong>Also required.</strong> Step 9's plan and this check agree: the test "Every planned frame validates" plans and checks three
+hundred random frames of one to nine steps, and wants no sentence. A stage or access is named by its short name, as
+the sentences above show; several bits are joined with <code>|</code>, and none is <code>none</code>, but no sentence names a mask of more
+than one bit, so that is checked only by reading it. So is the order of the resources within one step: a step writes
+one resource, and no test has a step with two read hazards on different resources. So is the resource word
+<code>bottom levels</code>: no test's sentence names it.</p>
+<p><strong>Write</strong> <code>ValidateHybridBarriers</code>, with its small <span class="no-term">helpers</span> (a step's name, a resource's name, a mask's names) in the
+unnamed namespace.</p>
+<details><summary>Need a reminder? A lambda that captures by reference</summary><p><code>auto add = [&amp;](int k) { total += k; };</code> writes a small function inside another. <code>[&amp;]</code> lets its body use, and change,
+the enclosing function's variables, here <code>total</code>, as they are at each call.</p></details>
+<div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A hazard has two steps, a and b. Which barriers lie between them, counted by <code>beforeStep</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>No barrier covered. What must you have noted on the way through the barriers to choose the ending?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>For a write after a read, the check needs each reader's step, not only its stage. What does the history keep instead
+of Step 9's stages?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/RayTracing/HybridFrame.cpp</code></p><pre><code>namespace
 {
 const char* StepName(HybridStep s)
 {
@@ -1316,11 +1100,10 @@ std::vector&lt;std::string&gt; ValidateHybridBarriers(const std::vector&lt;Hybri
 <h3><span class="num">Step 11</span>Run the tests</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
 <pre><code>cd frg
-REM this lesson (Linux: ./TestEngine.sh 128)
 TestEngine.bat 128
-REM this lesson and every one before it
 TestEngine.bat 128 upto
 </code></pre>
+<p>The first runs this lesson's tests; the second, this lesson's and every one before it.</p>
 <table class="tests"><tr><th>Test</th><th>Passes after</th><th>What it proves</th></tr>
 <tr><td>A build writes its structure in the build stage</td><td>Step 8</td><td>build writes</td></tr>
 <tr><td>A build reads its <span class="no-term">instances</span> as SHADER_READ, not as a structure</td><td>Step 8</td><td>build reads</td></tr>
@@ -1342,22 +1125,16 @@ TestEngine.bat 128 upto
 <tr><td>The two frames&#x27; plan: five barriers, the traces sharing one</td><td>Step 9</td><td>Step 3's plan</td></tr>
 <tr><td>Two frames recorded with the plan&#x27;s barriers trace each frame&#x27;s own <span class="no-term">instances</span></td><td>Step 9</td><td>traced</td></tr>
 </table>
-<p><strong>Done when</strong> all 19 pass, and <code>TestEngine.bat 128 upto</code> passes too. The last records two frames of {copy, build,
-compute query}, Step 3's steps without the fragment pass, with one triangle for the scene, through your plan, with
-synchronization validation on. It first checks your plan itself, and records nothing if a barrier is missing or wrong:
-a hazard on the GPU could disturb the tests that run after it. It needs a GPU with ray queries and the validation layer;
-elsewhere it is skipped, and says why.</p>
-<p>Of 46 small changes to the reference implementation's code for this lesson (<a href="renders/128/mutations.py"><code>renders/mutations.py</code></a>,
-<a href="renders/128/mutations.out"><code>renders/mutations.out</code></a>), 45 were caught by these tests (the run counts 23 tests: these 19 and the 4 every run
-includes). The one left, a <code>ReadScope</code> defined without <code>noexcept</code>, does
-not build: the compiler holds that rule.</p>
-<div class="box"><span class="box-title">At work</span><p>A renderer records its frame as passes and lets a frame graph place the barriers: each pass declares what it reads
-and writes, in which stage, and the graph plans them as this lesson does, often with one barrier for many readers.
-Synchronization validation is run in testing, and in Step 4 layer 1.4.357 reported each mistake, with
-<code>syncval_shader_accesses_heuristic</code> on (with it off, the default, it said nothing of the three wrong sets), but only once the
-frame was recorded, one command at a time, and not every hazard (the second build's wait for the compute query went
-unnamed); and a right picture on one GPU says nothing of the next. The plan's own check says each hazard, with both
-steps, before anything is recorded.</p></div>
+<p><strong>Done when</strong> all 19 pass, and <code>TestEngine.bat 128 upto</code> passes too. The last test needs a GPU with ray queries and
+the validation layer; elsewhere it is skipped, and says why.</p>
+<details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/128/mutations.py"><code>renders/mutations.py</code></a> makes 46 small changes to the <span class="no-term">reference</span> engine's code for this lesson, each breaking one rule
+of one step, and <a href="renders/128/mutations.out"><code>renders/mutations.out</code></a> says which test caught each. The run counts 23 tests: these 19 and the 4
+every run includes. 45 changes were caught. The one left, a <code>ReadScope</code> defined without <code>noexcept</code>, does not build:
+cl's error C2382 holds that rule (Step 8).</p></details>
+<div class="box"><span class="box-title">At work</span><p>A renderer records its frame as passes and lets a frame graph place the barriers: each pass declares what it reads and
+writes, in which stage, and the graph plans them as this lesson does, often with one barrier for many readers.
+Synchronization validation, run in testing, judges a frame once it is recorded; the plan's own check says each hazard,
+with both steps, before anything is recorded.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 

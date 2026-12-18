@@ -13,7 +13,7 @@ rasteriser's. It needs no engine. Fix `Shadow.hpp`; leave `main.cpp` as it is.
 Half the points disagree: solid stripes the test calls lit, and cut ones it calls blocked.
 
 @hint1
-Lesson 125, Step 1: in which space does the backdrop's shader, `shader.frag`, work out where the ray crossed the shaft?
+Lesson 125, Step 2: in which space does the backdrop's shader, `shader.frag`, work out where the ray crossed the shaft?
 
 @hint2
 The rule is the rasteriser's, and `arrow.frag` applies it to `objectPos`, before the model matrix. The colleague applies

@@ -1,18 +1,17 @@
 // Lesson 131's measurements, in plain Vulkan with the validation layer: Lesson 126's floor and arrow, ambient occlusion
 // at one ray a pixel, then filtered. Pass 1, renders/shaders/trace.comp, stores each pixel's raw estimate, its depth
 // and which surface it is; pass 2, renders/shaders/denoise.comp, averages each pixel with its neighbours, every one (a plain
-// Gaussian filter) or only those on the same surface at a similar depth (edge-aware). They are the two passes of this
-// lesson's single app of 11 November (before the two apps), its trace.comp and its filter, kept here as denoise.comp,
+// Gaussian filter) or only those on the same surface at a similar depth (edge-aware). They are the two passes of an
+// earlier, single app of this lesson, its trace.comp and its filter, kept here as denoise.comp,
 // the first with two switches the cases set (SAMPLES, FIXED_DIRECTIONS); each case in a child process of its own.
 // Cases 8 to 10 run with synchronization validation on: no barrier between the passes, first without and then with the
 // layer's syncval_shader_accesses_heuristic (the framework sets it for every app; without it layer 1.4.357 judges no
 // shader access), and, the barrier back, a fill the copy overwrites unordered. The last line names the device and layer.
-// bash make.sh > make.out 2> words.out
+// python make.py > make.out 2> words.out
 #include <vulkan/vulkan.h>
 #include <shaderc/shaderc.h>
+#include "childprobe.hpp"
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -136,26 +135,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

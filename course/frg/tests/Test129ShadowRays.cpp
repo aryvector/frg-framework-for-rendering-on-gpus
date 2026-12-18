@@ -267,15 +267,21 @@ FRG_TEST("The shadowed lights are those that contribute most",
 
 FRG_TEST("Equal contributions go to the lower index",
          "Equal lights go in index order, whatever the sort's own algorithm would do with them, so every platform "
-         "shadows the same lights; with three lights and with forty.",
+         "shadows the same lights.",
          "Sort stably, or break ties by index.")
 {
     const std::vector<LightCandidate> lights = {{{2, 0, 0}, 4.0f}, {{0, 2, 0}, 4.0f}, {{0, 0, 2}, 4.0f}};
     CHECK(ChooseShadowedLights(lights, {0, 0, 0}, 2u) == std::vector<uint32_t>{0u, 1u});
-    const std::vector<LightCandidate> forty(40u, LightCandidate{{2.0f, 0.0f, 0.0f}, 4.0f});   // forty alike: a sort's own order shows
+    const std::vector<LightCandidate> forty(40u, LightCandidate{{2.0f, 0.0f, 0.0f}, 4.0f});   // forty alike
     std::vector<uint32_t> inOrder;
     for (uint32_t i = 0; i < 40u; ++i) inOrder.push_back(i);
     CHECK(ChooseShadowedLights(forty, {0, 0, 0}, 40u) == inOrder);
+    std::vector<LightCandidate> twoScores;   // forty of two scores: a sort's own order shows
+    for (uint32_t i = 0; i < 40u; ++i) twoScores.push_back(LightCandidate{{2.0f, 0.0f, 0.0f}, i % 2u ? 8.0f : 4.0f});
+    std::vector<uint32_t> oddsThenEvens;
+    for (uint32_t i = 1; i < 40u; i += 2) oddsThenEvens.push_back(i);
+    for (uint32_t i = 0; i < 40u; i += 2) oddsThenEvens.push_back(i);
+    CHECK(ChooseShadowedLights(twoScores, {0, 0, 0}, 40u) == oddsThenEvens);
 }
 
 FRG_TEST("A budget larger than the lights shadows them all, largest first",

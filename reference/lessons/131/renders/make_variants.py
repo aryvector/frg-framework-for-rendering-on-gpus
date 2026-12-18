@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Writes renders/variants/*.patch: each one mistake made in a reference app (answer/a or answer/b, as after its last
-step), as a unified diff that appvariants.sh applies with `patch -p1` inside a copy of the app.
+step), as a unified diff that appvariants.py applies with `git apply -p1` inside a copy of the app.
 
-    python3 make_variants.py
+    python make_variants.py
 
 Each patch starts with two lines patch ignores: the mistake in words, and the lesson whose topic it gets wrong. Every
 edit must find its text exactly once, or this script stops: a variant that no longer matches the app is not written.

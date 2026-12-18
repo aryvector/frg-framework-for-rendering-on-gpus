@@ -3,12 +3,11 @@
 // direction, whose colour Schlick's Fresnel mixes with the floor's. The shader is shader.comp, read from the folder
 // given: part1/, beside this file, the shader an earlier version of this lesson had the learner write (the lesson's apps
 // now trace their reflections with a ray tracing pipeline). As written, then changed one way at a time, each case in a
-// child process of its own.  bash make.sh part1 > make.out 2> words.out
+// child process of its own (childprobe.hpp).  python make.py > make.out
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -133,26 +132,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
@@ -804,21 +784,17 @@ int main(int argc, char** argv)
     for (int k = 1; k <= 5; ++k)
     {
         std::fflush(stdout);
-        const pid_t child = fork();
-        if (child == 0)
-        {
-            alarm(60u);
+        const std::string title = "5. run " + std::to_string(k);
+        const childprobe::Ended e = childprobe::Run([&] {
             const Gpu g;
             (void)Trace(g, always);
-            _exit(0);
-        }
-        int status = 0;
-        waitpid(child, &status, 0);
-        if (WIFSIGNALED(status))
-            std::printf("    run %d: the process %s\n", k, WTERMSIG(status) == SIGALRM ? "hung" : (std::string("was killed by signal ") +
-                        std::to_string(WTERMSIG(status))).c_str());
+        }, 60u, title.c_str());
+        if (e.hung)
+            std::printf("    run %d: the process hung\n", k);
+        else if (e.crashed || e.missed)
+            std::printf("    run %d: the process %s\n", k, childprobe::How(e).c_str());
         else
-            std::printf("    run %d: the process finished, exit code %d\n", k, WEXITSTATUS(status));
+            std::printf("    run %d: the process finished, exit code %d\n", k, e.code);
     }
     const char* camera = "rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF";
     const std::string instanceId = Changed(written, "rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)", "rayQueryGetIntersectionInstanceIdEXT(q, true)");

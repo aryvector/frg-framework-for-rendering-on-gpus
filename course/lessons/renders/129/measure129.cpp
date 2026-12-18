@@ -2,12 +2,11 @@
 // lit by a low light, traced by a compute shader with ray queries: a camera ray, then one shadow ray. The scene is put
 // at a distance from the origin, and the shadow ray starts either at the hit point with tmin 0.001 or at the engine's
 // OffsetRayOrigin with tmin 0. The shader is renders/shaders/shadows.comp. Each case in a child process of its own.
-// bash make.sh > make.out 2> words.out
+// python make.py > make.out 2> words.out
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -131,26 +130,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
@@ -779,6 +759,21 @@ int main(int argc, char** argv)
     g_dir = argc > 2 ? argv[2] : ".";
     const std::string shader = Given("shadows.comp");
     const std::array<double, 3> none{0.0, 0.0, 0.0};
+    {   // the device, its Vulkan version, the validation layer's version and the compiler this run used
+        const Gpu g;
+        VkPhysicalDeviceProperties dp{};
+        vkGetPhysicalDeviceProperties(g.physical, &dp);
+        uint32_t nl = 0u;
+        vkEnumerateInstanceLayerProperties(&nl, nullptr);
+        std::vector<VkLayerProperties> ls(nl);
+        vkEnumerateInstanceLayerProperties(&nl, ls.data());
+        uint32_t lv = 0u;
+        for (const VkLayerProperties& l : ls)
+            if (std::strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) lv = l.specVersion;
+        std::printf("%s, Vulkan %u.%u.%u; validation layer %u.%u.%u; built with MSVC %d.%d\n", dp.deviceName,
+                    VK_API_VERSION_MAJOR(dp.apiVersion), VK_API_VERSION_MINOR(dp.apiVersion), VK_API_VERSION_PATCH(dp.apiVersion),
+                    VK_API_VERSION_MAJOR(lv), VK_API_VERSION_MINOR(lv), VK_API_VERSION_PATCH(lv), _MSC_VER / 100, _MSC_VER % 100);
+    }
     std::printf("the floor, the arrow 0.1 above it, a light 10 degrees up; 128 x 128\n");
     {
         std::printf("1. at the origin, the offset origin, tmin 0\n");

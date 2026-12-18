@@ -9,7 +9,7 @@ INK, SOFT = '#2D3748', '#718096'
 
 def route():
     s = Svg(760, 92, 'l124-route')
-    boxes = [(170, ['Steps 1 to 6', 'the records, measured'], 'purple'), (80, ['Step 7', 'one file'], 'grey'),
+    boxes = [(170, ['Steps 1 to 6', 'measured, then decided'], 'purple'), (80, ['Step 7', 'one file'], 'grey'),
              (130, ['Step 8', 'plan and record'], 'blue'), (100, ['Step 9', 'the check'], 'blue'),
              (100, ['Step 10', 'the hit list'], 'blue'), (90, ['Step 11', 'run it'], 'grey')]
     x = 10
@@ -49,7 +49,7 @@ def flat():
     s.text(118, 128, 'head: 0 + 0 x 1 + 0 = record 0', 11, INK)
     s.arrow(260, 160, 260, 92)
     s.text(268, 158, 'shaft: 0 + 1 x 1 + 0 = record 1, the head\'s ray type 1: blue', 11, INK)
-    s.text(20, 190, 'Measured: every shaft blue, every head red; layer 1.4.357 reported no error: record 1 is inside the region.', 11, INK)
+    s.text(20, 190, 'Measured: every shaft blue, every head red; layer 1.4.357 reported no error to the measuring program.', 11, INK)
     return s.html()
 
 
@@ -67,5 +67,6 @@ def short():
     s.text(30, 148, 'head, type 0: 2 + 0 x 2 + 0 = record 2, a shaft\'s: green', 11, INK)
     s.text(30, 168, 'shaft, type 0: 2 + 1 x 2 + 0 = record 4, a head\'s: red', 11, INK)
     s.text(30, 196, 'the third arrow, offset 4: records 4 and 6, a head\'s and a shaft\'s, by chance the right colours', 11, INK)
-    s.text(30, 230, 'Measured: the second arrow\'s head and shaft swapped; layer 1.4.357 reported no error. ValidateHitPlan: they overlap.', 11, INK)
+    s.text(30, 222, 'Measured: the second arrow\'s head and shaft swapped; layer 1.4.357 reported no error to the measuring program.', 11, INK)
+    s.text(30, 240, 'ValidateHitPlan: they overlap.', 11, INK)
     return s.html()

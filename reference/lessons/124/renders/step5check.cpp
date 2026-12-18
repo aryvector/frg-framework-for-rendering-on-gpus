@@ -1,5 +1,5 @@
 // Lesson 124, Step 5: what the plan's check says of the three plans measured there. No GPU is used.
-// Built and run by step5check.sh, with the lesson's answer file; what it printed is step5check.out.
+// Built with the answer's HitRecordPlan.cpp; what it printed is step5check.out.
 #include <RayTracing/HitRecordPlan.hpp>
 
 #include <cstdint>

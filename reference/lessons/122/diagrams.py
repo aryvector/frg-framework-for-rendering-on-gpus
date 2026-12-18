@@ -22,7 +22,7 @@ def route():
 
 
 def boxes():
-    """Steps 1 and 7: what traversal does with a box, and what the intersection shader decides for each ray that enters it."""
+    """Step 1: what traversal does with a box, and what the intersection shader decides for each ray that enters it."""
     s = Svg(760, 300, 'l122-boxes')
     s.text(20, 18, 'the bottom level holds a box; the intersection shader decides where, if anywhere, the shape inside is hit', 12, INK, bold=True)
     # One sphere in its box, seen from the side: the camera's rays come from the left.

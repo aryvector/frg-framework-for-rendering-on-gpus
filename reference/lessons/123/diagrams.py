@@ -50,7 +50,7 @@ def table():
 
 def doubled():
     """Step 3: the hit records written 32 bytes apart and read 64 apart."""
-    s = Svg(760, 250, 'l123-doubled')
+    s = Svg(760, 220, 'l123-doubled')
     sc, x0 = 3.0, 100
     at = lambda byte: x0 + (byte - 64) * sc
     s.text(20, 18, 'written at a stride of 32, traced at 64: record 1 is read where record 2 was written, record 2 past the end', 12, INK, bold=True)
@@ -66,19 +66,17 @@ def doubled():
     for k, (byte, text) in enumerate(reads):
         s.arrow(at(byte) + 4, 138 + 22 * k, at(byte) + 4, 116)
         s.text(at(byte) + 12, 144 + 22 * k, text, 11, INK)
-    s.text(20, 236, 'Measured: the green arrow drawn blue, the blue one gone to the sky; the layer reported the region past its buffer.', 11, INK)
     return s.html()
 
 
 def overlap():
     """Step 5: hit records 16 bytes apart, each 32-byte handle written over half of the one before."""
-    s = Svg(760, 210, 'l123-overlap')
+    s = Svg(760, 186, 'l123-overlap')
     s.text(20, 18, 'records 16 bytes apart, handles 32 long: each handle written over the back half of the one before', 12, INK, bold=True)
     for k, col in enumerate(('red', 'green', 'blue')):
         x = X0 + 80 + k * 16 * SCALE * 1.5
         s.box(x, 44 + k * 34, 32 * SCALE * 1.5 - 4, 28, [f'handle {k}, written at {16 * k}'], col, 10)
     s.text(20, 168, 'Left in the table: the front half of handles 0 and 1, all of handle 2. A record\'s handle is not whole.', 11, INK)
-    s.text(20, 190, 'Measured: this GPU drew the right picture anyway, and the layer reported no error; FillSbt refuses it.', 11, INK)
     return s.html()
 
 

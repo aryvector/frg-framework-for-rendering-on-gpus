@@ -3,19 +3,16 @@
 // instance buffer, builds the top level, rasterises the backdrop, whose fragment shader asks a ray query for shadows,
 // and runs a compute pass whose ray queries test a 32 x 32 grid on the floor. The barriers between those steps are a
 // plan's, then the plan changed one way at a time. The four shaders are in renders/shaders.
-// Each case in a child process of its own. bash make.sh > make.out 2> words.out
+// Each case in a child process of its own (childprobe.hpp, beside this file). python make.py > make.out 2> words.out
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <fstream>
 #include <sstream>
-#include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -48,19 +45,10 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT 
         if (close != std::string::npos && close > open + 1u) on = text.substr(open + 1u, close - open - 1u);
         std::string key = on.empty() ? id : id + ", on " + on;
         // A hazard says at which command: layer 1.4.357 starts its text with it ("vkCmdX(): WRITE_AFTER_WRITE hazard
-        // detected. ..."), 1.3.275 put it after the message ID ("| vkCmdX():  Hazard ..."). 1.3.275 also said which
-        // access came after which ("(usage: A, prior_usage: B, ..."); 1.4.357 says it in words (words.out).
+        // detected. ..."), and says in words which access came after which (words.out).
         const size_t cmd = text.find("vkCmd");
         const size_t paren = cmd == std::string::npos ? cmd : text.find("()", cmd);
         if (paren != std::string::npos) key += ", at " + text.substr(cmd, paren - cmd);
-        const size_t usage = text.find("(usage: ");
-        const size_t prior = text.find(", prior_usage: ");
-        if (paren != std::string::npos && usage != std::string::npos && prior != std::string::npos)
-        {
-            const size_t comma = text.find(',', prior + 15u);
-            key += ":\n      " + text.substr(usage + 8u, prior - usage - 8u) + ",\n      after " +
-                   text.substr(prior + 15u, comma - prior - 15u);
-        }
         bool before = false;
         for (size_t k = g_from; k < g_ids.size(); ++k) before = before || g_ids[k] == key;
         g_ids.push_back(key);
@@ -135,7 +123,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
+// Runs body in a child process (childprobe.hpp), which has seconds to finish; says how it ended if not normally.
 template <typename Body>
 void Case(const char* title, Body body, unsigned seconds = 10u)
 {
@@ -143,19 +131,8 @@ void Case(const char* title, Body body, unsigned seconds = 10u)
     std::fflush(stdout);
     std::fprintf(stderr, "== %s\n", title);                       // the layer's words that follow are this case's
     std::fflush(stderr);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
+    const childprobe::Ended e = childprobe::Run([&] { body(); std::fflush(stdout); }, seconds, title);
+    if (e.hung || e.crashed || e.missed) std::printf("    the process %s\n", childprobe::How(e).c_str());
 }
 
 
@@ -279,6 +256,7 @@ struct Gpu
         VkPhysicalDeviceVulkan13Features v13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES, &v12};
         v13.synchronization2 = VK_TRUE;
         v13.dynamicRendering = VK_TRUE;
+        v13.shaderDemoteToHelperInvocation = VK_TRUE;   // glslang 16 (SDK 1.4.357) compiles arrow.frag's discard to a demote
         VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &v13};
         const char* exts[4] = {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, VK_KHR_RAY_QUERY_EXTENSION_NAME,
                                VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME};

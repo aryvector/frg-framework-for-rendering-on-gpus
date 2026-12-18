@@ -4,7 +4,8 @@ whose: a colleague's Fresnel
 
 A colleague's `Fresnel.hpp` is a CPU copy of Lesson 130's Fresnel, Schlick's approximation with F0 = 0.3: how much of
 what a reflection ray sees shows on the polished floor, about a third looking down and towards all of it at a grazing
-angle. The colleague's floor reflects all of it everywhere. `main.cpp` asks `Fresnel` for camera rays from straight
+angle. Its formula is `F0 + (1 - F0) * pow(1 - cosine, 5)`, the cosine taken of the angle at the floor between two
+directions: 1 square on gives F0, 0 at a graze gives 1. The colleague's floor reflects all of it everywhere. `main.cpp` asks `Fresnel` for camera rays from straight
 above to nearly flat, and passes when it starts at 0.3 and grows. It needs no engine. Fix `Fresnel.hpp`; leave
 `main.cpp` as it is.
 

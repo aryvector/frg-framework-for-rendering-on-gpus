@@ -1,4 +1,4 @@
-// Lesson 123: the answer's ValidateSbt and FillSbt on the layouts of make.out's cases 3 to 7 (no GPU used). Run: bash cases.sh > cases.out
+// Lesson 123: the answer's ValidateSbt and FillSbt on the layouts of make.out's cases 3 to 7 (no GPU used). Run: python cases.py <your course folder> > cases.out
 #include <cstring>
 #include <string>
 #include <vector>

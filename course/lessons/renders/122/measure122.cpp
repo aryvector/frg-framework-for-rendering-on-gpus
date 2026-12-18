@@ -1,14 +1,11 @@
 // Lesson 122's measurements, in plain Vulkan with the validation layer: three spheres as three boxes in one bottom
 // level, a procedural hit group of an intersection shader that solves the ray-sphere quadratic and a closest-hit shader
 // that lights by the normal it hands over; Lesson 120's camera and sky. The spheres are in object space at z 0.5, and
-// the one instance moves them by (0, 0, -0.5). The four shaders are the reference app's, read from its folder (the
-// maintainer's reference_apps/lesson122; a learner's course does not have it). As written, then changed one way at a
-// time. bash make.sh SHADERS > make.out 2> words.out
+// the one instance moves them by (0, 0, -0.5). The four shaders are the reference app's, read from the folder named
+// on the command line (not in your copy). As written, then changed one way at a time.
+// python make.py SHADERS > make.out 2>&1
 #include <vulkan/vulkan.h>
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -132,26 +129,6 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
@@ -823,10 +800,11 @@ int main(int argc, char** argv)
         for (int run = 0; run < 20; ++run)
         {
             const char* mode = which == "late" ? "late" : "once";
-            std::FILE* p = popen((std::string("\"") + argv[0] + "\" \"" + g_shaders + "\" . " + mode + " 2>/dev/null").c_str(), "r");
+            // cmd /c strips the outer pair of quotes, so the whole line is quoted once more
+            std::FILE* p = _popen((std::string("\"\"") + argv[0] + "\" \"" + g_shaders + "\" . " + mode + " 2>NUL\"").c_str(), "r");
             char line[64] = {};
             if (p && std::fgets(line, sizeof line, p)) frames.insert(line);
-            if (p) pclose(p);
+            if (p) _pclose(p);
         }
         Show(f, sky, c.picture, frames.size() == 1u);
         std::printf("    traced in twenty processes: %s\n", frames.size() > 1 ? "the frames were not all alike" : "every frame alike");

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes renders/variants/*.patch: each one mistake made in a reference app (answer/a or answer/b, as after its last
-step), as a unified diff that appvariants.sh applies with `patch -p1` inside a copy of the app.
+step), as a unified diff that appvariants.py applies with `git apply -p1` inside a copy of the app.
 
     python3 make_variants.py
 
@@ -144,6 +144,9 @@ VARIANTS = {
     ]),
     'b20-floor-no-lobe': ('130', 'the floor traces no lobe ray: its own colour only', [
         (NF, 'traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xFF, 1, 2, 0, point + normal * 0.001, 0.0, l, 100.0, 1);\n        sum += weight * seen;', 'sum += weight * kFloor;'),
+    ]),
+    'b21-recursion-depth-1': ('130', 'the pipeline made with a recursion depth of 1, not 2', [
+        (N, 'rt.SetMaxRecursionDepth(2u)', 'rt.SetMaxRecursionDepth(1u)'),
     ]),
     'b19-strips-reversed': ('124', "the floor's geometries built in the other order: strip 3 first", [
         (N, '*stripsIndexAddress + g * 6u * sizeof(uint32_t), 6u, floorGeometries);',

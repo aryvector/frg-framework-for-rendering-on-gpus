@@ -2,13 +2,12 @@
 // one block of hit records and a backdrop that asks for shadows, traced twice: by a ray tracing pipeline of seven
 // stages, seven groups and a binding table, and inline, by one compute shader with ray queries. The pipeline's shaders
 // are in renders/shaders; the inline shader is shader.comp, read from the folder given (renders/part1 by default: the
-// shader of this lesson's earlier app). Each case in a child process of its own. bash make.sh [FOLDER] > make.out
-// 2> words.out; the timings go to renders/timing.out (a timing file of "-" skips them).
+// shader of this lesson's earlier app). Each case in a child process of its own. python make.py [FOLDER] > make.out;
+// the timings go to renders/timing.out (a timing file of "-" skips them).
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -132,26 +131,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

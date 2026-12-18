@@ -1,20 +1,33 @@
 # Needs files from the course maintainers' folder, MAINTAINERS, which is not part of the course: see lessons/renders/README.md.
-"""Lesson 123's mutations: each one change to the reference implementation's Lesson 123 code;
-Test123ShaderBindingTable.cpp must catch every one, except those marked "(passes)", predicted to pass (what they break
-is checked only by reading it), and "(does not build)", which the compiler refuses.
-    python3 mutations.py COURSE > mutations.out
-    ONLY='name|name' KEEP=file python3 mutations.py COURSE: only those, each run's whole output appended to file
-The tests are compiled once; each mutation recompiles only the piece of refimpl.cpp it changed (lessonkit/fastref.py),
-at -O0 (the tests' results do not depend on the optimisation), one mutation at a time; a name with "sanitize" builds
-its pieces with TestEngine's sanitize flags. Names start with the step of the rule they break.
-The counts in mutations.out are of 24 tests: Lesson 123's 20 and the 4 of TestCraft.cpp, built into the same program."""
+"""Lesson 123's mutations: each one change to the reference engine's Lesson 123 code (refimpl.cpp), a mistake against
+one rule of Steps 8 to 11, named with its step. Test123ShaderBindingTable.cpp must catch every one not marked
+"(passes)"; one marked "(does not build)" is refused by the compiler.
+    python mutations.py <your course folder> > mutations.out      (Git Bash or cmd; TestEngine.bat finds cl)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), as TestEngine.bat builds: cl, /W3, and Mesa's
+lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, for the two tests that need a GPU, with validation layer 1.4.357 and the
+tests' messenger, which returns VK_TRUE: the layer skips each call it reports.
+A name ending "(passes)" breaks a rule no test of this lesson can see: the page says "checked only by reading it",
+and the run shows that the tests pass.
+Each mutation edits refimpl.cpp, puts it in a copy of the course's frg/ as its only source (src/Reference.cpp), and
+runs TestEngine.bat 123 there, as the learner runs it from a Windows prompt (Git's Unix tools off PATH). The reference's
+headers are copied over the course's once, before the first run. TestEngine.bat builds every file again on each run. A
+run still going after LIMIT seconds is ended with taskkill /T /F, and what it printed up to then is reported.
+ONLY='name|name' runs only those (a name that matches none runs only "unchanged"). PART=k/n runs every n-th mutation
+from the k-th (part 1 also runs "unchanged"). DRYRUN=1 checks every search string and stops before any compile.
+KEEP=DIR writes what each run printed to DIR/<name>.txt. BASE='FAILED   name|...' gives the unchanged run's failures
+to a part that does not run it.
+Each search string must occur exactly once in refimpl.cpp.
+A mutation is CAUGHT when a test fails or crashes that the unchanged run passed, or the whole run crashes; MISSED when
+its failures are only the unchanged run's, or none; WAITS (a function is still to write), NOT BUILT (the mutation
+does not compile), NO COUNT (no summary line: nothing to count). Under a CRASHED test, the lines of the run that name
+the crash follow, each after "|"."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'MAINTAINERS/lessonkit')
-import fastref
 
 C = Path(sys.argv[1]); H = Path('MAINTAINERS/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
+LIMIT = 900   # seconds: a run builds every file again first
 M = [
     ('8 query: handle size lost', '    l.handleSize = rt.shaderGroupHandleSize;\n', ''),
     ('8 query: base alignment from the handle', '    l.baseAlignment = rt.shaderGroupBaseAlignment;', '    l.baseAlignment = rt.shaderGroupHandleAlignment;'),
@@ -55,8 +68,8 @@ M = [
     ('11 fill: callable not written', '    for (const Part& p : parts)\n        for (size_t k = 0; k < p.ids.size(); ++k)\n            std::memcpy', '    for (const Part& p : std::span<const Part>(parts, 3u))\n        for (size_t k = 0; k < p.ids.size(); ++k)\n            std::memcpy'),
     ('11 fill: written while checking','            if (p.ids[k] >= groups) return false;', '            if (p.ids[k] >= groups) return false;\n            if (k == 0u) std::memcpy(&table[p.region.offset], &handles[0], 1u);'),
     # Added 11 November, with the test checks that close the gaps the reviews found (B_NOTES, FOR THE MAINTAINER).
-    ('10 validate: base alignment 0 divides, sanitize', 'limits.baseAlignment > 1u ? (tableAddress + r.region.offset) % limits.baseAlignment : 0u;', '(tableAddress + r.region.offset) % limits.baseAlignment;'),
-    ('10 validate: handle alignment 0 divides, sanitize', 'if (r.multiple && limits.handleAlignment > 1u && r.region.stride % limits.handleAlignment != 0u)', 'if (r.multiple && r.region.stride % limits.handleAlignment != 0u)'),
+    ('10 validate: base alignment 0 divides', 'limits.baseAlignment > 1u ? (tableAddress + r.region.offset) % limits.baseAlignment : 0u;', '(tableAddress + r.region.offset) % limits.baseAlignment;'),
+    ('10 validate: handle alignment 0 divides', 'if (r.multiple && limits.handleAlignment > 1u && r.region.stride % limits.handleAlignment != 0u)', 'if (r.multiple && r.region.stride % limits.handleAlignment != 0u)'),
     # FRG edition (13 November 2026): one for each rule that had none
     # Step 8, "StridedRegion is noexcept, as the header declares it": the compiler refuses a definition without it
     ('8 strided: noexcept dropped (does not build)', 'VkStridedDeviceAddressRegionKHR StridedRegion(const SbtRegion& region, VkDeviceAddress tableAddress) noexcept\n{', 'VkStridedDeviceAddressRegionKHR StridedRegion(const SbtRegion& region, VkDeviceAddress tableAddress)\n{'),
@@ -72,63 +85,69 @@ _m0 = REF.index('        if (r.multiple && limits.handleAlignment > 1u && r.regi
 _l0 = REF.index('        if (r.most && r.region.stride > limits.maxStride)')
 _l1 = REF.index('        const VkDeviceSize end = r.region.offset + r.region.size;')
 M.append(('10 validate: limit before multiple', REF[_m0:_l1], REF[_l0:_l1] + REF[_m0:_l0]))
-for name, a, b in M: assert REF.count(a) == 1, name
+for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
 
-W = Path(tempfile.mkdtemp())
-shutil.copytree(C / 'frg' / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-V = C / 'frg'
-FLAGS = ['-std=c++20', '-O0', '-I', str(W / 'include'), '-I', 'third_party', '-I', 'tests', '-DFRG_HAS_SHADERC=1']
-SAN = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']   # as TestEngine.sh's sanitize mode
-LIBS = ['-lshaderc', '-pthread', '-lvulkan']
-env = {**os.environ, 'FRG_NO_RECORD': '1', 'ASAN_OPTIONS': 'detect_leaks=0'}
-TESTS = []                                            # compiled once: no mutation touches them
-for t in ('TestMain', 'TestCraft', 'Test123ShaderBindingTable'):
-    subprocess.run(['g++', *FLAGS, '-c', f'tests/{t}.cpp', '-o', str(W / f'{t}.o')], cwd=V, check=True)
-    TESTS.append(str(W / f'{t}.o'))
+W = Path(tempfile.mkdtemp(prefix='mut123-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+for d in ('lessons', 'apps', 'progress'): (W / d).mkdir()
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')
+for f in (C / 'lessons').glob('*.html'): (W / 'lessons' / f.name).touch()
+for f in (W / 'frg' / 'src').rglob('*.cpp'): f.unlink()
+for f in (H / 'include').rglob('*.hpp'):                       # the reference's headers, its templates written in
+    (W / 'frg' / 'include' / f.relative_to(H / 'include')).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(f, W / 'frg' / 'include' / f.relative_to(H / 'include'))
+# As from a Windows prompt: Git's Unix folders off PATH, or `find` and `sort` in the .bat resolve to the Unix tools.
+PATH = [p for p in os.environ['PATH'].split(os.pathsep)
+        if not any(s in p.lower().replace('\\', '/') + '/' for s in ('/git/usr/', '/git/mingw64/', '/git/bin/'))]
+env = {**os.environ, 'PATH': os.pathsep.join(PATH), 'FRG_NO_RECORD': '1'}
+KEEP = Path(os.environ['KEEP']) if os.environ.get('KEEP') else None
+if KEEP: KEEP.mkdir(parents=True, exist_ok=True)
+CRASH = re.compile(r'(?i)crash|exception|violation|divide|0xc0')
 
 
-def errors(text):
-    return [l for l in (text or '').splitlines() if 'error' in l][:2]
-
-
-def run(src, san):
+def run(ref):
+    (W / 'frg' / 'src' / 'Reference.cpp').write_text(ref, encoding='utf-8')
+    p = subprocess.Popen(['cmd', '/c', str(W / 'frg' / 'TestEngine.bat'), '123'], cwd=W / 'frg', stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors='replace', env=env)
+    stopped = False
     try:
-        objs = fastref.objects(src, FLAGS + san, cwd=V)      # only the piece a mutation changed is compiled again
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', errors((e.output or '') + (e.stderr or ''))
-    b = subprocess.run(['g++', *san, *TESTS, *objs, '-o', str(W / 't'), *LIBS], cwd=V, capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr)
-    try:
-        r = subprocess.run([str(W / 't'), '-r=plain'], cwd=V, capture_output=True, text=True, env=env, timeout=600)
+        out, _ = p.communicate(timeout=LIMIT)
     except subprocess.TimeoutExpired:
-        return 'TIMED OUT after 600 s', ['(timed out)']
-    if os.environ.get('KEEP'):   # KEEP=file: the run's whole output, to see why a mutation fails
-        with open(os.environ['KEEP'], 'a') as k: k.write(f'=== exit {r.returncode}\n{r.stdout}\n--- stderr\n{r.stderr}\n')
-    failed = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith('FAILED')]
-    if san and r.returncode != 0 and not failed:
-        stop = next((l.strip() for l in r.stderr.splitlines() if 'ERROR: AddressSanitizer' in l or 'runtime error' in l), 'stopped')
-        return 'stopped by the sanitizer', [stop[:120]]
-    if san and 'runtime error' in r.stderr and not failed:
-        said = next(l.strip() for l in r.stderr.splitlines() if 'runtime error' in l)   # UBSan reports and carries on, as in TestEngine's sanitize mode
-        return 'reported by the sanitizer', [said[said.index('runtime error'):][:120]]
-    passing = next((l.strip() for l in r.stdout.splitlines() if 'passing' in l), '?')
-    return passing, failed
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)   # the run and every process it started
+        stopped = True
+        out, _ = p.communicate()
+    lines = out.splitlines()
+    failed = [l.strip() for l in lines if l.startswith('  FAILED') or l.startswith('  CRASHED')]
+    if 'BUILD FAILED' in lines:      # cl's first error, without its folder: "file(line): error Cnnnn: ..."
+        err = next((re.sub(r'^.*\\frg\\', '', l.strip()) for l in lines if re.search(r'error C\d', l)), 'see build.log')
+        return 'NOT BUILT', 'BUILD FAILED', [err[:200]], lines
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), 'no summary')
+    if passing == 'no summary' and any('they crashed' in l for l in lines):   # the whole run died: TestEngine.bat says so
+        return 'CAUGHT', 'the run crashed, no summary', failed, lines
+    if stopped: passing = f'stopped with taskkill after {LIMIT} s; {passing}'
+    verdict = 'CAUGHT' if set(failed) - BASE else 'WAITS' if any('waiting for functions' in l for l in lines) else \
+              'MISSED' if passing != 'no summary' else 'NO COUNT'
+    return verdict, passing.split('.')[0], failed, lines
 
 
-p, f = run(REF, [])
-print(f'{"unchanged":40s} {p.split(".")[0]}  {f}', flush=True)
+BASE = {x for x in os.environ.get('BASE', '').split('|') if x}   # the unchanged run's failures
 ONLY = os.environ.get('ONLY', '')
-for name, a, b in M:
-    if ONLY and name not in ONLY.split('|'): continue
-    p, f = run(REF.replace(a, b), SAN if 'sanitize' in name else [])
-    if p == 'BUILD FAILED':
-        print(f'{name:40s} BUILD FAILED  {f}', flush=True); continue
-    if p.endswith('by the sanitizer'):
-        print(f'{name:40s} CAUGHT {p}  {f}', flush=True); continue
-    m = re.match(r'(\d+) of (\d+) passing', p)
-    whole = bool(m) and int(m.group(1)) + len(f) == int(m.group(2))
-    print(f'{name:40s} {("CAUGHT" if whole else "CRASHED") if f or not whole else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
-shutil.rmtree(W)
-for flags in (FLAGS, FLAGS + SAN):   # this run's objects
-    shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(flags) + '|' + str(V)), ignore_errors=True)
+k, n = (int(x) for x in os.environ.get('PART', '1/1').split('/'))
+JOBS = [(name, a, b) for i, (name, a, b) in enumerate(M) if i % n == k - 1 and (not ONLY or name in ONLY.split('|'))]
+if k == 1:
+    v, p, f, _ = run(REF)
+    BASE = set(f)
+    print(f'{"unchanged":44s} {p}  {f}', flush=True)
+for name, a, b in JOBS:
+    v, p, f, lines = run(REF.replace(a, b))
+    if KEEP:
+        (KEEP / (re.sub(r'[^A-Za-z0-9]+', '_', name).strip('_') + '.txt')).write_text(
+            ''.join(l.replace(str(W), '<copy>') + '\n' for l in lines), encoding='utf-8')
+    print(f'{name:44s} {v} {p}  {f}', flush=True)
+    if p.startswith('the run crashed') or any(x.startswith('CRASHED') for x in f):
+        for l in lines:
+            if CRASH.search(l) and not l.startswith('  FAILED') and not l.startswith('  CRASHED'):
+                print(f'    | {l.strip()}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

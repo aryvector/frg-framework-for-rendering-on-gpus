@@ -1,13 +1,14 @@
 // Lesson 129's measurements on the CPU, in plain float: how far apart floats are at a few magnitudes; how often a
 // shadow ray re-hits the triangle it starts on, from the computed point with tmin 0.001 and from the engine's
 // OffsetRayOrigin with tmin 0; how far the offset lifts a coordinate, and so how far a scene may reach; the lift on
-// both sides of 1/32; and LargestMagnitudeFor's doubling with and without its stop at 1e30.
-// g++ -std=c++20 -O2 -I COURSE/frg/include -I COURSE/frg/src/RayTracing cpu129.cpp
-//     COURSE/frg/src/RayTracing/ShadowRays.cpp -o cpu129 && ./cpu129 > cpu.out
-// (the second -I is for the "Pch.hpp" of ShadowRays.cpp, the module's standard library). ShadowRays.cpp is the file of
-// Steps 8 to 10: cpu.out was printed with the course's answer to them, and yours should print the same.
+// both sides of 1/32; LargestMagnitudeFor's doubling with and without its stop at 1e30; and the bits of -0.0f, the
+// reason Step 8 adds the steps as uint32_t; and ChooseShadowedLights against the same choice made with std::sort.
+// Built and run by cpu.py (python cpu.py <your course folder> > cpu.out), with cl and your course's
+// frg/src/RayTracing/ShadowRays.cpp, the file of Steps 8 to 10: cpu.out was printed with the course's answer to them,
+// and yours should print the same.
 #include <RayTracing/ShadowRays.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cfenv>
 #include <cmath>
@@ -40,13 +41,19 @@ float Hit(Vec3 o, Vec3 d, Vec3 a, Vec3 b, Vec3 c)
     return Dot(e2, q) * inv;
 }
 
-// LargestMagnitudeFor's loop as Step 9 writes it, but without the stop at 1e30.
+// What LargestMagnitudeFor would answer without its stop at 1e30: each power of two P from 1/32 to 2^127 in turn,
+// the largest under which every magnitude lifts less than the gap (the lift is largest just under P). Twice 2^127 is
+// infinity, where the doubling cannot go on.
 float LargestWithoutStop(float gap)
 {
-    if (!(kOffsetFloatScale < gap)) return 0.0f;
-    float p = kOffsetOrigin;
-    while (OffsetLift(std::nextafter(2.0f * p, 0.0f)) < gap) p *= 2.0f;
-    return p;
+    float best = 0.0f;
+    for (int e = -5; e <= 127; ++e)
+    {
+        const float P = std::ldexp(1.0f, e);
+        if (!(OffsetLift(std::nextafter(P, 0.0f)) < gap)) break;
+        best = P;
+    }
+    return best;
 }
 } // namespace
 
@@ -101,5 +108,34 @@ int main()
                     std::ilogb(LargestWithoutStop(gap)));
     std::printf("    the lift at the largest float, just under twice 2^127: %g\n",
                 OffsetLift(std::numeric_limits<float>::max()));
+    std::printf("7. the bits of -0.0f, and 256 taken from them\n");
+    const int32_t bits = std::bit_cast<int32_t>(-0.0f);
+    // asked without doing the sum: bits - 256 fits an int32_t only if bits is at least the smallest int32_t plus 256
+    std::printf("    as an int32_t: %d, the smallest int32_t; less 256 %s an int32_t\n", bits,
+                bits >= std::numeric_limits<int32_t>::min() + 256 ? "fits" : "does not fit");
+    std::printf("    as a uint32_t: 0x%08X; less 256 it wraps to 0x%08X, the float %.9g\n", std::bit_cast<uint32_t>(-0.0f),
+                std::bit_cast<uint32_t>(-0.0f) + uint32_t(int32_t(-256)),
+                std::bit_cast<float>(std::bit_cast<uint32_t>(-0.0f) + uint32_t(int32_t(-256))));
+    const Vec3 o = OffsetRayOrigin({-0.0f, 1.0f, 1.0f}, {-1.0f, 0.0f, 0.0f});
+    std::printf("    OffsetRayOrigin((-0, 1, 1), (-1, 0, 0)): (%.9g, %g, %g); -kOffsetFloatScale is %.9g\n", o[0], o[1],
+                o[2], -kOffsetFloatScale);
+    std::printf("8. forty lights 2 from the point, a budget of 40: ChooseShadowedLights, and the same scores sorted by\n");
+    std::printf("   std::sort in place of std::stable_sort; the first eight indices of each\n");
+    for (const bool alternate : {false, true})
+    {
+        std::vector<LightCandidate> lights;
+        for (uint32_t i = 0; i < 40u; ++i) lights.push_back({{2.0f, 0.0f, 0.0f}, alternate && i % 2u ? 8.0f : 4.0f});
+        const std::vector<uint32_t> stable = ChooseShadowedLights(lights, {0.0f, 0.0f, 0.0f}, 40u);
+        std::vector<std::pair<float, uint32_t>> bySort;
+        for (uint32_t i = 0; i < 40u; ++i) bySort.push_back({lights[i].intensity / 4.0f, i});
+        std::sort(bySort.begin(), bySort.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::printf("    %s\n      ChooseShadowedLights:", alternate ? "intensities 4, 8, 4, 8, ...:" : "every intensity 4:");
+        for (int k = 0; k < 8; ++k) std::printf(" %u", stable[k]);
+        std::printf("\n      std::sort:           ");
+        bool same = true;
+        for (uint32_t k = 0; k < 40u; ++k) same = same && bySort[k].second == stable[k];
+        for (int k = 0; k < 8; ++k) std::printf(" %u", bySort[k].second);
+        std::printf("   (%s)\n", same ? "all 40 in the same order" : "not in the same order");
+    }
     return 0;
 }

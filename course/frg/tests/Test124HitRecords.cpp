@@ -103,7 +103,7 @@ FRG_TEST("Every instance, geometry and ray type has a record of its own, inside 
 FRG_TEST("Instances with the same share key use one block",
          "Copies of one mesh with the same materials need no records of their own: sharing a key gives them the first "
          "copy's offset, and the table counts the block once. Measured: a block of its own for each of three arrows drew "
-         "the same picture from 12 records as one shared block did from 4.",
+         "the same colours on every arrow, 227 red and 49 green pixels, from 12 records as one shared block did from 4.",
          "Keep each key's offset the first time it is seen; a later instance with that key takes it and adds no records.")
 {
     const std::vector<InstanceHitRequest> scene = {{2u, 7u}, {1u, kUniqueBlock}, {2u, 7u}, {2u, 7u}};
@@ -135,7 +135,7 @@ FRG_TEST("No ray types, or more than fifteen, is reported",
          "\"Only the 4 least-significant bits are used\" of sbtRecordOffset and sbtRecordStride, and every trace passes "
          "the plan's ray types as its stride. Measured: sbtRecordStride 16 counted as 0, every shaft running the head's "
          "record; sbtRecordOffset 16 ran ray type 0's records; sbtRecordStride 18 counted as 2; layer 1.4.357 reported no "
-         "error. Fifteen ray types are allowed.",
+         "error to the measuring program. Fifteen ray types are allowed.",
          "rayTypes == 0, and rayTypes > kMaxRayTypes (15), each its own sentence.")
 {
     const auto scene = Scene({2});
@@ -178,8 +178,8 @@ FRG_TEST("An offset wider than 24 bits is reported",
 
 FRG_TEST("Overlapping blocks are reported",
          "Measured: offsets planned for one ray type, 0, 2 and 4, in a table of two ray types' blocks: the second "
-         "arrow's head and shaft ran each other's hit groups, and layer 1.4.357 reported no error. Blocks that only touch "
-         "are fine.",
+         "arrow's head and shaft ran each other's hit groups, and layer 1.4.357 reported no error to the "
+         "measuring program. Blocks that only touch are fine.",
          "For each earlier instance not sharing the key: [begin, end) of the two blocks intersect.")
 {
     const auto scene = Scene({2, 2, 2});
@@ -326,7 +326,8 @@ std::unique_ptr<FRG::Test::Kit> HitKit(RtFeatures& f)
 FRG_TEST("Each geometry and each ray type runs its own hit group, a shared block for the copies",
          "The whole plan on the GPU: a bottom level of two geometries, two copies of it sharing one block, a third "
          "instance of its own, and two rays through every pixel, ray types 0 and 1. Measured: a trace that left the ray "
-         "types out ran ray type 1's record for the second geometry, and layer 1.4.357 reported no error.",
+         "types out ran ray type 1's record for the second geometry, and layer 1.4.357 reported no error to the "
+         "measuring program.",
          "Each pixel holds 10 × the first ray's group number plus the second's. 13 where 12 belongs, or 40 where 34: "
          "RecordFor's stride is not the plan's rayTypes, so groups were written where the trace, which passes a stride "
          "of 2, does not read them. 20, 40 or 60: RecordFor leaves the ray type out, so ray type 1's records were never "

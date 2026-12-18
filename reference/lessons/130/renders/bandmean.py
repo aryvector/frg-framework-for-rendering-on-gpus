@@ -1,16 +1,15 @@
-#!/usr/bin/env python3
 """Lesson 130: the value of every region check of an app's spec on a capture, worked out as shadertool does
 (shadertool/src/ShaderCheck.cpp: the region from (x, y) up to, not including, (x1, y1); a pixel's brightness
 (r + g + b) / (3 x 255); the mean, or the spread, the standard deviation). shadertool prints a region's value only
 when the check fails; this prints it for a check that passes too.
 
-    python3 bandmean.py > bandmean.out      (the two reference captures beside this file)"""
-import math
+    python bandmean.py <your course folder> > bandmean.out      (the two reference captures beside this file)"""
+import math, sys
 from pathlib import Path
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-SPECS = Path('/home/you/gpud-course/Apps')
+SPECS = Path(sys.argv[1]) / 'Apps'
 
 for app in ('a', 'b'):
     capture = HERE / f'reference-{app}.png'

@@ -7,6 +7,29 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 122 TO 131 ON WINDOWS, 18 December
+
+Lessons 122 to 131 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357 on lavapipe, as Lessons 01
+to 121 below, their fixits and shipped files included, and are in the fourth shape (the app lessons 122, 125, 126,
+127, 130 and 131 in the mixed shape: a shader step that holds the idea is a "Work it out" step). Each lesson was
+redone by one agent and reviewed by another that did not write it; every finding was fixed and re-checked. Lessons 132
+to 154 are not redone yet.
+
+Checked 18 December, each run here:
+- traces: 10 of 10 lessons hold every check; page code blocks against the traces: 10 of 10;
+- answer lines outside the held parts: 0;
+- shipped files (`lessons/renders/122` to `131`, 414 files): no trace program, no answer; three empty `words.out` (the
+  layer said nothing) kept on purpose; the lines the answer-line scan flags are the app lessons' `variants/*.patch`
+  and generic set-up lines in `measureNN.cpp`, each judged so;
+- fixits 121a to 131a: each broken version fails and each fixed version passes; their outputs are runs made here;
+- pictures on pages 122 to 131: 108, all identical, every channel of every pixel, to a render made here;
+- pages: `tools/check_pages.py` all ok; 13918 links and anchors, 0 broken; terms (146), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (28 minutes, lavapipe): exit 0. Its report against
+  the run for Lessons 112 to 121, times and line numbers aside, does not differ: the engine's tests against the
+  reference engine 1305 of 1305, the reference apps 100 of 102 (the two failures Lesson 76's apps, which need sparse
+  binding).
+
 ## LESSONS 112 TO 121 ON WINDOWS, 17 December
 
 Lessons 112 to 121 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357 on lavapipe, as Lessons 01

@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT = '#2D3748', '#718096'
 
@@ -68,7 +68,7 @@ def hazards():
         x = 20 + k * 245
         s.box(x, 36, 230, 150, [title, example, ''] + lines, col, 11, bold_first=True)
         s.text(x + 115, 206, kind, 11, INK, 'middle', bold=True)
-    s.text(20, 238, 'Only the stages a barrier names are in its access scope: BUILD to RAY_TRACING_SHADER does not reach a fragment shader.', 11, INK)
+    s.text(20, 238, 'Only the stages a barrier names are covered by it: BUILD to RAY_TRACING_SHADER does not reach a fragment shader.', 11, INK)
     return s.html()
 
 
@@ -96,26 +96,3 @@ def scopes():
     s.text(20, 312, 'BUILD: ACCELERATION_STRUCTURE_BUILD; AS_READ, AS_WRITE: ACCELERATION_STRUCTURE_READ, _WRITE', 10, SOFT)
     return s.html()
 
-
-def plan():
-    """Step 9: what the plan does at each step, for each resource."""
-    return flow('l128-plan', [
-        ('start', ['for each step i, in order']),
-        ('do', ['first its reads, the top level first; each one after the resource\'s last write:', 'join the latest barrier since that write, up to step i,',
-                'or add one before step i; its source gains the write\'s scope, its destination the read\'s']),
-        ('do', ['then its writes; each one after reads or a write of the resource:', 'the barrier before step i; its source gains the readers\' stages',
-                'and the last write\'s scope, its destination the write\'s'], 'green'),
-        ('do', ['last, remember: a write becomes the last write and forgets', 'the readers; a read adds its stage to the readers since;', 'then the next step, from the top'], 'grey'),
-        ('end', ['the barriers, in step order']),
-    ], main_w=600, side_w=100, size=12)
-
-
-def check():
-    """Steps 5 and 10: one hazard from step a to step b, and the sentence that ends it."""
-    return flow('l128-check', [
-        ('start', ['one hazard, step a to step b:', 'src, the first side; dst, the second']),
-        ('if', ['one barrier after a, up to b, names', 'src\'s and dst\'s stages and accesses?'], ['covered: nothing to say', '(a write after a read: stages only)'], 'green', 'exit'),
-        ('if', ['no barrier between a and b at all?', 'none recorded after a, up to b'], ['", with no barrier between them"'], 'red', 'exit'),
-        ('if', ['none names both sides\' stages?', 'some barriers, no stages match'], ['one names dst\'s stage: ", but no barrier', 'between them waits for " src\'s stage;', 'else ": it runs in " dst\'s stage', '", which no barrier between them names"'], 'red', 'exit'),
-        ('end', ['": the barrier has the stages but not', 'the access, " src\'s access " to " dst\'s'], 'red'),
-    ], main_w=340, side_w=330, size=12)

@@ -1,26 +1,25 @@
 # Needs files from the course maintainers' folder, MAINTAINERS, which is not part of the course: see lessons/renders/README.md.
-"""Lesson 128's mutations: each one change to the reference implementation's Lesson 128 code; the tests of
-Test128HybridFrame.cpp must catch every one not marked "(passes)" or "(does not build)".
-    python3 mutations.py COURSE > mutations.out
-The tests (TestMain, TestCraft, Test128HybridFrame: 4 + 19 = 23 tests) are compiled once, before the loop, at -O0 as
-before (the tests' results do not depend on the optimisation); refimpl.cpp is compiled as lessonkit/fastref.py's pieces,
-so a mutation recompiles only the piece it changed, then everything is linked and run, one mutation at a time.
-ONLY='name|name' runs only those (with "unchanged"). python3 /home/you/frgtools/mutcheck.py 128 counts the search
-strings without running anything.
-A mutation is CAUGHT when a test fails and the run completes (its passing count plus its FAILED lines make every test);
-CRASHED when tests are missing from the count, because the process died (an abort, a crash, a time-out) and took the
-tests after it with it; MISSED when nothing failed; BUILD FAILED when it does not compile.
-Each name starts with the build step whose rule it breaks (FRG edition, 13 November 2026); the first thirty-seven are the
-earlier edition's, renamed ("scope:" is now "8 scope:", "plan:" "9 plan:", "validate:" "10 check:"). A name ending
-"(passes)" breaks a rule no test of this lesson can see: the page says "checked only by reading it", and the run shows
-that the tests pass. A name ending "(does not build)" breaks a rule the compiler holds."""
+"""Lesson 128's mutations: each one change to the reference engine's Lesson 128 code (refimpl.cpp), a mistake against
+one of the page's rules, named with its step. Test128HybridFrame.cpp must catch every one not marked "(passes)" or
+"(does not build)".
+    python mutations.py <your course folder> > mutations.out      (in a shell where cl runs: a VS Developer prompt)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (validation layer 1.4.357,
+shaderc) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, for the test that records two frames on the GPU.
+The tests (TestMain.cpp, TestCraft.cpp and Test128HybridFrame.cpp: 4 + 19 = 23 tests) are compiled once, before the
+loop, with TestEngine.bat's flags, against the reference's headers copied over the course's; each mutation compiles
+the changed refimpl.cpp again, links, and runs the tests.
+In cmd, `set "ONLY=name|name"` first runs only those (with "unchanged"); `set PART=k/n` runs every n-th mutation from
+the k-th (part 1 also runs "unchanged"); `set DRYRUN=1` only checks the search strings.
+Verdicts: CAUGHT when a test fails or crashes, or the whole program ends before the tests' summary (its exit code and
+last line printed); MISSED when every test passed; BUILD FAILED when it does not compile.
+Each name starts with the build step whose rule it breaks. A name ending "(does not build)" breaks a rule the compiler
+holds. The first line names the validation layer that ran."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'MAINTAINERS/lessonkit')
-import fastref
 
 C = Path(sys.argv[1]); H = Path('MAINTAINERS/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     ('8 scope: fragment trace as compute', "    case HybridStep::TraceFromFragment: return VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;", "    case HybridStep::TraceFromFragment: return VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;"),
     ('8 scope: pipeline trace as compute', "    case HybridStep::TraceFromPipeline: return VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR;", "    case HybridStep::TraceFromPipeline: return VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;"),
@@ -58,7 +57,7 @@ M = [
     ('10 check: resource names swapped', "    return r == AsResource::Instances ? \"instance buffer\" : r == AsResource::Blas ? \"bottom levels\" : \"top level\";", "    return r == AsResource::Instances ? \"instance buffer\" : r == AsResource::Blas ? \"top level\" : \"bottom levels\";"),
     ('10 check: access names short', "    add(VK_ACCESS_2_SHADER_READ_BIT, \"SHADER_READ\");", ""),
     ("9 plan: an update's read left out", '            if (!read.stage || t.lastWrite < 0) continue;\n            HybridBarrier* b', '            if (!read.stage || t.lastWrite < 0 || WriteScope(steps[i], r).stage) continue;\n            HybridBarrier* b'),
-    # Added 13 November (FRG edition): one for each rule that had none.
+    # one for each rule that had none
     ('8 scope: BLAS build writes the top level too', '    if (step == HybridStep::BuildBlas && resource == AsResource::Blas) return', '    if (step == HybridStep::BuildBlas && resource != AsResource::Instances) return'),
     ('8 scope: ReadScope not noexcept (does not build)', 'SyncScope ReadScope(HybridStep step, AsResource resource) noexcept\n{', 'SyncScope ReadScope(HybridStep step, AsResource resource)\n{'),
     ('9 plan: barriers in reverse order', '        barriers.push_back(HybridBarrier{step, {}, {}});\n        return barriers.back();', '        barriers.insert(barriers.begin(), HybridBarrier{step, {}, {}});\n        return barriers.front();'),
@@ -74,51 +73,67 @@ _s = REF.index('        for (AsResource r : kOrder)                             
 _w = REF.index('        for (AsResource r : kOrder)                               // writes: wait for the reads since, and the write before')
 _e = REF.index('        for (AsResource r : kOrder)                               // then this step\'s own write, or reads, become history')
 M.append(('9 plan: writes before reads', REF[_s:_e], REF[_w:_e] + REF[_s:_w]))
+for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
 
-W = Path(tempfile.mkdtemp())
-shutil.copytree(C / 'frg' / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-V = C / 'frg'
-FLAGS = ['-std=c++20', '-O0', '-I', str(W / 'include'), '-I', 'third_party', '-I', 'tests', '-DFRG_HAS_SHADERC=1']
-LIBS = ['-lshaderc', '-pthread', '-lvulkan']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
-for name, a, b in M: assert REF.count(a) == 1, name
+SDK = os.environ['VULKAN_SDK']
+W = Path(tempfile.mkdtemp(prefix='mut128-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')                  # TestMain.cpp reads Progress.hpp
+shutil.copytree(H / 'include', W / 'frg' / 'include', dirs_exist_ok=True)       # the reference's headers over the course's
+F = W / 'frg'
+FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
+         '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1',          # TestEngine.bat's, with shaderc
+         '/I', 'include', '/I', 'third_party', '/I', 'tests', '/I', SDK + '\\Include']
+LINK = ['/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib', 'shaderc_shared.lib']
+env = {**os.environ, 'FRG_NO_RECORD': '1', 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
 TESTS = []                                            # compiled once: no mutation touches them
 for t in ('TestMain', 'TestCraft', 'Test128HybridFrame'):
-    subprocess.run(['g++', *FLAGS, '-c', f'tests/{t}.cpp', '-o', str(W / f'{t}.o')], cwd=V, check=True)
-    TESTS.append(str(W / f'{t}.o'))
+    subprocess.run(['cl'] + FLAGS + ['/c', f'tests\\{t}.cpp', f'/Fo:{t}.obj'], cwd=F, check=True, capture_output=True)
+    TESTS.append(f'{t}.obj')
 
 
 def errors(text):
-    return [l for l in (text or '').splitlines() if 'error' in l][:2]
+    return [l.strip() for l in (text or '').splitlines() if re.search(r'error (C|LNK)\d', l)][:2]
 
 
 def run(src):
+    (F / 'refimpl.cpp').write_text(src, encoding='utf-8')
+    c = subprocess.run(['cl'] + FLAGS + ['/c', 'refimpl.cpp', '/Fo:refimpl.obj'], cwd=F, capture_output=True, text=True,
+                       errors='replace')
+    if c.returncode: return 'BUILD FAILED', errors(c.stdout)
+    b = subprocess.run(['cl', '/nologo', *TESTS, 'refimpl.obj', '/Fe:t.exe'] + LINK, cwd=F, capture_output=True,
+                       text=True, errors='replace')
+    if b.returncode: return 'BUILD FAILED', errors(b.stdout)
     try:
-        objs = fastref.objects(src, FLAGS, cwd=V)      # only the piece a mutation changed is compiled again
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', errors((e.output or '') + (e.stderr or ''))
-    b = subprocess.run(['g++', *TESTS, *objs, '-o', str(W / 't'), *LIBS], cwd=V, capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr)
-    try:
-        r = subprocess.run([str(W / 't'), '-r=plain'], cwd=V, capture_output=True, text=True, env=env, timeout=600)
+        r = subprocess.run([str(F / 't.exe'), '-r=plain'], cwd=F, capture_output=True, text=True, errors='replace',
+                           env=env, timeout=600)
     except subprocess.TimeoutExpired:
         return 'TIMED OUT after 600 s', ['(timed out)']
-    failed = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith('FAILED')]
-    passing = next((l.strip() for l in r.stdout.splitlines() if re.match(r'^\s*\d+ of \d+ passing', l)), '?')
-    return passing, failed
+    lines = r.stdout.splitlines()
+    named = [l.strip() for l in lines if l.strip().startswith(('FAILED', 'CRASHED'))]
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), None)
+    if passing is None:                               # the whole program ended before its summary: caught
+        last = next((l.strip() for l in reversed(lines) if l.strip()), '(nothing printed)')
+        return f'no summary: the test program ended with exit code 0x{r.returncode & 0xFFFFFFFF:08X}', named + [
+            'last line: ' + last]
+    return passing, named
 
 
-p, f = run(REF)
-print(f'{"unchanged":40s} {p.split(".")[0]}  {f}', flush=True)
 ONLY = os.environ.get('ONLY', '')
-for name, a, b in M:
-    if ONLY and name not in ONLY.split('|'): continue
+k, n = (int(x) for x in os.environ.get('PART', '1/1').split('/'))
+if k == 1:
+    layer = subprocess.run(['vulkaninfo', '--summary'], capture_output=True, text=True, errors='replace').stdout
+    found = re.search(r'VK_LAYER_KHRONOS_validation\b.*?(\d+\.\d+\.\d+)', layer)
+    print(f'the validation layer: {found.group(1) if found else "not found"}', flush=True)
+    p, f = run(REF)
+    print(f'{"unchanged":48s} {p.split(".")[0]}  {f}', flush=True)
+for i, (name, a, b) in enumerate(M):
+    if i % n != k - 1 or (ONLY and name not in ONLY.split('|')): continue
     p, f = run(REF.replace(a, b))
-    if p == 'BUILD FAILED' or p.startswith('TIMED OUT'):
-        print(f'{name:40s} {p}  {f}', flush=True); continue
-    m = re.match(r'(\d+) of (\d+) passing', p)
-    whole = bool(m) and int(m.group(1)) + len(f) == int(m.group(2))
-    print(f'{name:40s} {("CAUGHT" if whole else "CRASHED") if f or not whole else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
-shutil.rmtree(W)
-shutil.rmtree(fastref.CACHE / 'obj' / fastref._sha(' '.join(FLAGS) + '|' + str(V)), ignore_errors=True)   # this run's objects
+    if p == 'BUILD FAILED':
+        print(f'{name:48s} BUILD FAILED  {f}', flush=True); continue
+    caught = f or p.startswith('no summary')
+    print(f'{name:48s} {"CAUGHT" if caught else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
+shutil.rmtree(W, ignore_errors=True)
