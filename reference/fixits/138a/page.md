@@ -13,7 +13,7 @@ Equal frames come out right; 12 samples after 4 come out 3.0000 where every samp
 frames of 4, 4, 16 and 8 samples comes out 0.3625 where it is 0.3500.
 
 @hint1
-Lesson 138, Step 6: what is a frame's weight, a share of what?
+Lesson 138, Step 1: what is a frame's weight, a share of what?
 
 @hint2
 1, 1/2, 1/3 is the running mean of equal frames. A frame of 12 samples after one of 4 holds three quarters of all the

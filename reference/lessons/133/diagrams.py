@@ -22,7 +22,7 @@ def route():
 
 
 def _run1():
-    """Run 1 of renders/timing.out (make.sh writes it): the five trace medians as (rays, ms), the fixed part, the slope."""
+    """Run 1 of renders/timing.out (make.py writes it): the five trace medians as (rays, ms), the fixed part, the slope."""
     import re
     text = (Path(__file__).resolve().parent / 'renders' / 'timing.out').read_text()
     run = text.split("a run on the course's GPU:")[1]
@@ -38,7 +38,7 @@ def line():
     points, fixed, slope = _run1()
     s = Svg(760, 300, 'l133-line')
     s.text(20, 18, 'run 1 of timing.out: the trace pass\'s median milliseconds against its rays, and FitLinearCost\'s line', 12, INK, bold=True)
-    top = max(10, 2 * math.ceil(max(ms for _, ms in points + [(0, fixed + slope * 0.262144)]) / 2))
+    top = 0.5 * math.ceil(max(ms for _, ms in points + [(0, fixed + slope * 0.262144)]) / 0.5)   # whole half-ms
     x0, y0, w, h = 90, 250, 600, 200
     def X(rays): return x0 + rays / 262144 * w
     def Y(ms): return y0 - ms / top * h
@@ -48,8 +48,9 @@ def line():
         s.line(X(r), y0, X(r), y0 + 5, col=SOFT)
         s.text(X(r), y0 + 18, f'{r:,}', 10, SOFT, 'middle')
     s.text(x0 + w / 2, y0 + 34, 'rays (16,384 pixels x rays a pixel)', 10, SOFT, 'middle')
-    for ms in range(0, top + 1, top // 5 if top % 5 == 0 else 2):
-        s.text(x0 - 8, Y(ms) + 4, f'{ms} ms', 10, SOFT, 'end')
+    for k in range(int(round(top / 0.25)) + 1):
+        ms = k * 0.25
+        s.text(x0 - 8, Y(ms) + 4, f'{ms:g} ms', 10, SOFT, 'end')
     s.line(X(0), Y(fixed), X(262144), Y(fixed + slope * 0.262144), col=BLUE)
     for rays, ms in points:
         s.rect(X(rays) - 4, Y(ms) - 4, 8, 8, 'red', rx=4)
@@ -73,8 +74,8 @@ def greedy():
 
 def counter():
     """Step 10: the combinations in the order the counter makes them, the first index turning fastest."""
-    s = Svg(760, 250, 'l133-counter')
-    s.text(20, 18, 'at = {occlusion, shadows}: occlusion has 3 options (off, small, large), shadows 2 (off, on)', 12, INK, bold=True)
+    s = Svg(760, 200, 'l133-counter')
+    s.text(20, 18, '{occlusion\'s option, shadows\' option}: occlusion has 3 options (off, small, large), shadows 2 (off, on)', 12, INK, bold=True)
     combos = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]
     x, w, gap = 20, 100, 24
     for k, (a, b) in enumerate(combos):
@@ -82,12 +83,10 @@ def counter():
         s.box(bx, 44, w, 46, [f'{{{a}, {b}}}', f'{k + 1} of 6'], 'blue' if b == 0 else 'green', 12, bold_first=True)
         if k:
             s.arrow(bx - gap + 2, 67, bx - 2, 67)
-    s.text(20, 120, 'Each turn: add 1 to at[0]. {0, 0} to {1, 0} to {2, 0}: at[0] counts up, nothing carries.', 11, INK)
-    s.text(20, 140, 'After {2, 0}, at[0] reaches 3, the occlusion\'s count: it goes back to 0 and carries 1 into at[1]: {0, 1}.', 11, INK)
-    s.text(20, 160, 'After {2, 1}, at[0] carries again; at[1] reaches 2, the shadows\' count, goes back to 0 and carries on,', 11, INK)
+    s.text(20, 120, 'Each turn: add 1 to the first index. {0, 0} to {1, 0} to {2, 0}: it counts up, nothing carries.', 11, INK)
+    s.text(20, 140, 'After {2, 0}, the first index reaches 3, the occlusion\'s count: it goes back to 0 and carries 1 into the second: {0, 1}.', 11, INK)
+    s.text(20, 160, 'After {2, 1}, the first carries again; the second reaches 2, the shadows\' count, goes back to 0 and carries on,', 11, INK)
     s.text(20, 180, 'past the last effect: every combination has been tried, and the loop stops.', 11, INK)
-    s.text(20, 210, 'In words: add 1 at the first index; each index that reaches its count goes to 0 and carries into the next.', 11, BLUE)
-    s.text(20, 232, 'A carry that never moves on to the next index turns at[0] round for ever: on Linux the tests stop it after 10 s.', 11, RED)
     return s.html()
 
 
@@ -100,7 +99,7 @@ def option():
     s.box(520, 34, 220, 62, ['times rays a pixel, in 64 bits', '960 x 540 x 2', '= 1,036,800 rays'], 'green', 11, bold_first=True)
     s.arrow(222, 65, 258, 65)
     s.arrow(482, 65, 518, 65)
-    s.text(20, 120, 'In 32 bits, 65,536 x 65,536 x 1 is 2^32 and wraps to 0; as uint64_t it stays 4,294,967,296.', 11, INK)
+    s.text(20, 120, '65,536 x 65,536 x 1 is 4,294,967,296 rays, 2^32: the product is a uint64_t.', 11, INK)
     s.text(20, 152, 'OptionMs: 3 ms fixed and 1 ms a million rays, at 1,000 by 1,000 (one ray a pixel is a million rays)', 12, INK, bold=True)
     x0, k = 200, 70
     rows = [('off, 0 rays', [], '0 ms: no rays, so no fixed cost'),

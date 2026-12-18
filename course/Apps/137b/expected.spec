@@ -53,5 +53,5 @@ hint pdf = weight / total x 256 x 128 / (2 pi^2 sin(theta)), with theta the dire
 
 region 436 392 452 408 mean 0.21 0.26
 title Directions from the map light the shaded side right too
-why Away from the sun most directions drawn from the map point at the sun, behind the surface: each adds nothing and still counts. The few that reach the sky keep the mean right, 0.2345, the cosine-weighted ball's. Divided by the samples that count, not by all 64, it is 0.738 (measured, Lesson 137, Step 7).
+why Away from the sun the surface hides the sun, and about two thirds of the directions drawn from the map fall behind it, the sun's among them: each adds nothing and still counts. The few that reach the sky keep the mean right, 0.2345, the cosine-weighted ball's. Divided by the samples that count, not by all 64, it is 0.738 (measured, Lesson 137, Step 7).
 hint A direction below the surface adds 0 to the sum and 1 to the count.

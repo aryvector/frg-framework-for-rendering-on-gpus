@@ -44,7 +44,7 @@ def sqrtn():
         s.rect(X(n) - 4, Y(sd) - 4, 8, 8, 'red', rx=4)
         s.text(X(n) + 10, Y(sd) - 8, f'{sd}', 10, RED)
     s.text(X(16) + 40, Y(0.12), '0.298 / sqrt(N): four times the samples, half the spread', 11, BLUE)
-    s.text(x0 + w / 2, y0 + 36, 'measured (red) and predicted (blue)', 10, SOFT, 'middle')
+    s.text(x0 + w / 2, y0 + 36, 'measured in Step 3 (red) and predicted (blue)', 10, SOFT, 'middle')
     return s.html()
 
 

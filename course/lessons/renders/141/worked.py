@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lesson 141, Part 1: the numbers Steps 1 to 4 and the weights figure work out by hand, worked out here (python3 worked.py > worked.out).
+"""Lesson 141, Part 1: the numbers Steps 1 to 4 and the weights figure work out by hand, worked out here (python worked.py > worked.out).
 The floor: f = 0.5 (n + 2) / (2 pi) cos^n about the normal, the lobe's pdf (n + 1) / (2 pi) cos^n; the light a cone of
 radius thetaMax, its pdf uniform over the cone, 1 / (2 pi (1 - cos thetaMax))."""
 import math

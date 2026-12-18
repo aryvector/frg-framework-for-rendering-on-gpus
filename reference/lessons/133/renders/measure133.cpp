@@ -1,13 +1,13 @@
 // Lesson 133's measurements, in plain Vulkan with the validation layer: the two shaders Lesson 131, Step 3 measured,
 // timed. Pass 1, the occlusion rays, at 1, 2, 4, 8 and 16 rays a pixel, and pass 2, the edge-aware filter of radius 4,
-// each by timestamps around its dispatch; fifteen times each, the median kept; then the lesson's answer FitLinearCost
+// each by timestamps around its dispatch, the second of two (a new pipeline's first dispatch is far slower here, and
+// its median is printed apart); fifteen times each, the median kept; then the lesson's answer FitLinearCost
 // and ChooseEffects on those timings. The shaders are trace.comp and denoise.comp, in renders/shaders. Timings differ
-// from run to run: they are written to timing.out, a run at a time. bash make.sh COURSE > make.out 2> words.out
+// from run to run: they are written to timing.out, a run at a time. python make.py COURSE > make.out 2> words.out
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -133,26 +133,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
@@ -544,7 +525,7 @@ std::string With(const std::string& shader, const std::string& lines)
 struct Frame { std::vector<uint8_t> image; std::vector<float> raw; std::vector<uint32_t> id; };
 
 Frame Trace(const Gpu& g, const std::string& traceShader, const std::string& filterShader, int radius, bool edges,
-            double* traceMs = nullptr, double* filterMs = nullptr)
+            double* traceMs = nullptr, double* filterMs = nullptr, double* firstMs = nullptr)
 {
     Builder b(g);
     const float vertices[] = {-0.25f, -0.18f, 0.f, 0.30f, 0.f, 0.f, -0.25f, 0.18f, 0.f, -0.25f, -0.06f, 0.f,
@@ -682,7 +663,9 @@ Frame Trace(const Gpu& g, const std::string& traceShader, const std::string& fil
     qi.queryCount = 3u;
     VkQueryPool queries{};
     vkCreateQueryPool(g.device, &qi, nullptr, &queries);
-    Submit(g, [&](VkCommandBuffer cb) {
+    // The same commands twice: the first submit is a new pipeline's first dispatch, which on this lavapipe takes far
+    // longer than any later one (its time is kept apart in *firstMs); the second is the one timed.
+    const auto record = [&](VkCommandBuffer cb) {
         vkCmdResetQueryPool(cb, queries, 0u, 3u);
         VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         ib.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
@@ -735,11 +718,15 @@ Frame Trace(const Gpu& g, const std::string& traceShader, const std::string& fil
         d2.memoryBarrierCount = 1u;
         d2.pMemoryBarriers = &mb;
         vkCmdPipelineBarrier2(cb, &d2);
-    });
-    uint64_t ticks[3] = {};
-    vkGetQueryPoolResults(g.device, queries, 0u, 3u, sizeof ticks, ticks, 8u, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    };
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(g.physical, &props);
+    uint64_t ticks[3] = {};
+    Submit(g, record);
+    vkGetQueryPoolResults(g.device, queries, 0u, 3u, sizeof ticks, ticks, 8u, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    if (firstMs) *firstMs = double(ticks[1] - ticks[0]) * props.limits.timestampPeriod / 1e6;
+    Submit(g, record);
+    vkGetQueryPoolResults(g.device, queries, 0u, 3u, sizeof ticks, ticks, 8u, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
     if (traceMs) *traceMs = double(ticks[1] - ticks[0]) * props.limits.timestampPeriod / 1e6;
     if (filterMs) *filterMs = double(ticks[2] - ticks[1]) * props.limits.timestampPeriod / 1e6;
     vkDestroyQueryPool(g.device, queries, nullptr);
@@ -782,15 +769,16 @@ int main(int argc, char** argv)
     std::printf("the timings, the fit and the choices: timing.out\n");
     // The timings: one device, every setting fifteen times, interleaved, so a slow spell touches them all alike.
     const Gpu g;
-    std::vector<double> traced[5], filtered;
+    std::vector<double> traced[5], filtered, first;
     std::vector<std::string> sources;
     for (int n : counts) sources.push_back(With(trace, "#define SAMPLES " + std::to_string(n) + "\n"));
     for (int rep = 0; rep < 15; ++rep)
         for (int k = 0; k < 5; ++k)
         {
-            double t = 0.0, f = 0.0;
-            Trace(g, sources[size_t(k)], filter, 4, true, &t, &f);
+            double t = 0.0, f = 0.0, t1 = 0.0;
+            Trace(g, sources[size_t(k)], filter, 4, true, &t, &f, &t1);
             traced[k].push_back(t);
+            if (k == 0) first.push_back(t1);
             if (k == 0) filtered.push_back(f);
         }
     std::FILE* o = std::fopen(timingPath, "a");
@@ -804,6 +792,7 @@ int main(int argc, char** argv)
     }
     const double filterMs = Median(filtered);
     std::fprintf(o, "  the filter alone: %.3f ms\n", filterMs);
+    std::fprintf(o, "  (untimed above: a new pipeline's first dispatch, 1 ray a pixel: %.3f ms)\n", Median(first));
     const auto cost = FRG::RayTracing::FitLinearCost(samples);
     double meanY = 0.0, ssTotal = 0.0, ssResidual = 0.0;
     for (const auto& s : samples) meanY += s.milliseconds / 5.0;
@@ -823,7 +812,7 @@ int main(int argc, char** argv)
                                                                   {"sixteen rays", 16u, 1.0f, 0.0, 1.0 - 1.9 / 15.0}}};
     for (const auto& option : effects[0])
         std::fprintf(o, "  %-18s %6.3f ms predicted\n", option.name.c_str(), FRG::RayTracing::OptionMs(option, *cost, 128u, 128u));
-    for (double budget : {2.0, 4.0, 6.0, 8.0, 16.0})
+    for (double budget : {0.2, 0.4, 0.8, 1.2, 2.0})
     {
         const auto chosen = FRG::RayTracing::ChooseEffects(effects, *cost, 128u, 128u, budget);
         std::fprintf(o, "  ChooseEffects within %4.1f ms: %s\n", budget, chosen ? effects[0][(*chosen)[0]].name.c_str() : "nothing fits");

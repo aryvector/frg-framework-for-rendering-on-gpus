@@ -2,6 +2,7 @@ lesson: 139
 title: Random numbers per pixel
 emoji: 🎰
 kind: Engine
+shape: 4
 time: about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
 # Warm-up
@@ -17,11 +18,9 @@ all the samples that frame of 12 holds.
 @outcome
 The random numbers every path tracer lesson draws, done properly: **PCG** (a permuted congruential generator, Step 2), a
 published generator whose state never sticks; a **stream** for each pixel, no two the same within a frame, and a new one
-for every pixel every frame; and a float in [0, 1) that is never 1. Measured first: how often the old seed of Lessons 134
-to 138's measurements repeated, at 1080p and 4K, and, on the course's GPU (lavapipe, a GPU in software), PCG as the
-framework defines it, written out in GLSL, in four bands, one testing a single number's spread and three a kind of
-independence each, against the old generator, with and without its constant, and four mistakes. Then `Random.cpp`, in
-three steps.
+for every pixel every frame; and a float in [0, 1) that is never 1. Measured first: how often the old seed of Lessons
+134 to 138's measurements repeated, at 1080p and 4K; then, on the course's GPU, PCG written out in GLSL against the
+old generator and four mistakes, in four bands of one image. Then `Random.cpp`, in three steps.
 
 **Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
@@ -33,51 +32,83 @@ three steps.
 
 ## Step 1 · What the old numbers got wrong {background}
 
-The measurement shaders of Lessons 134 to 138, and App 135a, seeded each pixel with `Hash(x * 9781 ^ y * 6271 ^
-0x9E3779B9)` (134's and 138's XORed in the sample's or the frame's index `* 26699` too), and drew each number by hashing
-the state again. The hash sends 0, and
-only 0, to 0, so a state of 0 would stay 0 for ever; the constant keeps every seed of those images off 0, and without it
-Lesson 136 measured pixel (0, 0) black. What the constant cannot fix is that two different pixels can get the same seed,
-because `x * 9781 ^ y * 6271` can come out the same for two pixels. Two pixels with one seed draw the same numbers: their
-noise is one noise, and averaging over them averages nothing. The apps of Lessons 136 and 137 seeded differently: they
-hashed the pixel's index, `y * width + x`, which never repeats within a frame, so their seeds did not repeat. For them
-PCG's gain is the generator: one published formula, and a step with no fixed point.
+**What it is for.** A path tracer draws random numbers for every pixel: where in the pixel its ray starts, and which
+way each bounce goes. Each pixel needs numbers of its own. So each pixel starts from a number of its own, its **seed**,
+and draws every later number from it.
+
+**Where it sits.** The measurement shaders of Lessons 134 to 138, and App 135a, made the seed from the pixel's x and y:
+`x * 9781 ^ y * 6271 ^ 0x9E3779B9`. The `^` is exclusive or (XOR): each bit of the result is 1 where the two bits
+differ. (134's and 138's shaders XORed in the sample's or the frame's index `* 26699` too.) Each number drawn was the
+state hashed again, `state = Hash(state)`. A **hash** turns a 32-bit number into another that looks unrelated to it.
+
+**One seed, by numbers.** Three pixels of a 1920 by 1080 frame:
+
+| Pixel | Its seed, `x * 9781 ^ y * 6271 ^ 0x9E3779B9` |
+|---|---|
+| (0, 0) | 0x9E3779B9 |
+| (198, 0) | 0x9E2AF547 |
+| (191, 11) | 0x9E2AF547 |
+
+Pixels (198, 0) and (191, 11) get one seed, so they draw the same numbers, and averaging the two gives no more than
+one of them. In a 1080p frame, 99,397 pixels get a seed an earlier pixel already has (Step 3).
+
+The constant is there for pixel (0, 0). That hash sends 0 to 0, so a state of 0 would stay 0 for ever.
+Without the constant, Lesson 136 measured pixel (0, 0) black. The apps of Lessons 136 and 137 seeded differently: they
+hashed the pixel's index, `y * width + x`, which never repeats within a frame, so their seeds did not repeat.
 
 ## Step 2 · PCG {background}
 
-Jarzynski and Olano, "Hash Functions for GPU Rendering" (Journal of Computer Graphics Techniques 9(3), 2020), measured
-many hashes for exactly this use, and PCG's was among the best balances of speed and quality. PCG is the permuted
-congruential generator (Melissa O'Neill, 2014); the hash is one step of it. It has two parts:
+**What it is for.** Each pixel needs a seed no other pixel has, and from it as many numbers as its paths draw. PCG,
+the permuted congruential generator (Melissa O'Neill, 2014), gives both: a hash that turns a pixel's index into its
+seed, and a stream of draws. Jarzynski and Olano, "Hash Functions for GPU Rendering" (Journal of Computer Graphics
+Techniques 9(3), 2020), measured many hashes for exactly this use, and PCG's was among the best balances of speed and
+quality. The hash is one step of the generator, in two parts:
 
 @figure stream
 
-- **The step**: `state * 747796405 + 2891336453`, in 32 bits: a linear congruential generator (LCG), a step that
-  multiplies and adds. Its multiplier is odd, so the step is one-to-one, and
-  from 0 it goes to 2891336453: no state is stuck.
-- **The permutation**: the state shifted right by (4 + its own top 4 bits) and XORed with itself, multiplied by
-  277803737, then XORed with itself shifted right by 22. The step's low bits alone would repeat with short periods; the
-  permutation mixes the high bits into them.
+- **The step**: `state * 747796405 + 2891336453`. A step that multiplies and adds is a *linear congruential
+  generator* (LCG). From 0 it goes to 2891336453: no state is stuck. Alone it repeats in its low bits: from state 0,
+  its lowest bit goes 1, 0, 1, 0.
+- **The permutation**: the state shifted right by 4 plus its own top 4 bits taken as a number, XORed with the state,
+  times 277803737; then that word XORed with itself shifted right by 22. The shifts bring the high bits down into the
+  low ones.
 
-`PcgHash` is one step and the permutation, from any input; `NextUint` steps a stream's state and returns the permutation
-of the new one. Every part is one-to-one on 32 bits, so `PcgHash` never sends two inputs to one output: a pixel's index,
-distinct within a frame, gives it a seed no other pixel has. XORed first with the frame's own hash, every pixel gets a new
-stream every frame (it can be a stream another pixel had in another frame: Step 10).
+@details Need a reminder? Shifting right
+`v >> n` moves the bits of an unsigned `v` n places toward the low end: the low n bits drop off and zeros come in at
+the top. So `v >> 28` of a 32-bit `v` is its top 4 bits as a number from 0 to 15: `0xF0000000u >> 28` is 15.
+@end
 
-A float in [0, 1) takes the top 24 bits, all a float holds exactly, times 2^-24: the largest is 1 - 2^-24. All 32 bits
-over 2^32 would round 0xFFFFFFFF up to exactly 1.0, and a sampling routine that takes `log(1 - u)` or picks bin `u * n`
-fails on it.
+All of it is worked **in 32 bits**: a `uint32_t` keeps only the low 32 bits of every sum and product, so a result
+wraps round at 2^32. Input 0, through `PcgHash`, one step and the permutation:
+
+| What is worked out | For input 0 |
+|---|---|
+| the step, `0 * 747796405 + 2891336453` | 2891336453 |
+| its top 4 bits, `state >> 28` | 10 |
+| how far to shift, 4 plus those bits | 14 |
+| `(state >> 14) ^ state` | 2891250268 |
+| that, times 277803737, in 32 bits | 129708028 |
+| `(word >> 22) ^ word`: `PcgHash(0)` | 129708002 |
+
+Every part is **one-to-one**: two different inputs never give one output. That is arithmetic, not a run: a multiply
+by an odd number and an added constant can be undone in 32 bits, and so can an XOR with a copy of itself shifted right
+by 4 or more, from the top bits down. The test "The hash never sends two inputs to one output" checks it on 2^20
+inputs. A pixel's index is distinct within a frame, so `PcgHash` of it gives each pixel a seed no other pixel has. A
+**stream** is a state that [[moves]] on by the step at every draw.
 
 ## Step 3 · Measured: repeated seeds, and the four bands {background}
 
-Measured by `renders/measure139.cpp`, run by `renders/make.sh`; everything it printed is in `renders/make.out`.
+A program in plain Vulkan, `renders/measure139.cpp`, built with the course's compiler, MSVC 19.51, and linked with this
+lesson's answer, so its build script is not in your copy. Everything it printed is in `renders/make.out`.
 
 - **On the CPU**: every pixel's seed at 1080p and 4K, the old one against `PixelRng`'s, counted by this lesson's own
-  `CountRepeatedSeeds` (the answer to Step 10), and how many pixels share an old seed.
+  `CountRepeatedSeeds` (Step 10), and how many pixels share an old seed.
 - **On the GPU**: `renders/shaders/random.comp`, PCG as the framework defines it, written out in GLSL, fills one 256 by
-  128 image, each pixel's value in 8 bits (the same in red, green and blue), in four bands of 64 columns, A to D. Printed
-  for each band: its mean and spread. Band A is also compared with the CPU's `PixelRng` and `NextFloat` rounded to the
-  same 8 bits, pixel for pixel, and band B with its right neighbour.
-- **The GPU** is lavapipe (llvmpipe, a GPU in software on the CPU; Vulkan 1.4.318), with validation layer 1.4.357.
+  128 image, each pixel's value in 8 bits, in four bands of 64 columns, A to D. Printed for each band: its mean and
+  spread (Lesson 136, Step 1). Band A is also compared with the CPU's `PixelRng` and `NextFloat`, pixel for pixel, and
+  band B with its right neighbour.
+- **The GPU** is lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software on the CPU, with Vulkan 1.4.318 and
+  validation layer 1.4.357.
 
 @figure bands
 
@@ -89,76 +120,86 @@ At 1080p 99,397 pixels, 4.8%, got a seed an earlier pixel already had, and 195,5
 pixel, up to six pixels one seed; at 4K 772,811 repeated; `PixelRng`'s seeds repeated for none. On the GPU every band
 came out within 0.003 of 0.5, and every spread within 0.001 of what independent numbers give.
 
-A correlation measures how two sets of numbers move together, from -1 to 1: 0 when they have nothing to do with each
-other, 1 when they rise and fall together, -1 when one rises as the other falls. For unrelated random numbers it comes
-out near 0, off by about 1 / sqrt(number of pairs) by chance. Band B's neighbours correlated 0.013, where chance alone
-over 8,064 pairs gives about ±0.011 (1 / sqrt(8,064)).
+A **correlation** measures how two sets of numbers move together, from -1 to 1. It is 1 when they rise and fall
+together, -1 when one rises as the other falls, and near 0 when they have nothing to do with each other: off by about
+1 / sqrt(number of pairs) by chance. Band B's neighbours correlated 0.013, where chance alone over 8,064 pairs gives
+about ±0.011 (1 / sqrt(8,064)).
 
 All 8,192 pixels of band A came out as the CPU's numbers rounded to the image's 8 bits: integer arithmetic in 32 bits
-wraps the same way on both, so a CPU test can predict what a shader draws. The 8-bit match also rests on this GPU
-rounding to nearest when it stores a float in 8 bits. The specification (Vulkan-Docs 1.4.357, "Conversion From
-Floating-Point to Normalized Fixed-Point") allows either of the two nearest values and only says implementations should
-round to nearest, so another GPU may store a value one below. The lesson's GPU test compares 32-bit integer words, all
-36,864 of them, and does not depend on that rounding.
+wraps the same way on both, so a CPU test can predict what a shader draws.
 
-The line `layer: nothing` comes from `measure139.cpp`'s own messenger, which hears the layer's errors of the validation
-type and returns `VK_FALSE`, so the layer reports and the call goes on. It heard no error while that case's image was
-drawn. The layer ran with its default settings (synchronization validation off); its version and the device are the last
-two lines `make.sh` printed:
+The line `layer: nothing` says the program's own messenger heard no error from the validation layer while that case's
+image was drawn. The layer ran with its default settings; its version and the device are the last two lines printed:
 
 @terminal renders/make.out 85-86
 
+@details Deeper: the 8-bit match rests on this GPU's rounding
+The match also needs this GPU to round to nearest when it stores a float in 8 bits. The specification (Vulkan-Docs
+1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point") allows either of the two nearest values and only
+says implementations "should" round to nearest, so another GPU may store a value one below. The lesson's GPU test
+compares 32-bit integer words, all 36,864 of them, and does not depend on that rounding.
+@end
+
 ## Step 4 · Measured: the old generator, with and without its constant, and four mistakes {background}
+
+The same image, the shader changed one way at a time:
 
 @terminal renders/make.out 19-72
 
+In cases 2 to 5 and 7 band A's seed is no longer `PixelRng`'s, so its line against the CPU is meant to fail, and its
+first two pixels, `pixel (0, 0)` and `(1, 0)` in 8 bits, change with it. Case 6 changes band C only.
+
 | The change | What the bands show |
 |---|---|
-| the old generator (Lessons 134 to 138's measurement shaders) | all four within chance; its fault is the repeated seeds: 154 in this image, too few to move a band |
+| the old generator (Lessons 134 to 138's measurement shaders) | all four close to what independent numbers give, band D's spread 0.1708 the furthest off (Deeper box below); its fault is the repeated seeds, 154 in this image |
 | the same, without its constant | all four within chance, and pixel (0, 0) 0 |
 | the frame left out of the seed | band B's spread 0.2895: 64 frames, one number |
 | the frame XORed in, not hashed | band B's neighbours correlated 1.000 |
 | re-seeded before every draw | band C's spread 0.2868: 64 draws, one number |
-| a plain LCG seeded with the pixel index, the frame XORed in unhashed | band D's mean 0.5230: neighbours move together; band B's correlation 1.000 (case 5's cause) and spread 0.0118 (case 5's cause and the LCG's together) |
+| a plain LCG seeded with the pixel index, the frame XORed in unhashed | band D's mean 0.5230: neighbours move together; band B's correlation 1.000 and spread 0.0118 |
 
-The old generator passes every band: the bands test whether numbers are independent, and its numbers mostly are.
-"Within chance" is measured too: a mean, a spread or a correlation over 8,192 pixels is itself random. On the CPU, in
-float, every band was worked out again over 64 blocks of 64 by 128 pixels, the first block being the image itself. The
-image's numbers came out as the GPU's to within 0.0001 (the GPU's are rounded to 8 bits), and the 64 blocks show how far each number strays by
-chance, as their mean ± their deviation:
+The old generator's bands come out close to what independent numbers give: the bands test whether numbers are
+independent, and its numbers mostly are. Its faults are the ones Step 1 named: a seed that 4.8% of a 1080p frame
+repeats and, without the constant, a stuck pixel.
+
+@details Deeper: why the frame unhashed and the plain LCG fail
+With the frame XORed in unhashed, pixel `i` in frame `f` gets the seed pixel `i ^ f` had in frame 0. Over frames 0 to
+63, band B's 64 pixels of a row only swap the same 64 streams among themselves, and each pixel and its neighbour came
+out correlated 1.000. The plain LCG XORs the frame in unhashed as well, so its band B shows the same correlation; its
+spread there, 0.0118, comes from both changes. Without PCG's permutation, a plain step from the pixel index gives
+neighbours first numbers 747796405 apart in 32 bits (arithmetic: (i + 1) × a + c - (i × a + c) = a), and band D,
+whose mean is 0.5 only if neighbours are independent, came out 0.5230.
+@end
+
+@details Deeper: how far chance moves a band
+A mean, a spread or a correlation over 8,192 pixels is itself random. On the CPU, in float, every band was worked out
+again over 64 blocks of 64 by 128 pixels, the first block being the image itself. The image's numbers came out as the
+GPU's to within 0.0001 (the GPU's are rounded to 8 bits), and the 64 blocks show how far each number strays by chance,
+as their mean ± their deviation:
 
 @terminal renders/make.out 74-84
 
-Every number of cases 1 to 3 above lies within two deviations of its blocks' mean (case 3, without the constant,
-measured against the old generator's blocks), but one. The old generator's band B correlation 0.018 is 1.6 deviations off (-0.001 ±
-0.012), and band A's spread without the constant, 0.2906, 1.5 (0.2886 ± 0.0013). The one beyond two is the old
-generator's band D spread, 0.1708 against 0.1666 ± 0.0018: it is its image's own block, the largest of its 64, and one
-of `PixelRng`'s 64 blocks reaches it too:
+Every number of the first three cases lies within two deviations of its blocks' mean (the case without the constant
+measured against the old generator's blocks), but one. The old generator's band B correlation 0.018 is 1.6 deviations
+off (-0.001 ± 0.012), and band A's spread without the constant, 0.2906, 1.5 (0.2886 ± 0.0013). The one beyond two is
+the old generator's band D spread, 0.1708 against 0.1666 ± 0.0018: it is its image's own block, the largest of its 64,
+and one of `PixelRng`'s 64 blocks reaches it too:
 
 @terminal renders/make.out 6-8
-
-Its faults are the ones Step 1 named: a seed that 4.8% of a 1080p frame repeats and, without the constant, a stuck
-pixel. Without PCG's permutation, a plain step from the pixel index gives neighbours numbers a fixed distance apart, and
-band D, whose mean is 0.5 only if neighbours are independent, came out 0.5230. With the frame XORed in unhashed, pixel
-`i` in frame `f` gets the seed pixel `i ^ f` had in frame 0: over frames 0 to 63, band B's 64 pixels of a row only swap
-the same 64 streams among themselves, and each pixel and its neighbour came out correlated 1.000. Case 7 XORs the frame in
-unhashed as well, so its band B shows case 5's correlation 1.000; its band B spread, 0.0118, comes from both changes.
+@end
 
 ## Step 5 · Where the numbers are drawn {background}
 
-Each pixel gets its stream once, from `PixelRng(x, y, width, frame)`; every number its paths need, the jitter, each
-bounce's direction, is drawn from that one stream in order. A new frame gets new streams through the frame's hash, as
-Lesson 138's running average needs; re-seeding inside the pixel restarts the stream and repeats its numbers, which band C
-measured.
+Each pixel draws every number its paths need, the jitter and each bounce's direction, in order from the one stream
+`PixelRng` gives it for the frame. Re-seeding inside the pixel repeats them: band C, Step 4.
 
 ## Step 6 · What the framework decides {background}
 
-- **The hash**: `state = input * 747796405 + 2891336453`; `word = ((state >> ((state >> 28) + 4)) ^ state) * 277803737`;
-  `(word >> 22) ^ word`. All in 32 bits, wrapping.
-- **A draw**: step the state first, then return the permutation of the new state.
-- **A float**: `(bits >> 8) * 2^-24`.
-- **A pixel's stream**: `PcgHash((y * width + x) ^ PcgHash(frame))`.
-- **Repeated seeds**: sorted, each seed equal to the one before counts once; no seeds, or one, have none.
+Step 2's hash is published; three choices are the framework's. A draw steps the state first, then returns the
+permutation of the new state, so the first draw from a state s is `PcgHash(s)`. A pixel's stream is
+`PcgHash((y * width + x) ^ PcgHash(frame))`, the formula the shaders use: the frame's own hash gives every pixel a new
+stream every frame, as Lesson 138's running average needs. A repeated seed is one equal to an earlier seed: every seed
+after the first of its value counts one.
 
 # Part 2 · Where the code goes
 
@@ -168,206 +209,171 @@ measured.
 |---|---|---|
 | `frg/src/PathTracing/Random.cpp` (new) | the hash; a stream's draws; a pixel's stream and the repeat count | 8 to 10 |
 
-`PathTracing/Random.hpp` is given, with `Rng`. The new file's definitions go inside `namespace FRG::PathTracing`, the
-module's namespace; it uses nothing from another module, so it needs no `using namespace` line. Run `TestEngine.bat 139`
-(Linux: `./TestEngine.sh 139`) before writing anything. No test passes; 11 wait:
+`PathTracing/Random.hpp` is given, in `frg/include/`, with `Rng`, a struct of one `uint32_t state`, and the six
+functions. The new file starts with the module's `Pch.hpp`, then `PathTracing/Random.hpp`; its functions go in the
+namespace `FRG::PathTracing`. It uses nothing from another module, so it needs no `using namespace` line. Run
+`TestEngine.bat 139` before writing anything. All 11 tests wait, for six functions:
 
-@terminal sim/step-0.txt 3-28
+@terminal sim/step-0.txt 29-42
 
 # Part 3 · Build it
 
-## Step 8 · The hash {quick} `uint32_t PcgHash(uint32_t input) noexcept;`
+## Step 8 · The hash {quick sim=8} `uint32_t PcgHash(uint32_t input) noexcept;`
 
-@job
-`PcgHash` is PCG's hash: from any 32-bit input, one step of PCG's generator and then its output permutation (Step 2),
-returning 32 bits. Every value in it is a `uint32_t`, and every sum and product wraps round at 2^32. It cannot fail. It
-goes in the new `Random.cpp`.
+`PcgHash` is Step 2's hash: one step and the permutation, from any 32-bit input. Steps 9 and 10 build on it, and the
+shaders compute the same function, so a CPU test can predict what they draw only if every bit matches.
 
-@idea
-1. **The step: multiply, then add.** The input times 747796405, plus 2891336453, in 32 bits. The multiplier is odd, so
-   no two inputs give one result: the step is one-to-one. The added constant is what makes 0 harmless: 0 goes to
-   2891336453, where the old hash sent 0 to 0 for ever (Step 1).
-2. **The permutation: a shift the state chooses itself.** The state's own top 4 bits, plus 4, say how far to shift it
-   right, 4 to 19 places; the shifted state is XORed with the state and the result multiplied by 277803737. This is
-   what mixes the high bits into the low ones, which the step alone leaves with short repeats (Step 2). It loses
-   nothing: the shift is at least 4, so the top 4 bits come through the XOR untouched, they say how far it shifted, and
-   the XOR can be undone; the multiplier is odd, so the multiply can be undone too.
-3. **A last mix.** The word XORed with itself shifted right by 22 mixes the high bits down once more. It can be undone
-   as well (the top 22 bits come through untouched), so the whole hash stays one-to-one: two different inputs never
-   give one output. Step 10 builds a seed per pixel on exactly that.
-4. **Bit for bit, in 32 bits.** There is nothing to invent: the numbers are the published ones, and the shaders compute
-   the same function, so a CPU test can predict what they draw only if every bit matches. `uint32_t` wraps at 2^32 as
-   GLSL's `uint` does.
+```
+uint32_t a = PcgHash(0u);   // a: 129708002, Step 2's table
+uint32_t b = PcgHash(1u);   // b: 2831084092
+uint32_t c = PcgHash(2u);   // c: 2055130248
+```
 
-@figure stream
+**The contract.** `PcgHash` returns Step 2's hash of `input`, the last row of its table, for any 32-bit input, every
+value a `uint32_t` that wraps at 2^32.
 
-@plan
-1. Make the new file `Random.cpp` in the sources' PathTracing folder, its definitions inside the module's namespace
-   (Step 7).
-2. `PcgHash`: work out the state, the input times `747796405u` plus `2891336453u`, and keep it in a `uint32_t`, so that
-   it wraps at 2^32.
-3. Work out the word, also a `uint32_t`: the state's top four bits (the state shifted right by `28u`) plus `4u` is how
-   far to shift the state right; XOR that shifted state with the state, and multiply the result by `277803737u`.
-4. Return the word XORed with the word shifted right by `22u`.
+@byhand
+Q: For input 0, how far does the permutation shift the state? Can any input make it shift by 32 or more?
+A: 14 places: the state 2891336453's top 4 bits are 10, plus 4. No: the top 4 bits are at most 15, so the shift is at most 19.
+Q: A version shifts by `(state >> 27) + 4`, the top 5 bits plus 4. What goes wrong?
+A: The shift can reach 35, and C++ leaves shifting a 32-bit value by 32 or more undefined. For input 0 it is 25, and `a` comes out 2690928090, so "PCG's hash is the published one" fails; at Step 10 four more tests fail with it, "The hash never sends two inputs to one output" among them (`renders/mutations.out`, "hash: shift by 27").
+Q: A version writes `const auto state = input * 747796405u + 2891336453;`, without the last `u`. What are `a`, `b` and `c`?
+A: `a` and `b` are right; `c` is 4267686529. Without its `u`, 2891336453 is too big for an `int` and for a `long` (both 32 bits with cl), so cl makes it a 64-bit `long long`. The product `input * 747796405u` is still 32 bits and wraps, but the sum is worked out in 64 bits, and the shifts and the multiply after it too: for input 2 it is 1495592810 + 2891336453 = 4386929263, past 2^32, where a `uint32_t` would wrap (`renders/literal.out`). For 0 and 1 the sum stays below 2^32. Checking the two published values does not find it; three tests do, once Step 10 is written ("hash: the state in 64 bits").
 
-@rules
-the step is the input times 747796405 plus 2891336453 | the published constants. The test "PCG's hash is the published one" expects `PcgHash(0)` to be 129708002 and `PcgHash(1)` 2831084092. Another multiplier is caught (`renders/mutations.out`, "hash: another multiplier"), and so is the step without its added constant ("hash: no increment").
-the permutation shifts the state right by its top 4 bits plus 4, XORs, and multiplies by 277803737 | the published permutation, and the reason the hash is one-to-one (station 2). Shifting by `(state >> 27) + 4` in place of `(state >> 28) + 4` is caught ("hash: shift by 27"): it shifts by up to 35, and C++ leaves shifting a 32-bit value by 32 or more undefined; measured with g++, the hash then sends two inputs to one output, and "The hash never sends two inputs to one output" fails (it runs at Step 10, which writes the counting).
-then the word XORed with itself shifted right by 22 is returned | the last mix of the published hash. Returning the word without it is caught ("hash: no final shift").
-`uint32_t` throughout, every operation wrapping at 2^32 | as GLSL's `uint` does: Step 10's GPU test compares the shader's numbers with yours, bit for bit. Unsigned arithmetic in C++ wraps by definition. With g++, a state declared `auto`, with 2891336453 written without its `u`, is 64 bits wide and does not wrap: caught ("hash: the state in 64 bits (auto, no u)"). That follows the C++ standard's rule for a decimal number without a suffix (`int`, else `long`, else `long long`, the first that holds it). MSVC instead gives 2891336453 a 32-bit unsigned type (Microsoft's page on compiler warning C4146), so there the same line happens to wrap; it was not compiled with MSVC here. Write the `u` either way.
-`noexcept`, as the header declares it | a definition whose exception specification differs from its declaration's does not compile: without it, the code does not build ("hash: noexcept left off (does not build)"). Arithmetic on integers cannot throw.
+**Also required.** `PcgHash` is `noexcept`, as the header declares it. Without it cl (MSVC 19.51) refuses the
+definition: "error C2382: 'FRG::PathTracing::PcgHash': redefinition; different exception specifications". The `auto`
+state of By hand 3 also makes cl warn, twice, on the line that works out `word`, with the flags `TestEngine.bat`
+builds with; `TestEngine.bat` prints up to five warnings under its count of them. The second of the two: "warning
+C4244: 'initializing': conversion from '__int64' to 'const uint32_t', possible loss of data".
 
-@checks
+**Write** `PcgHash`, the first function of the new `Random.cpp`.
 
-@hint
-Write every constant with a `u`, and give `state` and `word` the type `uint32_t`, not `auto`. 2891336453 is too big for
-an `int`, so without its `u` g++ makes it a 64-bit number, and the sum with it is worked out in 64 bits: an `auto` state
-is then 64 bits wide and does not wrap at 2^32. (MSVC, by Microsoft's documentation, makes it a 32-bit unsigned number
-instead; not compiled with MSVC here.) Measured with g++ here (`renders/literal.cpp`, its output in
-`renders/literal.out`): with `state` and `word` both `auto` and the `u` left off, `PcgHash(0)` came out 2442273762, not
-129708002. With only `state` `auto`, `PcgHash(0)` and `PcgHash(1)` still came out right, so a quick check of the two
-published values does not show it; three of the lesson's tests do (`renders/mutations.out`).
-
-@pseudo
-state = input * 747796405 + 2891336453       (uint32, wrapping)
-word  = ((state >> ((state >> 28) + 4)) ^ state) * 277803737
-return (word >> 22) ^ word
+@details Need a reminder? Unsigned numbers wrap
+A number written with a `u` at its end, `5u`, is unsigned. Arithmetic on a `uint32_t` keeps only the low 32 bits of the
+result, by the C++ standard: `uint32_t m = 4294967295u; m = m + 1u;` leaves `m` 0. Signed arithmetic that overflows is
+undefined instead.
+@end
 
 @mine
 
-@seen
+@seen One of 11: the published values.
 
-## Step 9 · A stream {quick} `uint32_t NextUint(Rng& rng) noexcept;   float ToUnitFloat(uint32_t bits) noexcept;   float NextFloat(Rng& rng) noexcept;`
+## Step 9 · A stream {quick sim=9} `uint32_t NextUint(Rng& rng) noexcept;   float ToUnitFloat(uint32_t bits) noexcept;   float NextFloat(Rng& rng) noexcept;`
 
-@job
-A stream, an `Rng`, is one 32-bit state that every draw [[moves]] on. `NextUint` [[moves]] it one step and returns 32 random
-bits. `ToUnitFloat` turns 32 bits into a float in [0, 1), never 1. `NextFloat` is the two together: the next random
-float of the stream. None of them can fail.
+A stream, an `Rng`, is one 32-bit `state` that every draw [[moves]] on. `NextUint` steps it and returns 32 random bits.
+`ToUnitFloat` turns 32 bits into a float in [0, 1). `NextFloat` is the two together: the stream's next float.
 
-@idea
-1. **Step the stream's state, and keep it.** The `Rng` comes by reference, so the step changes the caller's stream: its
-   state becomes the state times 747796405 plus 2891336453, the step of `PcgHash` (Step 8). Only this plain step is
-   ever stored, so the state is a sequence with no fixed point: from 0 it goes to 2891336453, and on.
-2. **Permute the new state on its way out.** The draw is the new state sent through Step 8's permutation, the same
-   numbers in the same order; the permuted word is returned and never stored back. Stepping first and then permuting
-   is exactly what `PcgHash` (Step 8) does to its input, so the first draw from a state s is `PcgHash` of s, as the
-   header promises.
-3. **A float keeps 24 bits.** A `float` holds 24 bits exactly. `ToUnitFloat` keeps the top 24 of the 32 and scales them
-   by 2^-24: the largest result is 1 - 2^-24, never 1. All 32 bits over 2^32 would round the largest values up to 1.0
-   (Step 2), and a sampling routine that takes `log(1 - u)` or picks bin `u * n` fails on it.
-4. **`NextFloat` joins the two.** `NextUint` (this step) gives the next 32 bits of the stream; `ToUnitFloat` (this step)
-   turns them into the float.
+```
+Rng rng{0u};                             // rng.state: 0
+uint32_t d0 = NextUint(rng);             // d0: 129708002, PcgHash(0)    rng.state: 2891336453
+uint32_t d1 = NextUint(rng);             // d1: 582399676                rng.state: 1192405134
+float u = NextFloat(rng);                // u: 0.23423576, the third draw, 1006035121, as a float    rng.state: 568162667
+float top = ToUnitFloat(0xFFFFFFFFu);    // top: 0.99999994, 1 - 2^-24
+float half = ToUnitFloat(0x80000000u);   // half: 0.5
+```
 
-@plan
-1. `NextUint`: replace the stream's state with the state times `747796405u` plus `2891336453u`.
-2. Permute the new state exactly as `PcgHash` permutes its state (Step 8): shift it right by its top four bits plus
-   `4u`, XOR with the state, multiply by `277803737u`, then XOR the word with itself shifted right by `22u`. Return
-   that, and do not store it in the state.
-3. `ToUnitFloat`: shift the bits right by `8u`, keeping the top 24; turn that into a `float` and multiply it by 2^-24,
-   one over `16777216.0f`.
-4. `NextFloat`: return `ToUnitFloat` of what `NextUint` draws from the stream.
+**The contract.** `NextUint` makes Step 6's draw: it steps the state, then returns the permutation of the new state.
+`ToUnitFloat` returns the top 24 bits times 2^-24, and `NextFloat` returns `ToUnitFloat` of `NextUint`.
 
-@rules
-`NextUint` [[moves]] the state to the state times 747796405 plus 2891336453, then returns the permutation of the new state | the header's order: the first draw from a state s is `PcgHash(s)`. The test "Zero is not a trap" draws 129708002, 582399676 and 1006035121 from state 0 and expects a state other than 0 after them. Permuting the old state is caught (`renders/mutations.out`, "next: the old state permuted"), and so are returning the state itself ("next: the state itself") and another added constant ("next: another increment").
-the permutation is Step 8's, the same numbers in the same order | the shader's `NextUint` is the same function: Step 10's GPU test compares its second and third words with yours. Shifting by the state's top 5 bits in place of its top 4, a shift of up to 35 that C++ leaves undefined for a 32-bit value, is caught ("next: shift by 27").
-`ToUnitFloat` is the top 24 bits times 2^-24 | all a float holds exactly; the largest is 1 - 2^-24. The test "A float in [0, 1), never 1" expects 0xFFFFFFFF to give less than 1, and exactly 0.99999994; 0 to give 0; and 0x80000000 one half. All 32 bits over 2^32 is caught ("float: bits over 2^32"), and so are 23 bits ("float: 23 bits") and 24 bits scaled by 2^-23 ("float: scaled by 2^-23").
-`NextFloat` is `ToUnitFloat` of `NextUint` of the stream | the header's definition. The test "The numbers are evenly spread" draws a million floats into 64 bins and expects none outside [0, 1), and a chi-square sum over the bins under 110, about 63 being what uniform numbers give: for each bin, its count minus the 15,625 expected, squared, over 15,625, added up over the 64 bins (the test's own formula). A `NextFloat` that hashes the state without [[moving]] the stream on draws one number for ever: caught ("float: NextFloat does not advance the stream").
-all three `noexcept`, as the header declares them | as Step 8's: a definition whose exception specification differs from its declaration's does not compile. Arithmetic on integers cannot throw.
+Why 24: a float holds 24 significant bits, so every whole number up to 2^24 is exact in it (2^24 + 1 rounds to
+2^24), and the largest result is 1 - 2^-24. All 32 bits over 2^32 would round 0xFFFFFFFF up to exactly 1.0, and a
+sampling routine that takes `log(1 - u)` or picks bin `u * n` fails on it. The 32 bits near the top, both ways:
 
-@checks
+| `bits` | `ToUnitFloat(bits)` | `float(bits) * 2^-32` |
+|---|---|---|
+| 0x00000000 | 0 | 0 |
+| 0xFFFFFF7F | 0.99999994 | 0.99999994 |
+| 0xFFFFFF80 | 0.99999994 | 1 |
+| 0xFFFFFFFF | 0.99999994 | 1 |
 
-@hint
-`Rng` is passed by reference: the step changes the caller's stream. `PcgHash` itself steps first, so `PcgHash` of the
-new state would be a step too far; but `PcgHash` of the old state is the same 32 bits as the permutation of the new one,
-if you would rather reuse it. `float(bits >> 8)` is exact, the value being below 2^24, and `1.0f / 16777216.0f` is
-2^-24, exact too.
+@byhand
+Q: A version permutes the old state, then steps it. What is `d0`?
+A: 0: the permutation of 0 is 0. "Zero is not a trap" fails, and so does the GPU test (`renders/mutations.out`, "next: the old state permuted").
+Q: A `NextFloat` returns `ToUnitFloat(PcgHash(rng.state))`: the right first number, but the stream not [[moved]] on. What do two calls from `Rng{0u}` give?
+A: The same float twice, 0.030199945, `PcgHash(0)` as a float, and `rng.state` stays 0. "The numbers are evenly spread" and "Draws, neighbours and frames are independent" fail ("float: NextFloat does not advance the stream").
 
-@pseudo
-NextUint(rng):
-    rng.state = rng.state * 747796405 + 2891336453
-    word = ((rng.state >> ((rng.state >> 28) + 4)) ^ rng.state)
-           * 277803737
-    return (word >> 22) ^ word
+**Also required.** The three are `noexcept`, as the header declares them, the same rule as Step 8's.
 
-ToUnitFloat(bits):  return float(bits >> 8) * (1 / 16777216)
-NextFloat(rng):     return ToUnitFloat(NextUint(rng))
+**Write** `NextUint`, `ToUnitFloat` and `NextFloat`.
+
+@details Need a reminder? A reference parameter
+`Rng& rng` is the caller's own object under another name, not a copy. A change the function makes to `rng.state` is a
+change to the caller's `rng`, still there for the next call.
+@end
 
 @mine
 
-@seen
+@seen Four of 11: the hash, zero, the float and the even spread.
 
-## Step 10 · A pixel's stream {think} `Rng PixelRng(uint32_t x, uint32_t y, uint32_t width, uint32_t frame) noexcept;   uint64_t CountRepeatedSeeds(std::span<const uint32_t> seeds);`
+## Step 10 · A pixel's stream {think sim=10} `Rng PixelRng(uint32_t x, uint32_t y, uint32_t width, uint32_t frame) noexcept;   uint64_t CountRepeatedSeeds(std::span<const uint32_t> seeds);`
 
-@job
-`PixelRng` gives the stream of one pixel, (`x`, `y`) of an image `width` wide, in one `frame`: an `Rng` whose state no
-other pixel of that frame has, and which differs from frame to frame. `CountRepeatedSeeds` counts how many of a list of
-seeds equal an earlier one in the list: 0 for no seeds or one, 2 for three equal seeds. It reads the caller's seeds and
-leaves them as they were. `PixelRng` cannot fail; `CountRepeatedSeeds` needs memory for a copy.
+`PixelRng` gives one pixel its stream for one frame. `CountRepeatedSeeds` gives Step 3's count of repeated seeds.
 
-@idea
-1. **A number no other pixel has: its index.** Row `y` times the width, plus `x`, counts the pixels in reading order:
-   within one frame no two pixels share it. Everything after this keeps it distinct, so the seeds end up distinct too.
-2. **A value for the whole frame, hashed.** `PcgHash` (Step 8) of the frame number gives a 32-bit value that jumps about
-   from frame to frame. Each index is XORed with it: XOR with one value is one-to-one, so the indices stay distinct, and
-   each pixel gets a new stream each frame. Hashed, the stream a pixel gets in a new frame was, in frame 0, a pixel far away, or
-   none in the image; unhashed, frame 1 would only swap neighbours' streams, and Step 4 measured neighbours then
-   correlated 1.000.
-3. **Hash once more.** `PcgHash` (Step 8) of that XOR is the seed: one-to-one, so still distinct, and the formula the
-   shaders use, so the GPU test can predict every bit they draw. The `Rng` holds it as its state.
-4. **To count repeats, a sorted copy.** Equal seeds are easy to count once they sit side by side, and sorting puts them
-   there: n log n, where comparing every pair would be n squared over 2, 34 million million pairs at 4K. The caller's
-   seeds come as a read-only [[view]], a span of `const` elements, which cannot be sorted in place: sort a copy.
-5. **Each seed equal to the one before counts once.** Walk the sorted copy from its second seed, comparing each with the
-   one before: three equal seeds count 2, the two after the first. With no seeds, or one, the walk never starts, and
-   the count is 0.
+```
+Rng p = PixelRng(3u, 2u, 100u, 5u);        // p.state: 2903713529, PcgHash(203 ^ PcgHash(5))
+Rng q = PixelRng(3u, 2u, 100u, 6u);        // q.state: 100456395: the next frame, a new stream
+std::vector<uint32_t> seeds{9u, 5u, 3u, 5u, 9u, 8u, 5u};
+uint64_t n = CountRepeatedSeeds(seeds);    // n: 3          seeds: still 9 5 3 5 9 8 5
+```
 
-The first figure is how the bands test the streams; the second is the counting, on seven seeds.
+Pixel (3, 2) of an image 100 wide is index 2 × 100 + 3 = 203. Of the seven seeds, 5 comes three times and 9 twice: two
+5s and one 9 equal an earlier seed.
 
-@figure bands
+**The contract.** `PixelRng` returns an `Rng` whose state is Step 6's formula, worked in `uint32_t`.
+`CountRepeatedSeeds` returns how many seeds are repeats, as Step 6 counts them, and leaves the caller's seeds as
+they were.
 
-@figure repeats
+More cases:
 
-@plan
-1. `PixelRng`: work out the pixel's index, `y` times the width plus `x`, in `uint32_t`.
-2. Hash the frame number with `PcgHash`, XOR the index with that, and hash the result with `PcgHash` again.
-3. Return an `Rng` whose state is that seed.
-4. `CountRepeatedSeeds`: copy the seeds into a `std::vector` of `uint32_t`, and sort the copy with `std::sort`.
-5. Start a count of `0u`. For each position from the second to the last, add one to the count when the seed there equals
-   the seed just before it.
-6. Return the count.
+| The call | The result | Why |
+|---|---|---|
+| the old seeds of a 1920 by 1080 frame | 99,397 | Step 3's count |
+| `PixelRng`'s seeds of a 3840 by 2160 frame | 0 | the indices are distinct, and every part is one-to-one |
+| `{5, 5, 5}` | 2 | the two after the first |
+| `{5}` | 0 | nothing earlier to equal |
+| no seeds at all | 0 | nothing to compare |
 
-@rules
-the state is `PcgHash((y * width + x) ^ PcgHash(frame))` | the header's formula, the one the shaders use, so that a CPU test can predict what they draw. The test "A pixel's stream is the formula the shaders use" expects pixel (3, 2) of a 100-wide image in frame 5, index 203, to be `PcgHash(203 ^ PcgHash(5))`, 2903713529. The GPU test computes it in GLSL for every pixel of a 64 by 64 image in frames 0 to 2, with each stream's first two words, and compares all 36,864 words with your `PixelRng` and `NextUint`. x and y swapped are caught (`renders/mutations.out`, "pixel: x and y swapped").
-the index `y * width + x`, worked out in `uint32_t` | it is distinct within a frame, so with `PcgHash` one-to-one no two pixels share a seed: the test "Every pixel of a 4K frame gets its own stream" counts the repeats among 3,840 by 2,160 seeds and expects 0. The old measurement shaders' mix of x and y in its place is caught ("pixel: the old seed's mix as the index").
-the frame hashed before the XOR | Step 4: the frame left out, band B stayed at one number's spread, 0.2895; XORed in unhashed, frame `f` gave pixel `i` the stream pixel `i ^ f` had in frame 0, and band B's neighbours came out correlated 1.000. Hashed, frame `f` gives pixel `i` the frame-0 stream of pixel `i ^ PcgHash(f) ^ PcgHash(0)`, and for frames 1 to 4096 that pixel is 6,905 or more away in the index (`renders/make.out` line 73): never one of its eight neighbours in an image up to 6,903 pixels wide (4K is 3,840), where a neighbour is at most the width plus 1 away. The frame unhashed is caught ("pixel: the frame unhashed").
-neighbours, frames and draws come out independent | Lesson 136's sigma / sqrt(N) assumes it. The test "Draws, neighbours and frames are independent" measures three correlations over 200,000 numbers each, of consecutive draws of one stream, of neighbouring pixels' first draws, and of one pixel's first draws in frames 0 and 1, and expects each within 0.01 of 0. The formula above, and Step 9's stream, pass it; the frame left out of the seed gives a pixel the same first draw in every frame, and is caught ("pixel: the frame left out").
-the outer `PcgHash` too | it is the contract the shaders keep. The formula test's own note says so, and records a measurement made for it: seeding with the index unhashed showed no correlation between neighbours either, PCG's output permutation hiding it; but the numbers differ from the shader's. The mutation run agrees: with the index unhashed, "Draws, neighbours and frames are independent" still passes, and it is caught only by the formula test and the GPU test ("pixel: the index unhashed").
-`CountRepeatedSeeds` sorts a copy, then counts each seed equal to the one before it | equal seeds end up side by side. The test "The old seed repeated one pixel in twenty" expects 99,397 for the old seeds at 1080p, 2 for three equal seeds and 0 for one seed. Unsorted is caught ("repeats: not sorted"), and so is comparing with the first seed instead of the one before ("repeats: against the first").
-the copy | the caller's seeds stay as they were: the parameter is a read-only [[view]], and a span of `const` elements cannot be sorted in place: sorting the span itself does not build ("repeats: sorted in place (does not build)").
-the comparing loop does not run when there are no seeds | the answer is then 0. Starting at element 1 and comparing each element with the one before it is the simple way; any loop that stops before it reads past the end is as right. A loop to `size() - 1` wraps round to 2^64 - 1 when the span is empty, and reads far past the end: the test "No seeds, no repeats" passes no seeds at all, and such a loop is caught ("repeats: to size minus one").
-`PixelRng` is `noexcept` and `CountRepeatedSeeds` is not, as the header declares them | as Step 8's: a definition whose exception specification differs from its declaration's does not compile. `PixelRng` is arithmetic on integers, which cannot throw; `CountRepeatedSeeds`'s copy takes memory, which can run out.
+@byhand
+Q: A version XORs the frame in unhashed, `PcgHash((y * width + x) ^ frame)`. Pixel (3, 2) of the 100-wide image, in frame 1, gets the frame-0 stream of which pixel?
+A: Pixel (2, 2), its left neighbour: 203 ^ 1 is 202. Step 4 measured neighbours then correlated 1.000. "A pixel's stream is the formula the shaders use" and the GPU test fail (`renders/mutations.out`, "pixel: the frame unhashed").
+Q: A version compares each seed of the sorted copy with the first one, not with the one before. What is `n`?
+A: 0: the sorted copy is 3 5 5 5 8 9 9, and no later seed equals 3. "The old seed repeated one pixel in twenty" fails ("repeats: against the first").
+Q: A version loops from 0 while `i < seeds.size() - 1`, comparing each seed with the next. What happens with no seeds?
+A: `size()` is unsigned, so 0 - 1 wraps to 2^64 - 1, and the loop reads far past the end of the copy. In the mutation run the test crashed: `CRASHED  No seeds, no repeats` ("repeats: to size minus one").
+Q: A version sorts the caller's seeds in place, without a copy. What happens?
+A: It does not build: the span's elements are `const`. cl stops inside `std::sort`: "error C3892: '_First': assignment to const-qualified variable of type 'const _BidIt'" ("repeats: sorted in place (does not build)").
 
-@checks A loop to `size() - 1` crashes the run at "No seeds, no repeats" (measured, `renders/mutations.out`); it is the last test of the lesson on purpose, so no other test of this lesson is lost. The GPU test runs a compute shader; without a Vulkan device it is reported as skipped.
+**Also required.** `PixelRng` is `noexcept` and `CountRepeatedSeeds` is not, as the header declares them: the copy
+takes memory, which can run out. The outer `PcgHash` is the shaders' formula: without it the numbers still pass the
+independence test, and only "A pixel's stream is the formula the shaders use" and the GPU test catch it ("pixel: the
+index unhashed").
 
-@hint
-`std::vector<uint32_t>` has a constructor from two iterators, `seeds.begin()` and `seeds.end()`, and `std::sort` sorts
-it. Keep the index arithmetic in `uint32_t`, as the shader's `uint` keeps it. `Rng` is a struct of one `state`, so
-`Rng{...}` makes one.
+**Write** `PixelRng` and `CountRepeatedSeeds`.
 
-@pseudo
-PixelRng(x, y, width, frame):
-    return Rng{ PcgHash((y * width + x) ^ PcgHash(frame)) }
+@details Need a reminder? A span of const elements
+A `std::span<const uint32_t>` is a [[view]] of elements someone else owns: where they start and how many there are. Its
+elements can be read through it and never changed. A `std::vector<uint32_t>` passes as one without being copied.
+@end
 
-CountRepeatedSeeds(seeds):
-    sorted = a copy of seeds in a std::vector, then sorted
-    repeated = 0
-    for i from 1, while i < sorted.size():
-        if sorted[i] == sorted[i - 1]: repeated += 1
-    return repeated
+@nudge
+Within one frame, which number do two pixels never share? What must every later operation do with it?
+
+@nudge
+The caller's seeds must stay as they were. How do you find the equal ones then, and what does that cost?
+
+@nudge
+With no seeds at all, what does the first comparison of your loop read?
 
 @mine
 
-@seen
+@seen All 11. Under the count, six INFO lines from the framework's log: the GPU test made a device on lavapipe and
+built its compute pipeline.
+
+@details Deeper: counting in n log n
+Comparing every pair of a 4K frame's 8,294,400 seeds is n squared over 2, about 34 million million comparisons
+(arithmetic). With equal seeds put side by side first, by a sort of a copy, one pass compares each seed with the one
+before it, and the sort takes about n log n comparisons.
+@end
 
 # Run the tests
 
@@ -375,11 +381,11 @@ CountRepeatedSeeds(seeds):
 
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 139)
 TestEngine.bat 139
-REM this lesson and every one before it
 TestEngine.bat 139 upto
 ```
+
+The first runs this lesson's tests; the second, this lesson's and every one before it.
 
 @tests
 PCG's hash is the published one | the constants
@@ -394,19 +400,25 @@ Draws, neighbours and frames are independent | independent
 The GPU's PCG draws bit for bit what PixelRng and NextUint predict | on the GPU
 No seeds, no repeats | none
 
-**Done when** all 11 pass, and `TestEngine.bat 139 upto` passes too. The tenth test runs a compute shader on the GPU. The
-last test is last on purpose: a loop to `size() - 1` crashes on an empty span, and a crash ends the run on Linux, so
-no test of this lesson is left to lose.
+**Done when** all 11 pass, and `TestEngine.bat 139 upto` passes too. On the course's GPU it ends with
+`1269 of 1269 passing.` and says that 7 GPU tests were skipped, each with its reason: earlier lessons' tests that
+this machine cannot run. The tenth test of this lesson runs a compute shader; on a machine with no Vulkan device it is
+skipped, and says why.
 
-Of 23 small changes to the reference implementation's code for this lesson, 21 were caught by these tests and the other
-2 were refused by the compiler (the maintainer's `renders/mutations.py` and `renders/mutations.out`). That file counts
-15 tests: this lesson's 11, and TestCraft's 4, linked into the same run. The crash at "No seeds, no repeats" leaves 10 of
-15 passing: this lesson's other 10, with TestCraft's 4, run after it, lost.
+@details Deeper: how the tests themselves were tested
+`renders/mutations.py` makes 23 small changes to the [[reference]] engine's code for this lesson, and
+`renders/mutations.out` says which test caught each. The run counts 15 tests: these 11 and 4 from
+TestMain.cpp and TestCraft.cpp, the test program's own files, which the mutation program builds in too.
+21 changes were caught. The other 2 do not build: `PcgHash` without `noexcept` (error C2382) and the seeds sorted in
+place (error C3892). "No seeds, no repeats" is last in its file on purpose: in the run with the loop to `size() - 1` it
+crashed, this lesson's other 10 tests had passed before it, and the 4 tests after it were lost.
+@end
 
 @box At work
-GPU renderers use hashes like PCG's for exactly this, a stream a pixel from a seed made of the pixel and the frame, because
-they are cheap and need no memory per pixel. Where the noise itself matters more than the speed, the next step is not a
-better random number but numbers spread more evenly than random ones: Lesson 144's low-discrepancy sequences.
+GPU renderers use hashes like PCG's for exactly this, a stream for each pixel from a seed made of the pixel and the
+frame, because they are cheap and need no memory per pixel. Where the noise itself matters more than the speed, the
+next step is numbers spread more evenly than random ones: Lesson 144's low-discrepancy
+sequences.
 @end
 
 # Where this shows up next

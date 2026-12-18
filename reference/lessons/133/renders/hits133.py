@@ -1,6 +1,6 @@
-"""Lesson 133: which of trace.comp's 128 x 128 camera rays hit the floor (a square 2.6 wide at z -0.6; the arrow lies
-inside its outline) from the eye at z 2, as shaders/trace.comp aims them: those pixels trace occlusion rays, the rest
-see the sky and trace none. python3 hits133.py > hits133.out"""
+"""Lesson 133: which of the 128 x 128 camera rays hit the floor (a square 2.6 wide at z -0.6; the arrow lies
+inside its outline) from the eye at z 2, as Lesson 131's trace shader aims them: those pixels trace occlusion rays, the rest
+see the sky and trace none. python hits133.py > hits133.out"""
 import math
 hit=0
 for y in range(128):

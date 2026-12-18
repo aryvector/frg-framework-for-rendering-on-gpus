@@ -10,7 +10,7 @@ INK, SOFT, RED, BLUE, GREEN, AMBER = '#2D3748', '#718096', '#C53030', '#2B6CB0',
 
 def route():
     s = Svg(760, 92, 'l138-route')
-    boxes = [(170, ['Steps 1 to 6', 'the average, measured'], 'purple'), (80, ['Step 7', 'one file'], 'grey'),
+    boxes = [(170, ['Steps 1 to 6', 'the average and its reset'], 'purple'), (80, ['Step 7', 'one file'], 'grey'),
              (120, ['Step 8', 'the reset'], 'blue'), (120, ['Step 9', 'the update'], 'blue'),
              (110, ['Step 10', 'the cost'], 'blue'), (80, ['Step 11', 'run it'], 'grey')]
     x = 10
@@ -23,7 +23,7 @@ def route():
 
 
 def noise():
-    """Steps 2 and 9: the spread of the left half against the frames, measured, three ways."""
+    """Step 5: the spread of the left half against the frames, measured, three ways."""
     s = Svg(760, 330, 'l138-noise')
     s.text(20, 18, 'the spread against the frames since the reset, 4 samples a frame, sky 1: make.out cases 1, 6 and 7', 12, INK, bold=True)
     x0, y0, w, h = 110, 260, 560, 210
@@ -50,44 +50,8 @@ def noise():
     for n, sd in ((64, 0.0195), (256, 0.0137), (1024, 0.0137)):
         s.rect(X(n) + 2, Y(sd) - 4, 8, 8, 'amber', rx=1)
     s.text(X(8) + 30, Y(0.008), 'running average: 0.149 / sqrt(frames)', 11, BLUE)
-    s.text(X(32), Y(0.0497) - 10, 'moving average, share 0.2: its floor, 0.0497', 11, RED)
+    s.text(X(32), Y(0.0497) - 10, 'moving average, share 0.2: its noise floor, 0.0497', 11, RED)
     s.text(X(256) - 20, Y(0.0137) - 12, 'an 8-bit history: stuck at 0.0137', 11, AMBER)
     s.text(20, 318, 'Measured marks of the same frame count stand side by side: the running average left of it, the others right.', 10, SOFT)
     return s.html()
 
-
-def key():
-    """Steps 3 and 8: what NextAccumulationFrame decides each frame."""
-    return flow('l138-key', [
-        ('start', ['NextAccumulationFrame', 'the state so far, the key now, the samples of this frame']),
-        ('if', ['nothing accumulated, or the key changed?', 'no frames yet; or the camera, the scene,',
-                'the size or the bounces differ'],
-         ['a reset: start the count', 'again from nothing, and', 'keep the new key'], 'amber', 'join'),
-        ('do', ['its index: the frames so far;', 'its weight: its samples over the samples', 'so far plus its own'], 'blue'),
-        ('end', ['count the frame, and its samples, into the state']),
-    ], main_w=470, side_w=220,
-        note='Either way the weight is taken before the frame is counted: 4 / (0 + 4) = 1 after a reset, then 1/2, 1/3, ...').html()
-
-
-def cost():
-    """Step 10: how FramesToReach finds the fewest frames."""
-    s = flow('l138-cost', [
-        ('start', ['FramesToReach', 'sigmaPerSample, samplesPerFrame, targetNoise']),
-        ('do', ['the frames on paper:', '(sigma / target) squared, over the samples a frame'], 'blue'),
-        ('do', ['n: their ceiling, a whole number of frames,', 'and never fewer than 1'], 'blue'),
-        ('if', ['does one frame fewer already reach it?', 'n above 1, and the noise at n - 1 frames',
-                'at most the target, within a relative 1e-12'], ['one frame fewer,', 'then ask again'], 'amber', 'exit'),
-        ('end', ['the answer is n']),
-    ], main_w=470, side_w=220,
-        note='sigma 0.9, 4 samples a frame, target 0.03: frames 225.00000000000006, n 226; 225 reach it within 1e-12: 225.')
-    # The loop: from the side box back into the check, from above, as flow() joins a side box into a next check.
-    lh, gap, y = 18, 34, 14
-    tops = []
-    for lines in (2, 2, 2, 3, 1):
-        tops.append((y, 16 + lh * lines)); y += 16 + lh * lines + gap
-    cy, ch = tops[3]
-    x1, side_w, sh_ = 760 - 220 - 10, 220, 16 + lh * 2
-    sy = cy + ch / 2 - sh_ / 2
-    jx = 20 + 470 - 30
-    s.path(f'M{x1 + side_w / 2},{sy} L{x1 + side_w / 2},{cy - gap / 2} L{jx},{cy - gap / 2} L{jx},{cy - 2}')
-    return s.html()

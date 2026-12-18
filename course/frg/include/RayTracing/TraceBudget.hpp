@@ -7,7 +7,7 @@
  * software renderer, and its milliseconds say nothing about another's. What carries over is the method: time each
  * effect at several ray counts with timestamps (Lesson 80), fit a line, and choose the settings that fit a frame
  * budget. Measured on the course's GPU, Lesson 131's occlusion at 1 to 16 rays a pixel fitted a line with R^2 above
- * 0.95 in each of three runs (0.9535 to 0.9788), and its filter alone took longer than its one-ray trace.
+ * 0.99 in each of three runs (0.9973 to 0.9998), and its filter alone took longer than its one-ray trace.
  *
  *   - FitLinearCost: the least-squares line through (rays, milliseconds) samples: a fixed cost a dispatch, and a
  *     cost a million rays.

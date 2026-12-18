@@ -49,4 +49,5 @@ the cheaper, as `ChooseEffects` keeps it.
 ```
 
 Frame 1 now gets large occlusion and shadows, quality 10 in 10 ms. Frame 2 gets quality 5 in 6 ms: kept without the
-cheaper of equals, it would be the 7 ms combination the loop meets first, and `main.cpp` says so.
+cheaper of equals, it would be the 7 ms combination the loop meets first (arithmetic: frame 2's combinations of quality 5 cost 7 ms once
+and 6 ms twice, and the counter meets the 7 ms one first), and `main.cpp` says so.

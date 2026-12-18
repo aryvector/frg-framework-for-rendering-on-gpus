@@ -1,24 +1,25 @@
 # Needs files from the course maintainers' folder, MAINTAINERS, which is not part of the course: see lessons/renders/README.md.
-"""Lesson 133's mutations: each one change to the reference engine's Lesson 133 code; Test133TraceBudget.cpp must catch
-every one, except those the page calls checked only by reading them.
-    python3 mutations.py COURSE > mutations.out
-The tests (TestMain, TestCraft, Test133TraceBudget) are compiled once, before the loop; refimpl.cpp is compiled as
-lessonkit/fastref.py's pieces, so a mutation recompiles only the piece it changed, then everything is linked and run,
-one mutation at a time. The flags are the earlier runner's (-O0: the tests' results do not depend on the optimisation).
-ONLY='name|name' runs only those (with "unchanged"); python3 /home/you/frgtools/mutcheck.py 133 counts the search
-strings without running anything.
-A mutation is CAUGHT when a test fails and the run completes (its passing count plus its FAILED lines make every test);
-CRASHED when tests are missing from the count, because the process died and took the tests after it with it; MISSED
-when nothing failed; BUILD FAILED when it does not compile. Every rule of the page's Steps 8 to 10 has at least one
-mutation below; the last four were added for the FRG edition (13 November 2026), and 'choose: best ratio first' on
-22 November. Under each caught mutation, the first failing test's own lines (its check, and the message it gives)."""
+"""Lesson 133's mutations: each one change to the reference engine's Lesson 133 code (refimpl.cpp), a mistake against
+one of the page's rules of Steps 8 to 10. Test133TraceBudget.cpp must catch every one not marked "(passes)".
+    python mutations.py <your course folder> <the engine reference folder> > mutations.out   (where cl runs)
+Needs the reference engine (MAINTAINERS/engine_reference: not in your copy); mutations.out is its run.
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools) and the Vulkan SDK 1.4.357. No test of Lesson 133
+needs a GPU.
+The tests (TestMain.cpp, TestCraft.cpp and Test133TraceBudget.cpp) are compiled once, before the loop, with
+TestEngine.bat's flags, against the reference's headers copied over the course's; each mutation compiles the changed
+refimpl.cpp again, links, and runs the tests in one process, as TestEngine.bat runs a lesson whose functions are all
+written. A run still going after 120 seconds is stopped: the mutation made a loop that never ends.
+In cmd, `set "ONLY=name|name"` first runs only those (with "unchanged"); `set DRYRUN=1` only checks the search strings.
+Verdicts: CAUGHT when a test fails or crashes, or the program ends before the tests' summary (its exit code and last
+line printed); MISSED when every test passed; TIMED OUT when it never ended; BUILD FAILED when it does not compile.
+Under a crashed test, the line the test framework printed under it.
+A name ending "(passes)" breaks a rule no test of this lesson can see: the page says "checked only by reading", and the
+run shows that the tests pass."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'MAINTAINERS/lessonkit')
-import fastref
 
-C = Path(sys.argv[1]); H = Path('MAINTAINERS/engine_reference')
-REF = (H / 'refimpl.cpp').read_text()
+C = Path(sys.argv[1]); H = Path(sys.argv[2])
+REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     ('fit: one ray count fits', "    if (!twoCounts) return std::nullopt;", "    if (false) return std::nullopt;"),
     ('fit: one ray count by the spread alone', "    bool twoCounts = false;\n    for (const CostSample& s : samples) twoCounts = twoCounts || s.rays != samples.front().rays;\n    if (!twoCounts) return std::nullopt;",
@@ -64,65 +65,73 @@ M = [
      "    std::vector<uint32_t> at(effects.size(), 0u), best;\n"),
     ('choose: no tolerance (passes)', "    const double eps = 1e-9;", "    const double eps = 0.0;"),
 ]
-for name, a, b in M: assert REF.count(a) == 1, name
+for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
+if os.environ.get('DRYRUN'):
+    print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)
 
-W = Path(tempfile.mkdtemp())
-shutil.copytree(C / 'frg' / 'include', W / 'include')
-for f in (H / 'include').rglob('*.hpp'): shutil.copy(f, W / 'include' / f.relative_to(H / 'include'))
-FRG = C / 'frg'
-FLAGS = ['-std=c++20', '-O0', '-I', str(W / 'include'), '-I', 'third_party', '-I', 'tests', '-DFRG_HAS_SHADERC=1']
-LIBS = ['-lshaderc', '-pthread', '-lvulkan']
-env = {**os.environ, 'FRG_NO_RECORD': '1'}
+SDK = os.environ['VULKAN_SDK']
+W = Path(tempfile.mkdtemp(prefix='mut133-'))
+shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
+shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')                  # TestMain.cpp reads Progress.hpp
+shutil.copytree(H / 'include', W / 'frg' / 'include', dirs_exist_ok=True)       # the reference's headers over the course's
+F = W / 'frg'
+FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
+         '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1',          # TestEngine.bat's, with shaderc
+         '/I', 'include', '/I', 'third_party', '/I', 'tests', '/I', SDK + '\\Include']
+LINK = ['/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib', 'shaderc_shared.lib']
+env = {**os.environ, 'FRG_NO_RECORD': '1', 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
 TESTS = []                                            # compiled once: no mutation touches them
 for t in ('TestMain', 'TestCraft', 'Test133TraceBudget'):
-    o = W / f'{t}.o'
-    subprocess.run(['g++', *FLAGS, '-c', f'tests/{t}.cpp', '-o', str(o)], cwd=FRG, check=True)
-    TESTS.append(str(o))
+    subprocess.run(['cl'] + FLAGS + ['/c', f'tests\\{t}.cpp', f'/Fo:{t}.obj'], cwd=F, check=True, capture_output=True)
+    TESTS.append(f'{t}.obj')
 
 
 def errors(text):
-    return [l for l in (text or '').splitlines() if 'error' in l][:2]
+    return [l.strip() for l in (text or '').splitlines() if re.search(r'error (C|LNK)\d', l)][:2]
 
 
 def run(src):
+    (F / 'refimpl.cpp').write_text(src, encoding='utf-8')
+    c = subprocess.run(['cl'] + FLAGS + ['/c', 'refimpl.cpp', '/Fo:refimpl.obj'], cwd=F, capture_output=True, text=True,
+                       errors='replace')
+    if c.returncode: return 'BUILD FAILED', errors(c.stdout)
+    b = subprocess.run(['cl', '/nologo', *TESTS, 'refimpl.obj', '/Fe:t.exe'] + LINK, cwd=F, capture_output=True,
+                       text=True, errors='replace')
+    if b.returncode: return 'BUILD FAILED', errors(b.stdout)
+    p = subprocess.Popen([str(F / 't.exe'), '-r=plain'], cwd=F, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, errors='replace', env=env)
     try:
-        objs = fastref.objects(src, FLAGS, cwd=FRG)    # only the piece a mutation changed is compiled again
-    except subprocess.CalledProcessError as e:
-        return 'BUILD FAILED', errors((e.output or '') + (e.stderr or '')), ''
-    b = subprocess.run(['g++', *TESTS, *objs, '-o', str(W / 't'), *LIBS], cwd=FRG, capture_output=True, text=True)
-    if b.returncode: return 'BUILD FAILED', errors(b.stderr), ''
-    try:
-        r = subprocess.run([str(W / 't'), '-r=plain'], cwd=FRG, capture_output=True, text=True, env=env, timeout=600)
-    except subprocess.TimeoutExpired:
-        return 'TIMED OUT after 600 s', [], ''
-    lines = r.stdout.splitlines()
-    passing = next((l.strip() for l in lines if re.match(r'^\s*\d+ of \d+ passing', l)), '?')
-    failed = [l.strip() for l in lines if l.strip().startswith('FAILED')]
-    says = []                                         # the first failure's own lines: its check and its message
-    at = next((k for k, l in enumerate(lines) if l.strip().startswith('FAILED')), None)
-    for l in (lines[at + 1:] if at is not None else []):
-        if not l.strip(): break
-        says.append(l.strip())
-    return passing, failed, ' '.join(says)
+        out, _ = p.communicate(timeout=120)
+    except subprocess.TimeoutExpired:                 # a loop that never ends: stop the program and all it started
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+        p.communicate()
+        return 'TIMED OUT', ['(still running after 120 s: stopped)']
+    if os.environ.get('KEEP'):                        # the whole test output of the last run, kept
+        Path(os.environ['KEEP']).write_text(out, encoding='utf-8')
+    lines = out.splitlines()
+    named = []
+    for i, l in enumerate(lines):
+        if l.strip().startswith('FAILED'): named.append(l.strip())
+        elif l.strip().startswith('CRASHED'):         # the crash, and the line the test framework printed under it
+            named.append(l.strip())
+            under = next((x.strip() for x in lines[i + 1:] if x.strip()), '')
+            if under: named.append(under)
+    passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), None)
+    if passing is None:                               # the whole program ended before its summary: caught
+        last = next((l.strip() for l in reversed(lines) if l.strip()), '(nothing printed)')
+        return f'no summary: the test program ended with exit code 0x{p.returncode & 0xFFFFFFFF:08X}', named + [
+            'last line: ' + last]
+    return passing, named
 
 
-def verdict(p, f):
-    if p == 'BUILD FAILED': return 'BUILD FAILED'
-    if p.startswith('TIMED OUT'): return p
-    m = re.match(r'(\d+) of (\d+) passing', p)
-    whole = bool(m) and int(m.group(1)) + len(f) == int(m.group(2))
-    if not whole: return 'CRASHED'
-    return 'CAUGHT' if f else 'MISSED'
-
-
-p, f, _ = run(REF)
-print(f'{"unchanged":40s} {p.split(".")[0]}  {f}', flush=True)
-ONLY = os.environ.get('ONLY', '')   # 'a|b': run only these, for a quick check
+ONLY = os.environ.get('ONLY', '')
+p, f = run(REF)
+print(f'{"unchanged":48s} {p.split(".")[0]}  {f}', flush=True)
 for name, a, b in M:
     if ONLY and name not in ONLY.split('|'): continue
-    p, f, says = run(REF.replace(a, b))
-    v = verdict(p, f)
-    shown = p.split(".")[0] if v in ('CAUGHT', 'MISSED', 'CRASHED') else ''
-    print(f'{name:40s} {v} {shown}  {f}', flush=True)
-    if says: print(f'{"":40s}   the first failure says: {says}', flush=True)
-shutil.rmtree(W)
+    p, f = run(REF.replace(a, b))
+    if p in ('BUILD FAILED', 'TIMED OUT'):
+        print(f'{name:48s} {p}  {f}', flush=True); continue
+    caught = f or p.startswith('no summary')
+    print(f'{name:48s} {"CAUGHT" if caught else "MISSED"} {p.split(".")[0]}  {f}', flush=True)
+shutil.rmtree(W, ignore_errors=True)

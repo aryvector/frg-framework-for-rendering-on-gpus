@@ -1,7 +1,7 @@
 // Lesson 141, App B's map on the CPU: facts the page states about it (Steps 7, 16, 17, 19).
-// MakeMap's sums as answer/b/Source/SkyWeights.cpp makes them; the variants b10 and b11 (their sums not divided);
+// MakeMap's sums as App B's answer makes them; the variants b10 and b11 (their sums not divided);
 // the map's pdf toward the sun against the cosine pdf over the sunlit region the checks read (weights.comp's camera).
-// Build and run: bash mapsums.sh > mapsums.out
+// Built with cl and run: python mapsums.py <your course folder> > mapsums.out
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <cmath>
@@ -81,6 +81,13 @@ int main()
                         std::nextafter(1.0f, 0.0f) == rows[row * kW + kW - 1u] ? "yes" : "no");
         }
     std::printf("MakeMap's rows whose last entry is not exactly 1: %d of %u\n", notOne, kH);
+
+    // The marginal as MakeMap makes it: the rows' totals summed in order, in double, over the map's total (summed in
+    // the same order), stored as float.
+    double marginalRunning = 0.0;
+    for (uint32_t row = 0; row < kH; ++row) marginalRunning += rowTotal[row];
+    const float marginalLast = static_cast<float>(marginalRunning / total);
+    std::printf("MakeMap's marginal ends %.9g (exactly 1: %s)\n", marginalLast, marginalLast == 1.0f ? "yes" : "no");
 
     // b11: the marginal's running sum, not over the total.
     std::vector<double> marginal(kH);

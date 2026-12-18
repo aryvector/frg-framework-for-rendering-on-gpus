@@ -1,0 +1,154 @@
+"""Lesson 137's two apps with other random numbers: each finished reference app (../answer, unmarked) built once against
+the reference framework (refapp.py), then run as RunApps runs it (the spec's args) with --seed 1 to 20 and
+with its default, 137; every region check's value in each run (regions.py).
+    python seeds.py <your course folder> > seeds.out 2>&1
+Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader, validation layer
+1.4.357 and tools) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the
+maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
+Converted by sh2py.py from the script of the same name."""
+import os, re, shutil, subprocess, sys
+sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
+from wintools import Lock
+from refapp import refapp
+
+HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
+C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
+SDK = os.environ['VULKAN_SDK']
+os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the programs built here
+st = 0   # the last exit status
+sys.stdout.reconfigure(line_buffering=True)
+
+def put(text, out):
+    """Output to where a redirection sends it: None hands it back, 'show' prints it, 'err' to the errors, 'null'
+    drops it, (file, mode) writes it."""
+    if out is None: return text
+    if out == 'show': sys.stdout.write(text)
+    elif out == 'err': sys.stderr.write(text)
+    elif out != 'null':
+        with open(out[0], out[1], encoding='utf-8', newline='') as f: f.write(text)   # \n, not \r\n
+    return ''
+
+def one_file():
+    """True when this script's output and its errors go to one file (python x.py > x.out 2>&1), not redirected inside
+    it."""
+    if sys.stdout is not sys.__stdout__ or sys.stderr is not sys.__stderr__: return False
+    try: a, b = os.fstat(sys.stdout.fileno()), os.fstat(sys.stderr.fileno())
+    except (OSError, ValueError): return False
+    return a.st_ino != 0 and os.path.samestat(a, b)
+
+def run(argv, out=None, err=None, merge=False, stdin=None, cwd=None, timeout=None):
+    """Runs a program, as put() places its output. err: None lets its errors through, 'null' drops them, (file, mode)
+    writes them; merge sends them with its output (2>&1). Exit code 124 when stopped after `timeout` seconds.
+    Returns (exit code, output)."""
+    sys.stdout.flush(); sys.stderr.flush()
+    # errors let through to the file the output goes to as well: one pipe for both keeps the program's order (its
+    # output is read whole, so its errors would come first), with \r\n read as \n as before
+    if out in ('show', 'err') and err is None and one_file(): merge = True
+    e = open(err[0], err[1], encoding='utf-8') if isinstance(err, tuple) else None
+    p = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merge else e or
+                         (subprocess.DEVNULL if err == 'null' else None), text=True, encoding='utf-8', errors='replace')
+    try:
+        text, _ = p.communicate(stdin, timeout=timeout); code = p.returncode
+    except subprocess.TimeoutExpired:
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+        text, _ = p.communicate(); code = 124
+    if e: e.close()
+    return code, put(text, out)
+
+def cat(*paths, missing_ok=False):
+    """The files' text, one after another."""
+    text = ''
+    for p in paths:
+        if missing_ok and not os.path.isfile(p): continue
+        with open(p, encoding='utf-8', errors='replace') as f: text += f.read()
+    return text
+
+def sed(text, cmds, n=False):
+    """sed on text. cmds: (address, address, command, argument); an address is None, a line number, '$' or
+    ('re', pattern); the commands are s (pattern, replacement, every match, print), d, p, q and { (a list)."""
+    lines, out, inside = text.splitlines(), [], {}
+    def at(a, i, line):
+        return a == i + 1 or (a == '$' and i == len(lines) - 1) or (isinstance(a, tuple) and re.search(a[1], line))
+    def apply(cmds, i, line, depth):
+        for k, (a1, a2, c, arg) in enumerate(cmds):
+            if a1 is not None:
+                key = (id(cmds), k)   # each {} block its own ranges
+                if a2 is None:
+                    if not at(a1, i, line): continue
+                elif inside.get(key):
+                    if at(a2, i, line) or (isinstance(a2, int) and i + 1 >= a2): inside[key] = False
+                elif at(a1, i, line): inside[key] = not (isinstance(a2, int) and i + 1 >= a2) and not (
+                        isinstance(a2, tuple) and False)
+                else: continue
+            if c == '{':
+                line, act = apply(arg, i, line, depth + 1)
+                if act: return line, act
+            elif c == 's':
+                line, count = re.subn(arg[0], arg[1], line, count=0 if arg[2] else 1)
+                if count and arg[3]: out.append(line)
+            elif c == 'p': out.append(line)
+            elif c in 'dq': return line, c
+        return line, None
+    for i, line in enumerate(lines):
+        line, act = apply(cmds, i, line, 0)
+        if act == 'd': continue
+        if not n: out.append(line)
+        if act == 'q': break
+    return ''.join(l + '\n' for l in out)
+
+def head(text, k):
+    return ''.join(l + '\n' for l in text.splitlines()[:k])
+
+def cp(src, dst, r=False):
+    """cp [-r]: dst may be a folder; 'src/.' copies a folder's contents."""
+    if src.endswith('/.'): shutil.copytree(src[:-2], dst, dirs_exist_ok=True); return
+    target = os.path.join(dst, os.path.basename(src.rstrip('/'))) if os.path.isdir(dst) else dst
+    if os.path.isdir(src):
+        if not r: raise SystemExit(f'cp: {src} is a folder')
+        shutil.copytree(src, target, dirs_exist_ok=True)
+    else: shutil.copy(src, target)
+
+def rm(*paths):
+    """rm -rf: files and folders; missing ones are no error."""
+    for p in paths:
+        if os.path.isdir(p) and not os.path.islink(p): shutil.rmtree(p, ignore_errors=True)
+        elif os.path.lexists(p): os.remove(p)
+
+
+HERE_ = HERE
+COURSE = C
+WORK = 'C:/tmp/work-0/seeds137'
+rm(WORK)
+os.makedirs(WORK, exist_ok=True)
+for app in ['a', 'b']:
+    d = f'{WORK}/{app}'
+    os.makedirs(d, exist_ok=True)
+    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{app}', d], out='null')
+    cp(f'{COURSE}/Apps/137{app}/expected.spec', f'{d}/')
+    with Lock('C:/tmp/work-0/app.lock'):
+        code, text = refapp(d, ['--build-only'], C)
+    st = code
+    if st != 0:
+        print(f'137{app} did not build')
+        st = 0
+        sys.exit(1)
+    out1 = sed(cat(f'{d}/expected.spec'), [(None, None, 's', ('^args[ \\t\\n\\r\\f\\v]{1,}', '', False, True))], n=True)
+    out1 = head(out1, 1)
+    ARGS_ = out1.rstrip('\n')
+    print(f'==== 137{app}')
+    st = 0
+    for s in ['137', *'\n'.join(str(i) for i in range(int('1'), int('20') + 1)).split()]:
+        with Lock('C:/tmp/work-0/app.lock'):
+            st, out = run([f'{d}/Build/app.exe', '--output_folder', f'{d}/Output', '--output_image', f'{d}/seed.png', *ARGS_.split(), '--seed', *s.split()], out='null', merge=True)
+        if st != 0:
+            print(('seed ' + s + ': exit ' + str(st)))
+            st = 0
+            continue
+        sys.stdout.write('seed %3s  ' % (s,))
+        st = 0
+        st, out = run([sys.executable, f'{HERE_}/regions.py', f'{d}/expected.spec', f'{d}/seed.png'], out='show')
+rm(WORK)
+print('seeds exit 0')
+st = 0
+# sh2py: sha1 of the text above, so a rerun knows this file is unchanged: dc3bbddd8e9d877e6c25b43ac96d4d0fcd8090cb

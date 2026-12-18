@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Lesson 132: the apps' geometry, in double precision, from the constants of answer/a and answer/b.
+"""Lesson 132: the apps' geometry, in double precision, from the constants of the two apps (written out below).
     python3 geometry.py > geometry.out
 App A: where the pebble sits (Moons.cpp: MakeSphere(1, 16, 8) and MakeSphere(0.22, 32, 16), the pebble's centre
 normalize(0.55, 0.25, 0.8) + 0.25 kSun, kSun = normalize(1, 0.35, 0.3)). App B: the camera's horizon rows
-(camera.rgen: kForward normalize(0, -0.12, -1), kTanHalf tan 20 degrees, 256 rows as grazing.sh runs it), and what
+(camera.rgen: kForward normalize(0, -0.12, -1), kTanHalf tan 20 degrees, 256 rows as grazing.out was run), and what
 OffsetRayOrigin's int(256 n) is on the tilted flat's normal (Saltflat.cpp: kTilt -2 degrees about x)."""
 import math
 import numpy as np

@@ -3,11 +3,12 @@ title: Importance sampling in practice
 emoji: 🎯
 kind: Shader
 time: about four hours: ten minutes of warm-up, fifty of reading with measurements, then nine steps over two apps, each run.
+shape: 4
 
 # Warm-up
 
-One fixit from Lesson 136, about ten minutes. A colleague's 4-sample pixels come out a third too bright and the 64-sample
-ones nearly right. Before you open a hint, say what 4 / 3 of 1/3 is.
+One fixit from Lesson 136, about ten minutes. A colleague's 4-sample pixels come out a third too bright and the
+64-sample ones nearly right. Before you open a hint, say what 4 / 3 of 1/3 is.
 
 @fixit 136a
 
@@ -16,15 +17,9 @@ ones nearly right. Before you open a hint, say what 4 / 3 of 1/3 is.
 @outcome
 An estimate's average does not care where its directions come from, so long as each sample is divided by the **pdf** it
 was really drawn with; its noise does. **Importance sampling** draws directions where the integrand (the thing under
-the integral, here `f x L_i x cos(theta)`) is large, so each sample brings back nearly the same. Worked out first, then
-measured on the course's GPU with a program in plain Vulkan: a glossy floor whose light comes almost all from a narrow
-**lobe** (the bulge of directions a BRDF sends most of its light into); one sample spreads 134 times less with
-directions drawn from the lobe than with cosine-weighted ones. Then two apps of yours on your framework, checked by `RunApps`. App A shows one gold
-ball three times, under a sky with a sun: uniform directions, cosine-weighted ones, and directions drawn from the
-ball's own microfacet lobe; same answer, same cost, the grain falling from left to right. App B lights a white ball
-with an **environment map**, a sunset sky with a small bright sun, made on the GPU; two **prefix sums** turn its light
-into a table that draws directions in proportion to it, and the ball drawn that way is smooth where the cosine-weighted
-one is speckled.
+the integral, here `f x L_i x cos(theta)`) is large, so each sample brings back nearly the same. Part 1 works it out
+for a glossy floor and measures it in plain Vulkan; then two apps of yours, checked by `RunApps`: a gold ball drawn
+three ways (Step 5), and a ball lit by a sunset sky whose own light chooses the directions.
 
 **Time:** about four hours: ten minutes of warm-up, fifty of reading with measurements, then nine steps over two
 apps, each run.
@@ -39,26 +34,28 @@ apps, each run.
 
 Lesson 135's floor was matte: it sent the same light every way. This one is glossy: its BRDF is a normalised **Phong
 lobe**, `f = rho (n + 2) / (2 pi) x cos(alpha)^n`, alpha the angle between the light's direction and the mirror
-direction, with reflectance `rho` 0.25 and exponent `n` 64. Looking straight down, the mirror direction is the normal,
-so alpha is theta. The `(n + 2) / (2 pi)` is what makes the lobe reflect at most `rho` of the light, however narrow:
-exactly `rho` of light arriving along the normal, since `cos(theta)^(n + 1)` over the hemisphere adds up to
-`2 pi / (n + 2)`, and less of light arriving at a slant, whose lobe leans over and partly lies below the floor.
+direction, with reflectance `rho` 0.25 and exponent `n` 64. A **lobe** is the bulge of directions a BRDF sends most of
+its light into. Looking straight down, the mirror direction is the normal, so alpha is theta. The `(n + 2) / (2 pi)` is
+what makes the lobe reflect at most `rho` of the light, however narrow: exactly `rho` of light arriving along the
+normal, since `cos(theta)^(n + 1)` over the hemisphere adds up to `2 pi / (n + 2)`, and less of light arriving at a
+slant, whose lobe leans over and partly lies below the floor.
 
-Under Lesson 135's sky, `f x L_i x cos(theta)` is a constant times `cos(theta)^66`, and the exact answer, the integral of
-it, is `rho (n + 2) / (n + 3)`: 0.25 x 66 / 67, 0.2463 at every pixel.
+Under Lesson 135's sky, whose light from a direction is `cos(theta)`, `f x L_i x cos(theta)` is a constant times
+`cos(theta)^66`, and the exact answer, the integral of it, is `rho (n + 2) / (n + 3)`: 0.25 x 66 / 67, 0.2463 at every
+pixel.
 
 @figure lobe
 
-Half the integrand's peak is gone 8.3 degrees off the normal, and 90% of the light comes from within 15 degrees. Cosine-weighted
-directions do not know that: of 16 evenly spaced ones, 1 lands within 15 degrees.
+Half the integrand's peak is gone 8.3 degrees off the normal, and 90% of the light comes from within 15 degrees.
+Cosine-weighted directions do not know that: of 16 evenly spaced ones, 1 lands within 15 degrees.
 
 ## Step 2 · Drawing directions from the lobe {background}
 
 Any pdf that is above 0 wherever the integrand is gives the right average, so long as each sample is divided by the pdf
 its direction really came from: Lesson 135's Step 2, a direction chosen twice as often counts half as much; its Step 3
-measured two such pdfs. A pdf that is 0 where the integrand is not 0 never looks there, and its average comes out short by
-what it missed. What the pdf changes is the spread. Choose directions where the integrand is large, and each sample's
-`f x L_i x cos(theta) / pdf` is nearly the same:
+measured two such pdfs. A pdf that is 0 where the integrand is not 0 never looks there, and its average comes
+out short by what it missed. What the pdf changes is the spread. Choose directions where the integrand is large,
+and each sample's `f x L_i x cos(theta) / pdf` is nearly the same:
 
 - The lobe's own shape: `pdf = (n + 1) / (2 pi) x cos(theta)^n`; the `(n + 1) / (2 pi)` makes it add up to 1 over the
   hemisphere.
@@ -77,9 +74,10 @@ directions would take 134 squared, about 18,000, times the samples.
 A shader in plain Vulkan (`renders/shaders/shader.comp`): the glossy floor seen straight down, one bounce, 256 by 128,
 256 samples a pixel, the left half's directions cosine-weighted and the right half's drawn from the lobe; each half's
 mean and spread taken as `RunApps`' checks take them, (r + g + b) / 3 of each pixel and the standard deviation of the
-half's pixels (`renders/measure137.cpp`, run by `renders/make.sh`; everything it printed is in `renders/make.out`).
-It ran with the validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318). The program's own
-messenger takes the layer's validation errors and lets each call go on; `layer: nothing` means none came:
+half's pixels (`renders/measure137.cpp`; everything it printed is in
+`renders/make.out`). It ran with the validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318).
+The program's own messenger takes the layer's validation errors and lets each call go on; `layer: nothing` means none
+came:
 
 @terminal renders/make.out 1-9
 
@@ -87,29 +85,36 @@ messenger takes the layer's validation errors and lets each call go on; `layer: 
 
 @image 137-given.png,137-sixteen.png Left: 256 samples a pixel. Right: 16 samples a pixel. In each, cosine-weighted directions on the left, the lobe's on the right.
 
-Both halves came out right: 0.2461 and 0.2470, the second 63 of 255, the nearest step to 0.2463 x 255 = 62.8. The
-cosine half spreads by 0.0618, the 0.0616 predicted; the lobe half by 0.0003, because its pixels are 63 nearly
-everywhere: the 0.00046 predicted is about a tenth of one step of 8-bit colour, 0.12 of 1/255. At 16 samples a pixel the lobe half, spread
-0.0021, is still quieter than the cosine half at 256.
+Both halves came out right: 0.2461 and 0.2470, the second 63 of 255, the nearest step to 0.2463 x 255 = 62.8. A
+half's spread is the standard deviation of its pixels, Lesson 136's spread ([Lesson 136](lesson:136#step-1), Step 1),
+and an average of 256 samples spreads by one sample's spread over the square root of 256, 16
+([Lesson 136](lesson:136#step-2), Step 2). The cosine half spreads by 0.0618, the 0.985 / 16 = 0.0616 predicted; the
+lobe half by 0.0003, because its pixels are 63 nearly everywhere: the 0.00046 predicted is about a tenth of one step of
+8-bit colour, 0.12 of 1/255. At 16 samples a pixel the lobe half, spread 0.0021, is still quieter than the cosine half
+at 256. The spread of a patch of a picture's pixels is its **grain**: a noisy estimate looks grainy.
 
 A check of a noisy picture cannot ask for one value: another shader, another seed, even another generator draws other
 random numbers, and every value [[moves]] a little. So a check is a range, and the range must hold for any correct
 shader. The same program measured how far, with the shader changed only in where its numbers come from: 100 other seed
 constants and 100 streams of PCG, the generator Lesson 139 builds; and, separately, each pixel's colour rounded down and
 up to 8 bits, since the specification (Vulkan-Docs 1.4.357) lets a GPU return either of the two nearest values, though
-it says implementations should round to nearest (`renders/streams.sh`; every run's
-values are in `renders/streams.out`). Against ranges a check might use, 0.238 to 0.256 and 0.05 to 0.075 for the cosine
-half's mean and spread, 0.240 to 0.249 and at most 0.004 for the lobe half's:
+it says implementations should round to nearest (every run's values are in
+`renders/streams.out`). Against ranges a check might use, 0.238 to 0.256 and 0.05 to 0.075 for the cosine half's mean
+and spread, 0.240 to 0.249 and at most 0.004 for the lobe half's:
 
 @terminal renders/streams.out 207-211
 
 @terminal renders/streams.out 223-228
 
+Every run of a correct shader stayed well inside those ranges, rounded down and up included.
+
+@details Deeper: how far inside
 Over the 200 streams the cosine half's mean and spread stayed 16.5 and 33.2 standard deviations inside those ranges.
 On a GPU that rounds down the mean is 0.2441, about 12 of those standard deviations inside (worked out from
-`streams.out`'s sd: (0.2441 - 0.238) / 0.0005 = 12.2). The
-lobe half's mean came out 0.2470 in every run, and its spread 0.0003 or 0.0004: nearly every pixel 63 whatever the
-numbers. Rounded down, the lobe half is 62 nearly everywhere, 0.2433, still inside 0.240 to 0.249.
+`streams.out`'s sd: (0.2441 - 0.238) / 0.0005 = 12.2). The lobe half's mean came out 0.2470 in every run, and its
+spread 0.0003 or 0.0004: nearly every pixel 63 whatever the numbers. Rounded down, the lobe half is 62 nearly
+everywhere, 0.2433, still inside 0.240 to 0.249.
+@end
 
 ## Step 4 · Measured: five mistakes {background}
 
@@ -124,11 +129,12 @@ numbers. Rounded down, the lobe half is 62 nearly everywhere, 0.2433, still insi
 | cosine-weighted directions in both halves | 0.2463, right; spread 0.0618 |
 
 Divided by the cosine pdf, a lobe direction's sample is `8.25 x cos(theta)^65`, which for the lobe's directions
-averages about 4, 17 times the answer: white. Without `(n + 1) / (2 pi)`, the pdf is about 10 times too small: white. Normalised with n,
-every sample is 65 / 64 too large, 1.6%, and a range catches it only because this half is so quiet that its range can be
-tight: 0.240 to 0.249. Without the cosine term, a sample is `rho (n + 2) / (n + 1) x cos(theta)`, whose average is
-0.25, 64 of 255: 0.2510. In the cosine half the same change gives `8.25 x cos(theta)^64`, whose average is 0.25
-too: 0.2498 measured, inside that half's looser range. And cosine-weighted directions in both halves are right on average; only the spread shows they are not the lobe's.
+averages about 4, 17 times the answer: white. Without `(n + 1) / (2 pi)`, the pdf is about 10 times too small: white.
+Normalised with n, every sample is 65 / 64 too large, 1.6%, and a range catches it only because this half is so quiet
+that its range can be tight: 0.240 to 0.249. Without the cosine term, a sample is `rho (n + 2) / (n + 1) x cos(theta)`,
+whose average is 0.25, 64 of 255: 0.2510. In the cosine half the same change gives `8.25 x cos(theta)^64`, whose
+average is 0.25 too: 0.2498 measured, inside that half's looser range. And cosine-weighted directions in both halves
+are right on average; only the spread shows they are not the lobe's.
 
 Two of those mistakes are only one step of 8-bit colour, and the specification lets a GPU round a colour to either of
 its two nearest steps. The same program, each pixel rounded down, then up:
@@ -137,12 +143,18 @@ its two nearest steps. The same program, each pixel rounded down, then up:
 
 @terminal renders/make.out 77-91
 
-A correct shader stays inside 0.240 to 0.249 on all three roundings: its lobe half is 62, 0.2433, rounded down, 63,
-0.2470, to the nearest, and 0.2472 rounded up. The lobe pdf normalised with n and the cosine term left out fall outside
-on a GPU that rounds to the nearest or up, and inside only on one that rounds down: there they are 63, 0.2472 and
-0.2471, the very step a right shader gives elsewhere, so no range can tell them apart on every GPU. This GPU rounds to
-the nearest; the other two roundings were made in the shader, not measured on such a GPU. A check of a mistake one step
-of colour wide is a check that some GPU passes: the apps' checks look for mistakes many steps wide.
+A correct shader stays inside 0.240 to 0.249 on all three roundings. Two of the mistakes fall inside it on a GPU that
+rounds down, so a check of a mistake one step of colour wide is a check that some GPU passes: the apps' checks look for
+mistakes many steps wide.
+
+@details Deeper: the three roundings
+A correct shader's lobe half is 62, 0.2433, rounded down, 63, 0.2470, to the nearest, and 0.2472 rounded up. The lobe
+pdf normalised with n and the cosine term left out fall outside on a GPU that rounds to the nearest or up, and inside
+only on one that rounds down: there they are 63, 0.2472 and 0.2471, the very step a right shader gives elsewhere, so
+no range can tell them apart on every GPU. This GPU looks like one that rounds to the nearest: pixel (192, 64), whose
+exact value is 62.8, came out 63, where the run rounded down in the shader gave 62 (`make.out`, lines 8 and 43). The
+other two roundings were made in the shader, not measured on such a GPU.
+@end
 
 ## Step 5 · Two apps: a gold ball three ways, and a sunset sky {background}
 
@@ -156,19 +168,10 @@ divided by 4 cos cos, here for a metal with no diffuse part. Only where the dire
 
 - **uniform** over the hemisphere on the left, pdf `1 / (2 pi)`;
 - **cosine-weighted** in the middle, pdf `cos(theta) / pi`;
-- drawn from the ball's own **GGX lobe** on the right. This lobe is not a shape about the normal, as Step 2's was: it
-  is a distribution of **facet normals**. So the draw takes a facet normal h with the density D(h) cos(theta_h), as
-  `cos(theta_h)^2 = (1 - u) / (1 + (a^2 - 1) u)` for a uniform u (a the roughness squared, the angle around the normal
-  uniform), then [[reflects]] the eye's direction v about it: `l = reflect(-v, h)`, the light's direction a mirror facet facing h would
-  send to the eye. The pdf the sample is divided by must be the pdf of l, not of h. A small turn of h turns l twice as
-  far, so a patch of facet normals becomes a patch of light directions `4 (v . h)` times larger, and the pdf of l is
-  `D(h) cos(theta_h) / (4 (v . h))`.
+- drawn from the ball's own **GGX lobe** on the right: a facet normal is drawn where GGX's D puts the facets, and the
+  light's direction is the eye's [[reflected]] about it (Step 12 works it out).
 
-@figure ggx
-
-Then `f x cos(theta) / pdf` is `F G (v . h) / ((n . v)(n . h))`: D is gone, and what is left changes slowly. Directions
-whose l falls below the [[surface]] add nothing, and still count as samples. All three panels have the same answer and cost
-the same; their grain falls from left to right.
+All three panels have the same answer and cost the same; their grain falls from left to right.
 
 **App B, a ball under a sunset sky.** Light from every direction, as in [Lesson 40](lesson:40#step-1) (Step 1 there),
 here held in an **environment map**: 256 by 128 texels, row 0 the zenith and row 127 the nadir, each texel the light
@@ -177,39 +180,33 @@ latitude-longitude rectangle). The sky is a gradient at sunset and a small sun 1
 that hold 0.367 of the map's light. A white ball under it, diffuse, sends back `albedo / pi` times the light arriving,
 gathered over its hemisphere with the cosine: Lesson 40's irradiance ([Step 3](lesson:40#step-3)).
 
-- On the left the ball is estimated with cosine-weighted directions. They find the sun's texels at most once in about
-  127 directions, so a pixel's 64 samples catch it mostly once or not at all: speckles.
-- On the right with directions drawn **in proportion to the map's light**. Each texel gets a **weight**, its
-  brightness times `sin(theta)` (a texel near a pole covers less of the sphere); then two **prefix sums**, as
-  [Lesson 58](lesson:58#step-4) (Step 4 there) taught: along every row, over the row's total, and down the rows'
-  totals, over the map's. That second one is the **marginal**: each row's total, and their prefix sum, which picks the
-  row. A row is drawn by the first entry of the rows' prefix sum above a uniform number, a column of
-  that row the same way in its own prefix sum, then a point inside the texel. The chance of a texel is its weight over
-  the total; spread over its area of the map, 1 / (256 x 128) of it, that is the weight over the total times 256 x 128.
-  Over the map phi runs across 2 pi and theta down pi, and a direction's `d(omega)` is `sin(theta) d(phi) d(theta)`, so
-  a unit of the map's area is `2 pi^2 sin(theta)` of directions, and the pdf over directions is that divided by
-  `2 pi^2 sin(theta)`. 37 of every 100 directions go to the sun.
+- On the left the ball is estimated with cosine-weighted directions. They seldom find the sun's few texels, so a
+  pixel's 64 samples catch it mostly once or not at all: speckles (Step 16 works out how seldom).
+- On the right with directions drawn **in proportion to the map's light**: 37 of every 100 go to the sun
+  (`renders/share.out`). Steps 14, 15 and 17 build the table they are drawn from, with Lesson 58's prefix sums.
 
-@figure mapdraw
-
-Two strips under the map show the two prefix sums, the rows' and the sun row's, each climbing from 0 to 1 with a jump
-where the sun is. On the shaded side the map's directions look grainier than cosine-weighted ones in the picture (no
-check measures that side's grain): most of them go to the sun, which is behind the [[surface]] there, and add nothing. Lesson 141 mixes the two ways so that each does what it is
-good at.
+On the shaded side the sun is behind the [[surface]], and about two thirds of a pixel's samples from the map fall
+behind it and add nothing (0.2345 / 0.7376, about 0.32 of them, count: arithmetic on run b07, Step 7). So that side is
+grainier than cosine-weighted, though no check reads it: in the finished App B's picture its spread is 0.0531 where the
+left ball's is 0.0145, nearly the sunlit side's 0.0611 (`renders/shaded.out`). Lesson 141 mixes the two ways so that
+each does what it is good at.
 
 @image 137-reference-a.png,137-reference-b.png The two finished apps, as `RunApps` captures them: App A, 768 by 256, and App B, 512 by 512.
 
 ## Step 6 · Measured: other seeds {background}
 
 Step 3 said a check of a noisy picture is a range. Both apps take a `--seed`, mixed into every pixel's random numbers.
-Each finished app, built once against the reference framework and run as `RunApps` runs it with the seeds 1 to 20 and
-with its default, 137, each region check read as `RunApps` reads it (`renders/seeds.sh`; every run is in
+Each finished app, built once against the [[reference]] framework and run as `RunApps` runs it with the seeds 1 to 20 and
+with its default, 137, each region check read as `RunApps` reads it (every run is in
 `renders/seeds.out`, each value with its check's range):
 
 @terminal renders/seeds.out 1-3
 
 @terminal renders/seeds.out 23-25
 
+Over the 21 runs of each app every region stayed inside its range.
+
+@details Deeper: each region over the 21 runs
 Over the 21 runs of App A every region stayed inside its range: the right panel's grain went from 0.0083 to 0.0165
 (at most 0.025), its highlight from 0.8685 to 0.8766 (0.85 to 0.90) and its rim from 0.1943 to 0.2033 (0.185 to
 0.215); the middle panel's mean from 0.1549 to 0.1639 (0.145 to 0.18); the left panel's mean from 0.1562 to 0.1694
@@ -217,24 +214,45 @@ Over the 21 runs of App A every region stayed inside its range: the right panel'
 centre agree, as two unbiased estimates of one integral must (the right panel's region there checks its grain, not its
 mean); the left panel's wanders further, since its samples stray most. App B's map, strips and top rows use no random
 numbers, so the seed cannot change them; the seed runs read the region checks only, and the top rows came out 0.2675 in
-every run. Its balls stayed inside: the cosine-weighted shaded side from 0.2342 to 0.2373 (0.22 to 0.25), the map's sunlit side's
-grain from 0.0565 to 0.0648 (at most 0.10) and its mean from 0.5780 to 0.5932 (0.55 to 0.62), its shaded side from
-0.2275 to 0.2415 (0.21 to 0.26).
+every run. Its balls stayed inside: the cosine-weighted shaded side from 0.2342 to 0.2373 (0.22 to 0.25), the map's
+sunlit side's grain from 0.0565 to 0.0648 (at most 0.10) and its mean from 0.5780 to 0.5932 (0.55 to 0.62), its shaded
+side from 0.2275 to 0.2415 (0.21 to 0.26).
+@end
 
 ## Step 7 · Measured: what each mistake looks like {background}
 
-Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework
-(`renders/appvariants.sh`; the mistakes are `renders/variants/*.patch`, written by `renders/make_variants.py`; every run
-is in `renders/appvariants.out`, with every region check's value, passing or not). App A has six picture checks, App B
-ten; neither has shader method checks.
+Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]] framework
+and the validation layer 1.4.357 on lavapipe. Each mistake is a patch in `renders/variants/`; what each run
+printed is in `renders/appvariants.out`, with every region check's value, passing or not. Each run's messenger is the
+framework's own, which logs what the layer reports and lets the call go on. Neither app's spec names a shader, so stage
+3 has nothing to look for, and a mistake shows in one of two ways:
 
-| Run | Topic | The mistake | Where `RunApps` stops | What it shows |
+- **Stage 4** stops: the layer reported something, the app ran on to its end, and the run fails on the count of
+  errors.
+- **Stage 5** fails some of the checks of the picture (6 for App A, 10 for App B), and names them.
+
+One run, a01, the right panel cosine-weighted as the middle one:
+
+@terminal renders/appvariants.out 17-32
+
+The same run as `RunApps` captured it, and App B's like it, the right ball cosine-weighted as the left one (run b01):
+
+@image 137-a01-lobe-panel-cosine.png,137-b01-map-panel-cosine.png Left: App A with the right panel cosine-weighted too (run a01). Right: App B with the right ball cosine-weighted too (run b01).
+
+Six mistakes pass every check, each for a reason said where its code is written. The By-hand answers name the runs;
+the table has all of them.
+
+@details Deeper: every run, by lesson
+The lesson is the one each mistake belongs to: this lesson's (137), or an older one the apps use (136 and 39 in App
+A, 58 and 40 in App B). A run named a.. changes App A, b.. App B.
+
+| Run | Lesson | The change | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
-| a01 | 137 | the right panel cosine-weighted, as the middle one | stage 5, 4 of 6 | the right panel's grain 0.0527 |
-| a02 | 137 | the lobe's pdf without its `4 (v . h)`: the pdf of h | stage 5, 4 of 6 | the highlight 0.3978 |
-| a03 | 137 | the lobe's directions divided by the cosine pdf | stage 5, 4 of 6 | the highlight white |
-| a04 | 137 | the lobe drawn with a where a squared belongs | stage 5, 3 of 6 | the highlight 0.5168, the grain 0.0333 |
-| a05 | 137 | the facet normal h taken as the light's direction | stage 5, 3 of 6 | the rim 0.0215 |
+| a01 | 137 | the right panel cosine-weighted, as the middle one | stage 5, 4 of 6 | the right panel's grain 0.0527, its highlight 0.7605 |
+| a02 | 137 | the lobe's pdf without its `4 (v . h)`: the pdf of h | stage 5, 4 of 6 | the highlight 0.3978, the rim 0.1266 |
+| a03 | 137 | the lobe's directions divided by the cosine pdf | stage 5, 4 of 6 | the highlight and the rim white |
+| a04 | 137 | the lobe drawn with a where a squared belongs | stage 5, 3 of 6 | the highlight 0.5168, the grain 0.0333, the rim 0.2424 |
+| a05 | 137 | the facet normal h taken as the light's direction | stage 5, 3 of 6 | the rim 0.0215, the highlight 0.7890, the grain 0.2005 |
 | a06 | 136 | the uniform pdf written 1 / pi | stage 5, 4 of 6 | the left panel 0.0827, half its 0.1655 |
 | a07 | 136 | the cosine-weighted pdf written 1 / pi | stage 5, 5 of 6 | the middle panel 0.1298 |
 | a08 | 136 | the pixel left out of the seed | stage 5, 3 of 6 | the left panel's grain 0.0076 |
@@ -242,73 +260,37 @@ ten; neither has shader method checks.
 | a10 | 136 | divided by the samples that counted, not all 64 | stage 5, 5 of 6 | the rim 0.2223 |
 | a11 | 39 | no G | stage 5, 5 of 6 | the rim 0.4046 |
 | a12 | 39 | F held at F0 | passes, 6 of 6 | the rim 0.1899 |
-| a13 | 39 | GGX with a = roughness, in D and in the draw | stage 5, 2 of 6 | the highlight 0.5168 |
+| a13 | 39 | GGX with a = roughness, in D and in the draw | stage 5, 2 of 6 | the highlight 0.5168, the left panel's grain 0.0218 |
 | a14 | 39 | the BRDF not divided by 4 cos cos | stage 5, 1 of 6 | the middle panel 0.4389 |
 | a15 | 137 | no guard on the pdf | passes, 6 of 6 | every value the same |
-
-| Run | Topic | The mistake | Where `RunApps` stops | What it shows |
-|---|---|---|---|---|
-| b01 | 137 | the right ball cosine-weighted, as the left one | stage 5, 8 of 10 | the sunlit side's grain 0.3259 |
+| b01 | 137 | the right ball cosine-weighted, as the left one | stage 5, 8 of 10 | the sunlit side's grain 0.3259, its mean 0.4553 |
 | b02 | 137 | the pdf over directions without its sin(theta) | stage 5, 8 of 10 | the sunlit side 0.6546 |
-| b03 | 137 | the pdf without the 256 x 128 of the texel's area | stage 5, 8 of 10 | the sunlit side white |
-| b04 | 137 | the texel's weight not over the map's total | stage 5, 8 of 10 | the sunlit side black |
+| b03 | 137 | the pdf without the 256 x 128 of the texel's area | stage 5, 8 of 10 | the right ball white |
+| b04 | 137 | the texel's weight not over the map's total | stage 5, 8 of 10 | the right ball black |
 | b05 | 137 | the weights without sin(theta) | passes, 10 of 10 | the sunlit side 0.5905, its grain 0.0751 |
 | b06 | 137 | every direction at its texel's centre | passes, 10 of 10 | the sunlit side 0.5963 |
 | b07 | 137 | divided by the samples that counted, not all 64 | stage 5, 8 of 10 | the shaded side 0.7376 |
-| b08 | 58 | no `barrier()` after a round's reads, in the rows | stage 5, 6 of 10 | both checks of the sun row's strip: a race |
+| b08 | 58 | no `barrier()` after a round's reads, in the rows | stage 5, 6 of 10 | both checks of the sun row's strip, and the right ball white: a race |
 | b09 | 58 | no `barrier()` after a round's writes, in the rows | stage 5, 9 of 10 | the sunlit side 0.2172: a race |
-| b10 | 58 | no `barrier()` before the first round | passes, 10 of 10 | |
+| b10 | 58 | no `barrier()` before the first round | passes, 10 of 10 | every value the same |
 | b11 | 58 | an exclusive sum | passes, 10 of 10 | the sunlit side 0.5943 |
-| b12 | 58 | the rows' sums not divided by the row's total | stage 5, 6 of 10 | both checks of the sun row's strip |
+| b12 | 58 | the rows' sums not divided by the row's total | stage 5, 6 of 10 | both checks of the sun row's strip; the right ball's two means, 0.0001 and 0.7167 |
 | b13 | 58 | the rows' rounds stop at distance 64 | stage 5, 9 of 10 | the sunlit side 0.2172 |
 | b14 | 58 | no barrier between the rows and the marginal | stage 4 | `WRITE_AFTER_WRITE hazard` on `[marginal]` |
 | b15 | 58 | no barrier between the marginal and the picture | stage 4 | `READ_AFTER_WRITE hazard` on `[marginal]` |
 | b16 | 40 | the diffuse BRDF `albedo`, not `albedo / pi` | stage 5, 7 of 10 | the shaded side 0.7367 |
 | b17 | 40 | the map looked up with theta from the nadir | stage 5, 8 of 10 | the sunlit side 0.2639 |
-| b18 | 40 | the map made with row 0 at the nadir | stage 5, 8 of 10 | the top rows 0.1699 |
+| b18 | 40 | the map made with row 0 at the nadir | stage 5, 8 of 10 | the top rows 0.1699, the sun's pixel not white |
 | b19 | 40 | the map looked up with `atan(d.x, d.z)` | stage 5, 9 of 10 | the sunlit side 0.2395 |
-| b20 | 58 | no `barrier()` after a round's reads, in the marginal | stage 5, 7 of 10 | "The rows' prefix sum climbs from 0 to 1": a race |
-| b21 | 58 | the marginal's sums not divided by the total | stage 5, 6 of 10 | both checks of the rows' strip |
+| b20 | 58 | no `barrier()` after a round's reads, in the marginal | stage 5, 7 of 10 | "The rows' prefix sum climbs from 0 to 1", and the right ball white: a race |
+| b21 | 58 | the marginal's sums not divided by the total | stage 5, 6 of 10 | both checks of the rows' strip; the right ball dark, 0.0346 |
 | b22 | 58 | the marginal's rounds stop at distance 32 | stage 5, 8 of 10 | the sunlit side 0.0724 |
 
-What they show, in short:
-
-- **The lobe (a01 to a05).** Cosine-weighted directions in the right panel are right on average away from the sun and
-  far noisier: 0.0527 where the lobe's leave 0.0122. At the highlight a pixel whose few samples catch the sun is stored
-  at most 1 and loses the rest, most likely why the region comes out 0.7605, below its range (no run measured it
-  unclamped). The pdf of h instead of the pdf of l
-  (a02) leaves every sample `4 (v . h)` times too small. a04 and a13 give the same right panel to four places: in a13
-  the draw and the pdf both use a = roughness, so the estimate is right for a wider lobe; in a04 the draw is that same
-  wider lobe and the pdf the narrow one, and since D cancels between the BRDF and the pdf, the samples come to the
-  same numbers.
-- **The estimate (a06 to a10).** The uniform pdf written 1 / pi halves every sample, a constant error; the
-  cosine-weighted pdf written 1 / pi leaves a cos(theta) too many in each. Without the pixel in the seed every pixel of
-  a panel draws the same 64 random numbers: no grain, and one error everywhere.
-- **Lesson 39's terms (a11 to a14).** Without G the rim, where the division by 4 cos cos is by a small number, doubles.
-  F held at F0 passes: gold's F0 is already 1.00 in red and 0.71 in green, so Fresnel's rise towards white changes the
-  rim by about 0.01, inside its range (a12). Step 11 says so.
-- **Two that pass in App A.** a12, above, and a15: with these draws no pdf comes out 0, so the guard never acts.
-- **The map's draw (b01 to b07).** Each of the pdf's three parts is needed; without the sin(theta) the sunlit side is
-  0.6546. Divided by the samples that counted, the shaded side, where most of the map's directions go behind the
-  [[surface]] to the sun, is 0.7376, three times its 0.2345. Two pass: weights without sin(theta), since the pdf is worked
-  out from the same weights and the estimate stays right (b05); directions at their texel's centre, 0.5963 where the
-  app gives 0.5920 (b06). Step 17 says so.
-- **The sums (b08 to b15, b20 to b22).** A missing `barrier()` inside a round lets one invocation read an entry
-  another is writing: a data race, whose numbers another run need not repeat. Without the barrier before the first
-  round this run happened to read every weight after it was written (b10), as Lesson 58's own measurement found
-  ([Lesson 58](lesson:58#step-4), Step 4). An exclusive sum passed (b11): its table is one texel late, so each texel
-  is drawn with its left neighbour's chance. A row's texel 0 is never drawn and its last texel takes two shares; both
-  are wrong only where neighbours differ, at the sun's edge and at phi = 0, where they are nearly equal. On lavapipe b09
-  and b13 gave the same numbers: leaving out the barrier after a round's writes acted exactly like stopping the rounds
-  early, though b09 is still a race in general. Rounds that stop at 64 or 32 add only the nearest 128 or 64 entries, and the table's steps
-  are no longer the weights. Without the barriers between the passes the layer, 1.4.357, reported a hazard on the
-  marginal buffer through the framework's own messenger, which lets the call go on (the regions came out as the
-  reference's); the framework then failed the run at its end, "The validation layer reported 1 error(s)", and stage 4
-  stopped (b14, b15). The buffer's handle in the message, `0xd000000000d`, is this run's and may differ in yours.
-- **The look-ups (b16 to b19).** Without the pi the shaded side is 0.7367, pi times its 0.2345. A look-up whose theta
-  or phi is not the map's own takes the light of another direction: the sunlit side comes out 0.2639 and 0.2395.
-
-@image 137-a01-lobe-panel-cosine.png,137-b01-map-panel-cosine.png Left: App A with the right panel cosine-weighted too (run a01). Right: App B with the right ball cosine-weighted too (run b01).
+Every check of both apps fails for at least one mistake aimed at it. Six runs show this GPU's answer to what Vulkan
+leaves undefined: a `barrier()` left out inside a shader (b08, b09, b10, b20), and two dispatches with no barrier
+between them (b14, b15: the layer reports the hazard, and the regions came out as the [[reference]]'s). Another GPU may
+answer otherwise.
+@end
 
 # Part 2 · Where the code goes
 
@@ -337,783 +319,786 @@ out in the shader, so the device needs only compute. Each app also uses older le
   rounds, with a `barrier()` after the reads and one after the writes of every round; and two levels, here two
   dispatches with a barrier between).
 
-`RunApps 137` runs both apps, App A and then App B, each through the five stages; `RunApps 137a` runs only App A. Run
-`RunApps.bat 137a` (Linux: `./RunApps.sh 137a`) before writing anything:
+`RunApps.bat 137` runs both apps, App A and then App B, each through the five stages of
+[Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 137a` runs only App A. Run `RunApps.bat 137a` before writing
+anything:
 
 @terminal sim/step-0.txt 1-5
 
 # Part 3 · Build it
 
-## Step 9 · App A: the app, its options, and a device {quick}
+## Step 9 · App A: the app, its options, and a device {quick sim=9}
 
-@job
-The three C++ files of App A, in a first form that runs: `main.cpp`, `Glossy.hpp` and `Glossy.cpp`. The class
-`Apps::Glossy` declares two options of its own, `--samples` (directions a pixel, 64) and `--seed` (mixed into every
-pixel's random numbers, 137); makes a device that can dispatch compute shaders; and each frame clears the whole target
-to one dark grey and leaves it in the layout the framework expects. Its result: a captured frame of one colour. A device
-that cannot be made comes back from `Setup` as an error, which the framework logs before it ends the run with code 1.
+App A's first form runs: the class with two options of its own, a device that can dispatch, and a frame that clears
+the whole target to a dark grey until Step 10 draws:
 
-@idea
-1. **The class, and one line of `main`.** The framework owns the command line, the log, the device, the target and
-   the frame loop; an app says what it makes and what a frame does. `main.cpp` hands the class to
-   `FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame
-   ([Lesson 37](lesson:37#step-21), Step 21).
-2. **Two options, declared in the constructor.** `AddOption` names an option and the variable it is read into; the
-   framework parses the command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17),
-   Step 17). The samples decide how much grain each panel keeps; the seed decides which random numbers they draw, so
-   that a run can be repeated exactly, or with other numbers (Step 6).
-3. **Only compute.** The ball is a sphere worked out in the shader, not traced: no extension, no feature. `RunSteps`
-   ([Lesson 37](lesson:37#step-11), Step 11) runs the step and logs it if it fails; a `DeviceFeatureSet`
-   ([Lesson 06](lesson:6#step-16), Step 16) with `ComputeOperations()` asks for a queue family that can dispatch. Drawing (graphics operations), on by default, stays
-   asked for: Step 10's blit needs it (`VUID-vkCmdBlitImage-commandBuffer-cmdpool`).
-4. **The frame starts from nothing.** The target is in `UNDEFINED` at the start of every frame. `TransitionImage`
-   ([Lesson 26](lesson:26#step-14), Step 14) takes it to `TRANSFER_DST_OPTIMAL`; `vkCmdClearColorImage` fills it with
-   a dark grey, (0.1, 0.1, 0.1), a stand-in until Step 10 draws; it goes on to its `FinalLayout()`. One command buffer,
-   begun, recorded, ended and given to `Submit` once.
+```
+VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                         // 26 of 255 in each channel, once captured
+VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // level 0 and 1 level, layer 0 and 1 layer
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Glossy.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Glossy`.
-2. `Glossy.hpp`: the class `Glossy`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor, the two overrides `Setup` and `ExecuteIteration`, and two `uint32_t` members, `samples_` of `64u` and
-   `seed_` of `137u`.
-3. `Glossy.cpp`: the constructor passes the name `"Glossy"` and a one-line brief to `App`,
-   then calls `AddOption()` twice: `"samples"` into `samples_`, and `"seed"` into `seed_`, each with a line of help.
-4. `Setup`: return `RunSteps()` of one step, `"device"`: a `DeviceFeatureSet`; `ComputeOperations()`; return
-   `CreateDevice()` given that set, [[moved]] in.
-5. `ExecuteIteration`: take the frame's command buffer and begin it, for one submission.
-6. Move the target from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL` with
-   `TransitionImage()`, colour aspect; clear it with `vkCmdClearColorImage()` to `0.1f` in red, green and blue and
-   `1.f` in alpha, over its one level and one layer.
-7. Move it on to the target's `FinalLayout()`; end the command buffer; return what the frame's `Submit()` returns.
+**The contract.** The constructor declares the options `samples` (directions a pixel, 64) and `seed` (mixed into every
+pixel's random numbers, 137). `Setup` runs one step, `"device"`. Each frame clears `whole` of the target to `grey`,
+leaves it in `FinalLayout()`, and submits once.
 
-@rules
-the class `Apps::Glossy`, derived from `FRG::Framework::App`, in `Source/Glossy.hpp` and `Source/Glossy.cpp`; `main.cpp` only runs it | `RunApps` builds every `.cpp` of `Source/` into one program (stage 2), and the README asks for these names.
-the options `samples`, default 64, and `seed`, default 137 | the checks run with the defaults, and their ranges were measured at 64 samples. The seed's default is not checked: all 21 seeds tried passed all six checks, every one a region check (Step 6).
-the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL` before the clear, then to `FinalLayout()`, and one `Submit` a frame | "imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL" (`VUID-vkCmdClearColorImage-imageLayout-01394`); the framework starts every frame with the target in `UNDEFINED` and reads it from `FinalLayout()` after the frame. A second `Submit` is refused by `Submit` itself, `InvalidArgument` "Frame::Submit called twice in frame N: a frame submits once", and none is reported by `ExecuteIteration`'s caller (`Framework/App.hpp`).
+The framework owns the command line, the log, the device, the target and the frame loop. `main.cpp` hands the class to
+`FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame
+([Lesson 37](lesson:37#step-21), Step 21). `AddOption` names an option and the variable it is read into; the parsing
+happens after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17). `RunSteps` runs each
+named step and logs the one that fails ([Lesson 37](lesson:37#step-11), Step 11).
 
-@checks App A's spec has no shader method checks, so stage 3 has nothing to look for: the app runs, and its grey frame is checked.
+The device: a `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) with `ComputeOperations()`, a queue family
+that can dispatch, given to `CreateDevice`. The ball is a sphere worked out in the shader, so no extension and no
+feature. Drawing, on by default, stays asked for: Step 10's blit needs a queue that can draw
+(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A device that cannot be made comes back from `Setup` as an error, which
+the framework logs before it ends the run with code 1.
 
-@hint
-Lesson 136's App A started the same way, with three extensions more. `AddOption` takes the option's name without its
-dashes, a line of help and the variable. The trap: a `DeviceFeatureSet` cannot be copied, so make it, call its setter,
-then `std::move` it into `CreateDevice`.
+The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
+after the clear to `FinalLayout()`, the layout the framework captures it from.
 
-@pseudo
-main(argc, argv): return Run<Apps::Glossy>(argc, argv)
+**Also required.** The class `Apps::Glossy`, final, in `Source/Glossy.hpp` and `Source/Glossy.cpp`, `main.cpp` only
+running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). The checks run with the options'
+defaults; the seed's default is not checked: all 21 seeds tried passed all six checks (Step 6). One `Submit` a frame:
+a second is refused by `Submit` itself, `InvalidArgument` "Frame::Submit called twice in frame N: a frame submits
+once" (`Framework/App.hpp`). No run here left a transition out or submitted twice, so they are checked only by reading.
 
-Glossy(): App("Glossy", "A gold ball three times: ...")
-    AddOption("samples", "Directions a pixel", samples_)              64
-    AddOption("seed", "Mixed into every pixel's random numbers", seed_) 137
+**Write** `main.cpp`, `Glossy.hpp` and `Glossy.cpp`.
 
-Setup: return RunSteps("Setup", {
-    "device": features = DeviceFeatureSet; features.ComputeOperations()
-              return CreateDevice(move(features)) })
-
-ExecuteIteration(frame):
-    cb = frame.CommandBuffer(); begin it, one-time submit
-    target = frame.Target().Image()
-    TransitionImage(cb, target, colour, UNDEFINED -> TRANSFER_DST)
-    vkCmdClearColorImage(cb, target, TRANSFER_DST, (0.1, 0.1, 0.1, 1),
-                         the whole image)
-    TransitionImage(cb, target, TRANSFER_DST -> FinalLayout())
-    end cb; return frame.Submit(cb)
+@details Need a reminder? std::move, and a type that cannot be copied
+`std::move(x)` hands `x`'s contents to whatever takes it; `x` is left valid, but is not used again. A type that owns
+something it cannot share, as `DeviceFeatureSet` owns its structures, has no copy: it can only be moved. So make it,
+call its setters, then move it into the function that keeps it.
+@end
 
 @mine
 
 @seen Every stage runs: the spec names no shader, so stage 3 has nothing to look for, and the grey frame is checked. 1 of 6: an even grey has no grain at all, so "The lobe's directions leave little grain" passes by accident.
 
-## Step 10 · The picture, the pipeline, and a mirror of gold {think}
+## Step 10 · The picture, the pipeline, and a mirror of gold {think sim=10}
 
-@job
-Everything a frame needs, and the shader in its first form. `MakePicture`: the width checked against three square
-panels, the samples against 0, and an image the shader writes. `MakePipeline`: the set (the picture at binding 0), the
-groups, and the compute pipeline from `Shaders/glossy.comp` with 8 bytes of push constants. Each frame pushes the
-samples and the seed, dispatches, and blits the picture onto the target. `Shaders/glossy.comp`, new: its first lines
-and the camera, ball and sky constants as the README gives them, but for `kPi` and `kRoughness`, which Step 11 adds;
-one invocation a pixel. Each pixel finds its panel, its camera ray, and where the ray meets the ball: off the ball the
-sky; on it, for now, a perfect mirror of gold, the sky in the mirror direction times F0. A width that is not three
-times the height, or `--samples 0`, ends `Setup` with `InvalidArgument`; a size the GPU cannot dispatch, with
-`NotSupported`.
+`Setup` gains two steps, `"picture"` and `"pipeline"`, and the frame dispatches `Shaders/glossy.comp`, new, in a first
+form: one invocation a pixel finds its panel, its camera ray and where the ray meets the ball, and for now draws the
+ball as a perfect mirror of gold. Pixel (612, 92), in the right panel, where the checks read the highlight:
 
-@idea
-1. **A picture of the shader's own.** A compute shader writes through a storage image. With `--window` the target is a
-   swapchain image, which the framework makes for drawing and copying only ([Lesson 37](lesson:37#step-16), Step 16):
-   so the shader writes an `R8G8B8A8_UNORM` image of the target's size, and the frame blits it onto the target, pixel
-   for pixel, as Lesson 136's apps did.
-2. **One invocation a pixel.** `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) rounds the groups of 8 by 8 up,
-   and `ValidateDispatch` (Step 11 there) checks them against the GPU's limits: 768 by 256 is 96 by 32 groups.
-3. **Three panels, one camera.** The panel is the pixel's x over a third of the width. Inside its panel each pixel's
-   centre runs from -1 to 1 across and down; the ray from `kEye`, (0, 0, 4), goes through
-   `(screen.x kTanHalf, -screen.y kTanHalf, -1)`, so the row counts down and the ray's y up.
-4. **A ball without a ray query.** The ball is the sphere of radius 1 about the origin. A ray `kEye + t d` meets it
-   where `t^2 + 2 t (kEye . d) + kEye . kEye - 1 = 0`: with `b = kEye . d` and `c = kEye . kEye - 1`, no hit when
-   `b^2 - c` is below 0, else the nearer `t = -b - sqrt(b^2 - c)`. At that point the normal is the point itself (the
-   radius is 1), and v, towards the eye, is the ray turned round.
-5. **A mirror first.** A perfect mirror sends to the eye the light from one direction only, `reflect(ray, n)`: the
-   gold ball as a mirror is the sky there times F0, (1.00, 0.71, 0.29). It shows the scene is right, the sun's
-   [[reflection]] up and to the left, before Step 11 makes each pixel an estimate.
-6. **The tools, all built before.** `ImageBuilder()` ([Lesson 26](lesson:26#step-16), Steps 16 and 19) describes the
-   picture, and its `Build` returns a `Core::Result<Image>`. `DescriptorSetLayoutBuilder()`
-   ([Lesson 30](lesson:30#step-11), Steps 11 and 14) returns a `Core::Result<DescriptorSetLayout>`;
-   `DescriptorAllocatorBuilder()` (Step 17 there) an allocator, whose `Allocate` (Step 18 there) returns a
-   `Core::Result<VkDescriptorSet>`; `DescriptorWriter()` ([Lesson 31](lesson:31#step-11), Steps 11 and 13) writes the
-   set with `WriteImage` and `Update`, and returns nothing. `QueryComputeLimits()` of the physical device,
-   `Device().PhysicalHandle()` ([Lesson 55](lesson:55#step-10), Step 10), returns the `ComputeLimits` that
-   `ValidateDispatch` needs; `ValidateDispatch` returns a list of problems, empty when the dispatch fits.
-   `ComputePipelineBuilder()` (Step 13 there) returns a `Core::Result<Pipeline>`, with the shader at `ShaderPath()`
-   ([Lesson 37](lesson:37#step-13), Step 13), the shader's path inside the app's `Source` folder.
+```
+Pipelines::DispatchSize groups = Pipelines::DispatchFor({768u, 256u, 1u}, {8u, 8u, 1u});  // 96 x 32 x 1
+int panel = 612 / 256;                                                    // 2: a panel is a third of 768
+glm::vec2 screen = (glm::vec2{612.f - panel * 256.f, 92.f} + 0.5f) / 256.f * 2.f - 1.f;  // (-0.215, -0.277)
+glm::vec3 ray = glm::normalize(glm::vec3{screen.x * 0.32f, -screen.y * 0.32f, -1.f});    // (-0.068, 0.088, -0.994)
+glm::vec3 eye{0.f, 0.f, 4.f};                                             // kEye
+float b = glm::dot(eye, ray), c = glm::dot(eye, eye) - 1.f;               // -3.975 and 15: b * b - c is 0.801, a hit
+glm::vec3 n = glm::normalize(eye + (-b - std::sqrt(b * b - c)) * ray);    // (-0.210, 0.272, 0.939): up and to the left
+glm::vec3 mirror = glm::reflect(ray, n);                                  // (-0.445, 0.574, 0.687)
+float toSun = glm::dot(mirror, glm::normalize(glm::vec3{-0.45f, 0.55f, 0.70f}));  // 0.9996: above kSunCos, 0.985
+```
 
-@plan
-1. `Glossy.hpp`: the struct `Push`: `uint32_t` `samples` and `seed`; private `MakePicture()` and `MakePipeline()`; the
-   members `picture_`, `setLayout_`, `sets_`, `set_`, `shade_` and `groups_`.
-2. `Glossy.cpp`: `kPanels` of `3u`, `kGroup` of `8u`, and a `static_assert` that `Push` is `8u` bytes.
-3. `Setup`: two more steps, `"picture"` and `"pipeline"`.
-4. `MakePicture`: if the width is not `kPanels` times the height, return `InvalidArgument`; the same if `samples_` is
-   `0u`. Then an `ImageBuilder()` of the target's size, `VK_FORMAT_R8G8B8A8_UNORM`, the usages
-   `VK_IMAGE_USAGE_STORAGE_BIT` and `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`, named `"picture"`, built into `picture_`.
-5. `MakePipeline`: a set layout of binding 0, `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, for `VK_SHADER_STAGE_COMPUTE_BIT`;
-   an allocator of one set with one storage image; the set allocated; the picture's view written at binding 0 in
-   `VK_IMAGE_LAYOUT_GENERAL`.
-6. `DispatchFor()` of the target's size and `kGroup` by `kGroup` by `1u` into `groups_`; `QueryComputeLimits()` of
-   the device's `PhysicalHandle()` ([Lesson 55](lesson:55#step-10), Step 10); if `ValidateDispatch()` of the groups, the
-   group size and those limits lists a problem, return `NotSupported` with the first; log the groups and the samples.
-7. A `ComputePipelineBuilder()` with the shader at `ShaderPath()` of `"Shaders/glossy.comp"`, the set layout, and a
-   push-constant range for the compute stage, at `0u`, the size of `Push`; built into `shade_`.
-8. `ExecuteIteration`, in place of Step 9's clear: a `Push` of `samples_` and `seed_`; the picture from
-   `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_GENERAL`; `Bind()` the pipeline; `vkCmdBindDescriptorSets()` with
-   the set; `vkCmdPushConstants()` of the push; `vkCmdDispatch()` of `groups_`; the picture to
-   `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`.
-9. The target from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`; `vkCmdBlitImage()` of the
-   whole picture onto the whole target, `VK_FILTER_NEAREST`; the target to its `FinalLayout()`.
-10. `Shaders/glossy.comp`, new: the first lines as the README gives them, with `kEye`, `kTanHalf`, `kF0` and the sky's
-    six constants, but not `kPi` or `kRoughness`, which Step 11 adds. `Sky()` of a direction: `kGround` below the
-    horizon, else `mix()` of `kHorizon` and `kZenith` by `sqrt()` of its y; plus `kSunLight` where its `dot()` with
-    the sun's unit direction is above `kSunCos`.
-11. `main`: the pixel from `gl_GlobalInvocationID`; the size from `imageSize()`; an invocation outside it returns. The
-    panel's width is a third of the image's; the panel is the pixel's x over it.
-12. The ray: the pixel's centre in its panel, from -1 to 1 both ways; the direction, `normalize()` of x times
-    `kTanHalf`, minus y times `kTanHalf`, and `-1.0`.
-13. `b` is the `dot()` of `kEye` and the ray, `c` that of `kEye` with itself less `1.0`. If `b` squared less `c` is
-    below `0.0`: `imageStore()` of the sky in the ray's direction, each channel at most `1.0`, alpha `1.0`, and return.
-14. Else the normal `n` is `normalize()` of `kEye` plus the nearer root times the ray; `v` is the ray turned round. For
-    now `imageStore()` of the sky at `reflect()` of the ray about `n`, times `kF0`, each channel at most `1.0`.
+The screen's y is negated in the ray, so the row counts down the picture and the ray's y up. A ray `kEye + t d` meets
+the sphere of radius 1 about the origin where `t^2 + 2 t b + c = 0`: no hit when `b * b - c` is below 0, else the
+nearer root, `-b - sqrt(b * b - c)`. At that point the normal is the point itself (the radius is 1), and v, towards the
+eye, is the ray turned round. This pixel's mirror direction is inside the sun.
 
-@rules
-== The app
-the picture `R8G8B8A8_UNORM`, storage and transfer source; written in `GENERAL`; blitted onto the target | the shader declares it `rgba8`, and a storage image is written in `GENERAL`. With `--window` the target, a swapchain image, has no storage usage (Lesson 37, Step 16): the blit works either way (the windowed blit was not run here: the machine has no display).
-the width three times the height | the shader's panels are a third of the width each and square, and the checks read them at 768 by 256.
-the push block: two `uint`s, `samples` then `seed`, 8 bytes | the shader's `push_constant` block in the README; `Glossy::Push` must lay its bytes out the same: the `static_assert` holds its size to 8 bytes; the order, `samples` then `seed`, is yours to keep.
-== The shader
-the first lines and the constants as the README gives them | the app's set and push constants match the declarations, and the checks read the picture at the places, and with the light, these numbers give.
-the camera's ray through the pixel's centre in its panel, y turned so that the row counts down | the three panels must show the same ball at the same pixels, since the checks read the same region of each.
+**The contract.** `"picture"` returns `InvalidArgument` if the target's width is not three times its height or if
+`samples_` is 0, then makes the **picture**: the target's size, `R8G8B8A8_UNORM`, storage and transfer-source usage,
+named `"picture"`. `"pipeline"` makes a set layout of one storage image at binding 0 for the compute stage, one set
+with the picture's view written in `GENERAL`, `groups` as above, checked by `ValidateDispatch` (`NotSupported` with its
+first problem), a log line `X x Y groups of 8 x 8; N directions a pixel`, and the compute pipeline of
+`Shaders/glossy.comp` with an 8-byte push-constant range, the struct `Push` of `samples` and `seed`. Each frame: the
+picture from `UNDEFINED` to `GENERAL`, the pipeline, the set, the push constants, the dispatch, the picture to
+`TRANSFER_SRC_OPTIMAL`; the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`, the whole picture blitted onto it with
+`VK_FILTER_NEAREST`, the target to `FinalLayout()`; one submit. `glossy.comp` (one invocation a pixel; an invocation
+outside the image returns): a ray that misses shows the sky in its own direction; one that hits shows, for now, the
+sky at `reflect(ray, n)` times `kF0`; each channel at most 1, alpha 1.
 
-@checks Three checks pass, all by accident: a mirror has no grain, and below the centre a mirror of gold shows the even ground times F0, close to what the estimates give there (both means). The highlight, the rim and the left panel's grain fail: a mirror's sun is a white disc, not a glossy highlight, and has no grain.
+A compute shader writes through a storage image. With `--window` the target is a swapchain image, made for drawing
+and copying only ([Lesson 37](lesson:37#step-16), Step 16), so the shader writes a picture of the app's own and the
+frame blits it onto the target, pixel for pixel. The tools, all built before:
 
-@hint
-Lesson 136's App A made its picture, set and blit the same way. A ray that misses shows the sky in its own direction:
-the ground below the middle of the picture, the gradient above. The trap: `reflect()` takes the incoming direction,
-the ray itself, not v.
+- `ImageBuilder()` ([Lesson 26](lesson:26#step-16), Steps 16 and 19) describes the picture; `Build` returns a
+  `Core::Result<Image>`.
+- `DescriptorSetLayoutBuilder()` ([Lesson 30](lesson:30#step-11), Steps 11 and 14) returns the layout;
+  `DescriptorAllocatorBuilder()` (Step 17 there) an allocator, whose `Allocate` (Step 18 there) returns the set;
+  `DescriptorWriter()` ([Lesson 31](lesson:31#step-11), Steps 11 and 13) writes it with `WriteImage` and `Update`.
+- `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) rounds the groups of 8 by 8 up; `ValidateDispatch` (Step 11
+  there) checks them against the `ComputeLimits` that `QueryComputeLimits()` of `Device().PhysicalHandle()` returns
+  (Step 10 there), and lists the problems, none when the dispatch fits.
+- `ComputePipelineBuilder()` (Step 13 there) builds the pipeline, with the shader at `ShaderPath()`
+  ([Lesson 37](lesson:37#step-13), Step 13), the path inside the app's `Source` folder.
 
-@pseudo
-MakePicture: width == 3 x height and samples_ > 0, else InvalidArgument
-    ImageBuilder: target's size, R8G8B8A8_UNORM, STORAGE | TRANSFER_SRC,
-                  "picture" -> picture_
+@byhand
+Q: Pixel (700, 10), near the right panel's top corner?
+A: Its ray, (0.144, 0.279, -0.950), misses: `b * b - c` is -0.575. The pixel is the sky in that direction, the gradient about halfway from the horizon's colour to the zenith's: (0.657, 0.748, 0.926).
+Q: Pixel (640, 178), below the ball's centre? The checks read a region at this place in each panel.
+A: The mirror direction is (0.008, -0.798, 0.603), below the horizon: the ground, (0.30, 0.24, 0.18), times `kF0`, (0.300, 0.170, 0.052). The estimates of Steps 11 and 12 give nearly that there too, so the two means pass by accident, and a mirror has no grain, so the right panel's grain check passes too: 3 of 6.
+Q: `reflect(v, n)` in place of `reflect(ray, n)`?
+A: The mirror direction turns round: it points into the ball, (0.445, -0.574, -0.687) at pixel (612, 92), and that pixel shows the ground, not the sun. No run here measured it; this form is gone by Step 11. Checked only by reading.
 
-MakePipeline:
-    set layout: 0 storage image (compute); allocator of 1 set
-    set_ = Allocate; write picture view (GENERAL) at 0
-    groups_ = DispatchFor({width, height, 1}, {8, 8, 1}); ValidateDispatch
-    shade_ = ComputePipelineBuilder: "Shaders/glossy.comp", the layout,
-             push range COMPUTE, 0, sizeof(Push)
+**Also required.** The width three times the height, and the panels square: the checks read the same region of each
+panel at 768 by 256. The push block two `uint`s, `samples` then `seed`, as the README's `push_constant` block: a
+`static_assert` holds `Push` to 8 bytes; the order is yours to keep. `glossy.comp`'s first lines and constants as the
+README gives them, but for `kPi` and `kRoughness`, which Step 11 adds. With `--window` the blit puts the picture on a
+swapchain image: Step 18's window runs show it.
 
-ExecuteIteration: push = {samples_, seed_}
-    picture UNDEFINED -> GENERAL; bind, set, push, dispatch(groups_)
-    picture -> TRANSFER_SRC; target UNDEFINED -> TRANSFER_DST
-    blit, NEAREST; target -> FinalLayout(); submit
+**Write** the steps `"picture"` and `"pipeline"`, private `MakePicture()` and `MakePipeline()`, the members, `Push`,
+`kPanels` and `kGroup` in the unnamed namespace, the frame, and `Shaders/glossy.comp`.
 
-glossy.comp main:
-    pixel, size; outside: return
-    panelWidth = size.x / 3; panel = pixel.x / panelWidth
-    screen = ((pixel.x - panel * panelWidth, pixel.y) + 0.5)
-             / (panelWidth, size.y) * 2 - 1
-    ray = normalize(screen.x * kTanHalf, -screen.y * kTanHalf, -1)
-    b = dot(kEye, ray); c = dot(kEye, kEye) - 1
-    b * b - c < 0: imageStore(min(Sky(ray), 1)); return
-    n = normalize(kEye + (-b - sqrt(b * b - c)) * ray); v = -ray
-    for now: imageStore(min(Sky(reflect(ray, n)) * kF0, 1))
+@details Need a reminder? static_assert
+`static_assert(condition, "message");` is checked by the compiler: when the condition is false, the build stops and
+prints the message. It costs nothing when the program runs, so it suits facts about sizes, such as `sizeof` of a struct.
+@end
+
+@nudge
+The row number grows down the picture, and a ray's y grows up. Where in the ray's direction does that sign go?
+
+@nudge
+GLSL's `reflect(i, n)` takes the direction coming in. Is that the ray, or v?
 
 @mine
 
 @seen Three gold mirrors, the same in each panel: the sky's gradient above, the ground below, the sun a small white disc up and to the left. 3 of 6.
 
-## Step 11 · Lesson 39's model, and the estimate two ways {think}
+## Step 11 · Lesson 39's model, and the estimate two ways {think sim=11}
 
-@job
-`Shaders/glossy.comp` again: each pixel on the ball becomes a Monte Carlo estimate. The pixel's own random numbers;
-Lesson 39's microfacet BRDF; 64 directions about the normal, uniform in the left panel and cosine-weighted in the
-middle one, each sample `f x Sky(l) x cos(theta) / pdf`, with the pdf of the way it was drawn; a direction below the
-[[surface]] adds nothing and still counts. The estimate is the sum over the samples. For now the right panel is
-cosine-weighted too: Step 12 gives it the lobe's directions.
+`Shaders/glossy.comp` again: each pixel on the ball becomes a Monte Carlo estimate, 64 directions about its normal,
+uniform in the left panel and cosine-weighted in the other two for now. Step 12 gives the right panel the lobe's.
 
-@idea
-1. **A pixel's own numbers.** As Lesson 136's App A ([Lesson 136](lesson:136#step-11), Step 11): the state starts as
-   a hash of the pixel's index, y times the width plus x, exclusive-or'd with the seed; each number is the state hashed
-   again, its top 24 bits over 2^24, from 0 to just under 1. No two pixels start from the same state, so no two draw
-   the same directions.
-2. **Directions about the normal.** A direction "cos(theta) c, angle phi" is built about +z, `(cos(phi) s, sin(phi) s,
-   c)` with `s = sqrt(1 - c^2)`, then turned onto n by Duff and others' basis, as Lesson 136's App A did.
-3. **Two ways to draw, each with its pdf.** Uniform: cos(theta) uniform from 0 to 1, since equal heights of a
-   hemisphere hold equal areas: pdf `1 / (2 pi)` ([Lesson 135](lesson:135#step-2), Step 2). Cosine-weighted:
-   cos(theta) the square root of a uniform number: pdf `cos(theta) / pi`. Divided by its own pdf, each way averages
-   the integral (Step 2).
-4. **Lesson 39's model, a metal.** [Lesson 39](lesson:39#step-9), Step 9, whole, but with no diffuse part, since gold
-   is a metal: `a = roughness^2`, GGX's D, Smith's G with Schlick's factors and `k = (roughness + 1)^2 / 8`,
-   Schlick's F with the coloured F0, and `D G F / max(0.001, 4 (n . l)(n . v))`, every cosine kept from going below 0.
-5. **Every sample counts.** A direction below the [[surface]] brings no light, and is still one of the 64: the estimate
-   is the sum over all of them. Divided only by those that counted, the average is of the directions above the [[surface]]
-   alone, a different question: the rim, where many fall below, comes out too bright (run a10, 0.2223).
+**The maths, whole.** The estimate is Lesson 136's ([Lesson 136](lesson:136#step-1), Step 1): the average over the
+`samples` directions l of `f(l) x Sky(l) x cos(theta) / pdf(l)`, theta the angle between l and n, the pdf the one l
+was drawn with.
 
-@plan
-1. Add `kPi` and `kRoughness` as the README gives them.
-2. `Hash()` and `Random()` as the README gives them, `Random()` taking the state `inout`.
-3. `AboutNormal()` of a direction about +z and a normal, Duff and others' basis as Lesson 136's App A; `Around()` of a
-   cosine, an angle and a normal: the sine from `sqrt()` of 1 less the cosine squared, kept from going below `0.0`, and
-   the direction about +z given to `AboutNormal()`.
-4. `D()` of the cosine n . h; `G1()` of a cosine; `Brdf()` of n, v and l: h, the four cosines each kept from going
-   below `0.0`, F, and D times both G1s times F over `max()` of `0.001` and 4 times n . l times n . v.
-5. In `main`, in place of the mirror: the state, `Hash()` of the pixel's index, exclusive or the seed; a sum from
-   `0.0`.
-6. `samples` times: in panel 0, the direction `Around()` of a number, 2 pi times the next, n; the pdf 1 over 2 pi. In
-   the other panels, for now, `Around()` of `sqrt()` of 1 less a number, 2 pi times the next, n; the pdf `dot()` of n
-   and l, kept from going below `0.0`, over pi.
-7. The cosine, `dot()` of n and l; if it is `0.0` or below, or the pdf is, go on to the next sample. Else add
-   `Brdf()` times `Sky()` of l times the cosine over the pdf.
-8. The estimate is the sum over `samples`; `imageStore()` it, each channel at most `1.0`, alpha `1.0`.
+- **A pixel's own numbers**, as Lesson 136's App A ([Lesson 136](lesson:136#step-11), Step 11): the state starts as
+  `Hash` of the pixel's index, y times the width plus x, exclusive-or'd with the seed; each number is the state hashed
+  again, its top 24 bits over 2^24, from 0 to just under 1.
+- **A direction about the normal.** "cos(theta) c, angle phi" is `(cos(phi) s, sin(phi) s, c)` about +z, with
+  `s = sqrt(1 - c^2)`, turned onto n by Duff and others' basis (the README's lines, as Lesson 136's App A).
+- **Uniform:** cos(theta) the first number, phi 2 pi times the second: equal heights of a hemisphere hold equal areas,
+  so every direction is alike, pdf `1 / (2 pi)` ([Lesson 135](lesson:135#step-2), Step 2).
+- **Cosine-weighted:** cos(theta) the square root of 1 less the first number, phi as before: pdf `cos(theta) / pi`.
+- **Lesson 39's model, a metal** ([Lesson 39](lesson:39#step-9), Step 9, with no diffuse part): h the unit vector
+  halfway between v and l; `a = roughness^2`; GGX's `D = a^2 / (pi ((n.h)^2 (a^2 - 1) + 1)^2)`; Smith's
+  `G = G1(n.l) G1(n.v)`, `G1(c) = c / (c (1 - k) + k)`, `k = (roughness + 1)^2 / 8`; Schlick's
+  `F = F0 + (1 - F0)(1 - h.v)^5` with the coloured F0; `f = D G F / max(0.001, 4 (n.l)(n.v))`, every cosine kept from
+  going below 0.
+- **Every sample counts.** A direction below the [[surface]] brings no light and is still one of the 64: the estimate
+  is the sum over all of them, over `samples`.
 
-@rules
-== Lesson 136: an estimate
-uniform: cos(theta) the first number, the angle 2 pi times the second; pdf `1 / (2 pi)` | the hemisphere has 2 pi of solid angle. Measured with `1 / pi`: the left panel's region 0.0827, half its 0.1655, and "Uniform samples are divided by 1 / (2 pi)" fails (run a06).
-cosine-weighted: cos(theta) the square root of 1 less the first number, the angle 2 pi times the second; pdf `cos(theta) / pi` | its directions bunch towards the normal as `cos(theta)` does. Measured with `1 / pi`: 0.1298, and "Cosine-weighted samples are divided by cos(theta) / pi" fails (run a07).
-every sample `f x L x cos(theta) / pdf` | the integrand has the cosine. Measured without it: 1 of 6 (run a09).
-a direction below the [[surface]] adds 0 and still counts; the estimate is the sum over `samples` | measured divided by the samples that counted: the rim 0.2223, and "The ball's rim keeps Lesson 39's G" fails (run a10).
-the state `Hash()` of the pixel's index, exclusive or the seed | measured with the seed alone: every pixel the same directions, the left panel's spread 0.0076, and "Every pixel draws its own directions" fails (run a08).
-== Lesson 39: the BRDF
-`a` the roughness squared, in D | measured with `a` the roughness, in D and in Step 12's draw: the highlight 0.5168, 2 of 6 (run a13).
-G, both factors, `k = (roughness + 1)^2 / 8` | measured with G left out: the rim 0.4046, and "The ball's rim keeps Lesson 39's G" fails (run a11).
-the division by `max(0.001, 4 (n . l)(n . v))` | measured without it: 1 of 6 (run a14).
-F, Schlick's, with `kF0` | measured with F held at F0: the rim 0.1899, inside its range: 6 of 6 (run a12). Gold [[reflects]] most of the light at every angle, so the rim changes by about 0.01: checked only by reading it.
+One sample of pixel (128, 178), in the left panel, below the ball's centre, worked on the CPU: `Hash`, `Random`, `Sky`
+and `Brdf` are the README's functions in C++, and `Around(c, phi, n)` the direction "cos(theta) c, angle phi" about n:
 
-@checks "The ball's rim keeps Lesson 39's G", "Cosine-weighted samples are divided by cos(theta) / pi", "Uniform samples are divided by 1 / (2 pi)" and "Every pixel draws its own directions" pass. The right panel, cosine-weighted for now, fails its two: cosine-weighted, as the middle panel is, its grain is 0.0527, and its highlight 0.7605.
+```
+glm::vec3 n{0.0038f, -0.3887f, 0.9214f}, v{-0.0012f, 0.1253f, 0.9921f};  // the pixel's normal and v, as Step 10 finds them
+uint32_t state = Hash(178u * 768u + 128u) ^ 137u;     // 3723628730: pixel 136832's own start
+float u1 = Random(state), u2 = Random(state);         // 0.5058 and 0.4914
+glm::vec3 l = Around(u1, 2.f * kPi * u2, n);          // (-0.859, -0.155, 0.487): cos(theta) 0.506, far from the mirror direction
+float pdf = 1.f / (2.f * kPi);                        // 0.159
+glm::vec3 f = Brdf(n, v, l);                          // (0.016, 0.011, 0.005): the lobe sends little this way
+glm::vec3 sample = f * Sky(l) * glm::dot(n, l) / pdf; // (0.015, 0.009, 0.003): the ground's light, faintly
+```
 
+The light this pixel estimates is close to (0.28, 0.16, 0.05) (400,000 such samples, worked the same way): most
+uniform directions bring back far less than that, and the few near the mirror direction far more. That spread is the
+left panel's grain.
+
+@question 0.159 0.001
+**The uniform pdf.** Every direction of the hemisphere alike: the pdf?
 @hint
-Every function of this step is one formula of Lesson 39's Step 9 or one draw of Lesson 135's Step 2; write them one at
-a time. GLSL's `pow(x, 5.0)` is x to the fifth. The trap: the `continue` must not skip the count; the estimate is
-divided by `push.samples`, however many samples added light.
+The hemisphere has 2 pi of solid angle.
+@worked
+1 / (2 pi) = 0.159.
+@end
 
-@pseudo
-Hash, Random: as the README
-Around(c, phi, n): s = sqrt(max(0, 1 - c * c))
-    return AboutNormal((cos(phi) * s, sin(phi) * s, c), n)
-D(nh): a = kRoughness^2; d = nh * nh * (a * a - 1) + 1
-       return a * a / (kPi * d * d)
-G1(c): k = (kRoughness + 1)^2 / 8; return c / (c * (1 - k) + k)
-Brdf(n, v, l): h = normalize(v + l); nl, nv, nh, hv each max(..., 0)
-    F = kF0 + (1 - kF0) * pow(1 - hv, 5)
-    return D(nh) * G1(nl) * G1(nv) * F / max(0.001, 4 * nl * nv)
+@question 0.255 0.001
+**A cosine-weighted direction.** Its cos(theta) is 0.8: its pdf?
+@hint
+cos(theta) / pi.
+@worked
+0.8 / pi = 0.255.
+@end
 
-main, after n and v:
-    state = Hash(pixel.y * size.x + pixel.x) ^ push.seed; sum = 0
-    for s in 0 .. samples - 1:
-        panel 0: l = Around(Random, 2 pi Random, n); pdf = 1 / (2 pi)
-        else:    l = Around(sqrt(1 - Random), 2 pi Random, n)
-                 pdf = max(dot(n, l), 0) / kPi        (until Step 12)
-        c = dot(n, l); c <= 0 or pdf <= 0: continue
-        sum += Brdf(n, v, l) * Sky(l) * c / pdf
-    imageStore(min(sum / samples, 1))
+@question 21.2 0.05
+**The top of the lobe.** D at n . h = 1, roughness 0.35?
+@hint
+a is 0.35 squared, 0.1225; at n . h = 1 the bracket is a^2.
+@worked
+D = a^2 / (pi a^4) = 1 / (pi a^2) = 1 / (pi x 0.0150) = 21.2.
+@end
+
+@question 0.814 0.001
+**Smith's factor.** G1 at a cosine of 0.5?
+@hint
+k = 1.35^2 / 8 = 0.2278.
+@worked
+0.5 / (0.5 x 0.7722 + 0.2278) = 0.5 / 0.6139 = 0.814.
+@end
+
+@question 136832 0
+**The pixel's start.** The index the state of pixel (128, 178) is made from, at 768 wide?
+@hint
+y times the width plus x.
+@worked
+178 x 768 + 128 = 136832.
+@end
+
+**Write** in `glossy.comp`: `kPi` and `kRoughness`, `Hash` and `Random` as the README gives them (`Random` takes the
+state `inout`), the basis, `D`, `G1` and `Brdf`, then the estimate in place of the mirror. Its edge cases: each sample
+draws its two numbers in the README's order, the cosine's first; a sample whose `n . l` is 0 or below, or whose pdf is
+0 or below, adds nothing and still counts; the sum is divided by `push.samples`, not by the samples that added light;
+every cosine in `Brdf` kept from going below 0, and its division by at least 0.001; each channel stored at most 1.
+The right panel cosine-weighted, as the middle one, until Step 12.
+
+@byhand
+Q: The uniform pdf written 1 / pi?
+A: Every left-panel sample is half what it should be: the left panel 0.0827, half its 0.1655, and "Uniform samples are divided by 1 / (2 pi)" fails, 4 of 6 (run a06).
+Q: The cosine-weighted pdf written 1 / pi?
+A: Each sample keeps a cos(theta) too many: the middle panel 0.1298, and "Cosine-weighted samples are divided by cos(theta) / pi" fails, 5 of 6 (run a07).
+Q: The state made from the seed alone, `Hash(push.seed)`?
+A: Every pixel of a panel draws the same 64 directions: no grain, and one error everywhere. The left panel's spread is 0.0076, and "Every pixel draws its own directions" fails, 3 of 6 (run a08).
+Q: The sample without its cos(theta)?
+A: The rim, where the cosines are small, comes out 0.5520: 1 of 6 (run a09).
+Q: Divided by the samples that counted, not all 64?
+A: The average is then of the directions above the [[surface]] alone, a different question: the rim, where many fall below, comes out 0.2223, and "The ball's rim keeps Lesson 39's G" fails, 5 of 6 (run a10).
+Q: G left out?
+A: At the rim the division by 4 cos cos is by a small number, and nothing holds it back: the rim 0.4046, 5 of 6 (run a11).
+Q: F held at F0?
+A: All six pass, the rim 0.1899 inside its range (run a12): gold's F0 is already 1.00 in red and 0.71 in green, so Fresnel's rise towards white changes the rim by about 0.01. Checked only by reading.
+Q: The BRDF not divided by 4 cos cos?
+A: Every sample far too bright: the middle panel 0.4389, 1 of 6 (run a14).
+
+@nudge
+Each way turns the first number into cos(theta) and the second into the angle. Which way takes a square root, and why?
+
+@nudge
+A sample below the [[surface]]: what does it add to the sum, and what does it change in the count?
 
 @mine
 
 @seen Three grainy gold balls, the sun's highlight a speckled patch in each; the left panel the grainiest. 4 of 6: the right panel's two checks wait for Step 12.
 
-## Step 12 · Directions from the lobe {think}
+## Step 12 · Directions from the lobe {think sim=12}
 
-@job
 `Shaders/glossy.comp` again: the right panel, panel 2, now draws its directions from the ball's own GGX lobe, each
-with that lobe's pdf, while the other two panels stay as they are. Nothing else changes: the same sample, the same sum,
-the same 64. This is the step that teaches the technique, and the right panel's grain check is the one that fails
-without it.
+with that lobe's pdf, while the other two panels stay as they are. Without it the right panel's grain check
+fails.
 
-@idea
-1. **A facet normal first.** GGX describes where the facets face, not where the light goes. So the draw takes a facet
-   normal h, at the angle theta_h from n, with the chance D(h) cos(theta_h): `cos(theta_h)^2 = (1 - u) / (1 +
-   (a^2 - 1) u)` for a uniform u, the angle around n uniform. Near u = 0 that is 1, h along n; as u grows h leans
-   further, and how fast depends on a: a narrow lobe for a small a.
-2. **Then the light's direction.** A mirror facet facing h sends light from `l = reflect(-v, h)` to the eye. Most of
-   the l drawn this way land where the lobe sends the most light; some land below the [[surface]] and add nothing, but
-   still count.
-3. **The pdf of l, not of h.** h was drawn with the density `D(h) cos(theta_h)` over facet normals. Turning h by a
-   small angle turns l by twice that, and a patch of facet normals becomes a patch of light directions `4 (v . h)`
-   times larger, so the density over light directions is `D(h) cos(theta_h) / (4 (v . h))`. Divided by the pdf of h
-   instead, the samples are `4 (v . h)` times too small: the highlight 0.3978 (run a02).
-4. **What is left.** `f cos(theta) / pdf` comes to `F G (v . h) / ((n . v)(n . h))`: D, the steep part, is gone,
-   and what is left changes slowly. That is why the right panel is nearly smooth, 0.0122 where, cosine-weighted as the middle
-   panel is, it was 0.0527 with the same 64 samples.
+**The maths, whole.**
 
 @figure ggx
 
-@plan
-1. In `main`, before the loop: `a`, `kRoughness` squared.
-2. In the loop, panel 1 alone keeps the cosine-weighted draw; a third branch for panel 2:
-3. u is a number; h is `Around()` of `sqrt()` of 1 less u, over 1 plus `a` squared less 1 times u; the angle 2 pi
-   times the next number; n.
-4. l is `reflect()` of v turned round, about h.
-5. n . h and h . v, each kept from going below `0.0`; the pdf is `D()` of n . h times n . h over `max()` of
-   1e-8 and 4 times h . v.
+- **A facet normal first.** GGX describes where the facets face, not where the light goes. The draw takes a facet
+  normal h at the angle theta_h from n with the density `D(h) cos(theta_h)`: `cos(theta_h)^2 = (1 - u) / (1 +
+  (a^2 - 1) u)` for a uniform u, the angle around n 2 pi times the next number. Near u = 0, h is along n; as u grows h
+  leans further, how fast set by a: a narrow lobe for a small a.
+- **Then the light's direction.** A mirror facet facing h sends light from `l = reflect(-v, h)` to the eye.
+- **The pdf of l, not of h.** A small turn of h turns l twice as far, so a patch of facet normals becomes a patch of
+  light directions `4 (v . h)` times larger: the pdf of l is `D(h) cos(theta_h) / (4 (v . h))`, the 4 (v . h) kept from
+  going below 1e-8.
+- **What is left.** `f cos(theta) / pdf` comes to `F G (v . h) / ((n . v)(n . h))`: D, the steep part, is gone, and
+  what is left changes slowly from one sample to the next.
 
-@rules
-the draw: `cos(theta_h) = sqrt((1 - u) / (1 + (a^2 - 1) u))`, `a` the roughness squared | it is the lobe's own shape, D cos. Measured with `a` in place of `a^2` in the draw alone: a wider lobe than the pdf's, the highlight 0.5168 and the grain 0.0333, 3 of 6 (run a04).
-`l = reflect(-v, h)` | the light comes to the eye by the facet's mirror. Measured with l = h: the highlight 0.7890, the rim 0.0215, 3 of 6 (run a05).
-the pdf `D(h) cos(theta_h) / (4 (v . h))` | it is the density l was drawn with. Measured without the `4 (v . h)`: the highlight 0.3978, 4 of 6 (run a02); with the cosine pdf in its place: white, 4 of 6 (run a03).
-the lobe's draw in panel 2 alone | measured with panel 2 cosine-weighted too, Step 11's state: its grain 0.0527, and "The lobe's directions leave little grain" fails (run a01).
-a pdf of 0 or below skipped | `D(h)` is above 0 for every h above the [[surface]], and `max(1e-8, ...)` keeps the division finite. Measured without the guard: 6 of 6, every value the same (run a15): with these draws no pdf comes out 0, so it is checked only by reading it.
+The pixel at the same place in the right panel, (640, 178), with Step 11's n and v, worked on the CPU (`D` the
+README's, in C++):
 
-@checks "The lobe's directions leave little grain" and "The lobe's samples are weighed by the lobe's own pdf" start passing: all six pass.
+```
+uint32_t state = Hash(178u * 768u + 640u) ^ 137u;    // 202628102
+float u = Random(state), u2 = Random(state);         // 0.2096 and 0.3711
+float a = 0.35f * 0.35f;                             // 0.1225: kRoughness squared
+glm::vec3 h = Around(std::sqrt((1.f - u) / (1.f + (a * a - 1.f) * u)), 2.f * kPi * u2, n);  // cos(theta_h) 0.9980
+glm::vec3 l = glm::reflect(-v, h);                   // (-0.069, -0.739, 0.670): n . l 0.905
+float nh = glm::dot(n, h), hv = glm::dot(h, v);      // 0.9980 and 0.8868
+float pdf = D(nh) * nh / std::max(1e-8f, 4.f * hv);  // 3.758: D is 13.36
+glm::vec3 sample = Brdf(n, v, l) * Sky(l) * glm::dot(n, l) / pdf;  // (0.290, 0.165, 0.051)
+```
 
+Drawn as the middle panel draws, the same two numbers give a sample of (0.029, 0.017, 0.005) here. Drawn from the
+lobe, this sample is the light from l times `F G (v . h) / ((n . v)(n . h))`, here (0.968, 0.688, 0.281), so the right
+panel is nearly smooth.
+
+@question 1 0
+**u = 0.** cos(theta_h)?
 @hint
-`(1.0 - u) / (1.0 + (a * a - 1.0) * u)` under one `sqrt()`, and `Around()` does the rest. GLSL's `reflect(i, n)`
-takes the incoming direction, here `-v`. The trap: the pdf goes with the draw, so it is the pdf of l, with the
-`4 (v . h)`, and only panel 2 uses it.
+Put u = 0 in the formula.
+@worked
+sqrt(1 / 1) = 1: h is n itself.
+@end
 
-@pseudo
-before the loop: a = kRoughness * kRoughness
-in the loop, panel 1 as before, then:
-    panel 2: u = Random(state)
-             h = Around(sqrt((1 - u) / (1 + (a * a - 1) * u)),
-                        2 pi Random(state), n)
-             l = reflect(-v, h)
-             nh = max(dot(n, h), 0); hv = max(dot(h, v), 0)
-             pdf = D(nh) * nh / max(1e-8, 4 * hv)
+@question 0.993 0.001
+**u = 0.5.** cos(theta_h)?
+@hint
+1 + (a^2 - 1) u with a^2 = 0.0150.
+@worked
+sqrt(0.5 / 0.5075) = 0.993: theta_h is 7.0 degrees.
+@end
+
+@question 13.97 0.05
+**Straight on.** Where v is n, u = 0.5: the angle between l and n, in degrees?
+@hint
+[[Reflected]] about h, l lies as far on the other side of h as v.
+@worked
+Twice theta_h: 2 x 6.98 = 13.97 degrees.
+@end
+
+@question 0.25 0
+**h's pdf, l's pdf.** Where h . v is 1, the pdf of l over the pdf of h?
+@hint
+The pdf of l is the pdf of h over 4 (v . h).
+@worked
+1 / 4 = 0.25.
+@end
+
+@question 0.97 0.005
+**What is left.** In the trace, the sample's red over the sky's red there, 0.30?
+@hint
+The ground's light is (0.30, 0.24, 0.18).
+@worked
+0.290 / 0.30 = 0.97: F G (v . h) / ((n . v)(n . h)) in red, 0.968 before the sample was rounded.
+@end
+
+**Write** in `glossy.comp`: `a`, `kRoughness` squared, before the loop; panel 1 alone keeps the cosine-weighted draw,
+and panel 2 draws from the lobe. Its edge cases: the two numbers in the README's order, u first; l from `reflect(-v,
+h)`, since GLSL's `reflect` takes the incoming direction; the pdf of l, with its `max(1e-8, 4 (h . v))`, both cosines
+kept from going below 0; a sample below the [[surface]] still counts, as in Step 11.
+
+@byhand
+Q: The right panel cosine-weighted, as Step 11 left it?
+A: Right on average away from the sun, and far noisier: the grain 0.0527 where the lobe's leaves 0.0122. At the highlight a pixel whose few samples catch the sun is stored at most 1 and loses the rest, most likely why that region is 0.7605, below its range (no run measured it unclamped): 4 of 6 (run a01, pictured in Step 7).
+Q: The pdf of h, `D(nh) * nh`, without the 4 (v . h)?
+A: Every sample is 4 (v . h) times too small: the highlight 0.3978, 4 of 6 (run a02).
+Q: The lobe's directions divided by the cosine pdf?
+A: The highlight and the rim white, 4 of 6 (run a03).
+Q: The draw with a where a squared belongs, the pdf left as it is?
+A: The draw is a wider lobe than the pdf's: the highlight 0.5168, the grain 0.0333, 3 of 6 (run a04).
+Q: a = roughness, not its square, in D and in the draw alike?
+A: The estimate is then right for a wider lobe: the highlight 0.5168 again, 2 of 6 (run a13). The right panel is the same as a04's to four places: in a04 the draw is that same wider lobe, and since D cancels between the BRDF and the pdf, the samples come to the same numbers.
+Q: l taken as h itself?
+A: The light then comes from the facet's own direction, not its mirror: the rim 0.0215, the highlight 0.7890, 3 of 6 (run a05).
+Q: The guard on the pdf left out?
+A: All six pass, every value the same (run a15): with these draws no pdf comes out 0. Checked only by reading.
+
+@nudge
+`reflect(i, n)` wants the direction coming in. v points from the ball to the eye: which way does the light travel?
+
+@nudge
+The pdf divides the sample that was drawn. Which density was l drawn with, and which was h?
 
 @mine
 
 @seen The right ball turns smooth and glossy, the sun's highlight a soft round glow, with the same 64 samples as its grainy neighbours. App A passes all five stages, 6 of 6.
 
-## Step 13 · App B: the app, and a device {quick}
+## Step 13 · App B: the app, and a device {quick sim=13}
 
-@job
-The three C++ files of App B, in a first form that runs: `main.cpp`, `SkyLight.hpp` and `SkyLight.cpp`. The class
-`Apps::SkyLight` declares the same two options as App A, `--samples` (directions a pixel of each ball, 64) and `--seed`
-(137); makes a device that can dispatch; and each frame clears the target to one dark grey and leaves it in the layout
-the framework expects. A device that cannot be made comes back from `Setup` as an error.
+App B's first form: Step 9's three files again, the class renamed `SkyLight`, and the same grey until Step 14 draws:
 
-@idea
-1. **Only compute, again.** The map, its sums and the balls are all compute shaders, and the ball is worked out, not
-   traced: `ComputeOperations()`, and no extension.
-2. **The same shape as App A.** The class, `main`, two options read into members before `Setup`, `RunSteps`, and the
-   clear of Step 9, a stand-in until Step 14 draws.
+```
+VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};   // Step 9's grey: the stand-in until there is a picture
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `SkyLight.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::SkyLight`.
-2. `SkyLight.hpp`: the class `SkyLight`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor, `Setup`, `ExecuteIteration`, and two `uint32_t` members, `samples_` of `64u` and `seed_` of `137u`.
-3. `SkyLight.cpp`: the constructor passes `"SkyLight"` and a one-line brief to `App`, and
-   calls `AddOption()` of `"samples"` into `samples_` and of `"seed"` into `seed_`.
-4. `Setup`: `RunSteps()` of one step, `"device"`: a `DeviceFeatureSet`, `ComputeOperations()`, given to
-   `CreateDevice()`, [[moved]] in.
-5. `ExecuteIteration`: as Step 9's: begin the command buffer; the target to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`,
-   cleared to `0.1f` grey, to its `FinalLayout()`; end it; return what `Submit()` returns.
+**The contract.** The constructor declares `samples` (directions a pixel of each ball, 64) and `seed` (137).
+`Setup` runs Step 9's `"device"`. Each frame clears the whole target to `grey`, leaves it in `FinalLayout()`, and
+submits once.
 
-@rules
-the class `Apps::SkyLight` in `Source/SkyLight.hpp` and `Source/SkyLight.cpp`; the options `samples`, default 64, and `seed`, default 137 | the README asks for these names; the checks run with the defaults; with all 21 seeds tried the five region checks passed, and the other five read no random numbers (Step 6).
+The map, its sums and the balls are all compute shaders, and the ball is worked out, not traced: the same device.
 
-@checks App B's spec has no shader method checks either: the app runs, and its grey frame is checked.
+**Also required.** The class `Apps::SkyLight`, final, in `Source/SkyLight.hpp` and `Source/SkyLight.cpp`, `main.cpp`
+only running it. The checks run with the defaults: with all 21 seeds tried, the five region checks passed, and the
+other five read no random numbers (Step 6).
 
-@hint
-Step 9 again, with a new name.
-
-@pseudo
-main(argc, argv): return Run<Apps::SkyLight>(argc, argv)
-SkyLight(): App("SkyLight", "A ball under a sunset sky: ...")
-    AddOption("samples", "Directions a pixel of each ball", samples_)
-    AddOption("seed", "Mixed into every pixel's random numbers", seed_)
-Setup: RunSteps("Setup", { "device": features.ComputeOperations();
-                           return CreateDevice(move(features)) })
-ExecuteIteration: as Step 9's: the target cleared to (0.1, 0.1, 0.1, 1)
+**Write** `main.cpp`, `SkyLight.hpp` and `SkyLight.cpp`.
 
 @mine
 
 @seen Every stage runs, and the grey frame is checked. 1 of 10: an even grey has no grain, so "The map's own directions leave little grain on the sunlit side" passes by accident.
 
-## Step 14 · The buffers, the map, and the picture {think}
+## Step 14 · The buffers, the map, and the picture {think sim=14}
 
-@job
-`MakeResources`: the size checked (512 by 512) and the samples against 0; the picture, and three storage buffers the
-GPU alone uses: the map (one `vec4` a texel of 256 by 128), the rows (one float a texel) and the marginal (2 x 128 + 1
-floats). `MakePipelines`: one set for every shader of the app (the picture at binding 0, the three buffers at 1, 2 and
-3), the picture's groups, and two compute pipelines, `Shaders/rows.comp` and `Shaders/picture.comp`, each with 8 bytes
-of push constants. Each frame: `rows.comp` as one group a row, a memory barrier, `picture.comp`, and the blit.
-`Shaders/rows.comp`, new: each invocation one texel, its light (the sky in its direction) and its weight.
-`Shaders/picture.comp`, new: the map across the top, each texel 2 by 2 pixels; for now black under it.
+`Setup` gains the steps `"resources"` and `"pipelines"`: the picture and three storage buffers the GPU alone uses,
+one set for every shader of the app, and two pipelines. Each frame runs `Shaders/rows.comp`, new, as one group a row,
+each invocation one texel of the map, its light and its weight; then, after a barrier, `Shaders/picture.comp`, new,
+which draws the map across the top of the picture. The sizes, and texel (115, 55), worked on the CPU (the trace's
+Sunset is App B's `Sky` in C++):
 
-@idea
-1. **A map in a buffer.** 256 columns of longitude by 128 rows of latitude, row 0 at the zenith: texel (c, r) is the
-   sky in the direction `theta = pi (r + 0.5) / 128` from the zenith and `phi = 2 pi (c + 0.5) / 256` around,
-   `(sin theta cos phi, cos theta, sin theta sin phi)`. A plain storage buffer, row after row, is enough: every read
-   is of one whole texel, with no filtering, unlike Lesson 40's cube map, which a sampler reads
-   ([Lesson 40](lesson:40#step-2), Step 2); Step 17 draws whole texels.
-2. **A weight beside the light.** Each texel's `a` holds its weight, the light's brightness
-   `dot(light, (0.2126, 0.7152, 0.0722))` times `sin(theta)`: a texel near a pole covers less of the sphere than one at
-   the horizon, by `sin(theta)`, and Step 17 draws texels in proportion to the light they bring.
-3. **One group a row.** `rows.comp` runs 128 groups of 256: the group is the row, the invocation the column. Step 15
-   adds the row's prefix sum in the same group, which is why a row is one group.
-4. **A barrier between the passes.** `picture.comp` reads what `rows.comp` wrote. Two dispatches in one command buffer
-   may overlap unless a barrier orders them: `RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25) from the
-   compute shader's storage writes to its storage reads and writes.
-5. **The buffers are the GPU's own.** Device local, written and read only by shaders: no `HostBuffer`. The CPU never
-   sees them.
+```
+VkDeviceSize texels = VkDeviceSize{256u} * 128u;                    // 32768
+VkDeviceSize mapBytes = texels * 4u * sizeof(float);                // 524288: one vec4 a texel
+VkDeviceSize rowsBytes = texels * sizeof(float);                    // 131072: one float a texel
+VkDeviceSize marginalBytes = (2u * 128u + 1u) * sizeof(float);      // 1028: 128 totals, 128 sums, the total
+float theta = kPi * (55 + 0.5f) / 128.f, phi = 2.f * kPi * (115 + 0.5f) / 256.f;  // 78.0 and 162.4 degrees
+glm::vec3 d{std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi)};  // (-0.933, 0.207, 0.295)
+glm::vec3 light = Sunset(d);                                        // (100.6, 75.4, 45.4): inside the sun
+float weight = glm::dot(light, glm::vec3{0.2126f, 0.7152f, 0.0722f}) * std::sin(theta);  // 76.9
+```
 
-@plan
-1. `SkyLight.hpp`: the struct `Push`, `uint32_t` `samples` and `seed`; private `MakeResources()` and
-   `MakePipelines()`; the members `picture_`, `map_`, `rows_`, `marginal_`, `setLayout_`, `sets_`, `set_`,
-   `rowSums_`, `draw_` and `groups_`.
-2. `SkyLight.cpp`: `kMapWidth` of `256u`, `kMapHeight` of `128u`, `kGroup` of `8u`, a `static_assert` that `Push` is
-   `8u` bytes; `Setup`: the steps `"resources"` and `"pipelines"`.
-3. `MakeResources`: if the target is not `512u` by `512u`, or `samples_` is `0u`, return `InvalidArgument`. The
-   picture as App A's.
-4. A `BufferBuilder()` ([Lesson 15](lesson:15#step-10), Step 10) for each buffer: its size, the usage
-   `VK_BUFFER_USAGE_STORAGE_BUFFER_BIT`, `GpuMemory::MemoryUsage::DeviceLocal`, a name. `map_`: 4 floats a texel;
-   `rows_`: one float a texel; `marginal_`: twice `kMapHeight` and one floats.
-5. `MakePipelines`: a set layout of binding 0, `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, and bindings 1, 2 and 3,
-   `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER`, all for the compute stage; an allocator of one set with one image and three
-   buffers; the set; `WriteImage()` of the picture at 0 in `VK_IMAGE_LAYOUT_GENERAL`, `WriteBuffer()` ([Lesson 31](lesson:31#step-11),
-   Step 11) of each buffer, whole, at 1, 2 and 3, as `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER`.
-6. `DispatchFor()`, `QueryComputeLimits()` and `ValidateDispatch()` as App A's; a log line of the map's size and the samples.
-7. A lambda that builds a pipeline from a shader path, the set layout and the push range; `rowSums_` from
-   `"Shaders/rows.comp"`, `draw_` from `"Shaders/picture.comp"`.
-8. `ExecuteIteration`: a `Push` of `samples_` and `seed_`; a lambda that binds a pipeline, the set, the push constants,
-   and dispatches; `rowSums_` as `kMapHeight` by `1u` groups; `RecordMemoryBarrier()` from
-   `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to the same stage and storage
-   reads and writes; the picture to `VK_IMAGE_LAYOUT_GENERAL`, `draw_` as `groups_`, to
-   `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; the blit and the target as App A's.
-9. `Shaders/rows.comp`, new: version 450, local size 256; the map at binding 1,
-   `writeonly`, a `vec4` array `texel`; `kPi`, `kWidth` and `kHeight`, and the sky's six constants and `Sky()` as the
-   README gives them.
-10. `main`: the column is the local invocation's x, the row the group's x; theta, phi and the direction; the light is
-    `Sky()` there; the weight `dot()` of the light and the brightness weights, times `sin()` of theta; the texel at the
-    row times `kWidth` plus the column holds the light and the weight.
-11. `Shaders/picture.comp`, new: local size 8 by 8; the picture at binding 0 and the map at binding 1, `readonly`;
-    `kWidth`, `kHeight`, `kMapRows` of `256` and `kStrip` of `16`. Outside the image, return. Above row `kMapRows`:
-    the texel at half the pixel's y and half its x, its light, each channel at most `1.0`; return. Below, for now,
-    black.
+Texel (c, r) is the sky in the direction theta = pi (r + 0.5) / 128 from the zenith and phi = 2 pi (c + 0.5) / 256
+around: row 0 at the zenith. The **weight** is the light's brightness times sin(theta): a texel near a pole covers less of
+the sphere than one at the horizon, and Step 17 draws texels in proportion to the light they bring.
 
-@rules
-== The app
-the map: 256 by 128 `vec4`s, rgb the light and a the weight; the rows: one float a texel; the marginal: 128 row totals, 128 sums, the total | the README's [[layout]]: every shader of the app reads them so.
-one set, the picture at binding 0 and the three buffers at 1, 2 and 3, for all three pipelines | the README's bindings.
-a memory barrier, compute storage writes to compute storage reads and writes, between `rows.comp` and the next dispatch | the next pass reads what this one wrote. Measured with the barrier between the two passes of Step 15 left out: the layer reports through the framework's own messenger, which lets the dispatch go on, and the framework fails the run at its end ("The validation layer reported 1 error(s)"), so stage 4 stops: "vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkBuffer 0xd000000000d[marginal], which was previously written by another vkCmdDispatch command" (run b14, layer 1.4.357; the handle is that run's and may differ in yours).
-== The shaders
-texel (c, r): theta `pi (r + 0.5) / 128` from the zenith, phi `2 pi (c + 0.5) / 256`, the direction `(sin theta cos phi, cos theta, sin theta sin phi)` | row 0 must be the zenith: Step 16 looks texels up by direction the same way. Measured with the map made from the nadir up: the sun's pixel not white and the top rows 0.1699, "The map has the sun where its direction puts it" and "The map's top rows are the zenith" fail (run b18).
-the map drawn 2 by 2 pixels a texel in rows 0 to 255 | the checks read the sun at pixel (230, 111), texel (115, 55), and the zenith in the top 16 rows.
+**The contract.** `"resources"` returns `InvalidArgument` unless the target is 512 by 512 and `samples_` is above 0,
+then makes App A's picture and three buffers with `BufferBuilder`, storage-buffer usage,
+`GpuMemory::MemoryUsage::DeviceLocal`: `"map"` of `mapBytes`, `"rows"` of `rowsBytes`, `"marginal"` of
+`marginalBytes`. `"pipelines"` makes one set layout and one set for all three shaders: the picture at binding 0, the
+map, the rows and the marginal at 1, 2 and 3, each buffer written whole; the picture's groups as App A's; the log line
+`a map of 256 x 128 texels; N directions a pixel of each ball`; and the pipelines of `Shaders/rows.comp` and
+`Shaders/picture.comp`, each with App A's 8-byte push range. Each frame: `rows.comp` as 128 by 1 groups; a memory
+barrier from the compute shader's storage writes to its storage reads and writes; the picture from `UNDEFINED` to
+`GENERAL`, `picture.comp`, the picture to `TRANSFER_SRC_OPTIMAL`; App A's blit; one submit. `rows.comp` (local size
+256; the map at binding 1, `writeonly`): the column is the invocation's x in its group, the row the group's x; it
+writes texel `row x 256 + column`, the light in rgb, the weight in a. `picture.comp` (local size 8 by 8; the map
+`readonly`): rows 0 to 255 of the picture show texel (x / 2, y / 2), each channel at most 1; for now black below.
 
-@checks "The map has the sun where its direction puts it" and "The map's top rows are the zenith" start passing; the grain check still passes by accident, on black.
+A plain storage buffer, row after row, is enough for the map: every read is of one whole texel, with no filtering,
+unlike Lesson 40's cube map, which a sampler reads ([Lesson 40](lesson:40#step-2), Step 2). The buffers are written and
+read only by shaders, so they live in device-local memory: `BufferBuilder` as [Lesson 15](lesson:15#step-10), Step 10
+made it, `WriteBuffer` as [Lesson 31](lesson:31#step-11), Step 11. Two dispatches in one command buffer may overlap
+unless a barrier orders them: `RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25).
 
-@hint
-The buffers are three calls of one `BufferBuilder` chain with different sizes: a lambda keeps it short, as Lesson
-136's App B made its pipelines. In `rows.comp`, `gl_LocalInvocationID.x` is the column and `gl_WorkGroupID.x` the row.
-The trap: the map's row 0 is the zenith, the top of the picture, so theta grows with the row.
+@byhand
+Q: Texel (0, 0), at the zenith: its light and its weight?
+A: The zenith's light, (0.100, 0.200, 0.500), brightness 0.200, times sin(theta), 0.0123: a weight of 0.0025. A texel at the pole covers little of the sphere.
+Q: Which texel does pixel (230, 111) show, where the checks look for the sun?
+A: (115, 55), half the pixel's x and y: the texel of the trace, inside the sun's disc, so white.
+Q: The map made from the nadir up, row 0 at the bottom of the sky?
+A: The ground shows across the top: the top rows 0.1699, the sun's pixel not white, and "The map's top rows are the zenith" and "The map has the sun where its direction puts it" fail, 8 of 10 (run b18).
 
-@pseudo
-MakeResources: target 512 x 512 and samples_ > 0, else InvalidArgument
-    picture as App A's
-    buffer(bytes, name): BufferBuilder: bytes, STORAGE_BUFFER,
-                         DeviceLocal, name
-    map_ = buffer(256 * 128 * 16, "map"); rows_ = buffer(256 * 128 * 4)
-    marginal_ = buffer((2 * 128 + 1) * 4, "marginal")
+**Also required.** The buffers' [[layout]] and the bindings as the README gives them: every shader of the app reads them
+so. The barrier between the passes: without it the layer reports a hazard (Step 15 measures it, runs b14 and b15).
 
-MakePipelines: layout 0 image, 1 2 3 buffers (compute); one set;
-    write the picture (GENERAL) and the three buffers, whole
-    groups_ = DispatchFor(512 x 512, 8 x 8); ValidateDispatch
-    rowSums_ = make("Shaders/rows.comp")
-    draw_ = make("Shaders/picture.comp")
+**Write** the steps `"resources"` and `"pipelines"`, private `MakeResources()` and `MakePipelines()`, `Push`, the
+members, `kMapWidth`, `kMapHeight` and `kGroup`, the frame, `Shaders/rows.comp` and `Shaders/picture.comp`.
 
-ExecuteIteration: push = {samples_, seed_}
-    run(rowSums_, 128 x 1); RecordMemoryBarrier(compute W -> compute RW)
-    picture UNDEFINED -> GENERAL; run(draw_, groups_); -> TRANSFER_SRC
-    the blit as App A's
+@details Need a reminder? A lambda that uses the function's locals
+`auto buffer = [&](VkDeviceSize bytes, const char* name) { ... };` makes a small function inside another. The `[&]`
+lets its body use the enclosing function's variables by [[reference]], so three calls of it can share one builder chain
+that differs only in its arguments.
+@end
 
-rows.comp: column = local x; row = group x
-    theta = pi (row + 0.5) / 128; phi = 2 pi (column + 0.5) / 256
-    light = Sky(direction); weight = brightness(light) * sin(theta)
-    map.texel[row * 256 + column] = (light, weight)
+@nudge
+In `rows.comp`, which built-in names the column, and which the row, when a row is one group?
 
-picture.comp: y < 256: imageStore(min(map.texel[y/2 * 256 + x/2].rgb, 1))
-    else, for now: black
+@nudge
+Row 0 is the top of the picture and the zenith. Does theta grow or fall with the row?
 
 @mine
 
 @seen The sunset sky across the top, the sun a small white disc left of the middle, the ground below the horizon; black under it. 3 of 10.
 
-## Step 15 · The prefix sums {think}
+## Step 15 · The prefix sums {think sim=15}
 
-@job
-`rows.comp` again: after its texel, each group works out its row's inclusive prefix sum of the weights in shared
-memory, divides every entry by the row's total, and writes the entries into the rows buffer and the total into the
-marginal's `rowTotal`. `Shaders/marginal.comp`, new: one group of 128 does the same over the 128 row totals, into the
-marginal's `cdf`, and writes the map's total. The frame runs it between `rows.comp` and the picture, with a barrier on
-each side. `picture.comp` draws the two sums as strips under the map: the rows' prefix sum, and the sun row's.
+`rows.comp` again: after its texel each group works out its row's prefix sum of the weights in shared memory, over the
+row's total. `Shaders/marginal.comp`, new: one group does the same over the 128 row totals. `picture.comp` draws the
+two sums as strips under the map.
 
-@idea
-1. **A prefix sum turns weights into a table to draw from.** Entry k of a row's inclusive prefix sum is the sum of the
-   weights of texels 0 to k; over the row's total it climbs from near 0 to exactly 1, and each texel owns the step from
-   the entry before it to its own: a step as tall as its share of the row. A uniform number u falls in texel k's step
-   with exactly that chance. Step 17 searches the table.
-2. **Lesson 58's rounds.** [Lesson 58](lesson:58#step-4), Step 4: at distance 1, 2, 4 ... 128, each invocation adds
-   the running total that far to its left. After the round at distance d, each entry holds the sum of the 2d entries
-   ending at it, so after 8 rounds it holds all 256. A `barrier()` after the weights are written, then in every round
-   one after the reads (no invocation may overwrite an entry another has not read yet) and one after the writes (the
-   next round reads this round's totals).
-3. **Two levels.** A row is one group, but the rows' totals meet only after every group has finished, and nothing in
-   one dispatch lets a group wait for another ([Lesson 58](lesson:58#step-6), Step 6). So a second dispatch,
-   `marginal.comp`, sums the 128 totals the same way, after a barrier; a third, the picture, reads both, after another.
-4. **Divided by the last entry.** Each entry over the total ends the table at 1: the last entry is the total over
-   itself. Not divided, the table runs to the row's total, and a number u
-   below 1 never reaches most of it.
-5. **The strips.** Under the map, rows 256 to 271: the rows' prefix sum, 4 pixels a row, times (0.6, 0.9, 1.0); rows
-   272 to 287: row 55's, the sun's, 2 pixels a texel, times (1.0, 0.75, 0.4). Each climbs from 0 to 1, with a jump at
-   the sun.
+**The maths, whole.**
+
+- **A table to draw from.** Entry k of a row's inclusive prefix sum is the sum of the weights of texels 0 to k; over
+  the row's total it climbs from near 0 to exactly 1, and each texel owns the step from the entry before it to its own,
+  a step as tall as its share of the row. A uniform number u falls in texel k's step with exactly that chance. Step 17
+  searches the table.
+- **Lesson 58's rounds** ([Lesson 58](lesson:58#step-4), Step 4). At distance 1, 2, 4 ... each invocation adds the
+  running total that far to its left; after the round at distance d each entry holds the sum of the 2d entries ending
+  at it. A `barrier()` after the weights are written; in every round one after the reads (no invocation may overwrite
+  an entry another has not read yet) and one after the writes (the next round reads this round's totals).
+- **Two levels.** The rows' totals meet only after every group has finished, and nothing in one dispatch lets a group
+  wait for another ([Lesson 58](lesson:58#step-6), Step 6). So a second dispatch, `marginal.comp`, sums the 128 totals
+  the same way after a barrier; the picture reads both after another. The rows' totals and their prefix sum are the
+  **marginal**: Step 17 draws a row from it.
+- **Over the last entry.** Each entry over the total, the last entry, ends the table at 1.
+- **The strips.** Rows 256 to 271: the marginal's sum, 4 pixels an entry, times (0.6, 0.9, 1.0); rows 272 to 287: row
+  55's, the sun's, 2 pixels an entry, times (1.0, 0.75, 0.4).
 
 @figure mapdraw
 
-@plan
-1. `rows.comp`: the rows at binding 2, `writeonly`, a float array `cdf`; the marginal at binding 3, `writeonly`, with
-   `rowTotal` and `cdf` of 128 floats and `total`, as the README gives it; a `shared` array `running` of 256 floats.
-2. After the texel: `running` at the column is the weight; `barrier()`. For a distance from `1u` while below `kWidth`,
-   doubling: `add` is the entry the distance to the left, or `0.0` where there is none; `barrier()`; the entry at the
-   column plus `add`; `barrier()`.
-3. The total is the last entry; the rows' `cdf` at the row times `kWidth` plus the column is the entry over the total.
-   Invocation `0u` writes the total into `rowTotal` at the row.
-4. `Shaders/marginal.comp`, new: local size 128; the marginal at binding 3, read and written; `running` of 128 floats.
-   The entry at the row is `rowTotal` at the row; the same rounds, distances from `1u` while below `128u`; the
-   marginal's `cdf` at the row is the entry over the last; invocation `0u` writes the total.
-5. `SkyLight.hpp`: one more pipeline, `rowTotals_`. `MakePipelines`: built from `"Shaders/marginal.comp"`.
-6. `ExecuteIteration`: after the barrier that follows `rowSums_`, `rowTotals_` as one group, and the same barrier
-   again.
-7. `picture.comp`: the rows at binding 2 and the marginal at binding 3, both `readonly`; `kSunRow` of `55u` and
-   `kBallsTop`, `kMapRows` plus two strips. Under the map: rows up to `kMapRows` plus `kStrip`, the marginal's `cdf`
-   at x over 4 times the blue-white; up to `kBallsTop`, the rows' `cdf` at `kSunRow` times `kWidth` plus x over 2
-   times the orange; for now black under them.
+Eight weights, the fifth one a sun, summed the same way on the CPU; `Round(running, d)` is one round in C++, each entry
+adding the one d to its left as it was before the round, or 0 where there is none:
 
-@rules
-== Lesson 58: the rounds
-a `barrier()` after a round's reads, before its writes | measured without it, in `rows.comp`: both checks of the sun row's strip fail, 6 of 10 (run b08); in `marginal.comp`: "The rows' prefix sum climbs from 0 to 1" fails, 7 of 10 (run b20). A race: another run, or another GPU, need not repeat these numbers.
-a `barrier()` after a round's writes, before the next round | measured without it, in `rows.comp`: the sunlit side 0.2172, 9 of 10 (run b09). A race.
-a `barrier()` after the weights are written, before the first round | measured without it: 10 of 10 (run b10). This GPU happened to have every weight written before any read; it is still a data race ([Lesson 58](lesson:58#step-6), Step 6), so it is checked only by reading it.
-the distances 1 to 128 along a row, 1 to 64 down the rows | measured with the rows' rounds stopping at 64: the sunlit side 0.2172, 9 of 10 (run b13); the marginal's at 32: 0.0724, 8 of 10 (run b22).
-the inclusive sum, each entry over the last | measured not divided, in the rows: both checks of the sun row's strip fail, 6 of 10 (run b12); in the marginal: both checks of the rows' strip, 6 of 10 (run b21). An exclusive sum, each entry without its own weight, passed, 10 of 10 (run b11): the table is then one texel late, each texel drawn with its left neighbour's chance; a row's texel 0 is never drawn and its last texel takes two shares. Both are wrong only where neighbours differ, at the sun's edge and at phi = 0, where they are nearly equal: checked only by reading it.
-== The passes
-a barrier between `rows.comp` and `marginal.comp`, and between `marginal.comp` and the picture | measured without the first: stage 4, "WRITE_AFTER_WRITE hazard detected ... [marginal]" (run b14); without the second: stage 4, "READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer 0xd000000000d[marginal], which was previously written by another vkCmdDispatch command" (run b15), both layer 1.4.357, through the framework's own messenger, which lets the call go on; the framework fails the run at its end.
-the strips: the marginal's `cdf` in rows 256 to 271, 4 pixels an entry, times (0.6, 0.9, 1.0); row 55's `cdf` in rows 272 to 287, 2 pixels an entry, times (1.0, 0.75, 0.4) | the checks read them: row 264 and row 280, one row of each strip, must never fall, and end at (153, 230, 255) and (255, 191, 102).
+```
+std::array<float, 8> running{1.f, 1.f, 1.f, 1.f, 9.f, 1.f, 1.f, 1.f};  // eight texels' weights
+Round(running, 1);                // 1 2 2 2 10 10 2 2: each plus its left neighbour
+Round(running, 2);                // 1 2 3 4 12 12 12 12
+Round(running, 4);                // 1 2 3 4 13 14 15 16: entry k is the sum of texels 0 to k
+float total = running[7];         // 16
+float step4 = running[4] / total; // 0.8125: texel 4 owns the step from 0.25 to 0.8125, 9 of 16
+```
 
-@checks The four strip checks start passing: both sums climb from 0 to 1 and end at 1. 7 of 10.
-
+@question 8 0
+**A row's rounds.** Distances 1, 2, 4 ... below 256: how many rounds?
 @hint
-Write the rounds once in `rows.comp`, then copy them into `marginal.comp` with 128 for 256. The `add` is read before
-the first `barrier()` of the round and added after it: an invocation must not write its entry while its neighbour to
-the right may still be reading it. The trap: every `barrier()` is outside any `if`, so every invocation of the group
-reaches it.
+Doubling from 1 until 256.
+@worked
+1, 2, 4, 8, 16, 32, 64, 128: eight.
+@end
 
-@pseudo
-rows.comp, after the texel:
-    running[column] = weight; barrier()
-    for distance = 1; distance < 256; distance *= 2:
-        add = column >= distance ? running[column - distance] : 0
-        barrier()
-        running[column] += add
-        barrier()
-    total = running[255]
-    rows.cdf[row * 256 + column] = running[column] / total
-    column == 0: marginal.rowTotal[row] = total
+@question 7 0
+**The marginal's rounds.** The same below 128?
+@hint
+One fewer.
+@worked
+1 to 64: seven.
+@end
 
-marginal.comp: running[row] = rowTotal[row]; barrier(); the same rounds
-    to 128; cdf[row] = running[row] / running[127]
-    row == 0: marginal.total = running[127]
+@question 4 0
+**A number in the table.** u = 0.5 in the eight entries of the trace, over 16: which texel?
+@hint
+The first entry above 0.5.
+@worked
+0.0625, 0.125, 0.1875, 0.25, then 0.8125: texel 4.
+@end
 
-frame: rows (128 groups); barrier; marginal (1 group); barrier; picture
-picture.comp, under the map:
-    y < 272: marginal.cdf[x / 4] * (0.6, 0.9, 1.0)
-    y < 288: rows.cdf[55 * 256 + x / 2] * (1.0, 0.75, 0.4)
-    else, for now: black
+@question 0.5625 0
+**Its chance.** The chance that a uniform u picks texel 4?
+@hint
+The height of its step.
+@worked
+0.8125 - 0.25 = 0.5625, 9 / 16: its weight over the total.
+@end
+
+**Write** in `rows.comp`: the rows and the marginal as the README gives them, both `writeonly`, a `shared` array of
+256, and the sum after the texel; `marginal.comp` (local size 128, the marginal read and written, its own `shared`
+array of 128); in `picture.comp`, the two buffers `readonly`, `kSunRow` and `kBallsTop`, and the strips. Its edge
+cases: every `barrier()` outside any `if`, so that every invocation of the group reaches it; the `add` read before the
+round's first `barrier()` and added after it; an invocation with no entry that far to its left adds 0; each entry over
+the last one; invocation 0 alone writes the total, `rowTotal[r]` in `rows.comp` and `total` in `marginal.comp`.
+
+**And in C++.** One more pipeline, `rowTotals_`, from `"Shaders/marginal.comp"`; each frame runs it as one group
+between `rows.comp` and the picture, with Step 14's barrier before it and the same barrier again after it.
+
+@byhand
+Q: No `barrier()` after a round's reads, in `rows.comp`?
+A: An invocation can overwrite an entry its neighbour has not read yet: a data race. Here both checks of the sun row's strip fail and the right ball comes out white, 6 of 10 (run b08); in `marginal.comp`, "The rows' prefix sum climbs from 0 to 1" fails, 7 of 10 (run b20). Another run, or another GPU, need not repeat these numbers.
+Q: No `barrier()` after a round's writes, in `rows.comp`?
+A: The sunlit side 0.2172, 9 of 10 (run b09). On lavapipe it acted exactly like rounds that stop at 64 (run b13, the same numbers), though it is still a race.
+Q: No `barrier()` before the first round?
+A: All ten pass, every value the same as the [[reference]]'s (run b10): on this GPU every weight happened to be written before any read. It is still a data race: checked only by reading.
+Q: The rows' rounds stop at distance 64, or the marginal's at 32?
+A: They add only the nearest 128 or 64 entries, and the table's steps are no longer the weights: the sunlit side 0.2172, 9 of 10 (run b13); 0.0724, 8 of 10 (run b22).
+Q: The rows' entries not divided by the row's total, or the marginal's by the map's?
+A: The table runs to the total, and a number below 1 never reaches most of it: both checks of the sun row's strip fail, 6 of 10 (run b12); both of the rows' strip, 6 of 10 (run b21).
+Q: An exclusive sum, each entry without its own weight?
+A: All ten pass, the sunlit side 0.5943 (run b11). The table is one texel late: each texel is drawn with its left neighbour's chance, a row's texel 0 never, its last texel with two shares. That is wrong only where neighbours differ, at the sun's edge and at phi = 0, where they are nearly equal. Checked only by reading.
+Q: No barrier between `rows.comp` and `marginal.comp`?
+A: Stage 4 stops. The layer 1.4.357 reports, through the framework's own messenger, which lets the call go on: "vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkBuffer 0xd000000000d[marginal], which was previously written by another vkCmdDispatch command." The regions came out as the [[reference]]'s; the framework then fails the run at its end, "The validation layer reported 1 error(s)" (run b14). The handle is this run's and may differ in yours.
+Q: No barrier between `marginal.comp` and the picture?
+A: Stage 4 again: "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer 0xd000000000d[marginal], which was previously written by another vkCmdDispatch command." (run b15).
+
+@nudge
+In one round, which must every invocation finish first: reading its neighbour's entry, or writing its own?
+
+@nudge
+After the last round, which entry holds the row's total?
 
 @mine
 
 @seen Two strips under the map: the rows' sum, dark until the sun's rows and then a jump to blue-white; the sun row's, dark until the sun's texels and then a jump to orange. 7 of 10.
 
-## Step 16 · The ball under the map, cosine-weighted {think}
+## Step 16 · The ball under the map, cosine-weighted {think sim=16}
 
-@job
-`picture.comp` again: under the strips, the white ball twice, two panels of 256 by 224, each pixel on it an estimate of
-the light it sends to the eye with 64 cosine-weighted directions: the map looked up in each direction, times the
-cosine, over the pdf, times `albedo / pi`. A ray that misses the ball shows the map in its direction. For now the right
-ball is cosine-weighted too: Step 17 gives it the map's directions.
+`picture.comp` again: under the strips, the white ball twice, two panels of 256 by 224, each pixel on it an estimate
+with 64 cosine-weighted directions. Step 17 gives the right ball the map's directions.
 
-@idea
-1. **The map looked up by a direction.** The inverse of Step 14's texel direction: `theta = acos(d.y)`,
-   `phi = atan(d.z, d.x)`, plus 2 pi when below 0; the column `phi / (2 pi) x 256`, the row `theta / pi x 128`, each
-   kept to its last. Lesson 40 looked a cube map up by a direction ([Lesson 40](lesson:40#step-2), Step 2); a
-   latitude-longitude map is looked up by these two angles.
-2. **What a diffuse ball sends.** Lesson 40's irradiance ([Lesson 40](lesson:40#step-3), Step 3): the light from
-   every direction of the hemisphere, times its cosine, added up; a diffuse [[surface]] sends `albedo / pi` of it to every
-   direction. Estimated with cosine-weighted directions, a sample is `(albedo / pi) L cos(theta) / (cos(theta) / pi)`,
-   which is `albedo x L`: the cosine cancels, as in Lesson 135's Step 2.
-3. **The same camera as App A,** in a panel 256 wide and 224 tall: the screen's x stretched by 256 / 224 so that the
-   ball stays round, and the ball's normal the hit point itself.
-4. **Speckles, and why.** The sun's 42 texels cover 0.0247 steradians, a fifth of 1% of the sphere; a cosine-weighted direction lands in them
-   with a chance of at most 0.0079, 1 in 127 (`renders/share.out`). A pixel's 64 samples catch the sun mostly once or
-   not at all, and one that does is far brighter than its neighbours: a cosine-weighted ball's sunlit side is
-   speckled. The right ball made cosine-weighted, as the left one is, spreads by 0.3259 there (run b01, Step 7).
+**The maths, whole.**
 
-@plan
-1. `picture.comp`: the push block as the README gives it; `kPi`; next to `kBallsTop`, the constants `kEye` of (0, 0, 4),
-   `kTanHalf` of `0.32`, `kAlbedo` of `0.8` in each channel. `Hash()` and `Random()` as App A's.
-2. `TexelOf()` of a direction: theta and phi as above, the texel's index; `Lookup()` of a direction, that texel's
-   light. `AboutNormal()` as App A's.
-3. `main`, under the strips: the panel's width, half the image's, and its height, the image's less `kBallsTop`;
-   `fromMap` when x is in the right half; the pixel's centre in its panel from -1 to 1, its x times the width over the
-   height; the ray as App A's.
-4. The ball as App A's; a ray that misses: `imageStore()` of `Lookup()` of the ray, each channel at most `1.0`.
-5. The state and the sum as App A's. `samples` times, for now the same in both panels: r, then phi; the direction
-   `AboutNormal()` of `cos()` of phi times `sqrt()` of r, `sin()` of phi times it, and `sqrt()` of 1 less r; the pdf
-   `dot()` of n and l, kept from going below `0.0`, over pi.
-6. The cosine; if it is `0.0` or below, or the pdf is not above `0.0`, go on. Else add `kAlbedo` over pi times
-   `Lookup()` of l times the cosine over the pdf.
-7. The estimate is the sum over `samples`; `imageStore()` it, each channel at most `1.0`.
+- **The map looked up by a direction**, the inverse of Step 14's texel direction: `theta = acos(d.y)`,
+  `phi = atan(d.z, d.x)`, plus 2 pi when below 0; the column `phi / (2 pi) x 256`, the row `theta / pi x 128`, each
+  kept to its last. Lesson 40 looked a cube map up by a direction ([Lesson 40](lesson:40#step-2), Step 2); a
+  latitude-longitude map is looked up by these two angles.
+- **What a diffuse ball sends.** Lesson 40's irradiance ([Lesson 40](lesson:40#step-3), Step 3): the light from every
+  direction of the hemisphere times its cosine, added up; a diffuse [[surface]] sends `albedo / pi` of it to every
+  direction. A cosine-weighted sample is `(albedo / pi) L cos(theta) / (cos(theta) / pi)`, which is `albedo x L`: the
+  cosine cancels.
+- **The camera,** App A's, in a panel 256 wide and 224 tall: the screen's x stretched by 256 / 224 so that the ball
+  stays round. A ray that misses shows the map in its direction.
+- **Speckles.** The sun's 42 texels cover 0.0247 steradians; a cosine-weighted direction lands in them with a chance
+  of at most 0.0079, 1 in 127 (`renders/share.out`, worked out with numpy). A pixel's 64 samples catch the sun mostly
+  once or not at all, and one that does is far brighter than its neighbours.
 
-@rules
-the diffuse BRDF `albedo / pi` | it sends `albedo` of the light arriving, no more. Measured with `albedo` alone: the shaded side 0.7367, and "The ball's shaded side is the sky's light times albedo / pi" fails, 7 of 10 (run b16).
-the look-up: theta `acos(d.y)` from the zenith, phi `atan(d.z, d.x)` from 0 to 2 pi | the inverse of the map's own directions (Step 14). Measured with theta from the nadir: the light comes from the wrong half of the sky, 8 of 10 (run b17); with `atan(d.x, d.z)`: from the wrong side, 9 of 10 (run b19).
-a direction below the [[surface]] adds 0 and still counts | as App A's; Step 17's run b07 measures it for the map's directions.
+The sun's own direction looked up, on the CPU:
 
-@checks "The ball's shaded side is the sky's light times albedo / pi" starts passing, and so does "Directions from the map light the shaded side right too", since the right ball is cosine-weighted for now and right on average. Its grain on the sunlit side, 0.3259, and that side's mean fail.
+```
+glm::vec3 d = glm::normalize(glm::vec3{-0.90f, 0.20f, 0.30f});  // towards the sun: (-0.928, 0.206, 0.309)
+float theta = std::acos(d.y);                                    // 1.363: 78.1 degrees from the zenith
+float phi = std::atan2(d.z, d.x);                                // 2.820: 161.6 degrees, already above 0
+uint32_t column = std::min(uint32_t(phi / (2.f * kPi) * 256.f), 255u);  // 114
+uint32_t row = std::min(uint32_t(theta / kPi * 128.f), 127u);           // 55: texel 55 x 256 + 114 = 14194
+glm::vec3 ground{0.20f, 0.17f, 0.14f};                           // the light of a texel below the horizon
+glm::vec3 sample = glm::vec3{0.8f} / kPi * ground * 0.5f / (0.5f / kPi);  // (0.16, 0.136, 0.112): albedo x L
+```
 
+(`std::atan2(y, x)` is GLSL's `atan(y, x)`; the last line is one cosine-weighted sample, cos(theta) 0.5, of a texel of
+ground.)
+
+@question 16448 0
+**Straight ahead.** The texel index of the direction (0, 0, 1)?
 @hint
-GLSL's `atan(y, x)` takes two arguments, the y first, and returns -pi to pi. The trap: the look-up must be the inverse
-of `rows.comp`'s direction, axis for axis, or every sample reads the light of another direction.
+theta is pi / 2 and phi is pi / 2.
+@worked
+Row 0.5 x 128 = 64, column 0.25 x 256 = 64: 64 x 256 + 64 = 16448.
+@end
 
-@pseudo
-TexelOf(d): theta = acos(clamp(d.y, -1, 1)); phi = atan(d.z, d.x)
-    phi < 0: phi += 2 pi
-    column = min(uint(phi / (2 pi) * 256), 255)
-    row = min(uint(theta / pi * 128), 127)
-    return row * 256 + column
-Lookup(d) = map.texel[TexelOf(d)].rgb
+@question 0.16 0.001
+**A sample of the ground.** Albedo 0.8, a cosine-weighted direction to a texel whose red is 0.2: the sample's red?
+@hint
+The cosine cancels against the pdf.
+@worked
+0.8 x 0.2 = 0.16, whatever the cosine.
+@end
 
-main, under the strips:
-    panelWidth = 256; panelHeight = 224; fromMap = x >= 256
-    screen = ((x % 256, y - 288) + 0.5) / (256, 224) * 2 - 1,
-             its x times 256 / 224
-    ray, ball, n as App A's; miss: imageStore(min(Lookup(ray), 1))
-    for s in 0 .. samples - 1 (both panels, until Step 17):
-        r, phi; l = AboutNormal((cos phi sqrt r, sin phi sqrt r,
-                                 sqrt(1 - r)), n); pdf = max(n.l, 0) / pi
-        c = dot(n, l); c <= 0 or not pdf > 0: continue
-        sum += kAlbedo / pi * Lookup(l) * c / pdf
-    imageStore(min(sum / samples, 1))
+@question 1.143 0.001
+**The stretch.** The screen's x is stretched by?
+@hint
+The panel's width over its height.
+@worked
+256 / 224 = 1.143.
+@end
+
+**Write** in `picture.comp`: the push block as the README gives it, `kPi`, `kEye`, `kTanHalf` and `kAlbedo`, `Hash`
+and `Random` as App A's, `TexelOf` and `Lookup` of a direction, the basis, then the two balls. Its edge cases: `atan`
+with the y first; phi below 0 raised by 2 pi; `acos` of d.y kept from -1 to 1; the column and the row each at most
+their last; a ray that misses stores the map in its direction, each channel at most 1; a sample whose `n . l` is 0 or
+below, or whose pdf is not above 0, adds nothing and still counts; the sum over `samples`, each channel at most 1. Both
+balls cosine-weighted for now.
+
+@byhand
+Q: The diffuse BRDF `albedo`, not `albedo / pi`?
+A: Every sample is pi times too bright: the shaded side 0.7367, pi times its 0.2345, and "The ball's shaded side is the sky's light times albedo / pi" fails, 7 of 10 (run b16).
+Q: theta measured from the nadir in the look-up?
+A: The light comes from the wrong half of the sky: the sunlit side 0.2639, 8 of 10 (run b17).
+Q: `atan(d.x, d.z)`?
+A: The light comes from the wrong side: the sunlit side 0.2395, 9 of 10 (run b19).
+Q: The right ball cosine-weighted, as this step leaves it?
+A: Speckled where the sun lights it: its grain 0.3259, and "The map's own directions leave little grain on the sunlit side" fails (run b01, pictured in Step 7).
+
+@nudge
+The look-up must undo Step 14's direction [[axis]] for [[axis]]. Which of d's three numbers holds cos(theta)?
+
+@nudge
+For a cosine-weighted sample, what is left of `(albedo / pi) L cos(theta) / pdf`?
 
 @mine
 
 @seen Two balls under the sky, both speckled on the side towards the sun, where a few pixels' samples caught it. 8 of 10: the right ball's two checks wait for Step 17.
 
-## Step 17 · Directions from the map's light {think}
+## Step 17 · Directions from the map's light {think sim=17}
 
-@job
 `picture.comp` again: the right ball now draws its directions from the map's light, each with its own pdf, while the
-left ball stays cosine-weighted. A row by a binary search of the rows' prefix sum, a column by one of that row's, a
-point inside the texel, and the pdf over directions. Nothing else changes: the same sample, the same sum, the same 64.
-This is App B's step of the lesson's technique, and the right ball's grain check is the one that fails without it.
+left ball stays cosine-weighted. Without it the right ball's grain check fails.
 
-@idea
-1. **Searching the table.** A uniform number u falls in one step of a prefix sum: the first entry above u. A binary
-   search finds it in 7 looks among 128 rows and 8 among 256 columns: keep a low and a high end, look at the middle,
-   and keep the half that holds the first entry above u.
-2. **A row, then a column.** The rows' prefix sum draws a row with the chance of its total over the map's; that row's
-   own prefix sum draws a column with the chance of its weight over the row's total. Together: a texel with the chance
-   of its weight over the map's total.
-3. **A point inside the texel.** Two more numbers place the direction anywhere in the texel, theta from `pi row / 128`
-   to `pi (row + 1) / 128`, phi likewise, so that every direction can be drawn, not only the texels' centres.
-4. **The pdf over directions.** Over the map's rectangle of 1 by 1, the texel's chance is spread over its area of
-   1 / (256 x 128): a density of the weight over the total times 256 x 128. With s and t the map's coordinates,
-   `d(omega) = 2 pi^2 sin(theta) d(s) d(t)` (phi runs over 2 pi, theta over pi, and a patch of directions is
-   `sin(theta) d(phi) d(theta)`), so the pdf over directions is that density over `2 pi^2 sin(theta)`, with this
-   direction's own theta. Then a sample of the sun's texels is nearly the same every time: the sunlit side 0.0611
-   where the right ball, cosine-weighted, is 0.3259.
+**The maths, whole.**
 
-@figure mapdraw
+- **Searching the table.** A uniform number u falls in one step of a prefix sum: the first entry above u. A binary
+  search finds it: keep a low and a high end, look at the middle, and keep the half that holds the first entry above u.
+- **A row, then a column.** The marginal's sum draws a row with the chance of its total over the map's; that row's
+  own sum draws a column with the chance of its weight over the row's total. Together: a texel with the chance of its
+  weight over the map's total.
+- **A point inside the texel.** Two more numbers place the direction anywhere in it, theta from `pi row / 128` to
+  `pi (row + 1) / 128`, phi likewise, so that every direction can be drawn, not only the texels' centres.
+- **The pdf over directions.** The chance of a texel is its weight over the total; spread over its area of the map,
+  1 / (256 x 128) of it, that is the weight over the total times 256 x 128. Over the map phi runs across 2 pi and
+  theta down pi, and a direction's `d(omega)` is `sin(theta) d(phi) d(theta)`, so a unit of the map's area is
+  `2 pi^2 sin(theta)` of directions: the pdf over directions is the weight over the total, times 256 x 128, over
+  `2 pi^2 sin(theta)`, with the direction's own theta.
 
-@plan
-1. `FindRow()` of a number u: low `0u`, high `kHeight` less one; while low is below high, the middle; if the
-   marginal's `cdf` there is above u, high is the middle, else low is the middle plus one; return low.
-   `FindColumn()` of a row and u: the same over the rows' `cdf` from the row times `kWidth`.
-2. In the loop, the left ball keeps the cosine-weighted draw; the right ball: the row from `FindRow()` of a number, the
-   column from `FindColumn()` of the row and the next number; theta, pi times the row plus a number, over `kHeight`;
-   phi, 2 pi times the column plus a number, over `kWidth`; l from theta and phi as `rows.comp` makes a direction.
-3. The pdf: the texel's weight, the `a` of the map at the row times `kWidth` plus the column, over the marginal's
-   `total`, times `kWidth` times `kHeight`, over 2 pi squared times `sin()` of theta.
+The map, its weights and both prefix sums worked on the CPU in doubles by `rows.comp`'s and `marginal.comp`'s
+formulas; `FindRow` and `FindColumn` are the two searches in C++, `weights` the map's weights and `total` their sum,
+8786:
 
-@rules
-the pdf `weight / total x 256 x 128 / (2 pi^2 sin(theta))` | it is the density l was drawn with. Measured without the `sin(theta)`: the sunlit side 0.6546, 8 of 10 (run b02); without the 256 x 128: white, 8 of 10 (run b03); not over the total: black, 8 of 10 (run b04).
-the row by the rows' prefix sum, the column by that row's, each the first entry above a number | the two together draw a texel with the chance of its weight. Measured with the right ball cosine-weighted too, Step 16's state: its grain 0.3259, and "The map's own directions leave little grain on the sunlit side" fails (run b01).
-a direction below the [[surface]] adds 0 and still counts | on the shaded side most of the map's directions go to the sun, behind the [[surface]]. Measured divided by the samples that counted: the shaded side 0.7376, 8 of 10 (run b07).
-a point drawn inside the texel | measured with every direction at its texel's centre: 10 of 10, the sunlit side 0.5963 where the app gives 0.5920 (run b06). The directions then come from 32,768 points only, which no check here can see: checked only by reading it.
-the weight with its `sin(theta)` (Step 14) | measured without it: 10 of 10, the sunlit side 0.5905 and its grain 0.0751 (run b05). The pdf is worked out from the same weights, so the estimate stays right; only more directions go to the poles, where a texel is small: checked only by reading it.
+```
+uint32_t row = FindRow(0.5f);               // 55: the marginal's sum passes 0.5 there, 0.436 at row 54, 0.519 at 55
+uint32_t column = FindColumn(row, 0.5f);    // 115: row 55's sum passes 0.5 there, 0.492 at 114, 0.598 at 115
+float theta = kPi * (row + 0.5f) / 128.f;   // 1.362: the texel's centre, inside the sun
+float weight = weights[row * 256u + column];  // 76.9
+float pdf = weight / total * 256.f * 128.f / (2.f * kPi * kPi * std::sin(theta));  // 14.85
+```
 
-@checks "The map's own directions leave little grain on the sunlit side" and "Samples from the map are divided by their own pdf" start passing: all ten pass.
+A cosine-weighted direction's pdf is at most 1 / pi, 0.318, so the map's draw picks this direction at least 46 times
+as often, and divides each of those samples by a pdf as much larger. The sun's samples then bring back nearly the
+same every time: the sunlit side's grain is 0.0611 where the right ball, cosine-weighted, has 0.3259.
 
+@question 7 0
+**The looks.** How many looks does `FindRow` take among 128 rows?
 @hint
-Both searches are one loop each; they differ only in the buffer they look into. Four numbers a sample: the row's, the
-column's, and two inside the texel. The trap: the `sin(theta)` in the pdf is of the direction's own theta, the one
-just drawn, which may be anywhere in the texel.
+Each look halves the rows still in play.
+@worked
+128, 64, 32, 16, 8, 4, 2, then 1: seven.
+@end
 
-@pseudo
-FindRow(u): low = 0, high = 127
-    while low < high: middle = (low + high) / 2
-        marginal.cdf[middle] > u ? high = middle : low = middle + 1
-    return low
-FindColumn(row, u): the same over rows.cdf[row * 256 + 0 .. 255]
+@question 55 0
+**The row.** `FindRow(0.5)`?
+@hint
+The trace's comment gives the sums at rows 54 and 55.
+@worked
+Row 55: the first whose entry, 0.519, is above 0.5.
+@end
 
-in the loop, the left ball as before, then the right ball:
-    row = FindRow(Random); column = FindColumn(row, Random)
-    theta = pi (row + Random) / 128; phi = 2 pi (column + Random) / 256
-    l = (sin theta cos phi, cos theta, sin theta sin phi)
-    pdf = map.texel[row * 256 + column].a / marginal.total * 256 * 128
-          / (2 pi^2 sin(theta))
+@question 14.85 0.05
+**The sun's pdf.** At the centre of texel (115, 55)?
+@hint
+76.9 / 8786 x 32768 / (2 pi^2 sin(78.0 degrees)).
+@worked
+76.9 / 8786 x 32768 = 286.8; 2 pi^2 x 0.978 = 19.31; 286.8 / 19.31 = 14.85.
+@end
+
+@question 0.033 0.001
+**A plain texel.** The pdf at the centre of texel (64, 64), ground at the horizon, weight 0.174?
+@hint
+sin(theta) is nearly 1 there.
+@worked
+0.174 / 8786 x 32768 / (2 pi^2 x 1.000) = 0.033.
+@end
+
+**Write** in `picture.comp`: `FindRow` and `FindColumn`, and the right ball's draw and pdf. Its edge cases: the row's
+number first, then the column's, then the two inside the texel, theta's first; each search over `kHeight` or `kWidth`
+entries, low from 0 and high the last; the pdf with the `sin(theta)` of the direction just drawn, not of the texel's
+centre; a pdf not above 0 adds nothing and still counts, as Step 16's.
+
+@byhand
+Q: The pdf without its `sin(theta)`?
+A: The sunlit side 0.6546, 8 of 10 (run b02).
+Q: Without the 256 x 128?
+A: The right ball white, 8 of 10 (run b03).
+Q: The weight not over the map's total?
+A: The right ball black, 8 of 10 (run b04).
+Q: Divided by the samples that counted?
+A: On the shaded side about two thirds of the map's directions fall behind the [[surface]], the sun's among them, and add nothing: averaged over the third that count, the shaded side is 0.7376, three times its 0.2345, 8 of 10 (run b07).
+Q: Every direction at its texel's centre?
+A: All ten pass, the sunlit side 0.5963 where the app gives 0.5920 (run b06). The directions then come from 32,768 points only, which no check here can see: checked only by reading.
+Q: The weights made without `sin(theta)` in Step 14?
+A: All ten pass, the sunlit side 0.5905 and its grain 0.0751 (run b05). The pdf is worked out from the same weights, so the estimate stays right; only more directions go to the poles, where a texel is small. Checked only by reading.
+
+@nudge
+Two numbers choose the texel. What do the other two numbers of a sample choose?
+
+@nudge
+Which theta goes into the pdf's sine: the texel's centre, or the direction's?
 
 @mine
 
-@seen The right ball turns smooth on its sunlit side, lit from the left, its shaded side a little grainy, where most of its samples went to the sun behind it. App B passes all five stages, 10 of 10.
+@seen The right ball turns smooth on its sunlit side, lit from the left, its shaded side still grainy, nearly as grainy as the sunlit side, since about two thirds of its samples fall behind the [[surface]]. App B passes all five stages, 10 of 10.
 
 # Run it
 
 ## Step 18 · Run it {quick}
 
 ```
-REM Linux: ./RunApps.sh 137
 RunApps.bat 137
 ```
 
-**Done when** all five stages pass for both apps: App A 6 of 6, App B 10 of 10. `RunApps` was run here on Linux, with
-the course's GPU, lavapipe, through the app simulation, each app on its own (`sim/final_a.txt` and `sim/final_b.txt`). No window has been opened here (the machine
-has no display), and the apps have not been run on Windows or on a hardware GPU.
+**Done when** both apps pass all five stages: App A 6 of 6, App B 10 of 10. Each step's What you see now comes from
+`RunApps` run here with the course's [[reference]] framework in place of yours. In a window, `RunApps.bat 137a window` and
+`RunApps.bat 137b window`; both finished apps ran so here, each capture checked against its spec, and each run printed
+`validation errors: 0` (`renders/window.out`): the framework's messenger, as in Step 7, logs and counts what the layer
+reports.
+
+@terminal renders/window.out
+
+Their checks are ranges, measured with 21 seeds (Step 6). No run here used another GPU.
 
 @box At work
-Production path tracers draw their bounce directions from the material's own lobe, or from a shape close to it, for
-exactly this reason; for materials with several lobes they choose one lobe at random first. Environment maps are often drawn
-from with App B's two levels of prefix sums: PBRT (4th edition, Section A.5.5, "Piecewise-Constant 2D Distributions")
-draws a row from the marginal, then a column from that row's own distribution, and names environment maps as a use.
-Where the lobe is
-narrow and the light is small, or the light is behind the [[surface]], one way alone does badly: Lessons 140 and 141 take
-that up, drawing from the lights and mixing the two ways.
+Production path tracers draw their bounce directions from the [[material]]'s own lobe, or from a shape close to it, so
+that each sample brings back nearly the same; for [[materials]] with several lobes they choose one lobe at random
+first. Environment maps are often drawn from with App B's two levels of prefix sums: PBRT (4th edition, Section A.5.5,
+"Piecewise-Constant 2D Distributions") draws a row from the marginal, then a column from that row's own distribution,
+and names environment maps as a use. Where the lobe is narrow and the light is small, or the light is behind the
+[[surface]], one way alone does badly: Lessons 140 and 141 take that up, drawing from the lights and mixing the two
+ways.
 @end
 
 # Where this shows up next

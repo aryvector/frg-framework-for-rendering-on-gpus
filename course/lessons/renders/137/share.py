@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """App B's map worked out on the CPU, in doubles, by rows.comp's formulas: how much of the map's weight the sun's texels
 hold (the share of the directions drawn from the map that go to the sun), the rows' prefix sum at a few rows, and the
-chance that a cosine-weighted direction meets the sun's texels.  python3 share.py > share.out"""
+chance that a cosine-weighted direction meets the sun's texels.  python share.py > share.out"""
 import numpy as np
 
 W, H = 256, 128

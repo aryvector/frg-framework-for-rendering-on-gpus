@@ -111,8 +111,8 @@ const vec3  kAlbedo  = vec3(0.8);
   `samples`. The left panel stores their sum, the middle the cosine share, the right the map share, each channel at
   most 1.
 - **The searches**: any search that finds the first entry above the number will do. On lavapipe, the course's GPU, this
-  shader with Lesson 137's search, a low and a high end meeting, crashed (exit code 139); the search by halves of
-  Lesson 141, Step 18 ran.
+  shader with Lesson 137's search, a low and a high end meeting, crashed (exit code -1073741819, 0xC0000005, an
+  access violation); the search by halves of Lesson 141, Step 18 ran.
 
 ## Options
 

@@ -23,7 +23,7 @@ def route():
 
 def stream():
     """Steps 2 and 9: a pixel's seed, and each draw: a step, then a permutation of the new state."""
-    s = Svg(760, 300, 'l139-stream')
+    s = Svg(760, 190, 'l139-stream')
     s.box(10, 20, 240, 56, ['the seed: PixelRng', '`PcgHash(index ^ PcgHash(frame))`'], 'blue', 11, bold_first=True)
     s.arrow(250, 48, 266, 48)
     s.box(268, 20, 250, 56, ['the step: no fixed point', '`state * 747796405 + 2891336453`'], 'purple', 11, bold_first=True)
@@ -35,37 +35,6 @@ def stream():
     s.arrow(640, 76, 640, 118)
     s.box(270, 120, 220, 50, ['a float in [0, 1)', 'the top 24 bits, x 2^-24'], 'amber', 12, bold_first=True)
     s.arrow(528, 145, 492, 145)
-    s.text(10, 214, 'From state 0 the step goes to 2891336453: a stream never sticks. The old hash sent 0 to 0.', 12, INK)
-    s.text(10, 236, 'Every part is one-to-one on 32 bits, so distinct pixel indices give distinct seeds: none repeat.', 12, INK)
-    s.text(10, 258, 'The top 24 bits fit a float exactly: the largest is 1 - 2^-24, never 1.', 12, INK)
-    s.text(10, 280, 'All 32 bits over 2^32 would round 0xFFFFFFFF up to exactly 1.0.', 12, INK)
-    return s.html()
-
-
-def repeats():
-    """Step 10: CountRepeatedSeeds on seven seeds: a sorted copy, then each seed compared with the one before it."""
-    seeds = [9, 5, 3, 5, 9, 8, 5]
-    ordered = sorted(seeds)
-    s = Svg(760, 256, 'l139-repeats')
-    s.text(20, 18, "the caller's seeds, left as they are", 12, INK, bold=True)
-    for i, v in enumerate(seeds):
-        s.box(20 + i * 62, 28, 50, 34, [str(v)], 'grey', 13)
-    s.arrow(200, 66, 200, 102)
-    s.text(212, 90, 'a copy, sorted: equal seeds now side by side', 11, SOFT)
-    s.text(20, 118, 'the sorted copy', 12, INK, bold=True)
-    count = 0
-    for i, v in enumerate(ordered):
-        same = i > 0 and v == ordered[i - 1]
-        count += same
-        s.box(20 + i * 62, 128, 50, 34, [str(v)], 'green' if same else 'blue', 13)
-        if i > 0:
-            x1, x0 = 20 + i * 62 + 25, 20 + (i - 1) * 62 + 25
-            s.path(f'M{x1},162 C{x1},182 {x0},182 {x0},164')
-            s.text((x0 + x1) / 2, 198, '+1' if same else '0', 11, GREEN if same else SOFT, 'middle', bold=same)
-    s.text(470, 140, 'from the second seed on, each is compared', 12, INK)
-    s.text(470, 158, 'with the one before it; an equal one counts 1', 12, INK)
-    s.text(20, 224, f'{len(seeds)} seeds, {len(set(seeds))} different: {count} repeats, each one a seed equal to the one before it.', 12, INK)
-    s.text(20, 242, 'With no seeds, or one, there is nothing to compare: 0.', 12, INK)
     return s.html()
 
 

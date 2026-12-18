@@ -23,7 +23,7 @@ def route():
 
 
 def loop():
-    """Steps 1 and 9: the bounce loop, and the test's numbers through it."""
+    """Steps 1 and 9: the bounce loop, and Step 1's path through it."""
     s = Svg(760, 330, 'l134-loop')
     s.box(10, 40, 150, 50, ['the camera ray', 'T = (1, 1, 1), L = 0'], 'blue', 12, bold_first=True)
     s.box(200, 40, 150, 50, ['step k', 'what did it find?'], 'purple', 12, bold_first=True)
@@ -37,7 +37,7 @@ def loop():
     s.path('M575,14 C575,0 275,0 275,38')
     s.text(262, 22, 'k + 1', 10, SOFT, 'end')
     s.text(10, 168, 'T, the throughput: how much of whatever light the path finds next still reaches the camera.', 12, INK)
-    s.text(10, 192, "The test '0 bounces is what the camera sees directly': three walls, each emitting 1 and reflecting 0.5.", 12, INK, bold=True)
+    s.text(10, 192, "Step 1's path: three walls, each emitting 1 and reflecting 0.5.", 12, INK, bold=True)
     cols = [(10, 'step 0'), (200, 'step 1'), (390, 'step 2')]
     for k, (x, name) in enumerate(cols):
         t_in = 0.5 ** k

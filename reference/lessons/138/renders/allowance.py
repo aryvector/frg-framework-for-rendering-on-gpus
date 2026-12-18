@@ -2,7 +2,7 @@
 FramesToReach and ExpectedNoise as the answer computes them, in Python's float (IEEE double, as C++'s double), once with
 'at most target x (1 + 1e-12)' and once with 'at most target + 1e-12', on every input frg/tests/Test138Accumulation.cpp
 gives FramesToReach.
-    python3 allowance.py > allowance.out"""
+    python allowance.py > allowance.out"""
 import math
 
 def expected_noise(sigma, s, frames):

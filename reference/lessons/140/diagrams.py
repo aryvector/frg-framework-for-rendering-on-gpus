@@ -61,7 +61,7 @@ def scene():
     # The plate: y = 0.51, x 0.34 to 0.62, above the cameras' start (0.5), so no camera ray meets it.
     s.rect(X(0.34), Y(0.51) - 4, 0.28 * scale, 4, 'grey', 1)
     s.text(X(0.62) + 8, Y(0.51) + 2, 'the plate, y = 0.51: only its shadow shows', 11, SOFT)
-    s.text(40, 310, 'From under the lamp\'s centre, 7.3% of cosine-weighted bounces hit it; from a corner, 0.9%.', 12, INK)
+    s.text(40, 310, 'From under the lamp\'s centre, 7.35% of cosine-weighted bounces hit it; from (2, 2), 1.0%.', 12, INK)
     s.text(40, 332, 'Both halves show this same floor under this same lamp: the two ways are drawn apart only to be seen.', 12, INK)
     return s.html()
 
@@ -70,7 +70,7 @@ def samples():
     """Steps 2 and 3: what one sample brings back in each half, under the lamp and far from it."""
     s = Svg(760, 230, 'l140-samples')
     s.box(20, 20, 350, 140, ['BRDF sampling', 'a hit: albedo x emission = 4; a miss: 0',
-                             'under the lamp: a hit 7.3% of the time', 'spread 1.04 a sample',
+                             'under the lamp: a hit 7.35% of the time', 'spread 1.04 a sample',
                              'at (2, 2): a hit 1.0% of the time; spread 0.40'], 'red', 12, bold_first=True)
     s.box(390, 20, 350, 140, ['next event estimation', 'f x L_e x cos θ x cos θ′ x area / d²',
                               'under the lamp: 0.252 to 0.318', 'spread 0.0146 a sample, 71 times less',
@@ -138,7 +138,7 @@ def slots():
             s.box(x, y, w - 8, 42, ['slots ' + slotsText, what], col, 11, bold_first=True)
             x += w
         y += 52
-    s.text(10, 232, 'A slot given back waits one frame (1 frame in flight), then is given out first. 56 slots: 48 lit + 8 changed x 1.', 11, SOFT)
+    s.text(10, 232, 'A slot given back waits one frame (1 frame in flight) before it is given out again. 56 slots: 48 lit + 8 changed x 1.', 11, SOFT)
     return s.html()
 
 

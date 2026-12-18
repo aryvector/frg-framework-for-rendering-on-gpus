@@ -2,26 +2,27 @@ lesson: 133
 title: Performance of tracing
 emoji: ⏱️
 kind: Engine
-time: about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+shape: 4
+time: about an hour and a half: ten minutes of warm-up, twenty of reading with measurements, then three steps, each tested.
 
 # Warm-up
 
-One fixit from Lesson 132, about ten minutes. A colleague's Hanika shift leaves every point on its facet. Before you open
-a hint, say what sign the dot product of a vertex's normal with the line from the vertex to a point has, for a point
-below that vertex's tangent plane.
+One fixit from Lesson 132, about ten minutes. A colleague's Hanika shift leaves every point on its facet. Before you
+open a hint, say what sign the dot product of a vertex's normal with the line from the vertex to a point has, for a
+point below that vertex's tangent plane.
 
 @fixit 132a
 
 # Before you start
 
 @outcome
-A way to choose what a frame can afford to trace: a **cost** fitted to timings, a fixed part for each dispatch and a
-part for each million rays; what one **option** of an effect costs, its rays at its resolution plus any passes that
-trace nothing; and the **choice**, one option an effect, the most quality that fits a budget, found by trying every
-combination. Measured first, on the course's GPU: the two shaders Lesson 131, Step 3 measured, its occlusion at 1 to 16 rays a
-pixel and its edge-aware [[filter]], timed, fitted, and chosen from, three times over. Then `TraceBudget.cpp`, in three steps.
+A way to choose what a frame can afford to trace: a **cost** fitted to timings, what one **option** of an effect costs,
+and the **choice**, one option an effect, the most quality that fits a budget. Measured first, on the course's GPU:
+Lesson 131's occlusion at 1 to 16 rays a pixel and its edge-aware [[filter]], timed, fitted and chosen from, three times
+over. Then `TraceBudget.cpp`, in three steps.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+**Time:** about an hour and a half: ten minutes of warm-up, twenty of reading with measurements, then three steps, each
+tested.
 
 @figure route
 
@@ -31,96 +32,125 @@ pixel and its edge-aware [[filter]], timed, fitted, and chosen from, three times
 
 ## Step 1 · A ray's cost is measured, not assumed {background}
 
-How long a frame's rays take depends on the GPU, the scene, the structures and the driver, and no rule of thumb carries
-from one GPU to another. What carries is the method. Time each effect's dispatch with timestamps, as Lesson 80 did,
-at several ray counts; fit a line through the timings, a **fixed** cost the dispatch pays whatever it traces and a cost
-for each million rays; then, for a budget of milliseconds, choose the settings whose predicted costs fit.
+**What it is for.** A frame has a budget of milliseconds: 16.7 at 60 frames a second. A renderer with traced effects,
+Lesson 131's occlusion or Lesson 129's shadows, must choose a setting for each that fits: one ray a pixel or sixteen,
+with a [[filter]] after it or without.
 
-The framework's part is the arithmetic: `FitLinearCost` and `PredictMs` for the line, `RaysFor` and `OptionMs` for what one
-setting of one effect costs, and `ChooseEffects` for the choice.
+**Where it sits.** Three pieces of arithmetic, one build step each:
+
+| Piece | It takes | It gives | Step |
+|---|---|---|---|
+| the fit, `FitLinearCost` | timings: rays, and the milliseconds they took | a line: a fixed cost, and a cost a million rays | 8 |
+| an option, `RaysFor` and `OptionMs` | one setting of one effect, and the line | its rays, and its predicted milliseconds | 9 |
+| the choice, `ChooseEffects` | every effect's settings, the line, a budget | one setting an effect | 10 |
+
+The timings come from timestamps around each effect's dispatch, as Lesson 80 measured them. What a ray costs depends on
+the GPU, the scene and the driver; what carries from one GPU to another is the method of measuring it.
 
 ## Step 2 · Measured: Lesson 131's passes, timed {background}
 
-The two shaders Lesson 131, Step 3 measured, at 128 by 128 pixels. The trace: a camera ray a pixel and, for the 12,100
-pixels whose camera ray hits the floor or the arrow, 1, 2, 4, 8 or 16 occlusion rays; the 4,284 pixels that see the sky
-trace none (`renders/hits133.py`, `renders/hits133.out`). Then the edge-aware [[filter]] of radius 4. Each ran between
-two timestamps, every setting 15 times, interleaved so that a slow spell touches them all alike, and the median was
-kept. The ray counts below are 16,384 pixels times the rays a pixel, the way `RaysFor` (Step 9) counts an option's rays.
+The two shaders Lesson 131, Step 3 measured, at 128 by 128 pixels. The trace pass shoots a camera ray a pixel, then 1,
+2, 4, 8 or 16 occlusion rays for each pixel whose camera ray hits the floor or the arrow: 12,100 of the 16,384
+(arithmetic, `renders/hits133.out`: the floor's outline seen from the eye). The other 4,284 see the sky and trace none.
+Then the edge-aware [[filter]] of radius 4.
 
-`FitLinearCost` and `ChooseEffects` were then run on those medians. They are the code you write in Steps 8 to 10 (the
-course's answer to them, built into the program), so their lines below are that code at work, not a measurement of
-their own. A separate calculation from the printed medians, by hand-written least squares (`renders/fit133.py`,
-`renders/fit133.out`), gives the same line and the same choices in all three runs; its last digits differ a little
-(run 1's one ray, 2.366 against 2.365 ms predicted) because the medians are printed rounded to 0.001 ms.
-
-The program is `renders/measure133.cpp`, run by `renders/make.sh`; what it prints is in `renders/make.out`, and the
-timings, which differ from run to run, in `renders/timing.out`. It ran with validation layer 1.4.357 on lavapipe
-(llvmpipe, a software GPU; Vulkan 1.4.318). Its own messenger prints each error the layer reports as a `layer:` line
-and lets the call go on: run 1 printed none (`make.out`), and run 3 wrote nothing to `renders/words.out`; run 2's
-messages were not kept. The three runs were made on 23 November 2026 with nothing else running on the machine.
+A program (not in your copy: it is built from the answer's code and Lesson 131's shaders) timed each setting 15 times
+and kept the median ([Lesson 77](lesson:77#step-5): the middle one of the fifteen, sorted). It took the timings in
+turns, every setting once, then every setting again, so that a slow spell touches them all alike. Then it ran the
+course's answer to Steps 8 to 10 on those medians. The first of three runs, made on 18 December 2026 on lavapipe, the
+course's GPU (`llvmpipe (LLVM 21.1.7, 256 bits)`, a CPU doing a GPU's work):
 
 @terminal renders/make.out 1-7
 
-@terminal renders/timing.out 1-18
+@terminal renders/timing.out 1-19
+
+Only the second submission of each setting's commands is timed; the line in brackets is the first, at one ray a pixel
+(Deeper, below). The program ran under validation layer 1.4.357, with a messenger that prints each error the layer
+reports: none (`renders/words.out` is empty). How much the layer adds to these times was not measured.
 
 @figure line
 
-The five medians lie near a line, not on it: R² 0.9586. R² is the share of the timings' spread about their mean that
-the line accounts for: 1 is every point on the line, 0 a line no better than the mean. The line: 1.881 ms fixed, and
-29.59 ms for each million rays counted as above; the 8-ray median lies 1.1 ms below it, and the 16-ray one 0.5 ms
-above. Counted by the 12,100 pixels that trace them, that is about 40.1 ms a million occlusion rays (`fit133.out`); the choices do not change, because `RaysFor` counts every option's rays the
-same way, all 16,384 pixels. The
-fixed part is more than a dispatch's own cost: it holds everything that does not grow with the occlusion rays, the
-camera ray of each pixel among it.
+One new word: **R²**, how well a line fits. It is the share of the timings' spread about their mean that the line
+accounts for: 1 is every point on the line, 0 a line no better than the mean. Here 0.9998: the five medians lie on a
+line of 0.188 ms fixed, whatever the rays, and 4.07 ms for each million rays.
 
-The options are Lesson 131's, each with a quality of 1 - error / 15: 15 is just above the worst error, 12.7, so every
-option's quality lies between 0 and 1 (any such scale would do: the header calls quality "the renderer's own scale").
-The errors are against 1,024 rays from Lesson 126 (four
-rays, 5.1; sixteen rays, 1.9) and Lesson 131 (one ray, 12.7; one ray filtered, 2.7). The [[filter]] alone took 3.911 ms,
-about 1.5 times the one-ray trace's 2.638 ms: so on this GPU, within 6 ms, four rays unfiltered fitted (3.820 ms
-predicted) and one ray filtered did not (6.277 ms).
+- The rays are counted as `RaysFor` (Step 9) counts them, 16,384 pixels times the rays a pixel, though the sky's pixels
+  trace none. Counted by the 12,100 pixels that trace, the slope is 5.50 ms a million (`renders/fit133.out`, from its
+  own slope of 4.06); the choices do not change, because every option is counted the same way.
+- The [[filter]] alone took 0.840 ms, about 3.3 times the one-ray trace (arithmetic). So within 0.8 ms four rays fitted
+  (0.454 ms predicted) and one ray filtered (1.095 ms) did not.
+- `renders/fit133.py` fits the printed medians again without the answer's code and makes the same choices in all three
+  runs (`renders/fit133.out`). Its lines and predictions differ in the last printed digit (run 1's slope 4.06 against
+  4.07, one ray 0.254 against 0.255 ms), because the medians it reads are printed rounded.
+
+@details Deeper: the timed dispatch is the second
+Each setting's commands were submitted twice, and only the second submission was timed. The first dispatch of a new
+pipeline took 65.343 ms (the line in brackets), about 250 times the one-ray trace (arithmetic):
+[Lesson 80](lesson:80#step-4), Step 4 found the same, time lavapipe spends once, at a pipeline's first dispatch. Timed,
+it swamps the rays: the program before the second submission was added, with budgets of 2 to 16 ms, got medians of 46
+to 65 ms whatever the rays, R² 0.0635 to 0.0881 and a negative slope (`renders/timing-nowarmup.out`).
+@end
 
 ## Step 3 · Measured: three runs {background}
 
-@terminal renders/timing.out 19-54
+@terminal renders/timing.out 20-57
 
-The same program, three times. The fit [[moved]], 20.68 to 29.59 ms a million rays with R² from 0.9535 to 0.9788, and
-the [[filter]], 3.911 to 4.387 ms. In run 2 sixteen rays were predicted at 7.845 ms, and the choice within 8 ms rose to
-sixteen rays; in runs 1 and 3, at 9.638 and 8.223 ms, sixteen rays did not fit, and it was one ray filtered. A budget near an option's cost is decided by the noise: median several timings, choose with some room,
-and time again on the GPU that will run the frame. These are timings of llvmpipe, a CPU pretending to be a GPU; they
-say nothing of another GPU's, only how to measure one.
+The same program, three times. The line [[moved]], 3.58 to 4.07 ms a million rays, R² 0.9973 to 0.9998; the [[filter]],
+0.822 to 0.887 ms. Within 1.2 ms, runs 1 and 2 chose one ray filtered: sixteen rays were predicted at 1.254 and 1.238
+ms. In run 3 sixteen rays were predicted at 1.128 ms, fitted, and were chosen. A budget near an option's cost is decided
+by noise: take the median of several timings, choose with room to spare, and time again on the GPU that will run the
+frame. These are lavapipe's timings: another GPU's are measured on that GPU.
 
 ## Step 4 · The choice: every combination {background}
 
-A frame has several effects, each with its options, off among them; the choice is one option each, the most total
-quality whose total cost fits. Taking the best quality a millisecond first looks sensible and is not:
+A frame has several effects, each with its options, off among them. The choice is one option each: the most total
+quality whose total cost fits. Taking the best quality a millisecond first, effect by effect, can end with less:
 
 @figure greedy
 
-Each effect's own fixed cost counts: two effects that both trace pay two dispatches, so two cheap effects can cost more
-than one dear one. And a pass that traces nothing, a [[filter]], adds its own milliseconds to its option, as Step 2's
-[[filter]] did.
+## Step 5 · Least squares, by numbers {background}
 
-## Step 5 · What the framework decides about the fit {background}
+The fit is **least squares**: of all straight lines, the one whose misses (each timing less the line at its ray count),
+squared and added up, come to the least. Its slope and its fixed part come from two sums. Three timings, the ones the
+test "Noisy timings get the least-squares line" uses, x the rays in millions:
 
-- **The line**: least squares through every sample: of all straight lines, the one whose misses (each timing less
-  the line at its ray count), squared and added up, come to the least. Rays are counted in millions, so the slope is
-  milliseconds a million rays. That line's slope is the samples' covariance over the variance of their ray counts:
-  the covariance is the mean of (x less the mean x) times (ms less the mean ms), how the timings move with the ray
-  counts; the variance is the mean of (x less the mean x) squared, how spread out the ray counts are. The intercept
-  is the mean milliseconds less the slope times the mean rays. No samples, or all at one ray count, cannot fix a slope: empty,
-  decided by comparing the ray counts themselves, not by the spread of x, which rounding can leave a hair above 0.
-- **A prediction**: the line at a ray count, never below zero, since a noisy fit can have a negative intercept.
+| x | ms | x − mean x | ms − mean ms | the two multiplied | (x − mean x)² |
+|---|---|---|---|---|---|
+| 1 | 2.0 | −1.333 | −2.667 | 3.556 | 1.778 |
+| 2 | 4.1 | −0.333 | −0.567 | 0.189 | 0.111 |
+| 4 | 7.9 | 1.667 | 3.233 | 5.389 | 2.778 |
+| mean 2.333 | mean 4.667 | | | sum 9.133 | sum 4.667 |
 
-## Step 6 · What the framework decides about the options {background}
+The slope is the first sum over the second: 9.133 / 4.667 = 1.957 ms a million rays. The line passes through the point
+of the means, so the fixed part is 4.667 − 1.957 × 2.333 = 0.1 ms. The line through the first and last timings alone
+would have slope 1.967: least squares uses every timing. (All of it arithmetic.)
 
-- **An option's rays**: each axis of the resolution times the option's scale, rounded down, a scale of 0 or below taken
-  as 0; their product times the rays a pixel.
-- **An option's cost**: the predicted milliseconds of its rays, only if it traces any, plus its extra milliseconds,
-  which it pays either way.
-- **The choice**: every combination, one option an effect; of those within the budget, the most total quality; equal
-  quality to the cheaper, then to the smaller list of indices. An effect with no options, or no combination within the
-  budget, gets nothing; no effects at all, an empty list.
+A slope needs two different ray counts at least: timing one setting twice says how noisy it is, not how the cost grows.
+
+## Step 6 · An option's cost, by numbers {background}
+
+An **option** is one way to run one effect: its rays a pixel, its resolution scale (a fraction of each [[axis]]), the
+milliseconds of its passes that trace nothing (`extraMs`), and its quality. Step 2's five, on run 1's line:
+
+| Option | Rays a pixel | Rays at 128 by 128 | `extraMs` | Predicted | Quality |
+|---|---|---|---|---|---|
+| off | 0 | 0 | 0 | 0 | 0 |
+| one ray | 1 | 16,384 | 0 | 0.255 ms | 0.153 |
+| four rays | 4 | 65,536 | 0 | 0.454 ms | 0.660 |
+| one ray, filtered | 1 | 16,384 | 0.840 ms | 1.095 ms | 0.820 |
+| sixteen rays | 16 | 262,144 | 0 | 1.254 ms | 0.873 |
+
+One option followed through, one ray filtered: 16,384 rays are 0.016384 million; the line gives 0.188 + 4.07 × 0.016384
+= 0.255 ms; the [[filter]]'s 0.840 ms is added, 1.095 ms. Off traces no rays and runs no tracing dispatch, so it pays
+nothing, not even the fixed 0.188 ms.
+
+The quality is 1 − error / 15, the error against 1,024 rays from [Lesson 126](lesson:126#step-2), Step 2 (four rays 5.1,
+sixteen 1.9) and [Lesson 131](lesson:131#step-3), Step 3 (one ray 12.7, one ray filtered 2.7). 15 is above the worst
+error, 12.7, so every quality lies between 0 and 1; any such scale would do (`TraceBudget.hpp` calls quality "the
+renderer's own scale").
+
+With two effects, each one that traces pays its own fixed part, a dispatch each: two cheap effects can cost more than
+one dear one.
 
 # Part 2 · Where the code goes
 
@@ -130,246 +160,195 @@ than one dear one. And a pass that traces nothing, a [[filter]], adds its own mi
 |---|---|---|
 | `frg/src/RayTracing/TraceBudget.cpp` (new) | the fit; an option; the choice | 8 to 10 |
 
-`frg/include/RayTracing/TraceBudget.hpp` is given, with `CostSample`, `LinearCost` and `EffectOption`, all in the
-RayTracing module's namespace, `FRG::RayTracing`. Run `TestEngine.bat 133` (Linux: `./TestEngine.sh 133`) before
-writing anything. No test passes; 15 wait:
+Given: `frg/include/RayTracing/TraceBudget.hpp`, with `CostSample` (`rays`, `milliseconds`), `LinearCost` (`fixedMs`,
+`msPerMillionRays`) and `EffectOption` (`name`, `raysPerPixel`, `resolutionScale`, `extraMs`, `quality`, in that
+order), all in the namespace `FRG::RayTracing`. Start the new file with the module's `Pch.hpp`, then
+`RayTracing/TraceBudget.hpp`. Run `TestEngine.bat 133` before writing anything. No test passes; 15 wait:
 
-@terminal sim/step-0.txt 3-36
+@terminal sim/step-0.txt 4-49
 
 # Part 3 · Build it
 
-## Step 8 · The fit {think} `std::optional<LinearCost> FitLinearCost(const std::vector<CostSample>& samples);   double PredictMs(const LinearCost& cost, double rays) noexcept;`
+## Step 8 · The fit {think sim=8} `std::optional<LinearCost> FitLinearCost(const std::vector<CostSample>& samples);   double PredictMs(const LinearCost& cost, double rays) noexcept;`
 
-@job
-`FitLinearCost` takes timings, each a number of rays and the milliseconds they took, and returns the straight line
-through them that fits best, by least squares (Step 5: the smallest sum of squared misses), as a `LinearCost`: a fixed part in milliseconds and a part for each million rays. It
-returns nothing when the timings cannot fix a line. `PredictMs` reads the line at a ray count, never below zero; it
-cannot fail, and the header declares it `noexcept`. Both go in the new `TraceBudget.cpp`.
+`FitLinearCost` takes timings and returns Step 5's least-squares line through them, or nothing when they cannot fix
+one. `PredictMs` reads a line at a ray count.
 
-@idea
-1. **First: can there be a line at all?** A slope needs at least two different ray counts: timing one setting again
-   says how noisy it is, not how the cost grows. So before any arithmetic, compare every sample's ray count with the
-   first sample's, exactly, as given. If none differs, or there are no samples, there is no line. Deciding it later,
-   by the spread of the counts, goes wrong: 0.1 million is not exact in binary, three timings at 100,000 rays have a
-   mean of 0.10000000000000002 million, and their spread comes out 6e-34 instead of 0, so the slope would be noise
-   over noise.
-2. **Rays in millions.** Each sample's x is its rays divided by a million, so that the slope comes out in milliseconds
-   a million rays, the unit `LinearCost` keeps in `msPerMillionRays`.
-3. **The two means.** After the check, one pass over the samples: the mean x and the mean milliseconds.
-4. **The two sums.** A second pass: for each sample, how far its x is from the mean x; add up that distance squared,
-   and that distance times how far its milliseconds are from the mean milliseconds.
-5. **The line.** The slope is the second sum over the first: the samples' covariance over the variance of their ray
-   counts, Step 5's least squares (the count of samples divides both, so it cancels). The least-squares line passes
-   through the point of the means, so the fixed part is the mean milliseconds less the slope times the mean x. The
-   figure is Step 2's five medians and their line.
-6. **A prediction never below zero.** `PredictMs` reads the line at a ray count, the rays in millions again. A noisy fit
-   can have a negative fixed part, and then a few rays would be predicted to take negative time: the prediction is 0
-   instead.
+```
+std::vector<CostSample> two{{1e6, 3.0}, {3e6, 7.0}};      // 1 and 3 million rays, in 3 and 7 ms
+std::optional<LinearCost> a = FitLinearCost(two);       // a: fixedMs 1, msPerMillionRays 2
+std::vector<CostSample> noisy{{1e6, 2.0}, {2e6, 4.1}, {4e6, 7.9}};
+std::optional<LinearCost> b = FitLinearCost(noisy);     // b: fixedMs 0.1, msPerMillionRays 1.957 (13.7 / 7)
+std::vector<CostSample> same{{2e6, 4.0}, {2e6, 4.4}};
+std::optional<LinearCost> c = FitLinearCost(same);      // c: empty: one ray count, timed twice
+double p = PredictMs(*b, 3e6);                          // p: 5.971: 0.1 + 1.957 x 3
+double q = PredictMs(LinearCost{-0.5, 1.0}, 0.0);       // q: 0, not -0.5
+```
 
-@figure line
+**The contract.** `FitLinearCost` is empty when the samples hold fewer than two different ray counts; otherwise it is
+Step 5's line, x being `rays / 1e6`. `PredictMs` is `fixedMs + msPerMillionRays × rays / 1e6`, or 0
+where that is below 0.
 
-@plan
-1. Create `frg/src/RayTracing/TraceBudget.cpp`. Start it with the module's `Pch.hpp`, then
-   `RayTracing/TraceBudget.hpp`, and put every function of this lesson inside the namespace `FRG::RayTracing`. The file
-   uses no other module, so it needs no using-namespace line.
-2. `FitLinearCost`: go through the samples, and note whether any sample's ray count differs from the first sample's.
-   If none does, return `std::nullopt`. (With no samples, none does; read the first sample only inside that loop.)
-3. Go through the samples again: add up each one's rays divided by `1e6`, and each one's milliseconds. Divide both sums
-   by the number of samples: the two means.
-4. Go through them a third time. For each: its rays divided by `1e6`, less the mean of those; add up its square, and
-   its product with the sample's milliseconds less their mean.
-5. Make a `LinearCost`. Its `msPerMillionRays` is the second sum divided by the first; its `fixedMs` is the mean
-   milliseconds less that slope times the mean rays in millions. Return it.
-6. `PredictMs`: the cost's `fixedMs`, plus its `msPerMillionRays` times the rays divided by `1e6`. Return that if it is
-   above `0.0`, otherwise `0.0`.
+| The call | It returns | Why |
+|---|---|---|
+| `FitLinearCost({})` | empty | no samples: no ray count differs |
+| `FitLinearCost({{1e5, 4.0}, {1e5, 4.1}, {1e5, 4.2}})` | empty | one ray count, 100,000, timed three times |
+| `PredictMs(LinearCost{-0.5, 1.0}, 2e6)` | 1.5 | −0.5 + 2, above 0: kept |
 
-@rules
-empty when there are no samples, or when every sample's `rays` equals the first sample's, compared exactly, as given | the header: "Empty if there are fewer than two different ray counts: a line through one x is not determined". The slope would be 0 / 0, or, for 0.1 million three times, differences of milliseconds over a spread of 6e-34: noise over noise. The test "One ray count cannot determine a line" gives no samples, two at 2 million, and three at 100,000, and expects nothing each time. No check at all, and a check by the spread of the counts, are each caught (`renders/mutations.out`, "fit: one ray count fits", "fit: one ray count by the spread alone").
-the line is least squares through every sample: the slope is the sum over the samples of (x − mean x)(ms − mean ms) over the sum of (x − mean x)², x the rays in millions; the intercept is the mean milliseconds less the slope times the mean x | the header: "The least-squares line through samples". The test "Noisy timings get the least-squares line": of 1, 2 and 4 million rays, the line through the first and last has slope 1.967; the least-squares line fitted to all three, 1.957. The test expects 13.7 / 7 and 0.1, within 1e-9. The slope through the first and last points, and the intercept through the first point, are each caught ("fit: slope through two points", "fit: intercept from the first point").
-the rays are counted in millions, `rays / 1e6` | the header: "rays counted in millions"; the slope comes out in milliseconds a million rays, the unit `LinearCost` keeps. The test "Two timings determine the line" expects 2 ms a million rays and 1 ms fixed from 3 ms at 1 million and 7 ms at 3 million. Rays not in millions is caught ("fit: rays not in millions").
-`PredictMs` is `fixedMs + msPerMillionRays × rays / 1e6`, or 0 if that is below 0 | the header: "fixedMs + msPerMillionRays x rays / 1e6, never below zero, since a fit through noisy samples can have a negative intercept". The test expects 0 at 0 rays and 1.5 at 2 million for a fixed part of -0.5. A negative prediction, and the rays in thousands, are each caught ("predict: negative allowed", "predict: rays not in millions").
+@byhand
+Q: A version decides "no line" after the means, by whether the sum of (x − mean x)² is 0. What does it return for the table's second row?
+A: A line, where there is none. 0.1 is not exact in binary: the mean of three x of 0.1 comes out 0.10000000000000002, so the sum is about 6e-34, not 0, and the slope is noise divided by it.
+Q: Run 1's line from Step 2: 0.188 ms fixed, 4.07 a million rays. What does `PredictMs` give for eight rays a pixel, 131,072 rays?
+A: About 0.721 ms: 0.188 + 4.07 × 0.131072. Step 2's median at eight rays was 0.728 ms: the line misses it by 0.007 ms.
+Q: A version returns the sum without the check against 0. What is `q`?
+A: −0.5: no rays, predicted to take negative time.
 
-@checks
+**Also required.** `FitLinearCost({})` reads no sample: there is none.
 
-@hint
-Return `std::nullopt` for "no line", or a `LinearCost` with its two fields set. After the check, two passes over the
-samples are the plainest: the means first, then the two sums. Compare the ray counts with `!=` against the first sample's, before
-dividing anything; with no samples there is no first sample, so read it only inside the loop over them.
+**Write** `frg/src/RayTracing/TraceBudget.cpp`, with the namespace, `FitLinearCost` and `PredictMs`.
 
-@pseudo
-FitLinearCost(samples):
-    if no sample's rays differs from the first sample's rays:
-        return empty                        (no samples falls here too)
-    meanX = the mean of rays / 1e6; meanY = the mean of milliseconds
-    sxx = the sum of (rays / 1e6 - meanX)^2
-    sxy = the sum of (rays / 1e6 - meanX) * (milliseconds - meanY)
-    slope = sxy / sxx
-    return { fixedMs = meanY - slope * meanX,
-             msPerMillionRays = slope }
+@details Need a reminder? std::optional
+`std::optional<LinearCost>` holds a `LinearCost` or nothing. `return std::nullopt;` returns nothing, and returning a
+`LinearCost` wraps it. The caller asks `a.has_value()` and reads `a->fixedMs` or `*a`. Lesson 06's `SelectBestDevice`
+returns one.
+@end
 
-PredictMs(cost, rays):
-    ms = fixedMs + msPerMillionRays * rays / 1e6
-    return ms if ms > 0, else 0
+@nudge
+Before any arithmetic: what must be true of the ray counts for a slope to exist, and how do you find out without
+reading a sample that may not be there?
+
+@nudge
+Step 5's table: what must you know before you can fill in its third and fourth columns? How many passes over the
+samples does that make?
 
 @mine
 
 @seen
 
-## Step 9 · An option {think} `uint64_t RaysFor(const EffectOption& option, uint32_t width, uint32_t height) noexcept;   double OptionMs(const EffectOption& option, const LinearCost& cost, uint32_t width, uint32_t height) noexcept;`
+## Step 9 · An option {think sim=9} `uint64_t RaysFor(const EffectOption& option, uint32_t width, uint32_t height) noexcept;   double OptionMs(const EffectOption& option, const LinearCost& cost, uint32_t width, uint32_t height) noexcept;`
 
-@job
-`RaysFor` counts the rays one option of an effect traces at a resolution: the pixels it traces at its resolution scale,
-times its rays a pixel. `OptionMs` predicts what the option costs: its rays through the fitted line, if it traces any,
-plus the milliseconds of its passes that trace nothing. Neither can fail; the header declares both `noexcept`.
+`RaysFor` counts the rays one option traces at a resolution. `OptionMs` predicts what the option costs, Step 6's sum.
 
-@idea
-1. **A scale that is not above 0 is 0.** A scale is a fraction of each axis: 0 is no pixels, and a negative scale is a
-   mistake. It must become 0 before anything else, because −0.5 × 1,920 is −960, and turning a `double` of −1 or below
-   into a `uint64_t` is undefined behaviour in C++: its whole part has no unsigned form.
-2. **Each axis by itself, rounded down.** A frame has whole pixels, so each axis is scaled and made whole on its own,
-   before the two are multiplied: a 1,921-pixel row at half resolution is 960 pixels. Converting a `double` that is not
-   below 0 to `uint64_t` drops its fraction, which is rounding down.
-3. **Multiply in 64 bits.** The pixels of the two axes times the option's rays a pixel, all as `uint64_t`: three numbers
-   that each fit 32 bits can have a product that does not. 65,536 by 65,536 pixels at one ray a pixel is already 2³²,
-   which 32 bits wrap to 0.
-4. **An option's cost: its rays through the line, only if it traces.** `RaysFor` gives the rays; `PredictMs` (Step 8)
-   reads the fitted line at them, as a `double`, never below 0. The line's fixed part belongs to the tracing dispatch,
-   and an option that traces no rays runs no such dispatch: its tracing costs 0, not the fixed part.
-5. **Plus its extra passes, either way.** `extraMs` is what the option's passes that trace nothing take, a [[filter]]
-   say, and it is paid whether the option traces or not: Step 2's [[filter]] counted against the budget on its own.
+```
+EffectOption half{"half", 2u, 0.5f, 0.0, 1.0};       // 2 rays a pixel at half scale, no extra pass, quality 1
+uint64_t a = RaysFor(half, 1920u, 1080u);            // a: 1,036,800: 960 x 540 pixels x 2
+uint64_t b = RaysFor(half, 1921u, 1080u);            // b: 1,036,800: 960.5 rounds down to 960
+LinearCost line{3.0, 1.0};                           // 3 ms fixed, 1 ms a million rays
+EffectOption filtered{"filtered", 1u, 1.0f, 2.0, 1.0};
+double c = OptionMs(filtered, line, 1000u, 1000u);   // c: 6: a million rays, 3 + 1, and the 2 ms extra
+EffectOption filterOnly{"filter only", 0u, 1.0f, 2.0, 1.0};
+double d = OptionMs(filterOnly, line, 1000u, 1000u); // d: 2: no rays, so no fixed cost; the 2 ms extra
+```
+
+**The contract.** `RaysFor` is each [[axis]] scaled and rounded down, multiplied together and by `raysPerPixel`; 0 for
+a scale of 0 or below. `OptionMs` is Step 6's sum for the option: what its rays cost on the line, plus `extraMs`.
+
+| The call | It returns | Why |
+|---|---|---|
+| `RaysFor`, 4 rays a pixel at scale 0, 1,920 by 1,080 | 0 | no pixels |
+| the same at scale −0.5 | 0 | taken as 0 |
+| 1 ray a pixel at scale 1, 1,920 by 1,080 | 2,073,600 | every pixel |
+| 0 rays a pixel at scale 1, 1,920 by 1,080 | 0 | an option that traces nothing |
+| 1 ray a pixel at scale 1, 65,536 by 65,536 | 4,294,967,296 (2³²) | multiplied in 64 bits |
+| `OptionMs` of 0 rays a pixel, no extra, on `line` at 1,000 by 1,000 | 0 | no rays: no fixed part |
+| `OptionMs` of 1 ray a pixel, no extra, on `line` at 1,000 by 1,000 | 4 | 3 + 1 |
 
 @figure option
 
-@plan
-1. `RaysFor`: the scale is the option's `resolutionScale`, as a `double`, if it is above `0.0f`; otherwise `0.0`.
-2. Convert the width to a `double`, multiply it by the scale, and convert the product to `uint64_t`; the same for the
-   height.
-3. Return the two products times the option's `raysPerPixel`, multiplied as `uint64_t`.
-4. `OptionMs`: the option's rays from `RaysFor()`. Its tracing cost is `PredictMs()` of those rays, as a `double`, if
-   they are above `0u`, and `0.0` otherwise. Return the tracing cost plus the option's `extraMs`.
+@byhand
+Q: A version multiplies as `uint32_t(w) * uint32_t(h) * option.raysPerPixel`. What does it return for the 65,536 row?
+A: 0: 2³² does not fit in 32 bits, and the product wraps to 0.
+Q: A version returns `PredictMs` of the rays plus `extraMs`, without asking whether there are rays. What is `d`?
+A: 5: the fixed 3 ms, paid by an option that runs no tracing dispatch, and the 2.
+Q: Four rays a pixel at a scale of 0.3, at 128 by 128, no extra pass, on run 1's line. What does `OptionMs` return?
+A: About 0.2115 ms: 128 × 0.3 is 38.4, rounded down to 38; 38 × 38 × 4 is 5,776 rays; 0.188 + 4.07 × 0.005776.
 
-@rules
-a scale of 0 or below is taken as 0, no pixels | the header: "a scale of 0 or below taken as 0". Turning a `double` of −1 or below into a `uint64_t` is undefined behaviour in C++: its whole part has no unsigned form. The test expects 0 rays for a scale of 0 and of −0.5. A negative scale's magnitude used instead is caught (`renders/mutations.out`, "rays: negative scale kept").
-each axis is scaled and rounded down by itself: `uint64_t(double(width) × scale)`, the same for the height | the header: "each axis scaled and rounded down". The test expects 1,036,800 rays for two a pixel at half of 1,920 by 1,080, and the same at half of 1,921 by 1,080. Scaling one axis only, and rounding up, are each caught ("rays: scale once", "rays: rounded up").
-the rays are the two axes times `raysPerPixel`, in `uint64_t` | the header: "times its rays per pixel", returned as a `uint64_t`. The tests expect 2,073,600 for one ray a pixel at full 1,920 by 1,080, 0 for 0 rays a pixel, and 4,294,967,296 (2³²) for one ray a pixel at 65,536 by 65,536, which a product in 32 bits wraps to 0. Leaving out the rays a pixel, and the product taken in `uint32_t`, are each caught ("rays: per pixel ignored", "rays: product in 32 bits").
-`OptionMs` is `PredictMs` of the rays if there are any, else 0, plus `extraMs` | the header: "PredictMs of its rays if it traces any, plus its extraMs, which it pays either way. The fitted fixed cost is the tracing dispatch's, so an option that traces nothing does not pay it." With 3 ms fixed and 1 ms a million rays at 1,000 by 1,000, the test expects 0 for off, 4 for one ray, 6 for one ray and a 2 ms [[filter]], and 2 for the [[filter]] alone. The fixed cost paid when off, and `extraMs` left out, are each caught ("option: fixed cost when off", "option: extra ignored").
+**Write** `RaysFor` and `OptionMs`.
 
-@checks
+@details Need a reminder? A double converted to an integer
+`uint64_t(960.5)` is 960, and `uint64_t(0.7)` is 0: the conversion drops the fraction, which for a number of 0 or
+more rounds down.
+@end
 
-@hint
-`double(width) * scale` keeps the product exact enough, and converting to `uint64_t` drops the fraction, which for a
-number of 0 or more is rounding down. `PredictMs` (Step 8) takes the rays as a `double`.
+@nudge
+Turning a `double` of −1 or below into an unsigned integer is undefined behaviour in C++. What must the scale be,
+then, before it meets the width?
 
-@pseudo
-RaysFor(option, width, height):
-    scale = option.resolutionScale if it is above 0, else 0
-    w = uint64(double(width) * scale)            (rounded down)
-    h = uint64(double(height) * scale)
-    return w * h * option.raysPerPixel           (all in uint64)
-
-OptionMs(option, cost, width, height):
-    rays = RaysFor(option, width, height)
-    traced = PredictMs(cost, rays) if rays > 0, else 0
-    return traced + option.extraMs
+@nudge
+Which of the three numbers you multiply must already be 64 bits wide when the multiplication starts?
 
 @mine
 
 @seen
 
-## Step 10 · The choice {think} `std::optional<std::vector<uint32_t>> ChooseEffects(const std::vector<std::vector<EffectOption>>& effects, const LinearCost& cost, uint32_t width, uint32_t height, double budgetMs);`
+## Step 10 · The choice {think sim=10} `std::optional<std::vector<uint32_t>> ChooseEffects(const std::vector<std::vector<EffectOption>>& effects, const LinearCost& cost, uint32_t width, uint32_t height, double budgetMs);`
 
-@job
-Given a frame's effects, each a list of options (off among them, usually), the fitted cost, the resolution and a budget
-in milliseconds, choose one option for each effect: the combination with the most total quality whose total cost fits
-the budget, as one option index an effect. Return nothing when an effect has no options at all, or when no combination
-fits.
+`ChooseEffects` takes a frame's effects, each a list of options, the line, the resolution and a budget, and returns one
+option index an effect: Step 4's best combination.
 
-@idea
-1. **An effect with no options: refuse it first.** An effect must say how it can run, off included. And the counting
-   below reads option 0 of every effect, which an effect with no options does not have: checked first, before any of
-   it.
-2. **Try every combination.** Step 4 showed that the obvious shortcut, the best quality a millisecond first, misses the
-   best fit (the first figure). With few effects and few options, the sure way is to try every combination, one option
-   index an effect, and keep the best. The first is every index at 0.
-3. **A combination's cost and quality: sums over its effects.** Each effect's option adds its quality, and its
-   `OptionMs` (Step 9): each effect that traces pays its own fixed cost, so the cost is not one line through all the
-   rays together.
-4. **Keep it if it fits and is better.** It fits when its cost is at most the budget. It is better than the best so far
-   when its total quality is more; at equal quality, when it is cheaper, which leaves time for the rest of the frame;
-   at equal quality and cost, when its list of indices is smaller as `std::vector` compares them, the first effect
-   deciding first. That makes the answer depend on the options alone, not on the order a loop tries the combinations
-   in: the counter reaches {1, 0} before {0, 1} (the second figure), and the rule still answers {0, 1}. The totals are
-   sums of `double`s, and the same options summed in another order can differ in the last bit, so each comparison
-   allows 1e-9. No test checks that tolerance: every test's totals are exact, and with it set to 0 every test still
-   passes (`renders/mutations.out`, "choose: no tolerance (passes)"), so it is checked only by reading it.
-5. **"Found" is kept apart from the best.** A flag says whether any combination fitted yet. The best list cannot say it
-   by being empty: with no effects at all, the one combination is the empty list, and it fits a budget of 0.
-6. **The next combination is counting.** Add one to the first effect's index. If it runs past that effect's options, it
-   goes back to 0 and carries one into the next effect, as a counter's digits do (the second figure). When the carry
-   runs past the last effect, every combination has been tried, and the loop ends.
-7. **The answer.** If no combination fitted, nothing; otherwise the best combination.
+```
+std::vector<std::vector<EffectOption>> effects{
+    {{"off", 0u, 1.0f, 0.0, 0.0}, {"small", 2u, 1.0f, 0.0, 3.0}, {"large", 8u, 1.0f, 0.0, 9.0}},   // occlusion
+    {{"off", 0u, 1.0f, 0.0, 0.0}, {"shadows", 2u, 1.0f, 0.0, 1.0}}};                            // shadows
+LinearCost line{0.0, 1.0};   // at 1,000 by 1,000, an option's rays a pixel are its milliseconds
+std::optional<std::vector<uint32_t>> a = ChooseEffects(effects, line, 1000u, 1000u, 10.0);
+// a: {2, 1}: large and shadows, 10 ms, quality 10
+std::optional<std::vector<uint32_t>> b = ChooseEffects(effects, line, 1000u, 1000u, 0.0);
+// b: {0, 0}: only the two offs fit
+std::optional<std::vector<uint32_t>> c = ChooseEffects(effects, LinearCost{3.0, 1.0}, 1000u, 1000u, 7.0);
+// c: {1, 0}: small alone, 5 ms; small and shadows would be 10, each paying the 3 ms fixed
+```
 
-@figure greedy
+Every combination is tried, in the order a counter counts, the first effect's index turning fastest:
 
 @figure counter
 
-@plan
-1. `ChooseEffects`: if any effect has no options, return `std::nullopt`.
-2. Make the first combination: one index for each effect, all `0u`. Make an empty best combination, a flag saying that
-   nothing is found yet, the best quality and the best milliseconds, both `0.0`, and a tolerance of one billionth.
-3. Then, over and over: add up, over the effects, the quality of the option the combination names, and its
-   `OptionMs()`.
-4. If those milliseconds are at most the budget plus the tolerance, and either nothing is found yet, or the quality is
-   more than the best quality by more than the tolerance, or the two qualities are within the tolerance and the
-   milliseconds less than the best by more than the tolerance, or the qualities and the milliseconds are both within
-   the tolerance and the combination is smaller than the best as `std::vector` compares them: keep the combination as
-   the best, with its quality and its milliseconds, and note that one is found.
-5. Step to the next combination: from the first effect, add one to its index; while an index reaches its effect's
-   number of options, set it back to `0u` and go on to add one to the next effect's. When that runs past the last
-   effect, leave the loop.
-6. After the loop: if nothing was found, return `std::nullopt`; otherwise return the best combination.
+**The contract.** Empty if any effect has no options. Otherwise, of every combination whose summed `OptionMs` is at most
+`budgetMs`, the most summed quality; equal quality to the cheaper; equal both to the smaller list as `std::vector`
+compares them; empty if none fits.
 
-@rules
-an effect with no options is refused, before anything else | the header: "Empty if an effect has no options". Without the check, the loop would read option 0 of an effect that has none. The test gives two effects, the second empty, and expects nothing. Leaving the check out is caught (`renders/mutations.out`, "choose: empty effect allowed").
-every combination is tried, one option index an effect | the header: "Tries every combination". Step 4: the best ratio first ended at quality 4 where large occlusion and shadows fitted for 10. The test expects options 2 and 1 there. The best ratio first, each effect in turn taking its option of the most quality a millisecond that still fits, fails that test, among others (`renders/mutations.out`, "choose: best ratio first"). Keeping the combination with the most total quality a millisecond, and trying the first effect's options only, are each caught too ("choose: best total ratio", "choose: first effect only").
-a combination's cost is the sum of its options' `OptionMs` (Step 9), and its quality the sum of their qualities | the header: "the most total quality whose total OptionMs fits". Each effect that traces pays its own fixed cost: with 3 ms fixed and two effects of one ray each, the pair costs 8 ms, not 5, and within 7 ms the test expects only the better one, options 1 and 0. One fixed cost for the whole frame is caught ("choose: one fixed cost a frame").
-a combination fits when its cost is at most the budget | the header: "fits within budgetMs". The test's large occlusion and shadows cost exactly the budget, 10 ms, and must fit; with a budget of 0 only the off options fit, and the test expects 0 and 0. A budget overrun allowed is caught ("choose: over budget allowed").
-of those that fit: the most total quality; equal quality to the cheaper; equal both, to the smaller list of indices as `std::vector` compares them, the first effect deciding first | the header: "equal quality to the cheaper, then to the smaller index list, the first effect deciding first". The test expects the cheaper of two equal options, the first of two identical ones, and, of options 1 and 0 against 0 and 1, which cost and give the same, 0 and 1. Equal quality not going to the cheaper, ties not going to the smaller list, and the last of equals kept, are each caught ("choose: equal quality not to the cheaper", "choose: ties not to the smaller list", "choose: last of equals").
-whether a combination was found is kept apart from the combination | the header: "No effects at all is an empty list, which fits any budget not below 0". The test "No effects at all is an empty choice, and it fits" expects an empty list for a budget of 0, and nothing for a budget of −1. Found taken from an empty list is caught ("choose: found by the list").
-none fits: nothing | the header: "Empty ... if no combination fits". If nothing fits, no off option and the cheapest setting over budget, there is no honest answer: the test gives one option of 4 ms and a budget of 3, and expects nothing. The best list returned anyway, empty, is caught ("choose: none fits, an empty list").
-the loop ends after the last combination | the counter stops when the carry runs past the last effect; a counter that never carries, or never stops, loops for ever. On Linux the test that called it fails after 10 seconds, saying "ChooseEffects did not return within 10 seconds: an endless loop." A carry that never [[moves]] on is caught that way (`renders/mutations.out`, "choose: the carry never [[moves]] on").
+| The call | It returns | Why |
+|---|---|---|
+| two effects, the second with no options | empty | refused before anything else |
+| one effect with one option of 4 ms, within 3 ms | empty | none fits |
+| no effects at all, within 0 ms | `{}`, an empty list | the one combination, of nothing, costs 0 and fits |
+| no effects at all, within −1 ms | empty | not even that fits |
+| the example's `effects` and `line`, within 100 ms | `{2, 1}` | room to spare: each effect's best |
+| one effect, options of 4 and 2 ms, both quality 2, within 10 ms | `{1}` | equal quality: the cheaper |
+| one effect, two options alike, within 10 ms | `{0}` | equal both: the smaller list |
 
-@checks The tests run `ChooseEffects` in a child process on Linux, so a crash (an effect with no options, indexed anyway) or an endless loop (a counter that never carries) fails the test that called it, with a message, after 10 seconds for a loop, and the tests after it still run. In `renders/mutations.out`, the empty effect allowed fails with "ChooseEffects crashed, signal 11", and the carry that never [[moves]] on with "ChooseEffects did not return within 10 seconds". On Windows it runs in the test process, and such a mistake would stop the run (not run on Windows here).
+@byhand
+Q: A version takes, effect by effect, the option of the most quality a millisecond that still fits. What is `a`?
+A: {1, 1}, quality 4 in 4 ms: small occlusion's 1.5 a millisecond beats large's 1.125, and the shadows then fit. Step 4's figure.
+Q: Two effects, each off or an option of 2 ms and quality 1, within 3 ms: either alone fits, at the same cost and quality. What does `ChooseEffects` return, and what does a version that keeps the later of equals (`at > best`) return?
+A: {0, 1}, the smaller list; the version, {1, 0}. The counter tries {1, 0} first, and the order of trying must not decide.
+Q: Step 3's run 3: 0.188 ms fixed, 3.58 a million rays, the [[filter]] 0.822 ms. Which of Step 6's options is chosen within 1.1 ms?
+A: One ray filtered, index 3: predicted at 1.068 ms in run 3's terminal, it fits; sixteen rays' 1.128 does not; of what fits, its quality, 0.820, is the most.
+Q: A version returns the best list whether or not a combination fitted. What does it return for the table's second row?
+A: An empty list, `{}`: "nothing to run", where the answer is "nothing fits".
 
-@hint
-`std::vector<uint32_t> at(effects.size(), 0u)` is the first combination; `at < best` compares two such lists the way
-the rule wants. Keep a `bool found`, the best quality and the best milliseconds beside `best`. `std::fabs` measures
-how far apart two totals are. Returning `best` from a function that returns `std::optional<std::vector<uint32_t>>`
-wraps it; `std::nullopt` is nothing.
+**Also required.** Refuse an effect with no options before the loop: the loop reads option 0 of every effect. Without
+that check the test "An effect with no options, or no combination that fits, is refused" crashes, with doctest's words
+for an access violation (exception 0xC0000005), "SIGSEGV - Segmentation violation signal" (`renders/mutations.out`,
+"choose: empty effect allowed"). A counter whose carry never [[moves]] on to the next
+index never ends, and neither does the test run ("choose: the carry never [[moves]] on", stopped after 120 seconds). The
+sums are compared with a tolerance of 1e-9, since the same options summed in another order can differ in the last bit;
+every test's totals are exact, and with a tolerance of 0 every test still passes ("choose: no tolerance (passes)"), so
+it is checked only by reading your code.
 
-@pseudo
-if any effect has no options: return nothing
-at = one index for each effect, all 0
-best = empty; found = false; bestQuality = 0; bestMs = 0
-loop:
-    quality = the sum of effects[k][at[k]].quality over every k
-    ms = the sum of OptionMs(effects[k][at[k]], cost, width, height)
-    sameQ = |quality - bestQuality| <= 1e-9
-    sameMs = |ms - bestMs| <= 1e-9
-    if ms <= budgetMs + 1e-9 and (not found
-            or quality > bestQuality + 1e-9
-            or (sameQ and ms < bestMs - 1e-9)
-            or (sameQ and sameMs and at < best)):
-        best = at; bestQuality = quality; bestMs = ms; found = true
-    the next combination, the first index fastest:
-        k = 0
-        while k < the number of effects:
-            add 1 to at[k]
-            if at[k] < the number of effects[k]'s options: leave the while
-            at[k] = 0; k = k + 1                          (carry)
-        if k == the number of effects: leave the loop  (all tried)
-if not found: return nothing
-return best
+**Write** `ChooseEffects`.
+
+@details Need a reminder? Two vectors compared
+`a < b` on two `std::vector<uint32_t>` compares them element by element, the first difference deciding:
+`{0, 1} < {1, 0}`, since 0 is less than 1 at index 0.
+@end
+
+@nudge
+What tells you, after the loop, that something fitted, given that the best list may rightly be empty?
+
+@nudge
+When the carry runs past the last effect, has the last combination been judged yet? Where in the loop must the step
+to the next combination go?
 
 @mine
 
@@ -381,7 +360,7 @@ return best
 
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 133)
+REM this lesson
 TestEngine.bat 133
 REM this lesson and every one before it
 TestEngine.bat 133 upto
@@ -404,16 +383,19 @@ An effect with no options, or no combination that fits, is refused | refused
 No effects at all is an empty choice, and it fits | nothing to choose
 A [[filter]]'s own cost counts against the budget | extra passes
 
-**Done when** all 15 pass, and `TestEngine.bat 133 upto` passes too.
+**Done when** all 15 pass, and `TestEngine.bat 133 upto` passes too. Here, with the course's answer, `upto` gave
+1,231 of 1,231 passing, and 7 GPU tests skipped that the course's GPU cannot run.
 
-Of 27 small changes to the reference implementation's code for this lesson, 26 were caught by these tests
-(`renders/mutations.py`, `renders/mutations.out`). The one that passed is Step 10's tolerance of 1e-9, which no test
-checks (Step 10's idea 4): it is checked only by reading it.
+Of 27 small changes to the [[reference]] implementation's code for this lesson, 25 fail a test, one makes the run never
+end (the carry), and one passes: the tolerance, checked only by reading (`renders/mutations.py`,
+`renders/mutations.out`; its counts are of 19 tests: these 15 and the 4 of `frg/tests/TestCraft.cpp`, built with
+them).
 
 @box At work
-Many renderers keep a per-GPU table of costs, measured on each target with timestamps around every pass, and choose quality
-settings from it, often again at run time as the frame's other work changes. The choice is made with room to spare, and
-the costs are re-measured when drivers, scenes or the structures change, because Step 3's noise is there on every GPU.
+A renderer can keep a per-GPU table of costs, measured on each target with timestamps around every pass, and choose
+quality settings from it, again at run time as the frame's other work changes. The choice is made with room to
+spare, and the costs are measured again when drivers, scenes or the structures change, because Step 3's noise is there
+on every GPU.
 @end
 
 # Where this shows up next

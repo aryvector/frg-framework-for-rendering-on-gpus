@@ -15,9 +15,9 @@ Every point comes back where it was on the facet: the triangle's centre, for one
 Lesson 132, Step 2: which points does the shift move, those below a vertex's tangent plane or those above it?
 
 @hint2
-`Dot(t, normal)` is negative for a point below the vertex's tangent plane. The colleague keeps only a positive one,
-`max(..., 0)`, so the points below, which are all the facet's points, are not moved. Keep the negative part, `min(...,
-0)`, and subtracting it lifts the point onto the plane.
+`t` runs from the vertex to the point, so `Dot(t, normal[v])` is negative for a point below the vertex's tangent plane.
+The colleague keeps only a positive one, `max(..., 0)`, so the points below, which are all the facet's points, are not
+moved. Keep the negative part, `min(..., 0)`, and subtracting it lifts the point onto the plane.
 
 @answer
 ```

@@ -3,16 +3,15 @@
 // from the BRDF, the right half samples the lamp: next event estimation. Each half's mean and spread as RunApps takes
 // them, and every pixel against its exact value, worked out from the point-to-rectangle form factor; then the same
 // shader changed one way at a time. The shader is read from the folder given (shaders/ here); each
-// case in a child process. bash make.sh COURSE SHADERS > make.out. With a third argument, "streams", it measures
+// case in a child process. python make.py <your course folder> > make.out 2> words.out. With a third argument, "streams", it measures
 // instead how far each check's value moves when only the random numbers change: the same shader in 100 other frames of
 // Lesson 139's PixelRng, with 100 seeds of Lesson 136's generator, and rounded down and up. The floor's bottom level holds
 // a plate at y = 0.51 (x and z 0.34 to 0.62), as the old app's did; the exact values take its shadow into account. The streams
 // also run the shader without its shadow ray, in 100 frames, for the plate's check.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -139,26 +138,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
