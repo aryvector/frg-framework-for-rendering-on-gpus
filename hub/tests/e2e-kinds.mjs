@@ -81,6 +81,8 @@ log('  course helper: exit ' + helper.status + ', ' + (fs.existsSync(path.join(C
 // --- the app ------------------------------------------------------------------------------------------------------------
 await until(async () => { try { await fetch(CDP + '/json/version'); return false; } catch (e) { return true; } }, 15000);
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)));
+// Lesson 02's shader file, chosen before: in the app's own shader-files.json, beside its settings file
+fs.writeFileSync(path.join(OUT, 'shader-files.json'), JSON.stringify({ '02': 'shaders/ok02.frag' }));
 const child = spawn(HUB, ['--course', COURSE], { stdio: 'ignore', env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + PORT,
   FRG_PROGRESS_DIR: PROGRESS, FRG_HUB_SETTINGS: path.join(OUT, 'settings-kinds-run.json'),
   // Windows' own find.exe first (the scripts call find); no VS Code, so no test starts it
@@ -93,7 +95,7 @@ await until(async () => (await page.evaluate(() => document.readyState === 'comp
   page.frames().every((f) => f === page.mainFrame() || f.url().startsWith('http://frg.localhost/')), 15000);
 await page.setViewportSize({ width: 1280, height: 800 });
 await page.evaluate(() => { localStorage.setItem('frg-theme', 'light'); localStorage.removeItem('frg-hub-panel-h'); localStorage.removeItem('frg-hub-panel-open');
-  localStorage.removeItem('frg-hub-app-window'); localStorage.setItem('frg-hub-shader-02', 'shaders/ok02.frag'); });
+  localStorage.removeItem('frg-hub-app-window'); localStorage.removeItem('frg-hub-shader-02'); });
 const frameOf = () => page.frames().find((f) => f.parentFrame() === page.mainFrame());
 const text = (sel) => page.locator(sel).textContent();
 const outText = () => page.locator('#console').textContent();

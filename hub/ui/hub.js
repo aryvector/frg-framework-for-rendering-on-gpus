@@ -318,8 +318,10 @@
     store('frg-hub-panel-open', open ? '1' : '0');
   }
   var savedH = parseInt(store('frg-hub-panel-h'), 10);
-  // Not dragged yet: 30% of the window, 200 to 300 px (240 at 800 px high), so the lesson above stays readable.
-  setHeight(savedH > 0 ? savedH : Math.min(300, Math.max(200, Math.round(innerHeight * 0.3))));
+  // Not dragged yet: 30% of the window, 200 to 300 px (240 at 800 px high), so the lesson above stays readable; kept
+  // so as the window changes size, until the panel is dragged.
+  function defaultH() { return Math.min(300, Math.max(200, Math.round(innerHeight * 0.3))); }
+  setHeight(savedH > 0 ? savedH : defaultH());
   setOpen(store('frg-hub-panel-open') !== '0');
   panelBtn.onclick = function () { setOpen(panel.classList.contains('closed')); };
 
@@ -343,7 +345,8 @@
   });
   window.addEventListener('resize', function () {
     var h = parseInt(getComputedStyle(panel).getPropertyValue('--panel-h'), 10);
-    if (h > maxH()) setHeight(h);
+    if (!(parseInt(store('frg-hub-panel-h'), 10) > 0)) setHeight(defaultH());
+    else if (h > maxH()) setHeight(h);
     closeMenu();
     layoutTree();
   });
@@ -422,9 +425,9 @@
     return ids;
   }
   function hasEngine() { return !!lesson && (lesson.type === 'engine' || !!(info && info.engine)); }
-  // The shader file for a lesson: the last one chosen (saved by the app when chosen; older choices were kept in
-  // localStorage only), else yours.frag (as Lesson 02's page says).
-  function shaderFileOf(num) { return shaders[pad2(num)] || store('frg-hub-shader-' + pad2(num)) || 'yours.frag'; }
+  // The shader file for a lesson: the last one chosen (the app saves it in shader-files.json), else yours.frag (as
+  // Lesson 02's page says).
+  function shaderFileOf(num) { return shaders[pad2(num)] || 'yours.frag'; }
   function shaderFile() { return lesson ? shaderFileOf(lesson.num) : 'yours.frag'; }
   // A run as the panel's own button would ask for it: the shader file, the window switch and the engine's way included.
   function askFor(kind, id) {
@@ -601,7 +604,7 @@
       var asked = lesson;
       post('/hub/api/browse-shader', { lesson: pad2(asked.num) }).then(function (r) {   // the app saves the choice at once
         if (!r.ok) { toast(r.error || 'Could not open the file picker.'); return; }
-        if (r.file) { shaders[pad2(asked.num)] = r.file; store('frg-hub-shader-' + pad2(asked.num), r.file); }
+        if (r.file) shaders[pad2(asked.num)] = r.file;
         if (r.file && lesson === asked) render();
       });
     }
@@ -741,8 +744,9 @@
     if (pass) {
       res.list = '<ol class="r-suites" aria-label="Lessons in this run">' + fresh.map(function (x, i) {
         var ok = x.status === 'pass';
-        return '<li style="--i:' + i + '">' + icon(ok ? 'check' : 'x', ok ? 'pass' : 'fail') + '<span class="rs-name">Lesson ' + pad2(x.lesson) + '</span>' +
-          '<span class="rs-txt">' + (ok ? 'all ' + x.passed + ' pass' : x.passed + ' of ' + (x.passed + x.failed)) + '</span></li>';
+        // escaped too: the numbers come from the records' files, not from the app
+        return '<li style="--i:' + i + '">' + icon(ok ? 'check' : 'x', ok ? 'pass' : 'fail') + '<span class="rs-name">Lesson ' + esc(pad2(x.lesson)) + '</span>' +
+          '<span class="rs-txt">' + esc(ok ? 'all ' + x.passed + ' pass' : x.passed + ' of ' + (x.passed + x.failed)) + '</span></li>';
       }).join('') + '</ol>';
       return res;
     }
