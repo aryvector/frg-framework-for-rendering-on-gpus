@@ -511,7 +511,7 @@ def step_verify(ctx):
     lines = [f'VerifyWindows.bat --references: exit {code}, {secs} s, {n} files in the copy']
     ok = code == 0 and rep.exists()
     if ctx.args.ref_report and rep.exists():
-        ref = Path(ctx.args.ref_report)
+        ref = Path(ctx.args.ref_report).resolve()   # absolute: a bare file name's parent '.' would be blanked in the report
         d = report_diff(ref.read_text(encoding='utf-8', errors='replace'), ref.parent,
                         rep.read_text(encoding='utf-8', errors='replace'), dst)
         ok &= not d

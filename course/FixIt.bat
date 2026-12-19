@@ -117,7 +117,7 @@ set "VKINC="
 set "LINK="
 if /I "!VULKAN!"=="yes" (
     call frg\EngineEnv.bat vulkan
-    if errorlevel 1 exit /b 1
+    if errorlevel 1 goto :no_vulkan
     set "VKINC=/I"!FRG_VK_INC!""
     set "SHADERC_LIB="
     if defined VULKAN_SDK if exist "%VULKAN_SDK%\Lib\shaderc_shared.lib" set "SHADERC_LIB=shaderc_shared.lib"
@@ -268,6 +268,11 @@ REM :run <exe without .exe> - runs it, keeps its output beside it, prints it, an
 set RRC=!errorlevel!
 type "%~1.run.log"
 exit /b !RRC!
+
+REM EngineEnv.bat has said what is missing. Left through a label: an exit /b inside a ( ) block with more lines after
+REM it reaches a cmd /c caller as exit code 0.
+:no_vulkan
+exit /b 1
 
 REM :crashed <exit code> - errorlevel 0 if it was a crash, and says so; 1 otherwise
 :crashed

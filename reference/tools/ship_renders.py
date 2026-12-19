@@ -41,7 +41,9 @@ def unrepo(text):
     text = re.sub(r'^from frgpaths import [^\n]*\n', '', text, flags=re.M)
     # Python: an f-string that starts with a folder, or the folder's name alone
     for name, word in (('REF_DIR', 'MAINTAINERS'), ('COURSE_DIR', '<your course folder>')):
-        text = re.sub(r"\b[rR]?f(['\"])\{" + name + r"\}", lambda m: m.group(1) + word, text)
+        # the f stays when the string has another placeholder ({x} after the folder), else it would read as text
+        text = re.sub(r"\b([rR]?f)(['\"])\{" + name + r"\}([^'\"\n]*)",
+                      lambda m: ('f' if '{' in m.group(3) else '') + m.group(2) + word + m.group(3), text)
         text = re.sub(r"(?<![\w'\"{])" + name + r"\b", "'" + word + "'", text)
     text = re.sub(r"\b[rR]?f(['\"])\{SCRATCH_DIR\}[A-Za-z0-9_./-]*", r'\1SCRATCH', text)
     text = re.sub(r"(?<![\w'\"{])SCRATCH_DIR\b", "'SCRATCH'", text)
@@ -174,8 +176,8 @@ README = """# lessons/renders/
 What each lesson page measured, and how: the folder `NN/` holds what Lesson NN's measuring programs printed, and most
 of the programs and scripts that ran them. A page that says "`renders/make.out`" means `renders/NN/make.out` here.
 
-- `make.sh` builds and runs the lesson's measuring program; `make.out` is what it printed, exactly; `words.out` holds
-  the specification's words for every validation message it saw.
+- `make.out` is what the lesson's measuring program printed, exactly; `words.out` holds the specification's words for
+  every validation message it saw.
 - `mutations.py` and `mutations.out`: the reference engine's code for the lesson changed one way at a time, and which
   tests caught each change.
 - `variants/*.patch`, written by `make_variants.py`, and `appvariants.out`: an app lesson's reference app changed one
@@ -184,17 +186,18 @@ of the programs and scripts that ran them. A page that says "`renders/make.out`"
 `mutations.py`, `make_variants.py` and the patches hold lines of the lesson's answer: each change is written as the
 line it replaces. Open them after you have written the lesson, not before.
 
+Every lesson was redone on Windows (3 to 19 December 2026) and measured there, by Python scripts.
+
 Not here: the files that check a page against the lesson's answer (`traces.cpp`, `variants.py`, and what they
 printed, `traces.out`). Some lessons also keep out a program, script or shader that holds the answer, or reads the
-maintainer's answer or shaders; what was measured with it is in an `.out` here, and that is what the page links.
+maintainer's answer or shaders (`mutations.py` is the one such script kept here, to be read); what was measured with
+it is in an `.out` here, and that is what the page links.
 
 These ran in the course maintainers' folder, against the reference engine and the reference apps, which are not part
 of the course: in the scripts, `${MAINTAINERS}` and `MAINTAINERS` stand for that folder, and `SCRATCH` for the
 maintainer's scratch folder, where some of them kept their working files. They are here to be read:
 every number a page quotes from a file here can be traced to the line that printed it. A script that needs that folder, or reads a
-file of the maintainer's that is not here, says so in its first lines. A `make.sh` that names
-`${MAINTAINERS}/lessons/NN/answer/src/...` builds against that lesson's answer, and runs if you point it at your own
-`frg/src/` file instead, once you have written that lesson.
+file of the maintainer's that is not here, says so in its first lines.
 """
 
 if __name__ == '__main__':
