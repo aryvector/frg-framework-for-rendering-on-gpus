@@ -256,7 +256,9 @@ def prune(v, rows, lesson, provided=frozenset()):
         for h in (REF / 'include').rglob('*.hpp'): shutil.copy(h, tmp / 'include' / h.relative_to(REF / 'include'))
         shutil.copy(REF / 'refimpl.cpp', tmp / 'refimpl.cpp')
         msvcobj.compile(v, tmp / 'refimpl.cpp', tmp / 'full.obj', [tmp / 'include'])
-        write_whole(full, '\n'.join(sorted(msvcobj.Obj(tmp / 'full.obj').defined)))
+        # Without MSVC's string literals (??_C@..., $SG...): no other object refers to them, so no lesson can miss one,
+        # and their names hold the text, such as this machine's temporary folder with the user's name.
+        write_whole(full, '\n'.join(sorted(s for s in msvcobj.Obj(tmp / 'full.obj').defined if not s.startswith(('??_C@', '$SG')))))
         shutil.rmtree(tmp)
     elif stale:
         tmp = Path(tempfile.mkdtemp())
