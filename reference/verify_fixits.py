@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""verify_fixits.py <course root> [id ...]: Windows port of verify_fixits.sh (3 December 2026). Maintainer only: the
+"""verify_fixits.py <course root> [id ...]: (3 December 2026). Maintainer only: the
 fixed files are answers. Proves every fixit does what its page says.
 For each fixit: a copy of the course with the reference engine as "your" engine (every lesson recorded as passed),
 then FixIt.bat as shipped must NOT pass, and with this bundle's fixits/<id>/fixed/ laid over it, it must pass.

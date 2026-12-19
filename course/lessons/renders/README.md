@@ -13,8 +13,7 @@ of the programs and scripts that ran them. A page that says "`renders/make.out`"
 `mutations.py`, `make_variants.py` and the patches hold lines of the lesson's answer: each change is written as the
 line it replaces. Open them after you have written the lesson, not before.
 
-A lesson redone on Windows (from 3 December 2026) was measured there by Python scripts; a lesson not yet redone still
-holds the `.sh` scripts that measured it on Linux, until its turn comes.
+Every lesson was redone on Windows (3 to 19 December 2026) and measured there, by Python scripts.
 
 Not here: the files that check a page against the lesson's answer (`traces.cpp`, `variants.py`, and what they
 printed, `traces.out`). Some lessons also keep out a program, script or shader that holds the answer, or reads the

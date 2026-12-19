@@ -31,6 +31,7 @@ under "Set up a machine".
 | `briefs/` | the batch briefs: runbook, COORD template, writer, reviewer, runner, porter, term table, plans and the cost log |
 | `pipeline/` | the batch workflow `frg-lesson-batch.js` and its offline tests `wftests/` |
 | `baseline/windows-report.txt` | the last full VerifyWindows report, to compare a new run with |
+| `history/` | the course's full status logs to 19 December 2026, from before the move to Windows on; the course keeps only what was checked from 3 December |
 
 Old names still found in comments and in the briefs: `frgtools` is `maintainer/tools`, "the bundle" is `reference/`,
 `gpud-course` is `course/`.

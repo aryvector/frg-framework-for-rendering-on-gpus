@@ -10,6 +10,5 @@ course.
 - `lesson58/`, `lesson62/`, `lesson97/`, `lesson120/`, `lesson121/`, `lesson122/` — older single apps, no longer run as
   apps: their shaders are what the measurements of Lessons 62, 97, 120, 121 and 122 (`lessons/NN/renders/`) read.
 
-Run them on Linux with `../run_reference_apps.sh <course root> [lesson or app ...]`, and on Windows with
-`..\VerifyReferenceApps.bat <course folder> [lesson or app ...]`, or as test 22 of `VerifyWindows.bat --references <this bundle>`.
-Both copy the course to a scratch folder, put the reference engine and these apps into it, and run the real `RunApps`.
+Run them with `..\VerifyReferenceApps.bat <course folder> [lesson or app ...]`, or as test 22 of
+`VerifyWindows.bat --references <this bundle>`, which calls it. It copies the course to a scratch folder, puts the reference engine and these apps into it, and runs the real `RunApps`.

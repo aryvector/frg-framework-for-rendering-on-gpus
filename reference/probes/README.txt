@@ -6,4 +6,4 @@ Standalone Vulkan probes that measured claims the lessons make about validation.
   depth.cpp  depth test on with no depth format (Lesson 21)
   big.comp   a 64 x 32 workgroup, over a 1024 limit (Lesson 55; run with shadertool --compute)
   v0.vert + f1.frag  a location written that is not the one read (Lesson 3)
-Build: g++ -std=c++17 X.cpp -o X -lvulkan ; compile shaders with glslangValidator -V.
+Build: with cl, the Vulkan SDK's headers and vulkan-1.lib, as meshlaunch/ProbeMeshLaunch.bat builds its probe; compile shaders with glslangValidator -V.

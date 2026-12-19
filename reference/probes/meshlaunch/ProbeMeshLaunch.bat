@@ -87,8 +87,7 @@ type shaders.log
 goto :done
 :build_failed
 echo.
-echo   The build failed. probe.cpp was built here with g++ (Linux) and checked against the Windows headers with
-echo   MinGW's g++, never with MSVC, so these messages are exactly what is needed. From build.log:
+echo   The build failed. The compiler said, in build.log:
 echo.
 type build.log
 goto :done

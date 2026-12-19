@@ -22,7 +22,6 @@ Run on Windows, from this folder:
     ProbeMeshLaunch.bat C:\path\to\gpud-course
 
 It needs the course folder only for `frg\FindCompiler.bat`. The report is saved as `meshlaunch_report.txt`.
-Run on Linux: `bash probe.sh`.
 
 ## The learner's run (24 November)
 
