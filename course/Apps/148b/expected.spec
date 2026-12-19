@@ -25,7 +25,7 @@ hint Take a neighbour only when its stored height is within 0.05 of this pixel's
 
 region 896 0 1024 128 mean 0.265 0.275
 title Sobol neighbours fill every square once
-why The first 16 points of a Sobol set, scrambled, put one neighbour in each 8 x 8 square of the 32 x 32 window: every square green, 0.2695. With the second dimension the first's they lie on a diagonal, 0.2230; with the scramble's bit reversals left out, 0.3053 (measured, Lesson 148, Step 6).
+why The first 16 points of a Sobol set, scrambled, put one neighbour in each 8 x 8 square of the 32 x 32 window: every square green, 0.2695. With the second dimension the first's they fall in only 4 of the 16 squares, 0.2230; with the scramble's bit reversals left out, 0.3053 (measured, Lesson 148, Step 6).
 hint SobolDimension0 and SobolDimension1 of k, each through OwenScramble with its own seed, reversing the bits before the permutation and after.
 
 region 768 128 896 256 mean 0.12 0.155

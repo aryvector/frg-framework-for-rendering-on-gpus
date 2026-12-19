@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT, RED, BLUE, GREEN, AMBER = '#2D3748', '#718096', '#C53030', '#2B6CB0', '#2F855A', '#B7791F'
 
@@ -23,7 +23,7 @@ def route():
 
 
 def rules():
-    """Steps 2 and 8: a reservoir's 16 bytes, and the five rules ValidateReservoirs checks them against."""
+    """Step 2: a reservoir's 16 bytes, and the five rules ValidateReservoirs checks them against."""
     s = Svg(760, 330, 'l149-rules')
     fields = [('light', 'uint32_t sample'), ('weightSum', 'float'), ('count', 'uint32_t'), ('W', 'float contributionWeight')]
     x = 10
@@ -49,7 +49,7 @@ def rules():
 
 
 def bias():
-    """Steps 3 and 9: Lesson 148's Part 1 band D rendered six times; the mean of the six, its standard error, and z."""
+    """Step 3: Lesson 148's Part 1 band D rendered six times; the mean of the six, its standard error, and z."""
     s = Svg(760, 320, 'l149-bias')
     means = [0.2617, 0.2573, 0.2571, 0.2565, 0.2593, 0.2592]          # make.out, case 1, band D, seeds 0 to 5
     lo, hi, x0, x1 = 0.2550, 0.2630, 40, 720
@@ -80,21 +80,6 @@ def bias():
     return s.html()
 
 
-def estimate():
-    """Step 9: EstimateBias, in the order it decides."""
-    return flow('l149-estimate', [
-        ('start', ['EstimateBias(renderMeans, exact, threshold)']),
-        ('if', ['no renders', 'nothing to average'], ['standardError infinite,', 'the rest 0, never significant'], 'grey', 'exit'),
-        ('do', ['the mean of the means, and the bias:', 'that mean less the exact value']),
-        ('if', ['fewer than 2 renders', 'nothing to measure a spread with'],
-         ['standardError infinite,', 'z 0, never significant'], 'grey', 'exit'),
-        ('do', ['the spread, dividing by renders - 1;', 'the standard error: the spread over sqrt(renders)']),
-        ('if', ['standardError within 1e-12 x the larger of 1 and |mean|', 'only rounding crumbs: renders identical'],
-         ['z 0 if the bias is that small too,', 'else infinite, with the bias\'s sign;', 'then significant as below'], 'red', 'exit'),
-        ('do', ['z: the bias in standard errors, its sign kept']),
-        ('end', ['significant when |z| is past the threshold, not on it']),
-    ], main_w=380, side_w=300, size=12).html()
-
 
 def tools():
     """Step 5: the four broken renderers, and which of the two checks sees each."""
@@ -111,24 +96,4 @@ def tools():
         s.box(250, y, 240, 38, [a[0]], a[1], 11)
         s.box(500, y, 250, 38, [b[0]], b[1], 11)
     s.text(10, 268, 'Red: found. Each check misses a bug the other finds; a renderer is checked with both.', 12, INK)
-    return s.html()
-
-
-def detect():
-    """Steps 6 and 10: how many renders a bias needs, and the step back."""
-    s = Svg(760, 316, 'l149-detect')
-    s.box(10, 14, 230, 62, ['the ratio', '3 x spread / |bias|'], 'grey', 12, bold_first=True)
-    s.arrow(240, 45, 262, 45)
-    s.box(264, 14, 230, 62, ['squared, then the ceiling', 'z reaches 3 on average'], 'amber', 12, bold_first=True)
-    s.arrow(494, 45, 516, 45)
-    s.box(518, 14, 232, 62, ['at least 2', 'one render has no spread'], 'green', 12, bold_first=True)
-    s.box(10, 96, 360, 56, ['bias 0.001, spread 0.05', 'squared: 22,500.000000000007'], 'grey', 11, bold_first=True)
-    s.arrow(370, 124, 392, 124)
-    s.box(394, 96, 356, 56, ['the ceiling: 22,501, one too many', 'stepped back: 22,500 already suffices'], 'red', 11, bold_first=True)
-    s.box(10, 166, 360, 50, ['a bias of 0, or a count past 32 bits', 'bias 0.001, spread 100: 9e10'], 'grey', 11, bold_first=True)
-    s.arrow(370, 191, 392, 191)
-    s.box(394, 166, 356, 50, ['UINT32_MAX', 'no count shows it, or none that fits'], 'red', 11, bold_first=True)
-    s.text(10, 250, 'The count grows with the square: a bias ten times smaller needs a hundred times the renders. On the', 12, INK)
-    s.text(10, 270, 'bands of Lesson 148\'s Part 1, z reaches 3 on average after 3 to 8 renders for a 1% bias, 257 to 724 for', 12, INK)
-    s.text(10, 290, '0.1%; at that count the bias is found about one time in two. Lesson 138 found the same trap in FramesToReach.', 12, INK)
     return s.html()

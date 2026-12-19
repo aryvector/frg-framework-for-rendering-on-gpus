@@ -3,6 +3,7 @@ title: Spatiotemporal filtering
 emoji: 🎚️
 kind: Shader
 time: about four hours: ten minutes of warm-up, forty-five of reading with measurements, then twelve steps over two apps, each run.
+shape: 4
 
 # Warm-up
 
@@ -14,16 +15,17 @@ you open a hint, say what the weights of the taps that exist at a corner add up 
 # Before you start
 
 @outcome
-The essentials of SVGF, spatiotemporal variance-guided [[filtering]]: each pixel **accumulates** its estimates over frames, a running mean and a running mean of the
-square, so that it knows its own **variance**, how noisy it is; then a-trous passes guided by depth **and by
-brightness**: a neighbour that differs from this pixel by more than its noise explains counts for little. That stops
-the blur at a shadow's edge, which depth cannot see. Measured first, with a program in plain Vulkan on Lesson 146's
-floor, box and 32 lights, four bands and five mistakes. Then two apps of yours on your framework, checked by
-`RunApps`. App A, a **denoised path trace**: one sample a pixel a frame of three balls under a lamp and the sky, a camera
-circling them, each pixel's history found again by [Lesson 147](lesson:147)'s **reprojection**, then
-[Lesson 151](lesson:151)'s [[filter]] beside the same [[filter]] guided by the noise. App B, the **footprints**: the
-guided [[filter]] worked from tiles in **shared memory**, as [Lesson 57](lesson:57) taught, carrying four sparks that
-show where it takes each pixel's value from, with rings drawn at 4 samples a pixel ([Lesson 45](lesson:45)).
+The essentials of SVGF, spatiotemporal variance-guided [[filtering]]: each pixel **accumulates** its estimates over
+frames, a running mean and a running mean of the square, so that it knows its own **variance**, how noisy it is; then
+a-trous passes guided by depth **and by brightness**: a neighbour that differs from this pixel by more than its noise
+explains counts for little. That stops the blur at a shadow's edge, which depth cannot see. Measured first, with a
+program in plain Vulkan on Lesson 146's floor, box and 32 lights, four bands and five mistakes. Then two apps of yours
+on your framework, checked by `RunApps`. App A, a **denoised path trace**: one sample a pixel a frame of three balls
+under a lamp and the sky, a camera circling them, each pixel's history found again by [Lesson 147](lesson:147)'s
+**reprojection**, then [Lesson 151](lesson:151)'s [[filter]] beside the same [[filter]] guided by the noise. App B, the
+**footprints**: the guided [[filter]] worked from tiles in **shared memory**, as [Lesson 57](lesson:57) taught,
+carrying four sparks that show where it takes each pixel's value from, with rings drawn at 4 samples a pixel
+([Lesson 45](lesson:45)).
 
 **Time:** about four hours: ten minutes of warm-up, forty-five of reading with measurements, then twelve steps over
 two apps, each run.
@@ -48,7 +50,7 @@ how far apart they scatter, so how much of any difference between this pixel and
 Before the [[filter]] starts, that variance is averaged over the 3 x 3 pixels around it on the same [[surface]], since 8
 frames give only a rough figure for one pixel.
 
-Two things about these numbers, worked out from the alphas in the figure:
+Two things about these numbers, worked out from the alphas in the figure (arithmetic):
 
 - **The mean is less noisy than one estimate.** After 8 frames the first five estimates count 0.1024 each in the mean
   and the last three 0.128, 0.16 and 0.2; their squares add up to 0.1344, so the mean has 0.1344 of one estimate's
@@ -80,8 +82,8 @@ dispatch each, told which by a push constant:
 Measured: each band's mean and spread taken as `RunApps` takes a region's (the mean, and the standard deviation, of its
 pixels' brightness), its error against Lesson 146's exact values,
 and its mean over a window in the box's shadow on the floor, band columns 32 to 43, rows 89 to 100
-(`renders/measure152.cpp`, run by `renders/make.sh`; everything it printed is in `renders/make.out`, and what the
-validation layer said goes to `renders/words.out`, which is empty):
+(`renders/measure152.cpp`; everything it printed is in `renders/make.out`, and what the validation layer said goes to
+`renders/words.out`, which is empty):
 
 @terminal renders/make.out 1-11
 
@@ -96,9 +98,9 @@ validation layer said goes to `renders/words.out`, which is empty):
   not remove it: three passes did better than five. (Without the guide, Step 4's case 2, five came out 0.0257 against
   three's 0.0098.)
 
-Measured on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) with validation layer 1.4.357, which reported nothing.
-That program turns on the layer's core checks, not synchronization validation, and its messenger returns `VK_FALSE`:
-a call the layer reported would still have gone to the driver.
+Measured on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) with validation layer 1.4.357, which reported nothing
+(the last line of `renders/make.out` names both). That program turns on the layer's core checks, not synchronization
+validation, and its messenger returns `VK_FALSE`: a call the layer reported would still have gone to the driver.
 
 Where band C's guide does its work, the same program measured it in the shadow window, one iteration at a time: the
 noise scale each pixel's guide divides by, `4 x sqrt(var_p) + 1e-4`, and the taps on the brighter floor next to the
@@ -106,40 +108,37 @@ shadow:
 
 @terminal renders/make.out 42-49
 
+The last case in `renders/make.out`, case 8, checks the program, not the [[filter]]: the shader keeps every tap inside
+its own band, and with taps let into the next band 4266 pixels change, by at most 6 of 255, from 0 to 30 columns from
+their band's nearer edge; no band's error moves by more than 0.0006. The four bands are measured apart.
+
 - **Iteration 1** meets no brighter tap: none of its taps, 1 and 2 pixels away, is 0.05 brighter. Its 4 x noise, 0.546,
   the scatter of single estimates, would have forgiven one that was: exp(-0.05 / 0.546) is 0.91.
-- **Iteration 2**: the variance passed on is smaller, 4 x noise 0.152, but the brighter taps, 2 and 4 pixels away, differ by
-  0.075, none of them by more than 4 x noise: their brightness weight is still 0.61.
+- **Iteration 2**: the variance passed on is smaller, 4 x noise 0.152, but the brighter taps, 2 and 4 pixels away,
+  differ by 0.075, none of them by more than 4 x noise: their brightness weight is still 0.61.
 - **Iteration 3**, taps 4 pixels apart: 4 x noise is down to 0.043, and the brighter taps differ by 0.066; the 589 of
-  them count 0.23 on average, and 538 differ by more than 4 x noise. Here, for the first time, most of the brighter floor is
-  refused, and it can be because each iteration passed on the variance of what it made.
+  them count 0.23 on average, and 538 differ by more than 4 x noise. Here, for the first time, most of the brighter
+  floor is refused, and it can be because each iteration passed on the variance of what it made.
 
 ## Step 4 · Measured: five mistakes {background}
 
 @terminal renders/make.out 12-41
 
-| The change | What it shows |
-|---|---|
-| the variance guide off | band D's shadow 0.2138: washed out by the lit floor |
-| the variance not carried through the passes | the same, 0.2133 |
-| no accumulation: each frame replaces the last | bands A, C and D as noisy as one frame, 0.12 off |
-| the variance E[x^2] - E[x] | bands C and D 0.043 off: nearly as noisy as band A |
-| the guide dividing by the variance, not its root | bands C and D 0.0252 and 0.0257 off: too strict |
-
-- **Not carried**: each iteration must know the noise of the image it reads. The first reads the accumulated mean; the
-  second reads what the first made, already less noisy. Passed on unchanged, the variance stays in every iteration
-  what pass 1 made of it, the scatter of single estimates (in the window, 4 x noise stays iteration 1's 0.546 above),
-  so later, wider iterations forgive differences the noise no longer explains, and the shadow fills in as though the
-  guide were off.
-- **No accumulation**: the mean and the mean square are the last frame's `x` and `x x x`, so the variance is 0. Every
-  tap that differs at all is refused, and bands C and D come out as noisy as one frame. Band B, guided by depth alone,
-  came out 0.0127 off.
-- **A square missing**: for an estimate between 0 and 1, `x x x` is less than `x`, so where a pixel's estimates are
-  all below 1, `E[x^2] - E[x]` is negative and the `max` with 0 makes it 0. Bands C and D came out 0.0426 and 0.0431
-  off, nearly band A's 0.0438: the guide refused nearly every tap, as with no accumulation, but the means are still
-  the 8 frames'.
-- **Not the root**: a variance below 1 is smaller than its square root, so the guide expects less noise than there is
-  and refuses taps that differ only by noise.
+- **The guide off** (case 2): band D's shadow 0.2138, washed out by the lit floor.
+- **Not carried** (case 3): each iteration must know the noise of the image it reads. The first reads the accumulated
+  mean; the second reads what the first made, already less noisy. Passed on unchanged, the variance stays in every
+  iteration what pass 1 made of it, the scatter of single estimates (by arithmetic, not printed: in the window, 4 x
+  noise would stay iteration 1's 0.546), so later, wider iterations forgive differences the noise no longer explains:
+  band D's shadow came out 0.2133, as though the guide were off.
+- **No accumulation** (case 4): the mean and the mean square are the last frame's `x` and `x^2`, so the variance is
+  0. Every tap that differs at all is refused, and bands A, C and D come out as noisy as one frame, 0.12 off. Band B,
+  guided by depth alone, came out 0.0127 off.
+- **A square missing** (case 5), the variance `E[x^2] - E[x]`: for an estimate between 0 and 1, `x^2` is less than
+  `x`, so where a pixel's estimates are all below 1, `E[x^2] - E[x]` is negative and the `max` with 0 makes it 0. Bands
+  C and D came out 0.0426 and 0.0431 off, nearly band A's 0.0438: the guide refused nearly every tap, as with no
+  accumulation, but the means are still the 8 frames'.
+- **Not the root** (case 6): a variance below 1 is smaller than its square root, so the guide expects less noise than
+  there is and refuses taps that differ only by noise: bands C and D 0.0252 and 0.0257 off.
 
 ## Step 5 · Two apps: a denoised path trace, and the footprints {background}
 
@@ -148,9 +147,11 @@ framework, take it where it gets hard: a camera that [[moves]], so that a pixel'
 question every [[filter]] raises, where each pixel's value comes from.
 
 **App A, the denoised path trace.** A grey floor and three coloured balls under a square lamp and a blue sky, traced
-with ray queries from a compute shader, **one sample a pixel a frame**: one point on the lamp and one direction of the
-sky. The camera circles the balls, 2 degrees a frame; the 12th frame is captured. Each pixel keeps an average of its
-samples, its moments and its history's length, two of each kind, last frame's and this frame's; last frame's are found
+with ray queries from a compute shader, **one sample a pixel a frame** (Part 1's estimate, `x`): one point on the lamp
+and one direction of the sky. The camera circles the balls, 2 degrees a frame; the 12th frame is captured. Each pixel
+keeps an average of its samples, its **moments** (the mean of the samples' brightness and the mean of its square, Step
+1's two means) and its **history's length** (how many frames the average holds), two of each kind, last frame's and
+this frame's; last frame's are found
 where last frame's camera put the point, with [Lesson 147](lesson:147#step-12)'s reprojection and its tests (Steps 11
 to 13 there). Then [Lesson 151](lesson:151#step-10)'s a-trous [[filter]], five passes with its plan's gaps, guided by
 depth and normal; and the same again guided by the noise too, as Step 2 has it. Five panels, 1280 by 256: one frame,
@@ -161,108 +162,120 @@ the average over time, Lesson 151's [[filter]], the [[filter]] guided by the noi
 **App B, the footprints.** A floor and two balls under a square lamp and the sky, seen from above by a still camera,
 8 frames of one sample a pixel, averaged with their moments. Five a-trous passes guided by depth, normal and the noise,
 each worked from a tile of the picture in a workgroup's shared memory, as [Lesson 57](lesson:57#step-2) taught (Steps 2,
-3 and 14 there). Beside the colour the passes carry four **sparks**: an image that is 1 at four pixels and 0 everywhere
-else, weighed exactly as the colour is. After five passes each spark has spread over the pixels that took part of its
-value: its footprint. A ring around each, drawn with 4 samples a pixel and resolved, as [Lesson 45](lesson:45#step-5)
+3 and 14 there). Beside the colour the passes carry four **sparks**, whose spread after five passes, a footprint, shows
+where a pixel's value came from (Step 17). A ring around each, drawn with 4 samples a pixel and resolved, as
+[Lesson 45](lesson:45#step-5)
 taught (Steps 5, 13 and 15 there), marks how far the passes would reach with no guide at all. Three panels, 768 by
 256: the average over time with a dot at each spark, the [[filtered]] picture, and the footprints.
 
-The trick that lets shared memory serve every pass: a pass with gap g takes taps g pixels apart, so a workgroup that
-takes 8 x 8 pixels **g apart** finds every one of their taps on the same lattice, 12 x 12 points, loaded once.
-
-@figure lattice
-
 @image 152-reference-a.png,152-reference-b.png The two finished apps, as `RunApps` captures them: App A, 1280 by 256, after 12 frames, and App B, 768 by 256, after 8.
 
-## Step 6 · Measured: what each mistake looks like {background}
+## Step 6 · Measured: other seeds, and what each mistake looks like {background}
 
-Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework
-(`renders/appvariants.sh`; the mistakes are `renders/variants/*.patch`, written by `renders/make_variants.py`; every run
-is in `renders/appvariants.out`, with every region check's value, passing or not). The GPU is lavapipe (llvmpipe, a
-software GPU; Vulkan 1.4.318); the validation layer is 1.4.357 with the framework's settings and the framework's own
-messenger, which reports a mistake and lets the call go on. App A has eleven picture checks, App B six.
-
-| Run | Topic | The mistake | Where `RunApps` stops | What it shows |
-|---|---|---|---|---|
-| a01 | 152 | no accumulation: every frame replaces the history | stage 5, 9 of 11 | the average's grain 0.0604, one frame's; the guided floor 0.0603 |
-| a02 | 152 | alpha without its floor of 0.2: a plain average | passes, 11 of 11 | the average's grain 0.0199, less than 0.0222 |
-| a03 | 152 | the variance E[x^2] - E[x] | stage 5, 10 of 11 | the guided floor's grain 0.0222 |
-| a04 | 152 | the brightness guide left out | stage 5, 10 of 11 | the shadow under the green ball 0.3668 |
-| a05 | 152 | the variance not carried from pass to pass | stage 5, 10 of 11 | the same shadow 0.2880 |
-| a06 | 152 | the guide divides by the variance, not its root | stage 5, 10 of 11 | the guided floor's grain 0.0160 |
-| a07 | 152 | a history under 4 frames trusted | stage 5, 10 of 11 | the floor the green ball uncovered 0.1752 |
-| a08 | 152 | the moments not averaged: this frame's alone | stage 5, 10 of 11 | the guided floor's grain 0.0222 |
-| a09 | 147 | no reprojection: the history at this pixel | stage 5, 9 of 11 | the shadow 0.2380; the uncovered floor's history 0.6398 |
-| a10 | 147 | last frame's matrix not kept | stage 5, 9 of 11 | 0.2381; 0.6430 |
-| a11 | 147 | last frame's clip position not divided by w | stage 5, 7 of 11 | no history anywhere: the floor's 0.2405 |
-| a12 | 147 | no depth test | stage 5, 9 of 11 | a green trail, 0.3431; the uncovered floor 0.7333 |
-| a13 | 147 | no off-screen test | passes, 11 of 11 | every check's value the reference's |
-| a14 | 147 | the depth test against this frame's depth | stage 5, 10 of 11 | the floor's history 0.7105 |
-| a15 | 151 | the depth weight left out | passes, 11 of 11 | Lesson 151's shadow 0.4082, not 0.3890 |
-| a16 | 151 | the normal weight left out | stage 5, 9 of 11 | the green ball's underside 0.2741 |
-| a17 | 151 | the depth weight with a gradient of 0 | stage 5, 9 of 11 | the red ball's grain 0.0247 |
-| a18 | 151 | the gaps not the plan's: taps 1 apart | stage 5, 10 of 11 | Lesson 151's shadow kept, 0.2543 |
-| a19 | 151 | the sum not divided by the weights | stage 5, 7 of 11 | the guided floor 0.0060 |
-| a20 | 151 | the guided panel read from ping: four passes | passes, 11 of 11 | the short history's grain 0.0875 |
-| a21 | 152 | no barrier between the trace and the [[filter]] | stage 4 | `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` hazards |
-| a22 | 152 | the history images never [[moved]] to `GENERAL` | stage 4 | "expects VkImage ... to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED" |
-| b01 | 152 | the brightness guide left out | stage 5, 4 of 6 | the shadow's footprint out on the lit floor, 0.1457 |
-| b02 | 152 | the variance not carried | stage 5, 4 of 6 | 0.1178; beside the teal ball 0.1350 |
-| b03 | 152 | the guide divides by the variance | stage 5, 4 of 6 | the shadow's grain 0.0362; the lit footprint 0.2175 |
-| b04 | 152 | the moments not averaged | stage 5, 4 of 6 | 0.0435; 0.1986 |
-| b05 | 152 | the variance E[x^2] - E[x] | stage 5, 4 of 6 | the same as b04 |
-| b06 | 152 | the sparks summed but not divided by the weights | stage 5, 5 of 6 | the lit footprint 0.1997 |
-| b07 | 57 | no `barrier()` between loading the tile and reading it | stage 5, 4 of 6 | the shadow's grain 0.0369; its footprint 0.1489 (a race) |
-| b08 | 57 | one point loaded an invocation: no halo | stage 5, 3 of 6 | the [[filtered]] panel black, 0.0000 |
-| b09 | 57 | the group's pixels taken as 8 x 8 neighbours | stage 5, 4 of 6 | the shadow's grain 0.0625; the lit footprint 0.1621 |
-| b10 | 57 | the tile loaded from neighbouring pixels, not g apart | stage 5, 2 of 6 | the [[filtered]] panel black, 0.0000 |
-| b11 | 45 | the rings drawn with one sample, no resolve | stage 5, 5 of 6 | the ring's edge pixel 255, 255, 255 |
-| b12 | 45 | the pipeline made for one sample, the image of 4 | stage 4 | "sample count (VK_SAMPLE_COUNT_4_BIT) which does not match ... rasterizationSamples (VK_SAMPLE_COUNT_1_BIT)" |
-| b13 | 45 | the resolved rings left in `COLOR_ATTACHMENT_OPTIMAL` | stage 4 | "doesn't match the previous known layout VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL" |
-| b14 | 152 | no barrier between the scene and the first pass | stage 4 | `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` hazards |
-
-Every topic's checks fail for its own mistakes: Lesson 152's for a01, a03 to a08, b01 to b06; Lesson 147's for a09 to
-a12 and a14; Lesson 151's for a16 to a19; Lesson 57's for b07 to b10; Lesson 45's for b11, and b12 and b13 stop at
-stage 4. Four pass, each said where its rule is (Steps 10, 11 and 12):
-
-- **a02**, no floor on alpha: 12 frames of a plain average are less noisy here, 0.0199 against 0.0222; the floor of
-  0.2 lets a history follow a change, a light switched on, a [[surface]] that [[moves]], and no check here makes one.
-- **a13**, no off-screen test: every check's value came out the reference's, so whatever lavapipe returned for a read
-  outside last frame's images did no harm here. Vulkan promises nothing for such a read without robustness features:
-  the test is what makes it safe.
-- **a15**, no depth weight: across a ball's edge the normals differ too, and the normal weight refuses those taps
-  as well; Lesson 151's shadow went from 0.3890 to 0.4082, inside its range.
-- **a20**, the guided panel from ping: four passes in place of five, which no check here can tell apart.
-
-**b07 is a race.** Without the `barrier()`, an invocation may read a point of the tile that another has not written yet:
-what it reads depends on the order lavapipe runs the 64 invocations in. Run three more times (`renders/race.sh`;
-`renders/race.out`), it failed the same two checks each time, and the lit floor's brightness came out 0.4216 once and
-0.4223 twice.
-
-**a21, a22, b12, b13 and b14** are caught at stage 4, not in the picture. In a21, b12, b13 and b14 the layer reports
-the mistake at a dispatch or a draw, the framework's messenger lets the call go on, and the app runs on, captures its
-last frame and ends with exit code 1 on the count of errors: that is where `RunApps` stops. Every region's value in
-those four captures is the reference's: lavapipe runs the passes in order and keeps an image's bytes whatever its
-layout. a22 is reported at `vkQueueSubmit2`, inside the frame's `Submit`, which checks its call with `FRG_CHECK`: a
-report during the call comes back as an error, the run ends at its first frame, and no capture is made (its output has
-no "Captured frame" line), so nothing is known of its picture.
-
-Both apps also take a `--seed`. Each finished app, built once against the reference framework and run as `RunApps`
-runs it with the seeds 1 to 10, each region check read as `RunApps` reads it (`renders/seeds.sh`; every run is in
-`renders/seeds.out`, each value with its check's range):
+A check of a noisy picture is a range, and a range must hold for any correct app, not only for one stream of random
+numbers. Both apps take a `--seed`. Each finished app was built once against the course's [[reference]] framework and
+run as `RunApps` runs it with the seeds 1 to 10, each region check read as `RunApps` reads it. Every run is in
+`renders/seeds.out`, each value with its check's range:
 
 @terminal renders/seeds.out 1-2
 
 @terminal renders/seeds.out 11-12
 
-Over the 10 seeds both apps passed every check, 11 of 11 and 6 of 6, each region inside its range. App A: the
-average's grain 0.0220 to 0.0230 (at most 0.035); the guided floor's 0.0092 to 0.0102 (at most 0.013); the shadow under
-the green ball 0.1202 to 0.1321 (0.06 to 0.18); the short history's grain 0.0761 to 0.0904 (at most 0.13); Lesson 151's
-shadow 0.3870 to 0.3917 (0.36 to 0.45); the red ball's grain 0.0093 to 0.0116 (at most 0.017); the green trail's place
-0.4584 to 0.4637 (0.40 to 0.55). The two history checks came out the same for every seed, 0.3949 and 0.7333: a
-history's length depends on where the camera was, not on the random numbers. App B: the shadow's grain 0.0251 to
-0.0280 (at most 0.032); the lit footprint 0.2956 to 0.3608 (0.26 to 0.42), the widest, since a footprint is drawn by
-noisy weights; the shadow's footprint 0.0566 to 0.0735 and the teal ball's 0.0451 to 0.0654 (each at most 0.10).
+Over the 10 seeds both apps passed every check, 11 of 11 and 6 of 6, each region inside its range. Two of App A's
+checks came out the same for every seed, 0.3949 and 0.7333: a history's length depends on where the camera was, not on
+the random numbers. The widest spread is App B's lit footprint, 0.2956 to 0.3608, since a footprint is drawn by noisy
+weights.
+
+@details Deeper: each check's values over the ten seeds
+App A: the average's grain 0.0220 to 0.0230 (at most 0.035); the guided floor's 0.0093 to 0.0102 (at most 0.013); the
+shadow under the green ball 0.1202 to 0.1321 (0.06 to 0.18); the short history's grain 0.0760 to 0.0904 (at most 0.13);
+the floor's brightness 0.3584 to 0.3592 (0.30 to 0.42); Lesson 151's shadow 0.3870 to 0.3917 (0.36 to 0.45); the red
+ball's grain 0.0093 to 0.0116 (at most 0.017); the green ball's underside 0.1112 to 0.1150 (0.05 to 0.18); the green
+trail's place 0.4584 to 0.4637 (0.40 to 0.55). App B: the shadow's grain 0.0251 to 0.0280 (at most 0.032); the lit
+floor 0.4668 to 0.4696 (0.40 to 0.55); the lit footprint 0.2956 to 0.3608 (0.26 to 0.42); the shadow's footprint 0.0566
+to 0.0735 and the teal ball's 0.0451 to 0.0654 (each at most 0.10). The rings' pixel check reads no region, so
+`seeds.out` does not list it.
+@end
+
+Then each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]]
+framework and the validation layer 1.4.357 on the course's GPU, the framework's own messenger reporting a mistake and
+letting the call go on. Each mistake is a patch in `renders/variants/`; what each run printed is in
+`renders/appvariants.out`, with every region check's value, passing or not. App A has eleven picture checks, App B six.
+A mistake here shows in one of two ways:
+
+- **Stage 4** stops: the validation layer reports an error while the app runs (a21, a22, b12, b13 and b14).
+- **Stage 5** fails some of the checks of the picture, and names them.
+
+No run stopped at stage 3: neither spec names a shader instruction to look for. One run, a04, App A with the
+brightness guide left out:
+
+@terminal renders/appvariants.out 56-68
+
+Four runs pass every check, and are wrong all the same: a02, a13, a15 and a20. Each is explained where its rule is, in
+a By-hand answer of Step 10, 11, 12 or 13. The two boxes below hold the race and the stage-4 runs, and every run with
+the lesson it belongs to.
+
+@details Deeper: b07's race, and the runs stopped at stage 4
+**b07 is a race.** Without the `barrier()`, an invocation may read a point of the tile that another has not written yet:
+what it reads depends on the order lavapipe runs the 64 invocations in. Run here four times (once in
+`renders/appvariants.out`, three more times in `renders/race.out`), it passed 2 of 6 checks twice and 3 of 6 twice; the
+filtered panel's lit floor came out from 0.0029 to 0.3937, where 0.4666 is right:
+
+@terminal renders/race.out 1-9
+
+**a21, b12, b13 and b14** are caught at stage 4, not in the picture: the layer reports the mistake at a dispatch or a
+draw, the framework's messenger lets the call go on, and the app runs on, captures its last frame and ends with exit
+code 1 on the count of errors. Every region's value in those four captures is the finished app's: lavapipe runs the
+passes in order and keeps an image's bytes whatever its layout. **a22** is reported at `vkQueueSubmit2`, inside the
+frame's `Submit`, which checks its call with `FRG_CHECK`: a report during the call comes back as an error, the run ends
+at its first frame, and no capture is made (its output has no "Captured frame" line), so nothing is known of its
+picture.
+@end
+
+@details Deeper: every run, by lesson
+The topic is the lesson each mistake belongs to: this lesson's (152), or an older one the apps use. A run named a..
+changes App A, b.. App B. The last column is the step whose By-hand answer says what the run showed; every check's value
+in every run is in `renders/appvariants.out`.
+
+| Run | Topic | The mistake | Where `RunApps` stops | Its By-hand answer |
+|---|---|---|---|---|
+| a01 | 152 | no accumulation: every frame replaces the history | stage 5, 9 of 11 | Step 10 |
+| a02 | 152 | alpha without its floor of 0.2: a plain average | passes, 11 of 11 | Step 10 |
+| a03 | 152 | the variance E[x^2] - E[x] | stage 5, 10 of 11 | Step 13 |
+| a04 | 152 | the brightness guide left out | stage 5, 10 of 11 | Step 13 |
+| a05 | 152 | the variance not carried from pass to pass | stage 5, 10 of 11 | Step 13 |
+| a06 | 152 | the guide divides by the variance, not its root | stage 5, 10 of 11 | Step 13 |
+| a07 | 152 | a history under 4 frames trusted | stage 5, 10 of 11 | Step 13 |
+| a08 | 152 | the moments not averaged: this frame's alone | stage 5, 10 of 11 | Step 13 |
+| a09 | 147 | no reprojection: the history at this pixel | stage 5, 9 of 11 | Step 11 |
+| a10 | 147 | last frame's matrix not kept | stage 5, 9 of 11 | Step 11 |
+| a11 | 147 | last frame's clip position not divided by w | stage 5, 7 of 11 | Step 11 |
+| a12 | 147 | no depth test | stage 5, 9 of 11 | Step 11 |
+| a13 | 147 | no off-screen test | passes, 11 of 11 | Step 11 |
+| a14 | 147 | the depth test against this frame's depth | stage 5, 10 of 11 | Step 11 |
+| a15 | 151 | the depth weight left out | passes, 11 of 11 | Step 12 |
+| a16 | 151 | the normal weight left out | stage 5, 9 of 11 | Step 12 |
+| a17 | 151 | the depth weight with a gradient of 0 | stage 5, 9 of 11 | Step 12 |
+| a18 | 151 | the gaps not the plan's: taps 1 apart | stage 5, 10 of 11 | Step 12 |
+| a19 | 151 | the sum not divided by the weights | stage 5, 7 of 11 | Step 12 |
+| a20 | 151 | the guided panel read from ping: four passes | passes, 11 of 11 | Step 13 |
+| a21 | 152 | no barrier between the trace and the [[filter]] | stage 4 | Step 12 |
+| a22 | 152 | the history images never [[moved]] to `GENERAL` | stage 4 | Step 10 |
+| b01 | 152 | the brightness guide left out | stage 5, 4 of 6 | Step 18 |
+| b02 | 152 | the variance not carried | stage 5, 4 of 6 | Step 18 |
+| b03 | 152 | the guide divides by the variance | stage 5, 4 of 6 | Step 18 |
+| b04 | 152 | the moments not averaged | stage 5, 4 of 6 | Step 18 |
+| b05 | 152 | the variance E[x^2] - E[x] | stage 5, 4 of 6 | Step 18 |
+| b06 | 152 | the sparks summed but not divided by the weights | stage 5, 5 of 6 | Step 17 |
+| b07 | 57 | no `barrier()` between loading the tile and reading it | stage 5, 2 or 3 of 6 (a race) | Step 16 |
+| b08 | 57 | one point loaded an invocation: no halo | stage 5, 3 of 6 | Step 16 |
+| b09 | 57 | the group's pixels taken as 8 x 8 neighbours | stage 5, 4 of 6 | Step 16 |
+| b10 | 57 | the tile loaded from neighbouring pixels, not g apart | stage 5, 2 of 6 | Step 16 |
+| b11 | 45 | the rings drawn with one sample, no resolve | stage 5, 5 of 6 | Step 19 |
+| b12 | 45 | the pipeline made for one sample, the image of 4 | stage 4 | Step 19 |
+| b13 | 45 | the resolved rings left in `COLOR_ATTACHMENT_OPTIMAL` | stage 4 | Step 19 |
+| b14 | 152 | no barrier between the scene and the first pass | stage 4 | Step 16 |
+@end
 
 # Part 2 · Where the code goes
 
@@ -274,16 +287,14 @@ noisy weights; the shadow's footprint 0.0566 to 0.0735 and the teal ball's 0.045
 | `Apps/152b/Source/` (new) | `main.cpp`, `Footprints.hpp`, `Footprints.cpp`, `Shaders/scene.comp`, `Shaders/footprint.comp`, `Shaders/compose.comp`, `Shaders/ring.vert`, `Shaders/ring.frag` | 14 to 19 |
 
 Given: each app's `README.md` (the whole assignment: what it draws, its scene and camera, its numbers, its options, its
-checks) and `expected.spec` (the checks). Each README gives the set's bindings, the uniform block and the push constants:
-they are the contract between the shaders and their app. Each README also gives the order in which every random number
-is drawn, since the checks were measured with those numbers.
+checks) and `expected.spec` (the checks). Each README gives the set's bindings, the uniform block and the push
+constants: they are the contract between the shaders and their app. Each README also gives the order in which every
+random number is drawn, since the checks were measured with those numbers.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
 ([Lesson 37](lesson:37#step-21), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and
 submits one frame, and `main.cpp` is the one line that runs it. Both draw with compute shaders into a picture of their
-own and blit it onto the target: with `--window` the target is a swapchain's `B8G8R8A8_UNORM` image, made without
-storage usage (Lesson 37, Step 16; the offscreen target has it, but the apps run with both).
-Each app also uses older lessons, where it needs them:
+own and blit it onto the target. Each app also uses older lessons, where it needs them:
 
 - App A uses [Lesson 151](lesson:151#step-11) (the plan's gaps, `PlanDenoiser`, Step 11; the kernel and the two guides,
   `ATrousWeight`, `DepthWeight` and `NormalWeight`, Steps 8 and 9, in GLSL; one pass, `ATrousIteration`, Step 10, as
@@ -293,849 +304,916 @@ Each app also uses older lessons, where it needs them:
   between writing it and reading it) and [Lesson 45](lesson:45#step-13) (a sample count chosen with
   `ChooseSampleCount`, an image and a pipeline of 4 samples, and `MakeResolvingColorAttachment`'s resolve into one).
 
-`RunApps 152` runs both apps, App A and then App B, each through the five stages: stage 1 builds your framework,
-stage 2 the app, stage 3 has no shader method check here (neither spec names a shader), stage 4 runs it headless with
-the validation layer and synchronization validation and wants exit code 0, a capture and no error, and stage 5 checks
-the picture. `RunApps 152a` runs only App A. Run `RunApps.bat 152a` (Linux: `./RunApps.sh 152a`) before writing
-anything:
+`RunApps.bat 152` runs both apps, App A and then App B, each through the five stages of
+[Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 152a` runs only App A. Stage 3 has nothing to check here: neither
+spec names a shader instruction. Run `RunApps.bat 152a` before writing anything:
 
 @terminal sim/step-0.txt 1-5
 
+An "Also required" line names what no run here changed: unless it says otherwise, it is checked only by reading.
+
 From Step 8 on, "What you see now" shows what `RunApps` printed, which lists the checks that fail with their values.
 Where a step's text gives the value of a check that passes, it was read from that step's picture as `RunApps` reads a
-region (`renders/steps.sh`; every value is in `renders/steps.out`).
+region (every value is in `renders/steps.out`).
 
 # Part 3 · Build it
 
-## Step 8 · App A: the app, its options, and a device that can trace {quick}
+## Step 8 · App A: the app, its options, and a device that can trace {quick sim=8}
 
-@job
-The three C++ files of App A, in a first form that runs: `main.cpp`, `Denoised.hpp` and `Denoised.cpp`. The class
-`Apps::Denoised` declares two options of its own, `--step` (how far round the camera [[moves]] each frame, in degrees,
-2) and `--seed` (mixed into every pixel's random numbers, 152); makes a device that can build acceleration structures
-and ask ray queries from compute shaders; and each frame clears the whole target to one dark grey and leaves it in the
-layout the framework expects. A GPU without one of the three extensions or the three features is not chosen, and a
-device that cannot be made comes back from `Setup` as an error, which the framework logs before it ends the run with
-code 1.
+App A's first form runs: two options of its own, a device that can build acceleration structures and ask ray queries
+from a compute shader, and a frame that clears the whole target to a dark grey until Step 9 draws:
 
-@idea
-1. **The class, and one line of `main`.** The framework owns the command line, the log, the device, the target and
-   the frame loop; an app says what it makes and what a frame does. `main.cpp` hands the class to
-   `FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame
-   ([Lesson 37](lesson:37#step-21), Step 21).
-2. **Two options, declared in the constructor.** `AddOption` names an option and the variable it is read into; the
-   framework parses the command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17),
-   Step 17). The step decides how far every point [[moves]] on the picture from one frame to the next, so how much the
-   reprojection has to do; the seed which random numbers are drawn. `step_` is a `float`: degrees need not be whole.
-3. **Three extensions, three features**, as [Lesson 146](lesson:146#step-9)'s App A (Step 9 there):
-   `VK_KHR_acceleration_structure`, `VK_KHR_ray_query`, and `VK_KHR_deferred_host_operations`, which the first
-   requires; the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`. `RunSteps`
-   ([Lesson 37](lesson:37#step-11), Step 11) runs the step and logs it if it fails.
-4. **The frame starts from nothing.** The target is in `UNDEFINED` at the start of every frame: `TransitionImage`
-   ([Lesson 26](lesson:26#step-14), Step 14) takes it to `TRANSFER_DST_OPTIMAL`, `vkCmdClearColorImage` fills it with
-   a dark grey, a stand-in until Step 9 draws, and it goes on to its `FinalLayout()`. One command buffer, begun,
-   recorded, ended and given to `Submit` once.
+```
+VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 9 draws
+VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // level 0 and 1 level, layer 0 and 1 layer
+float step = 2.0f;                                                         // --step: degrees round, each frame
+uint32_t seed = 152u;                                                      // --seed: mixed into every pixel's numbers
+long stored = std::lround(0.1f * 255.f);                                   // 26: a check reads the grey as 26 / 255, 0.1020
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Denoised.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Denoised`.
-2. `Denoised.hpp`: the class `Denoised`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor, the two overrides `Setup` and `ExecuteIteration`, a `float` member `step_` of `2.0f` and a `uint32_t`
-   member `seed_` of `152u`.
-3. `Denoised.cpp`: the constructor passes the name `"Denoised"` and a one-line brief to
-   `App`, then calls `AddOption()` twice: `"step"` and `"seed"`, each into its member, each with a line of help.
-4. `Setup`: return `RunSteps()` of one step, `"device"`: a `DeviceFeatureSet`; `ComputeOperations()`;
-   `RequireExtension()` of `VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME`,
-   `VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME` and `VK_KHR_RAY_QUERY_EXTENSION_NAME`; `Require()` of
-   `accelerationStructure`, `rayQuery` and `bufferDeviceAddress`, each of its own features struct; return
-   `CreateDevice()` given that set, [[moved]] in.
-5. `ExecuteIteration`: begin the frame's command buffer for one submission; [[move]] the target from
-   `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL` with `TransitionImage()`; clear it with
-   `vkCmdClearColorImage()` to `0.1f` in red, green and blue and `1.f` in alpha; [[move]] it on to its `FinalLayout()`;
-   end the command buffer; return what the frame's `Submit()` returns.
+**The contract.** The constructor declares the README's two options, with the defaults above; `Setup` runs one step,
+`"device"`. Each frame clears `whole` of the target to `grey`, leaves it in `FinalLayout()`, and submits once.
 
-@rules
-the class `Apps::Denoised`, derived from `FRG::Framework::App`, in `Source/Denoised.hpp` and `Source/Denoised.cpp`; `main.cpp` only runs it | `RunApps` builds every `.cpp` of `Source/` into one program (stage 2), and the README asks for these names.
-the options `step` 2 and `seed` 152 | the checks run with the defaults, and their ranges were measured with them; seeds 1 to 10 passed too (Step 6).
-the three extensions and the three features | the app builds structures and its shader asks queries. Lesson 126 measured a device without `rayQuery`: the layer reports the shader's module and stage 4 stops (Lesson 126, Step 6, run a19).
-the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL` before the clear, then to `FinalLayout()`, and one `Submit` a frame | "imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL" (`VUID-vkCmdClearColorImage-imageLayout-01394`); the framework starts every frame with the target in `UNDEFINED` and reads it from `FinalLayout()` after the frame. One `Submit`: the header says a second "is refused (InvalidArgument: "Frame::Submit called twice in frame N: a frame submits once") and submits nothing; none is reported by ExecuteIteration's caller".
+`main.cpp` hands the class to `FRG::Framework::Run` ([Lesson 37](lesson:37#step-21), Step 21). `AddOption` names an
+option without its dashes, a line of help and the member it is read into ([Lesson 37](lesson:37#step-17), Step 17);
+`step_` is a `float`, since degrees need not be whole. The device is the one Lesson 146's App A made
+([Lesson 146](lesson:146#step-9), Step 9 there): a `DeviceFeatureSet` with `ComputeOperations()`, the README's three
+extensions and its three features, made with `CreateDevice`. A GPU without one of the six is not chosen. Lesson 126
+measured a device without `rayQuery`: the layer reports at the shader's module and stage 4 stops
+([Lesson 126](lesson:126#step-6), Step 6, its run a19).
 
-@checks
+The target is in `UNDEFINED` at the start of every frame: `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14)
+takes it to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be
+VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL",
+`VUID-vkCmdClearColorImage-imageLayout-01394`, registry 1.4.357), and after the clear to `FinalLayout()`, the layout the
+framework reads it from.
 
-@hint
-Lesson 146's App A and Lesson 148's App A started the same way, with other options. `AddOption` takes the option's
-name without its dashes, a line of help and the variable. The trap: a `DeviceFeatureSet` cannot be copied, so make it,
-call its setters, then `std::move` it into `CreateDevice`. `RunSteps` is in `Framework/Steps.hpp`, `TransitionImage`
-in `Resources/Image.hpp`.
+**Also required.** The class `Apps::Denoised`, final, derived from `FRG::Framework::App`, in `Source/Denoised.hpp`
+and `Source/Denoised.cpp`, `main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of
+`Source/`). One `Submit` a frame. A step that fails ends `Setup` with its error, which `RunSteps` logs
+([Lesson 37](lesson:37#step-11), Step 11).
 
-@pseudo
-main(argc, argv): return Run<Apps::Denoised>(argc, argv)
+**Write** `main.cpp`, `Denoised.hpp` and `Denoised.cpp`.
 
-Denoised(): App("Denoised", "One sample a pixel a frame, ...")
-    AddOption("step", "How far round the camera moves ...", step_)   2.0
-    AddOption("seed", "Mixed into every pixel's ...", seed_)          152
-
-Setup: return RunSteps("Setup", {
-    "device": features = DeviceFeatureSet; ComputeOperations()
-              three RequireExtension, three Require
-              return CreateDevice(move(features)) })
-
-ExecuteIteration(frame):
-    cb = frame.CommandBuffer(); begin it, one-time submit
-    TransitionImage(target, UNDEFINED -> TRANSFER_DST)
-    vkCmdClearColorImage(target, (0.1, 0.1, 0.1, 1), the whole image)
-    TransitionImage(target, TRANSFER_DST -> FinalLayout())
-    end cb; return frame.Submit(cb)
+@details Need a reminder? std::move, and a type that cannot be copied
+`std::move(x)` hands `x`'s contents to whatever takes it; `x` is left valid, but is not used again. A type that owns
+something it cannot share, as `DeviceFeatureSet` owns its structures, has no copy: it can only be moved. So make it,
+call its setters, then move it into `CreateDevice`.
+@end
 
 @mine
 
 @seen Every stage runs, and the grey frame is checked: 6 of 11, by accident. A grey has no grain, so the four grain checks pass, and its 0.1020 lies inside the ranges of the two dark regions under the green ball. The floor's brightness, 0.1020, is far below its range.
 
-## Step 9 · The scene, the picture, and one sample a pixel {think}
+## Step 9 · The scene, the picture, and one sample a pixel {think sim=9}
 
-@job
-App A draws its first picture: one path-traced sample a pixel, the same in all five panels for now. `Setup` gains three
-steps. `"scene"`: a floor and three balls in one top-level acceleration structure. `"images"`: the picture, an
-`R8G8B8A8_UNORM` image of the target's size with storage and transfer-source usage, and the camera's uniform buffer of
-one `Denoised::Camera`. `"pipelines"`: a set of three bindings (the camera, the scene, the picture), one set, the groups,
-and the compute pipeline of `Shaders/trace.comp`. Each frame writes the camera, dispatches, and blits the picture onto
-the target. A target whose width is not five times its height ends `Setup` with `InvalidArgument`; a build that fails,
-or a mesh `ValidateTriangles` refuses, ends it with its error.
+App A draws its first picture: one path-traced sample a pixel, the same in all five panels for now. `Setup` gains
+three steps, `"scene"`, `"images"` and `"pipelines"`; `trace.comp`, new, traces the camera's ray and the sample's two
+rays. The numbers the shader and the app share, for the frame the checks read:
 
-@idea
-1. **The scene, as Lesson 146's App A made one** ([Lesson 146](lesson:146#step-10), Step 10): two bottom levels,
-   `Common::MakePlane(40, 1)` and `Common::MakeSphere(1, 64, 32)`, each from host buffers with the build-input and
-   device-address usages; four [[instances]], the floor with custom index 0 and the ball scaled and placed three times,
-   custom indices 1 to 3. The custom index tells the shader what a ray met.
-2. **The camera block, 224 bytes, std140.** Three matrices (this frame's [[view]]-projection, its inverse for the rays,
-   last frame's for Step 11), the eye, and four `uint`s: the frame, the seed, whether there is a last frame (Step 10),
-   and padding. std140 is GLSL's fixed [[layout]] of a uniform block: a `mat4` takes 64 bytes, a `vec4` 16, a `uint` 4,
-   so 3 x 64 + 16 + 4 x 4 = 224. All of it is written now; what is not used yet is read from Step 10 on. A
-   `static_assert` holds the C++ struct at 224 bytes, the shader's size.
-3. **One sample, two rays more.** The camera's ray finds the point; one point drawn on the lamp, a 1.2 by 1.2 square
-   facing down, lights it if a shadow ray reaches it; one direction drawn from the sky by the cosine lights it with the
-   sky's colour if a ray along it meets nothing. Each pixel's numbers come from `PixelRng(x, y, size, frame + 65536 x
-   seed)` ([Lesson 139](lesson:139#step-10), Step 10), new every frame, and its rays start at `OffsetRayOrigin(p, n)`
-   ([Lesson 129](lesson:129#step-8), Step 8). Every pixel is a fair estimate, and noisy: that is what the rest of the
-   app removes.
-4. **Five panels, one [[view]].** The picture is five squares side by side; one invocation a pixel of one square, 32 x
-   32 groups of 8 x 8 for 256 by 256 ([Lesson 55](lesson:55#step-9), Step 9). For now it writes its sample in all five.
-5. **The camera circles.** Frame f's eye is 5.5 from the middle, 2.3 above the point it looks at, f x step degrees
-   round from +z. The picture goes to `GENERAL` each frame, is written, goes to `TRANSFER_SRC_OPTIMAL`, and is blitted
-   onto the target pixel for pixel: with `--window` the target, a swapchain image, has no storage usage.
+```
+uint32_t cameraBytes = 3u * 64u + 16u + 4u * 4u;      // 224: three mat4, the eye's vec4, four uint, in std140
+uint32_t frameOffset = 3u * 64u + 16u;                // 208: where the uint `frame` starts in the block
+float angle = glm::radians(11.f * 2.f);               // frame 11, the 12th, the one the checks read: 22 degrees round
+glm::vec3 eye{5.5f * std::sin(angle), 2.8f, 5.5f * std::cos(angle)};   // (2.060, 2.8, 5.100)
+Pipelines::DispatchSize groups = Pipelines::DispatchFor({256u, 256u, 1u}, {8u, 8u, 1u});   // 32 x 32 x 1: one panel
+```
 
-@plan
-1. `Denoised.hpp`: the includes of the set layout, the pipelines, the acceleration structures, the buffer, the image and
-   `Common/Maths.hpp`; the struct `Camera`, final: three `glm::mat4`, `viewProjection`, `inverseViewProjection`,
-   `previousViewProjection`; a `glm::vec4` `eye`; four `uint32_t`, `frame`, `seed`, `hasHistory`, `padding`. The
-   declarations of `BuildScene()`, `MakeImages()` and `MakePipelines()`; members: three optional
-   `AccelerationStructure`s, `floor_`, `ball_`, `scene_`; an optional `Buffer`, `camera_`; an optional `Image`,
-   `picture_`; the set layout, the allocator, one `VkDescriptorSet`, an optional `Pipeline` `trace_`, and `groups_`.
-2. `Denoised.cpp`, in an unnamed namespace: `kGroup`, `8u`; `kPanels`, `5u`; the `static_assert` of 224 bytes; `kBalls`,
-   the README's three centres and radii; the camera's numbers, `kRadius` `5.5f`, `kHeight` `2.8f`, `kFovY` `50.0f` (degrees),
-   `kNear` `0.1f`, `kFar` `100.0f`, `kLookAt` of `0.0f`, `0.5f`, `0.0f`.
-3. `Setup`: after `"device"`, `"scene"`, `"images"` and `"pipelines"`, returning `BuildScene()`, `MakeImages()` and
-   `MakePipelines()`.
-4. `BuildScene()`: as Lesson 146's App A: a lambda that builds a bottom level from a mesh; the plane and the sphere; the
-   four [[instances]] with `MakeInstance()`; `BuildTopLevel()` into `scene_`.
-5. `MakeImages()`: refuse a width that is not `kPanels` times the height with `InvalidArgument`; a lambda that builds an
-   image of a width, the panel's height, a format, a usage and a name; the picture with it; then a `HostBuffer()` of one
-   default `Camera` with `VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT`, named `"camera"`, into `camera_`.
-6. `MakePipelines()`: a `DescriptorSetLayoutBuilder` with binding 0 a uniform buffer, 1 an acceleration structure, 2 a
-   storage image, all for the compute stage; an allocator of one set with one of each; the set, written with the camera,
-   the scene and the picture's [[view]] in `VK_IMAGE_LAYOUT_GENERAL`; `groups_` from `DispatchFor()` of one panel in
-   groups of `kGroup` each way, checked by `ValidateDispatch()` against the limits `QueryComputeLimits()` gives for the
-   device's `PhysicalHandle()`: a problem ends with `NotSupported`; a lambda that builds a compute pipeline from a
-   shader, its path from `ShaderPath()`, with push constants when it is given a size; the pipeline of
-   `Shaders/trace.comp` into `trace_`.
-7. `ExecuteIteration`: the angle, the frame's index times `step_`, turned from degrees into radians by
-   `glm::radians()`; the eye; the [[view]]-projection, `Perspective()` times `LookAt()`, with `kFovY` through
-   `glm::radians()` too, since `Perspective()` takes its field of [[view]] in radians; the camera's
-   matrix, its inverse, the eye, the frame and the seed; `Write()` and `Flush()`. Then, in place of the clear: the picture
-   to `VK_IMAGE_LAYOUT_GENERAL`, the pipeline and the set bound, the dispatch, the picture to
-   `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`, the target to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`, one `vkCmdBlitImage()`
-   of the whole picture, the target to its `FinalLayout()`.
-8. `trace.comp`, new: the camera block, the scene and the picture; the lamp's, the sky's and the balls' numbers;
-   `PcgHash()`, `NextUint()`, `NextFloat()`, `PixelRng()`; `OffsetRayOrigin()`; `Trace()`, one ray query that returns
-   the custom index met, or -1, and the distance; `Put()`; `main` as the README's sample, written into all five panels.
+**The contract.** `Setup` builds the README's scene into one top level, makes the picture and the camera's buffer,
+and the set, the groups and the pipeline of `trace.comp`. Each frame writes the camera, dispatches, and blits the
+picture onto the target.
 
-@rules
-the scene: the floor, custom index 0, and the three balls of the README, custom indices 1 to 3 | the shader finds a ball's normal from its centre by the custom index: a ball elsewhere is lit with the wrong normal.
-the camera block in the README's order, 224 bytes | std140 is the shader's [[layout]]; a `static_assert` holds the C++ struct to it.
-the sample: the stream `PixelRng(x, y, size, frame + 65536 x seed)`; two numbers for the lamp, then two for the sky, in that order | every check's range was measured with these numbers (Step 6, seeds 1 to 10).
-the lamp's term `albedo / pi x radiance x cos(here) x l.y x 1.2^2 / d^2`, when `cos(here)` is above 0 and the shadow ray, tMax the distance x `(1 - 1e-4)`, meets nothing | one point drawn uniformly on a square of area 1.44: its estimate is the radiance times both cosines over d^2, times the area. The lamp faces down, so its cosine is `l.y`.
-the sky's term `albedo x sky`, when the ray along the cosine-drawn direction meets nothing | drawn by the cosine, the cosine and the 1 / pi cancel: the estimate is the albedo times the sky.
-the picture blitted onto the target, `VK_FILTER_NEAREST`, the same size | with `--window` the target, a swapchain image, has no storage usage (Lesson 37, Step 16), and the checks read the picture's pixels as they are.
+**The scene, as Lesson 146's App A made one** ([Lesson 146](lesson:146#step-10), Step 10): two bottom levels,
+`Common::MakePlane(40, 1)` and `Common::MakeSphere(1, 64, 32)`; four [[instances]], the floor with custom index 0 and
+the ball scaled and placed three times, custom indices 1 to 3. The custom index tells the shader what a ray met: a
+ball's normal comes from its centre, found by that index.
 
-@checks
+**The camera block, std140.** std140 is GLSL's fixed [[layout]] of a uniform block: a `mat4` takes 64 bytes, a `vec4`
+16, a `uint` 4. All of the block is written now; what is not used yet is read from Step 10 on.
 
-@hint
-Lesson 146's App A, Steps 10 and 11, has the scene, the camera's ray and `Trace()`; Lesson 148's App A has the picture
-and the blit. What is new is the sample: two rays from the point, one to the lamp, one to the sky. `MakePlane` and
-`MakeSphere` are in `Common/Shapes.hpp`, `ValidateTriangles` and `MakeInstance` in `RayTracing/AccelerationInputs.hpp`,
-the two builds in `RayTracing/AsBuild.hpp`, `DispatchFor`, `QueryComputeLimits` and `ValidateDispatch` in
-`Pipelines/Compute.hpp`.
+**One sample, two rays more.** The camera's ray finds the point. One point drawn on the lamp lights it if a shadow ray
+reaches it; one direction drawn by the cosine lights it with the sky if a ray along it meets nothing. The README gives
+both formulas. Each pixel's numbers come from `PixelRng(x, y, size, frame + 65536 x seed)`
+([Lesson 139](lesson:139#step-10), Step 10), new every frame, two for the lamp and then two for the sky; its rays start
+at `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8). Each pixel's sample is right on average, and
+noisy; Steps 10 to 13 remove the noise.
 
-@pseudo
-BuildScene: bottom(MakePlane(40, 1)), bottom(MakeSphere(1, 64, 32))
-    floor (identity, 0); ball i: translate(centre) x scale(r), 1 + i
-    BuildTopLevel -> scene_
-MakeImages: width == 5 x height, else InvalidArgument
-    picture_ = image(width, R8G8B8A8_UNORM, STORAGE | TRANSFER_SRC)
-    camera_ = HostBuffer(Camera{}, UNIFORM_BUFFER, "camera")
-MakePipelines: bindings 0 uniform, 1 AS, 2 storage image; one set
-    groups_ = DispatchFor(size x size, 8 x 8); trace_ = trace.comp
-ExecuteIteration: camera from angle f x step; Write, Flush
-    picture -> GENERAL; bind, dispatch; picture -> TRANSFER_SRC
-    target -> TRANSFER_DST; blit; target -> FinalLayout()
-trace.comp main: ray through the pixel; nothing met: sky everywhere
-    p, n, albedo; origin = OffsetRayOrigin(p, n)
-    rng = PixelRng(x, y, size, frame + 65536 x seed); x = 0
-    lamp point from 2 numbers; if lit and visible: x += lamp term
-    sky direction from 2 numbers; if nothing met: x += albedo x sky
-    Put x in all five panels
+@details Deeper: the camera block's members, and the sample's two formulas
+The block holds this frame's [[view]]-projection matrix, its inverse for the rays, last frame's (for Step 11), the eye,
+and four `uint`s: the frame, the seed, whether there is a last frame (Step 10), and padding.
+
+The lamp, a 1.2 by 1.2 square facing down: `albedo / pi x radiance x cos(here) x l.y x 1.2^2 / d^2`, Lesson 140's light
+sample ([Lesson 140](lesson:140#step-13), Step 13 there), the lamp's cosine being `l.y` because it faces down. The sky:
+`albedo x sky`, since for a direction drawn by the cosine the cosine and the 1 / pi cancel
+([Lesson 135](lesson:135#step-11), Step 11 there). No trace here checks the two formulas; the checks' ranges were
+measured with them, and seeds 1 to 10 passed (Step 6).
+@end
+
+**Five panels, one [[view]].** The picture is five squares side by side, and one invocation a pixel of one square:
+`DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) of one panel in groups of 8 x 8. For now each invocation writes
+its sample in all five. With `--window` the target is a swapchain's image, which has no storage usage
+([Lesson 37](lesson:37#step-16), Step 16), so the shader writes the picture, an image of the app's own, in `GENERAL`,
+and `vkCmdBlitImage` copies it onto the target pixel for pixel, `VK_FILTER_NEAREST`.
+
+@byhand
+Q: A ray meets custom index 2. What did it meet, and where is its normal taken from?
+A: The green ball, centre (0.9, 0.5, -0.7), radius 0.5, albedo (0.25, 0.70, 0.30): the normal is the point less that centre, normalised.
+Q: How many invocations does the dispatch run, and how many pixels of the picture do they write for now?
+A: 32 x 32 groups of 64: 65,536 invocations, one a pixel of a 256 by 256 panel. Each writes 5, one in each panel: 327,680, the whole 1280 by 256 picture.
+Q: The app's `Camera` struct with `frame` one `uint` later, at byte 212, while the shader's block keeps it at 208?
+A: The app's seed then sits at 216 and its `hasHistory` at 220. The shader reads at 208 whatever the app put there instead of the frame's index; its seed, at 212, is the app's frame index; its `hasHistory`, at 216, is the app's seed (1 to 10, never 0), so it uses a history from frame 0. Every pixel's stream changes, and the checks' ranges were measured with the README's. No run here made that change: checked only by reading, which is why a `static_assert` holds the struct at 224 bytes.
+
+**Also required.** The README's scene numbers (the balls, the lamp, the sky, the albedos), its camera and the order of
+the four numbers: every check's range was measured with them, and seeds 1 to 10 passed (Step 6). A `static_assert`
+that `Denoised::Camera` is 224 bytes. A target whose width is not five times its height ends `Setup` with
+`InvalidArgument`; a mesh `ValidateTriangles` refuses, or a build that fails, ends it with its error; a dispatch the
+device cannot take (`ValidateDispatch`) with `NotSupported`.
+
+**Write** the three steps of `Setup` with the members they fill; the struct `Camera`; the frame, from the camera's write
+to the blit. In `trace.comp`: the README's first lines and numbers, Lesson 139's `PixelRng` with what it calls, Lesson
+129's `OffsetRayOrigin`, one ray query that returns the custom index met (or -1) and the distance, and `main`.
+
+@details Need a reminder? glm::radians, and the angles C++ takes
+`std::sin` and `std::cos` take radians, and so does `Common::Perspective` for its field of [[view]].
+`glm::radians(22.f)` turns 22 degrees into 0.384 radians. Both the camera's angle and its 50 degrees need it.
+@end
+
+@nudge
+Lesson 146's App A built a scene of a floor and balls the same way. Which part of its `BuildScene` can you copy as it
+is?
+
+@nudge
+Which layout must the picture be in while the shader writes it, and which while the blit reads it?
 
 @mine
 
 @seen The scene appears, one sample a pixel, the same in all five panels: grainy everywhere, the near floor's grain 0.0604; the shadows soft and speckled, the sky blue above the far floor. 5 of 11: the floor's brightness, 0.3589, and four regions that one noisy frame happens to fall inside, two of the three history checks among them: those two fail again in Step 10 and are right from Step 11. Every grain check fails, and "The floor keeps its history" waits for Step 10.
 
-## Step 10 · The history: an average, its moments, at the same pixel for now {think}
+## Step 10 · The history: an average, its moments, at the same pixel for now {think sim=10}
 
-@job
 Each pixel now keeps a history: the average of its samples, the moments (the mean of their brightness and of its
-square), and how many frames the average holds; and the guides, its depth and normal. All five are kept twice, part 0
-and part 1, in the formats of Lesson 151's plan: frame f writes part `f % 2` and reads the other, which frame f - 1
-wrote. For now last frame's history is read at the same pixel. `show.comp`, new, draws panel 2, the average, and panel
-5, the history's length; panels 3 and 4 show the average too, until the [[filters]] exist.
+square), how many frames the average holds, and the guides, its depth and normal. All five are kept twice, part 0 and
+part 1: frame f writes part `f % 2` and reads the other, which frame f - 1 wrote. For now last frame's history is read
+at the same pixel. `show.comp`, new, draws panel 2, the average, and panel 5, the history's length; panels 3 and 4 show
+the average too, until the [[filters]] exist.
 
-@idea
-1. **The plan says what the images are.** `PlanDenoiser` ([Lesson 151](lesson:151#step-11), Step 11) of one panel and
-   5 passes: the gaps 1 to 16, and its images, a history (`RGBA16F`), moments (`RG32F`), a history length (`R16_UINT`),
-   guides (depth `R32F` and normal `RG16`), and a ping-pong pair; 42 bytes a pixel, 2,752,512 for one panel. The app
-   keeps two of each of a frame's kinds, a ping-pong pair from Step 12 and a second pair from Step 13.
-2. **Two parts, two sets.** A frame reads last frame's history while it writes its own: the same images cannot be
-   both. Set k binds part k as "this frame's" (bindings 3 to 7) and the other part as "last frame's" (8 to 12); frame f
-   binds set `f % 2`.
-3. **The images keep what they hold.** [[Moved]] to `GENERAL` once, on frame 0, never from `UNDEFINED` again, which would
-   let their contents go. A barrier at the start of every frame orders last frame's writes before this frame's reads,
-   and one after the trace orders its writes before `show.comp` reads them. The tool is `RecordMemoryBarrier`
-   ([Lesson 26](lesson:26#step-25), Step 25), which records one memory barrier into a command buffer: here from the
-   compute shader's storage writes to its storage reads and writes, as Lesson 148's App A used it.
-4. **A running mean.** With n frames in the history, the newest counts `alpha = max(1 / (n + 1), 0.2)`: a plain mean
-   for the first five frames, then 20% (Step 1's figure). The moments are averaged the same way, the mean of b and of
-   b^2, b the sample's brightness: they become the variance in Step 13. A pixel with no history starts from its sample.
-5. **The normal in two numbers.** `R16G16_SNORM` holds a unit normal as Lesson 97's octahedral pair
-   ([Lesson 97](lesson:97#step-5), Step 5 there): the normal folded onto an octahedron and seen from above.
-6. **The sky has no history.** A pixel that meets nothing stores the sky's colour, length 0 and depth 0: no [[surface]]
-   has a depth of 0, so nothing ever takes it as its history.
+**The maths, whole.** With n frames already in the history, this frame's sample counts `alpha = max(1 / (n + 1), 0.2)`:
+`mean = mean + alpha x (x - mean)`, which is GLSL's `mix(mean, x, alpha)`. For n from 0 to 4 that is 1 / (n + 1), a
+plain mean of the frames so far; from n = 4 on it is 0.2, the floor of Step 1, so that a history can follow a change.
+The moments are averaged the same way: the mean of b and the mean of b^2, b the sample's brightness, `0.2126 r +
+0.7152 g + 0.0722 b`; Step 13 turns them into the variance, `E[b^2] - E[b]^2`. A pixel with no history (n = 0) starts
+from its sample: the average is `x`, the moments `(b, b^2)`. The history's length becomes n + 1.
 
-@plan
-1. `Denoised.hpp`: include `PathTracing/Denoiser.hpp`; `plan_`, a `DenoiserPlan`; five arrays of two
-   optional `Image`s, `history_`, `moments_`, `length_`, `depth_`, `normal_`; `set_` becomes an array of two
-   `VkDescriptorSet`s; `show_` beside `trace_`.
-2. `MakeImages()`: `plan_` from `PlanDenoiser()` of the panel and `5u`; for k 0 and 1, the five images of the panel's
-   size, storage usage: `VK_FORMAT_R16G16B16A16_SFLOAT`, `VK_FORMAT_R32G32_SFLOAT`, `VK_FORMAT_R16_UINT`,
-   `VK_FORMAT_R32_SFLOAT`, `VK_FORMAT_R16G16_SNORM`, named with their part; log the plan's passes, first and last gap,
-   and bytes.
-3. `MakePipelines()`: bindings 2 to 12 storage images; two sets; 11 storage images a set; for k 0 and 1, set k
-   written with the camera, the scene, the picture, part k's five and the other part's five, in the README's order;
-   `show_` from `Shaders/show.comp`.
-4. `ExecuteIteration`: `hasHistory`, 0 on frame 0, 1 after. On frame 0, the ten images to `VK_IMAGE_LAYOUT_GENERAL`.
-   A lambda that records the barrier with `RecordMemoryBarrier()`: from the compute stage and
-   `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to the compute stage and both `VK_ACCESS_2_SHADER_STORAGE_READ_BIT` and
-   `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT`; another that binds a pipeline and set f mod 2. The barrier, the trace, the barrier, `show_`'s dispatch, then
-   the picture's transitions and the blit as before.
-5. `trace.comp`: bindings 3 to 11 (last frame's normal is bound but not read); `kAlphaFloor`, `0.2`; `OctEncode()`,
-   Lesson 97's; `Brightness()`. The sky stores its colour, zeros, length 0. A [[surface]]: panel 1 only; the depth, the w
-   of this frame's clip position, and the normal, encoded; `from` the pixel itself; n, last frame's length there when
-   `hasHistory`, else 0; the average and the moments from the sample, mixed with last frame's by alpha when n is above
-   0; the length, n plus 1.
-6. `show.comp`, new: panel 2 the history, panels 3 and 4 the history for now, panel 5 the length over 10, at most 1, on
-   the README's ramp.
+One pixel of grey floor through three frames (a grey's brightness is the grey itself, since the three weights add up
+to 1):
 
-@rules
-the images in the plan's formats, two parts; frame f writes part `f % 2` | Lesson 151's plan (Step 11 there); a frame must read last frame's part while it writes its own.
-the images [[moved]] to `GENERAL` on frame 0 only | from `UNDEFINED` the contents are not kept: the history would be lost every frame. Never [[moved]] at all, `RunApps` stopped at stage 4: "expects VkImage ... to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED" (run a22).
-a barrier at the start of the frame, and after every pass | each pass reads what the one before wrote. With none between the trace and the [[filter]] (Step 12), `RunApps` stopped at stage 4 on `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` hazards (run a21). The frame's first one is not measured here; Lesson 148 measured its own App A without it, and every check passed, the framework waiting on each frame's fence (Lesson 148, Step 6, run a15): checked only by reading it.
-`alpha = max(1 / (n + 1), 0.2)`, the average and both moments mixed by it | Step 1. Alpha 1, every frame replacing the history: "Averaging over time leaves less grain" fails, 0.0604 (run a01). Without the floor of 0.2 every check passed, the grain 0.0199 (run a02): the floor is for a history that must follow a change, checked only by reading it.
-the length `n + 1`, stored as it is | Step 13 trusts a variance only from 4 frames on; panel 5 shows it.
-the sky: length 0 and depth 0 | no [[surface]] has depth 0, so the depth test (Step 11) never takes the sky as a history.
+```
+float x0 = 0.40f, x1 = 0.10f, x2 = 0.25f;               // one pixel's samples in frames 0, 1 and 2, all grey: b = x
+float mean = x0, m2 = x0 * x0;                         // frame 0, n = 0: from the sample; the length becomes 1
+float alpha1 = std::max(1.f / (1 + 1), 0.2f);          // frame 1, n = 1: 0.5
+mean = mean + alpha1 * (x1 - mean);                    // 0.25: the plain mean of 0.40 and 0.10
+m2 = m2 + alpha1 * (x1 * x1 - m2);                     // 0.085: the plain mean of 0.16 and 0.01
+float alpha2 = std::max(1.f / (2 + 1), 0.2f);          // frame 2, n = 2: 0.333
+mean = mean + alpha2 * (x2 - mean);                    // 0.25: the mean of all three
+m2 = m2 + alpha2 * (x2 * x2 - m2);                     // 0.0775: the mean of their squares
+float variance = m2 - mean * mean;                     // 0.015: how far one sample strays, squared
+```
 
-@checks
+**The images are the plan's.** `PlanDenoiser` ([Lesson 151](lesson:151#step-11), Step 11) of one panel and 5 passes
+gives the gaps and the formats: a history `RGBA16F`, moments `RG32F`, a length `R16_UINT`, guides depth `R32F` and
+normal `RG16` (the README's `R16G16_SNORM`), and a ping-pong pair:
 
+```
+PathTracing::DenoiserPlan plan = PathTracing::PlanDenoiser({256u, 256u}, 5u);   // one panel, five passes
+uint32_t lastGap = plan.stepWidths[plan.iterations - 1u];                        // 16: the gaps are 1, 2, 4, 8, 16
+uint64_t perPixel = plan.totalBytes / (256u * 256u);                             // 42 bytes: 2752512 in all
+```
+
+The app keeps two of each of a frame's kinds, a ping-pong pair from Step 12 and a second pair from Step 13. The normal
+goes in two numbers, as Lesson 97's octahedral pair ([Lesson 97](lesson:97#step-5), Step 5 there). Set k binds part k
+as "this frame's" (bindings 3 to 7) and the other part as "last frame's" (8 to 12); frame f binds set `f % 2`.
+
+**The images keep what they hold.** They go to `GENERAL` once, on frame 0, never from `UNDEFINED` again, which would let
+their contents go. A barrier at the start of every frame orders last frame's writes before this frame's reads, and one
+after the trace orders its writes before `show.comp` reads them: `RecordMemoryBarrier`
+([Lesson 26](lesson:26#step-25), Step 25), from the compute shader's storage writes to its storage reads and writes.
+
+**The sky has no history.** A pixel that meets nothing stores the sky's colour, moments 0, length 0 and depth 0: no
+[[surface]] has a depth of 0, so nothing ever takes it as its history (Step 11's depth test).
+
+@question 0.333 0.001
+**The third frame.** A pixel's history holds 2 frames. What does this frame's sample count?
 @hint
-`imageLoad` of an `r16ui` image is a `uvec4`: the length is its `x`. Two sets made in a loop, each written with the
-same list of images in which only the parts swap, keep the two from drifting apart. `RecordMemoryBarrier` is in
-`Sync/Sync.hpp`.
+n is the frames already in the history.
+@worked
+`max(1 / (2 + 1), 0.2) = 0.333`: a plain mean of three.
+@end
 
-@pseudo
-plan_ = PlanDenoiser(size x size, 5)
-for k in 0, 1: history_[k] RGBA16F, moments_[k] RG32F,
-    length_[k] R16_UINT, depth_[k] R32F, normal_[k] RG16_SNORM
-set k: camera, scene, picture, part k's five, part (1 - k)'s five
-frame 0: the ten images UNDEFINED -> GENERAL
-frame: barrier; trace with set f % 2; barrier; show; blit
-trace.comp, after the sample: Put(panel 1, x)
-    depth = w of viewProjection x p; normal = OctEncode(n)
-    from = pixel; n = hasHistory ? lastLength[from] : 0
-    mean = x; m = (b, b x b)
-    if n > 0: alpha = max(1 / (n + 1), 0.2)
-              mean = mix(lastHistory, x, alpha)
-              m = mix(lastMoments, m, alpha)
-    store mean, m, n + 1
+@question 0.4 0.001
+**A long history.** A pixel's history holds 9 frames and averages 0.30; this frame's sample is 0.80. What is the new
+average?
+@hint
+From n = 4 on, alpha is the floor.
+@worked
+`alpha = max(1 / 10, 0.2) = 0.2`, so `0.30 + 0.2 x (0.80 - 0.30) = 0.40`. A plain mean of ten would give 0.35.
+@end
+
+@question 0.01 0.0001
+**The moments' variance.** A pixel's moments are 0.30 and 0.10: the mean brightness and the mean square. What is its
+variance?
+@hint
+`E[b^2] - E[b]^2`.
+@worked
+`0.10 - 0.30 x 0.30 = 0.01`: its samples stray from their mean by about 0.1.
+@end
+
+@question 4 0
+**The length stored.** A pixel of floor seen in every frame from frame 0. What length does frame 3 store?
+@hint
+Frame 0 stores 1.
+@worked
+4: frame 3 reads n = 3 and stores n + 1.
+@end
+
+**Write** in `trace.comp`: last frame's five images and this frame's, at the README's bindings (last frame's normal is
+bound but not read); `OctEncode` (Lesson 97's) and the brightness; after the sample, panel 1 only; the depth,
+the w of this frame's clip position, and the normal, encoded; n, last frame's length at the same pixel when
+`hasHistory` is 1, else 0; the average and the moments as above; the length n + 1, at most 65,535, the largest an
+`R16_UINT` holds. The sky's five values. `show.comp`, new: panel 2 the history, panels 3 and 4 the history for now,
+panel 5 the length over 10, at most 1, on the README's ramp. In the app: the plan and the ten images, `hasHistory` (0
+on frame 0, 1 after), the two sets, the barriers, `show`'s pipeline and its dispatch. Its edge cases: frame 0 has no
+last frame; the first frame of a pixel's history starts from its sample; alpha never below 0.2; the images [[moved]] to
+`GENERAL` on frame 0 only.
+
+@byhand
+Q: Alpha 1, every frame replacing the history?
+A: No accumulation: "Averaging over time leaves less grain" fails, the average's grain 0.0604, one frame's (Step 6, run a01, 9 of 11).
+Q: Alpha without its floor, a plain mean of every frame?
+A: Every check passed, the average's grain 0.0199, less than the finished app's 0.0222 (run a02): 12 frames of a still floor are averaged best plainly. The floor lets a history follow a change, a light switched on, a [[surface]] that [[moves]], and no check here makes one: checked only by reading.
+Q: The images never [[moved]] to `GENERAL`?
+A: Stage 4: at `vkQueueSubmit2`, inside `Submit`, layer 1.4.357 reports that the command buffer expects each history image "to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED", and the run ends at its first frame with no capture (run a22).
+Q: No barrier at the start of the frame?
+A: Not measured in this app. Last frame's passes wrote what this frame's trace reads; Lesson 148 measured its own App A without it, and every check passed ([Lesson 148](lesson:148#step-6), Step 6, its run a15). Checked only by reading.
+
+@details Need a reminder? std::max of two floats
+`std::max(a, b)` gives the larger. Both must be the same type: `std::max(1.f / 3, 0.2f)` compiles, `std::max(1.0 / 3,
+0.2f)` does not, since `1.0 / 3` is a `double`.
+@end
+
+@nudge
+Frame f writes part `f % 2`. Which part does it read last frame's history from, and which set binds them that way?
+
+@nudge
+What must the shader store for a pixel that meets nothing, so that no later frame takes it as a history?
 
 @mine
 
 @seen Panel 2 is smoother, and smeared: each pixel averages what its own pixel saw while the camera turned, not its own [[surface]], so every ball drags a blur behind it, a green trail behind the green ball; and the history panel is gold nearly everywhere, the floor the red ball uncovered too, 0.7333. 5 of 11: the average's grain, 0.0214, passes; the trail's region, 0.5541, and the uncovered floor's history fail.
 
-## Step 11 · Reprojection: the same surface, not the same pixel {think}
+## Step 11 · Reprojection: the same surface, not the same pixel {think sim=11}
 
-@job
 `trace.comp` finds last frame's history where last frame's camera put the point, as Lesson 147 did, and takes it only
 when last frame saw the same [[surface]] there. `ExecuteIteration` sends last frame's [[view]]-projection matrix, and
-keeps this frame's for the next.
+keeps this frame's for the next. A floor point that frame 1 sees in pixel (123, 206), followed back into frame 0:
 
-@idea
-1. **Where was this point last frame?** Last frame's matrix takes the point to last frame's clip position; divided by
-   its w and [[moved]] from -1..1 to 0..size, it is last frame's pixel, rounded down ([Lesson 147](lesson:147#step-11),
-   Steps 11 and 12 there).
-2. **Off screen: no history.** A point last frame did not see within the picture has nothing to read: the test comes
-   before any read.
-3. **Hidden: no history.** Last frame's pixel may have seen something else, a ball in front: the depth stored there
-   must be within 1% of the point's depth in last frame's [[view]], the w of that same clip position
-   ([Lesson 147](lesson:147#step-13), Step 13 there). Floor a ball uncovered this frame fails it, and starts again.
-4. **The matrix is the app's to keep.** The GPU does not remember last frame's camera; the app sends it, frame 0
-   sending its own.
+```
+glm::mat4 projection = Common::Perspective(glm::radians(50.f), 1.f, 0.1f, 100.f);
+glm::mat4 previous = projection * Common::LookAt({0.f, 2.8f, 5.5f}, {0.f, 0.5f, 0.f});   // frame 0's camera
+glm::vec4 last = previous * glm::vec4{0.f, 0.f, 2.f, 1.f};          // the point (0, 0, 2) in frame 0's clip space
+glm::vec2 at = (glm::vec2(last) / last.w * 0.5f + 0.5f) * 256.f;    // (128.0, 206.5)
+glm::ivec2 from{glm::floor(at)};                                    // (128, 206): last frame's pixel
+float stored = 4.3101f;                                             // the depth frame 0 stored at (128, 206)
+bool same = std::abs(stored - last.w) <= 0.01f * last.w;            // true: last.w is 4.3093, 0.0008 away
+```
 
-@plan
-1. `Denoised.hpp`: `previousViewProjection_`, a `glm::mat4` of `1.0f`.
-2. `ExecuteIteration`: the camera's `previousViewProjection` is this frame's on frame 0, else `previousViewProjection_`;
-   after the command buffer ends, `previousViewProjection_` becomes this frame's.
-3. `trace.comp`: `last`, the previous matrix times the point; `from`, the floor of its x and y over w, times 0.5, plus
-   0.5, times `size`. n is last frame's length at `from` only when `hasHistory` is 1, `from` is at least 0 and below
-   `size` in both, and last frame's depth there is within `0.01` times `last.w` of `last.w`.
+**The contract.** `trace.comp` reads last frame's length, average and moments at `from` only when there is a last
+frame, `from` lies inside the panel, and the depth stored there is within 1% of `last.w`; otherwise n is 0. Frame 0
+sends its own matrix as last frame's; every frame keeps its matrix for the next.
 
-@rules
-last frame's pixel `floor((clip.xy / clip.w x 0.5 + 0.5) x size)` of `previousViewProjection x (p, 1)` | Lesson 147. Without reprojection, the history read at the same pixel: the floor the red ball uncovered keeps the ball's history, 0.6398, and the shadow under the green ball fills, 0.2380 (run a09). The matrix not kept, this frame's sent: the same, 0.6430 and 0.2381 (run a10). Not divided by w: no pixel finds its history, "The floor keeps its history" fails, 0.2405 (run a11).
-the off-screen test before any read | Vulkan promises nothing for an image read outside the image without robustness features. Left out, every check's value came out the reference's (run a13): checked only by reading it.
-the depth test: last frame's depth within 1% of `last.w` | Lesson 147, Step 13. Without it the floor a ball uncovered takes the ball's history, and a green trail follows the green ball: 0.3431 (run a12). Tested against this frame's depth: "The floor keeps its history" fails, 0.7105 (run a14).
+**Where was this point last frame?** Last frame's matrix takes the point to last frame's clip position; divided by its
+w and [[moved]] from -1..1 to 0..size, it is last frame's pixel, rounded down ([Lesson 147](lesson:147#step-12), Step 12
+there). The camera turned 2 degrees, and the point [[moved]] 5 pixels across the picture.
 
-@checks
+**Two tests, in this order.** Off screen first: a point last frame did not see within the picture has nothing to read,
+and the test comes before any read. Then hidden: last frame's pixel may have seen something else, a ball in front; the
+depth stored there must be within 1% of the point's depth in last frame's [[view]], the w of that same clip position
+([Lesson 147](lesson:147#step-13), Step 13 there). Frame 0 stored 4.3101 at (128, 206), since that pixel's ray met the
+floor at (0.008, 0, 1.999), next to the point: the same [[surface]]. Floor a ball uncovered this frame fails the test,
+and starts again.
 
-@hint
-Lesson 147's App A, Steps 11 to 13, and Lesson 148's App A, Step 13, did the same with other names. Test that `from`
-is inside before the depth test reads there.
+@byhand
+Q: No reprojection: the history read at the same pixel, as in Step 10?
+A: The floor the red ball uncovered keeps the ball's history, 0.6398 on the history panel, and the shadow under the green ball fills, 0.2380 (Step 6, run a09, 9 of 11).
+Q: Last frame's matrix not kept: this frame's sent as last frame's?
+A: `from` is the pixel itself, as with no reprojection: 0.6430 and 0.2381 (run a10, 9 of 11).
+Q: Last frame's clip position not divided by w?
+A: No pixel finds its history: "The floor keeps its history" fails, 0.2405, and the average is as grainy as one frame, 0.0604 (run a11, 7 of 11).
+Q: No depth test?
+A: The floor a ball uncovered takes the ball's history: a green trail follows the green ball, 0.3431, and the uncovered floor's history is full, 0.7333 (run a12, 9 of 11).
+Q: The depth test against this frame's depth, not `last.w`?
+A: "The floor keeps its history" fails, 0.7105 (run a14, 10 of 11). Why, checked only by reading: the camera moved, so a point's depth in this frame's view is not its depth in last frame's, and far from the eye the two differ by more than 1%.
+Q: No off-screen test?
+A: Every check's value came out the finished app's (run a13): whatever lavapipe returned for a read outside last frame's images did no harm here. Vulkan promises nothing for such a read without robustness features, so the test is what makes it safe. Checked only by reading.
 
-@pseudo
-ExecuteIteration: previous = frame 0 ? viewProjection
-                                     : previousViewProjection_
-    ... after vkEndCommandBuffer: previousViewProjection_ = this one
-trace.comp: last = previousViewProjection x (p, 1)
-    from = floor((last.xy / last.w x 0.5 + 0.5) x size)
-    n = 0
-    if hasHistory and from inside 0 .. size - 1
-       and |lastDepth[from] - last.w| <= 0.01 x last.w:
-        n = lastLength[from]
+**Write** last frame's matrix, kept in the app and written to the camera's `previousViewProjection`, and in
+`trace.comp` last frame's clip position, `from`, and the two tests before n is read.
+
+@details Need a reminder? glm::floor and glm::ivec2
+`glm::floor(v)` rounds each part of a `glm::vec2` down: (128.4, -0.3) becomes (128, -1). `glm::ivec2{v}` then keeps
+the whole numbers. GLSL's `floor` and `ivec2` do the same, so a point just off the left edge gets -1, which the
+off-screen test refuses.
+@end
+
+@nudge
+Lesson 147's App A, Steps 12 and 13, did the same with other names. Which of its two tests must come first, and why?
 
 @mine
 
 @seen The trails are gone: each pixel's history follows its [[surface]], and the history panel shows dark crescents behind each ball, the floor the turn uncovered, 0.3949, and a dark edge where the picture's left side came into [[view]]. 7 of 11: the history checks pass. The [[filter]] checks wait for Steps 12 and 13.
 
-## Step 12 · Lesson 151's filter, as five dispatches {think}
+## Step 12 · Lesson 151's filter, as five dispatches {think sim=12}
 
-@job
 `filter.comp`, new: one a-trous pass of Lesson 151, in GLSL, guided by depth and normal, from one image of a ping-pong
-pair into the other. The app makes the pair, "plain ping" and "plain pong" (bindings 13 and 14), a pipeline with 8
-bytes of push constants, `Denoised::FilterPass` (the iteration and its gap), and dispatches it five times a frame with
-the plan's gaps, a barrier after each. `trace.comp` writes the average into plain ping; `show.comp` draws plain pong,
-where five passes end, in panel 3.
+pair into the other. The app makes the pair, "plain ping" and "plain pong" (bindings 13 and 14), and dispatches the
+pass five times a frame with the plan's gaps, a barrier after each. `trace.comp` writes the average into plain ping;
+`show.comp` draws plain pong, where five passes end, in panel 3. The weights of one pass:
 
-@idea
-1. **One pass, Lesson 151's** (`ATrousIteration`, [Lesson 151](lesson:151#step-10), Step 10): the 25 taps
-   `p + (dx, dy) x gap`, each weighed by the B3-spline's `k[dx + 2] x k[dy + 2]` (Step 8 there) times the two guides
-   (Step 9 there), summed and divided by the weights used. A tap outside the panel or on the sky is skipped; the sky's
-   own pixels are copied.
-2. **The depth weight wants a gradient.** How much depth changes from one pixel to the next on this [[surface]]: across,
-   the smaller of the changes to the left and to the right, so that a neighbour on another [[surface]] does not count as
-   a slope; down, the same; the gradient is the larger. A tap `|(dx, dy)| x gap` away may differ by that many
-   gradients before it counts for less.
-3. **Ping and pong take turns.** Pass i reads ping and writes pong when i is even, the other way round when it is odd;
-   after five passes the result is in pong. The plan's gaps, 1, 2, 4, 8, 16, come as push constants.
-4. **What it cannot see.** Depth and normal stop the blur at a ball's edge; a shadow lies on the flat floor, at the same
-   depth as the lit floor beside it, and five passes reaching 125 pixels across pour the light into it. Panel 3 shows
-   that; Step 13 is the cure.
+```
+float k[5] = {1.f / 16, 1.f / 4, 3.f / 8, 1.f / 4, 1.f / 16};   // Lesson 151's B3-spline, for dx or dy from -2 to 2
+float centre = k[2] * k[2];                                    // 0.1406: the tap on the pixel itself
+float corner = k[0] * k[0];                                    // 0.0039: two gaps away across and down
+float depth = PathTracing::DepthWeight(5.0f, 5.06f, 0.02f, 2.f * 4.f, 1.f);   // 0.687: 0.06 deeper, 2 taps of gap 4
+float normal = std::pow(0.99f, 128.f);                         // 0.276: normals 8.1 degrees apart
+int reach = 2 * (1 + 2 + 4 + 8 + 16);                          // 62: five passes reach 62 pixels each way, 125 across
+```
 
-@plan
-1. `Denoised.hpp`: the struct `FilterPass`, final: `uint32_t` `iteration` and `gap`; `plainPing_` and `plainPong_`,
-   optional `Image`s; `filter_` beside `trace_` and `show_`.
-2. `MakeImages()`: plain ping and plain pong, `VK_FORMAT_R16G16B16A16_SFLOAT`, storage usage.
-3. `MakePipelines()`: bindings 2 to 14; 13 storage images a set; plain ping and plain pong at 13 and 14 in both sets;
-   `filter_` from `Shaders/filter.comp` with `sizeof()` of `FilterPass` bytes of push constants.
-4. `ExecuteIteration`: plain ping and pong to `GENERAL` on frame 0 too; after the trace's barrier, bind `filter_`, and
-   for i from 0 to 4: push i and the plan's `stepWidths` of i, dispatch, barrier.
-5. `trace.comp`: plain ping at 13; the sky writes its colour there, a [[surface]] its average, alpha 0 for now.
-6. `filter.comp`, new: depth, normal, plain ping and pong; the push constants; `kB3`, `kSigmaNormal` `128.0`;
-   `OctDecode()`, Lesson 97's; `DepthWeight()` and `NormalWeight()`, Lesson 151's with sigmaDepth 1; `Read()` and
-   `Write()` by the iteration's parity; `DepthGradient()`; `main` as the README's pass.
-7. `show.comp`: plain pong at 14 into panel 3.
+**The contract.** One pass writes, for each pixel off the sky, the sum of its taps' colours each times its weight,
+over the sum of the weights used; the sky is copied. The app runs it five times a frame with the plan's gaps.
 
-@figure denoised_again
+**One pass, Lesson 151's** (`ATrousIteration`, [Lesson 151](lesson:151#step-10), Step 10): the 25 taps
+`p + (dx, dy) x gap`, each weighed by the B3-spline's `k[dx + 2] x k[dy + 2]` (Step 8 there) times the two guides
+(Step 9 there), `DepthWeight` with sigmaDepth 1 and `NormalWeight`, `max(0, n_p . n_q)^128`. A tap outside the panel
+or on the sky (depth 0) is skipped, so the weights used no longer add up to 1: the sum is divided by them.
 
-@rules
-the taps `p + (dx, dy) x gap`, the gap from the plan's `stepWidths` | Lesson 151, Steps 8 and 11. Taps 1 apart in every pass: Lesson 151's [[filter]] reaches 10 pixels each way and keeps the shadow, and "Lesson 151's [[filter]], reaching 125 pixels, blurs the green ball's shadow away" fails, 0.2543 (run a18).
-the weight `k[dx + 2] x k[dy + 2] x DepthWeight x NormalWeight`, the sum divided by the weights used | Lesson 151, Steps 9 and 10. Not divided: the floor comes out 0.0060, "[[Filtering]] keeps the floor's brightness" fails (run a19).
-`DepthWeight(z_p, z_q, gradient, |(dx, dy)| x gap)`, sigmaDepth 1, the gradient as idea 2 | Lesson 151, Step 9. A gradient of 0: the red ball's grain 0.0247, "Lesson 151's [[filter]] smooths the red ball" fails (run a17). The depth weight left out: every check passed, Lesson 151's shadow 0.4082 (run a15): on this scene the normal weight refuses the same taps; checked only by reading it.
-`NormalWeight`, `max(0, n_p . n_q)^128` | Lesson 151, Step 9. Left out: the lit floor is poured onto the green ball's underside, 0.2741 (run a16).
-pass i reads ping and writes pong when i is even; panel 3 is plain pong | after five passes the result is in pong. Panel 4 read from ping in Step 13 (four passes): every check passed (run a20), checked only by reading it.
+**The depth weight wants a gradient.** How much depth changes from one pixel to the next on this [[surface]]: across,
+the smaller of the changes to the left and to the right, so that a neighbour on another [[surface]] does not count as
+a slope; down, the same; the gradient is the larger of the two. A pixel whose left neighbour is 0.020 deeper and whose
+right neighbour is a ball 0.900 nearer has 0.020 across. A tap `|(dx, dy)| x gap` away may then differ by that many
+gradients before it counts for less: 2 taps of gap 4 are 8 pixels away, and 0.06 deeper is 0.375 of 8 x 0.02, a
+weight of exp(-0.375).
 
-@checks
+**Ping and pong take turns.** Pass i reads plain ping and writes plain pong when i is even, the other way round when it
+is odd; after five passes the result is in plain pong. The pass's index and its gap come as push constants,
+`Denoised::FilterPass`, 8 bytes for now.
 
-@hint
-Lesson 151's `DepthWeight` takes a sigma; here it is 1, so leave it out. `Read()` and `Write()` hide the parity: the
-pass's loop never says ping or pong. Skip the sky by its depth of 0, both the pixel and its taps.
+**What it cannot see.** Depth and normal stop the blur at a ball's edge; a shadow lies on the flat floor, at the same
+depth as the lit floor beside it, and five passes reaching 125 pixels across pour the light into it. Panel 3 shows
+that; Step 13 stops it.
 
-@pseudo
-filter.comp: if depth[p] <= 0: Write(p, Read(p)); return   (the sky)
-    nP = OctDecode(normal[p]); g = DepthGradient(p)
-    for dy, dx in -2 .. 2: q = p + (dx, dy) x gap
-        skip q outside the panel, or on the sky
-        w = kB3[dx + 2] x kB3[dy + 2]
-          x DepthWeight(zP, zQ, g, |(dx, dy)| x gap)
-          x NormalWeight(nP, OctDecode(normal[q]))
-        sum += w x Read(q).rgb; weights += w
-    Write(p, (sum / weights, 0))
-Read/Write: even iteration: ping -> pong; odd: pong -> ping
-ExecuteIteration: for i in 0 .. 4: push {i, stepWidths[i]};
-    dispatch; barrier
+@byhand
+Q: Taps 1 apart in every pass, not the plan's gaps?
+A: Five passes reach 10 pixels each way, and Lesson 151's [[filter]] keeps the shadow: "Lesson 151's [[filter]], reaching 125 pixels, blurs the green ball's shadow away" fails, 0.2543 (Step 6, run a18, 10 of 11).
+Q: The sum not divided by the weights?
+A: Every pixel comes out darker, by however much its weights fell short of 1: the floor 0.0060, and "[[Filtering]] keeps the floor's brightness" fails (run a19, 7 of 11).
+Q: A gradient of 0?
+A: Every tap at another depth counts nothing, and the red ball's side stays grainy: 0.0247, "Lesson 151's [[filter]] smooths the red ball" fails (run a17, 9 of 11).
+Q: The normal weight left out?
+A: The lit floor is poured onto the green ball's underside, 0.2741 (run a16, 9 of 11).
+Q: The depth weight left out?
+A: Every check passed, Lesson 151's shadow 0.4082 where 0.3890 is the finished app's (run a15): across a ball's edge the normals differ too, and the normal weight refuses those taps. Checked only by reading.
+Q: No barrier between the trace and the first pass?
+A: Stage 4: the layer reports `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` hazards at `vkCmdDispatch` (run a21); every region of its capture has the finished app's value, so only the layer can tell.
+
+**Also required.** `Denoised::FilterPass` in the README's order, the iteration then the gap. A barrier after every
+pass. The sky skipped by its depth of 0, both the pixel and its taps. Only the barrier after the trace was left out in
+a run (a21).
+
+**Write** in `filter.comp`: the README's first lines, the depth, the normal and the pair; the push constants; the
+B3-spline, `OctDecode` (Lesson 97's), `DepthWeight` and `NormalWeight` (Lesson 151's), the gradient, and `main`, which
+reads and writes the pair by the pass's parity. In the app: the pair and its two bindings, the struct `FilterPass`,
+the pipeline with its push constants, and the five passes after the trace's barrier. `trace.comp` writes plain ping;
+`show.comp` reads plain pong.
+
+@details Need a reminder? std::pow
+`std::pow(x, y)` is x to the power y: `std::pow(0.99f, 128.f)` multiplies 0.99 by itself 128 times. GLSL's `pow` is
+the same, defined only for x of 0 or more, which `max(0, ...)` makes sure of.
+@end
+
+@nudge
+Lesson 151's `DepthWeight` takes a sigma; here it is 1. What does it divide the depth difference by?
+
+@nudge
+Which image of the pair does pass 3 read, and which does it write?
 
 @mine
 
-@seen Panel 3 is smooth: the floor and the balls, the balls' edges sharp, and the shadows washed into the lit floor, the green ball's 0.3890. 9 of 11. Panel 4 still shows the average: its floor's grain, 0.0222, and the short history's, 0.1838, wait for Step 13.
+@seen Panel 3 is smooth: the red ball's side, 0.0255 in Step 11's panel 3, is 0.0103; the balls' edges sharp, and the shadows washed into the lit floor, the green ball's 0.3890. 9 of 11. Panel 4 still shows the average: its floor's grain, 0.0222, and the short history's, 0.1838, wait for Step 13.
 
-## Step 13 · The noise as a guide {think}
+## Step 13 · The noise as a guide {think sim=13}
 
-@job
 The second [[filter]]: the same five passes on a second pair, ping and pong (bindings 15 and 16), with a third weight,
-the brightness guide of Step 2, and the variance carried from pass to pass in alpha. `trace.comp` gives each pixel's
-variance to both pairs, from its moments, and a variance of 1 to a history of fewer than 4 frames. `FilterPass` gains
+the brightness guide of Step 2, and the variance carried from pass to pass in alpha, the colour's fourth channel (not
+Step 10's blend factor). `trace.comp` gives each pixel's variance to both pairs, in alpha. `FilterPass` gains
 `byNoise`: 0 for Lesson 151's [[filter]], 1 for this one. Panel 4 shows pong.
 
-@idea
-1. **A pixel knows its noise.** The moments give the variance of one sample, `E[b^2] - E[b]^2`, at least 0 (Step 1).
-2. **A short history does not.** One frame's moments give a variance of 0, two or three frames a rough one: such a pixel
-   would refuse every tap, and floor just uncovered would stay grainy. Taken as 1 there, the brightness guide steps
-   aside, and depth and normal alone guide the [[filter]] until the history holds 4 frames.
-3. **The guide.** A tap whose brightness differs from this pixel's by more than its noise explains counts for little:
-   `exp(-|b_p - b_q| / (4 x sqrt(variance_p) + 1e-4))` (Step 2's figure). The shadow under a ball is darker than the
-   lit floor by far more than the noise: the lit floor is refused.
-4. **Each pass says how noisy it left the picture.** The variance of a weighted mean is the sum of the squared weights
-   times the variances, over the square of the weights' sum. Written in alpha, the next, wider pass compares against the
-   noise that is left (Step 3 measured it shrink).
-5. **One shader, two [[filters]].** The push constant `byNoise` picks the pair and whether the third weight is used: the two
-   panels differ by that weight alone.
+**The maths, whole.** A pixel's variance is that of one sample, `max(E[b^2] - E[b]^2, 0)`, from the moments Step 10
+averages (Step 1). A history of fewer than 4 frames cannot tell yet: one frame's moments give 0, two or three a rough
+figure, and such a pixel would refuse every tap, so floor just uncovered would stay grainy. Its variance is taken as 1:
+the brightness guide steps aside, and depth and normal alone guide the [[filter]] there. Part 1's pass 1 also averaged
+the variance over 3 x 3 (Step 1); these apps do not.
 
-@plan
-1. `Denoised.hpp`: `byNoise` in `FilterPass`, after `gap`; `ping_` and `pong_`.
-2. `MakeImages()`: ping and pong, as plain ping and pong.
-3. `MakePipelines()`: bindings 2 to 16; 15 storage images a set; ping and pong at 15 and 16.
-4. `ExecuteIteration`: ping and pong to `GENERAL` on frame 0; the passes in two loops, `byNoise` 0 then 1, each pass
-   pushed i, the plan's `stepWidths` of i, and `byNoise`.
-5. `trace.comp`: ping at 15; the sky writes its colour there too. The variance, 1 when n plus 1 is below 4, else the
-   larger of 0 and the mean square less the square of the mean; the average and the variance into plain ping and ping.
-6. `filter.comp`: ping and pong; `byNoise`; `kSigmaBrightness` `4.0`; `BrightnessWeight()` and `Brightness()`; `Read()`
-   and `Write()` pick the pair by `byNoise`; with `byNoise` 1, each tap's weight times the brightness weight of this
-   pixel's and the tap's brightness and this pixel's variance; the sum of the squared weights times the taps' variances,
-   over the square of the weights, into alpha.
-7. `show.comp`: pong at 16 into panel 4.
+The guide: a tap whose brightness differs from this pixel's by more than its noise explains counts for little, its
+weight times `exp(-|b_p - b_q| / (4 x sqrt(variance_p) + 1e-4))`, b the brightness of this pass's input and
+variance_p this pixel's alpha. The shadow under a ball is darker than the lit floor by far more than the noise: the lit
+floor is refused.
 
-@figure guide_again
+```
+float bP = 0.30f, bQ = 0.45f;                            // this pixel's brightness, and a tap's, 0.15 brighter
+float variance = 0.0025f;                                // this pixel's: its samples stray by about 0.05
+float explained = 4.f * std::sqrt(variance) + 1e-4f;     // 0.2001: the difference its noise explains
+float weight = std::exp(-std::abs(bP - bQ) / explained); // 0.473: the tap counts about half
+```
 
-@rules
-the variance `max(m2 - m1^2, 0)` | Step 1. The mean not squared, `m2 - m1`: the variance 0 wherever the brightness is below 1, every tap that differs refused, "The noise-guided [[filter]] smooths the floor" fails, 0.0222 (run a03). The moments not averaged, this frame's alone: the same, 0.0222 (run a08).
-a variance of 1 while the history holds fewer than 4 frames | idea 2. Trusted there: the floor the green ball uncovered stays grainy, 0.1752 (run a07).
-the brightness weight `exp(-|b_p - b_q| / (4 x sqrt(variance_p) + 1e-4))`, only with `byNoise` 1 | Step 2. Left out: the lit floor poured into the shadow under the green ball, 0.3668 (run a04). Dividing by the variance, not its root: too strict, the floor's grain 0.0160 (run a06). The 1e-4 keeps a pixel with no noise from dividing by 0.
-the variance carried: the sum of `w^2 x variance_q` over the square of the weights' sum | Step 4. Not carried, each pass passing on what it read: the shadow 0.2880 (run a05).
+Each pass says how noisy it left the picture. The variance of a weighted mean is the sum of the squared weights times
+the variances, over the square of the weights' sum. Written in alpha, the next, wider pass compares against the noise
+that is left (Step 3 measured it shrink):
 
-@checks
+```
+float w[4] = {0.4f, 0.3f, 0.2f, 0.1f};                   // four taps' weights; each tap's variance is 0.01
+float sum = w[0] + w[1] + w[2] + w[3];                   // 1
+float squares = w[0] * w[0] + w[1] * w[1] + w[2] * w[2] + w[3] * w[3];   // 0.30
+float carried = squares * 0.01f / (sum * sum);           // 0.003: the mean is less noisy than one tap's 0.01
+```
 
+One shader, two [[filters]]: the push constant `byNoise` picks the pair and whether the third weight is used, so the two
+panels differ by that weight alone.
+
+@question 0.0025 0.0001
+**From the moments.** A pixel's history holds 8 frames, its moments 0.30 and 0.0925. What variance goes into alpha?
 @hint
-`Read()` and `Write()` now choose among four images: write them with `byNoise` first, then the parity. Read this pixel's
-value and variance once, before the taps; the variance's sum uses the weight after the brightness weight.
+The mean square less the square of the mean, at least 0.
+@worked
+`0.0925 - 0.30 x 0.30 = 0.0025`.
+@end
 
-@pseudo
-trace.comp: variance = n + 1 < 4 ? 1 : max(m.y - m.x x m.x, 0)
-    plainPing[p] = ping[p] = (mean, variance)
-filter.comp: bP = Brightness(Read(p).rgb); varP = Read(p).a
-    in each tap:
-        if byNoise: w x= exp(-|bP - bQ|
-                             / (4 x sqrt(max(varP, 0)) + 1e-4))
-        sum += w x tap.rgb; vsum += w x w x tap.a; weights += w
-    Write(p, (sum / weights, vsum / (weights x weights)))
-ExecuteIteration: for byNoise in 0, 1: for i in 0 .. 4:
-    push {i, stepWidths[i], byNoise}; dispatch; barrier
+@question 0.473 0.001
+**One tap.** That pixel, brightness 0.30, and a tap of brightness 0.45. What is the tap's brightness weight?
+@hint
+4 times the root of the variance, plus 1e-4, is what the noise explains.
+@worked
+`exp(-0.15 / (4 x 0.05 + 1e-4)) = exp(-0.7496) = 0.473`, the first trace above.
+@end
+
+@question 0.951 0.001
+**A short history.** A pixel whose history holds 3 frames, and a tap 0.2 brighter. What is the brightness weight?
+@hint
+Below 4 frames the variance is taken as 1.
+@worked
+`exp(-0.2 / (4 x 1 + 1e-4)) = 0.951`: the guide nearly steps aside.
+@end
+
+@question 0.00625 0.00001
+**Carried.** A pass with two taps, weights 0.6 and 0.2, each of variance 0.01. What variance does it write?
+@hint
+The sum of `w^2 x variance` over the square of the weights' sum.
+@worked
+`(0.36 + 0.04) x 0.01 / 0.8^2 = 0.004 / 0.64 = 0.00625`.
+@end
+
+@question 0 0.001
+**Not the root.** The first tap again, but the guide divides by `4 x variance + 1e-4`. What is its weight?
+@hint
+4 x 0.0025 is 0.01: much less than the difference.
+@worked
+`exp(-0.15 / 0.0101)`, about 3.5e-7: 0 to three decimals. A variance below 1 is smaller than its root, so the guide
+expects less noise than there is.
+@end
+
+**Write** in `trace.comp`: ping at 15; the sky writes its colour there too, variance 0; the variance, 1 when the length
+stored (n + 1) is below 4, else the larger of 0 and the mean square less the square of the mean; the average and the
+variance into plain ping and ping. In `filter.comp`: ping and pong, `byNoise`, the brightness and its weight; the pair
+chosen by `byNoise`, then the image by the parity; with `byNoise` 1, each tap's weight
+times the brightness weight of this pixel's and the tap's brightness and this pixel's variance; the carried variance
+into alpha, in both [[filters]]. In the app: ping and pong, `byNoise` in `FilterPass` after `gap` (12 bytes now), the
+passes in two loops, `byNoise` 0 then 1. `show.comp`: pong into panel 4. Its edge cases: a variance below 0 never
+reaches the root; a pixel with no noise divides by 1e-4, not 0; the sky's taps are skipped as before.
+
+@byhand
+Q: The variance `m2 - m1`, a square missing?
+A: Where the brightness is below 1, `m2` is below `m1`, and the `max` with 0 makes the variance 0: the guide refuses every tap that differs, and "The noise-guided [[filter]] smooths the floor" fails, 0.0222 (Step 6, run a03, 10 of 11).
+Q: The moments not averaged: this frame's alone?
+A: The variance of one sample, `b^2 - b^2`, is 0: the same, 0.0222 (run a08, 10 of 11).
+Q: The brightness guide left out?
+A: The lit floor is poured into the shadow under the green ball, 0.3668, as in Lesson 151's panel (run a04, 10 of 11).
+Q: The variance not carried: each pass passing on what it read?
+A: Later, wider passes forgive differences the noise no longer explains: the shadow 0.2880 (run a05, 10 of 11).
+Q: Dividing by the variance, not its root?
+A: Too strict: the floor's grain 0.0160 (run a06, 10 of 11).
+Q: A history under 4 frames trusted?
+A: The floor the green ball uncovered stays grainy, 0.1751, and "A short history is filtered too" fails (run a07, 10 of 11).
+Q: Panel 4 read from ping, after four passes?
+A: Every check passed, the short history's grain 0.0875 (run a20): no check here tells four passes from five. Checked only by reading.
+
+@nudge
+A pass now reads one of four images. Which question picks it first?
+
+@nudge
+The variance's sum uses the weight after the brightness weight. Whose variance does the brightness weight read, and
+whose does the sum read?
 
 @mine
 
-@seen All five stages pass, 11 of 11: App A is done. Panel 4 keeps the shadow under the green ball dark, 0.1231, where panel 3 washed it out, and its floor is as smooth, 0.0092.
+@seen All five stages pass, 11 of 11: App A is done. Panel 4 keeps the shadow under the green ball dark, 0.1231, where panel 3 washed it out, and its floor's grain is 0.0092, against the average's 0.0222.
 
-## Step 14 · App B: the app, its option, and a device {quick}
+## Step 14 · App B: the app, its option, and a device {quick sim=14}
 
-@job
-The three C++ files of App B, in a first form that runs: `main.cpp`, `Footprints.hpp` and `Footprints.cpp`. The class
-`Apps::Footprints` declares one option of its own, `--seed` (152); makes a device for compute; and each frame clears the
-target to one dark grey and leaves it in the layout the framework expects. A device that cannot be made comes back from
-`Setup` as an error.
+App B's first form runs, as App A's did at Step 8: the class and `main`, one option, a device for compute, and the grey
+frame.
 
-@idea
-1. **The same start as App A**, without the ray tracing: App B works out its scene in the shader, a floor and two
-   balls, with no acceleration structure, so the app asks for compute and nothing more. A queue that can draw is
-   asked for already: `DeviceFeatureSet` has `GraphicsOperations` on by default, and App B needs it, for the blit onto
-   the target and for Step 19's rings.
-2. **One option.** The seed, mixed into every pixel's random numbers; the camera does not [[move]], so there is no
-   step.
-3. **The frame starts from nothing**, as in Step 8: the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`, cleared,
-   then to its `FinalLayout()`.
+**The contract.** The constructor declares the README's one option, `--seed`, 152. `Setup` runs one step,
+`"device"`, with `ComputeOperations()` and nothing more asked; the frame is App A's at Step 8, the grey clear.
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Footprints.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Footprints`.
-2. `Footprints.hpp`: the class `Footprints`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor, `Setup` and `ExecuteIteration`, and a `uint32_t` member `seed_` of `152u`.
-3. `Footprints.cpp`: the constructor passes `"Footprints"` and a one-line brief to
-   `App`, then `AddOption()` of `"seed"` into `seed_`.
-4. `Setup`: `RunSteps()` of `"device"`: a `DeviceFeatureSet`, `ComputeOperations()`, `CreateDevice()` given it, [[moved]]
-   in.
-5. `ExecuteIteration`: as Step 8's.
+App B works out its scene in the shader, with no acceleration structure, so its device asks for compute and nothing
+more. A queue that can draw is asked for already: `DeviceFeatureSet` has `GraphicsOperations` on by default, and App B
+needs it, for the blit onto the target and for Step 19's rings. The camera does not [[move]], so there is no step.
 
-@rules
-the class `Apps::Footprints` in `Source/Footprints.hpp` and `Source/Footprints.cpp`; `main.cpp` only runs it | the README asks for these names; `RunApps` builds every `.cpp` of `Source/`.
-the option `seed` 152 | the checks run with it; seeds 1 to 10 passed too (Step 6).
+**Also required.** The class `Apps::Footprints`, final, in `Source/Footprints.hpp` and `Source/Footprints.cpp`,
+`main.cpp` only running it (the README's names). The seed's default: the checks' ranges were measured with it, and
+seeds 1 to 10 passed too (Step 6).
 
-@checks
-
-@hint
-Step 8's files, with another name, one option and `ComputeOperations()` alone.
-
-@pseudo
-main(argc, argv): return Run<Apps::Footprints>(argc, argv)
-Footprints(): App("Footprints", "Where a spatiotemporal filter ...")
-    AddOption("seed", "Mixed into every pixel's ...", seed_)   152
-Setup: RunSteps("Setup", { "device": features; ComputeOperations()
-                           return CreateDevice(move(features)) })
-ExecuteIteration: the grey clear of Step 8
+**Write** `main.cpp`, `Footprints.hpp` and `Footprints.cpp`: App A's Step 8, with App B's names, one option, and
+`ComputeOperations()` alone.
 
 @mine
 
 @seen Every stage runs, and the grey frame is checked: 1 of 6, by accident: a grey has no grain.
 
-## Step 15 · The scene, its average, and the guides {think}
+## Step 15 · The scene, its average, and the guides {think sim=15}
 
-@job
-`scene.comp`, new: one sample a pixel of a floor and two balls under a square lamp and the sky, worked out in the shader;
-the average over the frames so far and the moments; the guides, the depth with its gradient and the normal.
-`compose.comp`, new: the average in all three panels, a white dot at each of the four sparks in the first. The app
-makes the picture and the four images of the panel's size, the [[view]]'s uniform buffer, written once with the camera
-and the sparks, one set of six bindings, two compute pipelines, and each frame writes its index into the buffer.
+`scene.comp`, new: one sample a pixel of a floor and two balls under a square lamp and the sky, worked out in the
+shader; the average over the frames so far and the moments; the guides, the depth with its gradient and the normal.
+`compose.comp`, new: the average in all three panels, a white dot at each of the four sparks in the first. The ray
+through the middle of the panel, pixel (128, 128), and the numbers the app writes:
 
-@idea
-1. **No acceleration structure.** A floor at y = 0 and two balls: a ray meets the plane where its height reaches 0, and
-   a ball where the quadratic of its distance to the centre has a root. The nearest wins.
-2. **The same sample as App A**, a point on the lamp and a direction of the sky, each counted if nothing is in the way,
-   with Lesson 139's `PixelRng`. Rays start a thousandth off the [[surface]], along its normal.
-3. **A still camera.** Each pixel's history is its own: the average and the moments are mixed by `1 / (frame + 1)`, a
-   plain mean of 8 frames, no reprojection.
-4. **The gradient, exactly.** The ray through the next pixel across, and the next down, meets the plane tangent to this
-   point at a w of its own: the larger change from this pixel's w is the gradient, the slope the depth weight allows. A
-   ball's edge does not spoil it: it is the tangent plane's, not a neighbour's.
-5. **The [[view]] is written once.** The camera, its inverse, the eye, the sparks and the seed do not change; each
-   frame writes only its index, at its offset in the block, and flushes.
+```
+glm::vec3 d{0.0016f, -0.7783f, -0.6279f};               // the ray through pixel (128, 128), worked as App A's
+float t = -4.2f / d.y;                                  // 5.396: from the eye's height, 4.2, down to y = 0
+glm::vec3 p = glm::vec3{0.f, 4.2f, 3.6f} + t * d;       // (0.009, 0, 0.212): the floor, no ball nearer
+float alpha = 1.f / (7 + 1);                            // 0.125: frame 7, the last, counts an eighth
+uint32_t frameOffset = 2u * 64u + 16u + 4u * 16u;       // 208: where each frame writes its index in the block
+```
 
-@plan
-1. `Footprints.hpp`: the includes; `kSparks`, `4u`; the struct `View`, final: two `glm::mat4`, `viewProjection` and
-   `inverseViewProjection`; a `glm::vec4` `eye`; four `glm::vec4` `sparks`; `uint32_t` `frame`, `seed`, and two of
-   padding. `MakeImages()`, `MakePipelines()`; `view_`; optional `Image`s `picture_`, `mean_`, `moments_`, `depth_`,
-   `normal_`; the set layout, the allocator, `set_`; `scene_` and `compose_`; `groups_`.
-2. `Footprints.cpp`, in an unnamed namespace: `kGroup`, `kPanels` `3u`, the `static_assert` of 224 bytes; the camera's
-   numbers; `kSparkPixels`, the README's four. `Setup`: `"images"` and `"pipelines"`.
-3. `MakeImages()`: the width three times the height, else `InvalidArgument`; a lambda for an image of a width, the
-   panel's height, a format, a usage, a name and a sample count, 1 by default; the picture; the average
-   `VK_FORMAT_R16G16B16A16_SFLOAT`, the moments and the depth `VK_FORMAT_R32G32_SFLOAT`, the normal
-   `VK_FORMAT_R16G16B16A16_SFLOAT`. Then the `View`: `Perspective()` times `LookAt()`, the README's 45 degrees turned
-   into radians by `glm::radians()` (`Perspective()` takes radians); the inverse, the eye, the sparks, the seed; a
-   `HostBuffer()` of it, uniform buffer usage, named `"view"`.
-4. `MakePipelines()`: binding 0 the uniform buffer, 1 to 5 storage images; one set, written in that order; the groups,
-   as in Step 9: `DispatchFor()`, then `ValidateDispatch()` against `QueryComputeLimits()`, a problem `NotSupported`;
-   the compute pipelines of `Shaders/scene.comp` and `Shaders/compose.comp`.
-5. `ExecuteIteration`: `Write()` of the frame's index at `offsetof()` of `View` and `frame`, `Flush()`; on frame 0 the
-   four images to `GENERAL`; the picture to `GENERAL`; a barrier; the scene pass; a barrier; the compose pass; the blit.
-6. `scene.comp` and `compose.comp`: the README's.
+**The contract.** `scene.comp` writes each pixel's average and moments over the frames so far, its depth with its
+gradient, and its normal; `compose.comp` writes the three panels. The app writes the [[view]] once, in `Setup`, and
+each frame's index at its offset.
 
-@rules
-the scene, the lamp, the sky and the numbers drawn in the README's order | the checks' ranges were measured with them.
-the average and the moments mixed by `1 / (frame + 1)` | a plain mean of 8 still frames: Step 18's variance is the variance of one sample, from those moments.
-the gradient from the tangent plane at the next pixel across and down | the depth weight's slope (Lesson 151, Step 9): the floor recedes, and without it every tap up or down the floor would be an edge.
-the [[view]] block in the README's order, 224 bytes, the frame written at its offset | std140; a `static_assert` holds the struct to the shaders' block.
+**No acceleration structure.** A floor at y = 0 and two balls: a ray meets the plane where its height reaches 0, as
+above, and a ball where the quadratic of its distance to the centre has a root. The nearest wins. The sample is App
+A's, a point on the lamp and a direction of the sky, each counted if nothing is in the way, with Lesson 139's
+`PixelRng`; rays start a thousandth off the [[surface]], along its normal.
 
-@checks
+**A still camera.** Each pixel's history is its own: the average and the moments are mixed by `1 / (frame + 1)`, a
+plain mean of 8 frames, no reprojection.
 
-@hint
-App A's `trace.comp` has the sample; here `Hit()` takes the place of `Trace()`, with the plane and two balls worked out
-by hand. `offsetof` gives the offsets.
+**The gradient, exactly.** The ray through the next pixel across, and the next down, meets the plane tangent to this
+point at a w of its own: the larger change from this pixel's w is the gradient, the slope the depth weight allows.
+At pixel (128, 128) it is 0.0141. A ball's edge does not spoil it: it is the tangent plane's, not a neighbour's.
 
-@pseudo
-scene.comp: d = ray through the pixel; what, t = Hit(eye, d)
-    p, n, albedo; x = lamp term if nothing in the way
-                    + sky term if the sky ray meets nothing
-    frame 0: mean = x, m = (b, b x b); else mix by 1 / (frame + 1)
-    w = (viewProjection x p).w
-    gradient = max over across, down: |w of the ray to the next
-               pixel, met with the tangent plane, - w|
-    store mean, m, (w, gradient), n
-compose.comp: panel 1 the average, white within 1 of a spark;
-    panels 2 and 3 the average, for now
+**The [[view]] is written once.** The camera, its inverse, the eye, the sparks and the seed do not change; each frame
+writes only its index, at its offset in the block, and flushes. The block, std140: two `mat4`, the eye's `vec4`, four
+`vec4` sparks, then the frame, the seed and two of padding, 224 bytes.
+
+@byhand
+Q: Frame 0: what does the average hold?
+A: The sample itself: `1 / (0 + 1)` is 1.
+Q: The spark at pixel (80, 175): what does its ray meet?
+A: The floor at (-0.739, 0, 1.150), in the orange ball's shadow; its depth, the w, is 4.806.
+
+**Also required.** The README's scene, lamp, sky and the order of the numbers drawn: the checks' ranges were measured
+with them. The `static_assert` of 224 bytes. A width that is not three times the height ends `Setup` with
+`InvalidArgument`.
+
+**Write** the images (the picture, the average, the moments, the depth and the normal, then the `View` and its buffer)
+and the pipelines (one set of six bindings, the groups, two compute pipelines) as steps of `Setup`, the struct `View`
+and the four sparks; the frame: the index written, the images to `GENERAL` on frame 0 only, the scene pass and the
+compose pass with a barrier between, the blit as App A's. `scene.comp` and `compose.comp`, as the
+README gives them.
+
+@details Need a reminder? offsetof
+`offsetof(View, frame)` is how many bytes into a `View` its member `frame` starts: 208 here. With a buffer's
+`Write(bytes, offset)`, it writes that one member and leaves the rest of the block as it was.
+@end
+
+@nudge
+App A's `trace.comp` has the sample. What takes the place of its `Trace`, and what does it return?
+
+@nudge
+Which members of the `View` change from frame to frame?
 
 @mine
 
 @seen The scene appears in all three panels: a floor and two balls from above, the lamp's light at the upper left, the balls' shadows soft and grainy, white dots at the four sparks in the first panel. 1 of 6: the lit floor's brightness, 0.4672. The shadow's grain, 0.0433, waits for the passes.
 
-## Step 16 · Five passes, from tiles in shared memory {think}
+## Step 16 · Five passes, from tiles in shared memory {think sim=16}
 
-@job
-`footprint.comp`, new: one a-trous pass guided by depth and normal, each workgroup working from a 12 x 12 tile in shared
-memory. The app makes ping and pong (bindings 6 and 7), the pipeline with 8 bytes of push constants, `FilterPass`, and
-dispatches five passes a frame, gaps 1 to 16, a barrier after each. `scene.comp` writes the average into ping;
-`compose.comp` shows pong in panels 2 and 3. A panel whose height is not a multiple of 128 ends `Setup` with
-`InvalidArgument`.
+`footprint.comp`, new: one a-trous pass guided by depth and normal, each workgroup working from a 12 x 12 tile in
+shared memory. The app makes ping and pong (bindings 6 and 7), the pipeline with 8 bytes of push constants,
+`FilterPass`, and dispatches five passes a frame, gaps 1 to 16, a barrier after each. `scene.comp` writes the average
+into ping; `compose.comp` shows pong in panels 2 and 3.
 
-@idea
-1. **Every tap from global memory is 25 reads a pixel a pass.** Neighbouring pixels read mostly the same taps: a
-   workgroup that loads them once into shared memory, and reads them from there, reads each from the image once
-   ([Lesson 57](lesson:57#step-2), Step 2 there: the tile and its halo).
-2. **The lattice.** With gap g, a pixel's taps are g apart. A workgroup of 8 x 8 neighbouring pixels would need a tile of
-   8 + 4g each way; a workgroup of 8 x 8 pixels **g apart** finds all their taps on one lattice of 12 x 12 points, 8
-   and a halo of 2 on every side, at every gap (the figure). Workgroup `group` takes the lattice `group % g` and the
-   block `group / g`; at gap 16 a block spans 128 pixels, so the panel's height must be a multiple of 128.
-3. **Loaded, then a barrier, then read.** 64 invocations load 144 points, invocation k the points k, k + 64 and k +
-   128; a point outside the panel is marked by a depth of -1. `barrier()` ([Lesson 57](lesson:57#step-3), Step 3 there)
-   holds every invocation until all have loaded: only then may any read another's points.
-4. **The guides go in the tile too.** The weights need each tap's depth and normal; the gradient is only the pixel's
-   own, read from the image.
-5. **4,608 bytes, then 5,184.** 144 points of a colour and of a normal with its depth, 32 bytes each; from Step 17
-   a spark too, 4 bytes more: well inside the 32,768 this GPU allows (`maxComputeSharedMemorySize`).
+**The maths, whole.** Every tap read from an image is 25 reads a pixel a pass, and neighbouring pixels read mostly the
+same taps. A workgroup that loads them once into shared memory, and reads them from there, reads each from the image
+once ([Lesson 57](lesson:57#step-2), Step 2 there: the tile and its halo). With gap g a pixel's taps are g apart. A
+workgroup of 8 x 8 neighbouring pixels would need a tile of 8 + 4g each way; a workgroup of 8 x 8 pixels **g apart**
+finds all their taps on one lattice of 12 x 12 points, 8 and a halo of 2 on every side, at every gap.
 
-@figure lattice_again
+Workgroup `group` takes the lattice `group % g` and the block `group / g`: its pixels are `lattice + g x (block x 8 +
+local)`, and its tile starts 2 gaps before them, at `lattice + g x (block x 8 - 2)`, point (i, j) of the tile being
+that plus `g x (i, j)`. The panel is still 32 x 32 groups: at gap g there are g lattices each way, each of 32 / g
+blocks. At gap 16 a block spans 8 x 16 = 128 pixels, so the panel's height must be a multiple of 128.
 
-@plan
-1. `Footprints.hpp`: `FilterPass`, `uint32_t` `iteration` and `gap`; `ping_` and `pong_`; `filter_`.
-2. `Footprints.cpp`: `kPasses`, `5u`. `MakeImages()`: the height a multiple of `kGroup` shifted by `kPasses` less 1, else
-   `InvalidArgument`; ping and pong, `VK_FORMAT_R16G16B16A16_SFLOAT`.
-3. `MakePipelines()`: bindings 1 to 7, 7 storage images; `filter_` from `Shaders/footprint.comp` with `sizeof()` of
-   `FilterPass`.
-4. `ExecuteIteration`: ping and pong to `GENERAL` on frame 0; after the scene's barrier, bind `filter_`; for i from 0
-   to 4: push i and 1 shifted left by i, dispatch, barrier.
-5. `scene.comp`: ping at 6, the average with alpha 0 for now.
-6. `footprint.comp`, new: the README's bindings and push constants; `kTile` `12`; two shared arrays, the colours,
-   the guides (the normal, and the depth in w), 144 each; `DepthWeight()` and `NormalWeight()`, Lesson 151's; `main`:
-   the lattice, the block, the first point; the load loop; `barrier()`; the pixel and its tile index; the 25 taps from
-   the tile; the result into pong (even) or ping (odd).
-7. `compose.comp`: pong at 7 into panels 2 and 3.
+```
+int gap = 4;                                            // the third pass
+glm::ivec2 group{5, 0};                                 // a workgroup in the top row of the dispatch
+glm::ivec2 lattice = group % gap;                       // (1, 0): columns 1, 5, 9, ...: one more than a multiple of 4
+glm::ivec2 block = group / gap;                         // (1, 0): the second block of 8 on that lattice
+glm::ivec2 first = lattice + gap * (block * 8 - 2);     // (25, -8): the tile's point (0, 0), 2 gaps before the block
+glm::ivec2 pixel = lattice + gap * (block * 8);         // (33, 0): invocation (0, 0)'s pixel, the tile's point (2, 2)
+```
 
-@rules
-a workgroup's pixels `lattice + gap x (block x 8 + local)`, its tile from `lattice + gap x (block x 8 - 2)`, g apart | idea 2. The pixels taken as 8 x 8 neighbours while the tile is the lattice: the shadow's grain 0.0625 (run b09). The tile loaded from neighbouring pixels: the [[filtered]] panel black, 0.0000 (run b10).
-all 144 points loaded, by `k`, `k + 64` and `k + 128` | the halo is 80 of the 144. One point an invocation, no halo: the [[filtered]] panel black, 0.0000, the taps reading shared memory nothing wrote (run b08). Vulkan promises nothing about what such memory holds (Lesson 57, Step 5): black is what lavapipe gave here.
-`barrier()` after the loads, before any read | Lesson 57, Step 3. Left out: the shadow's grain 0.0369 and its footprint 0.1489, "The [[filter]] smooths the orange ball's shadow" fails (run b07). It is a race: in the four runs kept these two values came out the same, and the lit floor's brightness did not, 0.4216 once and 0.4223 three times (Step 6); another GPU, or another run, may give others.
-a barrier between the scene pass and the first pass, and after every pass | each reads what the last wrote. Left out after the scene: `RunApps` stopped at stage 4 on `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` hazards (run b14).
+**Loaded, then a barrier, then read.** 64 invocations load 144 points, invocation k the points k, k + 64 and k + 128
+below 144; a point outside the panel, such as row -8 above, is marked by a depth of -1, and its taps are skipped.
+`barrier()` ([Lesson 57](lesson:57#step-3), Step 3 there) holds every invocation until all have loaded: only then may
+any read another's points. The guides go in the tile too, the normal and the depth, since each tap's weight needs them;
+the gradient is only the pixel's own, read from the image. 144 points of a colour and of a normal with its depth, 16
+bytes each, are 4,608 bytes; from Step 17 a spark too, 4 bytes more a point, 5,184: well inside the 16,384 that
+every Vulkan device must allow (the specification's least `maxComputeSharedMemorySize`).
 
-@checks
+@figure lattice
 
+@question 128 0
+**The widest block.** At gap 16, how many pixels across does one workgroup's block of 8 span?
 @hint
-Draw the lattice for gap 2 on paper first: workgroup (0, 0) takes the even pixels of the top-left 16 x 16, workgroup
-(1, 0) the odd columns of the same. The tile's centre for the invocation at `local` is the point `local + 2`.
+Its 8 pixels are 16 apart.
+@worked
+8 x 16 = 128: the panel's height, 256, is two blocks.
+@end
 
-@pseudo
-g = gap; lattice = group % g; block = group / g
-first = lattice + g x (block x 8 - 2)
-for k = invocation; k < 144; k += 64:
-    at = first + g x (k % 12, k / 12)
-    outside: guide[k].w = -1; else colour[k], guide[k] from images
-barrier()
-p = lattice + g x (block x 8 + local); c = (local.y + 2) x 12
-                                             + local.x + 2
-for dy, dx in -2 .. 2: k = c + dy x 12 + dx; skip guide[k].w < 0
-    w = kB3 x kB3 x DepthWeight x NormalWeight; sum, weights
-store sum / weights into pong (even) or ping (odd)
+@question 61 0
+**The last pixel of the row.** Gap 4, group (5, 0): which column does invocation (7, 0) write?
+@hint
+`lattice + gap x (block x 8 + local)` with lattice 1 and block 1.
+@worked
+`1 + 4 x (8 + 7) = 61`. Its row's pixels are 33, 37, ..., 61.
+@end
+
+@question 2 0
+**Who loads what.** How many points of the tile does invocation 20 load?
+@hint
+k, k + 64, k + 128, each only below 144.
+@worked
+2: 20 and 84; 148 is past the tile. Invocations 0 to 15 load 3, the other 48 load 2: 16 x 3 + 48 x 2 = 144.
+@end
+
+@question -3 0
+**Off the panel.** Gap 2, group (1, 0): which column is its tile's point (0, 0) in?
+@hint
+Lattice 1, block 0.
+@worked
+`1 + 2 x (0 - 2) = -3`: outside the panel, marked by a depth of -1, as are the points at -1. Its taps there are skipped.
+@end
+
+**Write** in `footprint.comp`: the README's bindings and push constants; two shared arrays of 144, the colours and the
+guides (the normal, and the depth in w); `DepthWeight` and `NormalWeight`, Lesson 151's; `main`, which loads the tile,
+waits at `barrier()`, then weighs its 25 taps from the tile. In the app: ping and pong, `FilterPass`, the pipeline, the
+refusal of a height that is not a multiple of 128 with `InvalidArgument`, and five passes after the scene's barrier,
+each followed by a barrier. `scene.comp` writes ping, alpha 0 for now; `compose.comp` shows pong in panels 2 and 3.
+Its edge cases: the halo off the panel; the last invocations load two points, not three; every invocation reaches the
+`barrier()`.
+
+@byhand
+Q: No `barrier()` between loading and reading?
+A: A race: 2 or 3 of 6 checks passed in four runs here (Step 6's first Deeper box, run b07). Another GPU, or another run, may give others.
+Q: One point loaded an invocation, 64 of the 144: no halo?
+A: The taps read shared memory nothing wrote: the [[filtered]] panel black, 0.0000 (run b08, 3 of 6). Vulkan promises nothing about what such memory holds ([Lesson 57](lesson:57#step-5), Step 5): black is what lavapipe gave here.
+Q: The group's pixels taken as 8 x 8 neighbours while the tile is the lattice?
+A: Every pixel reads the wrong taps: the shadow's grain 0.0625 and the lit footprint 0.1621 (run b09, 4 of 6).
+Q: The tile loaded from neighbouring pixels, not g apart?
+A: The [[filtered]] panel black, 0.0000 (run b10, 2 of 6).
+Q: No barrier between the scene pass and the first pass?
+A: Stage 4: `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` hazards (run b14).
+
+**Also required.** `FilterPass`, 8 bytes, the iteration then the gap.
+
+@details Need a reminder? % and / on glm::ivec2
+On whole-number vectors, `/` and `%` work on each part: `glm::ivec2{5, 0} / 4` is (1, 0), `glm::ivec2{5, 0} % 4` is
+(1, 0). GLSL's `ivec2` does the same, and so does `gl_WorkGroupID.xy` once made an `ivec2`.
+@end
+
+@nudge
+Draw the lattice for gap 2 on paper: which pixels does workgroup (0, 0) take, and which does workgroup (1, 0)?
+
+@nudge
+The tile's centre for the invocation at `local` is the point `local + 2`. Why 2?
 
 @mine
 
 @seen Panels 2 and 3 are [[filtered]]: the floor smooth, 0.0235 in the shadow, the balls' edges sharp. 2 of 6. The footprints wait for Step 17.
 
-## Step 17 · Four sparks, and their footprints {think}
+## Step 17 · Four sparks, and their footprints {think sim=17}
 
-@job
 The passes carry four sparks: `scene.comp` writes spark ping, 1 at the four sparks' pixels and 0 everywhere else; each
-pass loads the sparks into its tile beside the colours and writes the weighted sum of the sparks over the weights
-into spark pong or spark ping, with the colour's own weights. `compose.comp` draws panel 3: the [[filtered]] picture
-dimmed, and each spark's spread on a heat scale. The app makes spark ping and spark pong (bindings 8 and 9).
+pass loads the sparks into its tile beside the colours and writes the weighted sum of the sparks over the weights into
+spark pong or spark ping, with the colour's own weights. `compose.comp` draws panel 3: the [[filtered]] picture dimmed,
+and each spark's spread on a heat scale. The app makes spark ping and spark pong (bindings 8 and 9).
 
-@idea
-1. **A pass is a weighted mean.** The value at p after a pass is the sum of `w_pq x value_q` over the weights. Fed an
-   image that is 1 at s and 0 elsewhere, the result at p is `w_ps` over p's weights: how much of s went into p.
-2. **Five passes, carried.** Pass after pass with the same weights as the colour, the spark ends where the colour's
-   value came from: its footprint. The weights are the colour's, so they come from the colour's guides; the spark only
-   rides along.
-3. **A scale of tens.** What a spark leaves at a pixel ranges from about 1 down to 1e-4 and below: the heat is `1 +
-   log10(s) / 4`, 0 at 1e-4, 1 at 1, so a pixel holding a thousandth is a quarter lit.
-4. **Depth and normal alone, for now.** The footprints stop at the balls' edges and spread over the floor, shadow and
-   light alike, as far as the gaps reach: Step 18 adds the guide that stops them at a shadow.
+**The maths, whole.** A pass is a weighted mean: the value at p after it is the sum of `w_pq x value_q` over p's
+weights. Fed an image that is 1 at s and 0 elsewhere, the result at p is `w_ps` over p's weights: how much of s went
+into p. Pass after pass with the same weights as the colour, the spark ends where the colour's value came from: its
+footprint. The weights come from the colour's guides; the spark only rides along.
 
-@plan
-1. `Footprints.hpp`: `sparkPing_` and `sparkPong_`.
-2. `MakeImages()`: both, `VK_FORMAT_R32_SFLOAT`. `MakePipelines()`: bindings 1 to 9, 9 storage images. On frame 0 both
-   to `GENERAL`.
-3. `scene.comp`: spark ping at 8; 1 where the pixel is one of the four sparks, else 0.
-4. `footprint.comp`: spark ping and pong at 8 and 9; a shared array of 144 floats; the load reads the spark of the
-   iteration's image; each tap adds its weight times its spark; the sparks' sum over the weights into spark pong (even)
-   or spark ping (odd).
-5. `compose.comp`: spark pong at 9; `Heat()` and `HeatColour()`; panel 3, `0.3f` times the [[filtered]] colour plus the
-   heat's colour.
+What a spark leaves at a pixel ranges from about 1 down to 1e-4 and below, so it is drawn on a scale of tens: the heat
+is `clamp(1 + log10(s) / 4, 0, 1)`, 0 for a share of 0, and its colour `(min(1.6 h, 1), h^2, 0.6 h^3)`. One pass of the
+bare B3-spline over a flat floor, for a spark:
 
-@rules
-the sparks weighed by the colour's weights and divided by the same sum | idea 1. Summed but not divided: the lit floor's footprint 0.1997, "On the lit floor a spark's footprint reaches 12 pixels" fails (run b06).
-the sparks at the README's four pixels, 1 each | the checks read the footprints where these sparks put them.
-the heat `clamp(1 + log10(s) / 4, 0, 1)`, 0 for a share of 0 | the checks read the heat's brightness.
+```
+float k[5] = {1.f / 16, 1.f / 4, 3.f / 8, 1.f / 4, 1.f / 16};   // the B3-spline
+float stays = k[2] * k[2];                                     // 0.1406: what the spark's own pixel keeps
+float right = k[1] * k[2];                                     // 0.0938: the pixel one gap to its right, from its tap dx = -1
+float heat = std::clamp(1.f + std::log10(0.001f) / 4.f, 0.f, 1.f);   // 0.25: a thousandth is a quarter lit
+```
 
-@checks
+For now depth and normal alone guide the passes: the footprints stop at the balls' edges and spread over the floor,
+shadow and light alike, as far as the gaps reach. Step 18 adds the guide that stops them at a shadow.
 
+@question 0.0039 0.0001
+**The far corner.** One bare pass over a flat floor: what does the pixel 2 gaps right and 2 gaps down of the spark get?
 @hint
-The spark is one more float in the tile and one more sum in the taps' loop; nothing else in the pass changes. GLSL's
-`log` is the natural logarithm: divide by `log(10.0)`.
+Its tap on the spark is dx = -2, dy = -2.
+@worked
+`k[0] x k[0] = 1/256 = 0.0039`.
+@end
 
-@pseudo
-scene.comp: sparkPing[p] = p is one of the 4 sparks ? 1 : 0
-footprint.comp: load: spark[k] = even ? sparkPing[at] : sparkPong[at]
-    in each tap: s += w x spark[k]
-    store s / weights into sparkPong (even) or sparkPing (odd)
-compose.comp: h = s <= 0 ? 0 : clamp(1 + log10(s) / 4, 0, 1)
-    panel 3 = 0.3 x filtered + (min(1.6 h, 1), h^2, 0.6 h^3)
+@question 1 0.001
+**Nothing lost.** One bare pass over a flat floor, every tap's weights adding up to 1. What do all the pixels' shares of
+the spark add up to?
+@hint
+Each pixel within 2 gaps takes the spark's weight in its own sum.
+@worked
+1: the 25 pixels around the spark take the 25 weights of the spline, which add up to 1. The guides, and the edge of the
+panel, change that: each pixel divides by its own weights.
+@end
+
+@question 0.5 0.001
+**A hundredth.** What is the heat of a pixel that holds 0.01 of a spark?
+@hint
+`1 + log10(s) / 4`.
+@worked
+`1 + (-2) / 4 = 0.5`.
+@end
+
+@question 0.25 0.001
+**Its colour.** That pixel's heat colour: what is its green?
+@hint
+Green is `h^2`.
+@worked
+`0.5^2 = 0.25`; red `min(0.8, 1) = 0.8`, blue `0.6 x 0.125 = 0.075`: an orange.
+@end
+
+**Write** in `scene.comp`: spark ping, 1 where the pixel is one of the four sparks, else 0. In `footprint.comp`: spark
+ping and pong; a shared array of 144 floats; the load reads the spark of the iteration's image; each tap adds its weight
+times its spark; the sparks' sum over the weights into spark pong (even) or spark ping (odd). In `compose.comp`: spark
+pong; the heat and its colour; panel 3, `0.3` times the [[filtered]] colour plus the heat's colour. In the app: the two
+spark images, `VK_FORMAT_R32_SFLOAT`, their bindings, to `GENERAL` on frame 0. Its edge cases: a share of 0 has no
+logarithm; the sparks divided by the same weights as the colour.
+
+@byhand
+Q: The sparks summed but not divided by the weights?
+A: A pixel's share is no longer a part of 1: the lit floor's footprint 0.1997, and "On the lit floor a spark's footprint reaches 12 pixels" fails (Step 6, run b06, 5 of 6).
+Q: GLSL's `log` in place of `log10`?
+A: `log` is the natural logarithm, 2.303 times `log10`: a thousandth would come out `1 - 6.91 / 4`, below 0, so no heat. Not measured; divide by `log(10.0)`, or GLSL has no `log10`. Checked only by reading.
+
+@nudge
+The spark is one more float in the tile and one more sum in the taps' loop. What else in the pass changes?
+
+@nudge
+What does the heat formula give for a share of 0?
 
 @mine
 
 @seen Panel 3 shows the footprints: the spark on the orange ball stays on it, the one beside the teal ball stops at the ball's edge, and all spread over the floor, shadow and light alike: the shadow's spark reaches the lit floor, 0.1457. 3 of 6.
 
-## Step 18 · The noise as a guide, and the footprints it draws {think}
+## Step 18 · The noise as a guide, and the footprints it draws {think sim=18}
 
-@job
-The brightness guide of Step 2 in `footprint.comp`: each tap weighed by how far its brightness differs from the pixel's
-against the pixel's noise, and the variance carried in alpha from pass to pass. `scene.comp` writes the variance of one
-sample into ping's alpha, from the moments.
+The brightness guide of Step 2 in `footprint.comp`: each tap weighed by how far its brightness differs from the
+pixel's against the pixel's noise, and the variance carried in alpha from pass to pass. `scene.comp` writes the
+variance of one sample into ping's alpha, from the moments. The tile already holds what the guide needs:
 
-@idea
-1. **The variance from the moments**, as App A's, Step 13: `max(E[b^2] - E[b]^2, 0)`. After 8 frames every pixel's
-   history holds 8 frames, so no pixel needs App A's stand-in for a short history.
-2. **The same weight as App A's** guided [[filter]]. In the tile it needs nothing new: the colour's alpha is already
-   there, beside the colour.
-3. **What the footprints show.** On the lit floor the samples scatter and the guide forgives: the footprint spreads.
-   In the shadow, a step down in brightness far past the noise: the footprint stays in it. Beside the teal ball, the
-   footprint keeps to the lit floor and out of the orange ball's shadow. Two things the guide does not do: a footprint
-   is grainy, since the guide judges each tap by its own noisy brightness; and an outlier keeps itself, a pixel brighter
-   or darker than all its neighbours' noise explains refusing them all.
+```
+glm::ivec2 local{3, 5};                                 // an invocation of the group
+int centre = (local.y + 2) * 12 + local.x + 2;          // 89: its own point in the tile
+int left = centre - 1, up = centre - 12;                // 88 and 77: its taps one gap left and one gap up
+```
 
-@plan
-1. `scene.comp`: ping's alpha the larger of 0 and the mean square less the square of the mean.
-2. `footprint.comp`: `kSigmaBrightness` `4.0`; `BrightnessWeight()` and `Brightness()`; this pixel's brightness, once;
-   each tap's weight times the brightness weight with this pixel's variance, the tile centre's alpha; the sum of the
-   squared weights times the taps' alphas, over the square of the weights, into the result's alpha.
+**The contract.** Each tap's weight is also multiplied by the brightness weight of App A's Step 13, with this
+pixel's variance, the alpha of the tile's centre; each pass writes the carried variance into alpha.
 
-@rules
-the variance `max(m2 - m1^2, 0)` of the averaged moments | Step 1. The moments not averaged, or the mean not squared: the variance 0, the guide refuses every tap that differs at all; the shadow's grain 0.0435 and the lit footprint 0.1986 (runs b04 and b05).
-the brightness weight `exp(-|b_p - b_q| / (4 x sqrt(variance_p) + 1e-4))` | Step 2. Left out: the shadow's footprint spreads onto the lit floor, 0.1457, and beside the teal ball into the shadow, 0.1459 (run b01). Dividing by the variance, not its root: the lit footprint 0.2175 (run b03).
-the variance carried: the sum of `w^2 x variance_q` over the square of the weights' sum | Step 4. Not carried: 0.1178 and 0.1350 (run b02).
+**The variance from the moments**, as App A's: `max(E[b^2] - E[b]^2, 0)`. After 8 frames every pixel's history holds
+8 frames, so no pixel needs App A's stand-in for a short history. In the tile the colour's alpha is already there,
+beside the colour: the tap's variance is the alpha of its point, the pixel's that of the centre.
 
-@checks
+**What the footprints show.** On the lit floor the samples scatter and the guide forgives: the footprint spreads. In
+the shadow, a step down in brightness far past the noise: the footprint stays in it. Beside the teal ball, the
+footprint keeps to the lit floor and out of the orange ball's shadow. Two things the guide does not do: a footprint is
+grainy, since the guide judges each tap by its own noisy brightness; and an outlier keeps itself, a pixel brighter or
+darker than all its neighbours' noise explains refusing them all.
 
-@hint
-App A's Step 13 in the tile: the tap's variance is `tileColour[k].w`, the pixel's is the centre's.
+@byhand
+Q: The brightness guide left out?
+A: The shadow's footprint spreads onto the lit floor, 0.1457, and beside the teal ball into the shadow, 0.1459 (Step 6, run b01, 4 of 6).
+Q: The variance not carried?
+A: 0.1178 and 0.1350 (run b02, 4 of 6).
+Q: Dividing by the variance, not its root?
+A: The guide refuses too much: the lit footprint 0.2175, and the shadow's grain 0.0362 (run b03, 4 of 6).
+Q: The moments not averaged, or the mean not squared?
+A: The variance 0: the guide refuses every tap that differs at all; the shadow's grain 0.0435 and the lit footprint 0.1986, the same in both runs (runs b04 and b05, 4 of 6).
 
-@pseudo
-scene.comp: ping[p] = (mean, max(m.y - m.x x m.x, 0))
-footprint.comp: bP = Brightness(colour[centre].rgb)
-    in each tap: w x= exp(-|bP - Brightness(tap.rgb)|
-                         / (4 x sqrt(max(c.w, 0)) + 1e-4))
-                 vsum += w x w x tap.w
-    alpha out = vsum / (weights x weights)
+**Also required.** The guide's factor 4 and the 1e-4: the checks were measured with them.
+
+**Write** in `scene.comp`: ping's alpha the variance. In `footprint.comp`: the brightness and its weight; this pixel's
+brightness, once; each tap's weight times the brightness weight; the carried variance into
+the result's alpha.
+
+@nudge
+App A's Step 13 did this with images. Where in the tile is the tap's variance?
 
 @mine
 
 @seen The footprints change shape: the shadow's spark stays in the shadow, 0.0625, the one beside the teal ball keeps out of the orange ball's shadow, 0.0569, and the lit floor's spreads widest. 5 of 6: the rings wait for Step 19.
 
-## Step 19 · Rings drawn with 4 samples {think}
+## Step 19 · Rings drawn with 4 samples {think sim=19}
 
-@job
 A ring around each spark in panel 3, two standard deviations of the unguided passes from it: drawn by a graphics
 pipeline into an image of 4 samples a pixel, resolved into an image of one, `rings` (binding 10), which `compose.comp`
-reads and mixes towards white by its alpha. A GPU that cannot draw `R8G8B8A8_UNORM` with 4 samples ends `Setup` with
-`NotSupported`.
+reads and mixes towards white by its alpha. The ring's numbers:
 
-@idea
-1. **How far the passes would reach unguided.** Each pass's B3-spline has a variance of `gap^2` along x (its taps at -2
-   to 2 gaps, weighed 1/16, 1/4, 3/8, 1/4, 1/16: `2 x (1/4 x 1 + 1/16 x 4) = 1` gap squared); five passes add up to 1
-   + 4 + 16 + 64 + 256 = 341, a standard deviation of 18.5 pixels. The ring, at twice that, 36.9 pixels, is the size of
-   a footprint with no guide.
-2. **Thin and round: the case for samples.** A ring 2 pixels wide drawn with one sample a pixel is a staircase: each
-   pixel all ring or all floor. With 4 samples ([Lesson 45](lesson:45#step-5), Step 5 there) a pixel on the edge is
-   covered by some of them, and the resolve averages them: half covered, half white.
-3. **Choose, then draw, then resolve.** `ChooseSampleCount` ([Lesson 45](lesson:45#step-13), Step 13 there) asks the
-   format, 4 wanted; the image and the pipeline both of 4; `MakeResolvingColorAttachment`
-   ([Lesson 45](lesson:45#step-15), Step 15 there) clears the samples to (0, 0, 0, 0) and resolves them, averaged, into
-   the one-sample image when the rendering ends. The samples are not stored: the image is transient.
-4. **Then a compute pass reads it.** The resolved image goes from `COLOR_ATTACHMENT_OPTIMAL` to `GENERAL`, the layout
-   its storage-image descriptor names, and the transition is also the barrier between the resolve's writes and the
-   compose pass's reads.
+```
+float spread = 1.f + 4.f + 16.f + 64.f + 256.f;         // 341: the five passes' variances along x, gap^2 each
+float radius = 2.f * std::sqrt(spread);                 // 36.93 pixels: two standard deviations
+uint32_t vertices = 64u * 6u;                           // 384: 64 segments of two triangles
+int v = 7;                                              // one vertex of the draw
+int segment = v / 6, corner = v % 6;                    // segment 1, corner 1: the inner edge, at the segment's far end
+glm::vec2 centre = glm::vec2{44.f, 44.f} + glm::vec2{512.f, 0.f} + 0.5f;   // (556.5, 44.5): spark 0's ring, panel 3
+```
 
-@plan
-1. `Footprints.hpp`: `samples_`, a `VkSampleCountFlagBits` of `VK_SAMPLE_COUNT_1_BIT`; `ringSamples_` and `rings_`;
-   `ring_`.
-2. `MakeImages()`: `ChooseSampleCount()` of `VK_FORMAT_R8G8B8A8_UNORM`, `VK_SAMPLE_COUNT_4_BIT` wanted, into `samples_`;
-   anything else, `NotSupported`; the samples image of the picture's size, that format and count,
-   `VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT` and `VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT`; the rings image, one sample,
-   colour attachment and storage usage.
-3. `MakePipelines()`: binding 0 for the vertex stage too; bindings 1 to 10; 10 storage images; the rings at 10; after
-   the compute pipelines, a `GraphicsPipelineBuilder()` of `Shaders/ring.vert` and `Shaders/ring.frag`, the colour
-   format, `samples_`, no culling, the set layout, into `ring_`.
-4. `ExecuteIteration`, after the passes: both ring images from `VK_IMAGE_LAYOUT_UNDEFINED` to
-   `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`; `MakeResolvingColorAttachment()` of the two, cleared to zeros; a
-   `VkRenderingInfo` of the target's area, one layer, that attachment; begin the rendering; bind `ring_`, the viewport
-   and scissor, the set; `vkCmdDraw()` of 384 vertices and `kSparks` [[instances]]; end; the rings image to
-   `VK_IMAGE_LAYOUT_GENERAL`.
-5. `ring.vert` and `ring.frag`, new: the README's. `compose.comp`: the rings at 10; panel 3 mixed towards white by the
-   rings' alpha at the picture's pixel.
+**The contract.** `Setup` chooses 4 samples for `R8G8B8A8_UNORM`, or ends with `NotSupported`; each frame draws the
+four rings into the 4-sample image, resolves them into `rings`, and [[moves]] `rings` to `GENERAL` before the compose
+pass.
 
-@rules
-the samples image and the pipeline both of the chosen count, 4 | Lesson 45. The pipeline of one sample, the image of 4: `RunApps` stopped at stage 4, "... sample count (VK_SAMPLE_COUNT_4_BIT) which does not match the corresponding VkPipelineMultisampleStateCreateInfo::rasterizationSamples (VK_SAMPLE_COUNT_1_BIT)" (run b12).
-4 samples resolved by averaging into one | Drawn with one sample straight into the image: the ring's edge pixel (698, 151) all white, 255, 255, 255, where half covered is 129, 133, 136; "The rings' edges are smoothed by 4 samples" fails (run b11).
-the rings image to `GENERAL` before the compose pass | the descriptor names `GENERAL`. Left in `COLOR_ATTACHMENT_OPTIMAL`: `RunApps` stopped at stage 4, "... doesn't match the previous known layout VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL", and a `READ_AFTER_WRITE` hazard on a view "previously written at the end of the render pass instance (vkCmdEndRendering) by the attachment storeOp", the resolve (run b13).
-the ring's radius `2 sqrt(341)`, 1 pixel each side of it | idea 1; the pixel check was measured with this ring.
+**How far the passes would reach unguided.** Each pass's B3-spline has a variance of `gap^2` along x: its taps at -2 to
+2 gaps, weighed 1/16, 1/4, 3/8, 1/4, 1/16, give `2 x (1/4 x 1 + 1/16 x 4) = 1` gap squared. Variances of passes run one
+after another add, so five give 341, a standard deviation of 18.5 pixels. The ring, at twice that, is the size of a
+footprint with no guide.
 
-@checks
+**Thin and round: the case for samples.** A ring 2 pixels wide drawn with one sample a pixel is a staircase: each pixel
+all ring or all floor. With 4 samples ([Lesson 45](lesson:45#step-5), Step 5 there) a pixel on the edge is covered by
+some of them, and the resolve averages them: half covered, half white. `ChooseSampleCount`
+([Lesson 45](lesson:45#step-13), Step 13 there) asks the format, 4 wanted; the image and the pipeline both of 4;
+`MakeResolvingColorAttachment` ([Lesson 45](lesson:45#step-15), Step 15 there) clears the samples to (0, 0, 0, 0) and
+resolves them, averaged, into the one-sample image when the rendering ends. The samples are not stored: the image is
+transient.
 
-@hint
-Lesson 62's App B drew its diamonds the same way, with `ChooseSampleCount` and `MakeResolvingColorAttachment`, both in
-`Rasterizer/Multisample.hpp`. The
-vertex shader needs no vertex buffer: `gl_VertexIndex` picks the segment and the corner, `gl_InstanceIndex` the spark.
+**Then a compute pass reads it.** The resolved image goes from `COLOR_ATTACHMENT_OPTIMAL` to `GENERAL`, the layout its
+storage-image descriptor names, and the transition is also the barrier between the resolve's writes and the compose
+pass's reads. The vertex shader needs no vertex buffer: `gl_VertexIndex` picks the segment and the corner,
+`gl_InstanceIndex` the spark. This page numbers a segment's six corners as the answer's `ring.vert` does: corners 0, 1
+and 2 are inner near, inner far and outer far; corners 3, 4 and 5 are inner near, outer far and outer near. Any order
+that covers the segment with two triangles draws the same ring.
 
-@pseudo
-MakeImages: samples_ = ChooseSampleCount(R8G8B8A8_UNORM, 4)
-    ringSamples_: 4 samples, COLOR_ATTACHMENT | TRANSIENT
-    rings_: 1 sample, COLOR_ATTACHMENT | STORAGE
-ExecuteIteration: both -> COLOR_ATTACHMENT_OPTIMAL
-    colour = MakeResolvingColorAttachment(samples, rings, zeros)
-    begin rendering; bind ring_; viewport; set
-    vkCmdDraw(384, 4); end rendering; rings -> GENERAL
-ring.vert: segment = v / 6; corner = v % 6 -> along, outer
-    r = 2 sqrt(341) +- 1; at = spark + (512, 0) + 0.5
-         + r (cos, sin)(2 pi (segment + along) / 64)
-    gl_Position = (at / (768, 256) x 2 - 1, 0, 1)
-compose.comp: panel 3 = mix(footprint, white, rings[at].a)
+@byhand
+Q: Drawn with one sample straight into the image, no resolve?
+A: The ring's edge pixel (698, 151) all white, 255, 255, 255, where half covered is 129, 133, 136: "The rings' edges are smoothed by 4 samples" fails (Step 6, run b11, 5 of 6).
+Q: The pipeline made for one sample, the image of 4?
+A: Stage 4: at `vkCmdDraw` layer 1.4.357 reports that the attachment "was created with an image sample count (VK_SAMPLE_COUNT_4_BIT) which does not match the corresponding VkPipelineMultisampleStateCreateInfo::rasterizationSamples (VK_SAMPLE_COUNT_1_BIT)" (run b12).
+Q: The rings left in `COLOR_ATTACHMENT_OPTIMAL` for the compose pass?
+A: Stage 4: at `vkCmdDispatch` layer 1.4.357 reports that the rings' `GENERAL` "doesn't match the previous known layout VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL", and a `READ_AFTER_WRITE` hazard: the compute shader reads the rings' view, "which was previously written at the end of the render pass instance (vkCmdEndRendering) by the attachment storeOp" (run b13).
+Q: Vertex 11: which segment and corner, and which edge of the ring?
+A: Segment 1, corner 5: the outer edge, at the segment's near end.
+
+**Also required.** The ring 1 pixel each side of its radius: the pixel check was measured with this ring.
+
+**Write** in the app: the sample count, the two ring images, the choice and its refusal, binding 10 and binding 0 for
+the vertex stage too, the graphics pipeline of `ring.vert` and `ring.frag` (the colour format, that sample count, no
+culling, the set layout), and after the passes the two images to `COLOR_ATTACHMENT_OPTIMAL`, the rendering of 384 vertices and
+four [[instances]], and the rings to `GENERAL`. `ring.vert` and `ring.frag`, new, as the README gives them;
+`compose.comp` mixes panel 3 towards white by the rings' alpha.
+
+@nudge
+Lesson 62's App B drew its diamonds the same way ([Lesson 62](lesson:62#step-17), Steps 17 and 22). Which two calls
+of `Rasterizer/Multisample.hpp` did it use?
+
+@nudge
+Which layout must the rings be in while the rendering writes them, and which while the compose pass reads them?
 
 @mine
 
@@ -1146,13 +1224,13 @@ compose.comp: panel 3 = mix(footprint, white, rings[at].a)
 ## Step 20 · Run it {quick}
 
 ```
-REM Linux: ./RunApps.sh 152
 RunApps.bat 152
 ```
 
-**Done when** all five stages pass for both apps: App A 11 of 11, App B 6 of 6. `RunApps` was run here on Linux, with
-the course's GPU, lavapipe, through the app simulation (`sim/final_a.txt` and `sim/final_b.txt`). No window has been opened here (the machine
-has no display), and the apps have not been run on Windows or on a hardware GPU.
+**Done when** all five stages pass for both apps: App A 11 of 11, App B 6 of 6. Each step's What you see now comes from
+`RunApps` run here, on lavapipe, with the course's [[reference]] framework in place of yours. Every picture check is a
+range that held for 10 seeds (Step 6); another GPU's arithmetic should stay inside them, but no run here used another
+GPU, and b07's race may come out otherwise on one.
 
 @box At work
 SVGF (Schied et al., "Spatiotemporal Variance-Guided [[Filtering]]: Real-Time Reconstruction for Path-Traced Global
@@ -1160,8 +1238,8 @@ Illumination", HPG 2017) is App A's two halves, with the parts these apps leave 
 tap and a normal test beside the depth test; the first [[filtered]] pass fed back into the history; the [[surface]]'s
 colour divided out before [[filtering]] and multiplied back after; for a history shorter than 4 frames, a variance
 worked out from the neighbours, where App A takes 1; and the variance prefiltered over 3 x 3 for the guide in every
-pass. Its alpha is App A's 0.2, and its guide's factor App A's 4. App B's footprints are a way to look at any such
-[[filter]]: what it takes from where is the whole of what it does.
+pass. Its alpha is App A's 0.2, and its guide's factor App A's 4. This list is from the paper and was not checked
+against it here. App B's footprints show, for any such [[filter]], where each pixel's value comes from.
 @end
 
 # Where this shows up next

@@ -3,6 +3,7 @@ title: Reprojection and its failures
 emoji: 🎞️
 kind: Shader
 time: about four hours: ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two apps, each run.
+shape: 4
 
 # Warm-up
 
@@ -16,15 +17,11 @@ is chosen with.
 
 @outcome
 Reusing last frame's work starts with one question for every pixel: where was this [[surface]] last frame, and did last
-frame see it? **Reprojection** answers it: find where last frame's camera saw the point, fetch what the **history**
-holds there, and check its depth. Measured first, on the course's GPU, with a program in plain Vulkan: a checkered
-floor and a box, the camera [[moved]] 0.6 to the right, every pixel classed as **valid**, **disoccluded** or
-**off-screen**, on the GPU with the depth it stored and on the CPU with exact visibility: they agreed on 16,368 of
-16,384 pixels. Then two apps of yours on your framework, checked by `RunApps`. App A slides a camera past three balls
-and shows, for every pixel, its **motion vector**, last frame's colour brought back along it, and its class, with
-render targets half the output's size. App B averages one noisy sample a pixel over 24 frames three ways, side by side:
-starting over whenever the camera [[moves]], reprojected with no test, which leaves a **ghost** beside every ball, and
-reprojected with the depth test, which removes it.
+frame see it? **Reprojection** answers it: find where last frame's camera saw the point, fetch what last frame kept
+there, and check its depth. Measured first, on the course's GPU, with a program in plain Vulkan: a checkered floor and
+a box, the camera [[moved]] 0.6 to the right, and every pixel classed by whether last frame saw it. Then two apps of
+yours on your framework, checked by `RunApps`: App A shows where each pixel was last frame, and App B averages noisy
+samples over 24 frames, with and without a test of depth.
 
 **Time:** about four hours: ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
 apps, each run.
@@ -38,8 +35,9 @@ apps, each run.
 ## Step 1 · Two frames, one history {background}
 
 A path tracer that keeps reusing its samples across frames, as Lesson 138's running average did and Lesson 148's
-reservoirs will, has to know which of last frame's pixels belongs to which of this frame's. When the camera stands still,
-the same pixel. When it [[moves]], the [[surface]] a pixel sees now was somewhere else in last frame's image, or nowhere.
+reservoirs will, keeps for each pixel what last frame found there: its **history**. It has to know which of last
+frame's pixels belongs to which of this frame's. When the camera stands still, the same pixel. When it [[moves]], the
+[[surface]] a pixel sees now was somewhere else in last frame's image, or nowhere.
 
 Here the camera looks from (-0.3, 1.6, 2.2) in frame 0 and from (0.3, 1.6, 2.2) in frame 1. Both frames look the same
 way: along the line from (0, 1.6, 2.2), halfway between the two eyes, to (0, 0.2, 0). So the camera slides sideways,
@@ -56,11 +54,11 @@ For each pixel of frame 1, the shader traces its camera ray to the [[surface]] `
 @figure tests
 
 - **Project** is the camera ray run backwards: `p - eye` measured along frame 0's forward, right and up directions,
-  divided by the distance ahead and the field of [[view]], gives the pixel coordinate. Pixel centres are whole numbers there,
-  so the nearest pixel is the coordinate plus a half, rounded down.
+  divided by the distance ahead and the field of [[view]], gives the pixel coordinate. Pixel centres are whole numbers
+  there, so the nearest pixel is the coordinate plus a half, rounded down.
 - **Off-screen**: the nearest pixel is outside 0 to 127: frame 0 never looked there.
-- **Disoccluded**: frame 0 recorded, at that pixel, the distance to what it saw. If that is not `p`'s distance from frame
-  0's eye, within 1%, frame 0 saw something else there: the box, in front.
+- **Disoccluded**: frame 0 recorded, at that pixel, the distance to what it saw. If that is not `p`'s distance from
+  frame 0's eye, within 1%, frame 0 saw something else there: the box, in front.
 - **Valid**: otherwise. The history's colour is this [[surface]]'s.
 
 Why a tolerance at all: frame 0 holds the distance along the ray through its pixel's centre, and `p` lands anywhere
@@ -70,33 +68,37 @@ Worked out in double on the CPU, with no 32-bit float anywhere, for the floor al
 @terminal renders/tolerance.out 1-5
 
 The two distances differ by a median of 0.0008 and by at most 0.014, which is 0.13% of the distance, and only 6 pixels
-agree to 0.000001. So float rounding is not the reason: the pixel is (Step 4: on the GPU an absolute 0.000001 lets 8
-pixels through). Why 1% of the distance rather than a fixed amount: what frame 0 saw lies 1.90 to 13.05 away
-(Step 3), and the ground one pixel covers grows with the distance, so a tolerance that grows with the distance fits
-near and far alike. In this scene a fixed 0.03 gives the same counts of the three classes as 1% (Step 4), so the
-measurements here do not show the difference; it would matter in a scene whose distances span far more, which this
-lesson does not measure.
+agree to 0.000001. The 0.0008 comes from the pixel's half-width, not from float rounding. Why 1% of the distance
+rather than a fixed amount: what frame 0 saw lies 1.90 to 13.05 away (Step 3), and the ground one pixel covers grows
+with the distance, so a tolerance that grows with the distance fits near and far alike. This scene's distances span too
+little to show the difference (Step 4's second Deeper box); a scene whose distances span far more would, and this
+lesson does not measure one.
 
 ## Step 3 · Measured: the classes, against exact visibility {background}
 
 Part 1's shader, both passes, run by a program in plain Vulkan with the validation layer, 1.4.357, on the course's
-GPU, lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318); then each pixel of
-frame 1 classed again on the CPU in double: the floor and the box intersected exactly, and a pixel disoccluded when the
-box is between frame 0's eye and the point (`renders/measure147.cpp`, run by `renders/make.sh`; everything it printed
-is in `renders/make.out`):
+GPU, lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318); then each pixel of frame 1 classed again on the CPU in
+double: the floor and the box intersected exactly, and a pixel disoccluded when the box is between frame 0's eye and
+the point (`renders/measure147.cpp`; everything it printed is in `renders/make.out`, whose last line names the GPU,
+its driver and the layer's version):
 
 @terminal renders/make.out 1-11
 
 @image 147-given.png,147-nodepth.png Left: as written. Right: no depth test. In each, the classes on the left, valid grey, disoccluded black, off-screen white; 4 x the history's error on the right.
 
 The GPU classed 12,482 pixels valid, 365 disoccluded and 3,537 off-screen; the CPU, with exact visibility, 12,496, 351
-and 3,537. They agreed on 16,368 of 16,384. The GPU compares the depth frame 0 stored at a whole pixel, the CPU the exact
-line of sight to the point itself, and the 16 where they differ are where those two disagree. In 15 the GPU said
-disoccluded and the CPU valid: the nearest pixel of frame 0 saw another [[surface]] than the point itself. In 1 it was the
-other way round: the nearest pixel saw this [[surface]], within 1%, while the exact line of sight to the point is blocked by
-the box. Where the history was valid its colour was this [[surface]]'s, error 0, except where the nearest pixel falls
-across a checker edge: a mean of 0.0265 over the right half. The validation layer reported no error in any run. The
-program's messenger listens for errors only and returns `VK_FALSE`, so every call goes on to the driver.
+and 3,537. They agreed on 16,368 of 16,384.
+
+@details Deeper: the 16 pixels, and the history's error
+The GPU compares the depth frame 0 stored at a whole pixel, the CPU the exact line of sight to the point itself, and
+the 16 where they differ are where those two disagree. In 15 the GPU said disoccluded and the CPU valid: the nearest
+pixel of frame 0 saw another [[surface]] than the point itself. In 1 it was the other way round: the nearest pixel saw
+this [[surface]], within 1%, while the exact line of sight to the point is blocked by the box. The picture's right half
+holds 4 x the history's error, clamped to 1, and its mean is 0.0265: the history fetched is close to this frame's
+colour, not equal to it everywhere. Which pixels carry the error was not measured; a likely place is where the nearest
+pixel falls across a checker edge. The validation layer reported no error in any
+run. The program's messenger listens for errors only and returns `VK_FALSE`, so every call goes on to the driver.
+@end
 
 ## Step 4 · Measured: four mistakes, and two changes that show nothing {background}
 
@@ -104,50 +106,56 @@ program's messenger listens for errors only and returns `VK_FALSE`, so every cal
 
 | The change | The GPU's classes | What it shows |
 |---|---|---|
-| no depth test | 12,847 valid, 0 disoccluded | the hidden floor grey, its error 0.29: a ghost of the box |
+| no depth test | 12,847 valid, 0 disoccluded | the hidden floor grey, 4 x its error 0.29: a ghost of the box |
 | projected with frame 1's eye | 1,966 valid, 14,418 disoccluded | nearly everything black |
 | an absolute depth tolerance, 0.000001 | 8 valid | the floor black |
 | the old position truncated, not rounded | 10,564 valid, 2,347 disoccluded, 3,473 off-screen | the floor speckled black |
 
 @figure rounding
 
-- **No depth test**: the floor the box hid in frame 0 takes the box's colour from the history: the error there, 0.29, is
-  the box pasted onto the floor.
-- **Frame 1's eye**: the point projects to its own pixel of frame 1, and frame 0's depth there, seen from another eye, is
-  not its distance from frame 0's eye: almost every pixel disoccluded.
+- **No depth test**: the floor the box hid in frame 0 takes the box's colour from the history: 4 x the error there,
+  0.29, is the box pasted onto the floor.
+- **Frame 1's eye**: the point projects to its own pixel of frame 1, and frame 0's depth there, seen from another eye,
+  is not its distance from frame 0's eye: almost every pixel disoccluded.
 - **An absolute tolerance**: the distance frame 0 holds is its pixel centre's, up to half a pixel from the point
-  (Step 2); only 8 pixels in the whole half happened to agree to 0.000001.
-- **Truncated**: `int(old)` drops the fraction, so it gives the nearest pixel only when the fraction is below a half.
-  The shader run again with each pixel marked where the pixel fetched was not the nearest (the second block above):
-  7,826 pixels. 6,465 were a column off, where the fraction across was a half or more. 3,041 were a row off, which looks
-  odd, since the camera only slid sideways and every point stays on its own row: in exact arithmetic its row in frame 0
-  is a whole number, and in floating point it came out a hair below it often enough, which `int()` drops to the row
-  above. Of the 7,826, 5,620 still passed the 1% test, the neighbour's distance being close enough, and 2,206 did not:
-  the speckles. And 64 points just past an edge of frame 0, off the image when rounded, landed on it, for two
-  reasons. Between -1 and -0.5, `int()` rounds towards 0, not down, and gives pixel 0. Between 127.5 and 128, the half
-  is not added, and it gives pixel 127. That is why off-screen fell from 3,537 to 3,473.
+  (Step 2), so almost no pixel agrees to 0.000001.
+- **Truncated**: `int(old)` drops the fraction, so it gives the nearest pixel only when the fraction is below a half;
+  where the neighbour it fetches saw something else, the floor is speckled black.
 
-Two changes that make no difference here, measured so that you know what this machine can and cannot show you:
+@details Deeper: the truncated run, pixel by pixel
+The shader run again with each pixel marked where the pixel fetched was not the nearest (the second block above):
+7,826 pixels. 6,465 were a column off, where the fraction across was a half or more. 3,041 were a row off, which looks
+odd, since the camera only slid sideways and every point stays on its own row: in exact arithmetic its row in frame 0
+is a whole number, and in floating point it came out a hair below it often enough, which `int()` drops to the row
+above. Of the 7,826, 5,620 still passed the 1% test, the neighbour's distance being close enough, and 2,206 did not:
+the speckles. And 64 points just past an edge of frame 0, off the image when rounded, landed on it. The run counts
+only the 64; the two reasons are arithmetic. Between -1 and -0.5, `int()` rounds towards 0, not down, and gives
+pixel 0. Between 127.5 and 128, the half is not added, and it gives pixel 127. That is why off-screen fell from 3,537
+to 3,473.
+@end
+
+@details Deeper: two changes that show nothing here
+Two changes that make no difference here:
 
 @terminal renders/make.out 41-58
 
-- **An absolute tolerance of 0.03**, 1% of a distance of 3: the same counts as 1%. Step 2 says why 1% is still the
-  better choice.
+- **An absolute tolerance of 0.03**, 1% of a distance of 3: the same counts as 1%.
 - **No barrier between the passes**, with the validation layer's synchronization validation turned on, and the same
-  run with the barrier for comparison: the same counts, means and windows, and the layer said nothing in either. That
-  silence shows nothing: layer 1.4.357 judges a shader's own reads and writes only with its setting
+  run with the barrier for comparison: the same counts, means and windows, and the layer said nothing in either. Layer
+  1.4.357 judges a shader's own reads and writes only with its setting
   `syncval_shader_accesses_heuristic` on, which your framework turns on and this program does not. The same program
-  with the setting on (`renders/make-heuristic.out`, made by `HEURISTIC=1 bash make.sh`):
+  with the setting on (`renders/make-heuristic.out`):
 
 @terminal renders/make-heuristic.out 47-60
 
   The layer now reported a `WRITE_AFTER_WRITE` hazard on the history in both runs, with the barrier too (its words
-  are in `renders/words-heuristic.out`). The setting
-  counts every store a shader contains as made, and Part 1's one shader contains pass 0's store to the history even
-  when pass 1 runs it and skips that branch; the barrier only lets pass 1 read. So Part 1 cannot show the barrier
-  either way. App A splits the two passes into two shaders, each storing only what it stores, and there the barrier
-  left out is caught (Step 6, run a15). A missing barrier is a bug whatever a tool says: Vulkan does not promise that
-  pass 1 sees pass 0's writes without it, and another GPU may run the two dispatches overlapped.
+  are in `renders/words-heuristic.out`). The setting counts every store a shader contains as made, and Part 1's one
+  shader contains pass 0's store to the history even when pass 1 runs it and skips that branch; the barrier only lets
+  pass 1 read. So Part 1 cannot show the barrier either way. App A splits the two passes into two shaders, each storing
+  only what it stores, and there the barrier left out is caught (Step 9, run a15). A missing barrier is a bug whatever
+  a tool says: Vulkan does not promise that pass 1 sees pass 0's writes without it, and another GPU may run the two
+  dispatches overlapped.
+@end
 
 ## Step 5 · Two apps: where it was, and the ghosts {background}
 
@@ -160,21 +168,13 @@ family for graphics, which the blit onto the target needs, and for compute.
 **App A, where was it last frame?** A camera slides past three balls on a checkered floor before a checkered wall,
 0.3 to the right and 0.075 up each frame, always looking at the same point. Pass 1 draws each frame into **render
 targets** half the output's size, as [Lesson 94](lesson:94#step-7) (Step 7 there) sizes them: the colour, the depth
-along the [[view]], and the motion vector. Pass 2 follows each motion vector back into last frame's targets and
-classes the pixel, as Step 2 did. The output is a poster of the four targets' worth, two by two: the frame, its motion
-vectors, last frame's colour brought back along them, and the classes, valid dark green, disoccluded magenta,
-off-screen amber.
+along the [[view]], and the motion vector. A **motion vector** is where last frame's camera put the point a pixel sees
+now, less the pixel itself: it needs no second ray, since last frame's camera matrix takes the point to last frame's
+picture (Step 11 works it out). Pass 2 follows each motion vector back into last frame's targets and classes the pixel,
+as Step 2 did. The output is a poster of the four targets' worth, two by two: the frame, its motion vectors, last
+frame's colour brought back along them, and the classes, valid dark green, disoccluded magenta, off-screen amber.
 
 @figure frame_a
-
-A **motion vector** is where last frame's camera put the point a pixel sees now, less the pixel itself. It needs no
-second ray: the point `p` is known, and last frame's [[view]]-projection matrix takes it to last frame's clip position;
-[Lesson 24](lesson:24#step-1)'s fixed steps take that to pixels: the divide by w (Step 1 there) and the viewport
-transform (Step 5 there). Those pixels are the framebuffer's own coordinates, in which pixel 7 covers 7.0 to 8.0 and its centre is
-7.5; Part 1 numbered pixel centres 0, 1, 2, so there the nearest pixel was the position plus a half, rounded down, and
-here the pixel is the position rounded down. It is the same pixel.
-
-@figure motion
 
 **App B, ghosts, and the depth test.** The same balls on a plain floor before a plain wall, lit by a soft sun and by
 the sky, one random sample a pixel each frame: as noisy as one sample is. The camera slides 0.05 a frame for 24 frames,
@@ -182,29 +182,42 @@ and three panels average the same samples three ways. On the left, [Lesson 138](
 3 there): its key holds the camera's matrix, the camera [[moved]], so every frame it starts over and keeps one sample's
 noise. In the middle, reprojected with no test: smooth, but where the camera now sees floor a ball hid, the average
 found there is the ball's, and a **ghost** of each ball trails beside it. On the right, reprojected with the depth test:
-where last frame saw something else, the history is thrown away and the average starts again; no ghost.
+where last frame saw something else, the history is thrown away and the average starts again; no ghost. App B stores
+its depth as a depth [[buffer]] does, which is no distance ([Lesson 43](lesson:43#step-1), Step 1): Step 18 turns it
+back into one before it compares two.
 
 @figure panels
-
-App B stores its depth as a depth buffer does, the z of the clip position over its w, from 0 at the near plane to 1 at
-the far one. [Lesson 43](lesson:43#step-1) (Step 1 there) showed that this z is no distance: it is `a + b / d`, and
-everything beyond about 10 units shares its last hundredth. Compared as stored, 1% apart, the ball and the floor behind it
-look the same:
-
-@figure zdepth
 
 @image 147-reference-a.png,147-reference-b.png The two finished apps, as `RunApps` captures them: App A, 512 by 512, and App B, 768 by 256.
 
 ## Step 6 · Measured: what each mistake looks like {background}
 
-Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework
-(`renders/appvariants.sh`; the mistakes are `renders/variants/*.patch`, written by `renders/make_variants.py`; every run
-is in `renders/appvariants.out`, with every check's value, passing or not). App A has nine picture checks, App B seven;
-neither has shader method checks. The layer is 1.4.357, and the messenger the framework's own, which returns
-`VK_FALSE`: the layer reports, the call goes on to the driver, and the run fails at its end on the count of errors.
-That is what "stage 4" means below.
+Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]]
+framework and the validation layer 1.4.357 on lavapipe. Each mistake is a patch in `renders/variants/`; what each run
+printed is in `renders/appvariants.out`, with every check's value, passing or not. Each run's messenger is the
+framework's own, which logs what the layer reports and lets the call go on. Neither app's spec names a shader, so stage
+3 has nothing to look for, and a mistake shows in one of two ways:
 
-| Run | Topic | The mistake | Where `RunApps` stops | What it shows |
+- **Stage 4** stops: the layer reported something, the app ran on to its end (or crashed), and the run fails on the
+  count of errors.
+- **Stage 5** fails some of the checks of the picture (9 for App A, 7 for App B), and names them.
+
+One run, a01, App A with no depth test:
+
+@terminal renders/appvariants.out 17-35
+
+The same run as `RunApps` captured it, and App B with no depth test in the right panel (run b02):
+
+@image 147-a01-no-depth-test.png,147-b02-right-not-tested.png Left: App A with no depth test (run a01): the red ball twice in the history. Right: App B with no depth test in the right panel (run b02): the ghosts there too.
+
+Four mistakes pass every check, each for a reason said where its code is written. The By-hand answers name the runs;
+the table has all of them.
+
+@details Deeper: every run, by lesson
+The lesson is the one each mistake belongs to: this lesson's (147), or an older one the apps use (24 and 94 in App A,
+138 and 43 in App B). A run named a.. changes App A, b.. App B.
+
+| Run | Lesson | The change | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
 | a01 | 147 | no depth test: every pixel on screen valid | stage 5, 6 of 9 | the hidden floor 0.250, valid; its history the red ball, 0.377 |
 | a02 | 147 | the depths compared to an absolute 0.000001 | stage 5, 7 of 9 | the near floor disoccluded, 0.583 |
@@ -219,15 +232,12 @@ That is what "stage 4" means below.
 | a11 | 24 | the camera's ray through the pixel's corner | stage 5, 4 of 9 | each motion colour 4 or 5 steps off the other way; the classes 0.274 |
 | a12 | 94 | the targets the output's size: scale 1 | stage 5, 0 of 9 | one full-size frame; every panel's check fails |
 | a13 | 94 | the poster without the `CopySource` use | stage 4 | the barrier to `TRANSFER_SRC_OPTIMAL` reported, then the blit: `VUID-vkCmdBlitImage-srcImage-00219` |
-| a14 | 94 | the targets made for `Sampled`, not `Storage` | stage 4 | `VUID-VkWriteDescriptorSet-descriptorType-00339`, then exit code 139 |
+| a14 | 94 | the targets made for `Sampled`, not `Storage` | stage 4 | `VUID-VkWriteDescriptorSet-descriptorType-00339`, then exit code -1073741819, an access violation |
 | a15 | 94 | no barrier between pass 1 and pass 2 | stage 4 | `READ_AFTER_WRITE hazard detected` (layer 1.4.357) |
 | a16 | 94 | last frame's bindings written with this frame's pair | stage 5, 7 of 9 | the near floor disoccluded, 0.583 |
 | a17 | 94 | the same set every frame: the pairs never swap | stage 5, 7 of 9 | the near floor disoccluded, 0.583 |
 | a18 | 94 | the targets [[moved]] from `UNDEFINED` every frame | passes, 9 of 9 | every value the same |
 | a19 | 94 | no barrier at the start of a frame | passes, 9 of 9 | every value the same |
-
-| Run | Topic | The mistake | Where `RunApps` stops | What it shows |
-|---|---|---|---|---|
 | b01 | 147 | the middle panel with the depth test too | stage 5, 6 of 7 | no ghost there: 0.574 |
 | b02 | 147 | the right panel with no depth test | stage 5, 6 of 7 | the ghost there too: 0.444 |
 | b03 | 147 | last frame's average read at the same pixel | stage 5, 6 of 7 | the red ball smeared: 0.391 |
@@ -239,54 +249,7 @@ That is what "stage 4" means below.
 | b09 | 43 | the depths compared as stored, z / w, 1% apart | stage 5, 6 of 7 | the ghost in the right panel: 0.475 |
 | b10 | 43 | the stored z taken as running evenly, `n + z (f - n)` | stage 5, 5 of 7 | the right panel's floor 0.171: one sample |
 | b11 | 43 | the stored z turned back as if reversed, `n f / (n + z (f - n))` | stage 5, 5 of 7 | the right panel's floor 0.171: one sample |
-
-What they show, in short:
-
-- **The classes (a01 to a06).** With no depth test the floor the red ball hid comes out valid, and the history pastes
-  the ball a second time beside itself, 0.377 where it should be black (the picture below). An absolute 0.000001, or
-  the point's depth taken in this frame's [[view]] instead of last frame's, calls the near floor disoccluded. A position
-  half a pixel off (a06) fetches a neighbour for many pixels, and 917 more of them come out disoccluded: 2,339 where
-  the app has 1,422 (`renders/counts.out`); only the classes' proportion catches it. A conversion to `int` (a04) passes:
-  it differs from `floor` only for positions between -1 and 0, here 172 pixels of the left edge's strip, which it
-  brings onto the picture as valid, and the classes move from 0.269 to 0.268, inside their range. It is checked only
-  by reading it; fixit 147a is about this very mistake. With no off-screen test (a05) the left edge is read outside the
-  targets, and what this GPU returned there matched no depth: magenta where it should be amber. Vulkan does not define
-  what such a read returns without the robustness features.
-- **The motion vectors (a07 to a11).** Without the divide by w, or with y turned over again, every motion vector is
-  wrong, most at a limit of the colour. With this frame's matrix given as last frame's, every motion vector is 0, and
-  everything that [[moved]] is disoccluded; nothing is off-screen, and the left edge reads magenta, 0.583, too. Half a pixel, from the pixel's corner, is 4 steps of colour in
-  the motion panel, which the checks' tolerance of 2 catches; a ray through the pixel's corner is the same half pixel,
-  the other way.
-- **The targets (a12 to a19).** Targets the output's size hold the frame at the output's size; pass 2 writes it over
-  the whole poster, its other three panels fall outside it, and every check fails. A missing use is a validation
-  error where the image is used, not where it was made: at the barrier that takes the poster to
-  `TRANSFER_SRC_OPTIMAL` and at the blit, each frame (a13), and at the descriptor writes, which went on to the driver,
-  and the app crashed, exit code 139 (a14). Without the hand-over the layer, 1.4.357, reported pass 2's reads of pass 1's
-  colour and motion targets, two a frame: `READ_AFTER_WRITE hazard detected` (a15). Last frame's targets swapped for
-  this frame's (a16, a17) leave no history to find. Two pass: the targets [[moved]] from `UNDEFINED` every frame (a18),
-  whose contents Vulkan may then throw away and this GPU kept, and no barrier at the start of a frame (a19), which the
-  layer did not report: the framework waits for each frame's fence before the next frame begins. Both are checked only
-  by reading them.
-- **The ghost and its fix (b01 to b05).** The depth test in the middle panel takes its ghost away; without it in the
-  right panel the ghost stays (the picture below). Read at the same pixel, the averages smear every ball. With no
-  off-screen test (b04) every check's value is the same: no check reads the edges, where it goes wrong. What follows
-  is read from the code, not measured, since no capture of that run is kept. The averages are one image, three panels
-  wide. A position just left of the middle panel reads the left panel's last column, whose count the shader stores
-  as 0, so the sample comes out alone, as it should, by luck. A position just right of it reads the right panel's
-  first column: a real average, of another place. Only a row above or below the image, and the right panel's read of
-  the depth, fall outside an image, which Vulkan does not define. Checked only by reading it. History thrown away but
-  its frames still counted
-  keeps the first sample's noise where the floor came into [[view]].
-- **The average (b06 to b08).** A fixed share of 1/2 stops at the noise Lesson 138's `MovingAverageNoiseFloor` gives,
-  0.171 x sqrt(1/2 / 3/2) = 0.099 ([Lesson 138](lesson:138#step-10), Step 10): 0.104 measured; and it forgets the
-  ghost in a few frames, so the middle panel's ghost check fails too. 1 / frames so far gives the first sample all of
-  it every time. Without the camera in Lesson 138's key the left panel never starts over: smooth, 0.035, each pixel an average of what
-  24 different cameras saw there.
-- **The depth (b09 to b11).** Compared as stored, z / w, the ball and the floor behind it are under 1% apart, and the
-  right panel keeps the ghost: 0.475. Turned back as if z ran evenly from near to far, or as if it were reversed depth,
-  no depth matches, every frame starts over, and the right panel keeps one sample's noise, 0.171.
-
-@image 147-a01-no-depth-test.png,147-b02-right-not-tested.png Left: App A with no depth test (run a01): the red ball twice in the history. Right: App B with no depth test in the right panel (run b02): the ghosts there too.
+@end
 
 # Part 2 · Where the code goes
 
@@ -309,823 +272,835 @@ submits one frame, and `main.cpp` is the one line that runs it. Each app also us
   pixels: the motion vector) and [Lesson 94](lesson:94) (render targets: their size from the output's, their usage
   from every way they are used, and a hand-over between the pass that writes them and the pass that reads them).
 - App B uses [Lesson 138](lesson:138) (the running average, each frame's share 1 / (frames + 1), and its key, which
-  starts the average over when the camera [[moves]]) and [Lesson 43](lesson:43) (a depth buffer's z is not a distance: it
-  goes back to one before two depths are compared).
+  starts the average over when the camera [[moves]]) and [Lesson 43](lesson:43) (a depth [[buffer]]'s z is not a
+  distance: it goes back to one before two depths are compared).
 
-`RunApps 147` runs both apps, App A and then App B, each through the five stages; `RunApps 147a` runs only App A. Run
-`RunApps.bat 147a` (Linux: `./RunApps.sh 147a`) before writing anything:
+`RunApps.bat 147` runs both apps, App A and then App B, each through the five stages of
+[Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 147a` runs only App A. Run `RunApps.bat 147a` before writing
+anything:
 
 @terminal sim/step-0.txt 1-5
 
 # Part 3 · Build it
 
-## Step 8 · App A: the app, its option, and a device {quick}
+## Step 8 · App A: the app, its option, and a device {quick sim=8}
 
-@job
-The three C++ files of App A, in a first form that runs: `main.cpp`, `Hindsight.hpp` and `Hindsight.cpp`. The class
-`Apps::Hindsight` declares one option of its own, `--step` (how far the camera slides each frame, 0.3); makes a
-device that can dispatch compute shaders; and each frame clears the whole target to one dark grey and leaves it in the
-layout the framework expects. Its result: a captured frame of one colour. A device that cannot be made comes back from
-`Setup` as an error, which the framework logs before it ends the run with code 1.
+App A's first form runs: the class with one option of its own, a device that can dispatch, and a frame that clears
+the whole target to a dark grey until Step 9 draws:
 
-@idea
-1. **The class, and one line of `main`.** The framework owns the command line, the log, the device, the target and
-   the frame loop; an app says what it makes and what a frame does. `main.cpp` hands the class to
-   `FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame
-   ([Lesson 37](lesson:37#step-21), Step 21).
-2. **One option, declared in the constructor.** `AddOption` names an option and the variable it is read into; the
-   framework parses the command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17),
-   Step 17). The step is how far the camera slides between two frames, so it decides how far every motion vector
-   reaches.
-3. **No extension, no feature.** The scene is worked out in the shaders, not traced. `RunSteps`
-   ([Lesson 37](lesson:37#step-11), Step 11) runs the step and logs it if it fails. A `DeviceFeatureSet`
-   ([Lesson 06](lesson:6#step-16), Step 16) asks for graphics from the start, which Step 9's blit needs:
-   `vkCmdBlitImage` must be recorded from a pool whose queue family supports graphics. `ComputeOperations()` adds
-   that the family can also dispatch.
-4. **The frame starts from nothing.** The target is in `UNDEFINED` at the start of every frame. `TransitionImage`
-   ([Lesson 26](lesson:26#step-14), Step 14) takes it to `TRANSFER_DST_OPTIMAL`; `vkCmdClearColorImage` fills it with
-   a dark grey, (0.1, 0.1, 0.1), a stand-in until Step 9 draws; it goes on to its `FinalLayout()`. One command buffer,
-   begun, recorded, ended and given to `Submit` once.
+```
+VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                         // 26 of 255 in each channel, once captured
+VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // level 0 and 1 level, layer 0 and 1 layer
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Hindsight.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Hindsight`.
-2. `Hindsight.hpp`: the class `Hindsight`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor, the two overrides `Setup` and `ExecuteIteration`, and one `float` member, `step_` of `0.3f`.
-3. `Hindsight.cpp`: the constructor passes the name `"Hindsight"` and a one-line brief to
-   `App`, then calls `AddOption()` with `"step"`, a line of help, and `step_`.
-4. `Setup`: return `RunSteps()` of one step, `"device"`: a `DeviceFeatureSet`; `ComputeOperations()`; return
-   `CreateDevice()` given that set, [[moved]] in.
-5. `ExecuteIteration`: take the frame's command buffer and begin it, for one submission.
-6. Move the target from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL` with
-   `TransitionImage()`, colour aspect; clear it with `vkCmdClearColorImage()` to `0.1f` in red, green and blue and
-   `1.f` in alpha, over its one level and one layer.
-7. Move it on to the target's `FinalLayout()`; end the command buffer; return what the frame's `Submit()` returns.
+**The contract.** The constructor declares the option `step` (how far the camera slides each frame, 0.3). `Setup` runs
+one step, `"device"`. Each frame clears `whole` of the target to `grey`, leaves it in `FinalLayout()`, and submits once.
 
-@rules
-the class `Apps::Hindsight`, derived from `FRG::Framework::App`, in `Source/Hindsight.hpp` and `Source/Hindsight.cpp`; `main.cpp` only runs it | `RunApps` builds every `.cpp` of `Source/` into one program (stage 2), and the README asks for these names.
-the option `step`, default 0.3 | the checks run with the default: every motion vector and every crescent of disocclusion they read is this step's.
-the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL` before the clear, then to `FinalLayout()`, and one `Submit` a frame | "imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL" (`VUID-vkCmdClearColorImage-imageLayout-01394`); the framework starts every frame with the target in `UNDEFINED` and reads it from `FinalLayout()` after the frame.
+The framework owns the command line, the log, the device, the target and the frame loop. `main.cpp` hands the class to
+`FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame
+([Lesson 37](lesson:37#step-21), Step 21). `AddOption` names an option and the variable it is read into; the parsing
+happens after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17). `RunSteps` runs each
+named step and logs the one that fails ([Lesson 37](lesson:37#step-11), Step 11).
 
-@checks Every stage runs: the spec names no shader, so stage 3 has nothing to look for, and the grey frame is checked. None of the nine checks passes.
+The device: a `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) with `ComputeOperations()`, a queue family
+that can dispatch, given to `CreateDevice`. The scene is worked out in the shaders, so no extension and no feature.
+Graphics, asked for by default, stays: Step 9's blit, `vkCmdBlitImage`, must be recorded from a pool whose queue family
+supports graphics. A device that cannot be made comes back from `Setup` as an error, which the framework logs before it
+ends the run with code 1.
 
-@hint
-Lesson 137's App A started the same way, with other options. `AddOption` takes the option's name without its
-dashes, a line of help and the variable. The trap: a `DeviceFeatureSet` cannot be copied, so make it, call its setter,
-then `std::move` it into `CreateDevice`.
+The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
+after the clear to `FinalLayout()`, the layout the framework captures it from.
 
-@pseudo
-main(argc, argv): return Run<Apps::Hindsight>(argc, argv)
+**Also required.** The class `Apps::Hindsight`, final, in `Source/Hindsight.hpp` and `Source/Hindsight.cpp`,
+`main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). The checks run with the
+option's default: every motion vector and every crescent of disocclusion they read is this step's. No run here left a
+transition out or submitted twice, so those are checked only by reading.
 
-Hindsight(): App("Hindsight", "Where was each pixel last frame? ...")
-    AddOption("step", "How far the camera slides each frame", step_)  0.3
+**Write** `main.cpp`, `Hindsight.hpp` and `Hindsight.cpp`.
 
-Setup: return RunSteps("Setup", {
-    "device": features = DeviceFeatureSet; features.ComputeOperations()
-              return CreateDevice(move(features)) })
-
-ExecuteIteration(frame):
-    cb = frame.CommandBuffer(); begin it, one-time submit
-    target = frame.Target().Image()
-    TransitionImage(cb, target, colour, UNDEFINED -> TRANSFER_DST)
-    vkCmdClearColorImage(cb, target, TRANSFER_DST, (0.1, 0.1, 0.1, 1),
-                         the whole image)
-    TransitionImage(cb, target, TRANSFER_DST -> FinalLayout())
-    end cb; return frame.Submit(cb)
+@details Need a reminder? std::move, and a type that cannot be copied
+`std::move(x)` hands `x`'s contents to whatever takes it; `x` is left valid, but is not used again. A type that owns
+something it cannot share, as `DeviceFeatureSet` owns its structures, has no copy: it can only be moved. So make it,
+call its setters, then move it into the function that keeps it.
+@end
 
 @mine
 
-@seen Every stage runs, and the grey frame is checked: 0 of 9.
+@seen Every stage runs: the spec names no shader, so stage 3 has nothing to look for, and the grey frame is checked. 0 of 9.
 
-## Step 9 · The targets, the camera, and two passes {think}
+## Step 9 · The targets, the camera, and two passes {think sim=9}
 
-@job
-Everything a frame needs, and both shaders in a first form. `MakeTargets`: the targets' size, half the output's; their
-usage, from every way they are used; two pairs of a colour and a depth target, one motion target, and the poster, the
-output's size. `MakeCamera`: a host-visible uniform buffer of one `Camera`. `MakePipelines`: one set layout of seven
-bindings, two sets, one for each pair, the groups, and two compute pipelines, `Shaders/scene.comp` and
-`Shaders/reproject.comp`. Each frame: the camera's matrices into the buffer; on the first frame the targets to
-`GENERAL`; pass 1, a barrier, pass 2; the poster blitted onto the target. `scene.comp`, new: for now each pixel's ray
-direction as a colour. `reproject.comp`, new: for now the frame in the poster's top-left panel and the other three
-black. A problem in the uses, or a size the GPU cannot dispatch, ends `Setup` with `InvalidArgument` or
-`NotSupported`.
+`Setup` gains three steps, `"targets"`, `"camera"` and `"pipelines"`, and each frame runs two passes,
+`Shaders/scene.comp` and `Shaders/reproject.comp`, both new, in a first form. The numbers of the default 512 by 512
+output, and pixel (90, 160) of the targets in frame 2, the third frame, which the checks read (`kStart`, `kSlide` and
+`kLookAt` are the README's camera):
 
-@idea
-1. **Targets half the output's size.** The poster shows four images two by two, so each is half the output's width
-   and height. `ResolveExtent` ([Lesson 94](lesson:94#step-7), Step 7) of a size relative to the output, scale 0.5,
-   gives it, and follows the output if it changes: 256 by 256 for the default 512 by 512.
-2. **Usage from the uses.** Every target is read and written by the shaders as a storage image: `Storage`. The poster
-   is also blitted onto the output: `Storage` and `CopySource`. `RequiredUsage` ([Lesson 94](lesson:94#step-8), Step 8)
-   turns each list into the usage bits; `ValidateUses` (the same step) reports a list that cannot be one image's.
-3. **Two pairs, and a history that lasts.** This frame's colour and depth are next frame's history, so they must
-   survive the frame, and a frame cannot write over the history it is reading. Two pairs, 0 and 1: frame f writes pair
-   f % 2 and reads the other. Each image has memory of its own, and none is ever shared: next frame reads what the
-   history holds ([Lesson 94](lesson:94#step-4), Step 4). They go to `GENERAL` once, on the first frame; a move from
-   `UNDEFINED` on a later frame would let the driver throw their contents away.
-4. **The camera in a uniform buffer.** Three matrices and the eye, 224 bytes: more than the 128 bytes of push constants
-   Vulkan 1.3 promises on every GPU (Vulkan 1.4 promises 256). A `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) of one `Camera`, written and flushed
-   ([Lesson 16](lesson:16#step-13), Step 13) at the start of each frame: the last frame's work is done by then, since
-   the framework waits for each frame's fence.
-5. **Two passes, one set layout, and the hand-over.** Pass 2 reads what pass 1 wrote, at other pixels than its own:
-   `RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25) from the compute shader's storage writes to its
-   storage reads between them. One more at the start of the frame, from last frame's writes to this frame's reads and
-   writes. Both shaders use one set layout of seven bindings, each declaring the ones it uses.
-6. **The ray, backwards.** A pixel's centre in normalised device coordinates is `(pixel + 0.5) / size x 2 - 1`: Lesson
-   24's viewport transform run backwards. The inverse [[view]]-projection matrix takes that point, at depth 1, to the
-   world, and after the divide by w the ray goes from the eye through it. For now its direction is the colour: the
-   frame shows the camera works before Step 10 builds the scene.
+```
+FrameGraph::TargetSize half{FrameGraph::TargetSize::Mode::RelativeToOutput, 0u, 0u, 0.5f};   // half the output's size
+VkExtent2D extent = FrameGraph::ResolveExtent(half, {512u, 512u});   // 256 x 256: a quarter of the poster
+VkImageUsageFlags target = FrameGraph::RequiredUsage({FrameGraph::TargetUse::Storage});    // STORAGE
+VkImageUsageFlags poster = FrameGraph::RequiredUsage({FrameGraph::TargetUse::Storage, FrameGraph::TargetUse::CopySource});
+Pipelines::DispatchSize groups = Pipelines::DispatchFor({256u, 256u, 1u}, {8u, 8u, 1u});  // 32 x 32 x 1
+uint32_t writes = 5u % 2u;                                           // 1: frame 5 writes pair 1, reads pair 0
+glm::vec3 eye = kStart + 2.f * 0.3f * kSlide;                        // frame 2: (-0.6, 1.85, 4.2)
+glm::mat4 vp = Common::Perspective(glm::radians(50.f), 1.f, 0.1f, 100.f) * Common::LookAt(eye, kLookAt);
+glm::vec2 ndc = (glm::vec2{90.f, 160.f} + 0.5f) / 256.f * 2.f - 1.f;  // (-0.293, 0.254): pixel (90, 160)'s centre
+glm::vec4 far = glm::inverse(vp) * glm::vec4(ndc, 1.f, 1.f);         // a point on the far plane, before the divide
+glm::vec3 d = glm::normalize(glm::vec3(far) / far.w - eye);          // (-0.006, -0.409, -0.912): ahead and down
+glm::vec3 shown = 0.5f + 0.5f * d;                                   // bytes 127, 75, 11
+```
 
-@figure frame_a
+`poster` is `STORAGE | TRANSFER_SRC`. `vp` is frame 2's [[view]]-projection matrix: the README's projection of 50
+degrees, aspect 1, near 0.1 and far 100, times the view from the eye towards `kLookAt`.
 
-@plan
-1. `Hindsight.hpp`: the struct `Camera`: three `glm::mat4`s, `viewProjection`, `inverseViewProjection` and
-   `previousViewProjection`; a `glm::vec4` `eye`; a `uint32_t` `hasHistory` and three unused ones. Private
-   `MakeTargets()`, `MakeCamera()`, `MakePipelines()`; the members `extent_`, `colour_` and `depth_` (arrays of two
-   optional images), `motion_`, `poster_`, `camera_`, `setLayout_`, `sets_`, `set_` (two sets), `scene_`,
-   `reproject_` and `groups_`.
-2. `Hindsight.cpp`: `kGroup` of `8u`; a `static_assert` that `Camera` is `224u` bytes; the camera's constants as the
-   README gives them: `kStart`, `kSlide`, `kLookAt`, `kFovY`, `kNear` and `kFar`. `Setup`: three more steps,
-   `"targets"`, `"camera"` and `"pipelines"`.
-3. `MakeTargets`: a `TargetSize`, relative to the output, scale `0.5f`; `ResolveExtent()` of it and `TargetExtent()`
-   into `extent_`.
-4. Two lists of uses: `Storage` alone, and `Storage` with `CopySource`. For each, every problem `ValidateUses()`
-   reports ends the step with `InvalidArgument`.
-5. A lambda that builds an image with `ImageBuilder()`: an extent, a format, `RequiredUsage()` of a list, a name.
-   For k of 0 and 1: `colour_` k, `VK_FORMAT_R8G8B8A8_UNORM`, and `depth_` k, `VK_FORMAT_R32_SFLOAT`, both
-   `extent_`, `Storage` alone. `motion_`: `VK_FORMAT_R32G32B32A32_SFLOAT`, the same. Log the two sizes. `poster_`:
-   `TargetExtent()`, `VK_FORMAT_R8G8B8A8_UNORM`, `Storage` with `CopySource`.
-6. `MakeCamera`: `HostBuffer()` of one default `Camera`, `VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT`, named `"camera"`, into
-   `camera_`.
-7. `MakePipelines`: a set layout for the compute stage, binding 0 `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER` and bindings 1
-   to 6 `VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`; an allocator of two sets, each one uniform buffer and six storage images.
-8. For k of 0 and 1: allocate `set_` k; write binding 0 with `WriteBuffer()` of the camera's buffer, the size of
-   `Camera`; 1 and 2 pair k's colour and depth, 3 the motion, 4 and 5 the other pair's colour and depth, 6 the poster,
-   each `WriteImage()` of its view in `VK_IMAGE_LAYOUT_GENERAL`.
-9. `DispatchFor()` of `extent_` in groups of `kGroup` by `kGroup`; if `ValidateDispatch()`, given the GPU's limits
-   from `QueryComputeLimits()` (Lesson 55), lists a problem, return `NotSupported` with the first; log the groups and
-   the step.
-10. A lambda that builds a compute pipeline from a shader path with the set layout; `scene_` from
-    `"Shaders/scene.comp"`, `reproject_` from `"Shaders/reproject.comp"`: return the two results joined by a logical and,
-    which stops at the first that fails (a `Result` turns into a `bool`).
-11. `ExecuteIteration`, before the command buffer: the eye, `kStart` plus the frame's index times `step_` times
-    `kSlide`; the matrix, `Perspective()` of `kFovY` in radians, the targets' aspect, `kNear` and `kFar`, times
-    `LookAt()` of the eye and `kLookAt`. A `Camera` with the matrix, its `inverse()` and the eye; `Write()` it into
-    the buffer and `Flush()`; return either's error.
-12. After beginning, in place of Step 8's clear: on frame 0 only, the five targets from `VK_IMAGE_LAYOUT_UNDEFINED` to
-    `VK_IMAGE_LAYOUT_GENERAL`. `RecordMemoryBarrier()` from `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` and
-    `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to the same stage, `VK_ACCESS_2_SHADER_STORAGE_READ_BIT` and
-    `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT`. The poster from `VK_IMAGE_LAYOUT_UNDEFINED` to `VK_IMAGE_LAYOUT_GENERAL`.
-13. The set is `set_` of the frame's index modulo 2. `Bind()` `scene_`, `vkCmdBindDescriptorSets()` with the set,
-    `vkCmdDispatch()` of `groups_`. `RecordMemoryBarrier()` from the compute shader's storage writes to its storage
-    reads. The same three calls with `reproject_`.
-14. The poster to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; the target from `VK_IMAGE_LAYOUT_UNDEFINED` to
-    `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`; `vkCmdBlitImage()` of the whole poster onto the whole target,
-    `VK_FILTER_NEAREST`; the target to its `FinalLayout()`.
-15. `Shaders/scene.comp`, new: version 450, local size 8 by 8; the `Camera` block at binding 0 as the README gives it;
-    `colour`, `rgba8`, `writeonly`, at 1; `depth`, `r32f`, at 2; `motion`, `rgba32f`, at 3.
-16. `main`: the pixel from `gl_GlobalInvocationID`; the size from `imageSize()` of `colour`; an invocation outside
-    returns. `ndc` is the pixel plus `0.5`, over the size, times 2, less 1; `far` is `inverseViewProjection` times
-    `ndc` with z `1.0` and w `1.0`; the direction `d` is `normalize()` of `far` over its w, less the eye. For now
-    `imageStore()` into `colour` of `0.5` plus `0.5` times `d`, alpha `1.0`.
-17. `Shaders/reproject.comp`, new: version 450, local size 8 by 8; the `Camera` block; `colour` at 1, `motion` at 3,
-    `previousColour` at 4, `previousDepth` at 5, all `readonly`; `poster`, `rgba8`, `writeonly`, at 6. `Put()` of a
-    place and a colour: if the place is inside `imageSize()` of the poster, `imageStore()` the colour, `clamp()`ed to
-    0 to 1, alpha `1.0`.
-18. `main`: the pixel, the size from `imageSize()` of `colour`, outside returns; `Put()` the colour at the pixel; for
-    now `Put()` black at the pixel plus the width across, plus the height down, and plus both.
+**The contract.** `"targets"` makes, at `extent`, two pairs of a colour target (`R8G8B8A8_UNORM`) and a depth target
+(`R32_SFLOAT`), and one motion target (`R32G32B32A32_SFLOAT`), each with the usage `target`, and the poster, the
+output's size, `R8G8B8A8_UNORM`, with the usage `poster`; a list `ValidateUses` objects to ends the step with
+`InvalidArgument`; it logs `targets 256 x 256, the output 512 x 512`. `"camera"` makes a host buffer of one `Camera`.
+`"pipelines"` makes one set layout of seven bindings, two sets, `groups` checked by `ValidateDispatch` (`NotSupported`
+with its first problem), a log line `32 x 32 groups of 8 x 8, 0.3 a frame`, and the two compute pipelines. Each frame:
+the camera written and flushed; on frame 0 the five targets to `GENERAL`; a barrier; the poster to `GENERAL`; pass 1,
+the hand-over, pass 2, with set `frame % 2`; the poster blitted onto the target. For now `scene.comp` stores `shown`
+in the colour target, and `reproject.comp` puts the colour target in the poster's top-left panel, black in the others.
 
-@rules
-== The targets
-each target `ResolveExtent` of a size relative to the output, scale 0.5 | the poster is four of them, two by two, and the checks read each panel where half the output puts it. Measured with scale 1: the poster is the frame alone, and every check fails, 0 of 9 (run a12).
-the usage `RequiredUsage` of the uses: the targets `Storage`, the poster `Storage` and `CopySource` | each bit is a way the image is used: the shaders read and write all of them as storage images, and the poster is blitted. Measured without `CopySource`: the layer reported the barrier to `TRANSFER_SRC_OPTIMAL` and the blit, `VUID-vkCmdBlitImage-srcImage-00219`, each frame, and stage 4 failed (run a13). With `Sampled` in place of `Storage` for the targets: the layer reported the descriptor writes, `VUID-VkWriteDescriptorSet-descriptorType-00339`, they went on to the driver, and the app crashed, exit code 139 (run a14).
-colour `R8G8B8A8_UNORM`, depth `R32_SFLOAT`, motion `R32G32B32A32_SFLOAT`, the poster `R8G8B8A8_UNORM` | the shaders declare them `rgba8`, `r32f`, `rgba32f` and `rgba8`, the README's contract.
-two pairs; frame f writes pair f % 2 and reads the other: set k binds pair k at 1 and 2 and pair 1 - k at 4 and 5 | next frame's history is this frame's targets. Measured with last frame's bindings written with this frame's pair: the near floor disoccluded, 7 of 9 (run a16). With set 0 every frame, the pairs never swapping: the same, 7 of 9 (run a17).
-the targets to `GENERAL` on the first frame only | a move from `UNDEFINED` lets the contents go. Measured with the move every frame: 9 of 9: this GPU kept the contents (run a18). Checked only by reading it.
-== The camera and the frame
-the `Camera` block: three `mat4`s, a `vec4`, a `uint` and three unused, 224 bytes, std140 | the README's contract; the `static_assert` holds the C++ struct to it. Written and flushed each frame before the command buffer is submitted: the shaders read this frame's camera.
-a barrier from compute storage writes to compute storage reads between pass 1 and pass 2 | pass 2 reads what pass 1 wrote. Measured without it: the layer reported `READ_AFTER_WRITE hazard detected` on the colour and motion targets, two a frame, and stage 4 failed (run a15, layer 1.4.357).
-a barrier from compute storage writes to compute storage reads and writes at the start of each frame | this frame reads last frame's writes and writes over what last frame read. Measured without it: 9 of 9, and the layer reported nothing: the framework waits for each frame's fence before the next frame begins (run a19). Checked only by reading it.
-the ray through `(pixel + 0.5) / size x 2 - 1`, at depth 1, through the inverse matrix, divided by w | the pixel's centre, the viewport transform run backwards (Lesson 24, Step 5). Measured through the pixel's corner: the motion colours 4 or 5 steps off, 4 of 9 (run a11).
+- **Half the output's size.** The poster shows four images two by two. `ResolveExtent` ([Lesson 94](lesson:94#step-7),
+  Step 7) of a size relative to the output, scale 0.5, gives it, and follows the output if it changes.
+- **Usage from the uses.** `RequiredUsage` ([Lesson 94](lesson:94#step-8), Step 8) turns a list of uses into usage
+  bits: the shaders read and write every target as a storage image, and the poster is also blitted. `ValidateUses`
+  (the same step) reports a list that cannot be one image's.
+- **Two pairs.** This frame's colour and depth are next frame's history, and a frame cannot write over the history it
+  reads. Frame f writes pair f % 2 and reads the other: set k binds the camera at 0, pair k's colour and depth at 1 and
+  2, the motion at 3, pair 1 - k's colour and depth at 4 and 5, and the poster at 6. Each image has memory of its own
+  ([Lesson 94](lesson:94#step-4), Step 4). They go to `GENERAL` once, on frame 0: a move from `UNDEFINED` on a later
+  frame would let the driver throw their contents away.
+- **The camera in a uniform buffer.** A uniform buffer is a buffer the shaders read as one block of constants
+  ([Lesson 90](lesson:90#step-14), Step 14). The README's `Camera`, three `glm::mat4`s, a `glm::vec4` and the
+  `uint32_t` `hasHistory`, padded with three unused `uint32_t`s, is 224 bytes: more than the 128 bytes of push
+  constants Vulkan 1.3 promises on every GPU (Vulkan 1.4 promises 256).
+  A `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) of one `Camera`, written and flushed
+  ([Lesson 16](lesson:16#step-13), Step 13) at the start of each frame: the framework waits for each frame's fence, so
+  last frame's work is done by then. Frame f's eye is `kStart + f x step_ x kSlide`.
+- **The hand-over.** Pass 2 reads what pass 1 wrote, at other pixels than its own: `RecordMemoryBarrier`
+  ([Lesson 26](lesson:26#step-25), Step 25) from the compute shader's storage writes to its storage reads, between the
+  two. One more at the start of each frame, from last frame's writes to this frame's reads and writes.
+- **The ray, backwards.** `ndc` is the pixel's centre in normalised device coordinates: Lesson 24's viewport transform
+  run backwards ([Lesson 24](lesson:24#step-5), Step 5). The inverse matrix takes it, at depth 1, to the far plane;
+  after the divide by w the ray goes from the eye through that point. For now its direction is the colour.
 
-@checks "And its history is not used" passes by accident: the bottom-left panel is black everywhere for now.
+The tools, all built before: `ImageBuilder()` ([Lesson 26](lesson:26#step-16), Steps 16 and 19);
+`DescriptorSetLayoutBuilder()` ([Lesson 30](lesson:30#step-11), Steps 11 and 14), `DescriptorAllocatorBuilder()` (Step
+17 there) and its `Allocate` (Step 18 there); `DescriptorWriter()` ([Lesson 31](lesson:31#step-11), Steps 11 and 13)
+with `WriteBuffer`, `WriteImage` and `Update`; `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9),
+`ValidateDispatch` (Step 11 there) against the limits `QueryComputeLimits()` of `Device().PhysicalHandle()` returns
+(Step 10 there), and `ComputePipelineBuilder()` (Step 13 there), with the shader at `ShaderPath()`
+([Lesson 37](lesson:37#step-13), Step 13).
 
-@hint
-Lesson 97's App A made targets with `ResolveExtent` and `RequiredUsage` the same way, and Lesson 137's App A made its
-picture, set and blit as here. `std::span(&camera, 1)` is a span of one `Camera`, and `std::as_bytes` of it the bytes
-`Write` takes. The trap: binding 4 and 5 of set k are the other pair, `1 - k`, not pair k.
+@byhand
+Q: Frame 6: which pair does it write, and which does it read?
+A: It writes pair 0, 6 % 2, and reads pair 1, which frame 5 wrote: set 0, whose bindings 4 and 5 are pair 1.
+Q: The targets made the output's size, scale 1?
+A: The frame fills the whole poster: pass 2 writes it over all four panels' places, and every check fails, 0 of 9 (run a12).
+Q: The poster made without the `CopySource` use?
+A: Stage 4. The layer, 1.4.357, reports the barrier that takes the poster to `TRANSFER_SRC_OPTIMAL` and then the blit, "srcImage must have been created with the VK_IMAGE_USAGE_TRANSFER_SRC_BIT usage flag set" (`VUID-vkCmdBlitImage-srcImage-00219`), each frame: 6 errors in 3 frames (run a13). A missing use is reported where the image is used, not where it was made.
+Q: The targets made for `Sampled`, not `Storage`?
+A: Stage 4. The layer, 1.4.357, reports the set's storage-image writes (`VUID-VkWriteDescriptorSet-descriptorType-00339`), and the run ends with exit code -1073741819 (0xC0000005, an access violation) (run a14).
+Q: No barrier between pass 1 and pass 2?
+A: Stage 4: `READ_AFTER_WRITE hazard detected` on the colour and motion targets, two a frame (run a15, layer 1.4.357). Your framework turns on the layer's check of shader accesses, and App A's two shaders each store only what they store (Step 4).
+Q: Set k written with this frame's pair at 4 and 5 too, or set 0 used every frame?
+A: Either way there is no history to find: the near floor disoccluded, 0.583, 7 of 9 (runs a16 and a17), once Step 13 tests.
+Q: The targets [[moved]] from `UNDEFINED` every frame?
+A: 9 of 9, every value the same (run a18): Vulkan may then throw the contents away, and this GPU kept them. Checked only by reading.
+Q: No barrier at the start of a frame?
+A: 9 of 9, and the layer reported nothing (run a19): the framework waits for each frame's fence before the next frame begins. Checked only by reading.
+Q: The ray through the pixel's corner, `pixel / size x 2 - 1`?
+A: Every ray half a pixel off: from Step 11 the motion colours come out 4 or 5 steps off, 4 of 9, the classes 0.274 (run a11).
 
-@pseudo
-MakeTargets: extent_ = ResolveExtent({RelativeToOutput, 0.5}, output)
-    storage = {Storage}; shown = {Storage, CopySource}
-    ValidateUses(each): a problem -> InvalidArgument
-    make(extent, format, uses, name): ImageBuilder, RequiredUsage(uses)
-    k = 0, 1: colour_[k] RGBA8; depth_[k] R32_SFLOAT     (storage)
-    motion_ R32G32B32A32_SFLOAT (storage); poster_ output, RGBA8 (shown)
-MakeCamera: camera_ = HostBuffer(one Camera, UNIFORM_BUFFER, "camera")
-MakePipelines: layout 0 uniform buffer, 1 to 6 storage images; 2 sets
-    set k: 0 camera, 1 colour_[k], 2 depth_[k], 3 motion_,
-           4 colour_[1 - k], 5 depth_[1 - k], 6 poster_   (GENERAL)
-    groups_ = DispatchFor(extent_, 8 x 8); ValidateDispatch
-    scene_, reproject_ = compute pipelines with the layout
+**Also required.** The formats as the README gives them: the shaders declare `rgba8`, `r32f`, `rgba32f` and `rgba8`.
+A `static_assert` holds `Camera` to 224 bytes, and both shaders declare the `Camera` block as the README gives it, under
+std140's rules for where each member sits ([Lesson 88](lesson:88#step-3), Step 3). `scene.comp`: version 450, local
+size 8 by 8, `colour` (`writeonly`) at 1, `depth` at 2, `motion` at 3; an
+invocation outside the targets returns. `reproject.comp`: `colour` at 1, `motion` at 3, `previousColour` at 4 and
+`previousDepth` at 5, all `readonly`, the poster at 6, `writeonly`; each colour put into the poster clamped to 0 to 1,
+alpha 1, and only inside it.
 
-ExecuteIteration: eye = kStart + index * step_ * kSlide
-    vp = Perspective(radians(kFovY), aspect, kNear, kFar)
-         * LookAt(eye, kLookAt)
-    camera = {vp, inverse(vp), eye}; Write, Flush
-    begin; frame 0: five targets UNDEFINED -> GENERAL
-    barrier: compute W -> compute RW; poster UNDEFINED -> GENERAL
-    set = set_[index % 2]
-    bind scene_, set; dispatch; barrier: compute W -> compute R
-    bind reproject_, set; dispatch
-    poster -> TRANSFER_SRC; blit onto the target as Lesson 137's
+**Write** the steps `"targets"`, `"camera"` and `"pipelines"`, private `MakeTargets()`, `MakeCamera()` and
+`MakePipelines()`, the struct `Camera`, the members, `kGroup` and the camera's constants in the unnamed namespace, the
+frame, `Shaders/scene.comp` and `Shaders/reproject.comp`.
 
-scene.comp main: ndc = (pixel + 0.5) / size * 2 - 1
-    far = inverseViewProjection * (ndc, 1, 1); d = normalize(far / w - eye)
-    for now: colour = 0.5 + 0.5 * d
-reproject.comp main: Put(pixel, colour); the other three panels black
+@details Need a reminder? static_assert
+`static_assert(condition, "message");` is checked by the compiler: when the condition is false, the build stops and
+prints the message. It costs nothing when the program runs, so it suits facts about sizes, such as `sizeof` of a struct.
+@end
+
+@nudge
+Set k is for the frames that write pair k. Which pair do its bindings 4 and 5 hold?
+
+@nudge
+The ray goes through the pixel's centre. What do you add to the pixel before you divide by the size?
 
 @mine
 
-@seen The top-left panel shows the camera's rays as colours, red growing to the right and green to the top; the other three panels are black. 1 of 9.
+@seen The top-left panel shows the camera's rays as colours, red growing to the right and green to the top; the other three panels are black. 1 of 9: "And its history is not used" passes by accident, the bottom-left panel being black everywhere.
 
-## Step 10 · The scene {think}
+## Step 10 · The scene {think sim=10}
 
-@job
-`Shaders/scene.comp` again: in place of the ray's colour, the [[surface]] the ray meets and its colour, and its depth
-along the [[view]] into the depth target. The floor, the wall and the three balls are worked out in the shader, the
-nearest of them taken; the colour is the [[surface]]'s albedo lit by a sun, with the balls' shadows. Nothing in the
-app changes.
+`Shaders/scene.comp` again: in place of the ray's colour, the [[surface]] the ray meets, lit by the sun, and its depth
+along the [[view]] into the depth target. Nothing in the app changes. Pixel (90, 160) of frame 2 again (`Eye(f, step)`
+and `Ray(f, step, x, y)` are Step 9's eye and ray of frame f, `HitBall` the README's ball test, in C++, and `kSun` its
+direction towards the sun):
 
-@idea
-1. **Planes and spheres, by hand.** A ray `o + t d` meets the floor, y = 0, at `t = -o.y / d.y` when it goes down; the
-   wall, z = -3, at `t = (-3 - o.z) / d.z` when it goes towards it; a ball of centre c and radius r where
-   `t^2 + 2 t b + c' = 0`, with `b = (o - c) . d` and `c' = |o - c|^2 - r^2`: no hit when `b^2 - c'` is below 0, else
-   the nearer root `-b - sqrt(b^2 - c')`. The nearest positive t of the five is the [[surface]].
-2. **Checkers that show a wrong fetch.** The floor and the wall are in squares half a unit wide, the colour by the
-   parity of floor(2 x) + floor(2 z) (floor(2 x) + floor(2 y) on the wall). The parity with `& 1`: GLSL leaves `%`
-   undefined when an operand is negative, and these sums go negative.
-3. **Light from a sun, and shadows.** The colour is the albedo times 0.3 + 0.7 max(n . sun, 0); the second term is 0
-   when a ball stands between the point and the sun, which the same sphere test answers along the sun's direction, from
-   the point [[moved]] 0.001 along its normal so that a ball does not shadow itself.
-4. **The depth along the [[view]].** The w of this frame's clip position, `viewProjection x (p, 1)`, is p's depth
-   along the camera's forward direction ([Lesson 43](lesson:43#step-1), Step 1: the depth that becomes w). Step 13
-   compares such depths.
+```
+glm::vec3 eye = Eye(2, 0.3f), d = Ray(2, 0.3f, 90, 160);           // Step 9's eye and ray: pixel (90, 160), frame 2
+float toFloor = -eye.y / d.y;                                        // 4.519: the floor, y = 0, is ahead
+float toBall = HitBall(eye, d, 0);                                   // 2.790: the red ball, nearer: the surface
+glm::vec3 p = eye + toBall * d;                                      // (-0.615, 0.708, 1.654)
+glm::vec3 n = glm::normalize(p - glm::vec3{-0.6f, 0.5f, 1.2f});     // (-0.031, 0.415, 0.909): away from its centre
+float lit = std::max(glm::dot(n, kSun), 0.f);                        // 0.728: no ball between p and the sun
+glm::vec3 colour = glm::vec3{0.85f, 0.2f, 0.15f} * (0.3f + 0.7f * lit);   // (0.688, 0.162, 0.122): bytes 176, 41, 31
+float depth = (ViewProjection(2, 0.3f) * glm::vec4(p, 1.f)).w;      // 2.746: into the depth target
+```
 
-@plan
-1. `Shaders/scene.comp`: the constants as the README gives them: `kSun`, `kWallZ`, `kBalls` (centre and radius),
-   `kBallColours`.
-2. `Even()` of two coordinates: whether `floor()` of each times 2, as integers, added, and taken bitwise-and 1, is
-   `0`.
-3. `HitBall()` of a ray and a ball's index: `b` and `c` as above; minus `1.0` when `b` squared less `c` is below `0.0`,
-   else the nearer root.
-4. `Hit()` of a ray, with the normal and the albedo as `out` parameters: the best distance starts at `1e30`; the floor
-   when the direction's y is below `0.0`, the wall when its z is below `0.0` and nearer, each ball when its distance is
-   above `0.0` and nearer; each sets the normal and the albedo (the floor's and the wall's by `Even()`); return the
-   best.
-5. `Shade()` of a point, its normal and albedo: `max()` of the normal's `dot()` with `kSun` and `0.0`, set to `0.0`
-   when `HitBall()` of any ball from the point [[moved]] `0.001` along the normal, towards `kSun`, is above `0.0`; the
-   albedo times `0.3` plus `0.7` times that.
-6. `main`, in place of the stand-in: `Hit()` from the eye along `d`; `p` the eye plus the distance times `d`;
-   `imageStore()` into `colour` of `Shade()`, alpha `1.0`; into `depth` the w of `viewProjection` times p, w `1.0`.
+A ray `o + t d` meets the floor, y = 0, at `t = -o.y / d.y` when it goes down, and the wall, z = -3, at
+`t = (-3 - o.z) / d.z` when it goes towards it. A ball of centre c and radius r it meets where
+`t^2 + 2 t b + c' = 0`, with `b = (o - c) . d` and `c' = |o - c|^2 - r^2`: no hit when `b^2 - c'` is below 0, else the
+nearer root, `-b - sqrt(b^2 - c')`. The nearest positive t of the five is the [[surface]]. Its depth is the w of this
+frame's clip position, `ViewProjection x (p, 1)`: its depth along the camera's forward direction
+([Lesson 43](lesson:43#step-1), Step 1: the depth that becomes w). Step 13 compares such depths.
 
-@rules
-the scene and the light as the README gives them | the checks read the picture at the places these numbers give.
-the parity with `& 1` | `%` with a negative operand is undefined in GLSL, and these sums go negative: checked only by reading it (Part 1's shader measured `% 2` on glslang, which happens to give the same).
-the depth the w of this frame's clip position | Step 13 compares it with a point's w in last frame's clip position: the same kind of depth, along each frame's own [[view]].
+**The contract.** `scene.comp` stores in `colour`, at each pixel of the targets, the nearest [[surface]]'s albedo
+times `0.3 + 0.7 lit`, `lit` being `max(n . kSun, 0)`, or 0 where a ball stands between the point, lifted 0.001 along
+its normal, and the sun; and in `depth` the w of its clip position. The floor and the wall are in squares half a unit
+wide, coloured by the parity of `floor(2 a) + floor(2 b)`, the README's first colour where it is even.
 
-@checks No check starts passing: the scene is in the top-left panel, and the checks read the other three.
+One more pixel:
 
-@hint
-GLSL has `floor`, `sqrt`, `dot`, `normalize` and `max`. A function can give back more than its result with `out`
-parameters. The trap: the shadow ray starts a little off the [[surface]], or every ball's own [[surface]] shadows
-itself.
+| Pixel of frame 2 | What its ray meets | Its colour | Why |
+|---|---|---|---|
+| (134, 143) | the floor at (0.207, 0, -0.583), an even square | (0.255, 0.255, 0.240): bytes 65, 65, 61 | the green ball stands between it and the sun: `lit` 0, and 0.3 of (0.85, 0.85, 0.8) is left |
 
-@pseudo
-Even(q) = ((int(floor(2 q.x)) + int(floor(2 q.y))) & 1) == 0
-HitBall(o, d, i): oc = o - centre; b = dot(oc, d)
-    c = dot(oc, oc) - r * r; b * b - c < 0: -1; else -b - sqrt(b * b - c)
-Hit(o, d, out n, out albedo): best = 1e30
-    d.y < 0: best = -o.y / d.y; n = (0, 1, 0); floor's colour by Even(p.xz)
-    d.z < 0 and (kWallZ - o.z) / d.z < best: the wall, Even(p.xy)
-    each ball: t = HitBall; 0 < t < best: best = t; n, its colour
-    return best
-Shade(p, n, albedo): lit = max(dot(n, kSun), 0)
-    any HitBall(p + 0.001 n, kSun, i) > 0: lit = 0
-    return albedo * (0.3 + 0.7 * lit)
+@byhand
+Q: Pixel (224, 20) meets the wall at (2.957, 2.348, -3). Which colour is its square?
+A: floor(5.914) + floor(4.696) = 5 + 4 = 9, odd: the second, (0.3, 0.4, 0.65). The wall's normal is +z, `lit` 0.449, so the pixel is (0.184, 0.246, 0.400).
+Q: `% 2` in place of `& 1`?
+A: GLSL leaves `%` undefined when an operand is negative, and these sums go negative left of x = 0 and behind z = 0. (In C++, `-3 % 2` is -1 and `-3 & 1` is 1: neither is 0, so both would say odd.) No run here measured `%` in this shader: checked only by reading.
+Q: Which of the five distances can be negative, and what must happen to one that is?
+A: A ball behind the eye, or one the ray misses (`HitBall` gives -1): only a t above 0 counts, so the test is `0 < t < best`.
 
-main, after d: t = Hit(eye, d, n, albedo); p = eye + t * d
-    colour = Shade(p, n, albedo); depth = (viewProjection * (p, 1)).w
+**Also required.** The scene and the light as the README gives them: the checks read the picture where these numbers
+put things. The shadow ray from the point lifted 0.001 along its normal, as the README gives it; no run here left the
+lift out, so it is checked only by reading.
+
+**Write** in `scene.comp`: `kSun`, `kWallZ`, `kBalls` and `kBallColours` as the README gives them; `Even`, `HitBall`,
+`Hit` (the distance, with the normal and the albedo as `out` parameters) and `Shade`; and in `main`, in place of the
+ray's colour, the [[surface]]'s colour and its depth.
+
+@details Need a reminder? out parameters in GLSL
+A GLSL parameter marked `out` is written by the function and copied back into the caller's variable when it returns,
+so `float Hit(vec3 o, vec3 d, out vec3 n)` gives back a distance and a normal. One marked `inout` is copied in as well.
+@end
+
+@nudge
+Five things can meet the ray. Which of their distances is the [[surface]], and which never count?
+
+@nudge
+A point in a ball's shadow: which part of `0.3 + 0.7 lit` is left?
 
 @mine
 
-@seen The scene in the top-left panel: the checkered floor and wall, the red ball in front, the gold one behind it, the green one to the right, each with its shadow. Still 1 of 9.
+@seen The scene in the top-left panel: the checkered floor and wall, the red ball in front, the gold one behind it, the green one to the right, each with its shadow. Still 1 of 9: the checks read the other three panels.
 
-## Step 11 · Motion vectors {think}
+## Step 11 · Motion vectors {think sim=11}
 
-@job
 The motion vector of every pixel, and last frame's camera to work it out with. The app keeps each frame's
-[[view]]-projection matrix and gives it to the next frame as `previousViewProjection` (on the first frame, this frame's
-own). `scene.comp` takes p through last frame's matrix, the divide by w and the viewport transform to a position in
-pixels, and stores that position less the pixel's centre, with the w, p's depth in last frame's [[view]], beside it.
-`reproject.comp` draws the motion vectors in the top-right panel.
+[[view]]-projection matrix and gives it to the next frame as `previousViewProjection`; frame 0 has no last frame and
+gives its own, so its motion vectors are 0. `scene.comp` stores each pixel's motion vector; `reproject.comp` draws them
+in the top-right panel.
 
-@idea
-1. **Last frame's camera is the app's to keep.** The shaders see one frame. The app writes the matrix it used into a
-   member after recording, and the next frame hands it over as last frame's; the first frame has none, and hands over
-   its own, so its motion vectors are 0.
-2. **Lesson 24's two steps.** `previousViewProjection x (p, 1)` is last frame's clip position. Divided by its w it is
-   in normalised device coordinates, -1 to 1 across; the viewport transform makes it pixels,
-   `x_f = (width / 2) x_d + width / 2` for a viewport at (0, 0), and the same for y with the height
-   ([Lesson 24](lesson:24#step-12), Step 12, is the function that does both). No flip of y here: the projection has one
-   (`Common::Perspective`), and the framebuffer's y runs down as the image's rows do.
-3. **Less the pixel's centre.** In those coordinates pixel (x, y) covers x to x + 1, its centre at x + 0.5; the motion
-   vector is last frame's position less that centre: 0 for a point that did not move on the screen.
-4. **Its depth there, kept for later.** The same clip position's w is p's depth along last frame's [[view]], the depth
-   last frame stored at its pixel if it saw p. The motion target keeps it in its third channel for Step 13.
-5. **Drawn as colours.** Red is the motion across, green the motion down, each `0.5 + motion / 32`: grey where nothing
-   [[moved]], and as far as 16 pixels either way before the colour stops at 0 or 1.
+**The maths, whole.**
+
+- **Last frame's clip position.** `previous = previousViewProjection x (p, 1)`: where last frame's camera put p,
+  before the divide.
+- **Lesson 24's two fixed steps.** Divided by its w, it is in normalised device coordinates, -1 to 1 across
+  ([Lesson 24](lesson:24#step-1), Step 1). The viewport transform makes pixels, `x_f = (width / 2) x_d + width / 2`,
+  and the same for y with the height ([Lesson 24](lesson:24#step-5), Step 5). No flip of y: `Common::Perspective` has
+  one, and the framebuffer's y runs down as the image's rows do.
+- **Less the pixel's centre.** There pixel (x, y) covers x to x + 1, its centre at x + 0.5: the motion vector is last
+  frame's position less `pixel + 0.5`, 0 for a point that did not move on the screen.
+- **Its depth there, kept.** `previous.w` is p's depth along last frame's [[view]]: the motion target keeps it as its
+  z, for Step 13.
+- **Drawn as colours.** Red `0.5 + motion.x / 32`, green `0.5 + motion.y / 32`, blue 0.5: grey where nothing [[moved]],
+  and up to 16 pixels either way before a colour stops at 0 or 1.
 
 @figure motion
 
-@plan
-1. `Hindsight.hpp`: a `glm::mat4` member `previousViewProjection_`, the identity.
-2. `ExecuteIteration`: the camera's `previousViewProjection` is this frame's matrix on frame 0, else
-   `previousViewProjection_`. After ending the command buffer, before the submit, `previousViewProjection_` takes this
-   frame's matrix.
-3. `scene.comp`, at the end of `main`: `previous` is `previousViewProjection` times p; its x and y over its w, times
-   `0.5`, plus `0.5`, times the size, is last frame's position; `imageStore()` into `motion` that position less the
-   pixel plus `0.5`, then `previous` w, then `0.0`.
-4. `reproject.comp`: `m`, `imageLoad()` of `motion` at the pixel; in place of the top-right panel's black, `Put()` of
-   `0.5` plus `m` x and y over `32.0`, blue `0.5`.
+Pixel (90, 160) of frame 2, the red ball (`Point` is Step 10's [[surface]], in C++; `ViewProjection(f, step)` Step 9's
+matrix of frame f):
 
-@rules
-last frame's matrix kept by the app and given to the next frame; on frame 0 this frame's | the motion vectors are between this frame and the last. Measured with this frame's matrix given as last frame's every frame: every motion vector 0, 2 of 9 (run a09).
-last frame's clip position divided by its w before the viewport transform | Lesson 24, Step 1: a clip position becomes coordinates on the screen only after the divide. Measured without it: every motion vector at a limit of the colour, 3 of 9 (run a07).
-the viewport transform `(x_d / 2 + 1 / 2) x width`, and the same for y, with no flip of your own | the projection already turns y over (`Common::Perspective`), and the framebuffer's y runs down. Measured with y turned over again: the motion's green 0 or 255, 3 of 9 (run a08).
-the motion vector last frame's position less the pixel's centre, `pixel + 0.5` | a point that stayed put must give 0. Measured less the pixel's corner: each motion colour 4 steps off, 4 of 9 (run a10).
-the motion target's z the w of last frame's clip position | Step 13 compares last frame's stored depth with it. Measured with this frame's w instead: the near floor disoccluded once Step 13 tests, 7 of 9 (run a03).
-the panel `(0.5 + motion / 32, 0.5)` | the checks read the motion vectors in these colours.
+```
+glm::vec3 p = Point(2, 0.3f, 90, 160);                               // Step 10's point on the red ball
+glm::vec4 previous = ViewProjection(1, 0.3f) * glm::vec4(p, 1.f);   // (-0.547, 0.639, 2.650, 2.747): frame 1's clip position
+glm::vec2 ndc = glm::vec2(previous) / previous.w;                    // (-0.199, 0.233): the divide by w
+glm::vec2 at = (ndc * 0.5f + 0.5f) * 256.f;                          // (102.53, 157.77): the viewport transform, in pixels
+glm::vec2 motion = at - (glm::vec2{90.f, 160.f} + 0.5f);             // (12.03, -2.73): 12 right, 2.7 up
+glm::vec3 shown{0.5f + motion.x / 32.f, 0.5f + motion.y / 32.f, 0.5f};  // bytes 223, 106, 128
+```
 
-@checks The four motion checks start passing: the three motion vectors, and "The targets are half the output's size", which reads the motion panel's corner. 5 of 9.
+The spec's pixel (346, 160), in the motion panel, asks for exactly these bytes, within 2.
 
+@question 128 0
+**The middle.** A point at x_d = 0, the targets 256 wide: its x in pixels?
 @hint
-`previous.xy / previous.w` divides both at once. The trap: the matrix the app keeps is written after the frame's
-`Camera` is filled, so this frame reads last frame's.
+(x_d / 2 + 1/2) x 256.
+@worked
+0.5 x 256 = 128.
+@end
 
-@pseudo
-Hindsight.hpp: glm::mat4 previousViewProjection_ = identity
-ExecuteIteration: camera.previousViewProjection =
-                      index == 0 ? vp : previousViewProjection_
-    ... after vkEndCommandBuffer: previousViewProjection_ = vp
+@question 12.68 0.01
+**The near floor.** Pixel (194, 240): frame 1 put its point at x 207.18. Its motion across?
+@hint
+Less the pixel's centre.
+@worked
+207.18 - 194.5 = 12.68.
+@end
 
-scene.comp main, at the end:
-    previous = previousViewProjection * (p, 1)
-    at = (previous.xy / previous.w * 0.5 + 0.5) * size
-    motion = (at - (pixel + 0.5), previous.w, 0)
-reproject.comp main: m = motion[pixel]
-    Put(pixel + (width, 0), (0.5 + m.xy / 32, 0.5))
+@question 229 0
+**Its red byte.** 0.5 + 12.68 / 32, as an 8-bit byte?
+@hint
+Times 255, rounded to the nearest.
+@worked
+0.896 x 255 = 228.5, which rounds to 229: the spec's pixel (450, 240) asks for 229.
+@end
+
+@question 16 0
+**The colour's reach.** How many pixels of motion take red to 1?
+@hint
+0.5 + m / 32 = 1.
+@worked
+m = 16.
+@end
+
+@question -5.45 0.01
+**Off the left.** Pixel (4, 4)'s point has x_d -1.0426 in frame 1. Its x in pixels?
+@hint
+The same viewport transform; nothing stops it going below 0.
+@worked
+(-1.0426 x 0.5 + 0.5) x 256 = -5.45: left of frame 1's picture, which Step 12 calls off-screen.
+@end
+
+**Write** in `Hindsight`: `previousViewProjection_`, a `glm::mat4` starting as the identity, given as the camera's
+`previousViewProjection` on every frame but frame 0, which gives its own; it takes this frame's matrix after the frame
+is recorded. In `scene.comp`: the motion target's texel, (motion x, motion y, `previous.w`, 0). In `reproject.comp`:
+the top-right panel, `(0.5 + m.xy / 32, 0.5)`, `m` the motion target at the pixel. Its edge cases: x and y both divided
+by w before the viewport transform; no flip of y of your own; less the pixel's centre, not its corner.
+
+@byhand
+Q: Last frame's clip position not divided by its w?
+A: Every motion vector wrong, most at a limit of the colour, and the near floor off-screen once Step 12 tests: 3 of 9 (run a07).
+Q: y turned over in the viewport transform, `(1 - y_d) / 2 x height`?
+A: The motion's green comes out 0 or 255: 3 of 9 (run a08). The projection already turns y over.
+Q: This frame's matrix given as last frame's, every frame?
+A: Every motion vector 0, grey: 2 of 9 (run a09). Once Steps 12 and 13 test, everything that [[moved]] is disoccluded, nothing is off-screen, and the left edge reads magenta, 0.583.
+Q: Less the pixel's corner, `pixel`, not its centre?
+A: Half a pixel is 0.5 / 32 of the colour, 4 steps of 255, which the checks' tolerance of 2 catches: each motion colour 4 steps off, the classes 0.273, 4 of 9 (run a10).
+Q: The motion target's z this frame's w, not `previous.w`?
+A: Once Step 13 tests, the near floor is disoccluded, 0.556, and the classes 0.480: 7 of 9 (run a03).
+
+@nudge
+The divide by w and the viewport transform: which comes first?
+
+@nudge
+A point that did not move on the screen must give 0. Which point of its pixel do you subtract?
 
 @mine
 
-@seen The motion vectors in the top-right panel: the near floor pink, the wall teal, each ball a disc of its own motion, the red ball pinkest: what is nearer [[moved]] further. 5 of 9.
+@seen The motion vectors in the top-right panel: the near floor pink, the wall teal, each ball a disc of its own motion, the red ball pinkest: what is nearer [[moved]] further. 5 of 9: the three motion checks pass, "The targets are half the output's size", which reads the motion panel's corner, and "And its history is not used", the history still black.
 
-## Step 12 · Back into last frame {think}
+## Step 12 · Back into last frame {think sim=12}
 
-@job
-`reproject.comp` again, and one line of the app: the app says whether there is a last frame (`hasHistory`, 0 on
-frame 0). For each pixel, the pixel of last frame its motion vector leads to: the position, the pixel's centre plus
-the motion vector, rounded down. Outside the targets, or with no last frame, the pixel is off-screen, amber; for now
-every other pixel is valid, dark green, and last frame's colour there is drawn as the history. The bottom-left panel
-shows the history, black where there is none; the bottom-right the classes.
+`reproject.comp` again, and one line of the app: the camera's `hasHistory`, 0 on frame 0 and 1 after. For each pixel,
+the pixel of last frame its motion vector leads to. Off-screen, amber, where there is none; for now every other pixel
+is valid, dark green, with last frame's colour there drawn as its history. The bottom-left panel shows the history,
+black where there is none; the bottom-right the classes.
 
-@idea
-1. **Rounded down, not towards 0.** Pixel 7 covers 7.0 to 8.0, so the pixel a position falls in is the position
-   rounded down. A conversion to `int` rounds towards 0, the same for every position at or above 0 and wrong just left
-   of the picture: -0.6 would become pixel 0, on the picture, where it should be pixel -1, off it. `floor` first.
-2. **Off-screen before anything is read.** A pixel outside the targets was outside last frame's picture: last frame
-   never saw it. The test comes first, and only a pixel inside is read: a read outside an image is undefined without
-   the robustness features ([Lesson 94](lesson:94#step-2), Step 2, measured what this GPU returned).
-3. **A stand-in for the depth test.** For now, every pixel on screen is valid, and its history is last frame's colour
-   there. Step 13 adds the test; until then the floor beside each ball shows the ball a second time, a crescent of it:
-   the ghost Part 1's Step 4 measured.
+**The maths, whole.**
+
+- **Rounded down, not towards 0.** Pixel 7 covers 7.0 to 8.0, so last frame's pixel is `floor(pixel + 0.5 + motion)`.
+  A conversion to `int` rounds towards 0: the same at or above 0, and wrong just left of the picture. (Part 1
+  numbered pixel centres 0, 1, 2 and added a half before rounding down; here the centres are at x + 0.5, and the
+  position rounded down is the same pixel.)
+- **Off-screen first.** With no last frame, or a pixel outside 0 to the targets' size either way, last frame never saw
+  it. The test comes before any read: a read outside an image is undefined without the robustness features
+  ([Lesson 94](lesson:94#step-2), Step 2).
+- **A stand-in.** For now every pixel on screen is valid, its history last frame's colour there. Step 13 adds the depth
+  test; until then the floor beside each ball shows the ball a second time: Part 1's ghost (Step 4).
 
 @figure tests_a
 
-@plan
-1. `ExecuteIteration`: the camera's `hasHistory` is `0u` on frame 0, else `1u`.
-2. `reproject.comp`: the constants `kValid`, `kOffScreen` as the README gives them.
-3. `main`, after `m`: `from` is `floor()` of the pixel plus `0.5` plus `m` x and y, as integers.
-4. The class starts as `kOffScreen` and the history as black. If `hasHistory` is not `0u` and `from` is at least 0
-   both ways and below the size both ways: for now, the class `kValid` and the history `imageLoad()` of
-   `previousColour` at `from`.
-5. In place of the bottom panels' black: `Put()` the history at the pixel plus the height down, and the class at the
-   pixel plus the size.
+Pixel (9, 0) of frame 2, at the top of the wall (`Motion(f, x, y)` is the motion target's texel, as Step 11 stores it):
 
-@rules
-last frame's pixel `floor(pixel + 0.5 + motion)`, rounded down | the pixel the position falls in. Measured with a conversion to int instead: 9 of 9, the classes 0.268: it differs only for positions between -1 and 0, 172 pixels here (run a04). Checked only by reading it; fixit 147a is about it. Measured with the pixel's corner, `pixel + motion`: 917 more pixels disoccluded, the classes 0.274, 8 of 9 (run a06).
-off-screen when there is no last frame, or that pixel is outside the targets, tested before any read | last frame never saw it. Measured with no off-screen test: the left edge magenta, 8 of 9 (run a05).
-the colours valid (0.15, 0.4, 0.2), off-screen (1.0, 0.8, 0.2), the history black where there is none | the checks read the classes by these colours.
+```
+glm::vec4 m = Motion(2, 9, 0);                       // (-9.744, 1.985, 6.194, 0): Step 11's, at pixel (9, 0), the wall
+glm::vec2 at = glm::vec2{9.f, 0.f} + 0.5f + glm::vec2(m);   // (-0.244, 2.485): just left of frame 1's picture
+glm::ivec2 from = glm::ivec2(glm::floor(at));        // (-1, 2): left of pixel 0, off-screen
+glm::ivec2 truncated = glm::ivec2(at);               // (0, 2): rounded towards 0, onto the picture
+```
 
-@checks "The floor finds its history" and "What last frame never saw is off-screen" start passing, and "And its history is not used" fails now: with no depth test the history shows the red ball a second time beside itself. 6 of 9.
-
+@question -1 0
+**Rounded down.** floor(-0.244)?
 @hint
-`ivec2(floor(v))` turns a rounded-down `vec2` into whole pixels; `all(greaterThanEqual(...))` and
-`all(lessThan(...))` test both coordinates at once. The trap: test before you read.
+The whole number at or below it.
+@worked
+-1: pixel -1, off the picture.
+@end
 
-@pseudo
-ExecuteIteration: camera.hasHistory = index == 0 ? 0 : 1
+@question 0 0
+**Towards 0.** A conversion of -0.244 to `int`?
+@hint
+The fraction is dropped.
+@worked
+0: pixel 0, on the picture.
+@end
 
-reproject.comp main, after m:
-    from = ivec2(floor(pixel + 0.5 + m.xy))
-    cls = kOffScreen; kept = black
-    hasHistory and from inside 0 to size:
-        cls = kValid; kept = previousColour[from]       (until Step 13)
-    Put(pixel + (0, height), kept); Put(pixel + size, cls)
+@question -8 0
+**Further left.** Pixel (2, 60)'s position is (-7.614, 63.393). Last frame's pixel across?
+@hint
+Rounded down.
+@worked
+floor(-7.614) = -8: off-screen. A conversion to `int` would give -7, off-screen too.
+@end
+
+@question 255 0
+**The right edge.** A position of 255.7 across, the targets 256 wide. Last frame's pixel across?
+@hint
+Pixel 255 covers 255.0 to 256.0.
+@worked
+255: the last column, on the picture. 256.0 would be pixel 256, off it.
+@end
+
+**Write** in `reproject.comp`: `kValid` and `kOffScreen` as the README gives them; `from`; the class, off-screen to
+start with, and the history, black; for now valid with last frame's colour where `from` is on screen; the history at
+`pixel + (0, height)` and the class at `pixel + size`. In `Hindsight`: `hasHistory`. Its edge cases: off-screen when
+`hasHistory` is 0; `from` rounded down; on screen means at least 0 and below the size, both ways; nothing read before
+that test; the history black unless the pixel is valid.
+
+@byhand
+Q: A conversion to `int` in place of `floor`?
+A: All nine pass (run a04). It differs from `floor` only for positions between -1 and 0: 172 pixels of frame 2, at the left edge, which it brings onto the picture as valid. The classes move from 0.269 to 0.268, inside their range (`renders/counts.out`: 62,362 valid where the app has 62,190). Checked only by reading; fixit 147a is about this very mistake.
+Q: Last frame's position from the pixel's corner, `pixel + motion`?
+A: Half a pixel off: a neighbour is fetched for many pixels, and 917 more of them come out disoccluded once Step 13 tests, 2,339 where the app has 1,422 (`renders/counts.out`). Only "The classes in proportion" catches it, 0.274: 8 of 9 (run a06).
+Q: No off-screen test?
+A: The left edge is read outside the targets, and what this GPU returned there matched no depth: magenta where it should be amber, 0.583, 8 of 9 (run a05). Vulkan does not define what such a read returns without the robustness features.
+
+@nudge
+Where is pixel -1? Which rounding puts a position of -0.244 there?
+
+@nudge
+What must be true of `from`, both ways, before you read last frame's targets there?
 
 @mine
 
-@seen The bottom-left panel shows last frame's colour brought back: the same picture, black down the left edge, where last frame's picture did not reach, and the red ball doubled at its right edge. The classes are dark green, with amber down the left edge and at the bottom right. 6 of 9: the depth test is Step 13's.
+@seen The bottom-left panel shows last frame's colour brought back: the same picture, black down the left edge, where last frame's picture did not reach, and the red ball doubled at its right edge. The classes are dark green, with amber down the left edge and at the bottom right. 6 of 9: "The floor finds its history" and "What last frame never saw is off-screen" pass, and "And its history is not used" fails now, the history showing the red ball a second time beside itself.
 
-## Step 13 · The depth test {quick}
+## Step 13 · The depth test {think sim=13}
 
-@job
-`reproject.comp` again: the stand-in that called every pixel on screen valid becomes the depth test. A pixel whose
-last frame's depth, at the pixel it leads to, is not p's depth in last frame's [[view]] to within 1% of it is
-disoccluded: magenta, and no history, since last frame saw something else there. The rest stay valid, as in Step 12.
+`reproject.comp` again: the stand-in that called every pixel on screen valid becomes the depth test. A pixel whose last
+frame's depth at `from` is not p's depth in last frame's [[view]], to within 1% of it, is disoccluded: magenta, and no
+history, since last frame saw something else there.
 
-@idea
-1. **Two depths along one [[view]].** Last frame stored, at each pixel, the depth of what it saw along its own
-   [[view]]. The motion target holds p's depth along that same [[view]]. If last frame saw p there, the two are one
-   depth, give or take a rounding; if a ball stood in front, the stored one is smaller.
-2. **Within 1% of it.** Last frame stored the depth at its pixel's centre, and p lands anywhere in that pixel: equal
-   means within a tolerance, and one that grows with the depth (Part 1's Step 2). An absolute 0.000001 lets nearly nothing
-   through.
+**The maths, whole.**
 
-@figure tests_a
+- **Two depths along one [[view]].** Last frame stored, at each pixel, the depth of what it saw along its own [[view]].
+  The motion target's z holds p's depth along that same [[view]]. If last frame saw p there, the two are one depth,
+  give or take; if something stood in front, the stored one is smaller.
+- **Within 1% of it.** Last frame stored the depth at its pixel's centre, and p lands anywhere in that pixel: equal
+  means within a tolerance that grows with the depth (Part 1, Step 2). `|seen - m.z| > 0.01 m.z` is disoccluded.
+- **No history then.** Last frame's colour there is another [[surface]]'s.
 
-@plan
-1. `reproject.comp`: the constant `kDisoccluded` as the README gives it.
-2. In place of the stand-in: `seen` is `imageLoad()` of `previousDepth` at `from`, its r. If `abs()` of `seen` less
-   `m` z is above `0.01` times `m` z: the class `kDisoccluded`. Else the class `kValid` and the history
-   `imageLoad()` of `previousColour` at `from`.
+Pixel (134, 143) of frame 2, the floor right of the red ball, where the spec's first check reads (`Depth(f, at)` is
+frame f's depth target at `at`):
 
-@rules
-disoccluded when last frame's depth there and p's depth in last frame's [[view]] differ by more than 1% of the latter | last frame saw something nearer there. Measured with no test: the hidden floor valid and the red ball twice, 6 of 9 (run a01). With an absolute 0.000001: the near floor disoccluded, 7 of 9 (run a02).
-no history for a disoccluded pixel | last frame's colour there is another [[surface]]'s: "And its history is not used" reads it black.
+```
+glm::vec4 m = Motion(2, 134, 143);                   // (-2.261, 0.555, 5.211, 0): pixel (134, 143), the floor
+glm::ivec2 from = glm::ivec2(glm::floor(glm::vec2{134.f, 143.f} + 0.5f + glm::vec2(m)));   // (132, 144)
+float seen = Depth(1, from);                         // 2.978: frame 1 saw the red ball there
+bool disoccluded = std::abs(seen - m.z) > 0.01f * m.z;   // yes: 2.233 apart, more than 0.052
+```
 
-@checks "The floor the red ball hid last frame is disoccluded", "And its history is not used" and "The classes in proportion" pass: all nine pass.
+Worked so for every pixel of frame 2 on the CPU, the classes come out 62,190 valid, 1,422 disoccluded and 1,924
+off-screen: the GPU's own counts (`renders/counts.out`).
 
+@question 0.052 0.001
+**The tolerance.** 1% of m.z, 5.211?
 @hint
-GLSL's `abs`. The test is one `if`; the valid branch is Step 12's stand-in, [[moved]] into the `else`.
+A hundredth.
+@worked
+0.052.
+@end
 
-@pseudo
-in reproject.comp, in place of Step 12's stand-in:
-    seen = previousDepth[from].r
-    |seen - m.z| > 0.01 * m.z: cls = kDisoccluded
-    else: cls = kValid; kept = previousColour[from]
+@question 2.233 0.001
+**How far apart.** |2.978 - 5.211|?
+@hint
+The ball is nearer than the floor.
+@worked
+2.233: far more than 0.052, so disoccluded.
+@end
+
+@question 0.0045 0.0002
+**The valid floor.** Pixel (54, 224): m.z 2.8601, and frame 1's depth at `from` 2.8556. How far apart?
+@hint
+Subtract.
+@worked
+0.0045, under 1% of 2.8601, 0.0286: valid.
+@end
+
+**Write** in `reproject.comp`: `kDisoccluded` as the README gives it, and the test in place of the stand-in. Its edge
+cases: `seen` is last frame's depth at `from`; the tolerance is 1% of `m.z`, not a fixed amount; the history is taken
+only in the valid branch.
+
+@byhand
+Q: No depth test: every pixel on screen valid?
+A: The floor the red ball hid in frame 1 comes out valid, 0.250, and its history pastes the ball a second time beside itself, 0.377 where it should be black: 6 of 9 (run a01, pictured in Step 6).
+Q: The depths compared to an absolute 0.000001?
+A: The near floor disoccluded, 0.583: 7 of 9 (run a02). Pixel (54, 224)'s two depths are 0.0045 apart.
+
+@nudge
+Which depth is p's depth in last frame's [[view]]: this frame's, or the motion target's z?
+
+@nudge
+1% of which of the two depths?
 
 @mine
 
 @seen Magenta crescents beside each ball, where the floor or the wall came into [[view]], and the history black in them. App A passes all five stages, 9 of 9.
 
-## Step 14 · App B: the app, its options, and a device {quick}
+## Step 14 · App B: the app, its options, and a device {quick sim=14}
 
-@job
-The three C++ files of App B, in a first form that runs: `main.cpp`, `Ghosts.hpp` and `Ghosts.cpp`. The class
-`Apps::Ghosts` declares two options, `--step` (how far the camera slides each frame, 0.05) and `--seed` (mixed into
-every pixel's random numbers, 147); makes a device that can dispatch; and each frame clears the target to one dark
-grey and leaves it in the layout the framework expects. A device that cannot be made comes back from `Setup` as an
-error.
+App B's first form: Step 8's three files again, the class renamed `Ghosts`, a second option, and Step 8's grey until
+Step 15 draws. Its camera is App A's, a sixth of the step:
 
-@idea
-1. **The same shape as App A.** The class, `main`, options read into members before `Setup`, `RunSteps`, Step 8's
-   device, and Step 8's clear, a stand-in until Step 15 draws.
-2. **A seed.** App B's picture is made of random samples. The seed decides which, so that a run can be repeated
-   exactly, or with other numbers.
+```
+float step = 0.05f;                                  // --step's default: a sixth of App A's 0.3
+glm::vec3 eye = kStart + 23.f * step * kSlide;       // (-0.05, 1.9875, 4.2): frame 23, the last, which the checks read
+```
 
-@plan
-1. `main.cpp`: include `Framework/Run.hpp` and `Ghosts.hpp`; `main` returns what `FRG::Framework::Run` gives for
-   `Apps::Ghosts`.
-2. `Ghosts.hpp`: the class `Ghosts`, final, in the namespace `Apps`, derived from `FRG::Framework::App`, with a
-   constructor, `Setup`, `ExecuteIteration`, a `float` member `step_` of `0.05f` and a `uint32_t` member `seed_` of
-   `147u`.
-3. `Ghosts.cpp`: the constructor passes `"Ghosts"` and a one-line brief to `App`, and calls
-   `AddOption()` of `"step"` into `step_` and of `"seed"` into `seed_`.
-4. `Setup`: `RunSteps()` of one step, `"device"`: a `DeviceFeatureSet`, `ComputeOperations()`, given to
-   `CreateDevice()`, [[moved]] in.
-5. `ExecuteIteration`: as Step 8's: begin the command buffer; the target to `VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL`,
-   cleared to `0.1f` grey, to its `FinalLayout()`; end it; return what `Submit()` returns.
+**The contract.** The constructor declares `step` (0.05) and `seed` (mixed into every pixel's random numbers, 147).
+`Setup` runs Step 8's `"device"`. Each frame clears the whole target to Step 8's grey, leaves it in `FinalLayout()`,
+and submits once.
 
-@rules
-the class `Apps::Ghosts` in `Source/Ghosts.hpp` and `Source/Ghosts.cpp`; the options `step`, default 0.05, and `seed`, default 147 | the README asks for these names, and the checks run with the defaults: the ghosts they read are this step's.
+App B's picture is made of random samples: the seed decides which, so that a run can be repeated exactly, or with
+other numbers.
 
-@checks Three checks pass by accident: an even grey has no spread at all, and three checks ask for little spread.
+**Also required.** The class `Apps::Ghosts`, final, in `Source/Ghosts.hpp` and `Source/Ghosts.cpp`, `main.cpp` only
+running it. The checks run with the defaults: the ghosts they read are this step's.
 
-@hint
-Step 8 again, with a new name and a second option.
-
-@pseudo
-main(argc, argv): return Run<Apps::Ghosts>(argc, argv)
-Ghosts(): App("Ghosts", "Accumulation, reprojected: ...")
-    AddOption("step", "How far the camera slides each frame", step_)
-    AddOption("seed", "Mixed into every pixel's random numbers", seed_)
-Setup: RunSteps("Setup", { "device": features.ComputeOperations();
-                           return CreateDevice(move(features)) })
-ExecuteIteration: as Step 8's: the target cleared to (0.1, 0.1, 0.1, 1)
+**Write** `main.cpp`, `Ghosts.hpp` and `Ghosts.cpp`.
 
 @mine
 
-@seen Every stage runs, and the grey frame is checked: 3 of 7.
+@seen Every stage runs, and the grey frame is checked: 3 of 7. An even grey has no spread at all, and three checks ask for little spread.
 
-## Step 15 · The images, the camera, and one sample {think}
+## Step 15 · The images, the camera, and one sample {think sim=15}
 
-@job
-`MakeImages`: the width checked against three square panels; two pairs of a depth image (one panel's size,
-`R32_SFLOAT`) and an average image (three panels, `R32G32B32A32_SFLOAT`); the picture, the output's size.
-`MakeCamera` as App A's. `MakePipeline`: one set layout of six bindings, two sets, one invocation a pixel of one panel,
-and one compute pipeline, `Shaders/accumulate.comp`. Each frame: the camera into the buffer (with the frame's index
-and the seed), the images to `GENERAL` on the first frame, the barrier from last frame, the dispatch, and the blit.
-`accumulate.comp`, new: App A's scene on a plain floor and wall, one random sample of each pixel's light, shown for
-now in all three panels as it is, and this frame's depth at each pixel, stored as a depth buffer holds it, the clip
-position's z over its w, for next frame. A width that is not three times the height ends `Setup` with `InvalidArgument`.
+`Setup` gains `"images"`, `"camera"` and `"pipeline"`, and each frame dispatches `Shaders/accumulate.comp`, new: App
+A's scene on a plain floor and wall, one random sample of each pixel's light, shown for now in all three panels, and
+this frame's depth, kept for the next. Pixel (25, 230) of frame 23, the floor (`Hash`, `RandomUnit` and `Blocked` are
+the README's functions, in C++, and `kFloor` its floor's colour):
 
-@idea
-1. **One invocation, three panels.** Each invocation is one pixel of one panel and writes all three panels' pixels:
-   the same sample s goes into each, so the panels differ only in what they do with last frame.
-2. **Averages that last, with their count.** Each panel's average so far, and how many frames it holds, live in one
-   `rgba32f` texel: rgb the average, a the frames. 32-bit floats, since an average of many frames in 8 bits stops
-   getting better ([Lesson 138](lesson:138#step-5), Step 5). Two pairs, as App A's targets: frame f writes pair f % 2
-   and reads the other.
-3. **One sample of the light.** A direction to the sun's disc, the sun's direction plus 0.12 of a random unit vector,
-   and a direction to the sky, the normal plus a random unit vector, which is cosine-weighted about the normal. Each
-   brings its light, `0.7 max(n . sun, 0)` and `0.45`, unless a ball or the wall is in the way: 0 or all of it, so a
-   pixel near a ball is light one frame and dark the next. That is the noise the averages take away.
-4. **Random numbers of every pixel and frame.** The "lowbias32" hash of the pixel's index, mixed with a hash of the
-   frame's index and the seed; each number the state hashed again, its top 24 bits over 2^24. Another frame, other
-   numbers: the average of frames is an average of different samples.
-5. **The same camera, the same ray.** App A's camera with a step of 0.05 and the aspect 1, and the ray through the
-   pixel's centre of Step 9.
-6. **This frame's depth, kept for next frame.** Step 18's right panel asks, at each pixel, what last frame saw there:
-   it needs last frame's depth. So every frame leaves its depth behind from this step on, in the depth image of the
-   pair it writes, and the next frame finds it in the other. App B stores it as a depth buffer would, the z of
-   `viewProjection x (p, 1)` over its w: from 0 at the near plane to 1 at the far one ([Lesson 43](lesson:43#step-1),
-   Step 1). Nothing reads it until Step 18, which turns it back into a depth before it compares two. Write it now all
-   the same: a `depth` the shader declares and binds but never writes stops `RunApps` at stage 4 (measured; the rule
-   below has the layer's words).
+```
+glm::vec3 p = Point(23, 0.05f, 25, 230);                         // (-1.104, 0, 1.817): pixel (25, 230) of frame 23, the floor
+glm::vec3 n{0.f, 1.f, 0.f}, o = p + 0.001f * n;                  // its normal, and the point lifted off it
+uint32_t state = Hash((230u * 256u + 25u) ^ Hash(23u * 0x9e3779b9u + 147u));   // 363152517
+glm::vec3 sun = glm::normalize(kSun + 0.12f * RandomUnit(state)); // (0.305, 0.825, 0.475): inside the sun's disc
+glm::vec3 sky = glm::normalize(n + RandomUnit(state));            // (-0.038, 0.937, -0.347): back, towards the wall
+bool sunBlocked = Blocked(o, sun), skyBlocked = Blocked(o, sky);  // false and true: the wall rises for ever
+glm::vec3 s = kFloor * (0.7f * std::max(glm::dot(n, sun), 0.f));  // (0.462, 0.445, 0.404): the sun's light alone
+glm::vec4 clip = ViewProjection(23, 0.05f) * glm::vec4(p, 1.f);   // w 2.898: p's depth along the view
+float stored = clip.z / clip.w;                                   // 0.966: what the depth image keeps
+```
 
-@figure panels
+- **One invocation, three panels.** Each invocation is one pixel of one panel and writes that pixel in all three: the
+  same sample `s` in each, so the panels differ only in what they do with last frame.
+- **Averages that last, with their count.** Each panel's average so far and its frames live in one `rgba32f` texel:
+  rgb the average, a the frames. 32-bit floats, since an average of many frames in 8 bits stops getting better
+  ([Lesson 138](lesson:138#step-5), Step 5). Two pairs, as App A's targets: frame f writes pair f % 2.
+- **One sample of the light.** A direction to the sun's disc and one to the sky, the normal plus a random unit vector,
+  which is cosine-weighted about the normal. Each brings its light, `0.7 max(n . sun, 0)` and `0.45`, unless a ball or
+  the wall is in the way: 0 or all of it, so a pixel is light one frame and dark the next. That is the noise the
+  averages take away.
+- **Random numbers of every pixel and frame.** The state is `Hash` of the pixel's index, y times the panel's width plus
+  x, exclusive-or'd with a hash of the frame and the seed; each number is the state hashed again, its top 24 bits over
+  2^24. Another frame, other numbers.
+- **This frame's depth, kept.** Step 18 asks what last frame saw at a pixel: it needs last frame's depth. App B stores
+  it as a depth [[buffer]] would, z / w of the clip position, from 0 at the near plane to 1 at the far one
+  ([Lesson 43](lesson:43#step-1), Step 1).
 
-@plan
-1. `Ghosts.hpp`: the struct `Camera`: App A's three matrices and eye, then `uint32_t` `frame`, `seed` and
-   `hasHistory`, and a `float` `stillWeight`. `MakeImages()`, `MakeCamera()`, `MakePipeline()`; the members `depth_`
-   and `average_` (arrays of two optional images), `picture_`, `camera_`, `setLayout_`, `sets_`, `set_`,
-   `accumulate_` and `groups_`.
-2. `Ghosts.cpp`: `kPanels` of `3u`, `kGroup` of `8u`, a `static_assert` that `Camera` is `224u` bytes, and App A's
-   camera constants. `Setup`: the steps `"images"`, `"camera"` and `"pipeline"`.
-3. `MakeImages`: if the width is not `kPanels` times the height, return `InvalidArgument`. A lambda that builds an
-   image of a width by the height, a format, a usage and a name. For k of 0 and 1: `depth_` k, the height wide,
-   `VK_FORMAT_R32_SFLOAT`; `average_` k, `kPanels` times the height wide, `VK_FORMAT_R32G32B32A32_SFLOAT`; both
-   `VK_IMAGE_USAGE_STORAGE_BIT`. `picture_`: `kPanels` times the height, `VK_FORMAT_R8G8B8A8_UNORM`,
-   `VK_IMAGE_USAGE_STORAGE_BIT` and `VK_IMAGE_USAGE_TRANSFER_SRC_BIT`.
-4. `MakeCamera`: as App A's.
-5. `MakePipeline`: a set layout for the compute stage, binding 0 a uniform buffer and 1 to 5 storage images; an
-   allocator of two sets, each one uniform buffer and five storage images; for k of 0 and 1, set k: 0 the camera's
-   buffer, 1 `depth_` k, 2 `depth_` of 1 less k, 3 `average_` k, 4 `average_` of 1 less k, 5 the picture, each in
-   `VK_IMAGE_LAYOUT_GENERAL`.
-6. `DispatchFor()` of the height by the height in groups of 8 by 8, `ValidateDispatch()` as App A's, a log line; the
-   pipeline from `"Shaders/accumulate.comp"` with the set layout.
-7. `ExecuteIteration`: App A's eye and matrix, with the aspect `1.0f`; a `Camera` with the matrix, its inverse, the
-   eye, the frame's index and `seed_`; `Write()` and `Flush()`.
-8. After beginning, in place of the clear: on frame 0 the four images from `VK_IMAGE_LAYOUT_UNDEFINED` to
-   `VK_IMAGE_LAYOUT_GENERAL`; App A's barrier at the start of the frame; the picture to `VK_IMAGE_LAYOUT_GENERAL`;
-   bind, the set of the frame's index modulo 2, dispatch; the picture to `VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`; the
-   blit and the target as App A's.
-9. `Shaders/accumulate.comp`, new: version 450, local size 8 by 8; the `Camera` block as the README gives it; `depth`
-   (`r32f`, `writeonly`) at 1, `previousDepth` (`r32f`, `readonly`) at 2, `average` (`rgba32f`, `writeonly`) at 3,
-   `previousAverage` (`rgba32f`, `readonly`) at 4, `picture` (`rgba8`, `writeonly`) at 5.
-10. The constants as the README gives them; `Hash()`, `Random()` and `RandomUnit()` as the README gives them;
-    `HitBall()` and `Hit()` as App A's, with the plain floor's and wall's colours.
-11. `Blocked()` of a point and a direction: true when the direction's z is below `0.0` and the point is in front of
-    the wall by more than `0.001`; true when `HitBall()` of any ball is above `0.0`; else false.
-12. `Sample()` of a point, its normal and albedo, and the state, `inout`: the point [[moved]] `0.001` along the normal; the
-    sun's direction, `normalize()` of `kSun` plus `kSunSize` times `RandomUnit()`; the sky's, `normalize()` of the
-    normal plus `RandomUnit()`; each light `0.0` when `Blocked()`; the albedo times their sum.
-13. `Show()` of a panel, a pixel, the panel's size and a `vec4`: the place, the pixel plus the panel times the
-    width across; `imageStore()` the `vec4` into `average` there, and its rgb, each at most `1.0`, alpha `1.0`, into
-    `picture`.
-14. `main`: the pixel, the size from `imageSize()` of `depth`, outside returns; Step 9's ray and `Hit()`; `p`; the
-    state is `Hash()` of one number, the pixel's index exclusive-or `Hash()` of the frame times `0x9e3779b9u` plus
-    the seed; `s` is `Sample()`. `clip` is `viewProjection` times p; `imageStore()` into `depth` its z over its w.
-    For now `Show()` of `s` with frames `1.0` in all three panels.
+**The contract.** `"images"` returns `InvalidArgument` unless the target's width is three times its height, then makes
+two pairs of a depth image (one panel, `R32_SFLOAT`) and an average image (three panels, `R32G32B32A32_SFLOAT`), both
+storage only, and the picture (three panels, `R8G8B8A8_UNORM`, storage and transfer source). `"camera"` is App A's.
+`"pipeline"`: a set layout of six bindings (0 the camera; 1 and 2 this frame's and last frame's depth; 3 and 4 their
+averages; 5 the picture), two sets, groups of 8 by 8 over one panel checked by `ValidateDispatch`, a log line
+`32 x 32 groups of 8 x 8, 0.05 a frame`, and the pipeline. Each frame: the camera, with the frame's index and the seed;
+on frame 0 the four images to `GENERAL`; App A's barrier; the picture to `GENERAL`; one dispatch with set `frame % 2`;
+the blit as App A's. `accumulate.comp` stores `stored` in `depth` and, for now, `(s, 1)` in each panel.
 
-@rules
-the images: depth one panel's size, `R32_SFLOAT`; averages three panels wide, `R32G32B32A32_SFLOAT`; both storage only; two pairs, frame f writing pair f % 2 | the shader declares `r32f` and `rgba32f`, and next frame's history is this frame's images. 32-bit averages: 8 bits stop an average getting better (Lesson 138, Step 5).
-the width three times the height | three square panels; the checks read them at 768 by 256.
-the `Camera` block as the README gives it, 224 bytes | the README's contract; the `static_assert` holds the C++ struct to it.
-the sample, the random numbers and their order as the README gives them | the checks' ranges were measured with these samples: the spreads they read are this noise's.
-this frame's depth stored as z / w of its clip position, from this step on | App B keeps a depth buffer's depth, as a renderer does; the README's contract. Step 18 reads last frame's, so every frame must leave its own. Measured with the store left until Step 18: Steps 15 to 17 stop at stage 4, the validation layer (1.4.357) reporting `WRITE_AFTER_WRITE hazard detected` on binding 1, `depth`, though the shader never writes it: the layer's shader-access check counts the declared, bound image (renders/no-store.out).
+@byhand
+Q: The four numbers this pixel draws?
+A: 0.469 and 0.542, for the sun's unit vector; then 0.175 and 0.265, for the sky's. The README's order: the sun's first.
+Q: The depth store left until Step 18, where the right panel first reads it?
+A: Steps 15 to 17 then stop at stage 4: the layer, 1.4.357, reports a `WRITE_AFTER_WRITE` hazard: the compute shader writes an image view that a layout transition wrote before (`renders/no-store.out`). The message names the view by its handle only, so which image it is was not measured. In the same run Step 18, where the store comes back, passes all five stages.
+Q: Why do the depth images hold one panel and the averages three?
+A: Every panel sees the same scene through the same camera, so one depth serves all three; each panel's average is its own.
 
-@checks "The averages follow the motion vectors" and "The depth test throws the ghost away" pass by accident, one sample's means landing in their ranges, and "Lesson 138's average starts over when the camera [[moves]]" passes: every panel is one sample. The three spreads that passed on grey fail: one sample spreads by 0.169 to 0.171. No check reads the depth yet: only Step 18's right panel reads it, a frame
-later.
+**Also required.** The width three times the height: three square panels, which the checks read at 768 by 256. The
+`Camera` block as the README gives it, 224 bytes, held by a `static_assert`. The sample, the random numbers and their
+order as the README gives them: the checks' ranges were measured with these samples.
 
-@hint
-App A's `Hindsight.cpp` has nearly all of the C++: copy its shape. The traps: the averages are three panels wide, the
-depth one; and the depth stored is the clip position's z over its w, not App A's w.
+**Write** the steps, `MakeImages()`, `MakeCamera()` and `MakePipeline()`, `Camera`, the members and constants, the
+frame, and `Shaders/accumulate.comp`: the README's constants, `Hash`, `Random` and `RandomUnit`, App A's `HitBall` and
+`Hit` with the plain colours, `Blocked`, `Sample`, and `Show` of a panel, which stores into the averages and into the
+picture, each channel at most 1.
 
-@pseudo
-MakeImages: width == 3 * height, else InvalidArgument
-    k = 0, 1: depth_[k] height x height R32_SFLOAT, STORAGE
-              average_[k] 3 height x height R32G32B32A32_SFLOAT, STORAGE
-    picture_ 3 height x height RGBA8, STORAGE | TRANSFER_SRC
-MakePipeline: layout 0 uniform buffer, 1 to 5 storage images; 2 sets
-    set k: 0 camera, 1 depth_[k], 2 depth_[1 - k], 3 average_[k],
-           4 average_[1 - k], 5 picture_                (GENERAL)
-    groups_ = DispatchFor(height x height, 8 x 8); the pipeline
-ExecuteIteration: camera = {vp, inverse(vp), eye, index, seed_}
-    frame 0: the four images UNDEFINED -> GENERAL; barrier; dispatch
-    with set_[index % 2]; the blit as App A's
+@details Need a reminder? inout in GLSL
+A parameter marked `inout` is copied in when the function is called and copied back when it returns:
+`float Random(inout uint state)` hashes the caller's own state, so each call gives the next number.
+@end
 
-accumulate.comp:
-Blocked(p, d): d.z < 0 and p.z > kWallZ + 0.001, or any HitBall > 0
-Sample(p, n, albedo, inout state): o = p + 0.001 n
-    sun = normalize(kSun + kSunSize * RandomUnit(state))
-    sky = normalize(n + RandomUnit(state))
-    return albedo * ((Blocked(o, sun) ? 0 : 0.7 max(dot(n, sun), 0))
-                     + (Blocked(o, sky) ? 0 : 0.45))
-Show(panel, pixel, size, a): at = pixel + (panel * size.x, 0)
-    average[at] = a; picture[at] = (min(a.rgb, 1), 1)
-main: Step 9's ray; p; state = Hash(index ^ Hash(frame * 0x9e3779b9 + seed))
-    s = Sample(p, n, albedo, state)
-    clip = viewProjection * (p, 1); depth[pixel] = clip.z / clip.w
-    for now: Show(0, 1 and 2, pixel, size, (s, 1))
+@nudge
+The averages and the depth: which is one panel wide, and which three?
+
+@nudge
+Which depth does App B keep: App A's w, or z over w?
 
 @mine
 
-@seen The scene three times, each panel one sample a pixel: grainy floor and wall, darker grain near the balls. The
-depth is never shown: from Step 18 the right panel uses it. 3 of 7.
+@seen The scene three times, each panel one sample a pixel: grainy floor and wall, darker grain near the balls. 3 of 7: "The averages follow the motion vectors" and "The depth test throws the ghost away" pass by accident, one sample's means landing in their ranges, and "Lesson 138's average starts over when the camera [[moves]]" passes, every panel being one sample. The three spreads that passed on grey fail: one sample spreads by 0.169 to 0.171.
 
-## Step 16 · The left panel: Lesson 138's accumulation {quick}
+## Step 16 · The left panel: Lesson 138's accumulation {quick sim=16}
 
-@job
-The left panel averages its samples the way Lesson 138's accumulation does: the app keeps an `AccumulationState`, and
-each frame asks `NextAccumulationFrame` with a key that holds this frame's [[view]]-projection matrix; the weight it gives
-goes to the shader as `stillWeight`. The shader's left panel is last frame's left average at the same pixel [[moved]]
-towards this frame's sample by that weight, or the sample alone when the weight is 1.
+The left panel averages its samples the way Lesson 138's accumulation does: the app keeps an `AccumulationState`, asks
+`NextAccumulationFrame` each frame with a key that holds this frame's matrix, and gives the shader the weight:
 
-@idea
-1. **The key says what the picture is.** [Lesson 138](lesson:138#step-8)'s `NextAccumulationFrame` (Step 8 there)
-   compares this frame's key with the one the average was made under: any field different, and the average is of
-   another picture: start over, weight 1. Otherwise the weight is this frame's samples over all so far.
-2. **The camera is in the key.** Its [[view]]-projection matrix, 16 floats, column by column: the camera [[moved]] every
-   frame here, so every frame starts over, and the left panel keeps one sample's noise. With `--step 0` the key stays
-   the same, and in the finished app the three panels come out the same, pixel for pixel (`renders/counts.out`).
-3. **The update, as the shader does it.** `average + (sample - average) x weight` ([Lesson 138](lesson:138#step-9),
-   Step 9's `Accumulate`). A weight of 1 is the sample alone: the shader takes it as it is rather than computing it
-   from last frame's average, which on the first frame is nothing at all.
+```
+PathTracing::AccumulationState still{};
+PathTracing::AccumulationKey key{.extent = {256u, 256u}, .maxBounces = 1u};   // one panel, 1 bounce: Ghosts' key, but for the matrix
+std::memcpy(key.viewProjection.data(), glm::value_ptr(ViewProjection(0, 0.05f)), sizeof(key.viewProjection));
+float first = PathTracing::NextAccumulationFrame(still, key, 1u).weight;   // 1: nothing averaged yet
+float again = PathTracing::NextAccumulationFrame(still, key, 1u).weight;   // 0.5: the same key, the second frame
+std::memcpy(key.viewProjection.data(), glm::value_ptr(ViewProjection(1, 0.05f)), sizeof(key.viewProjection));
+float moved = PathTracing::NextAccumulationFrame(still, key, 1u).weight;   // 1: the camera slid 0.05, start over
+```
 
-@plan
-1. `Ghosts.hpp`: include `PathTracing/Accumulation.hpp`; a member `still_`, an `AccumulationState`.
-2. `ExecuteIteration`, after the matrix: an `AccumulationKey` whose `viewProjection` holds the matrix's 16 floats,
-   copied with `std::memcpy` from `glm::value_ptr()`; its `extent` one panel, the height by the height; its
-   `maxBounces` `1u`. `NextAccumulationFrame()` of `still_`, the key and `1u`; the camera's `stillWeight` is its
-   `weight`.
-3. `accumulate.comp`, in place of the left panel's stand-in: `kept`, the rgb of `previousAverage` at the pixel;
-   `Show()` in panel 0 of `s` when `stillWeight` is at least `1.0`, else `kept` plus `s` less `kept` times
-   `stillWeight`; frames `0.0`.
+**The contract.** Each frame the app makes the key (this frame's matrix, one panel's extent, 1 bounce), asks
+`NextAccumulationFrame` of it with 1 sample, and gives the weight to the shader as `stillWeight`. The left panel is
+`s` when `stillWeight` is 1 or more, else `kept + (s - kept) x stillWeight`, `kept` last frame's left average at the
+same pixel; its frames 0.
 
-@rules
-the key's `viewProjection` this frame's matrix | Lesson 138's rule: an average made under another camera is of another picture. Measured with the matrix left out of the key: the left panel never starts over, smooth, 0.035, 6 of 7 (run b08).
-the weight 1 taken as the sample alone | a weight of 1 starts over; last frame's average is not read then, and on the first frame there is none.
+`NextAccumulationFrame` ([Lesson 138](lesson:138#step-8), Step 8) compares this frame's key with the one the average was
+made under: any field different, and the average is of another picture: start over, weight 1. Otherwise the weight is
+this frame's samples over all so far. The update is [Lesson 138](lesson:138#step-9), Step 9's `Accumulate`. The camera
+[[moves]] every frame here, so the left panel starts over every frame and keeps one sample's noise. With `--step 0` the
+key stays the same, and the finished app's three panels come out the same, pixel for pixel (`renders/counts.out`).
 
-@checks No check changes: the camera [[moved]] every frame, so Lesson 138's accumulation started over every frame, and the left panel is still one sample.
+@byhand
+Q: The matrix left out of the key?
+A: The left panel never starts over: smooth, 0.035, each pixel an average of what 24 different cameras saw there. "Lesson 138's average starts over when the camera moves" fails: 6 of 7 (run b08).
+Q: `--step 0`: the weight of frame 23, the 24th?
+A: 1/24, 0.042: the key never changes, and every frame counts alike.
 
-@hint
+**Also required.** A weight of 1 takes the sample as it is, without reading last frame's average, which on the first
+frame is nothing at all.
+
+**Write** the key and `stillWeight` in `Ghosts`, and the left panel in `accumulate.comp`.
+
+@details Need a reminder? glm::value_ptr and std::memcpy
 `glm::value_ptr(m)` is a pointer to a matrix's 16 floats, column by column, as the key's array holds them.
-
-@pseudo
-Ghosts.hpp: PathTracing::AccumulationState still_
-ExecuteIteration, after vp:
-    key.viewProjection = vp's 16 floats (memcpy from value_ptr(vp))
-    key.extent = (height, height); key.maxBounces = 1
-    camera.stillWeight = NextAccumulationFrame(still_, key, 1).weight
-accumulate.comp, left panel:
-    kept = previousAverage[pixel].rgb
-    Show(0, pixel, size, (stillWeight >= 1 ? s
-                          : kept + (s - kept) * stillWeight, 0))
+`std::memcpy(to, from, bytes)` copies that many bytes from one place to another.
+@end
 
 @mine
 
-@seen The same three grainy panels. 3 of 7.
+@seen The same three grainy panels. 3 of 7: the camera moved every frame, so Lesson 138's accumulation started over every frame, and the left panel is still one sample.
 
-## Step 17 · The middle panel: reprojected, with no test {think}
+## Step 17 · The middle panel: reprojected, with no test {think sim=17}
 
-@job
-The middle and right panels follow each pixel's motion vector back into last frame's averages, App A's way, and add
-this frame's sample to what they find there with the running average. The app gives the shader last frame's matrix and
-`hasHistory`, as App A's does. Off-screen, or with no last frame, the average starts from the sample, one frame. For
-now both panels do the same; Step 18 gives the right one the depth test.
+The middle and right panels follow each pixel back into last frame's averages, App A's way, and add this frame's sample
+to what they find there. The app gives the shader `previousViewProjection` and `hasHistory`, as App A's does. For now
+both panels do the same; Step 18 gives the right one the depth test.
 
-@idea
-1. **Last frame's pixel, as App A found it.** `previousViewProjection x (p, 1)`, divided by its w, the viewport
-   transform, rounded down: App A's motion vector and pixel in one line, since nothing else needs the vector here.
-2. **The running average, with its count.** With history h, rgb the average and a its frames: `h.rgb + (s - h.rgb) /
-   (h.a + 1)`, and `h.a + 1` frames. Each new sample gets 1 / (frames so far + 1) of the result, so that after n
-   frames every sample counts 1 / n: [Lesson 138](lesson:138#step-1), Step 1's running average, its count kept per
-   pixel instead of per picture, because each pixel's history is its own.
-3. **A ghost, by design.** Where the camera now sees floor a ball hid, last frame's pixel held the ball's average and
-   its many frames. The floor's samples go into it one share at a time: a pixel that held 20 frames of the ball still
-   holds two thirds of it after 10 frames of floor, 20 of its 30. The middle panel keeps that on purpose: it is the
-   ghost the right panel will not have.
+**The maths, whole.**
 
-@plan
-1. `Ghosts.hpp`: App A's `previousViewProjection_`.
-2. `ExecuteIteration`: the camera's `previousViewProjection` and `hasHistory` as App A's; after ending the command
-   buffer, `previousViewProjection_` takes this frame's matrix.
-3. `accumulate.comp`: `Accumulate()` of a history and a sample: the frames, the history's a plus `1.0`; the history's
-   rgb plus the sample less it, over the frames; and the frames.
-4. `main`, after `s`: `previous`, `from` (`floor()` of the position, as integers) and `onScreen` (a last frame, and
-   `from` inside one panel), as App A's.
-5. `none` is `s` with frames `1.0`. The middle panel: on screen, `Accumulate()` of `previousAverage` at `from` plus
-   one panel's width; else `none`. For now the right panel the same, two panels' width across.
+- **Last frame's pixel, in one line.** `floor((previous.xy / previous.w x 0.5 + 0.5) x size)`: App A's motion vector
+  and pixel together, since nothing else needs the vector here. On screen: a last frame, and that pixel inside one
+  panel.
+- **The running average, with its count.** With history h, rgb the average and a its frames:
+  `(h.rgb + (s - h.rgb) / (h.a + 1), h.a + 1)`. Each new sample gets 1 / (frames so far + 1), so after n frames every
+  sample counts 1 / n: [Lesson 138](lesson:138#step-1), Step 1's running average, its count kept per pixel because
+  each pixel's history is its own. Off screen, or no last frame: `(s, 1)`.
+- **Each panel reads its own.** The middle panel's last average is at `from + (size.x, 0)` in last frame's averages,
+  the right panel's at `from + (2 size.x, 0)`.
+- **A ghost, by design.** Where the camera now sees floor a ball hid, last frame's pixel held the ball's average and
+  its many frames; the floor's samples go in one share at a time. The middle panel keeps that on purpose.
 
-@rules
-last frame's pixel `floor()` of last frame's position, inside one panel to be on screen | App A's, Lesson 24's two steps. Measured with last frame's average read at the same pixel, not where the motion vector leads: the red ball smeared, 0.391, 6 of 7 (run b03). With no on-screen test: 7 of 7, every check's value the same (run b04): at the edges, where no check reads, the middle panel then reads the panel beside it, or outside the image. Checked only by reading it.
-each frame's share `1 / (frames so far + 1)`, the frames counted in the average's fourth channel | after n frames every sample counts alike (Lesson 138, Step 1). Measured with a fixed share of 1/2: the floor's spread 0.104 and the ghost gone in a few frames, 3 of 7 (run b06). With `1 / frames so far`: one sample's noise, 0.171, 3 of 7 (run b07).
-off-screen, or no last frame: the sample, one frame | there is no history to add to.
+Pixel (25, 230) of frame 23 again, with its sample from Step 15 (`Accumulate` is the README's running average, in
+C++):
 
-@checks "With no test, the red ball leaves a ghost" and the three spreads start passing; "The depth test throws the ghost away" fails now, since the right panel has the ghost too. 6 of 7.
+```
+glm::vec3 p = Point(23, 0.05f, 25, 230), s{0.462f, 0.445f, 0.404f};    // Step 15's point and sample
+glm::vec4 previous = ViewProjection(22, 0.05f) * glm::vec4(p, 1.f);   // w 2.880: frame 22's clip position of p
+glm::ivec2 from = glm::ivec2(glm::floor((glm::vec2(previous) / previous.w * 0.5f + 0.5f) * 256.f));   // (26, 231)
+glm::vec4 h{0.50f, 0.48f, 0.44f, 22.f};                               // say frame 22's middle average there: 22 frames
+glm::vec4 next = Accumulate(h, s);                                    // (0.498, 0.478, 0.438, 23): the sample's share 1/23
+```
 
+@question 23 0
+**The count.** h holds 22 frames. How many does `next` hold?
 @hint
-The history's frames ride along in its fourth channel: read it, add 1, store it. The trap: each panel reads its own
-last frame, one panel's width further across for each panel.
+One more.
+@worked
+23.
+@end
 
-@pseudo
-Accumulate(h, s): frames = h.a + 1
-    return (h.rgb + (s - h.rgb) / frames, frames)
-main, after s:
-    previous = previousViewProjection * (p, 1)
-    from = ivec2(floor((previous.xy / previous.w * 0.5 + 0.5) * size))
-    onScreen = hasHistory != 0 and from inside 0 to size
-    none = (s, 1)
-    Show(1, pixel, size, onScreen ?
-             Accumulate(previousAverage[from + (size.x, 0)], s) : none)
-    Show(2, ...) the same with from + (2 size.x, 0)      (until Step 18)
+@question 0.0435 0.0001
+**The share.** The new sample's share of `next`?
+@hint
+1 / (frames so far + 1).
+@worked
+1 / 23 = 0.0435.
+@end
+
+@question 0.667 0.001
+**A ghost.** A pixel held 20 frames of the ball, then gets 10 frames of floor. What share of the ball is left?
+@hint
+After the 10 floor frames the average is of 30 frames.
+@worked
+20 / 30 = 0.667: two thirds of it still the ball.
+@end
+
+@question 0.125 0.001
+**A fixed half.** With each frame's share a fixed 1/2 instead, the share of the ball left after 3 frames of floor?
+@hint
+Each frame keeps half of what was there.
+@worked
+1/2 x 1/2 x 1/2 = 0.125.
+@end
+
+**Write** in `Ghosts`: `previousViewProjection_` and `hasHistory`, as App A's. In `accumulate.comp`: `Accumulate`, and
+the middle and right panels. Its edge cases: `from` rounded down; on screen only with a last frame and `from` inside
+one panel, both ways; each panel reads its own last average; off screen the sample with frames 1.
+
+@byhand
+Q: Last frame's average read at the same pixel, not at `from`?
+A: The average is then of whatever stood at that pixel in earlier frames, and the red ball smears into the floor beside it: 0.391, 6 of 7 (run b03).
+Q: No on-screen test?
+A: 7 of 7, every value the same (run b04): no check reads the edges, where it goes wrong. From the code, not measured: a position just left of the middle panel reads the left panel's last column, whose frames the shader stores as 0, so the sample comes out alone, as it should, by luck; one just right of it reads the right panel's first column, a real average of another place; a row above or below the images, the right panel's read past its right edge, and the depth read off any edge fall outside an image, which Vulkan does not define. Checked only by reading.
+Q: Each frame's share a fixed 1/2?
+A: The noise stops at Lesson 138's `MovingAverageNoiseFloor`, 0.171 x sqrt(1/2 / 3/2) = 0.099 ([Lesson 138](lesson:138#step-10), Step 10): 0.104 measured. It forgets the ghost within a few frames too, so the middle panel's ghost check fails: 3 of 7 (run b06).
+Q: Each frame's share 1 / frames so far?
+A: The second frame's share is 1 / 1: each new sample replaces the average, and the panel keeps one sample's noise, 0.171: 3 of 7 (run b07).
+
+@nudge
+Where in last frame's averages does each panel's own history sit?
+
+@nudge
+The history's frames ride in its fourth channel. What goes there after this frame?
 
 @mine
 
-@seen The middle and right panels smooth, a red ghost trailing right of the red ball in both, and a green one right of the green ball. 6 of 7.
+@seen The middle and right panels smooth, a red ghost trailing right of the red ball in both, and a green one right of the green ball. 6 of 7: "With no test, the red ball leaves a ghost" and the three spreads pass; "The depth test throws the ghost away" fails now, the right panel having the ghost too.
 
-## Step 18 · The right panel: the depth test, on a depth buffer's depth {think}
+## Step 18 · The right panel: the depth test, on a depth buffer's depth {think sim=18}
 
-@job
-The right panel throws history away where last frame saw something else. Last frame's depth, which Step 15's code
-stored as a depth buffer holds it, the clip position's z over its w, is read at the pixel the motion vector leads to,
-turned back into a depth along the [[view]] and compared, within 1%, with p's depth in last frame's [[view]], the w of last
-frame's clip position. The same [[surface]]: the running average; otherwise the average starts again from the sample.
+The right panel throws history away where last frame saw something else. Last frame's depth, stored since Step 15 as
+z / w, is read at `from`, turned back into a depth along the [[view]] and compared, within 1%, with `previous.w`, p's
+depth in last frame's [[view]]. The same [[surface]]: the running average; otherwise the average starts again from the
+sample.
 
-@idea
-1. **What a depth buffer holds.** Since Step 15, App B stores z / w, as a depth buffer would: from 0 at the near
-   plane to 1 at the far one, `f / (f - n) - f n / ((f - n) d)` ([Lesson 43](lesson:43#step-1), Step 1). It is not a
-   distance: everything from about 10 units on shares the last hundredth of it.
-2. **Back to a depth first.** Solved for d, Lesson 43's formula is `d = n f / (f - z (f - n))`: the near and far
-   planes of the app's projection, 0.1 and 100, are the shader's constants. Then the test is App A's, two depths along
-   last frame's [[view]], within 1%.
-3. **Compared as stored, the ghost gets through.** Take round numbers, not this scene's: a ball 4 away and the floor
-   behind it 5.5 away. They are 27% apart as depths, and their z's 0.0068 apart, under 1% of 0.98: the ghost would stay. The figure has the numbers.
-4. **Thrown away means one frame.** Where the test fails, the right panel's average is the sample alone, its frames 1:
-   the pixel starts again, noisier for a few frames, and the ghost is gone.
+**The maths, whole.**
+
+- **What a depth [[buffer]] holds.** z / w, `f / (f - n) - f n / ((f - n) d)` for a depth d
+  ([Lesson 43](lesson:43#step-1),
+  Step 1): from 0 at the near plane to 1 at the far one. It is no distance: everything from about 10 units on shares
+  its last hundredth.
+- **Back to a depth first.** Solved for d, `d = n f / (f - z (f - n))`, with the near and far planes of the app's
+  projection, n 0.1 and f 100. Then App A's test.
+- **Compared as stored, the ghost gets through.** Round numbers: a ball 4 away and the floor behind it 5.5 away are 27%
+  apart as depths, and their z's 0.0068 apart, under 1% of 0.98.
+- **Thrown away means one frame.** Where the test fails the right panel's average is the sample alone, frames 1: the
+  pixel starts again, noisier for a few frames, and the ghost is gone.
 
 @figure zdepth
 
-@plan
-1. `accumulate.comp`: `kNear` of `0.1` and `kFar` of `100.0`; `ViewDepth()` of a z: `kNear` times `kFar` over
-   `kFar` less z times `kFar` less `kNear`.
-2. After `onScreen`: `sameSurface` is false; on screen, `seen` is `ViewDepth()` of `previousDepth` at `from`, and
-   `sameSurface` is whether `abs()` of `seen` less `previous` w is at most `0.01` times `previous` w.
-3. The right panel: on screen and the same [[surface]], `Accumulate()` of `previousAverage` at `from` plus two panels'
-   width; else `none`.
+Pixel (120, 150) of frame 23, floor that the red ball hid in frame 22 (`StoredDepth(f, at)` is frame f's depth image
+at `at`):
 
-@rules
-the stored z turned back with `n f / (f - z (f - n))`, n 0.1 and f 100, before the comparison | Lesson 43, Step 1: z is `a + b / d`, not a distance. Measured with the z's compared as stored, 1% apart: the ghost stays in the right panel, 0.475, 6 of 7 (run b09). As if z ran evenly from near to far, `n + z (f - n)`: no depth matches, one sample's noise, 5 of 7 (run b10). As if it were reversed depth, `n f / (n + z (f - n))`: the same, 5 of 7 (run b11).
-the same [[surface]] when the two depths are within 1% of the w of last frame's clip position | App A's test. Measured with the right panel not tested: the ghost there too, 0.444, 6 of 7 (run b02).
-history thrown away means the sample with frames 1 | the average starts again. Measured with the sample kept but last frame's frames still counted: the uncovered floor spreads by 0.102, 6 of 7 (run b05).
-the middle panel never tested | it shows the ghost. Measured with the middle panel tested too: no ghost anywhere, 6 of 7 (run b01).
+```
+glm::vec3 p = Point(23, 0.05f, 120, 150);                            // frame 23's pixel (120, 150): the floor, right of the red ball
+glm::vec4 previous = ViewProjection(22, 0.05f) * glm::vec4(p, 1.f);  // w 4.829: p's depth in frame 22's view
+glm::ivec2 from = glm::ivec2(glm::floor((glm::vec2(previous) / previous.w * 0.5f + 0.5f) * 256.f));   // (120, 150)
+float z = StoredDepth(22, from);                                     // 0.97053: frame 22 saw the red ball there
+float seen = 0.1f * 100.f / (100.f - z * (100.f - 0.1f));            // 3.285: the ball's depth, turned back
+bool same = std::abs(seen - previous.w) <= 0.01f * previous.w;       // no: 1.544 apart, more than 0.048
+float pz = previous.z / previous.w;                                  // 0.98027: p's own z / w in frame 22
+bool sameAsStored = std::abs(z - pz) <= 0.01f * pz;                  // yes: 0.00974 apart, under 0.00980
+```
 
-@checks "The depth test throws the ghost away" passes again, now for its reason: all seven pass.
-
+@question 4 0.001
+**Turned back.** The depth whose z is 0.97598?
 @hint
-One `bool`, set inside an `if (onScreen)`: there is nothing to read off screen. The trap: `previous.w`, not
-`previous.z / previous.w`, is the depth to compare with once the stored z is turned back.
+0.1 x 100 / (100 - z x 99.9).
+@worked
+10 / (100 - 97.50) = 10 / 2.50 = 4.0.
+@end
 
-@pseudo
-kNear = 0.1; kFar = 100
-ViewDepth(z) = kNear * kFar / (kFar - z * (kFar - kNear))
-after onScreen:
-    sameSurface = false
-    onScreen: seen = ViewDepth(previousDepth[from].r)
-              sameSurface = |seen - previous.w| <= 0.01 * previous.w
-    Show(2, pixel, size, onScreen and sameSurface ?
-             Accumulate(previousAverage[from + (2 size.x, 0)], s) : none)
+@question 0.0068 0.0001
+**Two z's.** The floor's z at 5.5 is 0.98280, the ball's at 4 is 0.97598. How far apart?
+@hint
+Subtract.
+@worked
+0.0068.
+@end
+
+@question 0.0098 0.0001
+**1% of z.** 1% of 0.98280?
+@hint
+A hundredth.
+@worked
+0.0098: the two z's are closer than that, so compared as stored they pass.
+@end
+
+@question 27 0.5
+**As depths.** 4 and 5.5: how far apart, as a percentage of 5.5?
+@hint
+(5.5 - 4) / 5.5.
+@worked
+27%: far more than 1%.
+@end
+
+**Write** in `accumulate.comp`: `kNear` and `kFar`, `ViewDepth` of a stored z, `sameSurface`, and the right panel. Its
+edge cases: nothing read off screen; the stored z turned back before the comparison; compared with `previous.w`, not
+`previous.z / previous.w`; thrown away means the sample with frames 1.
+
+@byhand
+Q: The z's compared as stored, 1% apart?
+A: At pixel (120, 150) they pass, 0.00974 apart: the ghost stays. Of the 235 pixels of frame 23 whose history the test throws away (worked on the CPU), 176 pass as stored. The right panel keeps the ghost, 0.475: 6 of 7 (run b09).
+Q: The stored z turned back as if it ran evenly from near to far, `n + z (f - n)`?
+A: The ball's 0.97053 becomes 97.0, nothing like any depth here: no depth matches, every frame starts over, and the right panel keeps one sample's noise, 0.171: 5 of 7 (run b10).
+Q: As if it were reversed depth, `n f / (n + z (f - n))`?
+A: 0.103: the same, 5 of 7 (run b11).
+Q: The right panel not tested?
+A: The ghost there too, 0.444: 6 of 7 (run b02, pictured in Step 6).
+Q: The middle panel tested too?
+A: No ghost anywhere, 0.574: 6 of 7 (run b01).
+Q: History thrown away, but its frames still counted?
+A: Every later sample gets a small share, and the first sample's noise stays where the floor came into [[view]]: 0.102, 6 of 7 (run b05).
+
+@nudge
+The turned-back depth is a distance along the [[view]]. Which of `previous`'s parts is the same kind of number?
+
+@nudge
+Thrown away: what goes into the average's fourth channel?
 
 @mine
 
@@ -1136,20 +1111,19 @@ after onScreen:
 ## Step 19 · Run it {quick}
 
 ```
-REM Linux: ./RunApps.sh 147
 RunApps.bat 147
 ```
 
-**Done when** all five stages pass for both apps: App A 9 of 9, App B 7 of 7. `RunApps` was run here on Linux, with
-the course's GPU, lavapipe, through the app simulation (`sim/final_a.txt` and `sim/final_b.txt`). No window has been opened here (the machine
-has no display), and the apps have not been run on Windows or on a hardware GPU.
+**Done when** all five stages pass for both apps: App A 9 of 9, App B 7 of 7. Each step's What you see now comes from
+`RunApps` run here with the course's [[reference]] framework in place of yours, on the course's GPU, lavapipe
+(`sim/final_a.txt` and `sim/final_b.txt`). No run here used a hardware GPU.
 
 @box At work
-Real-time renderers reproject every frame, with a motion vector a pixel from the rasteriser in place of a second ray, and
-reject history by depth, as here, by normal, and by colour: a history far outside the colours around the pixel this
-frame is clamped or dropped. Objects that move bring their own motion vectors, last frame's transform beside this
-frame's, which App A's camera-only vectors leave out. Disocclusions are where temporal methods are weakest, and where
-the denoiser of Lesson 151 has the least to work with.
+A renderer that reuses last frame's work reprojects the same way, with a motion vector a pixel from the rasteriser
+in place of a second ray, and can reject history by depth, as here, by normal, and by colour: a history far outside the
+colours around the pixel this frame is clamped or dropped. Objects that move bring their own motion vectors, last
+frame's transform beside this frame's, which App A's camera-only vectors leave out. A disoccluded pixel has no history:
+it starts again from one frame's samples, and there the denoiser of Lesson 151 has the least to work with.
 @end
 
 # Where this shows up next

@@ -9,7 +9,7 @@ args --width 768 --height 256 --frames 8
 
 region 336 160 376 200 spread 0 0.032
 title The filter smooths the orange ball's shadow
-why In the middle panel the floor in the orange ball's shadow spreads by 0.0266. With the variance E[x^2] - E[x], or the moments not averaged over the frames, the variance is 0, the guide refuses every tap that differs at all, and it spreads by 0.0435; dividing by the variance, not its root, 0.0362; with the group's pixels taken as 8 x 8 neighbours while the tile is the lattice, 0.0625; with no barrier() between loading the tile and reading it, 0.0369 in each of four runs, a race: another run or another GPU may give another value (measured, Lesson 152, Step 6).
+why In the middle panel the floor in the orange ball's shadow spreads by 0.0266. With the variance E[x^2] - E[x], or the moments not averaged over the frames, the variance is 0, the guide refuses every tap that differs at all, and it spreads by 0.0435; dividing by the variance, not its root, 0.0362; with the group's pixels taken as 8 x 8 neighbours while the tile is the lattice, 0.0625; with no barrier() between loading the tile and reading it, 0.0848 to 0.1059 in four runs, a race: another run or another GPU may give another value (measured, Lesson 152, Step 6).
 hint Load the whole 12 x 12 tile, then barrier(), then read every tap from it; the group's pixels are lattice + gap x (block x 8 + local).
 
 region 276 10 316 30 mean 0.40 0.55
@@ -24,7 +24,7 @@ hint Carry the sparks with the colour's own weights: the sum of w x spark over t
 
 region 609 172 616 179 mean 0 0.10
 title The footprint in the shadow stops at the shadow's edge
-why The spark in the orange ball's shadow takes its value from the shadow: 20 pixels to its right, where the floor is lit, the heat is 0.0625. Without the brightness guide it spreads onto the lit floor, 0.1457; with the variance not carried from pass to pass, 0.1178; with no barrier() in the tile, 0.1489 in each of four runs, a race (measured, Lesson 152, Step 6).
+why The spark in the orange ball's shadow takes its value from the shadow: 20 pixels to its right, where the floor is lit, the heat is 0.0625. Without the brightness guide it spreads onto the lit floor, 0.1457; with the variance not carried from pass to pass, 0.1178 (measured, Lesson 152, Step 6).
 hint Multiply each tap's weight by exp(-|b_p - b_q| / (4 x sqrt(variance_p) + 1e-4)), and pass on the sum of w^2 x variance over the square of the weights' sum.
 
 region 640 144 648 152 mean 0 0.10

@@ -87,7 +87,7 @@ def carousel():
 
 def neighbours():
     """Steps 5 and 17: App B's frame, and one pixel's neighbours."""
-    s = Svg(760, 300, 'l148-neighbours')
+    s = Svg(760, 250, 'l148-neighbours')
     s.box(10, 20, 170, 64, ['pass 0', 'a fresh reservoir', 'and the height, stored'], 'blue', 11, bold_first=True)
     s.arrow(182, 52, 228, 52)
     s.text(205, 40, 'barrier', 10, SOFT, 'middle')
@@ -98,9 +98,7 @@ def neighbours():
     s.box(10, 120, 230, 76, ['a neighbour is taken when', 'it is inside the view,', 'it is not the pixel itself,', 'its height is within 0.05'], 'grey', 11, bold_first=True)
     s.box(270, 120, 230, 76, ['its lamp offered', 'with p_hat here x W x M:', 'the target at this point,', 'not at the neighbour\'s'], 'purple', 11, bold_first=True)
     s.box(530, 120, 220, 76, ['two ways to choose', 'random: PCG, two numbers', 'Sobol: 16 points, scrambled', 'with the pixel\'s own seeds'], 'amber', 11, bold_first=True)
-    s.text(10, 232, 'A block\'s top sees only the lamps above it. Offered to the floor beside it, its reservoir brings a lamp the floor', 12, INK)
-    s.text(10, 252, 'can use, but counts M candidates that never held the low lamps the floor needs most: the floor next to a block', 12, INK)
-    s.text(10, 272, 'comes out darker. The height test keeps every pixel to neighbours that saw the lamps it sees.', 12, INK)
+    s.text(10, 232, 'Step 17 works out why a neighbour on a block\'s top darkens the floor beside it, and how the height test stops it.', 12, INK)
     return s.html()
 
 

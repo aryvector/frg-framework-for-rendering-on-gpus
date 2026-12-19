@@ -34,7 +34,7 @@ hint Band D plays the same roulette as band C, from wall 3.
 
 region 384 0 512 128 spread 0.045 0.07
 title Band D's three sure bounces halve the noise
-why Band D's first three walls are sure: 0.295 of the light comes back with no noise, and its pixels spread by 0.0570, half band C's. With 1 sure bounce, 0.0896; ended at band B's limit, 0.0000 (measured, Lesson 142, Step 7).
+why Band D's first four walls are sure: 0.295 of the light comes back with no noise, and its pixels spread by 0.0570, half band C's. With 1 sure bounce, 0.0896; ended at band B's limit, 0.0000 (measured, Lesson 142, Step 7).
 hint In band D, play the roulette from wall 3 on, the walls counted from 0.
 
 region 0 128 128 256 mean 0 0.01

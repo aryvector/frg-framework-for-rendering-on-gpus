@@ -13,7 +13,7 @@ neighbour gets 0.4834 where the patch really looks 8.8505 times larger, and a fa
 0.1130 as large: the nearer point counts for less.
 
 @hint1
-Lesson 150, Step 2: `J = (cos phi_p / cos phi_q) x (d_q^2 / d_p^2)`. Which distance is on top in the colleague's
+Lesson 150, Step 2: `J = (cos phi_here / cos phi_there) x (d_there^2 / d_here^2)`. Which distance is on top in the colleague's
 code?
 
 @hint2

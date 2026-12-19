@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """Lesson 142's mistakes, one a patch: each is the finished reference app (../answer, unmarked) with ONE change, written
-to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.sh prints. python3 make_variants.py"""
+to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.py prints. python make_variants.py"""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -125,7 +124,7 @@ def main():
     for old in out.glob('*.patch'): old.unlink()
     with tempfile.TemporaryDirectory() as t:
         for app in 'ab':
-            subprocess.run([sys.executable, '/home/you/frgtools/unmark.py', str(HERE / '../answer' / app), f'{t}/{app}'],
+            subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(HERE / '../answer' / app), f'{t}/{app}'],
                            check=True, capture_output=True)
         for name, mistake, topic, edits in V:
             root = Path(t) / name[0]

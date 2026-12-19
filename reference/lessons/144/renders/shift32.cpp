@@ -1,4 +1,5 @@
-// Step 11's cell key built from a uint32_t column, as a learner following "What to write" might: column << 32 | row.
+// Step 11's cell key built from a uint32_t column, as a learner might: column << 32 | row.
+//     cl /nologo /std:c++20 shift32.cpp && shift32 > shift32.out      (no /O: unoptimised; a VS Developer prompt)
 #include <cstdint>
 #include <cstdio>
 #include <set>

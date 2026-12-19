@@ -32,5 +32,5 @@ weights used, and divide by them.
             out[size_t(y) * width + x] = sum / weights;   // the weights actually used: near a border, less than 1
 ```
 
-Every pixel read is now 0.5, with both gaps. In Lesson 151's Step 5, the same mistake on the GPU made the guided band
-0.094, far too dark: there the depth weights shrink the total too.
+Every pixel read is now 0.5, with both gaps. In Lesson 151's Step 5, the same mistake on the GPU made band C, five
+guided passes, 0.094 on average, far too dark: there the depth weights shrink the total too.

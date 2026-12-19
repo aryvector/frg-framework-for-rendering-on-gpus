@@ -15,8 +15,8 @@ Each band shows three things, top to bottom:
 
 - **The estimates**: 128 rows, every pixel the mean of its 16 paths. A and B are smooth; C and D are grainy.
 - **The standard errors**: 128 rows, every pixel the standard error of the mean above it, worked out from that pixel's
-  own 16 paths, as [Lesson 136](../../lessons/136-monte-carlo-estimation.html) taught it: the paths' variance over
-  n - 1, over n again, square-rooted. Shown 4 times larger.
+  own 16 paths, from what [Lesson 136](../../lessons/136-monte-carlo-estimation.html) taught: the paths' variance
+  over n - 1, over n again, square-rooted. Shown 4 times larger.
 - **The time**: a bar, the band's time on the GPU in the frame before, measured with
   [Lesson 80](../../lessons/80-timestamp-queries.html)'s timestamps, as a share of the longest band's. Orange when it
   is a time; red when there is none.

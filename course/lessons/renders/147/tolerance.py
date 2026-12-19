@@ -1,4 +1,4 @@
-"""tolerance.py: why Part 1's depth test needs a tolerance.  python3 tolerance.py > tolerance.out
+"""tolerance.py: why Part 1's depth test needs a tolerance.  python tolerance.py > tolerance.out
 Part 1's two cameras and its floor (the box left out), in double on the CPU, no 32-bit float anywhere: for every pixel
 of frame 1 whose floor point falls on frame 0's image, the distance frame 0 holds at the nearest pixel (its centre's
 ray to the floor) against the point's own distance from frame 0's eye."""

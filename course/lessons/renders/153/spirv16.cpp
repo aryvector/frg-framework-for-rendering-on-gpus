@@ -1,6 +1,8 @@
 // Lesson 153, Step 3: which SPIR-V version the framework's compiler setting gives. The framework compiles GLSL with
 // shaderc, target Vulkan 1.3 (Lesson 21, Step 9); this asks shaderc the same way and prints the version word of the
-// SPIR-V it returns.   g++ -std=c++20 spirv16.cpp -o spirv16 -lshaderc -pthread && ./spirv16 > spirv16.out
+// SPIR-V it returns. In a shell where cl runs (a VS Developer prompt), with the Vulkan SDK 1.4.357 installed:
+//   cl /nologo /std:c++20 /EHsc /I "%VULKAN_SDK%\Include" spirv16.cpp /link /LIBPATH:"%VULKAN_SDK%\Lib" shaderc_shared.lib
+//   spirv16.exe > spirv16.out
 #include <shaderc/shaderc.hpp>
 
 #include <cstdio>

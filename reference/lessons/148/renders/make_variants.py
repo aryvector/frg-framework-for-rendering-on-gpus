@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Lesson 148's mistakes, one a patch: each is the finished reference app (../answer, unmarked) with ONE change, written
-to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.sh prints. python3 make_variants.py
+to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.py prints. python make_variants.py
 (BASE=folder: take the working copies BASE/148a and BASE/148b in place of the answers)."""
 import difflib, os, subprocess, sys, tempfile
 from pathlib import Path

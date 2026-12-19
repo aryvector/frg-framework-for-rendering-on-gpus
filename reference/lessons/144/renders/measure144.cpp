@@ -2,12 +2,11 @@
 // 256 x 128 image estimating the area of a quarter disc from its points, in four bands: 16 random, 16 unscrambled Sobol,
 // 16 Owen-scrambled Sobol, 64 random. Each band's mean, spread and root mean square off pi / 4, and every pixel against
 // what the engine's own functions predict on the CPU; then the shader changed one way at a time. And on the CPU, the
-// error at 16 to 4,096 points. Each case in a child process of its own. bash make.sh COURSE > make.out 2> words.out
+// error at 16 to 4,096 points. Each case in a child process of its own (childprobe.hpp, beside it).
+//     python make.py <your course folder> > make.out      (make.py links the answer: not in your copy)
 #include <vulkan/vulkan.h>
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
+#include "childprobe.hpp"
 
 #include <algorithm>
 #include <array>
@@ -136,26 +135,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
@@ -620,5 +600,21 @@ int main(int argc, char** argv)
              Changed(given, "  x = bitfieldReverse(x);\n  x += seed;", "  x += seed;"));
     Measured("4. dimension 1 with v >>= 1", Changed(given, "for (; i != 0u; i >>= 1u, v ^= v >> 1u)", "for (; i != 0u; i >>= 1u, v >>= 1u)"));
     Measured("5. an odd constant in the permutation", Changed(given, "x ^= x * 0x6c50b47cu;", "x ^= x * 0x6c50b47du;"));
+    // Which validation layer and which device the GPU cases above ran with (as Lesson 139's measure139.cpp).
+    uint32_t count = 0u;
+    vkEnumerateInstanceLayerProperties(&count, nullptr);
+    std::vector<VkLayerProperties> layers(count);
+    vkEnumerateInstanceLayerProperties(&count, layers.data());
+    for (const VkLayerProperties& l : layers)
+        if (std::string(l.layerName) == "VK_LAYER_KHRONOS_validation")
+            std::printf("the validation layer: %s %u.%u.%u\n", l.layerName, VK_API_VERSION_MAJOR(l.specVersion), VK_API_VERSION_MINOR(l.specVersion),
+                        VK_API_VERSION_PATCH(l.specVersion));
+    {
+        const Gpu g;
+        VkPhysicalDeviceProperties p{};
+        vkGetPhysicalDeviceProperties(g.physical, &p);
+        std::printf("the device: %s, Vulkan %u.%u.%u\n", p.deviceName, VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion),
+                    VK_API_VERSION_PATCH(p.apiVersion));
+    }
     return 0;
 }

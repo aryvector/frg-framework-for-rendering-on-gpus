@@ -2,15 +2,15 @@
 // 32 lights, 8 frames of two passes each, one shadow ray a pixel a frame, each pixel keeping a reservoir in a storage
 // buffer, four bands reusing them four ways. Every pixel's exact value is Lesson 146's, worked out on the CPU; each band's
 // mean, spread and root mean square off it; the same over six seeds; then the shader changed one way at a time. The
-// shader is read from the folder given (shaders/ here); each case in a child process of its own.
-// bash make.sh COURSE > make.out 2> words.out. With a third argument, "streams", it measures instead how far each
+// shader is read from the folder given (shaders/ here); each case in a child process of its own. shaders/shader.comp and
+// make.py are not in your copy (the shader holds Step 12's combine; make.py builds with the answers of Lessons 134 and 55).
+// python make.py <your course folder> > make.out 2> words.out. With a third argument, "streams", it measures instead how far each
 // check's value moves when only the random numbers change: the same shader with 100 other frame offsets in its seed,
 // with 100 streams of another generator, and rounded down and up.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -138,26 +138,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

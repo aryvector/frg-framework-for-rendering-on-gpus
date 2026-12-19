@@ -1,4 +1,5 @@
 # Lesson 148 a09 (no divide by w): which pixels of the 256 x 256 view still find an on-screen pixel and pass the 1% depth test?
+#     python a09_nodiv.py > a09_nodiv.out      (Python 3 with numpy; no GPU and no course file is read)
 # Camera of frame 15 (= frame 14's: it stopped after 6 turns), Common::Perspective (perspectiveRH_ZO, y flipped) x lookAtRH.
 import numpy as np, math
 S=256

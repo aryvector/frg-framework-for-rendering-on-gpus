@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """classes.py PNG...: App A's classes, counted in each capture's bottom-right panel (valid (0.15, 0.4, 0.2),
 disoccluded (0.95, 0.15, 0.65), off-screen (1.0, 0.8, 0.2), each channel within 2 of 255), and the colours of its
 motion vectors' panel; App B's three panels compared, for a capture three panels wide."""

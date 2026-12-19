@@ -25,7 +25,7 @@ hint Multiply each tap's weight by exp(-|b_p - b_q| / (4 x sqrt(variance_p) + 1e
 
 region 922 150 930 158 spread 0 0.13
 title A short history is filtered too
-why Floor a ball uncovered in the last three frames has a history of 1 to 3 frames, whose variance says nothing yet: the reference takes it as 1, and depth and normal alone guide the filter there; the floor below the green ball, uncovered in the last frames, spreads by 0.0946. Trusted, a history of one frame has a variance of 0 and one of two or three a rough one: the guide refuses most taps, and that floor stays grainy, 0.1752 (measured, Lesson 152, Step 6).
+why Floor a ball uncovered in the last three frames has a history of 1 to 3 frames, whose variance says nothing yet: the reference takes it as 1, and depth and normal alone guide the filter there; the floor below the green ball, uncovered in the last frames, spreads by 0.0946. Trusted, a history of one frame has a variance of 0 and one of two or three a rough one: the guide refuses most taps, and that floor stays grainy, 0.1751 (measured, Lesson 152, Step 6).
 hint Give the filter a variance of 1 where the history holds fewer than 4 frames.
 
 region 868 210 928 250 mean 0.30 0.42
@@ -35,7 +35,7 @@ hint Divide the weighted sum by the sum of the weights actually used.
 
 region 672 144 704 160 mean 0.36 0.45
 title Lesson 151's filter, reaching 125 pixels, blurs the green ball's shadow away
-why The third panel is Lesson 151's filter: depth and normal see no edge at a shadow, and five passes with gaps 1 to 16 pour the lit floor into the shadow beside the green ball: 0.3890. With taps 1 apart in every pass it reaches 10 pixels each way and the shadow stays, 0.2543; with no normal weight, 0.3228; with a gradient of 0, 0.3297 (measured, Lesson 152, Step 6).
+why The third panel is Lesson 151's filter: depth and normal see no edge at a shadow, and five passes with gaps 1 to 16 pour the lit floor into the shadow beside the green ball: 0.3890. With taps 1 apart in every pass it reaches 10 pixels each way and the shadow stays, 0.2543; with no normal weight, 0.3228; with a gradient of 0, 0.3299 (measured, Lesson 152, Step 6).
 hint Push each pass its gap from Lesson 151's plan, PlanDenoiser's stepWidths, and step the taps by it.
 
 region 564 104 580 120 spread 0 0.017

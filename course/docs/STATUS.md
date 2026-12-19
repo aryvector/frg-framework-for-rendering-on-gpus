@@ -7,6 +7,31 @@ What exists, what does not. Checked by running things, not by memory.
 **Lesson numbers.** On 3 November 2026 new lessons were added and every lesson renumbered so the numbers follow the
 reading order. The entries below that were written before then use the old numbers; `RENUMBERING.md` maps old to new.
 
+## LESSONS 142 TO 154 ON WINDOWS, 19 December: EVERY LESSON DONE
+
+Lessons 142 to 154 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357 on lavapipe, as Lessons 01
+to 141 below, their fixits and shipped files included, and are in the fourth shape (the app lessons 142, 143, 146,
+147, 148, 150, 152, 153 and 154 in the mixed shape: a shader step that holds the idea is a "Work it out" step). Each
+lesson was redone by one agent and reviewed by another that did not write it; every finding was fixed and
+re-checked. With them, all 154 lessons are redone.
+
+Checked 19 December, each run here:
+- traces: 13 of 13 lessons hold every check; page code blocks against the traces: 13 of 13;
+- answer lines outside the held parts: 0;
+- shipped files (`lessons/renders/142` to `154`, 447 files): no trace program, no answer; two empty `words.out` (the
+  layer said nothing) kept on purpose; the lines the answer-line scan flags are the app lessons' `variants/*.patch`,
+  generic measuring-program lines and cited shader lines, each judged so;
+- fixits 141a to 154a: each broken version fails and each fixed version passes; their outputs are runs made here;
+- pictures on pages 142 to 154: 133, 132 identical, every channel of every pixel, to a render made here, and one
+  capture made here whose timing bars differ by a pixel from a later run's;
+- pages: `tools/check_pages.py` all ok; 13916 links and anchors, 0 broken; terms (146), navigation (223 pages), site
+  index and reviews (39 of 39) rebuilt and checked;
+- `VerifyWindows.bat --references` on a fresh copy of the course (28 minutes, lavapipe): exit 0. Its report against
+  the run for Lessons 132 to 141, times and line numbers aside, differs in one line only, the Windows build
+  (10.0.26200.9711 then, 10.0.26200.10251 now: a Windows update): the engine's tests against the reference engine
+  1305 of 1305 (7 GPU tests skipped); the reference apps 100 of 102 pass all five stages (the two failures Lesson
+  76's apps, which need sparse binding; the report's own summary line, "105 of 107", counts five more checks).
+
 ## LESSONS 132 TO 141 ON WINDOWS, 18 December
 
 Lessons 132 to 141 show runs made on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357 on lavapipe, as Lessons 01

@@ -2,12 +2,11 @@
 // sky on the left and a split sky on the right, 256 x 128, 256 paths a pixel; each half's mean and spread as RunApps takes
 // them, and every pixel against its exact expected value, found on the CPU by following both branches, reflect and
 // refract, at every surface with their Fresnel weights; then the same shader changed one way at a time. The shader is
-// read from the course; each case in a child process of its own. bash make.sh COURSE > make.out 2> words.out
+// read from the course; each case in a child process of its own (childprobe.hpp). make.py, which builds and runs this
+// file, is not in your copy; make.out is what it printed.
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -132,26 +131,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

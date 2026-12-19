@@ -33,7 +33,7 @@ def accumulate():
     s = Svg(760, 250, 'l152-accumulate')
     s.box(10, 14, 200, 64, ['this frame', 'one estimate x', 'noisy: 0.120 off (Step 4)'], 'grey', 12, bold_first=True)
     s.arrow(210, 46, 236, 46)
-    s.box(238, 14, 270, 64, ['the mean: toward x by alpha', 'the mean square: toward x x x by alpha', 'the history\'s length: one more'], 'blue', 12, bold_first=True)
+    s.box(238, 14, 270, 64, ['the mean: toward x by alpha', 'the mean square: toward x^2 by alpha', 'the history\'s length: one more'], 'blue', 12, bold_first=True)
     s.arrow(508, 46, 534, 46)
     s.box(536, 14, 214, 64, ['variance, in pass 1', 'square - mean x mean', 'at least 0, over 3 x 3'], 'green', 12, bold_first=True)
     alphas = [(0, '1'), (1, '1/2'), (2, '1/3'), (3, '1/4'), (4, '1/5'), (5, '0.2'), (6, '0.2'), (7, '0.2')]
@@ -93,7 +93,7 @@ def lattice(name='l152-lattice'):
         for j in range(12):
             core = 2 <= i < 10 and 2 <= j < 10
             s.rect(x0 + (3 + 2 * i) * c, y0 + (3 + 2 * j) * c, c - 1, c - 1, 'blue' if core else 'amber', 0)
-    s.text(320, 40, 'A pass with gap 2 (the figure; Step 16 also uses 1, 4, 8 and 16):', 12, INK)
+    s.text(320, 40, 'A pass with gap 2 (the figure; the passes also use 1, 4, 8 and 16):', 12, INK)
     s.text(320, 64, 'blue: the 8 x 8 pixels one workgroup filters, 2 apart;', 12, INK)
     s.text(320, 88, 'amber: the 2 more on every side its taps reach.', 12, INK)
     s.text(320, 112, 'Every tap of a blue pixel is p + (dx, dy) x gap, dx and dy', 12, INK)
@@ -106,15 +106,3 @@ def lattice(name='l152-lattice'):
     s.text(320, 296, 'pixels lattice + gap x (block x 8 + local).', 12, INK)
     return s.html()
 
-
-# The second showing of a figure on the page gets ids of its own (an id must be unique in a page).
-def guide_again():
-    return guide('l152-guide-again')
-
-
-def denoised_again():
-    return denoised('l152-denoised-again')
-
-
-def lattice_again():
-    return lattice('l152-lattice-again')

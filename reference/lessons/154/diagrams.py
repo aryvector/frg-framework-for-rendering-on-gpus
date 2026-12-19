@@ -27,7 +27,7 @@ def path():
     items = [('a camera ray', 'from Lesson 147\'s second eye, at the target', 'Lesson 134', 'grey'),
              ('at the surface: direct light', 'RIS of 8 over the 32 lights, one shadow ray', 'Lessons 140, 145, 146', 'blue'),
              ('a cosine-weighted bounce', 'throughput x albedo: cosine and pdf cancel', 'Lessons 134, 135', 'blue'),
-             ('from the second bounce: roulette', 'survive with min(4 x throughput, 0.95), divide', 'Lesson 142', 'amber'),
+             ('from the 2nd surface: roulette', 'survive with min(4 x throughput, 0.95), divide', 'Lesson 142', 'amber'),
              ('8 frames accumulated', 'a mean and a mean square: the variance', 'Lessons 138, 152', 'green'),
              ('3 a-trous passes', 'by depth, normal and variance', 'Lessons 151, 152', 'green')]
     for k, (a, b, c, col) in enumerate(items):
@@ -37,7 +37,7 @@ def path():
         s.text(612, y + 24, c, 11, SOFT)
         if k:
             s.arrow(135, y - 8, 135, y - 1)
-    s.text(10, 300, 'Direct light at every surface, up to 8; most paths end by escaping at their first bounce (14,787 of 16,384).', 12, INK)
+    s.text(10, 300, 'Direct light at every surface, up to 8; most paths end by escaping at their first bounce.', 12, INK)
     s.text(10, 320, 'Each stage was checked alone in its own lesson. Here they run together, and the question is whether the whole is right.', 12, INK)
     return s.html()
 

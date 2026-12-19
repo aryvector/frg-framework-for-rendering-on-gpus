@@ -32,7 +32,7 @@ hint The tree halves the stride from 32 to 1, adding tree[i + stride] into tree[
 
 pixel 316 496 rgb 51 217 255 tol 3
 title The network's error over the whole picture
-why Below the rows, the second level of the reduction: the 64 rows' sums added up and over all 65,536 pixels: the network's error is 0.065, a bar 65 pixels long, so pixel 60 is lit; the nearest pixel's is 0.111.
+why Below the rows, the second level of the reduction: the 64 rows' sums added up and over all 65,536 pixels: the network's error is 0.064, a bar 65 pixels long, so pixel 60 is lit; the nearest pixel's is 0.111.
 hint show.comp adds rowError over all 64 rows, then divides by 65,536 pixels before the square root.
 
 pixel 361 466 rgb 255 153 38 tol 3

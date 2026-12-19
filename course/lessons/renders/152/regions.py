@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """regions.py SPEC PNG: the value of every region check of SPEC in the picture PNG, taken as shadertool takes it
 (brightness (r + g + b) / 3 / 255; the mean, or the standard deviation of the region's pixels), in the spec's order,
 on one line: 'regions: mean 0.8732 [0.85, 0.9], spread 0.0122 [0, 0.025] ...'."""

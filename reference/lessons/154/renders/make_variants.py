@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Lesson 154's mistakes, one a patch: each is the finished reference app (../answer, unmarked) with ONE change, written
-to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.sh prints. python3 make_variants.py
+to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.py prints. python make_variants.py
 (BASE=folder: take the working copies BASE/154a and BASE/154b in place of the answers; ONLYAPP=a or b: one app)."""
 import difflib, os, subprocess, sys, tempfile
 from pathlib import Path
@@ -143,7 +143,7 @@ def unmarked(app):
     if os.environ.get('BASE'):   # a folder of working copies, 154a and 154b, in place of the answers
         return Path(os.environ['BASE']) / f'154{app}'
     d = Path(tempfile.mkdtemp())
-    subprocess.run([sys.executable, '/home/you/frgtools/unmark.py', str(HERE.parent / 'answer' / app), str(d)],
+    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(HERE.parent / 'answer' / app), str(d)],
                    check=True, capture_output=True)
     return d
 

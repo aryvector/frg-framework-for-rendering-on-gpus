@@ -39,7 +39,7 @@ def product():
 
 def tile():
     """Steps 2 and 8: one subgroup, one tile of C."""
-    s = Svg(760, 280, 'l153-tile')
+    s = Svg(760, 260, 'l153-tile')
     s.box(10, 14, 230, 70, ['load: a tile of A', 'rows 16 x tile to 16 x tile + 15', 'row-major, 16 elements a row'], 'blue', 11, bold_first=True)
     s.box(10, 100, 230, 56, ['load: all of B', 'from its first element'], 'amber', 11, bold_first=True)
     s.arrow(240, 49, 270, 80)
@@ -49,14 +49,13 @@ def tile():
     s.box(530, 56, 220, 70, ['store: the tile of C', 'the same rows of C', 'row-major, 16 elements a row'], 'blue', 11, bold_first=True)
     s.text(10, 194, 'A cooperative matrix is held by the whole subgroup together: no invocation owns a particular element, and', 12, INK)
     s.text(10, 214, "how the elements are spread over the lanes is the GPU's business. Each subgroup takes its own tile, so", 12, INK)
-    s.text(10, 234, 'whatever size the GPU gives its subgroups, no two of them write the same rows. Each half x half product', 12, INK)
-    s.text(10, 254, 'is exact in fp32: 11 significant bits times 11 fits in 24; only the sums round.', 12, INK)
+    s.text(10, 234, 'whatever size the GPU gives its subgroups, no two of them write the same rows.', 12, INK)
     return s.html()
 
 
 def half():
     """Step 2: a float as a half, as Lesson 49's FloatToSmallFloat makes it with 5 and 10."""
-    s = Svg(760, 280, 'l153-half')
+    s = Svg(760, 260, 'l153-half')
     s.text(10, 52, 'fp32', 13, INK, bold=True)
     s.text(10, 158, 'fp16', 13, INK, bold=True)
     s.box(70, 24, 80, 50, ['sign', '1 bit'], 'grey', 11, bold_first=True)
@@ -71,8 +70,7 @@ def half():
     s.box(160, 130, 180, 50, ['exponent', '5 bits, bias 15'], 'blue', 11, bold_first=True)
     s.box(350, 130, 190, 50, ['fraction', '10 bits'], 'green', 11, bold_first=True)
     s.text(10, 214, "With the hidden leading 1, a half has 11 significant bits to fp32's 24: about 3 decimal digits. The kept", 12, INK)
-    s.text(10, 234, "bits are rounded to the nearest, a tie to the even one; the largest half is 65,504. Lesson 49's", 12, INK)
-    s.text(10, 254, 'FloatToSmallFloat(value, 5, 10, true) makes the 16 bits; float16_t in a shader reads them.', 12, INK)
+    s.text(10, 234, "bits are rounded to the nearest, a tie to the even one; the largest half is 65,504.", 12, INK)
     return s.html()
 
 
@@ -92,7 +90,7 @@ def device():
         s.box(190, y, 290, 32, [b], 'grey', 11)
         s.box(490, y, 260, 32, [c], 'grey', 11)
     s.text(10, 336, 'A required feature the GPU lacks means the GPU is not chosen; an optional one is enabled where offered.', 12, INK)
-    s.text(10, 356, 'Only when every row holds and the shape is listed does an app take the real path; else the emulated one.', 12, INK)
+    s.text(10, 356, 'The real path needs every row and the listed shape (App B: subgroups at most 64 wide); else emulated.', 12, INK)
     return s.html()
 
 

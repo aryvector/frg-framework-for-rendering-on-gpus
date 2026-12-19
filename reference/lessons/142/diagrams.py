@@ -40,8 +40,8 @@ def walls():
 
 
 def roulette():
-    """Steps 2 and 9: the roulette at each wall past the sure ones, and why the average stays right."""
-    s = Svg(760, 250, 'l142-roulette')
+    """Step 2: the roulette at each wall past the sure ones (the text under it says why the average stays right)."""
+    s = Svg(760, 140, 'l142-roulette')
     s.box(10, 30, 222, 60, ['at a wall', 'its light added, throughput x 0.8'], 'grey', 12, bold_first=True)
     s.arrow(232, 60, 248, 60)
     s.box(250, 30, 170, 60, ['a random u', 'u >= 0.8?'], 'amber', 12, bold_first=True)
@@ -49,15 +49,11 @@ def roulette():
     s.arrow(420, 70, 478, 100)
     s.box(480, 6, 270, 50, ['yes, chance 0.2: the path ends', 'nothing more from it'], 'red', 12, bold_first=True)
     s.box(480, 76, 270, 50, ['no, chance 0.8: the path goes on', 'throughput / 0.8, then the next ray'], 'green', 12, bold_first=True)
-    s.text(10, 160, 'What comes after this wall, X on average, is now worth 0 with chance 0.2 and X / 0.8 with chance 0.8:', 12, INK)
-    s.text(10, 180, '0.2 x 0 + 0.8 x X / 0.8 = X. The average is unchanged, so no limit and no bias; the price is noise,', 12, INK)
-    s.text(10, 200, 'because each path now brings back 0 or more than its share. Divided by 0.2 instead, survivors carry 4 times', 12, INK)
-    s.text(10, 220, 'too much; not divided at all, the ones that ended are never made up for.', 12, INK)
     return s.html()
 
 
 def sure():
-    """Step 4: sure bounces before the roulette, measured: spread and rays a path."""
+    """Step 2: sure bounces before the roulette, measured: spread and rays a path."""
     s = Svg(760, 230, 'l142-sure')
     rows = [('0 sure bounces, band C', '0.1119', '5.02', 0.0629, 'red'), ('1 sure bounce', '0.0899', '6.00', 0.0485, 'amber'),
             ('3 sure bounces, band D', '0.0568', '7.99', 0.0258, 'green'), ('8 sure bounces', '0.0190', '13.00', 0.0047, 'blue')]
@@ -104,6 +100,6 @@ def poster():
     s.text(10, y0 + h + 40, 'rows 128 to 255', 11, SOFT)
     s.text(10, y0 + 2 * h + 33, 'rows 256 to 319', 11, SOFT)
     s.text(10, 230, 'Every pixel of the top row is worth 0.5, except in band A (0.336); band B, stopped at 64, is 0.4999997.', 12, INK)
-    s.text(10, 250, 'The middle row is each pixel\'s own estimate of its error, from its own 16 paths (Lesson 136); the bottom', 12, INK)
+    s.text(10, 250, 'The middle row is each pixel\'s own estimate of its error, from its own 16 paths (Step 18); the bottom', 12, INK)
     s.text(10, 270, 'row, each band\'s time on the GPU as a share of the longest band\'s, from the timestamps of Lesson 80.', 12, INK)
     return s.html()

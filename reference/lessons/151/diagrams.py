@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'lessonkit'))
-from svgkit import Svg, flow  # noqa: E402
+from svgkit import Svg  # noqa: E402
 
 INK, SOFT, RED, BLUE, GREEN, AMBER = '#2D3748', '#718096', '#C53030', '#2B6CB0', '#2F855A', '#B7791F'
 
@@ -69,7 +69,7 @@ def guides():
     rows = [('the box\'s top, depth 1.45, and the floor, 2.0', 'gradient 0: expected 1e-4', 'e to the -5,500: 0', 'red'),
             ('two pixels on a slope of 0.1 a pixel, 3 apart', 'expected 0.3, a change of 0.3', '1 / e at sigma 1', 'amber'),
             ('the same depth', 'no change at all', '1', 'green'),
-            ('normals 8 degrees apart, sigma 128', 'cos 8 degrees, 0.990', '0.286', 'amber')]
+            ('normals 8 degrees apart, sigma 128', 'cos 8 degrees, 0.99027', '0.286', 'amber')]
     for k, (a, b, c, col) in enumerate(rows):
         y = 104 + k * 40
         s.box(10, y, 330, 32, [a], 'grey', 11)
@@ -77,21 +77,6 @@ def guides():
         s.box(580, y, 170, 32, [c], col, 11, bold_first=True)
     s.text(10, 288, 'Multiplied into the kernel weight: a tap on another surface counts for nothing, and the blur stops there.', 12, INK)
     return s.html()
-
-
-def onepass():
-    """Step 10: one pass: a loop over the pixels, and in it a loop over the 25 taps."""
-    return flow('l151-onepass', [
-        ('start', ['ATrousIteration: one pass over the image']),
-        ('do', ['the gap for this pass, from Step 8']),
-        ('do', ['loop 1: each pixel, row by row', 'two running totals, both starting at 0']),
-        ('do', ['loop 2: each of its 25 taps, dx and dy from -2 to 2', 'the tap: that many gaps across and down']),
-        ('if', ['the tap is outside the image', 'asked before the tap is used as an index'], ['skipped: on to the next tap;', 'in neither total'], 'grey', 'exit'),
-        ('do', ['the tap\'s weight: the kernel\'s,', 'and with guides, times its depth and normal weights']),
-        ('do', ['the tap\'s value, weighed, into one total;', 'its weight into the other; then the next tap']),
-        ('do', ['after the 25 taps: the pixel is the first total', 'over the second; then the next pixel']),
-        ('end', ['every pixel written: the pass is done']),
-    ], main_w=420, side_w=260, size=12).html()
 
 
 def plan():

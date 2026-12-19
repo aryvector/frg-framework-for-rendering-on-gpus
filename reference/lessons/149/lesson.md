@@ -3,6 +3,7 @@ title: Reservoir validation
 emoji: 🩺
 kind: Engine
 time: about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+shape: 4
 
 # Warm-up
 
@@ -15,11 +16,10 @@ frame two before it. Before you open a hint, say which part of the buffer frame 
 
 @outcome
 Two tools for the questions Lessons 145 to 148 kept asking by hand. **Is every reservoir sane?** `ValidateReservoirs`
-checks a buffer read back from the GPU against five rules: nothing NaN or infinite, nothing negative, no light that does
-not exist, no count past its cap, no weight standing for no candidates. **Is the renderer biased?** One render cannot
-say; `EstimateBias` takes the means of several renders with different seeds and says how many **standard errors** their
-average is from the exact answer, and `RendersToDetect` how many renders a bias of a given size needs to show. Measured
-first: Lesson 148's Part 1 renderer, six renders, through both tools, then four broken renderers. Then
+checks a buffer read back from the GPU against five rules. **Is the renderer biased?** One render cannot say;
+`EstimateBias` takes the means of several renders with different seeds and says how far their average is from the exact
+answer, counted in its own uncertainty, and `RendersToDetect` how many renders a bias of a given size needs to show.
+Measured first: Lesson 148's Part 1 renderer, six renders, through both tools, then four broken renderers. Then
 `ReservoirValidation.cpp`, in three steps.
 
 **Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
@@ -35,27 +35,23 @@ first: Lesson 148's Part 1 renderer, six renders, through both tools, then four 
 A ReSTIR renderer keeps a reservoir for every pixel and passes it on: to its neighbours in the same frame, and to itself
 in the next. That makes two kinds of failure.
 
-- **A bad reservoir spreads.** A reservoir whose `W` is NaN, combined into a neighbour's, makes that neighbour's sum NaN
-  and its `W` with it, and the next frame carries it on. Step 5 puts one NaN into one pixel of one frame; by the end of
-  the eight frames, in five renders of six, it is a black patch of hundreds of pixels, and in the buffer, over a thousand
-  reservoirs that break a rule.
+- **A bad reservoir spreads.** A NaN (not a number: what 0 / 0 gives) as `W`, combined into a neighbour's reservoir,
+  can make that neighbour's sum and `W` NaN (Step 5 says when), and the next frame carries it on. Step 5 puts one NaN
+  into one pixel of one frame: in five renders of six, eight frames later, hundreds more pixels are black.
 - **A biased renderer looks fine.** Each render is noisy, and a bias of a percent hides inside the noise. In Lesson 148,
-  Step 3, one render of Part 1's four bands put band D at 0.2617, 1.2% above the exact 0.2586; over six seeds every band
-  averaged within 0.4%. Whether 1.2% was bias or noise, one render could not say.
-
-This lesson makes each question a function of the framework, and measures both on Lesson 148's Part 1 renderer.
+  Step 3, one render put band D at 0.2617, 1.2% above the exact 0.2586; over six seeds every band averaged within 0.4%.
+  Whether 1.2% was bias or noise, one render could not say.
 
 ## Step 2 · Five rules for a reservoir {background}
 
-A reservoir on the GPU is Lesson 145's `GpuReservoir`, 16 bytes: the light it kept, the sum of the weights it saw, how
-many candidates that was, and the contribution weight `W`. Five rules say a reservoir is sane:
+A reservoir on the GPU is Lesson 145's `GpuReservoir`, 16 bytes: the light it kept (`sample`), the sum of the weights it
+saw (`weightSum`), how many candidates that was (`count`), and the contribution weight `W` (`contributionWeight`). Five
+rules say a reservoir is sane:
 
 @figure rules
 
-Each rule points at a different bug upstream, so each is counted on its own. A reservoir that breaks two rules is still
-one reservoir to look at, so it counts once in `bad`; and the first bad index is kept, because the first one is where
-to start reading. An empty reservoir, all zeros, breaks no rule: Lesson 145's `FinalizeReservoir` leaves `W` 0 when
-nothing was kept, and a pixel can keep nothing.
+Each rule points at a different bug upstream. An empty reservoir, all zeros, breaks none: Lesson 145's
+`FinalizeReservoir` leaves `W` 0 when nothing was kept, and a pixel can keep nothing.
 
 ## Step 3 · Bias, from several renders {background}
 
@@ -65,48 +61,46 @@ not. So render several times with different seeds and look at the means together
 @figure bias
 
 - Their **spread** says how much one render's mean wanders. As Lesson 136, Step 2 showed, an average of `n` independent
-  values wanders by one value's spread over `sqrt(n)`: that is the average's **standard error**.
-- **z** is the bias in standard errors: `(mean - exact) / standard error`. Past 3 the bias is called **significant**.
-  If the spread were known exactly, noise alone would put `|z|` past 3 one time in 370. Measured from six renders, the
-  spread is itself uncertain, and noise alone does it about one time in 33: a `z` just past 3 from six renders is a
-  reason to render more, not a verdict. Step 5 breaks the renderer four ways: two came out far past it (z +178 to
-  +315; and -43 to minus infinity), a single NaN came to -4.37, and one stayed inside the noise.
+  values wanders by one value's spread over `sqrt(n)`. That is the average's **standard error**.
+- **z** is the bias counted in standard errors: `(mean - exact) / standard error`. Past 3, the bias is called
+  **significant**. A `z` just past 3 from six renders says: render more before you decide.
 
-Two cases have no spread to divide by. With one render there is nothing to measure a spread with: the standard error is
-infinite and nothing is significant. With every render identical, a renderer with no randomness, the spread is 0 and any
-bias at all is infinitely many standard errors. "Identical" needs care in floating point: three renders of 0.8 average to
-0.8 plus a rounding crumb, their spread comes out about 1e-16, and z came out 1.4 out of nothing. So a standard error or
-a bias within 1e-12 of the mean's size counts as 0.
+Two cases have no spread to divide by: one render, and renders that are all the same. Step 9 deals with both.
+
+@details Deeper: how often noise alone passes 3
+If the spread were known exactly, noise alone would put `|z|` past 3 one time in 370: the two tails of the bell curve
+past 3 standard deviations. Measured from six renders, the spread is itself uncertain, and noise alone passes 3 about
+one time in 33 (Student's t with 5 degrees of freedom). Both are arithmetic, not measured here.
+@end
 
 ## Step 4 · Measured: Lesson 148's Part 1 renderer, six times {background}
 
-`renders/shaders/validate.comp` is the shader of Lesson 148's Part 1 (Steps 1 to 4 there: a program in plain Vulkan on
-Lesson 146's floor, box and 32 lights, not either of Lesson 148's two apps) with a seed added to its push constants,
-`{pass, frame, seed}`, the seed shifting the random numbers; seed 0 is Lesson 148's Step 3 render exactly. Six renders,
-seeds 0 to 5, each 8 frames of two passes; after each, the image and all three parts of the reservoir buffer read back; then each band's six means
-through the framework's `EstimateBias` against the exact mean, and each band's reservoirs through `ValidateReservoirs`
-(`renders/measure149.cpp`, run by `renders/make.sh`; everything it printed is in `renders/make.out`):
+Lesson 148's Part 1 shader (Steps 1 to 4 there: a program in plain Vulkan on Lesson 146's floor, box and 32 lights),
+with a seed added to its push constants, `{pass, frame, seed}`, that shifts its random numbers. Six renders, seeds 0 to
+5, 8 frames of two passes each. Each band's six means went through `EstimateBias`, and its reservoirs, read back,
+through `ValidateReservoirs`. The program, `renders/measure149.cpp`, is in your copy; its shader holds Lesson 148's
+answer and is not. What it printed, `renders/make.out`:
 
 @terminal renders/make.out 1-25
 
-- **The means.** Seed 0 is Lesson 148's Step 3 render: band D 0.2617. The other five put band D between 0.2565 and 0.2593.
-  Every band's z came out between -0.61 and +1.21: no bias that six renders can see.
-- **The reservoirs.** 3 parts x 8,192 pixels x 6 renders is 147,456 reservoirs a band, and not one broke a rule. The
-  cap, 672, is the most a final reservoir can stand for: its own 8 candidates plus a history capped at 160 is 168, and
-  three neighbours of 168 each make 4 x 168.
-- **The renders a bias needs.** One render's band mean wanders by 0.0014 to 0.0023, so with a 1% bias, 0.0026, z would
-  reach 3 on average after 3 to 8 renders, and with a 0.1% bias after 257 to 724. On average: at that count a bias of
-  that size comes out significant about one time in two, or a little more, so render more to be sure of finding it.
+- **The means.** Seed 0 is Lesson 148's Step 3 render; the other five put band D between 0.2565 and 0.2593. Every
+  band's z is between -0.61 and +1.21: no bias that six renders can see.
+- **The reservoirs.** 147,456 a band (3 parts x 8,192 pixels x 6 renders), and not one broke a rule. The cap, 672, is
+  the most a final reservoir can stand for: its own 8 candidates plus a history capped at 160 is 168, and it combines
+  three neighbours of up to 168 each, 4 x 168 in all.
+- **The renders a bias needs.** With a 1% bias, 0.0026, z reaches 3 on average after 3 to 8 renders; with a 0.1% bias,
+  after 257 to 724. "On average": z's noise is as likely to put it below 3 as above, so at that count a bias of that
+  size comes out significant about one time in two (arithmetic, for a spread known exactly).
 
-The validation layer, 1.4.357 with its default checks (synchronization validation not turned on), reported no error in
-any run: `layer: nothing` is the measuring program's own messenger, which listens for errors only and lets every call
-go on. Every number here, and in Step 5, was measured on the course's GPU, lavapipe (llvmpipe, a software GPU; Vulkan
-1.4.318). Vulkan (specification 1.4.357) lets a shader assume that no value is NaN or infinite unless the shader
-declares `SignedZeroInfNanPreserve`, which these do not, so on another GPU the same arithmetic may come out otherwise.
+The program ran on the course's GPU, lavapipe (a software GPU), with the validation layer of the Vulkan SDK 1.4.357
+(make.out does not print the layer's version). `layer: nothing` is the program's own messenger: it takes errors only,
+lets every call go on, and heard none.
 
 ## Step 5 · Measured: four broken renderers {background}
 
-The same six renders, the shader changed one way at a time:
+The same six renders, the shader changed one way at a time: the count after a combine not summed (Lesson 148, Step 4's
+first change: `into.count = before + other.count` left out, so each combine counts 1); `W` finalised with its sign
+turned round; the history's count no longer capped at 160 before it is combined.
 
 @terminal renders/make.out 26-66
 
@@ -119,43 +113,41 @@ it is stored:
 
 @figure tools
 
-- **The combined count not summed.** Every reservoir obeys every rule: the counts are small, the weights finite and
-  positive. But the reusing bands came out about 0.85 against 0.2586, z from +178 to +315; band A, which combines
-  nothing, is untouched. Only the bias sees it.
-- **W's sign wrong.** Band A's pixels all went black in every render: six identical means of 0, a standard error of 0,
-  and z minus infinity, the case Step 3 set aside, happening for real. Band B came out 0.2158, not black: a negative `W`
-  offered to a neighbour makes a negative sum, and a negative sum divided again with the wrong sign is positive. Its
-  picture is 17% too dark, z -43. Every reservoir in A to C, and all but 493 in
-  D, broke the rule `negative`.
-- **The history cap left out.** In band C a reservoir gains 8 candidates a frame, 64 after 8 frames: the cap of 160
-  never comes into it, and band C did not change. In band D each frame also combines three neighbours, so the counts
-  multiply: 8,272 in the first bad reservoir, and 147,417 of 147,456 past 672. The bias stayed within the noise, z
-  +1.22: in a scene where nothing changes, old candidates are as good as new ones. The cap is there for scenes that
-  change, so that a light which [[moved]] is not outvoted by hundreds of frames of history, and only the reservoirs show
-  it is gone.
-- **One NaN.** A NaN `W` offered to a reservoir that has already kept a light makes its sum NaN; nothing can be kept
-  after that, since `u x NaN < weight` is false, and its `W`, the NaN sum over a real target, is NaN too. The pixel
-  itself combines its own reservoir first, keeps nothing, and Lesson 145's rule leaves its `W` 0. So the NaN spreads
-  only through a neighbour that draws that pixel in frame 0 having already kept a light; a neighbour that has kept
-  nothing ends the frame with `W` 0, as the pixel did. In render 0, at the end, no reservoir held a NaN; in the other
-  five, 1,110 to 2,168 of band D's 24,576 did, and 588 to 991 more of its pixels came out black than as given.
-  `firstBad` pointed at render 1, pixel (211, 42): the first bad reservoir in the buffer's order, render by render,
-  then part by part of the buffer (here the candidates), then row by row, 22 rows above the pixel the NaN began at. It
-  is where to start reading, not the origin. z, -4.37, saw it too: in band D, renders 1 to 5 came out darker by 0.034 to
-  0.057, each by its own amount, and render 0 by 0.0001.
+- **The combined count not summed.** Every reservoir obeys every rule, yet bands B to D came out about 0.85 against
+  0.2586, z +178 to +315. Only the bias sees it.
+- **W's sign wrong.** Band A went black in every render: six identical means of 0, no spread, and z minus infinity, one
+  of Step 3's two cases, for real. Band B came out 0.2158, 17% too dark, z -43. Every reservoir in A to C, and all but
+  493 in D, broke the rule `negative`.
+- **The history cap left out.** In band D, 147,417 reservoirs of 147,456 stood for more than 672 candidates. The bias
+  stayed within the noise, z +1.22: where nothing in the scene changes, old candidates are as good as new ones. Only
+  the reservoirs show it.
+- **One NaN.** In five renders of six, 1,110 to 2,168 of band D's 24,576 reservoirs ended NaN, and 588 to 991 more
+  of its pixels black than as given; z, -4.37, saw it too. `firstBad` pointed at render 1, pixel (211, 42), 22 rows
+  above the pixel the NaN began at: where to start reading, not where the fault began.
+
+@details Deeper: how each broken renderer went wrong
+The shader combines and finalises as Lesson 145's `CombineReservoirs` and `FinalizeReservoir` do, line for line.
+
+**W's sign wrong**, band B: a negative `W` offered to a neighbour makes a negative sum, and a negative sum divided
+again with the wrong sign is positive, so band B is too dark but not black.
+
+**The history cap left out.** In band C a reservoir gains 8 candidates a frame, 64 after 8 frames: the cap of 160 never
+comes into it, and band C did not change. In band D each frame also combines up to three neighbours, so the most a
+reservoir can stand for grows more than fourfold a frame: 8,272 in the first bad reservoir. The cap is there for scenes
+that change, so that a light which [[moved]] is not outvoted by hundreds of frames of history.
+
+**One NaN.** A NaN `W` offered to a reservoir that has already kept a light makes its sum NaN; nothing can be kept after
+that, since `u x NaN < weight` is false, and its `W`, the NaN sum over a real target, is NaN too. The pixel itself
+combines its own reservoir first, keeps nothing, and Lesson 145's rule leaves its `W` 0. So the NaN spreads only through
+a neighbour that draws that pixel in frame 0 having already kept a light. In render 0 no reservoir held a NaN at the
+end, and band D came out darker by 0.0001; renders 1 to 5, by 0.034 to 0.057, each by its own amount. `firstBad` is the
+first bad reservoir in the buffer's order: render by render, then part by part, then row by row.
+@end
 
 ## Step 6 · What the framework decides {background}
 
-- **ValidateReservoirs** checks the five rules of Step 2 for each reservoir, `W` being its `contributionWeight` and its
-  light its `sample`; the light index matters only while `W` is above 0. Each rule broken is counted, the reservoir
-  once in `bad`, and the first bad index kept; with none, `firstBad` stays `UINT64_MAX`.
-- **EstimateBias** returns the number of renders, the mean of their means, the standard error (the spread with `n - 1`,
-  over `sqrt(n)`), the bias, z, and whether `|z|` is past the threshold, 3 unless given.
-- **RendersToDetect** returns the fewest renders at which a bias's z is expected to reach the threshold: the ceiling of
-  `(threshold x spread / |bias|)^2`, stepped back over a rounding crumb (Step 10), at least 2, and `UINT32_MAX` for a
-  bias of 0 or a count past 32 bits.
-
-@figure detect
+Steps 1 to 5 come down to three questions, each answered by one function of the framework: is every reservoir sane,
+how far is the average of several renders from the exact answer, and how many renders a bias of a given size needs.
 
 # Part 2 · Where the code goes
 
@@ -165,254 +157,220 @@ it is stored:
 |---|---|---|
 | `frg/src/PathTracing/ReservoirValidation.cpp` (new) | the five rules; the bias as z; the renders a bias needs | 8 to 10 |
 
-`ReservoirValidation.hpp` is given, with `ReservoirHealth` and `BiasEstimate`. Run `TestEngine.bat 149` (Linux:
-`./TestEngine.sh 149`) before writing anything. No test passes; 8 wait:
+The file starts with the module's `Pch.hpp`, then `PathTracing/ReservoirValidation.hpp`, and its functions go in the
+namespace `FRG::PathTracing`. `ReservoirValidation.hpp` is given, with the two structs the functions return. Run
+`TestEngine.bat 149` before writing anything. All 8 tests wait, for three functions:
 
-@terminal sim/step-0.txt 3-22
+@terminal sim/step-0.txt 23-31
 
 # Part 3 · Build it
 
-## Step 8 · Every reservoir {think} `ReservoirHealth ValidateReservoirs(std::span<const GpuReservoir> reservoirs, uint32_t lightCount, uint32_t countCap);`
+## Step 8 · Every reservoir {think sim=8} `ReservoirHealth ValidateReservoirs(std::span<const GpuReservoir> reservoirs, uint32_t lightCount, uint32_t countCap);`
 
-@job
-Check every reservoir of a buffer read back from the GPU against the five rules of Step 2, for a scene of `lightCount`
-lights and a history cap of `countCap`. `ValidateReservoirs` returns a `ReservoirHealth`: how many reservoirs it
-checked, how many broke each rule, how many broke at least one (`bad`), and the index of the first of those
-(`firstBad`, `UINT64_MAX` when there is none). It is a report, not an error: nothing in it can fail. It goes in a new
-file, `frg/src/PathTracing/ReservoirValidation.cpp`, inside `namespace FRG::PathTracing`.
+`ValidateReservoirs` checks every reservoir of a buffer read back from the GPU against Step 2's five rules, for a scene
+of `lightCount` lights and a history cap of `countCap`. `reservoirs` is a `std::span`: a [[view]] of the caller's array,
+read with `size()` and `[i]` as a vector is.
 
-@idea
-1. **Start from a default report.** A default `ReservoirHealth` has every count 0 and `firstBad` already `UINT64_MAX`,
-   so a buffer with nothing wrong in it, or nothing at all, is already reported healthy.
-2. **Five questions, each counted on its own.** For each reservoir, `W` being its `contributionWeight` and its light its
-   `sample`, each rule of Step 2 is asked and counted separately, because each points at a different bug upstream.
-3. **"Is it a number at all?" needs a function.** NaN compares false with everything, so `W < 0` and `W > 0` both miss
-   it, and so does a test against a large number. `std::isfinite` is made for the question: true only for a number that
-   is neither NaN nor infinite. Both the weight and the sum are asked.
-4. **The light, and a count of 0, only while `W` is above 0.** A reservoir that kept nothing has `W` 0, and its light
-   index means nothing: some renderers mark it 0xFFFFFFFF. A negative `W` is already a fault of its own. So the light
-   index and a count of 0 are questioned only while `W` is above 0, strictly. A count past the cap is different: it
-   means the cap was not applied upstream, whatever the reservoir kept, so it is a fault whatever `W` is.
-5. **One yes-or-no per reservoir.** Beside the five counts, one flag, "did it break anything?", decides `bad` and
-   `firstBad`: a reservoir that breaks three rules is still one reservoir to look at, and the first bad one is where to
-   start reading (Step 5). While `bad` is still 0, the reservoir in hand is the first.
-6. **Every reservoir is counted as checked**, bad or not.
+It returns a report, a `ReservoirHealth` (in the header). Its fields: `checked`, the five rules' counts (`notFinite`,
+`negative`, `lightOutOfRange`, `countOverCap`, `weightWithoutCount`), `bad`, the reservoirs that broke at least one,
+and `firstBad`, the index of the first of those. A default `ReservoirHealth` has every count 0 and `firstBad`
+`UINT64_MAX`, the largest `uint64_t`, meaning "none".
 
-The figure is the five rules.
+```
+const float nan = std::numeric_limits<float>::quiet_NaN();   // nan: a NaN, as a broken shader stores one
+std::vector<GpuReservoir> rs{{3, 1.5f, 8, 0.4f},             // rs[0]: light 3, sum 1.5, count 8, W 0.4: sane
+                             {0, 0.0f, 0, 0.0f},             // rs[1]: all zeros, a pixel that kept nothing: sane
+                             {1, 1.0f, 4, nan},              // rs[2]: W NaN
+                             {50, -1.0f, 500, 0.5f}};        // rs[3]: light 50, sum -1, count 500, W 0.5
+ReservoirHealth h = ValidateReservoirs(rs, 32, 160);         // h: checked 4, notFinite 1, negative 1,
+                                                             //    lightOutOfRange 1, countOverCap 1, bad 2, firstBad 2
+```
 
-@figure rules
+`rs[3]` broke three rules and counts once in `bad`. `rs[2]`'s NaN breaks only the first rule: the light is asked about
+only while `W` is above 0, and so is a count of 0; a NaN is not above 0. The cap is asked whatever `W` is.
 
-@plan
-1. Make the new file `ReservoirValidation.cpp` in the sources' PathTracing folder, its definitions inside the module's
-   namespace (Step 7).
-2. `ValidateReservoirs`: start from a default `ReservoirHealth`.
-3. For each reservoir, by its index: set a flag, "broke something", to false. Then ask the five questions of items 4
-   to 8; each that is true adds one to its own count and sets the flag.
-4. Not finite: the contribution weight or the sum of weights fails `std::isfinite`.
-5. Negative: either of them is below `0.0f`.
-6. Light out of range: the contribution weight is above `0.0f` and the sample is at or past `lightCount`.
-7. Count over cap: the count is above `countCap`.
-8. Weight without count: the contribution weight is above `0.0f` and the count is `0u`.
-9. If the flag is set: when the report's `bad` is still `0u`, put this index in `firstBad`; then add one to `bad`.
-10. Add one to `checked`, whatever happened. After the last reservoir, return the report.
+**The contract.** Each rule of Step 2's figure that a reservoir breaks adds 1 to that rule's count; a reservoir that
+broke any adds 1 to `bad` once, the first such sets `firstBad`, and every reservoir adds 1 to `checked`.
 
-@rules
-`notFinite`: `W` or `weightSum` is NaN or infinite, tested with `std::isfinite` | NaN compares false with everything, so `W < 0` and `W > 0` both miss it, and so does a test against a large number (`W > 1e30f`): that version fails "Each problem is found, and counted" and "Faults the GPU itself makes are found" ("validate: NaN by comparison", `renders/mutations.out`). Step 5's single NaN `W` spread to over a thousand reservoirs.
-both numbers are tested for `notFinite` | the header: "notFinite if W or weightSum is not finite". An infinite sum with a sane `W` is a fault too: "Each problem is found, and counted" holds a NaN `W` and an infinite sum, and expects `notFinite` 2. Testing `W` alone fails it and the GPU test ("validate: only W tested for finite").
-`negative`: `W` below 0, or `weightSum` below 0 | Step 5: `W`'s sign wrong turned every reservoir of bands A to C negative. The test "A reservoir with several problems counts once" has a sum of -1 with a positive `W`, and expects `negative` 1: testing `W` alone fails only that test ("validate: weightSum not tested negative").
-`lightOutOfRange`: `W` above 0, and `sample` at or past `lightCount` | with 32 lights, index 32 is the first that is not a light: the test checks 31 (fine) and 32 (out of range, and then `firstBad` is 0); `> lightCount` fails it ("validate: <= lightCount").
-the light, and a count of 0, are questioned only while `W > 0`, not while `W != 0` | the header: "while W is 0 the light index may be anything". A reservoir that kept nothing may mark its light 0xFFFFFFFF: "A sane buffer is healthy, empty reservoirs included" holds `{0xFFFFFFFF, 0, 0, 0}` and expects it healthy; asking about the light whatever `W` is fails it and "Each problem is found, and counted" ("validate: light checked without W"). And a negative `W` with a light past the end and no count breaks one rule, `negative`: "Each problem is found, and counted" expects `lightOutOfRange` 0 and `weightWithoutCount` 0 for it, and `W != 0` fails that test ("validate: light out of range for W != 0", "validate: no count for W != 0").
-`countOverCap`: `count` above `countCap`, not at it, for every reservoir, whatever its `W` | a count of exactly the cap is allowed; it is the most a reservoir may stand for, as 672 was in Step 4. "A sane buffer is healthy, empty reservoirs included" holds 160 of 160 and expects it healthy; `>=` fails it ("validate: >= cap"). The header asks for `countOverCap` when `count > countCap`, with no condition on `W`: a count past the cap means the cap was not applied upstream (Step 5, the history cap left out), whatever the reservoir kept. "Each problem is found, and counted" holds a count of 999 with `W` 0.5 among seven reservoirs, then one alone with `W` 0, and expects `countOverCap` 1 each time; asking only while `W > 0` fails it ("validate: cap only while W > 0").
-`weightWithoutCount`: `W` above 0 with `count` 0 | a weight that stands for no candidates. An empty reservoir, all zeros, is not one: `W` is 0 (Step 2). "Each problem is found, and counted" holds `W` 0.5 with count 0 and expects `weightWithoutCount` 1; leaving this rule out fails it and the GPU test ("validate: weight without count not checked", `renders/mutations.out`).
-`bad` counts reservoirs, once each, however many rules they broke | `bad` is reservoirs to look at, not rules broken: "A reservoir with several problems counts once" breaks `negative`, `lightOutOfRange` and `countOverCap` and expects `bad` 1, and "Each problem is found, and counted" expects 6 bad of 7. Counting it once per rule broken fails three tests ("validate: bad counted per problem").
-`firstBad` is the index of the first bad reservoir; with none it stays `UINT64_MAX` | Step 5: the first bad reservoir is where to start reading. "Each problem is found, and counted" expects 1, its first faulty entry, and remembering the last instead fails it and the GPU test ("validate: the last bad remembered"); "A sane buffer is healthy, empty reservoirs included" expects `UINT64_MAX`.
-`checked` is the number of reservoirs | the header: "checked counts every reservoir". The sane-buffer test expects 4, the GPU test 1,024; leaving the count out fails both ("validate: checked not counted", `renders/mutations.out`).
-the same counts for reservoirs the GPU wrote | the GPU test runs a shader that writes 1,024 reservoirs of eight kinds, a reservoir's kind its index mod 8: healthy, a NaN `W`, an infinite sum, a negative `W`, a light past the 32, a count past the cap of 168, a weight with no count, and empty. It expects `notFinite` 256 (two kinds), 128 for each other rule, `bad` 768 and `firstBad` 1. The shader writes the NaN and the infinity as their bits: Vulkan lets a shader without `SignedZeroInfNanPreserve` assume there are none (Step 4), and an AMD Radeon RX 9070 XT made 0 / 0 finite (a run of 9 November, not made here; its output is not kept).
+More cases, each a reservoir alone, against 32 lights and a cap of 160:
 
-@checks
+| The reservoir (light, sum, count, W) | What it counts | Why |
+|---|---|---|
+| `{0xFFFFFFFF, 0, 0, 0}` | nothing | `W` 0: the light may be anything; some renderers mark "kept nothing" so |
+| `{31, 2, 160, 1.2}` | nothing | light 31 is the last of 32; a count of exactly the cap is allowed |
+| `{32, 1, 4, 0.5}` | `lightOutOfRange` | 32 lights are 0 to 31 |
+| `{1, inf, 4, 0.5}` | `notFinite` | the sum is asked too |
+| `{40, 1, 0, -0.5}` | `negative`, only | the light and a count of 0 matter only while `W` is above 0 |
+| `{1, 1, 999, 0}` | `countOverCap` | a count past the cap means the cap was not applied, whatever was kept |
+| `{1, 1, 0, 0.5}` | `weightWithoutCount` | a weight that stands for no candidates |
 
-@hint
-`std::isfinite` (in `<cmath>`) is true only for a number that is neither NaN nor infinite. Start from a default
-`ReservoirHealth`: every count 0 and `firstBad` already `UINT64_MAX`. In the loop, keep one `bool` for "this reservoir
-broke something", and look at `health.bad` before you add to it: while it is still 0, this is the first. The loop index is
-a `size_t`; `firstBad` is a `uint64_t`, which takes it.
+@byhand
+Q: A version asks "not finite" as `W > 1e30f || weightSum > 1e30f`. What does it report for `rs`?
+A: `notFinite` 0, `bad` 1, `firstBad` 3: every comparison with a NaN is false, so `rs[2]` passes as sane. The tests "Each problem is found, and counted" and "Faults the GPU itself makes are found" fail (`renders/mutations.out`, "validate: NaN by comparison").
+Q: A version sets `firstBad` for every bad reservoir. What is `h.firstBad`?
+A: 3, the last bad one. The same two tests fail ("validate: the last bad remembered").
+Q: A version asks about the light whatever `W` is. What does it count for `{0xFFFFFFFF, 0, 0, 0}`?
+A: `lightOutOfRange` 1 and `bad` 1: an empty reservoir reported as a fault. "A sane buffer is healthy, empty reservoirs included" fails, and so does "Each problem is found, and counted" ("validate: light checked without W").
+Q: A version counts a count of the cap or more as over it. What does it count for `{31, 2, 160, 1.2}`?
+A: `countOverCap` 1: the most a reservoir may stand for, reported as a fault. "A sane buffer is healthy, empty reservoirs included" fails ("validate: >= cap").
 
-@pseudo
-ValidateReservoirs(reservoirs, lightCount, countCap):
-    (W is r.contributionWeight, the sum r.weightSum)
-    health = a default ReservoirHealth       (firstBad = UINT64_MAX)
-    for each index i, r = reservoirs[i]:
-        bad = false
-        if W or weightSum is not finite (std::isfinite):
-            notFinite += 1; bad = true
-        if W < 0 or weightSum < 0:
-            negative += 1; bad = true
-        if W > 0 and r.sample >= lightCount:
-            lightOutOfRange += 1; bad = true
-        if r.count > countCap:
-            countOverCap += 1; bad = true
-        if W > 0 and r.count == 0:
-            weightWithoutCount += 1; bad = true
-        if bad:
-            if health.bad == 0: health.firstBad = i
-            health.bad += 1
-        health.checked += 1
-    return health
+**Write** `ValidateReservoirs`, the first function of the new `ReservoirValidation.cpp`.
+
+@details Need a reminder? std::isfinite
+`std::isfinite(x)`, from `<cmath>`, is true for an ordinary number and false for a NaN and for either infinity. A NaN
+compares false with everything: `nan < 0`, `nan > 0` and `nan == nan` are all false.
+@end
+
+@nudge
+A NaN `W`: which of your five questions can see it, if each is asked with `<` or `>`?
+
+@nudge
+A reservoir breaks three rules. How many times may it reach `bad`, and how do you tell whether it is the first?
 
 @mine
 
-@seen
+@seen Four of 8: the three tests of hand-made buffers, and the GPU test, whose 1,024 reservoirs a compute shader wrote in eight kinds, six of them faults, breaking five rules.
 
-## Step 9 · The bias, as z {think} `BiasEstimate EstimateBias(std::span<const double> renderMeans, double exact, double threshold = 3.0);`
+## Step 9 · The bias, as z {think sim=9} `BiasEstimate EstimateBias(std::span<const double> renderMeans, double exact, double threshold = 3.0);`
 
-@job
-Say whether a renderer is biased, from the means of several renders with different seeds and the exact answer.
-`EstimateBias` returns a `BiasEstimate`: the number of renders, the mean of their means, its standard error, the bias
-(that mean less `exact`), `z` (the bias in standard errors) and whether `|z|` is past `threshold`, 3 unless given. With
-fewer than two renders there is no standard error: it is infinite, and nothing is significant. Nothing in it can fail.
+`EstimateBias` takes one band's means from several renders, each with its own seed, and the exact answer, and says
+whether the renderer is biased, by Step 3's method. It returns a `BiasEstimate` (in the header): `renders`, `mean`, the
+mean of the means, `standardError`, `bias`, the mean less `exact`, `z`, and `significant`. A default one has every
+number 0 and `significant` false.
 
-@idea
-Step 3 is the method: noise changes with the seed and bias does not, so the renders' own spread says how far their
-average may wander by noise alone, and `z` says how many of those wanderings the bias is. The work comes in an order:
+One estimate, by numbers: five renders' means against an exact 1.0. Their mean is 1.1, so the bias is 0.1.
 
-1. **Count the renders.** `renders` is the number of means, in every case, whatever follows.
-2. **No renders: stop.** There is nothing to average and no spread: the standard error is infinite, and everything else
-   stays as a default `BiasEstimate` starts it, mean, bias and `z` 0, not significant.
-3. **The mean and the bias.** The mean of the means, and the bias, that mean less the exact answer. One render still
-   has both.
-4. **One render: stop.** One render has no spread to measure against: the standard error is infinite, `z` stays 0, and
-   nothing is significant. Both early stops come before the spread, whose division by `n - 1` would be by 0 for one
-   render, and for none would wrap round.
-5. **The standard error.** The means' spread, the sample standard deviation, which divides the summed squares by
-   `n - 1` (the header's "What must hold"), then over `sqrt(n)`: the average of `n` renders wanders by one render's
-   spread over `sqrt(n)` (Step 3).
-6. **A crumb is not a spread.** Renders that are all equal still leave a crumb of rounding, about 1e-16 for three
-   renders of 0.8, and dividing by a crumb makes a `z` out of nothing (Step 3). Crumbs grow with the values, so the
-   tolerance, `tiny`, is 1e-12 times the larger of 1 and the mean's size. A standard error within it is no spread: then
-   `z` is 0 if the bias is within `tiny` too, and otherwise infinite with the bias's sign. Any other standard error
-   gives `z` as the bias over it, its sign kept: too dark is as wrong as too bright.
-7. **Significant: past the threshold.** The size of `z`, so the sign does not decide it, strictly above the threshold:
-   on it is not past it.
+| The means | 1.10 | 1.12 | 1.08 | 1.11 | 1.09 | |
+|---|---|---|---|---|---|---|
+| less the mean, 1.1 | 0 | 0.02 | -0.02 | 0.01 | -0.01 | |
+| squared | 0 | 0.0004 | 0.0004 | 0.0001 | 0.0001 | sum 0.001 |
 
-The figure is that order.
+The spread divides the sum by one less than the number of means, 4: 0.00025, whose square root is 0.0158. The
+standard error is that over the square root of 5: 0.0070711. z is 0.1 / 0.0070711, 14.142.
 
-@figure estimate
+```
+std::vector<double> means{1.10, 1.12, 1.08, 1.11, 1.09};   // five renders' means of one band
+BiasEstimate e = EstimateBias(means, 1.0);                  // e: renders 5, mean 1.1, standardError 0.0070711,
+                                                            //    bias 0.1, z 14.142, significant
+BiasEstimate f = EstimateBias(means, 1.2);                  // f: bias -0.1, z -14.142, significant: too dark
+BiasEstimate g = EstimateBias(means, 1.0, 20.0);            // g: z 14.142, not significant: not past 20
+```
 
-@plan
-1. `EstimateBias`: start from a default `BiasEstimate`, and set its render count to the number of means.
-2. If there are none, set the standard error to `std::numeric_limits<double>::infinity()` and return the estimate.
-3. Add up the means and divide by their number (made a `double`): that is the mean. The bias is the mean less `exact`.
-4. If there is only one, set the standard error to infinity and return the estimate.
-5. Add up the square of each mean less the mean; divide by the number less one, take the square root, and divide that
-   by the square root of the number: the standard error.
-6. Work out `tiny`: 1e-12 times the larger of `1.0` and the mean's size (`std::fabs`). If the standard error is at most
-   `tiny`, `z` is `0.0` when the bias's size is at most `tiny` too, and otherwise infinity times `1.0` or `-1.0`, the
-   bias's sign. Otherwise `z` is the bias divided by the standard error.
-7. Set significant to whether the size of `z` is strictly above `threshold`, and return the estimate.
+**The contract.** With fewer than two means, `standardError` is infinite and `z` 0; otherwise `standardError` is the
+spread (over `n - 1`) over `sqrt(n)`, `z` is `bias / standardError`, signed, and `significant` is `|z| > threshold`.
 
-@rules
-`renders` is the number of means, in every case | the unbiased test expects 5 for five means; leaving it unset fails that test ("bias: renders not counted", `renders/mutations.out`).
-no renders: `standardError` infinite, everything else as it starts (mean, bias and `z` 0, not significant) | the header: "with none, mean and bias are 0 as well". There is nothing to average. The test "One render cannot show bias; identical renders are a special case" checks the infinity and that it is not significant; leaving the standard error 0 fails it ("bias: no renders, no infinity").
-`mean` is the sum over the number; `bias` is `mean - exact`, set before the one-render check | one render still has a mean and a bias, only no spread to weigh them with. No test reads them for one render, so this is checked only by reading it ("bias: no bias for one render (passes)").
-one render: `standardError` infinite, `z` 0, not significant | the header: "With fewer than 2 renders there is no standard error: infinite, never significant, z = 0". The same test checks all three; leaving the standard error 0 fails it ("bias: one render, no infinity").
-`standardError` is the square root of the summed squares of (each mean less `mean`) over `n - 1`, then over `sqrt(n)` | `n - 1`: the test "An unbiased renderer: renders scatter around the answer" gives means 1 to 5 and expects 0.7071, which dividing by `n` would make 0.6325. Over `sqrt(n)`: the standard error is the average's spread, not one render's (Step 3). Each mistake fails that test and the biased one ("bias: divide by n", "bias: no square root of n").
-a standard error within `tiny`, `1e-12 * std::max(1.0, |mean|)`, is no spread: then `z` is 0 if `|bias|` is within `tiny` too, else infinite with the bias's sign | three renders of 0.8 give a standard error of about 8e-17 and z 1.4 from nothing. Three of 987,654.3 have a standard error of about 8e-11, past 1e-12 but not past 1e-12 of the mean's size, so `tiny` must grow with the mean. The test expects `z` 0 for both against their own value, an infinite `z`, significant, against 0.7, and exactly minus infinity against 0.9: too dark, as `W`'s sign wrong was in Step 5. No tolerance, an absolute `tiny`, or an infinity without its sign each fail that test ("bias: no tolerance for crumbs", "bias: an absolute tiny", "bias: infinity without its sign").
-otherwise `z` is `bias / standardError`, its sign kept | too dark is as wrong as too bright. The test "A biased renderer: renders agree with each other, not with the answer" expects 14.142 for means 1.10, 1.12, 1.08, 1.11, 1.09 against 1.0 (standard error 0.0070711, bias 0.1), and -14.142 against 1.2; a `z` without its sign fails it ("bias: z unsigned").
-`significant` is `|z| > threshold`, strictly | -14.1 counts, so the sign must not decide it; and on the threshold is not past it: means 1 and 3 against -1 give a bias of 3 and a standard error of exactly 1, `z` exactly 3, not significant. With a threshold of 20, 14.1 is not significant. The same test checks all three ("bias: the sign of z kept", "bias: significant on the threshold").
+More cases. The first is rounding: three renders of 0.8 average to 0.8000000000000002 in `double`, and their standard
+error, about 8e-17, makes z 1.4 out of nothing. So a standard error within `tiny`, 1e-12 times the larger of 1 and
+`|mean|`, counts as none: then `z` is 0 if `|bias|` is within `tiny` too, else infinite with the bias's sign.
 
-@checks
+| The means, against `exact` | The result | Why |
+|---|---|---|
+| none, against 1.0 | `standardError` infinite, `z` 0, not significant | nothing to average |
+| `{1.5}`, against 1.0 | `mean` 1.5, `bias` 0.5, `standardError` infinite, `z` 0, not significant | one render has no spread |
+| `{0.8, 0.8, 0.8}`, against 0.8 | `z` 0, not significant | no spread, and no bias past the crumb |
+| `{0.8, 0.8, 0.8}`, against 0.7 | `z` infinity, significant | no spread, and a real bias |
+| `{0.8, 0.8, 0.8}`, against 0.9 | `z` minus infinity, significant | too dark, as `W`'s sign wrong was in Step 5 |
+| three of 987,654.3, against 987,654.3 | `z` 0 | a standard error of about 8e-11: crumbs grow with the values |
+| `{1, 3}`, against -1 | `z` exactly 3, not significant | on the threshold is not past it |
+| `{1, 2, 3, 4, 5}`, against 3 | `standardError` 0.7071, `z` 0, not significant | noisy, but not biased |
 
-@hint
-`std::numeric_limits<double>::infinity()` is the infinity; multiplied by 1.0 or -1.0 it has the bias's sign. Two passes
-over the means: the first for the mean, the second for the squares, which need the mean. `std::sqrt`, `std::fabs` and
-`std::max(1.0, ...)` do the rest; the number of means is a `size_t`, so make it a `double` before you divide by it. And
-`size() - 1` wraps round for no means and is 0 for one, so use it only after both early returns.
+@byhand
+Q: A version divides the summed squares by `n`, not `n - 1`. What standard error does it give for means 1 to 5?
+A: 0.6325, where the test "An unbiased renderer: renders scatter around the answer" expects 0.7071. That test and the biased one fail (`renders/mutations.out`, "bias: divide by n").
+Q: A version counts only a standard error of exactly 0 as no spread. What is `z` for three renders of 0.8 against 0.8?
+A: 1.4: the bias's crumb, 1.1e-16, over the standard error's, 7.9e-17. "One render cannot show bias; identical renders are a special case" fails ("bias: no [[tolerance]] for crumbs").
+Q: A version decides `significant` by `z > threshold`. Is `f` significant?
+A: No: -14.142 is not above 3, and a renderer 14 standard errors too dark passes. "A biased renderer: renders agree with each other, not with the answer" fails ("bias: the sign of z kept").
 
-@pseudo
-EstimateBias(renderMeans, exact, threshold):
-    e = a default BiasEstimate;  e.renders = the number of means, n
-    if n == 0: e.standardError = infinity; return e
-    e.mean = (the sum of the means) / n
-    e.bias = e.mean - exact
-    if n < 2: e.standardError = infinity; return e
-          (z stays 0, significant false)
-    squares = the sum over the means of (m - e.mean)^2
-    e.standardError = sqrt(squares / (n - 1)) / sqrt(n)
-    tiny = 1e-12 * max(1, |e.mean|)
-    if e.standardError <= tiny:
-        e.z = 0 if |e.bias| <= tiny,
-              else infinity times the sign of e.bias
-    else:
-        e.z = e.bias / e.standardError
-    e.significant = |e.z| > threshold
-    return e
+**Also required.** `mean` and `bias` are set for one render too: no test reads them then, and a version that sets them
+after the one-render return passed every test ("bias: no bias for one render (passes)"), so this is checked only by
+reading your code.
+
+**Write** `EstimateBias`.
+
+@details Need a reminder? Infinity in a double
+`std::numeric_limits<double>::infinity()`, from `<limits>`, is a `double` holding infinity; times `-1.0` it is minus
+infinity. It compares as you would expect: infinity is above every number, and its `std::fabs` is infinity again.
+@end
+
+@nudge
+For one render, which numbers can you still work out, and which would divide by 0?
+
+@nudge
+`renderMeans.size()` is a `size_t`, which cannot go below 0. What is `size() - 1` for no means at all?
+
+@nudge
+Three equal means: is your standard error exactly 0? What happens to `z` if it is not?
 
 @mine
 
-@seen
+@seen Seven of 8: the unbiased and biased renderers, and the special cases.
 
-## Step 10 · The renders a bias needs {quick} `uint32_t RendersToDetect(double bias, double perRenderSpread, double threshold = 3.0) noexcept;`
+## Step 10 · The renders a bias needs {think sim=10} `uint32_t RendersToDetect(double bias, double perRenderSpread, double threshold = 3.0) noexcept;`
 
-@job
-Say how many renders a bias of a given size needs before it shows: the fewest at which its `z` is expected to reach
-`threshold`, one render's mean spreading by `perRenderSpread`. `RendersToDetect` returns at least 2, and `UINT32_MAX`
-when no count will do: a bias of 0, or a count too large for 32 bits. It cannot fail.
+`RendersToDetect` says how many renders a bias of a given size needs before it shows, one render's mean spreading by
+`perRenderSpread`. It turns Step 9 round: with `n` renders the standard error is the spread over `sqrt(n)`, so `z` is
+`|bias| x sqrt(n) / spread`. That reaches the threshold when `n` is `(threshold x spread / |bias|)^2`. This page calls
+that number, before any rounding, `needed`.
 
-@idea
-1. **A bias of 0 never shows.** No number of renders makes it significant, so the answer is `UINT32_MAX` at once.
-2. **Solve for the count.** With `n` renders the standard error is the spread over `sqrt(n)`, so `z` is
-   `|bias| x sqrt(n) / spread`. Set that equal to the threshold and solve: `n` is the square of
-   `threshold x spread / |bias|` (Step 6). Call it `needed`, the count on paper. The bias's size, not its sign: a bias
-   of -0.001 needs as many renders as +0.001.
-3. **Too many for 32 bits.** A `needed` of 4,294,967,295 or more does not fit the answer: `UINT32_MAX`, decided before
-   converting, because C++ leaves converting a `double` that does not fit to a `uint32_t` undefined.
-4. **Round up, then step back over a crumb.** The count is `needed` rounded up. But rounding up a number which is
-   whole on paper can add one: floating point can leave a crumb above it. So step back while one render fewer already
-   reaches `needed`, allowing a relative 1e-12. Lesson 138, Step 10 met the same trap in `FramesToReach`.
-5. **At least 2.** One render has no standard error, and Step 9 never calls it significant.
+```
+uint32_t a = RendersToDetect(0.001, 0.002);     // a: 36: (3 x 0.002 / 0.001)^2
+uint32_t b = RendersToDetect(-0.001, 0.002);    // b: 36: the bias's size counts, not its sign
+uint32_t c = RendersToDetect(0.0008, 0.0022);   // c: 69: needed is 68.0625, rounded up
+uint32_t d = RendersToDetect(0.005, 0.001);     // d: 2: needed is 0.36, but one render has no spread
+uint32_t e = RendersToDetect(0.0, 0.1);         // e: UINT32_MAX: a bias of 0 never shows
+uint32_t f = RendersToDetect(0.001, 100.0);     // f: UINT32_MAX: needed is 9e10, past 32 bits
+uint32_t g = RendersToDetect(0.001, 0.05);      // g: 22500
+```
 
-The figure has the example.
+`g` sits on a boundary. On paper `needed` is 22,500 exactly; in `double` it lands a hair above:
 
-@figure detect
+| Worked in `double` | On paper | In `double` |
+|---|---|---|
+| `(3 x 0.05 / 0.001)^2` | 22,500 | 22,500.000000000007, whose next whole number up is 22,501 |
 
-@plan
-1. `RendersToDetect`: if the bias is `0.0`, return `UINT32_MAX`.
-2. Work out the ratio, `threshold` times the spread over the bias's size (`std::fabs`), and `needed`, the ratio times
-   itself.
-3. If `needed` is at least `4294967295.0`, return `UINT32_MAX`.
-4. Round `needed` up with `std::ceil` and make it a `uint32_t`: the count.
-5. While the count is above `2u` and the count less one, made a `double`, is at least `needed` times (1 less 1e-12),
-   take one off the count.
-6. Return the larger of the count and `2u`.
+So a count of renders is enough when it is at least `needed x (1 - 1e-12)`: the allowance steps over a rounding crumb,
+and over nothing larger.
 
-@rules
-a bias of 0 is `UINT32_MAX` | the header: "A bias of 0 needs infinitely many". No number of renders shows it; the test "How many renders a bias needs to show" asks for bias 0 against a spread of 0.1 and expects `UINT32_MAX`; returning 2 for it fails that test ("renders: a bias of 0 needs 2", `renders/mutations.out`).
-the count is the square of `threshold * perRenderSpread / |bias|`, the bias's sign dropped | `z` grows with the square root of the renders, so the renders grow with the square of the ratio. A bias of -0.001 needs the same 36 renders, against a spread of 0.002, as +0.001; a signed square, ratio x |ratio|, fails the test ("renders: the sign kept").
-`needed`, the count on paper, of 4,294,967,295 or more is `UINT32_MAX`, checked before converting it | a bias of 0.001 against a spread of 100 needs 9e10 renders, past 32 bits, and the test expects `UINT32_MAX`; C++ leaves converting a `double` that does not fit to a `uint32_t` undefined. Without the check the test failed here, built with GCC at -O0 ("renders: no 32-bit guard"); since the conversion is undefined, another compiler may do anything, so the check is required, not only tested.
-the ceiling, then a step back while `n > 2` and `n - 1` is at least `needed`, the count on paper, times `1 - 1e-12` | the header: "Step back while one render fewer already suffices, allowing a relative 1e-12". Bias 0.001 and spread 0.05 need 22,500 renders on paper; in double the square is 22,500.000000000007, whose ceiling is 22,501. The test expects 22,500; with no step back it fails ("renders: no step back"). The allowance is relative, 1e-12, so a real fraction is not stepped over: 0.0008 against 0.0022 is 68.0625, and the test expects 69. No test needs two renders taken off, so the loop, rather than a single step back, is checked only by reading it ("renders: if, not while (passes)").
-at least 2 | one render has no standard error: Step 9 never calls it significant. Lesson 146's 2% bias, 0.005 against a spread of about 0.001 (Lesson 146, Step 4: band C's mean [[moved]] by 0.0010 from stream to stream), needs 0.36 on paper, and the test expects 2; "at least 1" fails it ("renders: at least 1").
-`noexcept`, as the header declares it | a definition whose exception specification differs from its declaration's does not compile: GCC refused it, "has a different exception specifier" ("renders: noexcept left off (does not build)"); MSVC's wording was not checked here. Arithmetic on doubles, guarded, cannot throw.
+**The contract.** For a bias of 0, or a `needed` of 4,294,967,295 or more, `RendersToDetect` returns `UINT32_MAX`;
+otherwise the fewest renders, at least 2, that are enough for `needed`.
 
-@checks
+@byhand
+Q: A version returns `needed` rounded up, as it is. What is `g`?
+A: 22,501, one render too many. The test "How many renders a bias needs to show" fails (`renders/mutations.out`, "renders: no step back").
+Q: A version returns at least 1, not 2. What is `d`?
+A: 1. The same test expects 2 ("renders: at least 1").
+Q: A version leaves out the check for a bias of 0. What is `e`?
+A: `UINT32_MAX` all the same: 0.3 / 0 is infinity, and infinity is past the 32-bit check. The check is for a bias of 0 with a spread of 0; see Also required below.
 
-@hint
-`std::fabs`, then `std::ceil` for the rounding up, then a `while` loop for the step back, comparing `double(n - 1u)`
-with `needed`, the count on paper. `std::max(n, 2u)` at the end gives the minimum of 2. `UINT32_MAX` is in `<cstdint>`.
+**Also required.** The 32-bit check comes before `needed` is made a `uint32_t`: converting a `double` that is negative,
+NaN, or 4,294,967,296 and up to a `uint32_t` is undefined behaviour (without the check, the test failed here: "renders:
+no 32-bit guard"). A bias of 0 with a spread of 0 makes
+`needed` 0 / 0, a NaN, which no comparison catches; only the check for a bias of 0 keeps it out. No test asks that, nor
+for two renders taken off the rounded-up count (taking at most one passed every test: "renders: if, not while
+(passes)"), so both are checked only by reading your code. The definition repeats the header's `noexcept`: without it
+cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::RendersToDetect': redefinition; different exception
+specifications".
 
-@pseudo
-RendersToDetect(bias, perRenderSpread, threshold):
-    if bias == 0: return UINT32_MAX
-    ratio = threshold * perRenderSpread / |bias|
-    needed = ratio * ratio
-    if needed >= 4294967295.0: return UINT32_MAX
-    n = ceil(needed), as a uint32_t
-    while n > 2 and n - 1 >= needed * (1 - 1e-12):
-        n -= 1                 (22,500.000000000007 is 22,500)
-    return the larger of n and 2
+**Write** `RendersToDetect`.
+
+@details Need a reminder? A double made an integer
+`uint32_t(x)` drops the fraction of a `double`: `uint32_t(68.9)` is 68. `std::ceil(x)`, from `<cmath>`, is the next
+whole number up, still a `double`.
+@end
+
+@nudge
+Is 22,499 renders already enough for `g`? Which comparison with `needed` tells you, allowing for the crumb?
+
+@nudge
+Before you make `needed` a `uint32_t`, which values must already have been dealt with?
+
+@nudge
+For `d`, `needed` is under 1. What does Step 9 say about one render?
 
 @mine
 
-@seen
+@seen All 8.
 
 # Run the tests
 
@@ -420,11 +378,11 @@ RendersToDetect(bias, perRenderSpread, threshold):
 
 ```
 cd frg
-REM this lesson (Linux: ./TestEngine.sh 149)
 TestEngine.bat 149
-REM this lesson and every one before it
 TestEngine.bat 149 upto
 ```
+
+The first runs this lesson's tests; the second, this lesson's and every one before it.
 
 @tests
 A sane buffer is healthy, empty reservoirs included | an empty reservoir, and a marked light with W 0, are not faults
@@ -436,22 +394,32 @@ One render cannot show bias; identical renders are a special case | no renders, 
 How many renders a bias needs to show | the count, stepped back, at least 2, and past 32 bits
 Faults the GPU itself makes are found | a NaN and an infinity the GPU stored, found as the CPU's
 
-**Done when** all 8 pass, and `TestEngine.bat 149 upto` passes too. The last test runs a compute shader on the GPU; it was
-run here on lavapipe. Its first version made the NaN by 0 / 0 and the infinity by an overflow, and on an AMD Radeon
-RX 9070 XT (9 November; that run was not made here, and its output is not kept) 0 / 0 came out finite, as Vulkan allows a shader that does not declare
-`SignedZeroInfNanPreserve` (Step 4); so the shader now writes both as their bits.
+**Done when** all 8 pass, and `TestEngine.bat 149 upto` passes too. On the course's GPU it ends with
+`1296 of 1296 passing.` and says that 7 GPU tests were skipped, each with its reason: earlier lessons' tests that
+lavapipe cannot run, or that are not tested on Windows. The last test of this lesson runs a compute shader on the
+course's GPU.
 
-Of 32 small changes to the reference implementation's code for this lesson (`renders/mutations.py`,
-`renders/mutations.out`), 29 were caught by these tests and 1 was refused by the compiler. The other 2 change nothing a
-test can see: they break the two rules checked only by reading them, the bias set before Step 9's one-render return and
-Step 10's step back as a loop.
+@details Deeper: why the GPU test writes its NaN as bits
+Vulkan lets a shader that does not declare `SignedZeroInfNanPreserve` assume that no value is NaN or infinite, so a
+0 / 0 in a shader need not give a NaN. The test's shader writes the NaN and the infinity as their bits instead. Step
+5's one NaN is written as bits too, but the combine that spreads it may still assume there is none, so on another GPU
+it may spread otherwise (not measured: lavapipe is the only GPU here).
+@end
+
+@details Deeper: what the tests catch
+Of 32 small changes to the [[reference]] code for this lesson (`renders/mutations.py`, its output
+`renders/mutations.out`), 29 were caught by these tests (its counts of 12 tests are these 8 and 4 from `TestMain.cpp`
+and `TestCraft.cpp`). One does not compile: `noexcept` left off `RendersToDetect` (error C2382, Step 10). Two pass,
+each said above to be checked only by reading: the bias set after the one-render return, and at most one render
+taken off the rounded-up count.
+@end
 
 @box At work
-Production renderers ship debug modes that do what `ValidateReservoirs` does, on the GPU: counters of NaNs and values out
-of range, and a [[view]] that paints the bad pixels. And bias is shown the way `EstimateBias` shows it: against a
-reference rendered to convergence, because one noisy image hides it. Lesson 151's denoiser removes noise by averaging
-each pixel with its neighbours, and some detail with it: a bias made on purpose, whose size `EstimateBias` could
-measure.
+Production renderers ship debug modes that do what `ValidateReservoirs` does, on the GPU: counters of NaNs and values
+out of range, and a [[view]] that paints the bad pixels. And bias is shown the way `EstimateBias` shows it: against a
+[[reference]] rendered to convergence, because one noisy image hides it. Lesson 151's denoiser removes noise by
+averaging each pixel with its neighbours, and some detail with it: a bias made on purpose, whose size `EstimateBias`
+could measure.
 @end
 
 # Where this shows up next

@@ -2,14 +2,14 @@
 // a seed, rendered six times, seeds 0 to 5, 8 frames of two passes each. After each render the image and all 3 x 32,768
 // reservoirs are read back; each band's six means go through the engine's EstimateBias against Lesson 146's exact values,
 // and each band's reservoirs through ValidateReservoirs. Then the shader changed one way at a time. The shader is read from
-// the course; each case in a child process of its own. bash make.sh COURSE > make.out 2> words.out
+// shaders/ beside this file (not in your copy); each case runs in a child process of its own (childprobe.hpp). Built with
+// cl (MSVC 19.51) and run on lavapipe by make.py, which is not in your copy either; its output is make.out and words.out.
 #include <PathTracing/ReservoirValidation.hpp>
+#include "childprobe.hpp"
 
 #include <vulkan/vulkan.h>
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -135,26 +135,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

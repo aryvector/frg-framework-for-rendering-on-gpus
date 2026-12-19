@@ -65,61 +65,6 @@ def _cells(pts):
     return {n: count.count(n) for n in set(count)}
 
 
-def dim1():
-    """Step 9: SobolDimension1's loop, and index 6 through it."""
-    s = Svg(760, 330, 'l144-dim1')
-    s.box(10, 20, 170, 50, ['start', 'result 0, v one half'], 'grey', 12, bold_first=True)
-    s.arrow(180, 45, 208, 45)
-    s.box(210, 20, 170, 50, ['is i 0 yet?', 'no set bits left'], 'amber', 12, bold_first=True)
-    s.arrow(380, 45, 588, 45)
-    s.text(484, 38, 'yes', 11, SOFT, 'middle')
-    s.box(590, 20, 160, 50, ['done', 'return the result'], 'green', 12, bold_first=True)
-    s.arrow(295, 70, 295, 106)
-    s.text(303, 92, 'no', 11, SOFT)
-    s.box(130, 108, 330, 50, ["i's lowest bit set?", 'then XOR v into the result'], 'blue', 12, bold_first=True)
-    s.arrow(460, 133, 488, 133)
-    s.box(490, 108, 260, 50, ['always, set or not', 'i shifted right, the next v made'], 'purple', 12, bold_first=True)
-    s.path('M620,108 C620,84 400,84 382,62')
-    s.text(10, 186, 'Index 6 is binary 110: three rounds, lowest bit first. Fractions in binary.', 12, INK, bold=True)
-    rounds = [('bit 0 of 6: 0', 'result stays 0', 'v: 0.1 to 0.11'),
-              ('bit 1: 1', 'result 0 XOR 0.11 = 0.11', 'v: 0.11 to 0.101'),
-              ('bit 2: 1', 'result 0.11 XOR 0.101 = 0.011', 'v: 0.101 to 0.1111')]
-    for k, lines in enumerate(rounds):
-        x = 10 + k * 190
-        s.box(x, 198, 180, 70, list(lines), 'green', 11, bold_first=True)
-        s.arrow(x + 180, 233, x + 188, 233)
-    s.box(580, 198, 170, 70, ['i is 0: done', '0.011 in binary,', '3/8'], 'grey', 11, bold_first=True)
-    s.text(10, 296, 'v changes at every bit, set or not. The check at the top ends the loop only because i is shifted', 12, INK)
-    s.text(10, 316, 'every time round: without that shift, i is never 0, and the loop never ends.', 12, INK)
-    return s.html()
-
-
-def stratified():
-    """Step 11: how IsStratified decides."""
-    s = flow('l144-stratified', [
-        ('start', ['IsStratified(points)']),
-        ('if', ['no points, or not a power of two?', 'n is 0, or n & (n - 1) is not 0'], ['false'], 'red', 'exit'),
-        ('do', ['k: n is 2^k; the grids, for a from 0 to k:', '2^a columns by 2^(k - a) rows'], 'blue'),
-        ('do', ["the next grid: each point's cell, its column", 'and its row, into a set that keeps each once'], 'blue'),
-        ('if', ['fewer cells than points?', 'two points shared a cell'], ['false'], 'red', 'exit'),
-        ('if', ['a grid left?', 'a not yet past k'], ['on to the next grid'], 'amber', 'exit'),
-        ('end', ['every grid passed: true']),
-    ], main_w=430, side_w=260,
-        note='16 points: five grids, 1 x 16 up to 16 x 1. A regular 4 x 4 of points passes the 4 x 4 grid, fails the 16 x 1.')
-    # The loop: from the side box of "a grid left?" back into "the next grid", from above.
-    lh, gap, y = 18, 34, 14
-    tops = []
-    for lines in (1, 2, 2, 2, 2, 2, 1):
-        tops.append((y, 16 + lh * lines)); y += 16 + lh * lines + gap
-    gy, gh = tops[5]
-    ny, nh = tops[3]
-    x1, side_w, sh_ = 760 - 260 - 10, 260, 16 + lh * 1
-    sy = gy + gh / 2 - sh_ / 2
-    jx = 20 + 430 - 30
-    s.path(f'M{x1 + side_w / 2},{sy} L{x1 + side_w / 2},{ny - gap / 2} L{jx},{ny - gap / 2} L{jx},{ny - 2}')
-    return s.html()
-
-
 def route():
     s = Svg(760, 92, 'l144-route')
     boxes = [(150, ['Steps 1 to 6', 'even points, measured'], 'purple'), (70, ['Step 7', 'one file'], 'grey'),
@@ -163,21 +108,15 @@ def points():
 
 
 def scramble():
-    """Steps 4 and 10: the scramble, bit by bit: reverse, permute with even constants, reverse back."""
-    s = Svg(760, 240, 'l144-scramble')
+    """Step 4: the scramble's four parts: reverse, add the seed and mix, reverse back (Step 10 says why each)."""
+    s = Svg(760, 92, 'l144-scramble')
     s.box(10, 20, 150, 56, ['the fraction', 'top bit first'], 'grey', 12, bold_first=True)
     s.arrow(160, 48, 186, 48)
     s.box(188, 20, 150, 56, ['ReverseBits', 'top bit now bit 0'], 'blue', 12, bold_first=True)
     s.arrow(338, 48, 364, 48)
-    s.box(366, 20, 200, 56, ['the seed added, then', 'four mixes by even numbers'], 'amber', 12, bold_first=True)
+    s.box(366, 20, 200, 56, ['the seed added,', 'then four mixes'], 'amber', 12, bold_first=True)
     s.arrow(566, 48, 592, 48)
     s.box(594, 20, 156, 56, ['ReverseBits', 'back again'], 'blue', 12, bold_first=True)
-    s.text(10, 110, 'Adding and multiplying carry only upwards, towards higher bits, and an even constant puts nothing of a bit', 12, INK)
-    s.text(10, 130, 'into that bit: whether a bit of the permuted value flips depends only on the seed and the bits below it.', 12, INK)
-    s.text(10, 150, 'Reversed, below is above: whether a bit of the fraction flips depends only on the fraction\'s bits above it.', 12, INK)
-    s.text(10, 180, 'Two points in the same half, quarter or eighth agree in their top bits, so they are moved alike: they land', 12, INK)
-    s.text(10, 200, 'in one half, quarter or eighth again. Two points in different strata differ in a top bit, and still do after.', 12, INK)
-    s.text(10, 220, 'So every stratum keeps one point: the set stays stratified, and each seed gives a new one.', 12, INK)
     return s.html()
 
 

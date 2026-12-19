@@ -2,12 +2,12 @@
 // reservoir in GLSL, each pixel of a 256 x 128 image in four bands: one of four weighted candidates kept; RIS for the
 // integral of x^2 from 8 candidates; one plain sample; two reservoirs of 4 combined. Each band's mean and spread, and
 // every pixel against what the engine's own functions predict on the CPU; then the shader changed one way at a time.
-// Each case in a child process of its own. bash make.sh COURSE > make.out 2> words.out
+// Each case in a child process of its own (childprobe.hpp, beside it). Built with cl (MSVC 19.51) and run on lavapipe by
+// make.py: python make.py <your course folder> > make.out 2> words.out
+// Not in your copy: make.py, shaders/reservoir.comp, the answers it links (145's Reservoir.cpp, 139's Random.cpp).
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
-
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -136,26 +136,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)

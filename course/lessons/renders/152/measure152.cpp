@@ -3,15 +3,12 @@
 // bands filtered four ways. Each band's mean, spread and error against Lesson 146's exact values, and its mean over a
 // window in the box's shadow; then the shader changed one way at a time; last, the noise the guide allows against the
 // brighter taps near that window, iteration by iteration. The shader is read from the folder given (renders/shaders);
-// each case in a child process of its own. bash make.sh COURSE SHADERS > make.out 2> words.out. With a third argument,
-// "streams", it measures instead how far each check's value moves when only the random numbers change: 100 streams of
-// the shader's own generator, 100 of another generator, and its own numbers rounded down and up (bash streams.sh COURSE
-// SHADERS > streams.out).
+// each case in a child process of its own (childprobe.hpp). make.py, which builds and runs this file, is not in your copy
+// (it builds with the answers of Lessons 134 and 55); make.out is what it printed, words.out its errors (none).
 #include <vulkan/vulkan.h>
+#include "childprobe.hpp"
 #include <shaderc/shaderc.h>
 
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -137,26 +134,7 @@ const char* Name(VkResult r)
 }
 
 
-// Runs body in a child process, which has seconds to finish; says how it ended if not normally.
-template <typename Body>
-void Case(const char* title, Body body, unsigned seconds = 10u)
-{
-    std::printf("%s\n", title);
-    std::fflush(stdout);
-    const pid_t child = fork();
-    if (child == 0)
-    {
-        alarm(seconds);
-        body();
-        std::fflush(stdout);
-        _exit(0);
-    }
-    int status = 0;
-    waitpid(child, &status, 0);
-    if (WIFSIGNALED(status))
-        std::printf("    the process %s\n", WTERMSIG(status) == SIGALRM ? "still had not finished after the time it was given: it hung"
-                                                                          : (std::string("was killed by signal ") + std::to_string(WTERMSIG(status))).c_str());
-}
+using childprobe::Case;
 
 
 std::vector<uint32_t> Compile(const char* glsl, shaderc_shader_kind kind)
@@ -950,7 +928,7 @@ void GuideAtWork(const std::string& shader)
 // expected.spec's image checks, in its order: the region, mean or spread, and the range. Its ranges were set from a first
 // run of these streams, with the ranges as they were before (the shadow windows 0.138 0.158, 0.154 0.172, 0.140 0.1535
 // and 0.14 0.165; the spreads of bands C and D 0.069 0.078 and 0.066 0.077), in which the windows failed 11, 19, 74 and 1
-// of the 200 correct streams (that run is kept as streams-first.out). The last check, band B's box edge, was added
+// of the 200 correct streams. The last check, band B's box edge, was added
 // after that run: the depth weight left out passed every other check.
 struct Check { const char* name; uint32_t x0, y0, x1, y1; bool mean; double low, high; };
 constexpr Check kChecks[] = {

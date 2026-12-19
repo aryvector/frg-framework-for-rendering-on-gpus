@@ -28,7 +28,7 @@ def route():
 
 
 def frame():
-    """Steps 5, 13 and 14: one frame's two passes in either app, and the reservoir buffer's three parts."""
+    """Step 13: one frame's two passes in either app, and the reservoir buffer's three parts."""
     s = Svg(760, 330, 'l150-frame')
     s.box(10, 20, 230, 86, ['pass 0', 'one bounce: a fresh reservoir', '+ last frame\'s, same pixel'], 'blue', 12, bold_first=True)
     s.arrow(240, 63, 524, 63)
@@ -52,7 +52,7 @@ def frame():
 
 
 def bounce():
-    """Steps 1 and 8: one bounce from the floor to the panel, and what the reservoir keeps of it."""
+    """Step 1: one bounce from the floor to the panel, and what the reservoir keeps of it."""
     s = Svg(760, 330, 'l150-bounce')
     # Side view, x across: the floor at y = 0, the panel at y = 0.3 from x = -1.5 to 1.5; 1 unit = 200 px.
     X = lambda x: 380 + x * 200
@@ -79,7 +79,7 @@ def bounce():
 
 
 def jacobian():
-    """Steps 2 and 10: a neighbour's point, seen from here: the Jacobian."""
+    """Steps 2 and 14: a neighbour's point, seen from here: the Jacobian."""
     s = Svg(760, 330, 'l150-jacobian')
     X = lambda x: 380 + x * 260
     Y = lambda y: 190 - y * 500
@@ -90,18 +90,18 @@ def jacobian():
     s.line(X(p), Y(0), X(sp), Y(0.3), col=BLUE)
     s.line(X(q), Y(0), X(sp), Y(0.3), col=AMBER)
     s.line(X(sp), Y(0.3), X(sp), Y(0) + 0, dashed=True, col=SOFT)
-    for x, name, col in ((p, 'p, here', BLUE), (q, 'q, the neighbour', AMBER)):
+    for x, name, col in ((p, 'here', BLUE), (q, 'there, the neighbour', AMBER)):
         s.rect(X(x) - 4, Y(0) - 4, 8, 8, 'blue' if col == BLUE else 'amber', 4)
         s.text(X(x), Y(0) + 18, name, 12, col, 'middle', bold=True)
     s.rect(X(sp) - 4, Y(0.3) - 4, 8, 8, 'green', 4)
-    s.text(X(sp) + 8, Y(0.3) - 12, 's: q\'s point', 11, GREEN)
-    s.text(X((p + sp) / 2) - 10, Y(0.15), 'd_p, short', 11, BLUE, 'end')
-    s.text(X((q + sp) / 2) + 12, Y(0.15), 'd_q, long', 11, AMBER)
+    s.text(X(sp) + 8, Y(0.3) - 12, 's: the neighbour\'s point', 11, GREEN)
+    s.text(X((p + sp) / 2) - 10, Y(0.15), 'd_here, short', 11, BLUE, 'end')
+    s.text(X((q + sp) / 2) + 12, Y(0.15), 'd_there, long', 11, AMBER)
     s.text(X(sp) + 6, Y(0.05), 'the panel\'s normal', 10, SOFT)
-    s.box(10, 226, 360, 56, ['J = (cos phi_p / cos phi_q) x (d_q^2 / d_p^2)', 'phi: at s, between the normal and the line'], 'amber', 11, bold_first=True)
-    s.box(390, 226, 360, 56, ['under a panel parallel to the floor', 'cos phi = 0.3 / d, so J = (d_q / d_p)^3'], 'green', 11, bold_first=True)
+    s.box(10, 226, 420, 56, ['J = (cos phi_here / cos phi_there) x (d_there^2 / d_here^2)', 'phi: at s, between the normal and the line'], 'amber', 11, bold_first=True)
+    s.box(440, 226, 310, 56, ['under a panel parallel to the floor', 'cos phi = 0.3 / d, so J = (d_there / d_here)^3'], 'green', 11, bold_first=True)
     dp, dq = ((sp - p) ** 2 + 0.09) ** 0.5, ((q - sp) ** 2 + 0.09) ** 0.5
-    s.text(10, 310, f'q found s through its own bounce. Seen from p, nearer, s covers a larger solid angle: J = {(dq / dp) ** 3:.1f} as drawn.', 12, INK)
+    s.text(10, 310, f'The neighbour found s with its own bounce. From here, nearer, s covers a larger solid angle: J = {(dq / dp) ** 3:.1f} as drawn.', 12, INK)
     return s.html()
 
 

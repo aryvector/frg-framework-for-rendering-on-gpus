@@ -22,7 +22,7 @@ def route():
 
 
 def passes():
-    """Steps 1 and 7: two passes, one image between them, and the barrier."""
+    """Step 1: two passes, one image between them, and the barrier."""
     s = Svg(760, 230, 'l147-passes')
     s.box(10, 30, 200, 70, ['pass 0, push {0, 1}', 'frame 0, from x -0.3', 'colour and depth'], 'blue', 12, bold_first=True)
     s.box(280, 30, 200, 70, ['the history', '128 x 128, R32G32_SFLOAT', 'at binding 2'], 'amber', 12, bold_first=True)
@@ -38,7 +38,7 @@ def passes():
 
 
 def tests():
-    """Steps 2 and 9: the tests, in order, for one pixel of frame 1."""
+    """Step 2: the tests, in order, for one pixel of frame 1."""
     s = Svg(760, 330, 'l147-tests')
     s.box(10, 20, 220, 56, ['frame 1\'s camera ray', 'its first hit: the surface p'], 'grey', 12, bold_first=True)
     s.arrow(230, 48, 268, 48)
@@ -65,7 +65,7 @@ def tests():
 
 
 def tests_a():
-    """Steps 12 and 13: App A's tests, in order, for one pixel."""
+    """Step 12 (Step 13 adds its depth test): App A's tests, in order, for one pixel."""
     s = Svg(760, 330, 'l147-tests-a')
     s.box(10, 20, 220, 56, ['this pixel\'s motion vector', 'read from the motion target'], 'grey', 12, bold_first=True)
     s.arrow(230, 48, 268, 48)
@@ -91,7 +91,7 @@ def tests_a():
 
 
 def rounding():
-    """Steps 4 and 8: the projected position, rounded and truncated."""
+    """Step 4: the projected position, rounded and truncated."""
     s = Svg(760, 210, 'l147-rounding')
     for k in range(5):
         x = 80 + k * 140
@@ -102,12 +102,12 @@ def rounding():
     s.rect(xp - 5, 85, 10, 10, 'red', 5)
     s.text(xp, 50, 'the surface was at 2.7', 11, RED, 'middle')
     s.text(10, 170, 'Pixel centres are whole numbers. floor(2.7 + 0.5) is 3, the nearest; int(2.7) is 2, one pixel short of it.', 12, INK)
-    s.text(10, 190, 'Truncated, 7,826 pixels fetched a neighbour; 2,206 of those were more than 1% off in distance: the speckles.', 12, INK)
+    s.text(10, 190, 'Truncated, a fraction of a half or more fetches a neighbour; where that saw something else: the speckles.', 12, INK)
     return s.html()
 
 
 def frame_a():
-    """Steps 5 and 9: App A's frame: two passes, this frame's pair of targets, last frame's pair, the poster."""
+    """Step 5: App A's frame: two passes, this frame's pair of targets, last frame's pair, the poster."""
     s = Svg(760, 330, 'l147-frame-a')
     s.box(10, 20, 190, 64, ['pass 1, scene.comp', 'one invocation a pixel', 'of the targets'], 'blue', 12, bold_first=True)
     s.box(270, 10, 220, 40, ['this frame\'s pair k: colour, depth'], 'amber', 11)
@@ -134,7 +134,7 @@ def frame_a():
 
 
 def motion():
-    """Steps 5 and 11: a motion vector from a camera, and the pixel it leads to."""
+    """Step 11: a motion vector from a camera, and the pixel it leads to."""
     s = Svg(760, 300, 'l147-motion')
     s.box(10, 16, 150, 44, ['p, on the surface', 'this pixel sees'], 'grey', 11, bold_first=True)
     s.box(200, 16, 170, 44, ['last frame\'s clip position', 'previous x (p, 1)'], 'blue', 11, bold_first=True)
@@ -163,7 +163,7 @@ def motion():
 
 
 def panels():
-    """Steps 5 and 14: App B's three averages of the same samples."""
+    """Step 5: App B's three averages of the same samples."""
     s = Svg(760, 270, 'l147-panels')
     s.box(10, 16, 740, 40, ['every frame, one sample s a pixel: one direction to the sun\'s disc, one to the sky'], 'grey', 12)
     cols = [(10, 'purple', ['left: Lesson 138', 'its key holds the camera', 'the camera moved: start over', 'one sample\'s noise']),
@@ -179,7 +179,7 @@ def panels():
 
 
 def zdepth():
-    """Steps 14 and 18: why a depth buffer's z is no distance to compare 1% of."""
+    """Step 18: why a depth buffer's z is no distance to compare 1% of."""
     import math
     n, f = 0.1, 100.0
     def z(d): return f / (f - n) - f * n / ((f - n) * d)

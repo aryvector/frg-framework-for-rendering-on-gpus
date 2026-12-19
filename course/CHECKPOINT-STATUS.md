@@ -1,5 +1,13 @@
 # Status, 17 December 2026: the course as delivered
 
+## 19 December: Lessons 142 to 154 redone on Windows; every lesson done
+
+- Lessons 142 to 154, their fixits and the files they ship show runs made on Windows 11 with MSVC 19.51 and the Vulkan
+  SDK 1.4.357 on lavapipe, and are in the fourth shape. Each was reviewed by an agent that did not write it. All 154
+  lessons are now redone.
+- Checks run, their results and what is still open: the tag `lessons-142-154` in the course's git repository, and
+  `docs/STATUS.md`.
+
 ## 18 December: Lessons 132 to 141 redone on Windows
 
 - Lessons 132 to 141, their fixits and the files they ship show runs made on Windows 11 with MSVC 19.51 and the Vulkan

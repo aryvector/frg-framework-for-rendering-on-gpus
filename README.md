@@ -35,7 +35,7 @@ on your machine; nothing is graded by hand.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/progress-dark.svg">
-    <img src=".github/readme/progress-light.svg" width="880" alt="141 of 154 lessons redone on Windows: Parts 1 to 5 complete, Part 6 at 8 of 21.">
+    <img src=".github/readme/progress-light.svg" width="880" alt="154 of 154 lessons redone on Windows: Parts 1 to 6 complete.">
   </picture>
 </p>
 
@@ -44,8 +44,8 @@ whose message says what changed, what was checked and what is still open. Filled
 versions under [Requirements](#requirements); the others still quote runs from before the move to Windows.
 
 ```
-git tag -l "lessons-*"            lessons-01-40  lessons-41-50  ...  lessons-122-131  lessons-132-141
-git cat-file tag lessons-132-141  the status of one batch
+git tag -l "lessons-*"            lessons-01-40  lessons-41-50  ...  lessons-132-141  lessons-142-154
+git cat-file tag lessons-142-154  the status of one batch
 ```
 
 ## Start in five steps
@@ -233,7 +233,7 @@ administrator prompt) and adds it to the Start menu. On first start it asks for 
 
 ## Requirements
 
-Windows only. Lessons 01 to 141 were measured on one machine with these versions.
+Windows only. Every lesson was measured on one machine with these versions.
 
 | What | Version the course was run with | Needed for |
 |---|---|---|
@@ -246,7 +246,7 @@ Windows only. Lessons 01 to 141 were measured on one machine with these versions
 | RenderDoc, optional | RenderDoc 1.x | the frame-debugger practice only |
 
 > [!NOTE]
-> **No GPU? It still works.** Every run in Lessons 01 to 141 but 76 and 79 (an AMD Radeon RX 9070 XT) used
+> **No GPU? It still works.** Every run in the course but Lessons 76 and 79 (an AMD Radeon RX 9070 XT) used
 > lavapipe, Mesa's Vulkan driver on the CPU
 > (`llvmpipe (LLVM 21.1.7, 256 bits)`). The mesa-dist-win builds include it; point the Vulkan loader at its
 > `lvp_icd.x86_64.json` with `VK_DRIVER_FILES`. Pages say so where a number would differ on a real GPU.

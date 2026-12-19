@@ -1,7 +1,7 @@
 // Lesson 144, Step 9's rule "the direction number is a uint32_t, unsigned": the direction numbers and SobolDimension1(3)
 // worked out with the first direction number as `auto v = 1 << 31` (an int), as `uint32_t v = 1 << 31` and as
 // `uint32_t v = 1u << 31`.
-//     g++ -std=c++20 -O1 shift.cpp -o shift && ./shift > shift.out
+//     cl /nologo /std:c++20 /O1 shift.cpp && shift > shift.out      (in a shell where cl runs: a VS Developer prompt)
 #include <cstdint>
 #include <cstdio>
 

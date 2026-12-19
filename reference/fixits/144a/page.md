@@ -15,9 +15,9 @@ Lesson 144, Step 2: dimension 0 is the index with its bits reversed, so index 1 
 the colleague's `ReverseBits(1)` give?
 
 @hint2
-Swapping single bits, pairs, nibbles and bytes reverses each 16-bit half on its own: 1 becomes 0x00008000, bit 15, not
-bit 31. As a fraction that is 2^-17, 0.0000076, and every x from the first 65,536 indices is below 2^-16. The comment
-says the two halves are swapped last; the code never does it.
+Swapping single bits, pairs, 4-bit groups and bytes reverses each 16-bit half on its own: 1 becomes 0x00008000, bit 15,
+not bit 31. As a fraction that is 2^-17, 0.0000076, and every x from the first 65,536 indices is below 2^-16. The
+comment says the two halves are swapped last; the code never does it.
 
 @answer
 ```

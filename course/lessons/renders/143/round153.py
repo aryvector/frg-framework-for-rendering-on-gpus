@@ -1,5 +1,5 @@
 # Part 1's uniform half: shader.comp adds 0.6 once a path, 256 paths, in 32-bit floats, then divides by 256 (its
-# lines 78 and 80). The value it stores, and that value in 8-bit levels.  python3 round153.py > round153.out
+# lines 78 and 80). The value it stores, and that value in 8-bit levels.  python round153.py > round153.out
 import numpy as np
 s = np.float32(0.0)
 for _ in range(256):

@@ -1,5 +1,5 @@
 # Fresnel at both sides of glass (n 1.5): the exact F inside at i equals the exact F from the air at t; Schlick's at t and at i.
-# Step 13 quotes it.  python3 fresnel_sym.py > fresnel_sym.out
+# Step 13 quotes it.  python fresnel_sym.py > fresnel_sym.out
 import math
 def exact(cosi, eta):
     s = eta*eta*(1-cosi*cosi)
