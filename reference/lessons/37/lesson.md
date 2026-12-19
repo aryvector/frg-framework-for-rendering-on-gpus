@@ -624,7 +624,7 @@ takes it over. The window path is compiled, and checked only by reading it (Step
 sits inside `#if defined(FRG_HAS_GLFW)`.
 
 **Write** both in `App.cpp`. The detail of the refused window is exactly: "this build has no window support: it was
-built without GLFW (RunApps.bat NNx window builds an app with it)".
+built without GLFW (RunApps.bat NNx window, or RunProject.bat NAME window, builds one with it)".
 
 @details Deeper: the window, through GLFW
 With GLFW in the build: `glfwInit` (failing: `NotSupported`, "GLFW could not start: is there a display?"); the hints

@@ -21,6 +21,7 @@ APP = W / 'Apps' / 'Clear'
 inc = W / 'include'
 shutil.copytree(C / 'frg' / 'include', inc)
 shutil.copytree(H / 'include', inc, dirs_exist_ok=True)                    # the reference's headers over the course's
+shutil.copytree(C / 'frg' / 'src', W / 'src')   # refimpl.cpp includes ../src/Core/Macros.hpp, found from include/
 shutil.copytree(R / 'app' / 'Source', APP / 'Source')
 (APP / 'Build').mkdir()
 folder = APP.as_posix()

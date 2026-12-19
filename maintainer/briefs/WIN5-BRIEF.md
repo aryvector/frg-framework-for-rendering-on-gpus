@@ -342,7 +342,8 @@ machine's lavapipe has no VK_EXT_headless_surface (the Windows loader offers VK_
 - The learner's command is `RunApps.bat NNx window` (the course's RunApps.bat, 6 December): it builds GLFW once into
   Apps\.frg\glfw, builds the framework and the app with it, and runs the app with `--window`. Without the word
   `window` the build has no GLFW and `--window` is refused with "this build has no window support: it was built
-  without GLFW (RunApps.bat NNx window builds an app with it)". A page that shows a window run gives that command.
+  without GLFW (RunApps.bat NNx window, or RunProject.bat NAME window, builds one with it)". A page that shows a
+  window run gives that command.
 - Every number from a window run is measured here: a Win32 surface on lavapipe gave 3 swapchain images where the old
   Linux runs gave 4, so no image count, present mode or surface format is copied from an old output.
 - `--headless_surface` stays in the engine; a page says once, where it needs it, that it cannot run on this machine.

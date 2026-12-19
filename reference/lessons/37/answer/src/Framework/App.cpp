@@ -141,7 +141,8 @@ Result<void> App::State::MakeInstance(const App& app)
             builder.AddRequiredExtension(names[i]);
 #else
         return Logged(Error{ErrorCode::NotSupported, "this build has no window support: it was built without GLFW "
-                                                     "(RunApps.bat NNx window builds an app with it)"});
+                                                     "(RunApps.bat NNx window, or RunProject.bat NAME window, "
+                                                     "builds one with it)"});
 #endif
     }
     auto made = builder.Build();

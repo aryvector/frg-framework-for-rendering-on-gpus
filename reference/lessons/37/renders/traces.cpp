@@ -327,7 +327,7 @@ TRACE(step14_instance)
     const char* window[] = {"Clear", "--window"};
     int a = RunApp(make, 2, window, folder);       // a: 1: "this build has no window support: ..."
     CHECK(a == 1);
-    CHECK(Has(Log37(folder), "this build has no window support: it was built without GLFW (RunApps.bat NNx window builds an app with it)"));
+    CHECK(Has(Log37(folder), "this build has no window support: it was built without GLFW (RunApps.bat NNx window, or RunProject.bat NAME window, builds one with it)"));
     const char* wrong[] = {"Clear", "--wrong_layout"};
     int b = RunApp(make, 2, wrong, folder);        // b: 1: the layer reports the target left in GENERAL
     CHECK(b == 1 && Has(Log37(folder), "current layout is VK_IMAGE_LAYOUT_GENERAL"));
