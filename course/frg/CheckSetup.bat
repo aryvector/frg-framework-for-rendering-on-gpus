@@ -53,6 +53,22 @@ if exist "%VULKAN_SDK%\Include\vulkan\vulkan.h" echo   vulkan.h  found
 if not exist "%VULKAN_SDK%\Include\vulkan\vulkan.h" echo   vulkan.h  NOT FOUND under Include\vulkan\
 :vk_done
 echo.
+echo Vulkan devices:
+set "VKI=vulkaninfoSDK"
+where %VKI% >nul 2>&1
+if errorlevel 1 set "VKI=vulkaninfo"
+where %VKI% >nul 2>&1
+if errorlevel 1 goto :no_vulkaninfo
+%VKI% --summary > "%TEMP%\frg_vkinfo.txt" 2>&1
+findstr /C:"deviceName" "%TEMP%\frg_vkinfo.txt"
+if not errorlevel 1 goto :vk_devices_done
+echo   NONE. Without a Vulkan driver every GPU test is skipped: see docs\WINDOWS-SETUP.md,
+echo   "If something still fails" (VK_ERROR_INCOMPATIBLE_DRIVER).
+goto :vk_devices_done
+:no_vulkaninfo
+echo   not checked: vulkaninfo is not on PATH (the Vulkan SDK's Bin folder has it).
+:vk_devices_done
+echo.
 echo Now trying to locate a compiler:
 call "%~dp0FindCompiler.bat"
 echo.

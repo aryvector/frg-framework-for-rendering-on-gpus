@@ -49,6 +49,19 @@ if /I "%~1"=="list" (
     exit /b 0
 )
 
+REM "abc upto" is checked too: the block below leaves "upto" out, and cmd would compare "1abc" as text.
+if /I "%~2"=="upto" (
+    echo %~1| findstr /R "^[0-9][0-9]*$" >nul
+    if errorlevel 1 (
+        echo.
+        echo   "%~1" is not a lesson number.
+        echo.
+        echo   Usage:  TestEngine.bat 11 upto     that lesson and everything before it
+        echo.
+        goto :exit2
+    )
+)
+
 REM A lesson with no tests yet should say so, not report someone else's failures.
 if not "%~1"=="" if /I not "%~1"=="verbose" if /I not "%~1"=="bonus" if /I not "%~2"=="upto" (
     set N=%~1

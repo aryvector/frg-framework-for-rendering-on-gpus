@@ -551,7 +551,9 @@ int main(int argc, char** argv)
         }
         std::cout << ", after this one.\n";
     }
-    std::cout << "\nWrite these, then run  " << run << " " << (first == kBonus ? std::string("bonus") : std::to_string(first == 0 ? asked : first))
+    // Lesson 0 is no lesson: when every name comes from shared code and none was asked for, the plain command.
+    const int again = first == 0 ? asked : first;
+    std::cout << "\nWrite these, then run  " << run << (first == kBonus ? std::string(" bonus") : again == 0 ? std::string() : " " + std::to_string(again))
               << "  again.\n";
     if (list.end() != std::find_if(list.begin(), list.end(), [](const Missing& m) { return m.testTypes; })) {
         // Name the test types actually in the list, so the sentence never mentions one this lesson does not have.

@@ -266,7 +266,13 @@ if not errorlevel 1 (
 )
 if not "!APPRC!"=="0" (
     echo.
-    if "!APPRC!"=="2" (echo   The app refused its command line, exit code 2:) else (echo   The app exited with code !APPRC!.)
+    if "!APPRC!"=="2" (
+        echo   The app refused its command line, exit code 2:
+    ) else if !APPRC! LSS 0 (
+        echo   The app did not fail: it crashed ^(exit code !APPRC!, an exception such as an access violation^).
+    ) else (
+        echo   The app exited with code !APPRC!.
+    )
     type "!DIR!\Build\run.log"
     call :fail "Full output in !DIR!\Build\run.log; the app's own log, with every line, in !OUTDIR!"
     exit /b 1

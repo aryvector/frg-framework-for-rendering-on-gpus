@@ -25,7 +25,7 @@ REM  Each script's output goes to a temp file first, then is appended with
 REM  TYPE. Redirecting a CALL straight into the report holds that file open
 REM  for the whole call, and vcvars spawns processes that inherit the handle
 REM  and keep it locked - after which every later write fails. Found on the
-REM  first real Windows run; see docs/STATUS.md.
+REM  first real Windows run.
 REM
 REM  Deliberately written with the simplest constructs available: no
 REM  delayed expansion, no subroutines taking variable arguments, one
@@ -556,7 +556,8 @@ echo ============================================================>> "%REPORT%"
 echo SECTION 9 - COVERAGE>> "%REPORT%"
 echo ============================================================>> "%REPORT%"
 echo Every .bat file in the course, and whether a test above runs it.>> "%REPORT%"
-echo A "NOT covered" line means no test above runs that script.>> "%REPORT%"
+echo A "NOT covered" line means no test above runs that script. "on purpose" marks one no test runs>> "%REPORT%"
+echo because it changes your copy: GetNewLessons.bat runs git pull.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 cd /d "%~dp0"
 set "VROOT=%~dp0"
@@ -588,5 +589,6 @@ call set "REL=%%REL:%VROOT%=%%"
 set "MARK=NOT covered"
 for %%C in (frg\CheckSetup.bat frg\EngineEnv.bat frg\FindCompiler.bat frg\TestEngine.bat frg\Review.bat clean.bat frg\build.bat frg\run.bat RunApps.bat shadertool.bat OpenCourse.bat tools\course\frgcourse.bat practice\frame-debugger\build.bat tools\verify\coopmat\VerifyCoopMat.bat FixIt.bat JudgeTests.bat) do if /I "%REL%"=="%%C" set "MARK=covered    "
 if /I "%REL%"=="VerifyWindows.bat" set "MARK=this script"
+if /I "%REL%"=="GetNewLessons.bat" set "MARK=on purpose "
 >> "%REPORT%" echo   %MARK%  %REL%
 exit /b 0
