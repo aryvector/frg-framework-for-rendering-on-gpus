@@ -67,6 +67,6 @@ if '--check' in sys.argv:
     if new_md != text or stale: sys.exit('  headers: HEADERS.md or an umbrella header is out of date (run tools/make_headers_md.py)')
     print(f'  headers: {len(hs)} headers in {len(modules)} modules, HEADERS.md and the umbrellas up to date')
 else:
-    md.write_text(new_md, encoding='utf-8')
-    for p, t in want.items(): p.write_text(t, encoding='utf-8')
+    md.write_text(new_md, encoding='utf-8', newline='\n')   # LF, as the repo keeps them: Windows' text mode would write CRLF
+    for p, t in want.items(): p.write_text(t, encoding='utf-8', newline='\n')
     print(f'  headers: {len(hs)} headers in {len(modules)} modules written to HEADERS.md, {len(modules)} umbrellas and Frg.hpp')

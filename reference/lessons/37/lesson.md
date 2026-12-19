@@ -939,8 +939,10 @@ A: Frames 0 to 2 open their slots and wait for nothing; 3 to 6 each wait for the
 **Also required:** a frame counts in `framesRun` once its fence has been waited for; the summary's "frames in flight:
 N, waits: W" only with more than one slot (the one-slot test expects none); `VK_SUBOPTIMAL_KHR` from the acquire or
 the present still gave an image, and is not a failure (Lesson 36, Steps 16 and 17); with `FRG_HAS_GLFW` and a window,
-`glfwPollEvents` each frame, and the loop ends, successfully, when `glfwWindowShouldClose`: checked only by reading
-it (Step 4's box). The table's rows of one slot, no submit, a capture frame past the last, and the log's waits are
+`glfwPollEvents` each frame, then, while the window is minimised (`glfwGetWindowAttrib(s.window, GLFW_ICONIFIED)`),
+`glfwWaitEvents` before the acquire, because a minimised window is 0 x 0 and has no image to give (Lesson 36's
+`WindowMinimized`); the loop ends, successfully, when `glfwWindowShouldClose`: checked only by reading it (Step 4's
+box). The table's rows of one slot, no submit, a capture frame past the last, and the log's waits are
 traced.
 
 **Write** `RunFrames` in `Run.cpp`.

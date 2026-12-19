@@ -7,8 +7,9 @@
  *              #include "Triangle.hpp"
  *              int main(int argc, char** argv) { return FRG::Framework::Run<Apps::Triangle>(argc, argv); }
  *
- *          The build gives each app FRG_APP_FOLDER, the folder holding its Source/ (RunApps does); without it, the
- *          current folder.
+ *          The app's folder holds its Source/ (the shaders) and Output/. RunApps gives each app its folder in the course
+ *          as FRG_APP_FOLDER; without it, the folder of the .exe itself, so an app copied to another place or another PC,
+ *          with Source/ beside it, finds its shaders however it is started.
  */
 #pragma once
 
@@ -17,14 +18,35 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
 #include <type_traits>
 
-#ifndef FRG_APP_FOLDER
-#define FRG_APP_FOLDER "."
+#if !defined(FRG_APP_FOLDER) && defined(_WIN32)
+// Windows' own declaration (<windows.h> declares it the same way), so this header does not pull in <windows.h>.
+extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(struct HINSTANCE__* module, wchar_t* name,
+                                                                            unsigned long size);
 #endif
 
 namespace FRG::Framework
 {
+
+/// @brief  The app's folder: FRG_APP_FOLDER when the build defines it, else the folder of the running .exe (the current
+///         folder if Windows cannot say).
+[[nodiscard]] inline std::filesystem::path AppFolder()
+{
+#if defined(FRG_APP_FOLDER)
+    return FRG_APP_FOLDER;
+#elif defined(_WIN32)
+    std::wstring exe(32768u, L'\0');                    // the longest path Windows has
+    const unsigned long n = GetModuleFileNameW(nullptr, exe.data(), static_cast<unsigned long>(exe.size()));
+    if (n == 0u || n >= exe.size())
+        return ".";
+    exe.resize(n);
+    return std::filesystem::path(exe).parent_path();
+#else
+    return ".";
+#endif
+}
 
 /**
  * @brief   Makes the app with @p make and runs it with the command line @p argc, @p argv, from the folder @p appFolder
@@ -59,7 +81,7 @@ template <class AppT>
 [[nodiscard]] int Run(int argc, char** argv)
 {
     static_assert(std::is_base_of_v<App, AppT>, "Run<AppT>: AppT must derive from FRG::Framework::App");
-    return RunApp([] { return std::unique_ptr<App>(std::make_unique<AppT>()); }, argc, argv, FRG_APP_FOLDER);
+    return RunApp([] { return std::unique_ptr<App>(std::make_unique<AppT>()); }, argc, argv, AppFolder());
 }
 
 } // namespace FRG::Framework

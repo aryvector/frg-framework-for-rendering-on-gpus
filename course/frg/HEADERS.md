@@ -51,7 +51,7 @@ The modules: Commands, Common, Core, Debug, Descriptors, Devices, Formats, Frame
 | `Core/UniqueHandle.hpp` | Sole-ownership wrapper for an opaque Vulkan handle | Lesson 01 | — |
 | `Core/VkNames.hpp` | Every Vulkan enumerant's name, by value, generated from the registry | Lesson 45 | — |
 | `Debug/Diagnostics.hpp` | What helps when a GPU goes wrong: names and labels for Vulkan objects and for regions of work (VK_EXT_debug_utils), a queue's labels kept balanced, the device lost recognised, and a device fault (VK_EXT_device_fault) read and described | Lesson 108 | Core/Result.hpp |
-| `Debug/LayerTools.hpp` | The validation layer's tools beyond its core checks: synchronization validation, GPU-assisted validation, debug printf and best practices; which may be asked for together, how to ask for them, and how to read what each says | Lesson 109 | Core/Result.hpp, Core/UniqueHandle.hpp, Devices/Instance.hpp |
+| `Debug/LayerTools.hpp` | The validation layer's tools beyond its core checks: synchronization validation, GPU-assisted validation, debug printf and best practices; how to ask for them, and how to read what each says | Lesson 109 | Core/Result.hpp, Core/UniqueHandle.hpp, Devices/Instance.hpp |
 | `Descriptors/BindlessIndex.hpp` | Handing out and recycling indices into a bindless table | Lesson 41 | — |
 | `Descriptors/BindlessTable.hpp` | One descriptor set holding every texture, indexed from the shader | Lesson 42 | Core/Result.hpp, Descriptors/BindlessIndex.hpp, Descriptors/DescriptorSetLayout.hpp |
 | `Descriptors/DescriptorCommands.hpp` | Sets bound with dynamic offsets, descriptors pushed into a command buffer, and descriptors copied from set to set | Lesson 32 | Core/Result.hpp, Descriptors/DescriptorSetLayout.hpp |

@@ -11741,6 +11741,8 @@ Result<void> AppRunner::RunFrames(App& app, std::ostringstream& summary, uint64_
         if (s.window != nullptr)
         {
             glfwPollEvents();
+            while (glfwGetWindowAttrib(s.window, GLFW_ICONIFIED) && !glfwWindowShouldClose(s.window))
+                glfwWaitEvents();                         // minimised: the window is 0 x 0, so no image until it is back
             if (glfwWindowShouldClose(s.window))
                 break;                                    // the person closed the window: the run ends, successfully
         }
