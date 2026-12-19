@@ -16,8 +16,9 @@ lesson can see: the page says "checked only by reading it", and the run shows th
 is what cl's build does on this machine, nothing more."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 # ExplainInvalid's two parts, the features' rules and then the stray bits, as one block of the reference, to swap them
 RULES_AT = '    for (uint32_t i = 0; i < n; ++i)\n    {\n        if (!FeatureOn(key, i)) continue;\n        for (uint32_t j = 0; j < n; ++j)'

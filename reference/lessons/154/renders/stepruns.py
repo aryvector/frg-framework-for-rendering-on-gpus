@@ -7,9 +7,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -132,20 +132,20 @@ def rm(*paths):
 
 
 HERE_ = HERE
-W = 'C:/tmp/work-0/stepruns154'
+W = f'{SCRATCH_DIR}/stepruns154'
 rm(W)
 os.makedirs(W, exist_ok=True)
 os.makedirs(f'{HERE_}/stepruns', exist_ok=True)
 for k in ['9', '10', '11']:
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/a', f'{W}/{k}', k], out='null')
-    with Lock('C:/tmp/work-0/app.lock'):
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/a', f'{W}/{k}', k], out='null')
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(f'{W}/{k}', ['--build-only'], C)
     st = code
     if st != 0:
         print(f'step {k}: build failed')
         st = 0
         continue
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         st, out = run([f'{W}/{k}/Build/app.exe', '--output_folder', f'{W}/{k}/out', '--output_image', f'{HERE_}/stepruns/step-{k}.png', '--width', '1024', '--height', '640', '--frames', '3'], out=(f'{W}/{k}/run.log', 'w'), merge=True)
     g2 = grep(cat(f'{W}/{k}/run.log'), 'ERROR', c=True)
     out1 = g2

@@ -9,9 +9,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -149,7 +149,7 @@ def strip_suffix(s, suffix):
 
 
 def strip_dir(text, d):
-    """text without the run's folder in front of a path: as given, as the app resolves it (C:/tmp/work-0 is a link to
+    """text without the run's folder in front of a path: as given, as the app resolves it (work/scratch is a link to
     another folder), with either slash."""
     for base in {d, os.path.realpath(d)}:
         for form in {base.replace('\\', '/'), base.replace('/', '\\')}:
@@ -159,7 +159,7 @@ def strip_dir(text, d):
 HERE_ = HERE
 ANSWER = f'{HERE_}/../answer'
 COURSE = C
-WORK = 'C:/tmp/work-0/appvariants150'
+WORK = f'{SCRATCH_DIR}/appvariants150'
 SHOTS = (SHOTS or '')
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
@@ -171,7 +171,7 @@ def run_(*args):
     if bool((os.environ.get('BASE', '') or '')):
         cp((os.environ.get('BASE', '') + '/150' + (args[1] if len(args) > 1 else "") + '/Source'), f'{d}/', r=True)
     else:
-        st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
+        st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
         ps0 = st
     cp(((os.environ.get('BASE', '') or f'{COURSE}/Apps') + '/150' + (args[1] if len(args) > 1 else "") + '/expected.spec'), f'{d}/')
     print(('==== ' + (args[0] if len(args) > 0 else "")))
@@ -185,7 +185,7 @@ def run_(*args):
             print('the patch does not apply')
             ps0 = 0
             return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
         out = text
     ps0 = code

@@ -7,7 +7,8 @@ layer 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`; the surf
 tests make theirs. Built with cl and TestEngine.bat's flags, as make.py builds."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-R = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+R = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']; F = C / 'frg'
 B = Path(tempfile.mkdtemp(prefix='recreate36-'))
 shutil.copytree(F / 'include', B / 'include')

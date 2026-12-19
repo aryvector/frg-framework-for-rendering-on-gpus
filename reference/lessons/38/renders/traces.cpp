@@ -1,4 +1,4 @@
-// Lesson 38's checks for frgtools/traces.py 38. A shader lesson: its code blocks are GLSL, formulas and one shell
+// Lesson 38's checks for maintainer/tools/traces.py 38. A shader lesson: its code blocks are GLSL, formulas and one shell
 // command, which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure38.py and turn/variants.py
 // run them). What this file checks:
 //   byhand_blocks_are_the_files: Step 8's declarations and Step 11's answer are, character for character, the answer
@@ -19,8 +19,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -61,8 +61,8 @@ const std::string Scenes = ReadFile(L + "38/turn/scenes/s38.out");
 const std::string Excerpt = Fold(ReadFile(L + "38/renders/spec.excerpt.txt"));
 const std::string Spec = ReadFile(C + "shader-specs/lesson38.spec");
 const std::string Answer = ReadFile(L + "38/shaders/step-11.frag");
-const std::string Fixit = Fold(ReadFile("C:/tmp/bundle/fixits/38a/page.md"));
-const std::string Broken = ReadFile("C:/tmp/bundle/fixits/38a/broken.txt");
+const std::string Fixit = Fold(ReadFile(FRGP_REPO "/reference/fixits/38a/page.md"));
+const std::string Broken = ReadFile(FRGP_REPO "/reference/fixits/38a/broken.txt");
 
 std::vector<std::string> PageBlocks()
 {

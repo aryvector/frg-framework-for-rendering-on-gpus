@@ -1,4 +1,4 @@
-// Lesson 94's traces, each with a check for every state its comments claim (frgtools/traces.py 94 runs them).
+// Lesson 94's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 94 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/FrameGraph/RenderTargets.cpp), which is linked first, so the answer's
 // definitions are what runs. No trace needs a GPU: the GPU's own numbers are in make.out (measure94.cpp).

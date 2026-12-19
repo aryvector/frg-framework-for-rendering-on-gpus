@@ -6,7 +6,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson126')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson126')
 APP = W / 'apps' / 'lesson126'
 ROTATE = 'vec2(Hash(uint(px.x) * 1973u + uint(px.y) * 9277u), Hash(uint(px.x) * 26699u + uint(px.y) * 3181u)) * 2.3283064365386963e-10'
 CAMERA = 'rayQueryInitializeEXT(q, scene, gl_RayFlagsOpaqueEXT, 0xFF'

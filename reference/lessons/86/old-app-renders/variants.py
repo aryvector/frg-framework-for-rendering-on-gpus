@@ -12,7 +12,8 @@
     COURSE: where the README and expected.spec are taken from)"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson86')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson86')
 APP = W / 'apps' / 'lesson86'
 MAX = 'pyramid[kBase[l] + i] = max(max(pyramid[p], pyramid[p + 1u]), max(pyramid[p + below], pyramid[p + below + 1u]));'
 LOOP_BARRIER = '''            pyramid[kBase[l] + i] = max(max(pyramid[p], pyramid[p + 1u]), max(pyramid[p + below], pyramid[p + below + 1u]));

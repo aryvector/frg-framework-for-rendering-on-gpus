@@ -6,7 +6,6 @@ folder beside this script (not in your copy), so it does not ship (renders/.nosh
 Run on Windows 11 with MSVC 19.51 and the Vulkan SDK 1.4.357. Ported by hand from amd90.sh (15 December 2026)."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools
 from wintools import bat_env
 
 HERE = Path(__file__).resolve().parent

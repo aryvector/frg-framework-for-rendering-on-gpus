@@ -9,8 +9,9 @@ import os, subprocess, sys, textwrap
 from app71 import C, HERE, SDK, LOCK, STAMP, build, layer_errors
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-d = build('a', 'C:/tmp/work-0/sized71', f'{HERE}/variants/a27-tiles-sized-array.patch')
+d = build('a', f'{SCRATCH_DIR}/sized71', f'{HERE}/variants/a27-tiles-sized-array.patch')
 with Lock(LOCK):
     code, text = refapp(d, [], C)
 print(f'exit code of the run as RunApps makes it: {code}')

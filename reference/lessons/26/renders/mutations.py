@@ -21,8 +21,9 @@ present text, and the hand-made changes of 25 and 26 November (the range form, t
 buffer barrier's bytes, DepthTarget's aspect) added to the list."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SRC = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 # Pieces of refimpl.cpp that occur more than once alone, taken with enough around them to be unique.

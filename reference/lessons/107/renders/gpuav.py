@@ -11,9 +11,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the maintainer's files (the
 answers, the reference framework through refapp.py), not in your copy, so it does not ship (renders/.noship)."""
 import collections, glob, os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp, shadertool
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 sys.path.insert(0, HERE)
 from offset import skew
@@ -24,7 +24,7 @@ SRC = re.compile(r' +[A-Za-z]+\.cpp:[0-9]+$')
 
 def build(course, d, app, patch):
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d],
                    stdout=subprocess.DEVNULL)
     shutil.copy(f'{course}/Apps/107{app}/expected.spec', d)
     if patch and subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d).returncode:
@@ -34,7 +34,7 @@ def build(course, d, app, patch):
 
 
 def run_app(course, d, args):
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], course)
     if code:
         print('did not build')
@@ -42,7 +42,7 @@ def run_app(course, d, args):
     out = f'{d}/Output/gpuav'
     os.makedirs(out)
     env = {**os.environ, 'VK_LAYER_GPUAV_ENABLE': '1'}
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         r = subprocess.run([f'{d}/Build/app.exe', '--output_folder', out, '--output_image', f'{out}/capture.png', *args],
                            cwd=f'{d}/Build', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            encoding='utf-8', errors='replace', env=env)
@@ -121,7 +121,7 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)
     C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
     os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
-    W = 'C:/tmp/work-0/gpuav107'
+    W = f'{SCRATCH_DIR}/gpuav107'
     shutil.rmtree(W, ignore_errors=True)
     os.makedirs(W)
     run_a(C, W, 'a37-no-first-instance-feature', f'{HERE}/variants/a37-no-first-instance-feature.patch')

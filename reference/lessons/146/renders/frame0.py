@@ -7,9 +7,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -147,13 +147,13 @@ def skip_hints(text):
 
 HERE_ = HERE
 COURSE = C
-d = 'C:/tmp/work-0/frame0-146'
+d = f'{SCRATCH_DIR}/frame0-146'
 rm(d)
 os.makedirs(d, exist_ok=True)
-st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/b', d], out='null')
+st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/b', d], out='null')
 cp(f'{COURSE}/Apps/146b/expected.spec', f'{d}/')
 print('==== 1. the reference app, 4 frames: its log')
-with Lock('C:/tmp/work-0/app.lock'):
+with Lock(f'{SCRATCH_DIR}/app.lock'):
     code, text = refapp(d, [], C)
     out = text
 g1 = grep(out, 'passing|exit code')
@@ -165,7 +165,7 @@ st = (0 if g2 else 1)
 print('==== 2. the six reservoirs tried in frame 0 too, before any lamp is lit; --frames 1')
 st, out = run([sys.executable, '-c', PY1, f'{d}/Source/ReservoirDebug.cpp'], out='show')
 put(sed(cat(f'{d}/expected.spec'), [(None, None, 's', ('--frames 4', '--frames 1', False, False))]), (f'{d}/expected.spec', 'w'))
-with Lock('C:/tmp/work-0/app.lock'):
+with Lock(f'{SCRATCH_DIR}/app.lock'):
     code, text = refapp(d, [], C)
     out = text
 out = skip_hints(out)

@@ -15,16 +15,16 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Ported by hand from the script of the same name."""
 import os, re, shutil, subprocess, sys
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock, bat_env
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the programs built here
 sys.stdout.reconfigure(line_buffering=True)
-WORK = 'C:/tmp/work-0/attribute143'
+WORK = f'{SCRATCH_DIR}/attribute143'
 AMD = f'{HERE}/amd-143b-24nov.png'
 
 G1 = ('        if (!(t >= gl_RayTminEXT && t <= gl_RayTmaxEXT))\n'
@@ -47,7 +47,7 @@ def show_regions(spec, png):
 def run(name, edits):
     d = f'{WORK}/{name}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/b', d], stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/b', d], stdout=subprocess.DEVNULL)
     shutil.copy(f'{C}/Apps/143b/expected.spec', d)
     print(f'==== {name}')
     if edits:
@@ -57,7 +57,7 @@ def run(name, edits):
             assert s.count(old) == 1, old
             s = s.replace(old, new)
         open(p, 'w', encoding='utf-8', newline='\n').write(s)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
     sys.stdout.write(''.join(l + '\n' for l in text.splitlines() if re.search('passing|exit code', l)))
     capture = f'{d}/Output/RunApps/capture.png'

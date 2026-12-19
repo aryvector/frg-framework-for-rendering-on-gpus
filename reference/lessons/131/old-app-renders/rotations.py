@@ -1,6 +1,6 @@
 """Lesson 131: the reference app's trace.comp with other rotations and hashes, the reference app's mistakes with 20 of
     them, and changes the size of a rounding. It needs the maintainer's files: a scratch course with the reference engine,
-    as run_reference_apps.sh builds it, with the reference app (/tmp/bundle/reference_apps/lesson131) in apps/lesson131,
+    as run_reference_apps.sh builds it, with the reference app (reference/reference_apps/lesson131) in apps/lesson131,
     already built there by ./RunApps.sh 131. The built app is run directly, one frame a case (it loads its two shaders
     when it runs, so a change to them needs no rebuild), and each frame is checked as RunApps' stage 5 checks it:
     shadertool --check-image with the lesson's expected.spec, given as SPEC.

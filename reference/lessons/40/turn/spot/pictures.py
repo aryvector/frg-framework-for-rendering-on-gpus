@@ -7,7 +7,6 @@ Run after variants.py, which writes variants/answer.frag and variants/no_0_5_on_
 import subprocess, sys
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent; W = H.parent / 'variants'
 cube = ','.join(str(C / 'shader-specs' / f'spot7deg_{f}.png') for f in ('px', 'nx', 'py', 'ny', 'pz', 'nz'))

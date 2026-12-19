@@ -1,8 +1,8 @@
 """Lesson 10's real output, measured on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK
 1.4.357 (headers, loader, validation layer) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`.
-    python3 make.py C:/home/you/gpud-course > make.out      (in a shell where cl runs: a VS Developer prompt)
+    python3 make.py course > make.out      (in a shell where cl runs: a VS Developer prompt)
 The programs behind Step 4's error chain, Step 6's FRG_TRY and Core::Call examples and Step 8's command line, built
-with cl and TestEngine.bat's flags against the reference engine (C:/tmp/bundle/engine_reference); nolayer.cpp (plain
+with cl and TestEngine.bat's flags against the reference engine (reference/engine_reference); nolayer.cpp (plain
 Vulkan) for Step 25's messenger without the layer; and counts.cpp, every number the page quotes about this machine (the
 loader, the GPU, the structures' sizes). The log's time of day is cut from each line (it differs every run), and so is
 the place it was logged from. Some log lines are longer than 86 characters: they are quoted whole on the page, so they
@@ -10,7 +10,8 @@ are kept whole here. The compiler's own line comes last, so that the line number
 It reads the maintainer's reference engine, so it does not ship (renders/.noship); make.out ships."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 W = Path(tempfile.mkdtemp(prefix='make10-'))
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']   # TestEngine.bat's

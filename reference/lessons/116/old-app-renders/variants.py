@@ -6,7 +6,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson116')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson116')
 APP = W / 'apps' / 'lesson116'
 V = [
     ('the reference app, unchanged', [], 1),

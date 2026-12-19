@@ -1,4 +1,4 @@
-// Lesson 45's traces, each with a check for every state its comments claim (frgtools/traces.py 45 runs them).
+// Lesson 45's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 45 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer (answer/src). The byhand_ traces check the By-hand answers and the further cases. The GPU
 // traces run on the course's GPU (lavapipe), through FRG's own Instance and Device, with the validation layer on and
@@ -27,7 +27,7 @@ using namespace FRG::Devices;
 using namespace FRG::Pipelines;
 using namespace FRG::Rasterizer;
 
-static const std::string kGlsl = "C:/tmp/bundle/lessons/45/renders/glsl/";
+static const std::string kGlsl = FRGP_REPO "/reference/lessons/45/renders/glsl/";
 
 // Every message the layer sent since the last call, through FRG's log (category "Validation").
 static std::shared_ptr<MemorySink>& Sink()

@@ -9,9 +9,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -127,12 +127,12 @@ def rm(*paths):
 
 
 HERE_ = HERE
-W = 'C:/tmp/work-0/grazing132'
+W = f'{SCRATCH_DIR}/grazing132'
 rm(W)
 os.makedirs(W, exist_ok=True)
 for h in ['3000', '0', 'level']:
     d = f'{W}/h{h}'
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/b', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/b', d], out='null')
     if h == '0':
         put(sed(cat(f'{d}/Source/Saltflat.cpp'), [(None, None, 's', ('constexpr float kHeight = 3000.f;', 'constexpr float kHeight = 0.f;', False, False))]), (f'{d}/Source/Saltflat.cpp', 'w'))
         st = 0
@@ -141,7 +141,7 @@ for h in ['3000', '0', 'level']:
     if h == 'level':
         put(sed(cat(f'{d}/Source/Saltflat.cpp'), [(None, None, 's', ('constexpr float kTilt   = -2.f;', 'constexpr float kTilt   = 0.f;', False, False))]), (f'{d}/Source/Saltflat.cpp', 'w'))
         st = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], C)
         put(text, (f'{d}/build.txt', 'w'))
     st = code
@@ -152,7 +152,7 @@ for h in ['3000', '0', 'level']:
         st = 0
         continue
     for s in ['offset', 'tmin']:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             st, out = run([f'{d}/Build/app.exe', '--width', '512', '--height', '256', '--ray_start', *s.split(), '--output_folder', f'{d}/{s}', '--output_image', f'{d}/{s}.png'], out=(f'{d}/{s}.log', 'w'), merge=True)
         print((h + ', --ray_start ' + s + ': exit ' + str(st)))
         st = 0

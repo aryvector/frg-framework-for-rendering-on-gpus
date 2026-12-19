@@ -9,10 +9,11 @@ edit must find its text exactly once, or this script stops: a variant that no lo
 A run named a.. changes App A (Apps/126a, Pebbles), b.. App B (Apps/126b, Beacon)."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 
 P = 'Pebbles.cpp'; AO = 'Shaders/ao.comp'; AV = 'Shaders/average.comp'; CL = 'Shaders/clay.comp'
 B = 'Beacon.cpp'; V = 'Shaders/visibility.comp'; BAR = 'Shaders/bar.comp'

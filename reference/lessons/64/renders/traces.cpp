@@ -1,4 +1,4 @@
-// Lesson 64's traces, each with a check for every state its comments claim (frgtools/traces.py 64 runs them).
+// Lesson 64's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 64 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine, and include the answer's
 // Sparks.hpp (for Spark and Step) by its place in the bundle. The shaders' arithmetic is traced on the CPU: Hash is
@@ -17,7 +17,7 @@
 #include <vulkan/vulkan.h>
 #include "trace_support.hpp"
 
-#include "C:/tmp/bundle/lessons/64/answer/a/Source/Sparks.hpp"
+#include "reference/lessons/64/answer/a/Source/Sparks.hpp"
 
 #include <algorithm>
 #include <atomic>

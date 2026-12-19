@@ -1,4 +1,4 @@
-// Lesson 58's traces, each with a check for every state its comments claim (frgtools/traces.py 58 runs them).
+// Lesson 58's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 58 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine, and include the answer's
 // Starfinder.hpp (for Starfinder::Key, a public static function) by its place in the bundle. The sky and the heights
@@ -12,7 +12,7 @@
 #include <vulkan/vulkan.h>
 #include "trace_support.hpp"
 
-#include "C:/tmp/bundle/lessons/58/answer/a/Source/Starfinder.hpp"
+#include "reference/lessons/58/answer/a/Source/Starfinder.hpp"
 
 #include <algorithm>
 #include <bit>

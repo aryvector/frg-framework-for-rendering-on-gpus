@@ -1,7 +1,7 @@
 """Lesson 01's compiler and library measurements, on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools, cl):
 what cl says to each definition the page says it refuses or accepts, the [[nodiscard]] warning, explicit operator bool,
 the Going deeper numbers, and the compiler facts the fixits 01a-01c state (vector growth, self-move, a silent warning).
-    python3 compilers.py C:/home/you/gpud-course > compilers.out      (from a shell where cl runs: env.sh or a
+    python3 compilers.py course > compilers.out      (from a shell where cl runs: env.sh or a
                                                                           Developer Command Prompt)
 The header is the shipped one with the answer's code below its marker (as mutations.py builds it); each case changes
 one search string (asserted to occur once) and compiles a small file with cl and TestEngine.bat's flags (/W3); a few

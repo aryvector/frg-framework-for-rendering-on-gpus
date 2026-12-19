@@ -1,5 +1,5 @@
 """Lesson 70: why the second signal at COMPUTE_SHADER passes on the course's GPU. Needs the maintainer's files: the
-reference app (/tmp/bundle/reference_apps/lesson70) and a scratch course with the reference engine, as variants.py does.
+reference app (reference/reference_apps/lesson70) and a scratch course with the reference engine, as variants.py does.
     python3 signal70.py SCRATCH_COURSE > signal.out
 
 The reference app with the second signal at COMPUTE_SHADER (Step 5's last row), and one more command at the end of the
@@ -8,7 +8,8 @@ When WaitFor(2) returns, the app reads the fill's last word at once and logs it,
 signal came before the fill was done, some run would log a word that is not the fill's. Five runs through RunApps."""
 import shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson70')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson70')
 APP = W / 'apps' / 'lesson70'
 CHANGES = [
     ('AddSignal(timeline.Handle(), VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 2)', 'AddSignal(timeline.Handle(), written, 2)'),

@@ -6,7 +6,6 @@ Not in your copy: it reads the lesson's page and the answer, and imports the mai
 import re, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageChops
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 
 C = Path(sys.argv[1]).resolve()

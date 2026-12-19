@@ -1,4 +1,4 @@
-// Lesson 62's traces, each with a check for every state its comments claim (frgtools/traces.py 62 runs them).
+// Lesson 62's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 62 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine, and include the answers'
 // Sparkle.hpp and Heatmap.hpp (for the public structs Sparkle::Lanes and Heatmap::Ramp) by their place in the bundle.
@@ -13,8 +13,8 @@
 #include <vulkan/vulkan.h>
 #include "trace_support.hpp"
 
-#include "C:/tmp/bundle/lessons/62/answer/a/Source/Sparkle.hpp"
-#include "C:/tmp/bundle/lessons/62/answer/b/Source/Heatmap.hpp"
+#include "reference/lessons/62/answer/a/Source/Sparkle.hpp"
+#include "reference/lessons/62/answer/b/Source/Heatmap.hpp"
 
 #include <algorithm>
 #include <array>

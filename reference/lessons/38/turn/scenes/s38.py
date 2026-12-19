@@ -6,7 +6,8 @@ import hashlib
 import numpy as np
 import h
 from h import render, sub, uniform_filter, report, W
-ref = open('C:/tmp/bundle/lessons/38/shaders/step-11.frag').read()
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+ref = open(f'{REF_DIR}/lessons/38/shaders/step-11.frag').read()
 FL = '    float F = kF0 + (1.0 - kF0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);'
 mis = sub(ref, [(FL, '    float F = kF0 + pow(1.0 - max(dot(H, V), 0.0), 5.0);')])
 scenes = []

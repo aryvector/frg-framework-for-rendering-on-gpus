@@ -1,4 +1,4 @@
-// Lesson 66's traces, each with a check for every state its comments claim (frgtools/traces.py 66 runs them).
+// Lesson 66's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 66 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 #include <FrameGraph/RenderGraph.hpp>
 #include "trace_support.hpp"

@@ -13,7 +13,8 @@ TestEngine.bat's flags; measure36.cpp with the tests' TestMain.cpp and TestCraft
 make.py builds it, the course's headers with the reference's over them."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-R = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+R = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 M36 = R.parent.parent / '36' / 'renders'
 SDK = os.environ['VULKAN_SDK']; F = C / 'frg'
 B = Path(tempfile.mkdtemp(prefix='make66-'))

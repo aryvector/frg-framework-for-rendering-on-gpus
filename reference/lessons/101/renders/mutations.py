@@ -22,8 +22,9 @@ input left out is reported, 04914, and caught; the blend equation left out with 
 Moved to Windows on 16 December 2026, the list of mutations unchanged."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 # Step 8's order: the optimisation's problem moved before the four parts' (a block cut from REF, so it matches exactly)

@@ -6,7 +6,6 @@ colour (0, 0, 1) within 0): every check then fails and prints what it read.
 Run on Windows 11 with the course's shadertool (shadertool.bat --check-image). It reads the answer's two captures, not in
 your copy, so it does not ship (renders/.noship). Ported by hand from refvalues.sh."""
 import os, re, subprocess, sys, tempfile
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: refapp's shadertool (through bat_env)
 from refapp import shadertool
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')

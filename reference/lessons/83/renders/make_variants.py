@@ -8,10 +8,11 @@ Each patch starts with lines patch ignores: the mistake in words, and the lesson
 must find its text exactly once, or this script stops: a variant that no longer matches the app is not written."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 
 V = 'Village.cpp'; Z = 'Shaders/zoning.comp'; HV = 'Shaders/house.vert'; HF = 'Shaders/house.frag'
 S = 'Skyline.cpp'

@@ -1,4 +1,4 @@
-// Lesson 67's traces, each with a check for every state its comments claim (frgtools/traces.py 67 runs them).
+// Lesson 67's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 67 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer files (answer/src), which are linked first, so the answer's definitions are what runs.
 // Steps 7 to 10, 13 and 14 need no GPU (the handles in 13 and 14 are made-up numbers, never given to Vulkan). Steps 11

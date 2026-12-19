@@ -8,16 +8,16 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from appvariants.sh (the model: Lesson 56's renders/appvariants.py)."""
 import glob, json, os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 SDK = os.environ['VULKAN_SDK']
 ANSWER = HERE + '/../answer'
-WORK = 'C:/tmp/work-0/appvariants62'
+WORK = f'{SCRATCH_DIR}/appvariants62'
 sys.stdout.reconfigure(line_buffering=True)
 shutil.rmtree(WORK, ignore_errors=True)
 os.makedirs(WORK)
@@ -43,7 +43,7 @@ def skip_hints(text):
 def one(name, app, patch='', env=None):
     d = f'{WORK}/{name}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
     shutil.copy(f'{C}/Apps/62{app}/expected.spec', d)
     print('==== ' + name)
     if env: print('Environment: ' + ' '.join(f'{k}={v}' for k, v in env.items()))
@@ -54,7 +54,7 @@ def one(name, app, patch='', env=None):
     old = dict(os.environ)
     os.environ.update(env or {})
     try:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, text = refapp(d, [], C)
     finally:
         os.environ.clear(); os.environ.update(old)

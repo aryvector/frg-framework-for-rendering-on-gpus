@@ -5,8 +5,9 @@ import subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from frgpaths import COURSE_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-COURSE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/home/you/gpud-course')
+COURSE = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(COURSE_DIR)
 HERE = Path(__file__).resolve().parent
 ST = COURSE / 'shadertool' / 'build' / 'shadertool'
 IMAGES = COURSE / 'lessons' / 'images'

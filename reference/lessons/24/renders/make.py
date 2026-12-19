@@ -7,7 +7,8 @@ tests' TestMain.cpp and TestCraft.cpp and the reference engine, then run with th
 and the indented lines under them are kept, the reporter's own "ok" and count lines dropped."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR, cxx_define   # the repo's folders (maintainer/tools/frgpaths.py)
+C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 W = Path(tempfile.mkdtemp(prefix='make24-'))
 shutil.copytree(C / 'frg' / 'include', W / 'include')
@@ -15,7 +16,7 @@ shutil.copytree(H / 'include', W / 'include', dirs_exist_ok=True)       # the re
 shutil.copy(H / 'refimpl.cpp', W / 'refimpl.cpp')
 F = C / 'frg'      # read only: cl and the program run in the scratch folder W, so nothing is written into the course
 cmd = ['cl', '/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
-       '/external:I', str(F / 'third_party'), '/external:W0', '/DFRG_HAS_SHADERC=1',
+       '/external:I', str(F / 'third_party'), '/external:W0', '/DFRG_HAS_SHADERC=1', cxx_define(),
        '/I', str(W / 'include'), '/I', str(F / 'third_party'), '/I', str(F / 'tests'), '/I', SDK + '\\Include',
        str(F / 'tests' / 'TestMain.cpp'), str(F / 'tests' / 'TestCraft.cpp'), str(R / 'measure24.cpp'),
        str(W / 'refimpl.cpp'),

@@ -1,4 +1,4 @@
-// Lesson 27's checks for frgtools/traces.py 27. A shader lesson: its code blocks are GLSL, a formula and shell commands,
+// Lesson 27's checks for maintainer/tools/traces.py 27. A shader lesson: its code blocks are GLSL, a formula and shell commands,
 // which renders/variants.py lists in NOT_CODE (the simulation, measure27.py and turn/variants.py render and run them).
 // What this file checks:
 //   byhand_blocks_are_the_files: Step 9's declarations and Step 12's answer are, character for character, the answer
@@ -20,8 +20,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/";
-const std::string C = "/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 const std::string VkCore = "C:/VulkanSDK/1.4.357.0/Include/vulkan/vulkan_core.h";
 
 std::string ReadFile(const std::string& path)

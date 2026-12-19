@@ -10,7 +10,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from numpy.lib.stride_tricks import sliding_window_view
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # no learner progress is written
 C = Path(sys.argv[1]).resolve(); W = Path(tempfile.mkdtemp(prefix='p39b-'))

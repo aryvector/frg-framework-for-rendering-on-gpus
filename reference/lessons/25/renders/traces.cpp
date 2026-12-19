@@ -1,4 +1,4 @@
-// Lesson 25's traces, each with a check for every state its comments claim (frgtools/traces.py 25 runs them).
+// Lesson 25's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 25 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer (answer/src). The byhand_ traces check the By-hand answers, the further cases and the
 // Deeper numbers; two of them make a device on the course's GPU (lavapipe), through FRG's own Instance and Device, with
@@ -8,7 +8,7 @@
 #include <Devices/Instance.hpp>
 #include <Pipelines/GraphicsPipelineBuilder.hpp>
 #include <Rasterizer/Rasterization.hpp>
-#include "/home/you/gpud-course/frg/tests/Test25Spirv.hpp"
+#include "course/frg/tests/Test25Spirv.hpp"
 #include "trace_support.hpp"
 
 #include <array>

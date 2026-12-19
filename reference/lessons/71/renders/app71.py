@@ -2,16 +2,16 @@
 builds them (refapp.py, with the reference framework), an app run as the learner starts it, and the course's
 shadertool.bat. It reads the maintainer's files (the answers, frgtools), not in your copy, so it does not ship."""
 import hashlib, os, re, shutil, subprocess, sys, tempfile
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock, bat_env
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the apps
-WORK = 'C:/tmp/work-0/repeat71'
-LOCK = 'C:/tmp/work-0/app.lock'
+WORK = f'{SCRATCH_DIR}/repeat71'
+LOCK = f'{SCRATCH_DIR}/app.lock'
 STAMP = re.compile(r'^\d\d:\d\d:\d\d\.\d+\s+')
 sys.stdout.reconfigure(line_buffering=True)
 
@@ -22,7 +22,7 @@ def build(x, d=None, patch=None):
     d = d or f'{WORK}/{x}'
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{x}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{x}', d],
                    stdout=subprocess.DEVNULL, check=True)
     shutil.copy(f'{C}/Apps/71{x}/expected.spec', d)
     if patch:

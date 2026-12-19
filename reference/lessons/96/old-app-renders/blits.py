@@ -1,4 +1,4 @@
-"""Needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson96) and a scratch course with the
+"""Needs the maintainer's files: the reference app (reference/reference_apps/lesson96) and a scratch course with the
     reference engine. A learner's course has neither; this script is here so that what the page cites can be read.
     Lesson 96: the reference app against the same app with its blits filtered VK_FILTER_NEAREST, each run through
     RunApps; the pixels more than 8 apart in a channel; and the level each of those asks for, worked out as rates.py
@@ -7,7 +7,8 @@
 import math, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image
-SCRATCH = Path(sys.argv[1]); COURSE = Path(sys.argv[2]); APP = SCRATCH / 'apps' / 'lesson96'; REF = Path('/tmp/bundle/reference_apps/lesson96')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+SCRATCH = Path(sys.argv[1]); COURSE = Path(sys.argv[2]); APP = SCRATCH / 'apps' / 'lesson96'; REF = Path(f'{REF_DIR}/reference_apps/lesson96')
 src = (Path(__file__).with_name('rates.py')).read_text()
 exec(src.split('floor = larger = 0')[0])                                   # floor_at and uv, as rates.py has them
 exec('def thin_uv' + src.split('def thin_uv')[1].split('levels, vertical')[0])   # and the narrow tile's thin_uv

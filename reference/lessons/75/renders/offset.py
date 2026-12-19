@@ -12,9 +12,9 @@ answer, the reference framework), not in your copy, so it does not ship (renders
 gpuav.py imports Skew from here."""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp, unmark
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
@@ -63,7 +63,7 @@ def Prepare(work, name, app, skew, patch, course):
     d = work / name
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(ANSWER / app), str(d)],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(ANSWER / app), str(d)],
                    stdout=subprocess.DEVNULL, check=True)
     shutil.copy(Path(course) / 'Apps' / ('75' + app) / 'expected.spec', d)
     if patch:
@@ -101,7 +101,7 @@ def OffsetLines(log):
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)
     course = sys.argv[1]
-    work = Path('C:/tmp/work-0/offset75')
+    work = Path(f'{SCRATCH_DIR}/offset75')
     shutil.rmtree(work, ignore_errors=True)
     runs = [('reference-a-skew-4', 'a', 4, ''), ('reference-a-skew-8', 'a', 8, ''),
             ('reference-b-skew-4', 'b', 4, ''), ('reference-b-skew-8', 'b', 8, ''),
@@ -114,7 +114,7 @@ if __name__ == '__main__':
         d = Prepare(work, name, app, skew, HERE / 'variants' / (patch + '.patch') if patch else '', course)
         if d is None: continue
         print(f'forced: the address told {skew} bytes past the buffer\'s')
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, text = refapp(d, [], course)
         sys.stdout.write(SkipHints(Unpath(text, d)))
         print(f'exit: {code}')

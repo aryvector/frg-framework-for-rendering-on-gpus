@@ -1,4 +1,4 @@
-// Lesson 87's traces, each with a check for every state its comments claim (frgtools/traces.py 87 runs them).
+// Lesson 87's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 87 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/Rasterizer/TransformFeedback.cpp), which is linked first, so the
 // answer's definitions are what runs.
@@ -14,7 +14,7 @@
 #include <Resources/Buffer.hpp>
 #include <vulkan/vulkan.h>
 #include "trace_support.hpp"
-#include "C:/home/you/gpud-course/frg/tests/Test87Spirv.hpp"
+#include "course/frg/tests/Test87Spirv.hpp"
 
 #include <cstdint>
 #include <cstdio>

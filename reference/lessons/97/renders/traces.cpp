@@ -1,4 +1,4 @@
-// Lesson 97's traces, each with a check for every state its comments claim (frgtools/traces.py 97 runs them).
+// Lesson 97's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 97 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine (Lesson 49's conversions and
 // FindFormat, Lesson 94's ResolveExtent, Common::MakeSphere, Common::Colour) and work the apps' arithmetic as the
@@ -232,7 +232,7 @@ static std::array<double, 4> Measure(uint32_t directions, bool acosInFloats = fa
 TRACE(byhand_step2)
 {
     // renders/make.out's third case: the old single app's gbuffer.frag gives grey, red, green and blue these normals
-    // (C:/tmp/bundle/reference_apps/lesson97/gbuffer.frag, kNormal), made unit length, then stored in RGBA8 UNORM.
+    // (reference/reference_apps/lesson97/gbuffer.frag, kNormal), made unit length, then stored in RGBA8 UNORM.
     // Lesson 49's conversions stand in for the GPU's store (Lesson 49, Step 5: the same for 8-bit UNORM).
     const glm::vec3 given[4] = {{0.f, 0.f, -1.f}, {0.5f, 0.f, -0.866f}, {-0.5f, 0.3f, -0.812f}, {0.f, -0.6f, -0.8f}};
     glm::vec3 kept[4];

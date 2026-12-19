@@ -1,5 +1,5 @@
 """Lesson 97's measurements, in plain Vulkan
-Needs the old single app's shaders (C:/tmp/bundle/reference_apps/lesson97), which measure97.cpp reads; a learner's
+Needs the old single app's shaders (reference/reference_apps/lesson97), which measure97.cpp reads; a learner's
 course does not have them. The two scenes, b2f.bin and f2b.bin, are beside this file in the maintainer's folder.
     python make.py > make.out 2>&1      (in a shell where cl runs: a VS Developer prompt)
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader, validation layer
@@ -10,7 +10,8 @@ import os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the programs built here
-CL_FLAGS = ['/nologo', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']   # TestEngine.bat's
+from frgpaths import cxx_define   # the repo's folders (maintainer/tools/frgpaths.py)
+CL_FLAGS = [cxx_define(), '/nologo', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']   # TestEngine.bat's
 st = 0   # the last exit status
 sys.stdout.reconfigure(line_buffering=True)
 

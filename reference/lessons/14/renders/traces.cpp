@@ -1,4 +1,4 @@
-// Lesson 14's checks for frgtools/traces.py 14. A shader lesson: its code blocks are GLSL, a formula and shell
+// Lesson 14's checks for maintainer/tools/traces.py 14. A shader lesson: its code blocks are GLSL, a formula and shell
 // commands, which renders/variants.py lists in NOT_CODE (make.py, recheck.py, claims.py and turn/variants.py render
 // and run them, on Windows 11 with lavapipe). What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, a file that ran: the
@@ -19,7 +19,7 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/14/";
+const std::string L = FRGP_REPO "/reference/lessons/14/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -72,7 +72,7 @@ const std::string Make = ReadFile(L + "renders/make.out");
 const std::string Recheck = ReadFile(L + "renders/recheck.out");
 const std::string Claims = ReadFile(L + "renders/claims.out");
 const std::string Variants = ReadFile(L + "turn/variants.out");
-const std::string Spec = ReadFile("/home/you/gpud-course/shader-specs/lesson14.spec");
+const std::string Spec = ReadFile(FRGP_REPO "/course/shader-specs/lesson14.spec");
 bool In(const std::string& out, const std::string& text) { return out.find(text) != std::string::npos; }
 // The text with every run of spaces and line breaks made one space, so a quote holds however the page is wrapped.
 std::string Flat(const std::string& t)
@@ -131,7 +131,7 @@ TRACE(byhand_blocks_are_the_files)
     CHECK(HasBlock(answer.substr(0, main)));                     // Step 10: the declarations, up to main
     CHECK(HasBlock(answer.substr(main)));                        // Step 10's answer: main, to the end
     CHECK(ReadFile(L + "renders/near4.frag") == answer);         // make.py's near4.frag is the answer
-    CHECK(ReadFile("/home/you/gpud-course/lessons/renders/14/slow.frag") == ReadFile(L + "renders/slow.frag"));
+    CHECK(ReadFile(FRGP_REPO "/course/lessons/renders/14/slow.frag") == ReadFile(L + "renders/slow.frag"));
     CHECK(In(Claims, "the course's lessons/renders/14/slow.frag is renders/slow.frag"));
     CHECK(In(ReadFile(L + "turn/variants.py"), "REF = (H.parent / 'shaders' / 'step-10.frag').read_text()"));
     CHECK(In(ReadFile(L + "turn/variants.py"), "SLOW = (H.parent / 'renders' / 'slow.frag').read_text()"));
@@ -143,7 +143,7 @@ TRACE(byhand_step1_bench)
     CHECK(In(Make, "[shadertool]   frame 1: 50.39 ms (it may include the driver compiling the shader)\n"
                    "[shadertool]   frames 2 to 20: best 21.47 ms, median 23.34 ms, worst 28.01 ms"));
     // the median is shadertool's rest[rest.size() / 2] of the 19 sorted frames: index 9, the 10th
-    CHECK(In(ReadFile("/home/you/gpud-course/shadertool/src/main.cpp"), "rest[rest.size() / 2]"));
+    CHECK(In(ReadFile(FRGP_REPO "/course/shadertool/src/main.cpp"), "rest[rest.size() / 2]"));
     CHECK(19 / 2 == 9);
     // what ran (Step 1's machine; Deeper: how the times were made)
     CHECK(In(Recheck, "  CPU: AMD Ryzen 5 9600X 6-Core Processor, 12 logical processors\n"));
@@ -200,9 +200,9 @@ TRACE(byhand_step3_compiler)
     // the one vdivps, with its operands: %ymm registers, 256 bits, eight lanes of 32 bits (Lesson 13, Step 5)
     CHECK(In(Claims, "== the division make.py counts in div3.frag's machine code (fs_variant_whole), with its operands\n"
                      "  vdivps\t%ymm3, %ymm16, %ymm16\n"));
-    CHECK(256 / 32 == 8 && In(ReadFile("/tmp/bundle/lessons/13/lesson.md"), "256-bit vector registers, eight lanes of 32 bits"));
+    CHECK(256 / 32 == 8 && In(ReadFile(FRGP_REPO "/reference/lessons/13/lesson.md"), "256-bit vector registers, eight lanes of 32 bits"));
     // "it prints them, on every run": Lesson 13 drew each shader twice with GALLIVM_DEBUG=asm, and both runs printed it
-    CHECK(In(Flat(ReadFile("/tmp/bundle/lessons/13/lesson.md")), "`GALLIVM_DEBUG=asm` set, which makes lavapipe print the machine code it makes, on every run: each shader was drawn twice, and both runs printed it."));
+    CHECK(In(Flat(ReadFile(FRGP_REPO "/reference/lessons/13/lesson.md")), "`GALLIVM_DEBUG=asm` set, which makes lavapipe print the machine code it makes, on every run: each shader was drawn twice, and both runs printed it."));
     CHECK(In(ReadFile(L + "renders/make.py"), "env={**ENV, 'GALLIVM_DEBUG': 'asm'}") && !In(ReadFile(L + "renders/make.py"), "CACHE"));
     CHECK(!In(ReadFile(L + "lesson.md"), "SHADER_CACHE"));                       // the page claims nothing about a cache
     // dividing by 8 and multiplying by 0.125 agree for every float tried; by 3 and by (1/3) do not
@@ -445,7 +445,7 @@ TRACE(byhand_at_work_and_deeper)
 // The text of step K of lesson NN's lesson.md, from its heading to the next heading of a step or a section.
 std::string StepText(const std::string& nn, int k)
 {
-    std::istringstream md(ReadFile("/tmp/bundle/lessons/" + nn + "/lesson.md"));
+    std::istringstream md(ReadFile(FRGP_REPO "/reference/lessons/" + nn + "/lesson.md"));
     std::string line, out;
     bool on = false;
     const std::string head = "## Step " + std::to_string(k) + " ";
@@ -460,7 +460,7 @@ std::string StepText(const std::string& nn, int k)
 TRACE(byhand_other_lessons)
 {
     // every claim the page makes about another lesson, found inside the step it cites (C4.3, review N2)
-    const std::string B = "/tmp/bundle/lessons/";
+    const std::string B = FRGP_REPO "/reference/lessons/";
     CHECK(In(StepText("02", 1), "(each redraw is a *frame*)"));                                   // frame
     CHECK(In(StepText("02", 10), "an `int` divided by an `int` is an `int`: the fraction is thrown away, so `7 / 2` is 3"));
     CHECK(In(ReadFile(B + "02/lesson.md"), "glslang, the GLSL compiler"));                        // glslang, Lesson 02
@@ -470,7 +470,7 @@ TRACE(byhand_other_lessons)
     CHECK(In(StepText("07", 2), "`floor(x)` is the whole number"));
     CHECK(In(StepText("08", 2), "`%` is the remainder after dividing"));
     CHECK(In(StepText("11", 1), "A Vulkan object that stands for a run of bytes the GPU will use"));   // buffer
-    CHECK(In(ReadFile("/home/you/frgtools/style4/TERMS.md"),
+    CHECK(In(ReadFile(FRGP_REPO "/maintainer/briefs/TERMS.md"),
              "**buffer** (buffer, buffers) · Lesson 11, Step 1 · One allocation per resource does not scale · A Vulkan object that stands for a run of bytes the GPU will use"));
     CHECK(In(StepText("12", 1), "lavapipe is a Vulkan") && In(StepText("12", 1), "driver that runs on the CPU"));
     CHECK(In(StepText("12", 2), "with no jump at all") && In(StepText("12", 2), "Whether it does is the compiler's choice")

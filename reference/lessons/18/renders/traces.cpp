@@ -1,4 +1,4 @@
-// Lesson 18's checks for frgtools/traces.py 18. A shader lesson: its code blocks are GLSL, a formula and shell
+// Lesson 18's checks for maintainer/tools/traces.py 18. A shader lesson: its code blocks are GLSL, a formula and shell
 // commands, which renders/variants.py lists in NOT_CODE (make.py, claims.py, turn/variants.py and the simulation
 // render and run them). What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, the file that ran:
@@ -16,8 +16,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/18/";
-const std::string C = "/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/18/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -135,7 +135,7 @@ TRACE(byhand_step1_viewport_transform)
     CHECK(In(Claims, "== 0. the machine\nthe system: Microsoft Windows 11 ") && In(Page, "On the course's machine, Windows 11, measured:"));
     CHECK(In(Main, "std::printf(\"max viewports       : %u\\n\", p.limits.maxViewports);") && In(Main, "else if (a == \"--info\") o.info = true;"));
     // Lesson 08, Step 4's Deeper box defines dynamic state as the page says
-    CHECK(In(ReadFile("/tmp/bundle/lessons/08/lesson.md"), "dynamic state, a setting given with the draw instead of fixed in the pipeline"));
+    CHECK(In(ReadFile(FRGP_REPO "/reference/lessons/08/lesson.md"), "dynamic state, a setting given with the draw instead of fixed in the pipeline"));
 }
 
 TRACE(byhand_step2_the_vertex_shader)
@@ -154,7 +154,7 @@ TRACE(byhand_step2_the_vertex_shader)
     CHECK(In(fig, "'vkCmdDraw(cb, 3, 2, 0, 0)'") && In(fig, "'x 0 to 159'") && In(fig, "'x 160 to 319'"));
     // Lesson 08, Step 3: a feature, a capability, and gl_PrimitiveID's Geometry needing geometryShader
     {
-        const std::string l08 = ReadFile("/tmp/bundle/lessons/08/lesson.md");
+        const std::string l08 = ReadFile(FRGP_REPO "/reference/lessons/08/lesson.md");
         const size_t s3 = l08.find("## Step 3 "), s4 = l08.find("## Step 4 ");
         const std::string step3 = l08.substr(s3, s4 - s3);
         CHECK(In(step3, "A feature (Lesson 06) is an optional ability of a GPU, which a\nprogram must ask to have turned on when it creates the device."));
@@ -165,7 +165,7 @@ TRACE(byhand_step2_the_vertex_shader)
         CHECK(In(l08.substr(s4, s5 - s4), "dynamic state, a setting given with the draw instead of fixed in the pipeline"));
     }
     // Lesson 08, Step 2: gl_InstanceIndex counts from firstInstance
-    CHECK(In(ReadFile("/tmp/bundle/lessons/08/lesson.md"), "| `gl_InstanceIndex` | `firstInstance`, then one more for each copy |"));
+    CHECK(In(ReadFile(FRGP_REPO "/reference/lessons/08/lesson.md"), "| `gl_InstanceIndex` | `firstInstance`, then one more for each copy |"));
 }
 
 TRACE(byhand_step3_what_each_use_needs)
@@ -208,14 +208,14 @@ TRACE(byhand_step4_two_rulers)
     CHECK(In(Variants, "probe.frag at (240, 100): v_uv.x 128 of 255 = 0.5020"));
     // Lesson 02, Step 3: gl_FragCoord to the pixel's centre, (0.5, 0.5) at the top left, and its / 800.0
     {
-        const std::string l02 = ReadFile("/tmp/bundle/lessons/02/lesson.md");
+        const std::string l02 = ReadFile(FRGP_REPO "/reference/lessons/02/lesson.md");
         const std::string step3 = l02.substr(l02.find("## Step 3 "), l02.find("## Step 4 ") - l02.find("## Step 3 "));
         CHECK(In(step3, "The top-left pixel is at (0.5, 0.5), the one to its right at (1.5, 0.5).") && In(step3, "gl_FragCoord.x / 800.0"));
     }
     // the ellipse: 0.25 of 160 across, 0.25 of 200 down: taller than wide
     CHECK(0.25 * 160 == 40 && 0.25 * 200 == 50);
     // Lesson 07, Step 10: the oval on a picture wider than tall
-    CHECK(In(ReadFile("/tmp/bundle/lessons/07/lesson.md"), "an oval 192 pixels wide and 128 tall"));
+    CHECK(In(ReadFile(FRGP_REPO "/reference/lessons/07/lesson.md"), "an oval 192 pixels wide and 128 tall"));
     // the three wrong discs, as the page describes them, and what the checks say of each (make.out 16-30)
     const std::string naive = ReadFile(L + "renders/naive.frag"), ell = ReadFile(L + "renders/ellipse.frag"),
                       sq = ReadFile(L + "renders/square.frag");
@@ -229,7 +229,7 @@ TRACE(byhand_step4_two_rulers)
     CHECK(In(Make, "== square.frag\n  FAILED   The disc is a disc, not a square\n  13 of 14 passing."));
     // Step 5: the 320 by 200 picture is an image; Lesson 05's layer is the validation layer
     CHECK(In(Main, "check(vkCreateImage(ctx.device, &ii, nullptr, img), \"vkCreateImage\");"));
-    CHECK(In(ReadFile("/home/you/frgtools/style4/TERMS.md"), "- **layer** (layers) · Lesson 05, Step 3"));
+    CHECK(In(ReadFile(FRGP_REPO "/maintainer/briefs/TERMS.md"), "- **layer** (layers) · Lesson 05, Step 3"));
     // At work: with one full-screen viewport the corner is 0, so gl_FragCoord.xy = v_uv x size, the viewport's pixels
     CHECK(0 + 0.5 * 320 == 0.5 * 320);
     // measured: naive.frag with one viewport at 320 by 200 draws a round disc of radius 40 at the centre
@@ -256,7 +256,7 @@ TRACE(byhand_step7_mechanism)
     // u_resolution is the framebuffer's size, the render extent the spec sets
     CHECK(In(Main, "pc.resolution[0] = float(extent.width);\n    pc.resolution[1] = float(extent.height);"));
     // length (Lesson 04, Step 5): length(vec2(3.0, 4.0)) is 5
-    CHECK(Dist(3, 4) == 5 && In(ReadFile("/tmp/bundle/lessons/04/lesson.md"), "`length(vec2(3.0, 4.0))` is 5"));
+    CHECK(Dist(3, 4) == 5 && In(ReadFile(FRGP_REPO "/reference/lessons/04/lesson.md"), "`length(vec2(3.0, 4.0))` is 5"));
     // the radius row: (119, 100) inside, (120, 100) outside
     CHECK(FromCentre(119, 100, 80, 100) < 40 && FromCentre(120, 100, 80, 100) > 40);
     // the colour by gl_FragCoord.x fails only the compiled-shader check, which reads the BuiltIn decoration

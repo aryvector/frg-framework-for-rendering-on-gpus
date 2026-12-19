@@ -14,7 +14,7 @@ How the split is made (once per refimpl.cpp content, cached in CACHE/plan-<hash>
 A mutated text is cut at the same places: the cut lines are mapped from the base text with difflib, line by line.
 
 Use, from a mutation runner:
-    import sys; sys.path.insert(0, '/tmp/bundle/lessonkit'); import fastref
+    import sys; sys.path.insert(0, 'reference/lessonkit'); import fastref
     objs = fastref.objects(text, ['-std=c++20', '-O1', '-I', inc, ...], cwd=...)     # list of .o paths, cached
 or, for a runner that copies the course and runs ./TestEngine.sh N there:
     fastref.write_sources(text, W / 'frg' / 'src')    # refimpl_NN.cpp files, rewritten only when their text changed
@@ -23,11 +23,11 @@ Check that a split behaves as the whole file: python3 fastref.py check (compiles
 import difflib, hashlib, json, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-sys.path.insert(0, '/home/you/frgtools')
 from cxxlex import lex
+from frgpaths import COURSE_DIR, REF_DIR, SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-H = Path('/tmp/bundle/engine_reference')
-CACHE = Path(os.environ.get('FASTREF_CACHE', '/tmp/work-0/fastref'))
+H = Path(f'{REF_DIR}/engine_reference')
+CACHE = Path(os.environ.get('FASTREF_CACHE', f'{SCRATCH_DIR}/fastref'))
 TARGET = 500
 NEVER_DEFINED = re.compile(r'used but never defined|declared .static. but never defined')
 JOBS = os.cpu_count() or 2
@@ -135,11 +135,11 @@ def _flags_for_check():
     import shutil
     inc = CACHE / 'include'
     shutil.rmtree(inc, ignore_errors=True)
-    shutil.copytree('/home/you/gpud-course/frg/include', inc)
+    shutil.copytree(f'{COURSE_DIR}/frg/include', inc)
     for f in (H / 'include').rglob('*.hpp'):
         (inc / f.relative_to(H / 'include')).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(f, inc / f.relative_to(H / 'include'))
-    return ['-std=c++20', '-I', str(inc), '-I', '/home/you/gpud-course/frg/third_party', '-DFRG_HAS_SHADERC=1']
+    return ['-std=c++20', '-I', str(inc), '-I', f'{COURSE_DIR}/frg/third_party', '-DFRG_HAS_SHADERC=1']
 
 
 _BASE = None

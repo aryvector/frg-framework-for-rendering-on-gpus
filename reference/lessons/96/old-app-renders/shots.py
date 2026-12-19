@@ -5,7 +5,8 @@ expected.spec checks (the last three added on 11 November: the narrow tile, the 
 import shutil, subprocess, sys, tempfile
 from pathlib import Path
 from PIL import Image
-S = Path(sys.argv[1]); APP = S / 'apps' / 'lesson96'; REF = Path('/tmp/bundle/reference_apps/lesson96')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+S = Path(sys.argv[1]); APP = S / 'apps' / 'lesson96'; REF = Path(f'{REF_DIR}/reference_apps/lesson96')
 G = '  o = textureGrad(tex, here, ddx, ddy);'
 V = [('unchanged', G), ('texture(tex, here)', '  o = texture(tex, here);'), ('textureLod(tex, here, 0.0)', '  o = textureLod(tex, here, 0.0);'),
      ('the vertical rate left out', '  o = textureGrad(tex, here, ddx, vec2(0.0));'), ('the horizontal rate left out', '  o = textureGrad(tex, here, vec2(0.0), ddy);'),

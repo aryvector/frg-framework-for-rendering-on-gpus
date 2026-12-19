@@ -8,7 +8,6 @@ import os, re, shutil, subprocess, sys, tempfile
 os.environ['FRG_NO_RECORD'] = '1'
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as a learner runs it; no learner progress is written
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent

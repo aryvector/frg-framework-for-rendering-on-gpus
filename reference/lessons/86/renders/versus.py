@@ -6,15 +6,15 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from the script of the same name (its `fold -s -w 110` is wrap() below)."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
-W = 'C:/tmp/work-0/versus86'
+W = f'{SCRATCH_DIR}/versus86'
 sys.stdout.reconfigure(line_buffering=True)
-LOCK = 'C:/tmp/work-0/app.lock'
+LOCK = f'{SCRATCH_DIR}/app.lock'
 
 def wrap(line, width=110):
     """fold -s -w width: break after the last space that fits; a word longer than the width is cut."""
@@ -36,7 +36,7 @@ shutil.rmtree(W, ignore_errors=True)
 for x in 'ab':
     d = f'{W}/{x}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{x}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{x}', d],
                    stdout=subprocess.DEVNULL)
     with Lock(LOCK):
         code, _ = refapp(d, ['--build-only'], C)

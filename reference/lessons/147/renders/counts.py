@@ -8,9 +8,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -97,7 +97,7 @@ def rm(*paths):
 
 
 HERE_ = HERE
-WORK = 'C:/tmp/work-0/counts147'
+WORK = f'{SCRATCH_DIR}/counts147'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
 st, out = run([sys.executable, f'{HERE_}/classes.py', f'{HERE_}/reference-a.png', f'{HERE_}/a04-truncated.png', f'{HERE_}/a05-no-off-screen-test.png', f'{HERE_}/a06-position-from-corner.png'], out='show')
@@ -105,9 +105,9 @@ def run_(*args):
     st = 0
     d = (WORK + '/' + (args[0] if len(args) > 0 else "") + '-' + (args[1] if len(args) > 1 else ""))
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', (HERE_ + '/../answer/' + (args[0] if len(args) > 0 else "")), d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', (HERE_ + '/../answer/' + (args[0] if len(args) > 0 else "")), d], out='null')
     cp((C + '/Apps/147' + (args[0] if len(args) > 0 else "") + '/expected.spec'), f'{d}/')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--step', (args[1] if len(args) > 1 else "")], C)
         put(text, (f'{d}/refapp.log', 'w'))
     st = code

@@ -11,9 +11,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Ported by hand from the script of the same name (Lesson 58's appvariants.py as the model)."""
 import os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -152,7 +152,7 @@ def strip_suffix(s, suffix):
 
 
 ANSWER = f'{HERE}/../answer'
-WORK = 'C:/tmp/work-0/appvariants63'
+WORK = f'{SCRATCH_DIR}/appvariants63'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
 
@@ -166,7 +166,7 @@ def run_(name, app, patch, how=''):
     """how: 'sg4' for subgroups of 4, 'nobarrier' for the spec without its barrier check."""
     d = f'{WORK}/{name}'
     os.makedirs(d, exist_ok=True)
-    run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], out='null')
+    run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], out='null')
     cp(f'{C}/Apps/63{app}/expected.spec', f'{d}/')
     print(f'==== {name}')
     if patch:
@@ -182,7 +182,7 @@ def run_(name, app, patch, how=''):
         drop_barrier_check(f'{d}/expected.spec')
         print("Spec: without its check 'requires OpControlBarrier', so that the picture is checked")
     try:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, out = refapp(d, [], C)
     finally:
         os.environ.pop('LP_NATIVE_VECTOR_WIDTH', None)

@@ -28,7 +28,7 @@ using namespace FRG::Pipelines;
 using namespace FRG::Rasterizer;
 
 namespace {
-const std::string kDir = "C:/tmp/bundle/lessons/45/renders/glsl/";
+const std::string kDir = FRGP_REPO "/reference/lessons/45/renders/glsl/";
 std::shared_ptr<MemorySink> gSink;
 using Tri = std::array<FramebufferPosition, 3>;
 

@@ -6,7 +6,6 @@ from pathlib import Path
 from PIL import Image
 C = Path(sys.argv[1]); H = Path(__file__).resolve().parent
 REF = (H.parent / 'shaders' / 'step-10.frag').read_text()
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as the learner runs it; no learner progress is written
 LEFT = '    vec3 left  = vec3(1.0, 0.3, 0.1) * uv.y;\n'

@@ -8,7 +8,6 @@ from pathlib import Path
 from PIL import Image
 C = Path(sys.argv[1]); H = Path(__file__).resolve().parent
 REF = (H.parent / 'shaders' / 'step-12.frag').read_text()
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as a learner runs it
 DPDU = '    vec3 dpdu = (dpdx * duvdy.y - dpdy * duvdx.y) / det;'

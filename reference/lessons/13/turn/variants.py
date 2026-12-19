@@ -3,7 +3,6 @@ checks must fail on each one the page names, or the page says it passes. python3
 import re, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageChops
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # the course's shadertool.bat as the learner runs it; no learner progress is written
 C = Path(sys.argv[1]); H = Path(__file__).resolve().parent

@@ -1,4 +1,4 @@
-// Lesson 12's checks for frgtools/traces.py 12. A shader lesson: its code blocks are GLSL, shadertool's and spirv-dis's
+// Lesson 12's checks for maintainer/tools/traces.py 12. A shader lesson: its code blocks are GLSL, shadertool's and spirv-dis's
 // output, a formula and shell commands, which renders/variants.py lists in NOT_CODE. What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, part of shaders/step-9.frag
 //     (the answer that turn/variants.py and the simulation run), and each block of output is in the run that printed it
@@ -16,7 +16,7 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/12/";
+const std::string L = FRGP_REPO "/reference/lessons/12/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -329,8 +329,8 @@ TRACE(byhand_step9_mistakes)
     CHECK(Has(v["a straight ramp"].pixels, "(135, 100): (207, 60, 108), (160, 100): (156, 60, 159), (185, 100): (106, 60, 209)"));
     // 18 levels off the check's value at pixel 135, rgb(225, 60, 90), and 19 at 185, rgb(87, 60, 228): both past 12
     CHECK(225 - 207 == 18 && 108 - 90 == 18 && 106 - 87 == 19 && 228 - 209 == 19 && 18 > 12);
-    CHECK(Has(ReadFile("/home/you/gpud-course/shader-specs/lesson12.spec"), "pixel 135 100 rgb 225 60 90 tol 12") &&
-          Has(ReadFile("/home/you/gpud-course/shader-specs/lesson12.spec"), "pixel 185 100 rgb 87 60 228 tol 12"));
+    CHECK(Has(ReadFile(FRGP_REPO "/course/shader-specs/lesson12.spec"), "pixel 135 100 rgb 225 60 90 tol 12") &&
+          Has(ReadFile(FRGP_REPO "/course/shader-specs/lesson12.spec"), "pixel 185 100 rgb 87 60 228 tol 12"));
     CHECK(v["a narrower band, 0.4 to 0.6"].passing == 6 && Has(v["a narrower band, 0.4 to 0.6"].pixels, "(135, 100): (248, 60, 67)"));
     // a failing check prints what it found, why the check matters and a hint
     CHECK(Has(claims, "pixel (160, 100) is rgb(60, 60, 255), expected rgb(156, 60, 159)") && Has(claims, "Why this matters") &&

@@ -9,9 +9,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 """
 import os, re, shutil, subprocess, sys
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -20,7 +20,7 @@ sys.stdout.reconfigure(line_buffering=True)
 
 layer = open(os.environ.get('VK_LAYER_PATH', SDK + '/Bin') + '/VkLayer_khronos_validation.json').read()
 print('validation layer: ' + re.search(r'"api_version": "[0-9.]*"', layer).group(0))
-WORK = 'C:/tmp/work-0/earlyreturn57'
+WORK = f'{SCRATCH_DIR}/earlyreturn57'
 shutil.rmtree(WORK, ignore_errors=True)
 RETURN = ('    if (p.x >= size.x || p.y >= size.y)\n'
           '        return;                                 // after the barrier: every invocation of the group reached it\n')
@@ -51,14 +51,14 @@ def around_barrier(path):
 for how in ['after', 'before']:
     d = f'{WORK}/{how}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', HERE + '/../answer/a', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', HERE + '/../answer/a', d],
                    stdout=subprocess.DEVNULL, check=True)
     shutil.copy(C + '/Apps/57a/expected.spec', d)
     if how == 'before':
         move_return(d + '/Source/Shaders/glow.comp')
     print(f'== the return {how} the barrier, 500 x 512 (glow.comp around the barrier:)')
     around_barrier(d + '/Source/Shaders/glow.comp')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--width', '500'], C)
     for l in text.splitlines():
         if re.search(r'^\[|exit code|Validation|SYNC|image is', l):

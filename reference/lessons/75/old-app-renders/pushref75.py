@@ -1,4 +1,4 @@
-"""Needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson75) and a scratch course with the
+"""Needs the maintainer's files: the reference app (reference/reference_apps/lesson75) and a scratch course with the
     reference engine, as variants.py does. A learner's course has neither; this script is here so that what the page
     cites can be read.
 Lesson 75: the shader with its push constant declared as the reference type itself (no uint64_t, no cast). First stage
@@ -7,7 +7,8 @@ that leaves out stage 3's one check, to see whether the picture is right.
     python3 pushref75.py SCRATCH_COURSE > pushref.txt"""
 import shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson75'); APP = W / 'apps' / 'lesson75'
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson75'); APP = W / 'apps' / 'lesson75'
 t = (REF / 'shader.comp').read_text()
 a = "    uint64_t objects;    // the table's address, a number until it is cast\n"
 b = "    Objects objects = Objects(push.objects);                    // a number, made a reference (not const: glslang refuses it)\n"

@@ -6,6 +6,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -119,8 +120,8 @@ def rm(*paths):
 
 HERE_ = HERE
 W = tempfile.mkdtemp(prefix='capability-').replace('\\', '/')
-st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/a', f'{W}/as-written'], out='null')
-st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/a', f'{W}/dynamic'], out='null')
+st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/a', f'{W}/as-written'], out='null')
+st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/a', f'{W}/dynamic'], out='null')
 st, out = run(['git', 'apply', '-p1', '--whitespace=nowarn', f'{HERE_}/variants/a14-dynamic-index.patch'], out='show', cwd=f'{W}/dynamic')
 st, out = run(['glslangValidator', '--version'])
 sys.stdout.write(head(out, 1))

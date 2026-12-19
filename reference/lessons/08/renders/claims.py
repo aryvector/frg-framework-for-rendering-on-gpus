@@ -25,7 +25,6 @@ import json, os, re, shutil, subprocess, sys, tempfile, warnings
 from pathlib import Path
 from PIL import Image
 warnings.simplefilter('ignore', DeprecationWarning)   # Pillow's getdata, still right
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 sys.stdout.reconfigure(newline='\n')                  # claims.out has the same line ends on every system
 

@@ -4,7 +4,6 @@ the lesson's checks; the page says which pass. Also the numbers Step 9's questio
 import os, re, subprocess, sys, tempfile
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 C = Path(sys.argv[1]); H = Path(__file__).resolve().parent
 REF = (H.parent / 'shaders' / 'step-10.frag').read_text()

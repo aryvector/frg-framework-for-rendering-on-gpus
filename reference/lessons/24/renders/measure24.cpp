@@ -20,7 +20,7 @@ using namespace FRG::Shaders;
 using namespace FRG::Pipelines;
 
 namespace {
-const std::string kDir = "C:/tmp/bundle/generators/test24/";
+const std::string kDir = FRGP_REPO "/reference/generators/test24/";
 VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
 
 GraphicsPipelineBuilder Pipe(const char* vert, bool depth)

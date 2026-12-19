@@ -1,4 +1,4 @@
-// Lesson 16's traces, each with a check for every state its comments claim (frgtools/traces.py 16 runs them).
+// Lesson 16's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 16 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // Lesson 16's functions are this lesson's own answer (answer/src), linked ahead of the reference engine (refimpl.cpp),
 // which supplies the earlier lessons' code (CORRECTIONS C8). The GPU traces run on this machine's lavapipe, with

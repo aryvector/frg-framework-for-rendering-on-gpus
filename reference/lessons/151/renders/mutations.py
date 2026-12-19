@@ -15,8 +15,9 @@ last line printed); MISSED when every test passed; BUILD FAILED when it does not
 lines. The first line names the validation layer that ran."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     ('gaps: one more each pass', "uint32_t ATrousStepWidth(uint32_t iteration) noexcept { return 1u << iteration; }", "uint32_t ATrousStepWidth(uint32_t iteration) noexcept { return iteration + 1u; }"),

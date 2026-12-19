@@ -7,9 +7,10 @@ It reads the maintainer's answer and its simulation tool, not in your copy, so i
 its outputs, rowleftout-step-11.txt, rowleftout-step-12.txt and rowleftout-step-18.txt, ship."""
 import shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 C = sys.argv[1]; R = Path(__file__).resolve().parent
 A = Path(tempfile.mkdtemp(prefix='rowleftout-a-')); O = Path(tempfile.mkdtemp(prefix='rowleftout-o-'))
-shutil.copytree('C:/tmp/bundle/lessons/25/answer', A, dirs_exist_ok=True)
+shutil.copytree(f'{REF_DIR}/lessons/25/answer', A, dirs_exist_ok=True)
 dev = A / 'src' / 'Devices' / 'Device.cpp'
 text = dev.read_text(encoding='utf-8')
 row = [l for l in text.splitlines(keepends=True)
@@ -17,8 +18,8 @@ row = [l for l in text.splitlines(keepends=True)
 assert len(row) == 1, row                                     # exactly one row to leave out
 dev.write_text(text.replace(row[0], ''), encoding='utf-8')
 assert '"depthBiasClamp"}' not in dev.read_text(encoding='utf-8')
-log = subprocess.run([sys.executable, 'C:/tmp/bundle/lessonkit/simulate.py', 'run', C, '25', str(A), str(O / 'sim')],
-                     cwd='C:/tmp/bundle/lessonkit', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace').stdout
+log = subprocess.run([sys.executable, f'{REF_DIR}/lessonkit/simulate.py', 'run', C, '25', str(A), str(O / 'sim')],
+                     cwd=f'{REF_DIR}/lessonkit', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace').stdout
 print('\n'.join(l for l in log.splitlines() if 'step' in l or 'final' in l))
 for k in (11, 12, 18):
     shutil.copy(O / 'sim' / f'step-{k}.txt', R / f'rowleftout-step-{k}.txt')

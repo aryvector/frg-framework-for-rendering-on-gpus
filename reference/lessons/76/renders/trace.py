@@ -8,21 +8,21 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 layer 1.4.357) and the AMD Radeon RX 9070 XT (driver 26.10.1) as the only Vulkan device: lavapipe has no sparse binding.
 It reads the maintainer's files (the answers and frgtools), not in your copy, so it does not ship (renders/.noship)."""
 import os, re, shutil, statistics, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
 sys.stdout.reconfigure(line_buffering=True)
-W = 'C:/tmp/work-0/trace76'
+W = f'{SCRATCH_DIR}/trace76'
 shutil.rmtree(W, ignore_errors=True)
 
 def make(app, d, frames=None):
     os.makedirs(d, exist_ok=True)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d],
                    stdout=subprocess.DEVNULL, check=True)
     spec = open(f'{C}/Apps/76{app}/expected.spec', encoding='utf-8').read()
     if frames is not None:
@@ -30,7 +30,7 @@ def make(app, d, frames=None):
     open(f'{d}/expected.spec', 'w', encoding='utf-8', newline='\n').write(spec)
 
 def run(d):
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
     for line in text.splitlines():
         if re.search(r'passing|FAILED|exit code', line): print(line)

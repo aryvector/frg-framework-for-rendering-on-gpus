@@ -2,9 +2,10 @@
 # Read by frgtools/traces.py 61. Each wrong version is one change to the lesson's answer file (answer/src), which is
 # linked before the reference engine, so the answer's definitions are the ones that run.
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 A = 'answer:src/Commands/Secondary.cpp'
-_TEXT = Path('C:/tmp/bundle/lessons/61/answer/src/Commands/Secondary.cpp').read_text(encoding='utf-8')
+_TEXT = Path(f'{REF_DIR}/lessons/61/answer/src/Commands/Secondary.cpp').read_text(encoding='utf-8')
 # The depth and the stencil comparisons of ValidateSecondaryInRendering, swapped: taken from the answer itself.
 _DEPTH = _TEXT.index('    if (primary.depthFormat != VK_FORMAT_UNDEFINED && primary.depthFormat != secondary.depthFormat)\n')
 _STENCIL = _TEXT.index('    if (primary.stencilFormat != VK_FORMAT_UNDEFINED && primary.stencilFormat != secondary.stencilFormat)\n')

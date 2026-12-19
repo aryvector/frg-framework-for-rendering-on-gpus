@@ -1,4 +1,4 @@
-// Lesson 50's traces, each with a check for every state its comments claim (frgtools/traces.py 50 runs them).
+// Lesson 50's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 50 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer (answer/src/Formats/FormatSupport.cpp), which is linked first, so the answer's
 // definitions are what runs. Steps 9's traces need no GPU. Steps 8, 10 and 11's run on this machine's lavapipe

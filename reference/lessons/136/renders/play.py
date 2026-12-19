@@ -7,9 +7,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -80,12 +80,12 @@ def rm(*paths):
 
 
 HERE_ = HERE
-WORK = 'C:/tmp/work-0/play136'
+WORK = f'{SCRATCH_DIR}/play136'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
-st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/a', WORK], out='null')
+st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/a', WORK], out='null')
 cp(f'{C}/Apps/136a/expected.spec', f'{WORK}/')
-with Lock('C:/tmp/work-0/app.lock'):
+with Lock(f'{SCRATCH_DIR}/app.lock'):
     code, text = refapp(WORK, ['--build-only'], C)
 st = code
 if st != 0:
@@ -95,7 +95,7 @@ print('frames  darts a pixel  mean    4 x mean  spread  sqrt(0.785 x 0.215 / dar
 for f in ['1', '4', '16', '64', '256']:
     o = f'{WORK}/out-{f}'
     os.makedirs(o, exist_ok=True)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         st, out = run([f'{WORK}/Build/app.exe', '--output_folder', o, '--output_image', f'{o}/capture.png', '--width', '512', '--height', '256', '--frames', f], out=(f'{o}/log', 'w'), merge=True)
     if st != 0:
         print(f'  --frames {f}: the run failed')

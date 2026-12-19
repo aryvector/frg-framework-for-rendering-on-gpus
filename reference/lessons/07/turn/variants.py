@@ -6,7 +6,6 @@ Made on Windows 11 with the Vulkan SDK 1.4.357 (validation layer 1.4.357) and Me
 only: it imports wintools from frgtools, and it is the answer's own file."""
 import re, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 sys.stdout.reconfigure(newline='\n')                  # variants.out has the same line ends on every system
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent

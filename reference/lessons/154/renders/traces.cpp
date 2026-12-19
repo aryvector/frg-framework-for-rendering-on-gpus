@@ -1,5 +1,5 @@
 // Lesson 154's traces: every code block of the page, run, each comment checked; and the By-hand answers' arithmetic.
-// Built and run by frgtools/traces.py 154. The helpers model the README's courtyard and camera on the CPU.
+// Built and run by maintainer/tools/traces.py 154. The helpers model the README's courtyard and camera on the CPU.
 #include <Common/Maths.hpp>
 #include <FrameGraph/RenderGraph.hpp>
 #include <PathTracing/Denoiser.hpp>

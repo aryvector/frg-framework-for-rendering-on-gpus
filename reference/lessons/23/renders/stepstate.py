@@ -9,9 +9,10 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 `llvmpipe (LLVM 21.1.7, 256 bits)`."""
 import contextlib, json, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 COURSE = sys.argv[1]
-B = Path('C:/tmp/bundle'); L = B / 'lessons' / '23'
+B = Path(REF_DIR); L = B / 'lessons' / '23'
 sys.path.insert(0, str(B / 'lessonkit')); import simulate
 STEP, FILE = 13, 'src/Rasterizer/LinesAndPoints.cpp'
 OLD, NEW = 'for (int64_t k = 0; k < steps; ++k)', 'for (int64_t k = 0; k <= steps; ++k)'

@@ -8,7 +8,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson122')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson122')
 APP = W / 'apps' / 'lesson122'
 FILES = ('main.cpp', 'gen.rgen', 'sky.rmiss', 'hit.rchit', 'shader.rint')
 CENTRES = 'const float spheres[3][4] = {{-0.45f, 0.35f, 0.5f, 0.28f}, {0.45f, 0.35f, 0.5f, 0.28f}, {0.f, -0.40f, 0.5f, 0.33f}};'

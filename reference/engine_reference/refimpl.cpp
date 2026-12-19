@@ -11112,7 +11112,7 @@ Error Report(Error error);
 template <class T> const T& Need(const std::optional<T>& made, const char* what);
 } }
 
-// The Framework's code is the answer of Lesson 37 (lessons/37/answer/src/Framework), copied here by frgtools without its
+// The Framework's code is the answer of Lesson 37 (lessons/37/answer/src/Framework), copied here by maintainer/tools without its
 // step markers, so that the reference and the answer are the same code.
 #include <Commands/Command.hpp>
 #include <Common/Png.hpp>

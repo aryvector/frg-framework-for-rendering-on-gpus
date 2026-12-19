@@ -7,7 +7,8 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 the course's headers with the reference's over them, as the mutation scripts set them."""
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
-D = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+D = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
          '/external:I', str(C / 'frg' / 'third_party'), '/external:W0', '/DFRG_HAS_SHADERC=1']

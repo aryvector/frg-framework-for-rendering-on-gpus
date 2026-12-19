@@ -5,7 +5,6 @@ Run on Windows 11 with the Vulkan SDK 1.4.357 and Mesa's lavapipe, `llvmpipe (LL
 through the course's shadertool.bat, as a learner runs it.
     python3 variants.py COURSE > variants.out"""
 import os, re, shutil, subprocess, sys, tempfile
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # no learner progress is written
 from pathlib import Path

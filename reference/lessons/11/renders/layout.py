@@ -1,13 +1,14 @@
 """Lesson 11's layout numbers, which do not vary from run to run (make.py's times do): the GPU, its limits and memory
 types, and the memory requirements alloc_best.cpp prints, then layout.cpp built against the reference engine.
-    python3 layout.py C:/home/you/gpud-course > layout.out      (in a shell where cl runs: a VS Developer prompt)
+    python3 layout.py course > layout.out      (in a shell where cl runs: a VS Developer prompt)
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (headers, loader, validation
 layer) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. Built with cl and TestEngine.bat's
-flags. It reads the maintainer's reference engine (C:/tmp/bundle/engine_reference), so it does not ship
+flags. It reads the maintainer's reference engine (reference/engine_reference), so it does not ship
 (renders/.noship); layout.out ships."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 W = Path(tempfile.mkdtemp(prefix='layout11-'))
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']   # TestEngine.bat's

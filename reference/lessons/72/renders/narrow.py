@@ -9,11 +9,11 @@ layer 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only
 import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C = Path(sys.argv[1]).resolve()
-H = Path('C:/tmp/bundle')
+H = Path(REF_DIR)
 W = Path(tempfile.mkdtemp(prefix='narrow72-'))
 shutil.copytree(C, W / 'course', ignore=shutil.ignore_patterns('build', '.frg', 'lessons'))
 shutil.copytree(H / 'engine_reference' / 'include', W / 'course' / 'frg' / 'include', dirs_exist_ok=True)

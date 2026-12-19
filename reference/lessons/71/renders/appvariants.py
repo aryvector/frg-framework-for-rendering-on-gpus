@@ -11,9 +11,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Converted by sh2py.py from the script of the same name."""
 import fnmatch, os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -156,7 +156,7 @@ PART = os.environ.get('PART', '') or 'all'
 HERE_ = HERE
 ANSWER = f'{HERE_}/../answer'
 COURSE = C
-WORK = 'C:/tmp/work-0/appvariants71'
+WORK = f'{SCRATCH_DIR}/appvariants71'
 os.makedirs(WORK, exist_ok=True)
 def run_(*args):
     global OLDPWD_
@@ -164,7 +164,7 @@ def run_(*args):
     d = (WORK + '/' + (args[0] if len(args) > 0 else ""))
     rm(d)
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
     ps0 = st
     cp((COURSE + '/Apps/71' + (args[1] if len(args) > 1 else "") + '/expected.spec'), f'{d}/')
     print(('==== ' + (args[0] if len(args) > 0 else "")))
@@ -181,11 +181,11 @@ def run_(*args):
     elif bool((args[3] if len(args) > 3 else "")):
         print(('Run with: ' + (args[3] if len(args) > 3 else "")))
         ps0 = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [*(args[3] if len(args) > 3 else "").split()], C)
         out = text
     ps0 = code
-    # the run's folder, also as Windows resolves C:/tmp/work-0 (a junction): no account name in the output
+    # the run's folder, also as Windows resolves the folder (in case of a junction): no account name in the output
     out = out.replace(d + '/', '').replace(os.path.realpath(d).replace(chr(92), '/') + '/', '')
     out = skip_hints(out)
     g1 = grep(out, '^$', v=True)

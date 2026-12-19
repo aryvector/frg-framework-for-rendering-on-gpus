@@ -1,11 +1,12 @@
 """Lesson 131: what RunApps says of the reference app changed one way at a time, on a scratch course with the reference engine.
-    It needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson131) and a scratch course
+    It needs the maintainer's files: the reference app (reference/reference_apps/lesson131) and a scratch course
     with the reference engine, as run_reference_apps.sh builds it. The scratch course's path is taken out of what is
     printed, as appsim.py does: the paths read from the course folder.
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson131')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson131')
 APP = W / 'apps' / 'lesson131'
 GIVEN = ('README.md', 'expected.spec')
 FILES = ('main.cpp', 'shader.comp', 'trace.comp')

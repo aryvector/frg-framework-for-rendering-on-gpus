@@ -6,6 +6,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import fnmatch, os, re, shutil, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -92,7 +93,7 @@ def trim(s, pattern, op):
 D = HERE
 B = tempfile.mkdtemp(prefix='spirv-').replace('\\', '/')
 for f in ['a/Source/Shaders/brightest.comp', 'a/Source/Shaders/sky.comp', 'b/Source/Shaders/ribbons.comp']:
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', (D + '/../answer/' + trim(f, '/*', '%%')), (B + '/' + trim(f, '/*', '%%'))], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', (D + '/../answer/' + trim(f, '/*', '%%')), (B + '/' + trim(f, '/*', '%%'))], out='null')
     if st: sys.exit(st)
     st, out = run(['glslangValidator', '-V', '--target-env', 'vulkan1.3', f'{B}/{f}', '-o', f'{B}/s.spv'], out='null')
     if st: sys.exit(st)

@@ -16,7 +16,6 @@ import re, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent; W = H / 'variants'; W.mkdir(exist_ok=True)
 SPECS = [C / 'shader-specs' / f'{n}.spec' for n in ('lesson40', 'lesson40-low', 'lesson40-spot')]

@@ -1,4 +1,4 @@
-// Lesson 39's checks for frgtools/traces.py 39. A shader lesson: its code blocks are GLSL, formulas and shell
+// Lesson 39's checks for maintainer/tools/traces.py 39. A shader lesson: its code blocks are GLSL, formulas and shell
 // commands, which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure39.py and turn/variants.py
 // run them). What this file checks:
 //   byhand_blocks_are_the_files: Step 8's declarations and Step 11's answer are, character for character, the answer
@@ -20,8 +20,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 const double Pi = 3.14159265358979;
 
 std::string ReadFile(const std::string& path)
@@ -594,7 +594,7 @@ TRACE(byhand_step11_answer)
     CHECK(In(Variant("F of N.V"), "main 5 of 6 passing.  failing: ['The upper rim keeps its colour']; low 1 of 1") &&
           In(Variant("F of N.V"), "(165, 78): (22, 16, 14)") && In(Variant("F of N.V"), "pixels more than 8 off: 389"));
     CHECK(In(Spec, "this pixel is (22, 16, 14), 41 too dark"));
-    CHECK(In(ReadFile("C:/tmp/bundle/fixits/38a/page.md"), "its angle is the one between the floor and the eye: dot(N, V)."));
+    CHECK(In(ReadFile(FRGP_REPO "/reference/fixits/38a/page.md"), "its angle is the one between the floor and the eye: dot(N, V)."));
     CHECK(In(StepOf("40", 5), "F of N · V"));
     CHECK(In(Variant("no F on the specular"), "main 1 of 6") && In(Variant("no F on the specular"), "(172, 107): (255, 255, 255)"));
     CHECK(In(Variant("the specular times the albedo"), "main 3 of 6") &&
@@ -744,7 +744,7 @@ TRACE(byhand_other_lessons)
 TRACE(byhand_fixit_39a)
 {
     // fixit 39a (on Lesson 40's page): a = roughness; its run, and the numbers its text gives
-    const std::string F = "C:/tmp/bundle/fixits/39a/";
+    const std::string F = FRGP_REPO "/reference/fixits/39a/";
     const std::string page = Fold(ReadFile(F + "page.md"));
     const std::string broken = ReadFile(F + "broken.txt");
     CHECK(In(broken, "  2 of 4 passing.") && In(ReadFile(F + "fixed.txt"), "  4 of 4 passing."));

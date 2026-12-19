@@ -6,10 +6,10 @@ Made on Windows 11, Vulkan SDK 1.4.357, lavapipe llvmpipe (LLVM 21.1.7, 256 bits
 import subprocess, sys, tempfile, shutil
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import COURSE_DIR, REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 sys.stdout.reconfigure(newline='\n')
-C = Path('C:/home/you/gpud-course'); L = Path('C:/tmp/bundle/lessons/07')
+C = Path(COURSE_DIR); L = Path(f'{REF_DIR}/lessons/07')
 for n in (9, 10, 11):
     d = Path(tempfile.mkdtemp())
     shutil.copy(L / 'shaders' / f'step-{n}.frag', d / 'yours.frag')

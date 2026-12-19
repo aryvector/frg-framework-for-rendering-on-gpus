@@ -9,16 +9,16 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock, bat_env
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the programs built here
 sys.stdout.reconfigure(line_buffering=True)
-d = 'C:/tmp/work-0/b11seeds143'
+d = f'{SCRATCH_DIR}/b11seeds143'
 STORE = 'imageStore(picture, pixel, vec4(1.0 - exp(-light), 1.0));'
 
 
@@ -29,7 +29,7 @@ def regions(label):
 
 
 def run_app(args):
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         return subprocess.run([f'{d}/Build/app.exe', '--output_folder', f'{d}/Output', '--output_image', f'{d}/seed.png']
                               + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
@@ -44,12 +44,12 @@ def verdict():
 
 shutil.rmtree(d, ignore_errors=True)
 os.makedirs(d)
-subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/b', d], stdout=subprocess.DEVNULL)
+subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/b', d], stdout=subprocess.DEVNULL)
 shutil.copy(f'{C}/Apps/143b/expected.spec', d)
 if subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', f'{HERE}/variants/b11-boxes-small.patch'], cwd=d).returncode:
     print('the patch does not apply')
     sys.exit(1)
-with Lock('C:/tmp/work-0/app.lock'):
+with Lock(f'{SCRATCH_DIR}/app.lock'):
     code, _ = refapp(d, ['--build-only'], C)
 if code != 0:
     print('b11 did not build')

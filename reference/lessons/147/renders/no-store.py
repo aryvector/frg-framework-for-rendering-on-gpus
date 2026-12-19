@@ -6,6 +6,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys, tempfile
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -139,7 +140,7 @@ F = f'{W}/answer/b/Source/Shaders/accumulate.comp'
 st, out = run([sys.executable, '-c', PY1, F], out='show')
 if st: sys.exit(st)
 os.makedirs(f'{W}/imgs', exist_ok=True)
-st, out = run([sys.executable, 'C:/tmp/bundle/lessonkit/appsim.py', ((ARGS[0] if len(ARGS) > 0 else "") or C), '147', f'{W}/answer', f'{W}/out'])
+st, out = run([sys.executable, f'{REF_DIR}/lessonkit/appsim.py', ((ARGS[0] if len(ARGS) > 0 else "") or C), '147', f'{W}/answer', f'{W}/out'])
 g1 = grep(out, 'step 1[5-8] ')
 sys.stdout.write(g1)
 st = (0 if g1 else 1)

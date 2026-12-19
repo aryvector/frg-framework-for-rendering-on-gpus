@@ -7,7 +7,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson105')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson105')
 APP = W / 'apps' / 'lesson105'
 PLANE_MASK = '        gl_SampleMask[0] = gl_SampleMaskIn[0];                   // every path writes the mask: the samples it covers\n'
 FOLIAGE = '    o = vec4(kLeaf, 1.0);\n    gl_SampleMask[0] = (1 << n) - 1;'

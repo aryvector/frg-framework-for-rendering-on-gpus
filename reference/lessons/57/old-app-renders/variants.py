@@ -6,7 +6,8 @@
     python3 variants.py SCRATCH_COURSE > variants.out     (SCRATCH_COURSE's parent holds keep57/: README.md, expected.spec)"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson57')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson57')
 APP = W / 'apps' / 'lesson57'
 LEFT = '    if (lx == 0)\n        tile[0] = Source(p.x - 1, p.y);                          // the left halo: the column before the group\n'
 RIGHT = '    if (lx == 63)\n        tile[65] = Source(p.x + 1, p.y);                         // the right halo: the column after it\n'

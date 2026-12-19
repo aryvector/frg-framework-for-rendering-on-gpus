@@ -5,7 +5,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson142')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson142')
 APP = W / 'apps' / 'lesson142'
 GIVEN = ('README.md', 'expected.spec')   # main.cpp and shader.comp from the reference app (job D: the learner writes both)
 V = [

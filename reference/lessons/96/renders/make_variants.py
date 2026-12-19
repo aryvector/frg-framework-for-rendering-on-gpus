@@ -10,10 +10,11 @@ whose state it changes. Every edit must find its text exactly once, or this scri
 matches the app is not written."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 
 T = 'Tiles.cpp'; TH = 'Tiles.hpp'; TG = 'Shaders/gbuffer.frag'; TR = 'Shaders/resolve.frag'
 M = 'Mosaic.cpp'; MI = 'Shaders/ids.frag'; MR = 'Shaders/resolve.frag'

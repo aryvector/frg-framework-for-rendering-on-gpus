@@ -5,6 +5,7 @@ Run on Windows 11 with the Vulkan SDK 1.4.357 (its vulkaninfo, glslangValidator 
 Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the maintainer's files (the
 answers and frgtools), not in your copy, so it does not ship (renders/.noship)."""
 import os, re, shutil, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 BIN = os.environ['VULKAN_SDK'].replace('\\', '/') + '/Bin/'
@@ -19,7 +20,7 @@ def tool(name, *args):
 
 
 for app in 'ab':
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', f'{W}/{app}'],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', f'{W}/{app}'],
                    check=True, capture_output=True)
 
 print("== the course's GPU: its name, its Vulkan version, cooperative matrices, subgroups")

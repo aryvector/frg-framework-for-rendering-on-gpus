@@ -1,4 +1,4 @@
-"""Needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson68) and a scratch course with the
+"""Needs the maintainer's files: the reference app (reference/reference_apps/lesson68) and a scratch course with the
     reference engine. A learner's course has neither; this script is here so that what the page cites can be read.
     Lesson 68: what RunApps says of the reference app changed one way at a time, on a scratch course with the reference engine.
     The scratch course's path is taken out of what is printed, as appsim.py does: the paths read from the course folder.
@@ -8,7 +8,8 @@
     its parent holds keep68/: README.md, expected.spec)"""
 import shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson68')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson68')
 APP = W / 'apps' / 'lesson68'
 # The subgroup size, confirmed in the run itself (12 November): Mesa's shader cache does not key on
 # LP_NATIVE_VECTOR_WIDTH, so a run at 128-bit vectors may reuse an 8-wide shader compiled before. Every run whose

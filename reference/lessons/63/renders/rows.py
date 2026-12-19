@@ -9,28 +9,28 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
-WORK = 'C:/tmp/work-0/rows63'
+WORK = f'{SCRATCH_DIR}/rows63'
 shutil.rmtree(WORK, ignore_errors=True)
 sys.stdout.reconfigure(line_buffering=True)
 
 for size in (8, 4):
     d = f'{WORK}/sg{size}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/a', d], capture_output=True,
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/a', d], capture_output=True,
                    check=True)
     shutil.copy(f'{C}/Apps/63a/expected.spec', d)
     subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', f'{HERE}/variants/a05-own-subgroup-only.patch'], cwd=d,
                    check=True)
     if size == 4: os.environ['LP_NATIVE_VECTOR_WIDTH'] = '128'
     try:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, text = refapp(d, [], C)
     finally:
         os.environ.pop('LP_NATIVE_VECTOR_WIDTH', None)

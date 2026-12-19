@@ -29,7 +29,7 @@ A page with no items is not made, and is not in the placement. Choices are deter
 lessons it draws from do), and a fixit already chosen by an earlier recall or as an older item is avoided where there
 is another. On a review page a fixit's hints open by press-and-hold, one after another (course-ui.js, details.frg-staged).
 
-The fixits no warm-up shows need the maintainer bundle (FRG_BUNDLE, default /tmp/bundle). Without it, --check compares
+The fixits no warm-up shows need the maintainer bundle (FRG_BUNDLE, default the reference folder beside the course). Without it, --check compares
 every page but the ones holding such a fixit, and says which it skipped.
 """
 import hashlib, html, json, os, re, sys
@@ -38,7 +38,7 @@ from readpage import read_page
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'reviews'
-BUNDLE = Path(os.environ.get('FRG_BUNDLE', '/tmp/bundle'))
+BUNDLE = Path(os.environ.get('FRG_BUNDLE', ROOT.parent / 'reference'))
 RECALL_DISTANCES = (3, 8, 15, 30, 60)
 REVIEW_KINDS = ('debug', 'test', 'tests')          # fixit.txt kinds that go to reviews: Debug and Test (plan, section 2)
 HINTS = ('Hint 1: where to look', 'Hint 2: what it means', 'Answer')

@@ -9,14 +9,14 @@ Run on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 (validation layer 1.4.
 in your copy, so it does not ship (renders/.noship). Ported by hand from more.sh."""
 import os, re, shutil, subprocess, sys
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 COURSE = os.path.abspath(sys.argv[1]).replace('\\', '/')
 ANSWER = f'{HERE}/../answer'
-WORK = 'C:/tmp/work-0/more115'
+WORK = f'{SCRATCH_DIR}/more115'
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
 sys.stdout.reconfigure(line_buffering=True)
 shutil.rmtree(WORK, ignore_errors=True); os.makedirs(WORK)
@@ -25,7 +25,7 @@ print('validation layer: 1.4.357, the Vulkan SDK\'s')
 
 def fresh(name, app, words):
     d = f'{WORK}/{name}'
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], capture_output=True, check=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], capture_output=True, check=True)
     shutil.copy(f'{COURSE}/Apps/115{app}/expected.spec', d)
     print(f'==== {name}\nChange: {words}')
     return d
@@ -39,7 +39,7 @@ def change(d, file, old, new):
 
 
 def strip_dir(text, d):
-    """text without the run's folder in front of a path: as given, as the app resolves it (C:/tmp/work-0 is a link to
+    """text without the run's folder in front of a path: as given, as the app resolves it (work/scratch is a link to
     another folder), with either slash."""
     for base in {d, os.path.realpath(d)}:
         for form in {base.replace('\\', '/'), base.replace('/', '\\')}:
@@ -57,7 +57,7 @@ def skip_hints(text):   # refapp's lines without the paragraphs under a failed c
 
 
 def stages(d):
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], COURSE)
     for l in skip_hints(strip_dir(text, d)): print(l)
     print(f'exit: {code}')
@@ -68,7 +68,7 @@ def stages(d):
 
 def alone(d):
     """Built, then run as stage 4 runs it, with no check of the shader or the picture. The capture's path, or None."""
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], COURSE)
     if code: print('did not build'); return None
     out = f'{d}/Output/RunApps'; os.makedirs(out, exist_ok=True)

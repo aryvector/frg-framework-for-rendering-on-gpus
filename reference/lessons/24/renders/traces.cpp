@@ -1,4 +1,4 @@
-// Lesson 24's traces, each with a check for every state its comments claim (frgtools/traces.py 24 runs them).
+// Lesson 24's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 24 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson answer's own files (answer/src), which traces.py links first.
 // The GPU traces (Steps 9 and 10, Step 14's limits) run on this machine's lavapipe with validation layer 1.4.357,
@@ -10,7 +10,7 @@
 #include <Pipelines/GraphicsPipelineBuilder.hpp>
 #include <Rasterizer/Clipping.hpp>
 #include <vulkan/vulkan.h>
-#include "/home/you/gpud-course/frg/tests/Test24Spirv.hpp"
+#include "course/frg/tests/Test24Spirv.hpp"
 #include "trace_support.hpp"
 
 #define NOMINMAX

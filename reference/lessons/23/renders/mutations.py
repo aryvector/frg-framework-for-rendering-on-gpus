@@ -19,7 +19,8 @@ In refimpl.cpp, Build has MissingDeviceFeatures' checks written out (an earlier 
 one's), so the "build:" mutations change that copy and the "missing:" ones MissingDeviceFeatures itself."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900                     # seconds: a run builds every file again first; no mutation here hangs
 CRASH = r'(?i)divide|violation|exception|0xc0'   # the lines that say why a test crashed

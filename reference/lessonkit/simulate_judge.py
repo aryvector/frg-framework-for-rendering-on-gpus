@@ -14,7 +14,6 @@ import json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 # Windows (from 3 December 2026): the course's JudgeTests.bat, run as the learner runs it (wintools.bat_env).
-sys.path.insert(0, '/home/you/frgtools')
 from wintools import bat_env
 
 course, n, answer, out = Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])

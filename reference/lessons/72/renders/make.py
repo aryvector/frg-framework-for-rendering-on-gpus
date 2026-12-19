@@ -6,6 +6,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys, tempfile
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -97,7 +98,7 @@ put(msgs, (f'{B}/build.log', 'w'))
 if st != 0:
     sys.stderr.write(cat(f'{B}/build.log'))
     sys.exit(1)
-st, out = run([f'{B}/m72.exe', 'C:/tmp/bundle/generators/test72'], err=(f'{B}/words', 'w'))
+st, out = run([f'{B}/m72.exe', f'{REF_DIR}/generators/test72'], err=(f'{B}/words', 'w'))
 g1 = grep(out, 'Loader Message', v=True)
 sys.stdout.write(g1)
 st = (0 if g1 else 1)

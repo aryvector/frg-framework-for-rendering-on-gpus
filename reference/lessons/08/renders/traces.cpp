@@ -1,4 +1,4 @@
-// Lesson 08's checks for frgtools/traces.py 08. A shader lesson: its code blocks are GLSL and shell commands, which
+// Lesson 08's checks for maintainer/tools/traces.py 08. A shader lesson: its code blocks are GLSL and shell commands, which
 // renders/variants.py lists in NOT_CODE (make.py, claims.py and turn/variants.py render and run them, on Windows). What
 // this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, the file that make.py or
@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/08/";
+const std::string L = FRGP_REPO "/reference/lessons/08/";
 
 std::string ReadFile(const std::string& path)
 {

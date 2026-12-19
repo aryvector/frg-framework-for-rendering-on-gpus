@@ -8,11 +8,11 @@ The copy leaves out lessons/ (533 MB of pages, which FixIt.bat never reads). Run
 import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C, H = Path(sys.argv[1]).resolve(), Path(__file__).resolve().parent
-W = Path(tempfile.mkdtemp(prefix='fixits-', dir='/tmp/work-0'))
+W = Path(tempfile.mkdtemp(prefix='fixits-', dir=SCRATCH_DIR))
 course = W / 'course'
 shutil.copytree(C, course, ignore=lambda d, names: ['lessons', 'fixit'] if Path(d) == C else [])   # fixit/: copies FixIt.bat makes
 shutil.copytree(H / 'engine_reference' / 'include', course / 'frg' / 'include', dirs_exist_ok=True)

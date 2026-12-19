@@ -14,6 +14,7 @@ reads the maintainer's files (the answers and frgtools), not in your copy, so it
 Ported by hand from compare.sh."""
 import os, re, shutil, subprocess, sys
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 
 def diff(ref, other):
@@ -43,14 +44,13 @@ def bars(png):
 if sys.argv[1] == 'diff': print(diff(sys.argv[2], sys.argv[3])); sys.exit(0)
 if sys.argv[1] == 'bars': bars(sys.argv[2]); sys.exit(0)
 
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp, shadertool
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 COURSE = os.path.abspath(sys.argv[1]).replace('\\', '/')
 ANSWER = HERE + '/../answer'
-WORK = 'C:/tmp/work-0/compare83'
+WORK = f'{SCRATCH_DIR}/compare83'
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs for the apps
 sys.stdout.reconfigure(line_buffering=True)
 shutil.rmtree(WORK, ignore_errors=True); os.makedirs(WORK)
@@ -70,14 +70,14 @@ def build(name, app, patch):
     """The app's folder, made from the answer (and the patch), run once as RunApps does: (folder, the run's lines)."""
     d = f'{WORK}/{name}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
     shutil.copy(f'{COURSE}/Apps/83{app}/expected.spec', d)
     print(f'==== {name}')
     if patch:
         print(''.join(open(patch, encoding='utf-8').readlines()[:2]), end='')
         if subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d).returncode:
             print('the patch does not apply'); return None, ''
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         rc, text = refapp(d, [], COURSE)
     stage = [l for l in text.splitlines() if re.match(r'^\[[0-9]/5\]', l)][-1]
     said = []
@@ -89,7 +89,7 @@ def build(name, app, patch):
 
 def again(d, frames):
     """The app of d run once more with that many frames, its capture in d/frames<N>.png, checked."""
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         rc = subprocess.run([f'{d}/Build/app.exe', '--output_folder', f'{d}/out{frames}', '--output_image',
                              f'{d}/frames{frames}.png', '--frames', str(frames)], capture_output=True).returncode
     print(f'--frames {frames}: exit code {rc}')

@@ -8,7 +8,6 @@ holds the answer's lines."""
 import platform, re, subprocess, sys, tempfile
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 sys.stdout.reconfigure(newline='\n')                  # variants.out has the same line ends on every system
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent

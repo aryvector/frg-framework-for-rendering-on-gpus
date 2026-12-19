@@ -4,7 +4,6 @@ runs, how many without the validation layer, the layer's version, and the GPU (s
 Not in your copy: it imports the maintainer's tools (wintools)."""
 import json, re, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # no learner progress is written
 RUNS = []   # one entry per run: (kind, True if shadertool said it ran without the validation layer)

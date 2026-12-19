@@ -13,7 +13,8 @@ summary. The timings vary from run to run.
 It reads the maintainer's reference engine, not in your copy, so it does not ship (renders/.noship); make.out ships."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 W = Path(tempfile.mkdtemp(prefix='make47-'))
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',

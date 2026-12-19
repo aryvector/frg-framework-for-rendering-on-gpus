@@ -1,4 +1,4 @@
-// Lesson 37's traces, each with a check for every state its comments claim (frgtools/traces.py 37 runs them).
+// Lesson 37's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 37 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer (answer/include or answer/src). Steps 8 to 11 need no GPU. From Step 12 on, each trace
 // runs an app the way main.cpp does, through RunApp, on the course's GPU (lavapipe), in a folder of the trace's own

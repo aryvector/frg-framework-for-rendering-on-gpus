@@ -1,4 +1,4 @@
-// Lesson 21's traces, each with a check for every state its comments claim (frgtools/traces.py 21 runs them).
+// Lesson 21's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 21 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // They run against the lesson's own answer (answer/src: ShaderModule.cpp, PipelineVariants.cpp,
 // GraphicsPipelineBuilder.cpp, Pipeline.cpp, Buffer.cpp, linked before the reference engine, which supplies the earlier
@@ -18,7 +18,7 @@
 #include <Shaders/ShaderModule.hpp>
 #include <Shaders/SpirvReflection.hpp>
 #include <vulkan/vulkan.h>
-#include "/home/you/gpud-course/frg/tests/Test21Spirv.hpp"
+#include "course/frg/tests/Test21Spirv.hpp"
 #include "trace_support.hpp"
 
 #include <algorithm>

@@ -8,29 +8,29 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp, shadertool, spec_value
 from pathlib import Path
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
-WORK = 'C:/tmp/work-0/seeds146'
+WORK = f'{SCRATCH_DIR}/seeds146'
 env = {**os.environ, 'PATH': os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']}
 sys.stdout.reconfigure(line_buffering=True)
 shutil.rmtree(WORK, ignore_errors=True)
 for app in 'ab':
     d = f'{WORK}/{app}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d], capture_output=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d], capture_output=True)
     shutil.copy(f'{C}/Apps/146{app}/expected.spec', d)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, _ = refapp(d, ['--build-only'], C)
     if code: print(f'146{app} did not build'); sys.exit(1)
     args = spec_value(Path(d) / 'expected.spec', 'args').split()
     print(f'==== 146{app}')
     for s in ['146'] + [str(i) for i in range(1, 21)]:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             r = subprocess.run([f'{d}/Build/app.exe', '--output_folder', f'{d}/Output', '--output_image', f'{d}/seed.png']
                                + args + ['--seed', s], cwd=f'{d}/Build', capture_output=True, env=env)
         if r.returncode: print(f'seed {s}: exit {r.returncode}'); continue

@@ -1,4 +1,4 @@
-// Lesson 11's traces, each with a check for every state its comments claim (frgtools/traces.py 11 runs them).
+// Lesson 11's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 11 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // They run against the lesson's own answer (answer/src/GpuMemory/MemoryAllocator.cpp, linked before the reference
 // engine, which supplies the earlier lessons); the GPU traces run on this machine's lavapipe, with validation layer

@@ -11,7 +11,8 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 `llvmpipe (LLVM 21.1.7, 256 bits)`."""
 import contextlib, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
-sys.path.insert(0, 'C:/tmp/bundle/lessonkit')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+sys.path.insert(0, f'{REF_DIR}/lessonkit')
 import simulate
 from wintools import bat_env       # frgtools, put on the path by simulate
 

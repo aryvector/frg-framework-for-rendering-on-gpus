@@ -7,7 +7,6 @@ Measured on Windows 11, Vulkan SDK 1.4.357, Mesa's lavapipe. Maintainers only (r
     python3 claims.py COURSE > claims.out"""
 import re, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 
 C = Path(sys.argv[1]).resolve()

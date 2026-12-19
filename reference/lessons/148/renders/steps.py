@@ -7,11 +7,11 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 1.4.357 and tools) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship)."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
 import numpy as np
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -20,17 +20,17 @@ sys.stdout.reconfigure(line_buffering=True)
 
 LOGGED = r'(subgroups: [0-9]+ lanes|[0-9]+ lamps; [0-9]+ reservoirs of 16 bytes|[0-9]+ parts of [0-9]+ reservoirs, [0-9]+ bytes' \
          r'|[0-9]+ x [0-9]+ groups of 8 x 8[^\r\n]*?(?= {2,}|$))'
-WORK = 'C:/tmp/work-0/steps148'
+WORK = f'{SCRATCH_DIR}/steps148'
 shutil.rmtree(WORK, ignore_errors=True)
 for s in ['a8', 'a9', 'a10', 'a11', 'a12', 'a13', 'b14', 'b15', 'b16', 'b17', 'b18', 'b19']:
     app, k = s[0], s[1:]
     d = f'{WORK}/{s}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d, k],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d, k],
                    stdout=subprocess.DEVNULL, check=True)
     shutil.copy(f'{C}/Apps/148{app}/expected.spec', d)
     print(f'==== App {app.upper()} after Step {k}')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
     for line in text.splitlines():
         if re.search('passing|exit code', line):

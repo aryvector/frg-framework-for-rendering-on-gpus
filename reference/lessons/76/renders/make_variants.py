@@ -10,10 +10,11 @@ whose state it changes. Every edit must find its text exactly once, or this scri
 matches the app is not written."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 
 E = 'Explorer.cpp'; ES = 'Shaders/map.frag'; G = 'Glass.cpp'; GS = 'Shaders/floor.frag'
 STAGING_A = '''    if (auto made = Resources::HostBuffer(Device(), Allocator(), std::span<const uint32_t>(texels),

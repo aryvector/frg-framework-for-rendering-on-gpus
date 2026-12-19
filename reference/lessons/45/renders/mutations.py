@@ -23,8 +23,9 @@ Moved to Windows on 6 December 2026, the list of mutations unchanged; three adde
 turns on sampleRateShading too, and two HighestSampleCount walks), run with ONLY and merged in list order."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SRC = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 # (name, [(search, replacement), ...])

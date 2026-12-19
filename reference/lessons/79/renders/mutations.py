@@ -26,8 +26,9 @@ two bits are equal for each type the tests ask); the "win32" ones are new, for t
 earlier run could not reach."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 CHECK_FD = ('    if (!problems.empty())\n    {\n        std::string detail;\n'

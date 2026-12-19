@@ -12,11 +12,11 @@ and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device.
 answer, the reference framework), not in your copy, so it does not ship (renders/.noship); gpuav.out ships."""
 import collections, os, re, shutil, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wintools import Lock
 from refapp import refapp
 from offset import HERE, Prepare, Unpath, OffsetLines
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 STRIP = lambda l: re.sub(r' +[A-Za-z]+\.cpp:[0-9]+$', '', l)
 
@@ -43,7 +43,7 @@ def Report(log, d):
 if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)
     course = sys.argv[1]
-    work = Path('C:/tmp/work-0/gpuav75')
+    work = Path(f'{SCRATCH_DIR}/gpuav75')
     shutil.rmtree(work, ignore_errors=True)
     sdk = os.environ['VULKAN_SDK']
     env = {**os.environ, 'VK_LAYER_GPUAV_ENABLE': '1', 'PATH': sdk + '\\Bin;' + os.environ['PATH']}
@@ -55,7 +55,7 @@ if __name__ == '__main__':
         print(f'==== {name}, VK_LAYER_GPUAV_ENABLE=1: --frames 2')
         d = Prepare(work, name, app, skew, HERE / 'variants' / (patch + '.patch') if patch else '', course)
         if d is None: continue
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, text = refapp(d, ['--build-only'], course)
             if code: print('did not build'); continue
             out = d / 'Output' / 'gpuav'

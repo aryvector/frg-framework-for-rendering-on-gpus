@@ -8,7 +8,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson125')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson125')
 APP = W / 'apps' / 'lesson125'
 FILES = ('main.cpp', 'shader.frag', 'scene.vert', 'arrow.frag')
 LOOP = '  while (rayQueryProceedEXT(q)) {         // stops at every candidate the traversal cannot decide alone\n'

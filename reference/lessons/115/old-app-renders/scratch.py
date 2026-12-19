@@ -7,7 +7,8 @@ course with the reference engine, as run_reference_apps.sh assembles it.
     python3 scratch.py SCRATCH_COURSE COURSE > scratch.out"""
 import shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson115')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson115')
 APP = W / 'apps' / 'lesson115'
 if APP.exists(): shutil.rmtree(APP)
 APP.mkdir()

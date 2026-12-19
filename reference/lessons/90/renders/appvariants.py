@@ -10,14 +10,14 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Ported by hand from appvariants.sh (15 December 2026)."""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp, shadertool, spec_value
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
 COURSE = Path(sys.argv[1]).resolve()
-WORK = Path('C:/tmp/work-0/appvariants90')
+WORK = Path(f'{SCRATCH_DIR}/appvariants90')
 SDK = os.environ['VULKAN_SDK']
 # CELLS: variants whose map is printed cell by cell, with each row's colours.
 CELLS = {'reference-a', 'a05-culled-in-the-mesh-shader', 'a14-no-guard-past-the-end'}
@@ -56,7 +56,7 @@ def strip_hints(text):
 def run(name, app, patch):
     d = WORK / name
     shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(ANSWER / app), str(d)],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(ANSWER / app), str(d)],
                    capture_output=True)
     shutil.copy(COURSE / 'Apps' / f'90{app}' / 'expected.spec', d)
     print(f'==== {name}')
@@ -64,7 +64,7 @@ def run(name, app, patch):
         sys.stdout.write(''.join(patch.read_text(encoding='utf-8').splitlines(True)[:2]))
         if subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', str(patch)], cwd=d).returncode:
             print('the patch does not apply'); return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         rc, text = refapp(d, [], str(COURSE))
     for q in {str(d), os.path.realpath(d)}:   # the run's folder in every spelling
         for s in (q.replace('\\', '/') + '/', q.replace('/', '\\') + '\\'):
@@ -84,7 +84,7 @@ def run(name, app, patch):
         for again in range(2, 6):
             out = d / 'again'
             shutil.rmtree(out, ignore_errors=True); out.mkdir()
-            with Lock('C:/tmp/work-0/app.lock'):
+            with Lock(f'{SCRATCH_DIR}/app.lock'):
                 try:
                     r = subprocess.run([str(exe), '--output_folder', str(out), '--output_image', str(out / 'capture.png')]
                                        + spec_value(spec, 'args').split(), cwd=d / 'Build', capture_output=True,

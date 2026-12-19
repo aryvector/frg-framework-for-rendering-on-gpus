@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lesson 05: the compiler and library claims the page quotes, run here. Writes compilers.out beside this script. It reads
 the answer, so .noship keeps it out of the course (CORRECTIONS C6).
-    python3 compilers.py C:/home/you/gpud-course        (Git Bash with win/env.sh sourced, or a Developer prompt)
+    python3 compilers.py course        (Git Bash with win/env.sh sourced, or a Developer prompt)
 Machine: Windows 11, MSVC 19.51 (Visual Studio 2026 Build Tools) with TestEngine.bat's flags, clang++ 22.1 inside the
 MSVC environment, the Vulkan SDK 1.4.357 (its headers only). No GPU is used.
 What it measures, by the page's steps:
@@ -15,10 +15,11 @@ What it measures, by the page's steps:
            same under a debugger (a minimal one, written here: CreateProcess with DEBUG_ONLY_THIS_PROCESS)."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C = Path(sys.argv[1]).resolve(); L = Path(__file__).resolve().parent.parent; OUT = Path(__file__).resolve().parent / 'compilers.out'
 SDK = os.environ['VULKAN_SDK']
-T = Path(tempfile.mkdtemp(prefix='comp05-', dir='C:/tmp/work-0'))
+T = Path(tempfile.mkdtemp(prefix='comp05-', dir=SCRATCH_DIR))
 # TestEngine.bat's flags (it adds /Zi, which only writes debug information)
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
          '/external:I', str(C / 'frg' / 'third_party'), '/external:W0']

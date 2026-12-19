@@ -19,8 +19,9 @@ Each name starts with the build step whose rule it breaks. The last four were ad
 2026), one for each rule that had none; "8 records: no zero guard" removes the size-0 check, and divides by 0."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 M = [

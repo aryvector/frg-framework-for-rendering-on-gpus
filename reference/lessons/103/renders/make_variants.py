@@ -4,6 +4,7 @@ unmark.py writes it), as a unified diff that appvariants.py applies with git app
 lines of each patch say what the mistake is and which lesson it belongs to.  python3 make_variants.py"""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
@@ -123,7 +124,7 @@ def main():
     for old in out.glob('*.patch'): old.unlink()
     with tempfile.TemporaryDirectory() as tmp:
         for app in 'ab':
-            subprocess.run([sys.executable, '/home/you/frgtools/unmark.py', str(ANSWER / app), f'{tmp}/{app}'],
+            subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(ANSWER / app), f'{tmp}/{app}'],
                            check=True, stdout=subprocess.DEVNULL)
         for name, (lesson, what, rel, old, new) in VARIANTS.items():
             text = Path(f'{tmp}/{name[0]}/{rel}').read_text()

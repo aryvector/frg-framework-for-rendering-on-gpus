@@ -1,4 +1,4 @@
-// Lesson 54's traces, each with a check for every state its comments claim (frgtools/traces.py 54 runs them).
+// Lesson 54's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 54 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. This is a testing lesson: the traces show the
 // code under test, PlanUpload (the course's testing/54-sweeps-and-edge-cases/subject/PlanUpload.cpp), from outside,
 // and what each planted bug (planted/01.cpp to 05.cpp) does with the same calls. Each planted file is compiled here as
@@ -35,21 +35,21 @@
 #include <string>
 #include <vector>
 
-#include "C:/home/you/gpud-course/testing/54-sweeps-and-edge-cases/subject/PlanUpload.cpp"
+#include "course/testing/54-sweeps-and-edge-cases/subject/PlanUpload.cpp"
 #define PlanUpload Planted01
-#include "C:/home/you/gpud-course/testing/54-sweeps-and-edge-cases/planted/01.cpp"
+#include "course/testing/54-sweeps-and-edge-cases/planted/01.cpp"
 #undef PlanUpload
 #define PlanUpload Planted02
-#include "C:/home/you/gpud-course/testing/54-sweeps-and-edge-cases/planted/02.cpp"
+#include "course/testing/54-sweeps-and-edge-cases/planted/02.cpp"
 #undef PlanUpload
 #define PlanUpload Planted03
-#include "C:/home/you/gpud-course/testing/54-sweeps-and-edge-cases/planted/03.cpp"
+#include "course/testing/54-sweeps-and-edge-cases/planted/03.cpp"
 #undef PlanUpload
 #define PlanUpload Planted04
-#include "C:/home/you/gpud-course/testing/54-sweeps-and-edge-cases/planted/04.cpp"
+#include "course/testing/54-sweeps-and-edge-cases/planted/04.cpp"
 #undef PlanUpload
 #define PlanUpload Planted05
-#include "C:/home/you/gpud-course/testing/54-sweeps-and-edge-cases/planted/05.cpp"
+#include "course/testing/54-sweeps-and-edge-cases/planted/05.cpp"
 #undef PlanUpload
 
 using namespace FRG::Core;

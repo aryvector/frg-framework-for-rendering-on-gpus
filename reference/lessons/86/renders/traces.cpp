@@ -1,4 +1,4 @@
-// Lesson 86's traces, each with a check for every state its comments claim (frgtools/traces.py 86 runs them).
+// Lesson 86's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 86 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine (Colour, Perspective and LookAt,
 // DispatchFor, MipLevelCount, IsVisible, ValidatePredicate) and work the shaders' arithmetic as the READMEs give it.

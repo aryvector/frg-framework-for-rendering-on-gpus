@@ -1,4 +1,4 @@
-// Lesson 49's traces, each with a check for every state its comments claim (frgtools/traces.py 49 runs them).
+// Lesson 49's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 49 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer (answer/src/Formats/Formats.cpp), which is linked first, so the answer's definitions are
 // what runs. The byhand_ traces check the By-hand answers and the further cases. Nothing here needs a GPU. Built with cl

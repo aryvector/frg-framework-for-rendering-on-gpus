@@ -15,15 +15,15 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from appvariants.sh (Lesson 58's appvariants.py is the model)."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 ONLY = sys.argv[2:]   # names of runs to make (all when none)
 ANSWER = f'{HERE}/../answer'
-WORK = 'C:/tmp/work-0/appvariants64'
+WORK = f'{SCRATCH_DIR}/appvariants64'
 os.makedirs(WORK, exist_ok=True)
 sys.stdout.reconfigure(line_buffering=True)
 
@@ -44,7 +44,7 @@ def run(name, app, patch='', how=''):
     if ONLY and name not in ONLY: return
     d = f'{WORK}/{name}'
     shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
     shutil.copy(f'{C}/Apps/64{app}/expected.spec', d)
     print(f'==== {name}')
     if patch:
@@ -62,12 +62,12 @@ def run(name, app, patch='', how=''):
             '\n\n'.join(b for b in blocks if not b.startswith('requires ' + op + '\n')))
         print(f"Spec: without its check 'requires {op}', so that the picture is checked")
     try:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, text = refapp(d, [], C)
     finally:
         if saved is None: os.environ.pop('LP_NATIVE_VECTOR_WIDTH', None)
         else: os.environ['LP_NATIVE_VECTOR_WIDTH'] = saved
-    # the app logs the folder's path, maybe its real one (C:/tmp/work-0 is a junction), with / or \ after it
+    # the app logs the folder's path, maybe its real one (in case a folder on the way is a junction), with / or \ after it
     for p in {d, os.path.realpath(d).replace('\\', '/')}:
         text = re.sub(re.escape(p).replace('/', r'[/\\]') + r'[/\\]', '', text, flags=re.I)
     sys.stdout.write(skip_hints(text))

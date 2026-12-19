@@ -1,9 +1,9 @@
-// Lesson 56's traces, each with a check for every state its comments claim (frgtools/traces.py 56 runs them).
+// Lesson 56's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 56 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine, and include the answer's
 // Postcard.hpp (for View) and Life.cpp (for Life::Step, a public static function) by their place in the bundle.
 // Life.cpp's //@@ step markers keep two forms of one line, so the include is renders/answer-b/, the answer as after
-// Step 20: `python3 C:/home/you/frgtools/unmark.py answer/b <dir>`, then Source/Life.cpp and Life.hpp copied there.
+// Step 20: `python3 maintainer/tools/unmark.py answer/b <dir>`, then Source/Life.cpp and Life.hpp copied there.
 // The wrong versions of DispatchFor are renders/variants.py's, each one change to refimpl.cpp. What each app does when
 // one of its own lines is wrong is measured by renders/appvariants.py, not here: the byhand_ traces check the
 // arithmetic of those By-hand answers. LavapipeLimits() asks this machine's only Vulkan device, lavapipe.
@@ -16,8 +16,8 @@
 #include <vulkan/vulkan.h>
 #include "trace_support.hpp"
 
-#include "C:/tmp/bundle/lessons/56/answer/a/Source/Postcard.hpp"
-#include "C:/tmp/bundle/lessons/56/renders/answer-b/Life.cpp"
+#include "reference/lessons/56/answer/a/Source/Postcard.hpp"
+#include "reference/lessons/56/renders/answer-b/Life.cpp"
 
 #include <cmath>
 #include <cstddef>

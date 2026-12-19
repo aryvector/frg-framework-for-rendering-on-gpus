@@ -1,19 +1,19 @@
 """Lesson 77's two apps, each mistake of variants/*.patch (written by make_variants.py) made in the finished reference
 app, built and run as RunApps does (refapp.py: the reference framework, the five stages, the spec of
 Apps/77a or Apps/77b). First each app as it is, then every variant.
-Each build and run takes C:/tmp/work-0/app.lock itself: do not run this script under the lock as well.
+Each build and run takes work/scratch/app.lock itself: do not run this script under the lock as well.
 ONLY=a01 runs that variant alone (and no reference); FINALS=DIR takes the finished apps from DIR/a and DIR/b, not
 from ../answer (the maintainer's working copies, before the answer was split into steps).
     python appvariants.py <your course folder> > appvariants.out 2>&1
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader, validation layer
 1.4.357 and tools) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the
-maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
+maintainer's files (the bundle, the answers or maintainer/tools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -153,7 +153,7 @@ def strip_suffix(s, suffix):
 HERE_ = HERE
 ANSWER = f'{HERE_}/../answer'
 COURSE = C
-WORK = 'C:/tmp/work-0/appvariants77'
+WORK = f'{SCRATCH_DIR}/appvariants77'
 SPECS = (SPECS or f'{COURSE}/Apps')
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
@@ -165,7 +165,7 @@ def run_(*args):
     if bool((os.environ.get('FINALS', '') or '')):
         cp((os.environ.get('FINALS', '') + '/' + (args[1] if len(args) > 1 else "") + '/Source'), f'{d}/', r=True)
     else:
-        st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
+        st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
         ps0 = st
     cp((SPECS + '/77' + (args[1] if len(args) > 1 else "") + '/expected.spec'), f'{d}/')
     print(('==== ' + (args[0] if len(args) > 0 else "")))
@@ -179,7 +179,7 @@ def run_(*args):
             print('the patch does not apply')
             ps0 = 0
             return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
         out = text
     ps0 = code

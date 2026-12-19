@@ -1,4 +1,4 @@
-// Lesson 74's traces, each with a check for every state its comments claim (frgtools/traces.py 74 runs them).
+// Lesson 74's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 74 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/GpuMemory/Streaming.cpp), which is linked first, so the answer's
 // definitions are what runs.

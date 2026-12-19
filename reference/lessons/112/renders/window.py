@@ -9,9 +9,9 @@ each run opens a window on the desktop for its frames (lavapipe on Windows has n
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Adapted by hand from Lesson 105's window.py."""
 import os, re, shutil, subprocess, sys, tempfile
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock, bat_env
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -139,15 +139,15 @@ def rm(*paths):
 
 
 HERE_ = HERE
-W = 'C:/tmp/work-0/window112'
+W = f'{SCRATCH_DIR}/window112'
 rm(W)
 for x in ['a', 'b']:
     d = f'{W}/{x}'
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{x}', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/{x}', d], out='null')
     cp(f'{C}/Apps/112{x}/expected.spec', f'{d}/')
     args = [l.split()[1:] for l in cat(f'{d}/expected.spec').splitlines() if l.startswith('args ')][0]   # the spec's
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], C, glfw=True)
     st = code
     if st != 0:
@@ -156,7 +156,7 @@ for x in ['a', 'b']:
         continue
     print(f'==== 112{x} --window ' + ' '.join(args))
     st = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         st, out = run([f'{d}/Build/app.exe', '--window', *args, '--output_folder', f'{d}/out', '--output_image', f'{d}/out/capture.png'], out=(f'{d}/run.log', 'w'), merge=True)
     print(('exit code ' + str(st)))
     st = 0

@@ -1,4 +1,4 @@
-// Lesson 113's traces, each with a check for every state its comments claim (frgtools/traces.py 113 runs them).
+// Lesson 113's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 113 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. This is a testing lesson: the traces call the
 // code under test, QueryCopy (the course's testing/113-from-the-spec-to-a-test/subject/QueryCopy.cpp), from outside,
 // and what each planted bug (planted/01.cpp to 15.cpp) does with the same calls. Each planted file is compiled here as
@@ -22,96 +22,96 @@
 #include <string>
 #include <vector>
 
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/subject/QueryCopy.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/subject/QueryCopy.cpp"
 namespace Bug01 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug01
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/01.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/01.cpp"
 #undef Subject
 namespace Bug02 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug02
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/02.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/02.cpp"
 #undef Subject
 namespace Bug03 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug03
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/03.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/03.cpp"
 #undef Subject
 namespace Bug04 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug04
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/04.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/04.cpp"
 #undef Subject
 namespace Bug05 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug05
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/05.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/05.cpp"
 #undef Subject
 namespace Bug06 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug06
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/06.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/06.cpp"
 #undef Subject
 namespace Bug07 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug07
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/07.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/07.cpp"
 #undef Subject
 namespace Bug08 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug08
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/08.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/08.cpp"
 #undef Subject
 namespace Bug09 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug09
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/09.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/09.cpp"
 #undef Subject
 namespace Bug10 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug10
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/10.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/10.cpp"
 #undef Subject
 namespace Bug11 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug11
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/11.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/11.cpp"
 #undef Subject
 namespace Bug12 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug12
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/12.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/12.cpp"
 #undef Subject
 namespace Bug13 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug13
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/13.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/13.cpp"
 #undef Subject
 namespace Bug14 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug14
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/14.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/14.cpp"
 #undef Subject
 namespace Bug15 {
 #include "QueryCopyStruct.hpp"
 }
 #define Subject Bug15
-#include "C:/home/you/gpud-course/testing/113-from-the-spec-to-a-test/planted/15.cpp"
+#include "course/testing/113-from-the-spec-to-a-test/planted/15.cpp"
 #undef Subject
 
 using namespace FRG::Core;

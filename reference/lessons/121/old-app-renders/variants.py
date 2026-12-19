@@ -8,7 +8,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson121')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson121')
 APP = W / 'apps' / 'lesson121'
 FILES = ('main.cpp', 'gen.rgen', 'sky.rmiss', 'hit.rchit', 'shader.rahit')
 # Lesson 120's scene, as a learner who copies Lesson 120's app brings it: the blocker out of view, and the instances

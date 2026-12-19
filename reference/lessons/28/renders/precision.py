@@ -11,7 +11,6 @@ from PIL import Image
 C = COURSE = Path(sys.argv[1]).resolve(); TEX = C / 'shader-specs' / 'texels.png'
 W = WORK = Path(tempfile.mkdtemp(prefix='p28-'))
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # no learner progress is written
 

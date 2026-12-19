@@ -5,12 +5,13 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import contextlib, os, re, shutil, subprocess, sys, tempfile
+from frgpaths import REF_DIR, cxx_define   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the programs built here
-CL_FLAGS = ['/nologo', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']   # TestEngine.bat's
+CL_FLAGS = [cxx_define(), '/nologo', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']   # TestEngine.bat's
 OLDPWD = os.getcwd().replace('\\', '/')
 st = 0   # the last exit status
 sys.stdout.reconfigure(line_buffering=True)
@@ -107,13 +108,13 @@ def reference_frg(course, w):
     shutil.copytree(os.path.join(course, 'frg'), os.path.join(w, 'frg'), ignore=shutil.ignore_patterns('build'),
                     dirs_exist_ok=True)
     shutil.copytree(os.path.join(course, 'tools', 'course'), os.path.join(w, 'tools', 'course'), dirs_exist_ok=True)
-    shutil.copytree('C:/tmp/bundle/engine_reference/include', os.path.join(w, 'frg', 'include'), dirs_exist_ok=True)
-    shutil.copy('C:/tmp/bundle/engine_reference/refimpl.cpp', os.path.join(w, 'frg', 'refimpl.cpp'))
+    shutil.copytree(f'{REF_DIR}/engine_reference/include', os.path.join(w, 'frg', 'include'), dirs_exist_ok=True)
+    shutil.copy(f'{REF_DIR}/engine_reference/refimpl.cpp', os.path.join(w, 'frg', 'refimpl.cpp'))
 
 
 OLDPWD = os.getcwd().replace('\\', '/')
 os.chdir(HERE)
-H = 'C:/tmp/bundle/engine_reference'
+H = f'{REF_DIR}/engine_reference'
 W = tempfile.mkdtemp(prefix='make-').replace('\\', '/')
 reference_frg(C, W)   # the course's frg, the reference engine laid over it, in W/frg
 OLDPWD = os.getcwd().replace('\\', '/')

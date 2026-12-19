@@ -7,9 +7,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -108,19 +108,19 @@ def rm(*paths):
 
 
 HERE_ = HERE
-W = 'C:/tmp/work-0/samepixels132'
+W = f'{SCRATCH_DIR}/samepixels132'
 rm(W)
 os.makedirs(W, exist_ok=True)
 for name in ['a02-right-moon-unshifted', 'a03-shift-max', 'a09-from-point-tmin-0', 'a27-no-offset-function', 'a13-no-depth-bias', 'a14-constant-bias-only', 'a17-less-or-equal-no-bias']:
     d = f'{W}/{name}'
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/a', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/a', d], out='null')
     cp(f'{C}/Apps/132a/expected.spec', f'{d}/')
     st, out = run(['git', 'apply', '-p1', '--whitespace=nowarn', f'{HERE_}/variants/{name}.patch'], out='show', cwd=d)
     if st != 0:
         print(f'{name}: the patch does not apply')
         st = 0
         continue
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
         put(text, (f'{d}/refapp.txt', 'w'))
     st = code

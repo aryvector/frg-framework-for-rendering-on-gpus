@@ -38,7 +38,7 @@ An engine or testing build step (third edition, 11 November) is, in this order:
   @hint ... @pseudo ... @mine       behind press-and-hold, one after another: a hint, the pseudocode, my code
   @seen [note]                      What you see now
 @write and @why are the earlier shape (shader and app lessons until they are converted).
-The fourth shape (27 November; the maintainer rules has its rules) is chosen by a header line "shape: 4". Idea steps and build
+The fourth shape (27 November; maintainer/RULES.md has its rules) is chosen by a header line "shape: 4". Idea steps and build
 steps alternate, so a page step's number is no longer the simulation's: a build step names its own, "{quick sim=5}".
 A build step is ordinary Markdown (the intro, a trace: a code block with the state after each line, the contract, a
 table of further cases), then:
@@ -68,8 +68,7 @@ KIT = Path(__file__).resolve().parent
 sys.path.insert(0, str(KIT))
 import kit  # noqa: E402
 
-ORDER = Path('/home/you/syllabus-new.txt')
-if not ORDER.exists(): ORDER = KIT.parent.parent / 'syllabus-new.txt'   # the unpacked maintainer folder, on any machine
+ORDER = KIT.parent / 'syllabus-new.txt'   # reference/syllabus-new.txt: the reading order
 BUNDLE = KIT.parent
 KIND_WORD = {'background': 'basics', 'quick': 'quick', 'think': 'think'}
 

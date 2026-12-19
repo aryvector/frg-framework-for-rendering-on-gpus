@@ -1,4 +1,4 @@
-// Lesson 33's checks for frgtools/traces.py 33. A shader lesson: its code blocks are GLSL, a formula and shell commands,
+// Lesson 33's checks for maintainer/tools/traces.py 33. A shader lesson: its code blocks are GLSL, a formula and shell commands,
 // which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure33.py and turn/variants.py run them).
 // What this file checks:
 //   byhand_blocks_are_the_files: Step 12's declarations and answer are, character for character, the answer
@@ -19,8 +19,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -531,7 +531,7 @@ TRACE(byhand_step7_mirror)
     const V3 du = V3{12, 0, 2} * 8 - V3{1, 0, 16} * 1, dv = V3{1, 0, 16} * -6 - V3{12, 0, 2} * -0.5;
     CHECK(du.x > 0 && dv.z < 0 && Dot(Cross({0, 1, 0}, Unit(du)), dv) > 0);   // so B = +cross(N, T) = -z: wrong
     CHECK(Says("dP/du keeps pointing +x, and dP/dv turns round too, to −z;"));
-    CHECK(In(Fold(ReadFile("C:/tmp/bundle/fixits/33a/page.md")), "and dP/dv turns round too,"));
+    CHECK(In(Fold(ReadFile(FRGP_REPO "/reference/fixits/33a/page.md")), "and dP/dv turns round too,"));
     const std::string fig = ReadFile(L + "33/diagrams.py");
     CHECK(In(fig, "'T = -x, where u\\' grows'") && In(fig, "'T = +x: wrong', 'B = -z: wrong as well'"));
     // @terminal 59-70: lesson33.spec on the final frame and the wrong ones

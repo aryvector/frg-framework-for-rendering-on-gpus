@@ -3,6 +3,7 @@ to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.p
 (BASE=folder: take the working copies BASE/152a and BASE/152b in place of the answers)."""
 import difflib, os, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 T, F, S, C = 'Source/Shaders/trace.comp', 'Source/Shaders/filter.comp', 'Source/Shaders/show.comp', 'Source/Denoised.cpp'
@@ -117,7 +118,7 @@ def unmarked(app):
     if os.environ.get('BASE'):   # a folder of working copies, 152a and 152b, in place of the answers
         return Path(os.environ['BASE']) / f'152{app}'
     d = Path(tempfile.mkdtemp())
-    subprocess.run([sys.executable, '/home/you/frgtools/unmark.py', str(HERE.parent / 'answer' / app), str(d)],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(HERE.parent / 'answer' / app), str(d)],
                    check=True, capture_output=True)
     return d
 

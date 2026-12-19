@@ -12,7 +12,6 @@ line in its replacements, and imports wintools from frgtools. The Linux make.sh 
 frgtools/pre-style4/renders-linux/09."""
 import platform, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 sys.stdout.reconfigure(newline='\n')                  # make.out has the same line ends on every system
 

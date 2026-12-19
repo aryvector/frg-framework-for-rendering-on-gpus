@@ -8,8 +8,9 @@ validation layer 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)
 It reads the maintainer's reference engine, so it does not ship (renders/.noship); make.out ships."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/Zi', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
          '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1']      # TestEngine.bat's

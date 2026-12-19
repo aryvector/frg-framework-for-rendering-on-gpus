@@ -1,4 +1,4 @@
-// Lesson 72's traces, each with a check for every state its comments claim (frgtools/traces.py 72 runs them).
+// Lesson 72's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 72 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. This is a testing lesson: the traces call the
 // code under test, PrefixSum (the course's testing/72-stress-and-hazards/subject/PrefixSum.cpp), from outside, and what
 // each planted bug (planted/01.cpp to 11.cpp) does with the same calls. Each planted file is compiled here as it is,
@@ -18,7 +18,7 @@
 #include <random>
 #include <vector>
 
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/subject/PrefixSum.cpp"
+#include "course/testing/72-stress-and-hazards/subject/PrefixSum.cpp"
 // Each bug: FRG_PREFIX_SCAN cleared (bugs 03 and 04 define it; the others take PrefixSum.cpp's default again), the
 // namespace Subject renamed, the class declared in it, then the planted file.
 #undef FRG_PREFIX_SCAN
@@ -26,77 +26,77 @@
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/01.cpp"
+#include "course/testing/72-stress-and-hazards/planted/01.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug02
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/02.cpp"
+#include "course/testing/72-stress-and-hazards/planted/02.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug03
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/03.cpp"
+#include "course/testing/72-stress-and-hazards/planted/03.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug04
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/04.cpp"
+#include "course/testing/72-stress-and-hazards/planted/04.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug05
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/05.cpp"
+#include "course/testing/72-stress-and-hazards/planted/05.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug06
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/06.cpp"
+#include "course/testing/72-stress-and-hazards/planted/06.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug07
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/07.cpp"
+#include "course/testing/72-stress-and-hazards/planted/07.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug08
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/08.cpp"
+#include "course/testing/72-stress-and-hazards/planted/08.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug09
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/09.cpp"
+#include "course/testing/72-stress-and-hazards/planted/09.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug10
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/10.cpp"
+#include "course/testing/72-stress-and-hazards/planted/10.cpp"
 #undef Subject
 #undef FRG_PREFIX_SCAN
 #define Subject Bug11
 namespace Subject {
 #include "PrefixSumClass.hpp"
 }
-#include "C:/home/you/gpud-course/testing/72-stress-and-hazards/planted/11.cpp"
+#include "course/testing/72-stress-and-hazards/planted/11.cpp"
 #undef Subject
 
 using namespace FRG::Core;

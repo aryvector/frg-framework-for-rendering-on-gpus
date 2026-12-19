@@ -1,4 +1,4 @@
-"""Needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson71) and a scratch course with the
+"""Needs the maintainer's files: the reference app (reference/reference_apps/lesson71) and a scratch course with the
     reference engine, as variants.py does. A learner's course has neither; this script is here so that what the page
     cites can be read.
 Lesson 71: the subject's race at two subgroup sizes. llvmpipe's subgroups are 8 wide by default and 4 wide with
@@ -9,7 +9,8 @@ unchanged, at both sizes.
     python3 race71.py SCRATCH_COURSE > race.out"""
 import re, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson71'); APP = W / 'apps' / 'lesson71'
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson71'); APP = W / 'apps' / 'lesson71'
 ref = (REF / 'shader.comp').read_text()
 race = ref
 for a, b in [('#version 450\n', '#version 450\n#extension GL_KHR_shader_subgroup_basic : require\n'),

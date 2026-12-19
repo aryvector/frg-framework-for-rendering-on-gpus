@@ -7,6 +7,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, shutil, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -73,7 +74,7 @@ def rm(*paths):
 HERE_ = HERE
 W = tempfile.mkdtemp(prefix='shaders-').replace('\\', '/')
 for x in ['a', 'b']:
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{x}', f'{W}/{x}'], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/{x}', f'{W}/{x}'], out='null')
 def check(*args):
     st = 0
     f = (args[0] if len(args) > 0 else "")

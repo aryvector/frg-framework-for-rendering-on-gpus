@@ -1,4 +1,4 @@
-// Lesson 123's traces, each with a check for every state its comments claim (frgtools/traces.py 123 runs them).
+// Lesson 123's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 123 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/RayTracing/ShaderBindingTable.cpp), which is linked first, so the
 // answer's definitions are what runs; the reference engine supplies the earlier lessons (Lesson 114's AlignUp).

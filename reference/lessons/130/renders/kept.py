@@ -10,10 +10,10 @@ FOLDER keeps every capture. It reads the maintainer's files (the answer, appvari
 so it does not ship (renders/.noship). Run on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 (validation layer
 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. Ported by hand from kept.sh."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp, shadertool
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -65,11 +65,11 @@ def try_(app, name, *args):
     if ONLY and name not in ONLY: return
     d = f'{K}/try-{name}'
     shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d],
                    stdout=subprocess.DEVNULL)
     shutil.copy(spec(app), d)
     print(f'==== App {app.upper()} {" ".join(args)}')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, list(args), C)
     print(f'    exit: {code}')
     log = f'{d}/Build/run.log'

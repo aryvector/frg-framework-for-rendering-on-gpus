@@ -1,6 +1,6 @@
 """Lesson 06's four measurements, made on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK
 1.4.357 (headers, loader, validation layer) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`.
-    python3 make.py C:/home/you/gpud-course > make.out 2>&1      (in a shell where cl runs: a VS Developer prompt)
+    python3 make.py course > make.out 2>&1      (in a shell where cl runs: a VS Developer prompt)
   chain.cpp, Step 6: VkPhysicalDeviceVulkan13Features with VkPhysicalDeviceMaintenance4Features in one chain
     (VUID-VkDeviceCreateInfo-pNext-06532), plain Vulkan, on the machine's first GPU, through a messenger that returns
     VK_FALSE. Built with cl and TestEngine.bat's flags.

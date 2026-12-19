@@ -10,13 +10,13 @@ Run on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 and Mesa's lavapipe, `
 reads the maintainer's files (the answers, frgtools), not in your copy, so it does not ship (renders/.noship). Ported
 by hand from offset16.sh."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import REF_DIR, SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-B = 'C:/tmp/bundle/lessons'
+B = f'{REF_DIR}/lessons'
 COURSE = os.path.abspath(sys.argv[1]).replace('\\', '/')
-W = 'C:/tmp/work-0/offset16'
+W = f'{SCRATCH_DIR}/offset16'
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
 sys.stdout.reconfigure(line_buffering=True)
 shutil.rmtree(W, ignore_errors=True); os.makedirs(W)
@@ -42,7 +42,7 @@ def offset16(d, file, buffers):
 def run(title, d, spec):
     print(f'==== {title}')
     shutil.copy(spec, f'{d}/expected.spec')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], COURSE)
     for l in text.splitlines():
         if (l.startswith('[') or 'passing' in l or 'exit code' in l) and not l.startswith('[0/5]'): print(l)
@@ -51,7 +51,7 @@ def run(title, d, spec):
 
 
 def copy(name, d):
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{B}/{name[:3]}/answer/{name[3]}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{B}/{name[:3]}/answer/{name[3]}', d],
                    capture_output=True, check=True)
 
 

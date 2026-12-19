@@ -21,7 +21,6 @@ import json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 # Windows (from 3 December 2026): the course's RunApps.bat, run as the learner runs it (wintools.bat_env).
-sys.path.insert(0, '/home/you/frgtools')
 from wintools import bat_env
 
 BUNDLE = Path(__file__).resolve().parent.parent

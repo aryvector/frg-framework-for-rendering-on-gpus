@@ -1,6 +1,6 @@
 """Lesson 132: how many pixels of the reference app's frame some changes alter, and which way, for the changes that pass
     every check. It needs the maintainer's files: a scratch course with the reference engine, as run_reference_apps.sh
-    builds it. The reference app (/tmp/bundle/reference_apps/lesson132) is put in apps/lesson132 and run through
+    builds it. The reference app (reference/reference_apps/lesson132) is put in apps/lesson132 and run through
     ./RunApps.sh 132; a change to shader.comp then reruns the built app directly (the app loads the shader when it
     runs), and a change to main.cpp goes through ./RunApps.sh again. Each frame is compared with the reference app's,
     pixel by pixel, and checked as RunApps' stage 5 checks it.
@@ -8,7 +8,8 @@
 import re, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson132')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson132')
 APP = W / 'apps' / 'lesson132'
 SHIFT = 'vec3 o = OffsetRayOrigin(w0 * (A + tA) + b.x * (B + tB) + b.y * (C + tC), ng);'
 FLIP = '    vec3 ng = normalize(cross(B - A, C - A)); if (dot(ng, ns) < 0.0) ng = -ng;         // the flat one, outward\n'

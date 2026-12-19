@@ -8,9 +8,9 @@ each run opens a window on the desktop for its frames (lavapipe on Windows has n
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -134,15 +134,15 @@ def rm(*paths):
 
 HERE_ = HERE
 for x in ['a', 'b']:
-    d = f'C:/tmp/work-0/window153/{x}'
+    d = f'{SCRATCH_DIR}/window153/{x}'
     rm(d)
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{x}', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/{x}', d], out='null')
     ps0 = st
     cp(f'{C}/Apps/153{x}/expected.spec', f'{d}/')
     print(f'==== 153{x} --window')
     ps0 = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--window'], C, glfw=True)
         out = text
     ps0 = code
@@ -160,5 +160,5 @@ for x in ['a', 'b']:
     out = head(out, 1)
     out = sed(out, [(None, None, 's', ('^[0-9:.]* *', '', False, False))])
     sys.stdout.write(''.join(l[0:150] + '\n' for l in out.splitlines()))
-rm('C:/tmp/work-0/window153')
+rm(f'{SCRATCH_DIR}/window153')
 # sh2py: sha1 of the text above, so a rerun knows this file is unchanged: 448a29ec009f3818b99a22c926792209c2b3e611

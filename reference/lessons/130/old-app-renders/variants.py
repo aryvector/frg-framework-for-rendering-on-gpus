@@ -6,7 +6,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson130')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson130')
 APP = W / 'apps' / 'lesson130'
 ARROW = '{2.f, 0.f, 0.f, 0.f, 0.f, 0.f, 2.f, 0.f, 0.f, -2.f, 0.f, 0.f, 0.f, 0.f, -0.14f, 1.f}'
 ROWS = ('''    const Row rows[2] = {{arrow, {2.f, 0.f, 0.f, 0.f, 0.f, 0.f, 2.f, 0.f, 0.f, -2.f, 0.f, 0.f, 0.f, 0.f, -0.14f, 1.f}, 1u},

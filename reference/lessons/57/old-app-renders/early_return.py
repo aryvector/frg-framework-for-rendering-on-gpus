@@ -7,7 +7,8 @@
 import shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson57'); APP = W / 'apps' / 'lesson57'
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson57'); APP = W / 'apps' / 'lesson57'
 B = '    barrier();                                                   // every entry written before any is read\n'
 E = '    if (p.x >= imageSize(outImage).x || p.y >= imageSize(outImage).y)\n        return;\n'
 pictures = {}

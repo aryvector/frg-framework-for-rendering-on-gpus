@@ -1,4 +1,4 @@
-// Lesson 05's traces, each with a check for every state its comments claim (frgtools/traces.py 05 runs them).
+// Lesson 05's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 05 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // traces.py links the lesson answer's own .cpp files ahead of the reference engine, so every function here is mine.
 #include <Core/Log.hpp>

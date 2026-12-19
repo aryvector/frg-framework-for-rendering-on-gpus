@@ -15,7 +15,8 @@ Not here, because no test can decide them: local time against UTC (a machine set
 Enabled() without its Off check for the category (equivalent: no level is above Off, so the comparison already fails)."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-C =Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR, SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+C =Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SRC = {'refimpl.cpp': (H / 'refimpl.cpp').read_text(encoding='utf-8'), 'ApiVersion.hpp': (H / 'include' / 'Devices' / 'ApiVersion.hpp').read_text(encoding='utf-8')}
 M = [
     # Step 8
@@ -108,7 +109,7 @@ M = [
     ('chain: added at the front', 'refimpl.cpp', '    desc_.extensionStructs.push_back(structure);\n    return *this;\n}', '    desc_.extensionStructs.insert(desc_.extensionStructs.begin(), structure);\n    return *this;\n}'),
 ]
 for name, f, a, b in M: assert SRC[f].count(a) == 1, (name, SRC[f].count(a))
-W = Path(tempfile.mkdtemp(prefix='mut05-', dir='C:/tmp/work-0'))
+W = Path(tempfile.mkdtemp(prefix='mut05-', dir=SCRATCH_DIR))
 shutil.copytree(C / 'frg', W / 'frg', ignore=shutil.ignore_patterns('build'))
 for d in ('lessons', 'apps', 'progress'): (W / d).mkdir()
 shutil.copytree(C / 'tools' / 'course', W / 'tools' / 'course')

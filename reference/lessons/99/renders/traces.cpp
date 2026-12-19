@@ -1,4 +1,4 @@
-// Lesson 99's traces, each with a check for every state its comments claim (frgtools/traces.py 99 runs them).
+// Lesson 99's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 99 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/Shaders/PipelineVariants.cpp), which is linked first, so the answer's
 // definitions are what runs. No trace needs a GPU: what the GPU's shader saw is in make.out (measure99.cpp).

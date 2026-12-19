@@ -6,11 +6,12 @@ compiles to.
 Run on Windows 11 with the Vulkan SDK 1.4.357 (its glslangValidator and spirv-dis). It reads the maintainer's files (the
 answers, frgtools' unmark.py), not in your copy, so it does not ship (renders/.noship). Ported by hand from spirv.sh."""
 import os, re, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 B = tempfile.mkdtemp(prefix='spirv-').replace('\\', '/')
 for app in ('a', 'b'):
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', f'{B}/{app}'],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', f'{B}/{app}'],
                    check=True, capture_output=True)
 for s in ('a/Source/Shaders/sparkle.comp', 'b/Source/Shaders/occupancy.comp'):
     subprocess.run(['glslangValidator', '-V', '--target-env', 'vulkan1.3', f'{B}/{s}', '-o', f'{B}/s.spv'],

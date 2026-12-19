@@ -1,6 +1,6 @@
 """Lesson 135: the reference app's shader with seven seeds of the random state and three seeds that leave pixel (0, 0)'s
     state at 0. It needs the maintainer's files: a scratch course with the reference engine, as run_reference_apps.sh
-    builds it, with the reference app (/tmp/bundle/reference_apps/lesson135) in apps/lesson135, already built there by
+    builds it, with the reference app (reference/reference_apps/lesson135) in apps/lesson135, already built there by
     ./RunApps.sh 135. The built app is run directly, one frame a case (it loads its shader when it runs), and each frame
     is checked as RunApps' stage 5 checks it: shadertool --check-image with the lesson's expected.spec, given as SPEC.
     For each: the checks, pixel (0, 0), and the least and most red byte of the uniform half's 16,384 pixels.

@@ -15,7 +15,6 @@ from PIL import Image
 C = Path(sys.argv[1]).resolve()
 R = Path(__file__).resolve().parent
 B = Path(tempfile.mkdtemp(prefix='frg20-'))
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env                       # Git's Unix tools off PATH, as at a learner's prompt
 
 

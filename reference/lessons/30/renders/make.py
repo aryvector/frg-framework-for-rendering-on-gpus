@@ -12,7 +12,8 @@ stay put. make30b.py runs measure30b.cpp the same way (measure() below).
 It reads the maintainer's reference engine, not in your copy, so it does not ship (renders/.noship); make.out ships."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046',
          '/external:I', 'third_party', '/external:W0', '/DFRG_HAS_SHADERC=1']             # TestEngine.bat's, with shaderc
 

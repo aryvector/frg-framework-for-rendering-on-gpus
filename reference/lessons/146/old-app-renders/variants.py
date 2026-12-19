@@ -2,10 +2,11 @@
     The scratch course's path is taken out of what is printed, as appsim.py does: the paths read from the course folder.
     python3 variants.py SCRATCH_COURSE COURSE > variants.out
     Needs the maintainer's files: every app file, main.cpp and shader.comp, comes from the reference app
-    (/tmp/bundle/reference_apps/lesson146); only README.md and expected.spec come from the course."""
+    (reference/reference_apps/lesson146); only README.md and expected.spec come from the course."""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson146')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson146')
 APP = W / 'apps' / 'lesson146'
 GIVEN = ('README.md', 'expected.spec')
 # The box's corners as the reference app lists them, four a face, in order round it; and the same with each face's third and

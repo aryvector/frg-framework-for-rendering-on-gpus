@@ -10,9 +10,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -151,7 +151,7 @@ def strip_suffix(s, suffix):
 HERE_ = HERE
 ANSWER = f'{HERE_}/../answer'
 COURSE = C
-WORK = 'C:/tmp/work-0/appvariants70'
+WORK = f'{SCRATCH_DIR}/appvariants70'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
 def run_(*args):
@@ -163,7 +163,7 @@ def run_(*args):
     args = args[3:]
     d = f'{WORK}/{name}'
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], out='null')
     ps0 = st
     cp(f'{COURSE}/Apps/70{app}/expected.spec', f'{d}/')
     print(f'==== {name}')
@@ -180,11 +180,11 @@ def run_(*args):
     if int(str(len(args)) or 0) > int('0' or 0):
         print(('Options: ' + ' '.join(args)))
         ps0 = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [*args], C)
         out = text
     ps0 = code
-    # the run's folder, also as Windows resolves C:/tmp/work-0 (a junction): no account name in the output
+    # the run's folder, also as Windows resolves the folder (in case of a junction): no account name in the output
     out = out.replace(d + '/', '').replace(os.path.realpath(d).replace('\\', '/') + '/', '')
     out = skip_hints(out)
     g1 = grep(out, '^$', v=True)

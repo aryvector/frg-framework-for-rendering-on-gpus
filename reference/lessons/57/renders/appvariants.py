@@ -9,9 +9,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Converted by sh2py.py from the script of the same name."""
 import fnmatch, os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -150,7 +150,7 @@ def strip_suffix(s, suffix):
 HERE_ = HERE
 ANSWER = f'{HERE_}/../answer'
 COURSE = C
-WORK = 'C:/tmp/work-0/l57var'
+WORK = f'{SCRATCH_DIR}/l57var'
 RACES = ' a02-no-halo a03-halo-without-corners a05-one-entry-each b01-bins-not-zeroed b02-no-first-barrier b03-no-second-barrier b05-shared-add-not-atomic b06-buffer-add-not-atomic '
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
@@ -160,7 +160,7 @@ def run_(*args):
     d = (WORK + '/' + (args[0] if len(args) > 0 else ""))
     rm(d)
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', (ANSWER + '/' + (args[1] if len(args) > 1 else "")), d], out='null')
     ps0 = st
     cp((COURSE + '/Apps/57' + (args[1] if len(args) > 1 else "") + '/expected.spec'), f'{d}/')
     print(('==== ' + (args[0] if len(args) > 0 else "") + ((', run ' + (args[3] if len(args) > 3 else "") + ' of 3') if (args[3] if len(args) > 3 else "") else "")))
@@ -174,11 +174,11 @@ def run_(*args):
             print('the patch does not apply')
             ps0 = 0
             return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
         out = text
     ps0 = code
-    # the log names the capture by its real path (C:/tmp/work-0 is a junction): both forms come out
+    # the log names the capture by its real path (in case a folder on the way is a junction): both forms come out
     out = out.replace(d + '/', '').replace(os.path.realpath(d).replace('\\', '/') + '/', '')
     out = skip_hints(out)
     g1 = grep(out, '^$', v=True)

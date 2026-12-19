@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds one lesson page and runs every page check, in the order that keeps them true.
-#   bash build.sh NN        (NN as in /tmp/bundle/lessons/NN)
+#   bash build.sh NN        (NN as in reference/lessons/NN)
 set -eu
-N=$1; C=/home/you/gpud-course; K=$(cd "$(dirname "$0")" && pwd); L=/tmp/bundle/lessons/$N
+N=$1; K=$(cd "$(dirname "$0")" && pwd); C=$(cd "$K/../../course" && pwd); L=$K/../lessons/$N
 python3 "$K/lesson.py" "$L" "$C"
 cd "$C"
 python3 tools/navigation.py --write | tail -1

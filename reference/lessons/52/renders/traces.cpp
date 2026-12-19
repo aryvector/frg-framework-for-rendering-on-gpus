@@ -1,4 +1,4 @@
-// Lesson 52's traces, each with a check for every state its comments claim (frgtools/traces.py 52 runs them).
+// Lesson 52's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 52 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. This is a testing lesson: the traces show the
 // code under test, PlanTexture (the course's testing/52-ask-before-you-test/subject/PlanTexture.cpp), from outside,
 // and what each planted bug (planted/01.cpp to 07.cpp) does with the same calls. Each planted file is compiled here as
@@ -27,27 +27,27 @@
 #include <optional>
 #include <string>
 
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/subject/PlanTexture.cpp"
+#include "course/testing/52-ask-before-you-test/subject/PlanTexture.cpp"
 #define PlanTexture Planted01
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/01.cpp"
+#include "course/testing/52-ask-before-you-test/planted/01.cpp"
 #undef PlanTexture
 #define PlanTexture Planted02
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/02.cpp"
+#include "course/testing/52-ask-before-you-test/planted/02.cpp"
 #undef PlanTexture
 #define PlanTexture Planted03
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/03.cpp"
+#include "course/testing/52-ask-before-you-test/planted/03.cpp"
 #undef PlanTexture
 #define PlanTexture Planted04
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/04.cpp"
+#include "course/testing/52-ask-before-you-test/planted/04.cpp"
 #undef PlanTexture
 #define PlanTexture Planted05
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/05.cpp"
+#include "course/testing/52-ask-before-you-test/planted/05.cpp"
 #undef PlanTexture
 #define PlanTexture Planted06
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/06.cpp"
+#include "course/testing/52-ask-before-you-test/planted/06.cpp"
 #undef PlanTexture
 #define PlanTexture Planted07
-#include "C:/home/you/gpud-course/testing/52-ask-before-you-test/planted/07.cpp"
+#include "course/testing/52-ask-before-you-test/planted/07.cpp"
 #undef PlanTexture
 
 using namespace FRG::Core;

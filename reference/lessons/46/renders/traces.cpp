@@ -1,4 +1,4 @@
-// Lesson 46's checks for frgtools/traces.py 46. A shader lesson: its code blocks are maths notation, GLSL and shell
+// Lesson 46's checks for maintainer/tools/traces.py 46. A shader lesson: its code blocks are maths notation, GLSL and shell
 // commands, which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure46.py and
 // turn/variants.py run them).
 // What this file checks:
@@ -26,9 +26,9 @@
 #define LE "\xE2\x89\xA4"
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
-const std::string F = "C:/tmp/bundle/fixits/46a/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
+const std::string F = FRGP_REPO "/reference/fixits/46a/";
 
 std::string ReadFile(const std::string& path)
 {

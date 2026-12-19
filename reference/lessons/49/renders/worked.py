@@ -8,10 +8,11 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), TestEngine.b
 3. Unsupported without its refusal of R16G16_S10_5_NV, which the table (from the 1.3.275 registry) calls SINT:
    1.0 in its fixed point, 5 bits of fraction, is stored as 32 (the bytes 20 00)."""
 import os, shutil, subprocess, sys, tempfile
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C = os.path.abspath(sys.argv[1])
-A = 'C:/tmp/bundle/lessons/49/answer/src/Formats/Formats.cpp'
-H = 'C:/tmp/bundle/engine_reference'
+A = f'{REF_DIR}/lessons/49/answer/src/Formats/Formats.cpp'
+H = f'{REF_DIR}/engine_reference'
 W = tempfile.mkdtemp(prefix='worked49-')
 shutil.copytree(os.path.join(C, 'frg', 'include'), os.path.join(W, 'include'))
 shutil.copytree(os.path.join(H, 'include'), os.path.join(W, 'include'), dirs_exist_ok=True)   # the reference's Result templates

@@ -4,21 +4,22 @@ neighbour's centre from the nearest triangle edge of the mesh. Lists the twelve 
 with a frame the app wrote (FRAME.png: the course's lessons/images/NN-step-K.png, the reference app's picture of
 the lesson's last step), its white pixels against these. Run from this folder: python3 edges.py 95 48 84 ../../images/95-step-10.png"""
 import math, struct, sys
+from frgpaths import COURSE_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 n = sys.argv[1]
 def mesh(path):
     d = open(path, 'rb').read(); v, t = struct.unpack('2I', d[:8])
     p = struct.unpack(f'{3*v}f', d[8:8+12*v]); i = struct.unpack(f'{3*t}I', d[8+12*v:])
     return [p[3*k:3*k+3] for k in range(v)], [i[3*k:3*k+3] for k in range(t)]
 if n == '95':
-    P, T = mesh('/home/you/gpud-course/apps/lesson95/floor.bin'); W, H, X0, VW = 160, 120, 0, 160
+    P, T = mesh(f'{COURSE_DIR}/apps/lesson95/floor.bin'); W, H, X0, VW = 160, 120, 0, 160
     def clip(p): return (p[0], -(p[1] - 0.6), 0.5 * p[2], p[2])
 elif n == '96':
-    P, T = mesh('/home/you/gpud-course/apps/lesson96/tiles.bin'); W, H, X0, VW = 256, 192, 0, 256
+    P, T = mesh(f'{COURSE_DIR}/apps/lesson96/tiles.bin'); W, H, X0, VW = 256, 192, 0, 256
     def clip(p):
         v = (p[0], p[1] - 1.2, p[2]); s, c = 0.4327, 0.9015
         y = c * v[1] + s * v[2]; z = -s * v[1] + c * v[2]; return (v[0], -y, 0.5 * z, z)
 else:
-    P, T = mesh('/home/you/gpud-course/apps/lesson97/b2f.bin'); W, H, X0, VW = 256, 128, 128, 128
+    P, T = mesh(f'{COURSE_DIR}/apps/lesson97/b2f.bin'); W, H, X0, VW = 256, 128, 128, 128
     def clip(p): return (p[0], p[1], p[2], 1.0)
 def screen(p):
     c = clip(p); return (X0 + (c[0] / c[3] * 0.5 + 0.5) * VW, (c[1] / c[3] * 0.5 + 0.5) * H, c[2] / c[3])

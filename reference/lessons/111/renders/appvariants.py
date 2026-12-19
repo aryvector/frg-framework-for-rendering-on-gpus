@@ -8,15 +8,15 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers and frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from appvariants.sh, in the shape of Lesson 97's appvariants.py."""
 import glob, os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp, piccmp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 COURSE = os.path.abspath(sys.argv[1]).replace('\\', '/')
 NAMES = sys.argv[2:]
 ANSWER = HERE + '/../answer'
-WORK = 'C:/tmp/work-0/appvariants111'
+WORK = f'{SCRATCH_DIR}/appvariants111'
 sys.stdout.reconfigure(line_buffering=True)
 
 
@@ -39,7 +39,7 @@ def one(name, app, patch):
     d = f'{WORK}/{name}'
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
     shutil.copy(f'{COURSE}/Apps/111{app}/expected.spec', d)
     print(f'==== {name}')
     if patch:
@@ -48,7 +48,7 @@ def one(name, app, patch):
         r = subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d, capture_output=True, text=True)
         if r.returncode:
             print('the patch does not apply'); return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, out = refapp(d, [], COURSE)
     for p in (d, os.path.realpath(d).replace('\\', '/')):   # the app's folder as given and as Windows resolves it
         out = out.replace(p + '/', '').replace(p + '\\', '')
@@ -73,7 +73,7 @@ def one(name, app, patch):
         if name.startswith('reference-'): shutil.copy(cap, f'{HERE}/{name}.png')
     ref = f'{WORK}/reference-{app}.png'
     if patch and os.path.isfile(f'{WORK}/{name}.png') and os.path.isfile(ref):
-        r = subprocess.run([sys.executable, 'C:/home/you/frgtools/piccmp.py', f'{WORK}/{name}.png', ref],
+        r = subprocess.run([sys.executable, f'{TOOLS_DIR}/piccmp.py', f'{WORK}/{name}.png', ref],
                            capture_output=True, text=True)
         said = r.stdout.splitlines()[0].replace(f'{WORK}/{name}.png', '').replace(ref, '').strip(' :')
         print(f"against the reference's capture (piccmp, every channel): {said}")

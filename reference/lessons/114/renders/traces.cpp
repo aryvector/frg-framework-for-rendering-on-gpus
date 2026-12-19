@@ -1,4 +1,4 @@
-// Lesson 114's traces, each with a check for every state its comments claim (frgtools/traces.py 114 runs them).
+// Lesson 114's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 114 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer (answer/src/RayTracing/AccelerationInputs.cpp, or AlignUp in answer/include's header),
 // which is linked first, so the answer's definitions are what runs. Nothing here needs a GPU: what the driver made of

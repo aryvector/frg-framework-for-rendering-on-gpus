@@ -4,7 +4,8 @@ into it. python3 make_pch.py COURSE [--answers]  (--answers also rewrites the an
 import re, sys, glob, os, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modules import MODULES, MODULE_OF
-C = sys.argv[1]; B = '/tmp/bundle'
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+C = sys.argv[1]; B = REF_DIR
 STD = re.compile(r'^#include\s*<([a-z_0-9]+)>\s*$')   # a standard header: <vector>, <cstdint>; no slash, no .h
 def top_level_std(text):
     """The standard includes outside any #if, and the lines they are on."""

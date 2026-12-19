@@ -10,10 +10,10 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the maintainer's files (the
 answers, the reference framework through refapp.py), not in your copy, so it does not ship (renders/.noship)."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp, shadertool
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SRC = re.compile(r' +[A-Za-z]+\.cpp:[0-9]+$')
@@ -22,12 +22,12 @@ PRINTF = {'VK_KHRONOS_VALIDATION_ENABLES': 'VK_VALIDATION_FEATURE_ENABLE_DEBUG_P
 
 def build(course, d, app, patch=''):
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d],
                    stdout=subprocess.DEVNULL)
     shutil.copy(f'{course}/Apps/107{app}/expected.spec', d)
     if patch and subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d).returncode:
         raise SystemExit('the patch does not apply')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], course)
     if code:
         raise SystemExit(f'{d} did not build:\n{text}')
@@ -38,7 +38,7 @@ def run(course, d, title, args, env=None):
     out = f'{d}/Output/byhand'
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         r = subprocess.run([f'{d}/Build/app.exe', '--output_folder', out, '--output_image', f'{out}/capture.png', *args],
                            cwd=f'{d}/Build', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            encoding='utf-8', errors='replace', env={**os.environ, **(env or {})})
@@ -74,7 +74,7 @@ if __name__ == '__main__':
     os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
     for name in PRINTF:
         os.environ.pop(name, None)
-    W = 'C:/tmp/work-0/byhand107'
+    W = f'{SCRATCH_DIR}/byhand107'
     shutil.rmtree(W, ignore_errors=True)
     os.makedirs(W)
 

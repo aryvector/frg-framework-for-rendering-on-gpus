@@ -7,8 +7,8 @@ Not in your copy: it reads the lesson's page and the answer, and imports the mai
 import re, subprocess, sys, tempfile
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C = Path(sys.argv[1]).resolve()
 H = Path(__file__).resolve().parent
@@ -40,7 +40,7 @@ for line in LINES:
                 print(f'  mine.png: {im.size[0]} by {im.size[1]}, the same pixels as the checks\' picture: ', end='')
             r2 = subprocess.run('cmd /q /c shadertool.bat --file yours.frag --check shader-specs/lesson43.spec',
                                 cwd=C, capture_output=True, text=True, encoding='utf-8', errors='replace', env=ENV)
-            cmp = subprocess.run([sys.executable, 'C:/home/you/frgtools/piccmp.py', str(png),
+            cmp = subprocess.run([sys.executable, f'{TOOLS_DIR}/piccmp.py', str(png),
                                   str(C / '.frg_check.png')], capture_output=True, text=True)
             print('yes' if cmp.returncode == 0 else 'no: ' + cmp.stdout.strip())
         else:

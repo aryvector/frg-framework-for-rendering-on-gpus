@@ -14,12 +14,12 @@ layer 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C, TESTS, MODE = Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3]
 assert MODE in ('judge', 'matrix'), MODE
-H = Path('C:/tmp/bundle')
+H = Path(REF_DIR)
 HERE = Path(__file__).resolve().parent
 W = Path(tempfile.mkdtemp(prefix='j113-', dir='C:/tmp'))   # not under the user's folder: no account name in the output
 shutil.copytree(C, W / 'course', ignore=shutil.ignore_patterns('build', '.frg', 'lessons'))

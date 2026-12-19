@@ -17,8 +17,9 @@ Each name starts with the build step whose rule it breaks. "9 check: on past a w
 plan's vectors in an ordinary build: what lies there decides whether a test fails."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 # ValidateFrame's last two checks, the pairs and then history, as one block of the reference, to swap them
 PAIRS_AT = '    for (size_t x = 0; x < n; ++x)\n        for (size_t y = x + 1; y < n; ++y)'

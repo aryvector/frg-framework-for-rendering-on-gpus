@@ -1,4 +1,4 @@
-// Lesson 98's traces, each with a check for every state its comments claim (frgtools/traces.py 98 runs them).
+// Lesson 98's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 98 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/FrameGraph/FramePlan.cpp), which is linked first, so the answer's
 // definitions are what runs; ResourceLifetimes (Lesson 65) and PlanAliases (Lesson 94) are the reference's. No GPU.

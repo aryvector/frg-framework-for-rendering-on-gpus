@@ -15,7 +15,6 @@ kept in frgtools/pre-style4/renders-linux/07."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 sys.stdout.reconfigure(newline='\n')                  # claims.out has the same line ends on every system
 

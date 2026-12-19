@@ -1,4 +1,4 @@
-// Lesson 40's checks for frgtools/traces.py 40. A shader lesson: its code blocks are GLSL, a formula and shell commands,
+// Lesson 40's checks for maintainer/tools/traces.py 40. A shader lesson: its code blocks are GLSL, a formula and shell commands,
 // which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure40.py and turn/variants.py run them).
 // What this file checks:
 //   byhand_blocks_are_the_files: Step 8's declarations and Step 11's answer are, character for character, the answer
@@ -20,8 +20,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 const double kPi = 3.14159265358979;
 
 std::string ReadFile(const std::string& path)
@@ -690,7 +690,7 @@ TRACE(byhand_step12_run)
     CHECK(In(ReadFile(L + "46/lesson.md"), "title: Gamma and colour spaces"));
     CHECK(In(Fold(ReadFile(L + "120/lesson.md")), "`sky.rmiss`, **miss 0**: the colour of the sky in the ray's direction"));
     // the warm-up: fixit 39a's colleague gives GGX the roughness itself
-    CHECK(In(ReadFile("C:/tmp/bundle/fixits/39a/page.md"), "a = kRoughness"));
+    CHECK(In(ReadFile(FRGP_REPO "/reference/fixits/39a/page.md"), "a = kRoughness"));
     CHECK(Says("say which number GGX's distribution is written in, the roughness or its square."));
     CHECK(In(Page, "\n@fixit 39a\n"));
 }

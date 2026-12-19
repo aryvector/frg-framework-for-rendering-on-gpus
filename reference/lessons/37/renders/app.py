@@ -11,10 +11,10 @@ validation layer the loader finds, and the compiler's own line.
 It reads the maintainer's reference engine, not in your copy, so it does not ship (renders/.noship); app.out ships."""
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); R = Path(__file__).resolve().parent; H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']
 W = Path(tempfile.mkdtemp(prefix='app37-'))
 APP = W / 'Apps' / 'Clear'

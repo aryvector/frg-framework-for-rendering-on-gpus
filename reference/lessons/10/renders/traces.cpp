@@ -1,4 +1,4 @@
-// Lesson 10's traces, each with a check for every state its comments claim (frgtools/traces.py 10 runs them).
+// Lesson 10's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 10 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // Result's templates come from the answer (answer/include/Core/Result.hpp); the lesson's .cpp files are the answer's
 // own (answer/src, linked by traces.py ahead of the reference engine, which gives what earlier lessons wrote). The GPU traces run on this machine's lavapipe
@@ -88,7 +88,7 @@ TRACE(byhand_step20_child)
 }
 // Not _spawnve: when this process's environment has no "=C:" drive entry (Python and MSYS start it without one), the
 // UCRT's _spawnve reads past the end of the block it builds and crashes about one run in two (0xC0000005 in
-// construct_environment_block, 3 December 2026: frgtools/flake10env.py). CreateProcessA takes the block as written.
+// construct_environment_block, 3 December 2026: maintainer/tools/flake10env.py). CreateProcessA takes the block as written.
 static int EmptyInChild()
 {
     char* self = nullptr;

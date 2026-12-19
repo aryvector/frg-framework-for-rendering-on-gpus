@@ -1,4 +1,4 @@
-// Lesson 53's traces, each with a check for every state its comments claim (frgtools/traces.py 53 runs them).
+// Lesson 53's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 53 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. This is a testing lesson: the traces call the
 // code under test, ImageStats (the course's testing/53-checking-results/subject/ImageStats.cpp), from outside, and what
 // each planted bug (planted/01.cpp to 07.cpp) does with the same calls. Each planted file is compiled here as it is,
@@ -18,51 +18,51 @@
 #include <random>
 #include <vector>
 
-#include "C:/home/you/gpud-course/testing/53-checking-results/subject/ImageStats.cpp"
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/PlantedSpirv.hpp"
+#include "course/testing/53-checking-results/subject/ImageStats.cpp"
+#include "course/testing/53-checking-results/planted/PlantedSpirv.hpp"
 // Each planted file includes subject/ImageStats.cpp with one shader's macro defined: the three are cleared first, so
 // the other two take ImageStats.cpp's defaults again.
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug01 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/01.cpp"
+#include "course/testing/53-checking-results/planted/01.cpp"
 }
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug02 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/02.cpp"
+#include "course/testing/53-checking-results/planted/02.cpp"
 }
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug03 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/03.cpp"
+#include "course/testing/53-checking-results/planted/03.cpp"
 }
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug04 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/04.cpp"
+#include "course/testing/53-checking-results/planted/04.cpp"
 }
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug05 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/05.cpp"
+#include "course/testing/53-checking-results/planted/05.cpp"
 }
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug06 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/06.cpp"
+#include "course/testing/53-checking-results/planted/06.cpp"
 }
 #undef FRG_STATS_TONEMAP
 #undef FRG_STATS_MEAN
 #undef FRG_STATS_HISTOGRAM
 namespace Bug07 {
-#include "C:/home/you/gpud-course/testing/53-checking-results/planted/07.cpp"
+#include "course/testing/53-checking-results/planted/07.cpp"
 }
 
 using namespace FRG::Core;

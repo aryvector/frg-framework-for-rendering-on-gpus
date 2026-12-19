@@ -1,4 +1,4 @@
-// Lesson 29's checks for frgtools/traces.py 29. A shader lesson: its code blocks are GLSL, a formula and shell commands,
+// Lesson 29's checks for maintainer/tools/traces.py 29. A shader lesson: its code blocks are GLSL, a formula and shell commands,
 // which renders/variants.py lists in NOT_CODE (the simulation, measure29.py, claims.py and turn/variants.py run them).
 // What this file checks:
 //   byhand_blocks_are_the_files: Step 9's given lines and Step 12's answer are, character for character, the answer
@@ -18,8 +18,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/";
-const std::string C = "/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {

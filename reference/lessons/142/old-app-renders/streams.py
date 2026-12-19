@@ -14,9 +14,10 @@
 import math, os, re, subprocess, sys
 from pathlib import Path
 from PIL import Image
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 W = Path(sys.argv[1]).resolve(); N = int(sys.argv[2]); STREAMS = int(sys.argv[3]); WANT = sys.argv[4:]
-REF = Path(f'/tmp/bundle/reference_apps/lesson{N}')
+REF = Path(f'{REF_DIR}/reference_apps/lesson{N}')
 APP = W / 'apps' / f'lesson{N}'
 SEED = 'PixelRng(uint(px.x), uint(px.y), uint(size.x), 0u)'
 

@@ -464,7 +464,7 @@ std::string WithoutEdges(std::string s)
     if (a == std::string::npos || b == std::string::npos) std::exit(1);
     return s.erase(a, b + 6 - a);
 }
-std::string Given(const char* name) { return File(std::string("/tmp/bundle/reference_apps/lesson97/") + name); }
+std::string Given(const char* name) { return File(std::string(FRGP_REPO "/reference/reference_apps/lesson97/") + name); }
 const std::string kFullScreen = "#version 450\nvoid main() { gl_Position = vec4(vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2) * 2.0 - 1.0, 0.0, 1.0); }\n";
 
 constexpr uint32_t W = 256u, H = 128u;
@@ -631,7 +631,7 @@ Result Frame(const Gpu& gpu, const Mesh& mesh, const std::string& gbufferFrag, V
     const VkPipeline gGeometry = Make(gpu, vert, gbufferFrag, true, {VK_FORMAT_R8G8B8A8_UNORM, normalFormat}, true, empty);
     const VkPipeline gLight = Make(gpu, kFullScreen, Given("lighting.frag"), false, {VK_FORMAT_R8G8B8A8_UNORM}, false, lightLayout);
     const VkPipeline vGeometry = Make(gpu, vert, Given("vis.frag"), true, {VK_FORMAT_R32_UINT}, true, empty);
-    const VkPipeline vResolve = Make(gpu, kFullScreen, WithoutEdges(File("/tmp/bundle/reference_apps/lesson97/shader.frag")), false, {VK_FORMAT_R8G8B8A8_UNORM},
+    const VkPipeline vResolve = Make(gpu, kFullScreen, WithoutEdges(File(FRGP_REPO "/reference/reference_apps/lesson97/shader.frag")), false, {VK_FORMAT_R8G8B8A8_UNORM},
                                      false, resolveLayout);
     VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qi.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;

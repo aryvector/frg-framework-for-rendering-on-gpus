@@ -6,6 +6,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys, tempfile
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -117,7 +118,7 @@ def rm(*paths):
 
 D = HERE
 B = tempfile.mkdtemp(prefix='halfmean-').replace('\\', '/')
-G = 'C:/tmp/bundle/generators/test53/good'
+G = f'{REF_DIR}/generators/test53/good'
 st, out = run(['glslangValidator', '-V', '--target-env', 'vulkan1.3', f'{G}/tonemap.comp', '-o', f'{B}/tonemap.spv'], out='null')
 st, out = run(['glslangValidator', '-V', '--target-env', 'vulkan1.3', f'{G}/mean.comp', '-o', f'{B}/mean.spv'], out='null')
 st, out = run(['glslangValidator', '-V', '--target-env', 'vulkan1.3', f'{D}/halfmean.comp', '-o', f'{B}/half.spv'], out='null')

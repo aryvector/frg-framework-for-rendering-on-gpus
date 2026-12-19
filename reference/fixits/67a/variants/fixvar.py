@@ -7,12 +7,12 @@ Run on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 (validation layer 1.4.
 import re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C, HERE = Path(sys.argv[1]).resolve(), Path(__file__).resolve().parent
 H = HERE.parent.parent.parent                                   # the bundle
-W = Path(tempfile.mkdtemp(prefix='fixvar-', dir='C:/tmp/work-0'))
+W = Path(tempfile.mkdtemp(prefix='fixvar-', dir=SCRATCH_DIR))
 course = W / 'course'
 shutil.copytree(C, course, ignore=lambda d, names: ['lessons'] if Path(d) == C else [])
 shutil.copytree(H / 'engine_reference' / 'include', course / 'frg' / 'include', dirs_exist_ok=True)

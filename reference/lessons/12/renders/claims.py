@@ -48,7 +48,6 @@ print('edges swapped against mix the wrong way round:', 'no pixel differs' if bo
 # A failing check's output, with --verbose (Step 9's task): run from a scratch folder, so shadertool's
 # .frg_check.png lands there; FRG_NO_RECORD keeps learner progress unwritten. COURSE is the first argument.
 if len(sys.argv) > 1:
-    sys.path.insert(0, 'C:/home/you/frgtools')
     from wintools import bat_env
     with tempfile.TemporaryDirectory() as w:
         r = subprocess.run(['cmd', '/c', str(Path(sys.argv[1]) / 'shadertool.bat'), '--file', str(V / 'step_a_hard_edge.frag'), '--check',

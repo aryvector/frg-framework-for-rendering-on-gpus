@@ -22,7 +22,7 @@ using namespace FRG::Pipelines;
 using namespace FRG::Rasterizer;
 
 namespace {
-const std::string kDir = "/tmp/bundle/generators/test25/";
+const std::string kDir = FRGP_REPO "/reference/generators/test25/";
 using Tri = std::array<FramebufferPosition, 3>;
 
 GraphicsPipelineBuilder Pipe(const char* frag, bool additive, VkFormat depth = VK_FORMAT_UNDEFINED,

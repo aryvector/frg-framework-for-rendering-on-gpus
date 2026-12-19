@@ -8,9 +8,9 @@ each run opens a window on the desktop for its frames (lavapipe on Windows has n
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import REF_DIR, SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -132,22 +132,22 @@ def rm(*paths):
         elif os.path.lexists(p): os.remove(p)
 
 
-WORK = 'C:/tmp/work-0/window131'
+WORK = f'{SCRATCH_DIR}/window131'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
 for x in ['a', 'b']:
     d = f'{WORK}/{x}'
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'C:/tmp/bundle/lessons/131/answer/{x}', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{REF_DIR}/lessons/131/answer/{x}', d], out='null')
     ps0 = st
     cp(f'{C}/Apps/131{x}/expected.spec', f'{d}/')
     print(f'==== 131{x} --window')
     ps0 = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--window'], C, glfw=True)
         out = text
     ps0 = code
-    # the app's folder as given and as Windows resolves it (C:/tmp/work-0 is a junction): the log names the second
+    # the app's folder as given and as Windows resolves it (in case a folder on the way is a junction): the log names the second
     for p in (d, os.path.realpath(d).replace('\\', '/')):
         out = out.replace(p + '/', '').replace(p + '\\', '').replace(p.replace('/', '\\') + '\\', '')   # glslang names the shader with backslashes
     g1 = grep(out, '^$', v=True)

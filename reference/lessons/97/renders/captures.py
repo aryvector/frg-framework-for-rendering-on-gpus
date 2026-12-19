@@ -8,9 +8,10 @@ import re, subprocess, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
-WORK = Path('C:/tmp/work-0/appvariants97')   # where appvariants.py keeps each run's app, capture and all
+WORK = Path(f'{SCRATCH_DIR}/appvariants97')   # where appvariants.py keeps each run's app, capture and all
 NAMES = ['a20-full-size-targets', 'a22-no-depth-barrier', 'a23-no-hand-over', 'a24-linear-sampler', 'b21-no-det',
          'b23-no-gram-schmidt', 'b26-no-hand-over']
 
@@ -35,7 +36,7 @@ def main():
           f' pixels where the two upper halves are more than 1 level apart: {halves(ref["a"])}')
     for name in NAMES:
         p = picture(WORK / name / 'Output/RunApps/capture.png')
-        cmp = subprocess.run([sys.executable, 'C:/home/you/frgtools/piccmp.py', str(WORK / name / 'Output/RunApps/capture.png'),
+        cmp = subprocess.run([sys.executable, f'{TOOLS_DIR}/piccmp.py', str(WORK / name / 'Output/RunApps/capture.png'),
                               str(HERE / f'reference-{name[0]}.png')], stdout=subprocess.PIPE, text=True).stdout
         print(f'{name} against reference-{name[0]}.png, piccmp.py: {cmp.splitlines()[0].rsplit(": ", 1)[1]}')
         if name.startswith('a20'):

@@ -9,14 +9,14 @@ Under each run: refapp's own lines, without the paragraphs under a failed check 
 empty lines; `exit:` and refapp's exit code; then the app's own log lines that say which path it took and the subgroups
 it found."""
 import glob, os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 ANSWER = HERE + '/../answer'
-WORK = 'C:/tmp/work-0/appvariants153'
+WORK = f'{SCRATCH_DIR}/appvariants153'
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs for the apps built here
 sys.stdout.reconfigure(line_buffering=True)
 
@@ -35,7 +35,7 @@ def skip_hints(text):
 def run(name, app, patch):
     d = f'{WORK}/{name}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], check=True,
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], check=True,
                    capture_output=True)
     shutil.copy(f'{C}/Apps/153{app}/expected.spec', d)
     print('==== ' + name)
@@ -43,7 +43,7 @@ def run(name, app, patch):
         with open(patch, encoding='utf-8') as f: sys.stdout.write(''.join(f.readlines()[:2]))   # Mistake, Topic
         if subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d).returncode:
             print('the patch does not apply'); return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
     for folder in {d, os.path.realpath(d)}:   # the run's folder, under either of its names, is left out of every path
         for form in {folder.replace('\\', '/'), folder.replace('/', '\\')}:

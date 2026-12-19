@@ -21,8 +21,9 @@ The reference has two Allocate functions: the one with a variable count is its o
 are aimed at the one-argument Allocate, which the tests call, by search strings that occur in it alone."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SRC = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 # The one-argument Allocate's check of the impossible set, and its fits: the comment makes them its own.

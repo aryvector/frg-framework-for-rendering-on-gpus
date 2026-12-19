@@ -16,7 +16,6 @@ from PIL import Image
 C = Path(sys.argv[1]).resolve()
 R = Path(__file__).resolve().parent
 A = R.parent / 'shaders' / 'step-10.frag'
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 # The agent's environment sets NoDefaultCurrentDirectoryInExePath; a learner's prompt does not, and without it a
 # command prompt finds shadertool.bat in the folder it is in.

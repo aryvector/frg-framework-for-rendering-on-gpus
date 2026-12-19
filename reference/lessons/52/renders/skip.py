@@ -2,14 +2,15 @@
 with TestEngine.bat's flags, run on this GPU seen through the pretend layer without imageCubeArray, the way the judge
 runs its smaller GPU (the validation layer above the pretend one). Prints the summary line, as TestEngine shows it.
     python skip.py <the course folder> > skip.out      (in a shell where cl runs: a VS Developer prompt)
-It reads the maintainer's reference engine (C:/tmp/bundle/engine_reference), not in your copy, so it does not ship
+It reads the maintainer's reference engine (reference/engine_reference), not in your copy, so it does not ship
 (renders/.noship); skip.out ships.
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader and validation
 layer 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device."""
 import os, shutil, subprocess, sys, tempfile
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C = os.path.abspath(sys.argv[1])   # the course folder
-H = 'C:/tmp/bundle/engine_reference'
+H = f'{REF_DIR}/engine_reference'
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the program built here
 W = tempfile.mkdtemp(prefix='skip52-')

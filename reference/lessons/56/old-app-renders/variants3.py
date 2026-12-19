@@ -6,7 +6,8 @@
     python3 variants3.py SCRATCH_COURSE > variants3.out     (SCRATCH_COURSE's parent holds keep56/: README.md, expected.spec)"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson56')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson56')
 APP = W / 'apps' / 'lesson56'
 V = [
     ('the reference app, unchanged', []),

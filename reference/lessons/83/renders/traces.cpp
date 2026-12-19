@@ -1,4 +1,4 @@
-// Lesson 83's traces, each with a check for every state its comments claim (frgtools/traces.py 83 runs them).
+// Lesson 83's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 83 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine (Colour, Lesson 22's strips,
 // Lesson 55's DispatchFor, Lesson 82's checks, CpuRandom and the shapes, FlippedViewport), and work the shaders'
@@ -40,7 +40,7 @@ static long Stored(float of1) { return std::lround(of1 * 255.0f); }   // a value
 // The line of renders/features.out (vulkaninfo on this machine's lavapipe, features.py) that starts with key.
 static std::string FeaturesLine(const std::string& key)
 {
-    std::ifstream in("C:/tmp/bundle/lessons/83/renders/features.out");
+    std::ifstream in(FRGP_REPO "/reference/lessons/83/renders/features.out");
     for (std::string line; std::getline(in, line);)
         if (line.rfind(key, 0) == 0) return line;
     return "";

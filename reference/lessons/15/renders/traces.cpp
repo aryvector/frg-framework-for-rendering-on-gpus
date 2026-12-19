@@ -1,4 +1,4 @@
-// Lesson 15's traces, each with a check for every state its comments claim (frgtools/traces.py 15 runs them).
+// Lesson 15's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 15 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // They run the lesson's own answer (answer/src, linked before the reference engine, which gives the earlier lessons'
 // code); the GPU traces run on this machine's lavapipe (llvmpipe, Vulkan 1.4.318), with the validation layer the loader

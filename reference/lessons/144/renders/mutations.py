@@ -18,8 +18,9 @@ is ended, and the last two lines it had printed are shown. A name ending "(passe
 wider arithmetic gives the same low 32 bits. The first line names the validation layer that ran."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LOOP = "    for (; i; i >>= 1u, v ^= v >> 1u) if (i & 1u) r ^= v;"
 PERM = "    x += seed; x ^= x * 0x6c50b47cu; x ^= x * 0xb82f1e52u; x ^= x * 0xc7afe638u; x ^= x * 0x8d22f6e6u;"

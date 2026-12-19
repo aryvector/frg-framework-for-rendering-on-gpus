@@ -24,8 +24,9 @@ Each name starts with the build step whose rule it breaks.
 Moved to Windows on 17 December 2026, the list of mutations unchanged."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 # the extension's problem, as the reference words it: the whole line, whatever its sentence says after the name

@@ -1,4 +1,4 @@
-// Lesson 13's checks for frgtools/traces.py 13. A shader lesson: its code blocks are GLSL, two formulas, machine code
+// Lesson 13's checks for maintainer/tools/traces.py 13. A shader lesson: its code blocks are GLSL, two formulas, machine code
 // and shell commands, which renders/variants.py lists in NOT_CODE (make.py, checks.py, claims.py, the simulation and
 // turn/variants.py render and run them). What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, part of the file that ran
@@ -17,7 +17,7 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/13/";
+const std::string L = FRGP_REPO "/reference/lessons/13/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -249,7 +249,7 @@ TRACE(byhand_step8_questions)
 
 TRACE(byhand_step9_spec_and_mistakes)
 {
-    const std::string spec = ReadFile("/home/you/gpud-course/shader-specs/lesson13.spec");
+    const std::string spec = ReadFile(FRGP_REPO "/course/shader-specs/lesson13.spec");
     CHECK(In(spec, "render size 200 200"));
     CHECK(In(spec, "pixel 169 100 rgb 255 204 127 tol 8") && In(spec, "pixel 149 149 rgb 255 204 128 tol 8"));
     CHECK(In(spec, "pixel 29 100 rgb 255 204 127 tol 8") && In(spec, "pixel 149 50 rgb 255 204 127 tol 8"));

@@ -1,4 +1,4 @@
-// Lesson 35's checks for frgtools/traces.py 35. A shader lesson: its code blocks are GLSL, a formula and a shell
+// Lesson 35's checks for maintainer/tools/traces.py 35. A shader lesson: its code blocks are GLSL, a formula and a shell
 // command, which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure35.py and turn/variants.py
 // run them). What this file checks:
 //   byhand_blocks_are_the_files: Step 12's declarations and answer are, character for character, the answer
@@ -19,8 +19,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 const double Pi = 3.14159265358979;
 
 std::string ReadFile(const std::string& path)
@@ -539,7 +539,7 @@ TRACE(byhand_other_lessons)
 TRACE(byhand_fixit_35a)
 {
     // fixit 35a (on Lesson 36's page): the factor on the whole material; its run, and the numbers its text gives
-    const std::string F = "C:/tmp/bundle/fixits/35a/";
+    const std::string F = FRGP_REPO "/reference/fixits/35a/";
     const std::string page = Fold(ReadFile(F + "page.md"));
     const std::string broken = ReadFile(F + "broken.txt");
     CHECK(In(broken, "  0 of 3 passing.") && In(ReadFile(F + "fixed.txt"), "  3 of 3 passing."));

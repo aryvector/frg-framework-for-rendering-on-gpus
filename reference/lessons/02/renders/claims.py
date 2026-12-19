@@ -11,7 +11,7 @@ What it measures:
    shader in Lessons 02 to 20's shaders/ and turn/ folders, counted.
 
 How to run it (it works in a temporary folder of its own, so no shadertool output lands in the course folder):
-    python3 claims.py [COURSE] > claims.out          COURSE defaults to C:/home/you/gpud-course
+    python3 claims.py [COURSE] > claims.out          COURSE defaults to course
 
 The machine: Windows 11, the Vulkan SDK 1.4.357 (glslangValidator, spirv-dis, vulkaninfoSDK), Mesa 25.2.8's lavapipe,
 llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318. shadertool.bat runs as the learner runs it, through cmd, with Git's
@@ -19,13 +19,13 @@ Unix tools off PATH (wintools.bat_env)."""
 import os, re, shutil, subprocess, sys, tempfile, warnings
 from collections import Counter
 from pathlib import Path
+from frgpaths import COURSE_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 warnings.simplefilter('ignore', DeprecationWarning)
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 
 L = Path(__file__).resolve().parents[1]
-C = Path(sys.argv[1] if len(sys.argv) > 1 else 'C:/home/you/gpud-course').resolve()
+C = Path(sys.argv[1] if len(sys.argv) > 1 else COURSE_DIR).resolve()
 SDK = Path(os.environ['VK_SDK_PATH']) / 'Bin'
 ENV = bat_env({'FRG_NO_RECORD': '1'})
 D = Path(tempfile.mkdtemp())

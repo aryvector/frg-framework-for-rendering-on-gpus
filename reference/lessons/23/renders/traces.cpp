@@ -1,4 +1,4 @@
-// Lesson 23's traces, each with a check for every state its comments claim (frgtools/traces.py 23 runs them).
+// Lesson 23's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 23 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // The lesson answer's own .cpp files (Device.cpp, GraphicsPipelineBuilder.cpp, LinesAndPoints.cpp) are linked first;
 // the rest is the reference engine. The GPU traces run on this machine's lavapipe (llvmpipe, Vulkan 1.4.318) with
@@ -14,7 +14,7 @@
 #include <Shaders/ShaderModule.hpp>
 #include <vulkan/vulkan.h>
 #include "trace_support.hpp"
-#include "/home/you/gpud-course/frg/tests/Test23Spirv.hpp"
+#include "course/frg/tests/Test23Spirv.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -113,7 +113,7 @@ TRACE(byhand_part1)
     {
         std::vector<std::string> lines;
         {
-            FILE* f = std::fopen("/tmp/bundle/lessons/23/renders/make.out", "r");
+            FILE* f = std::fopen(FRGP_REPO "/reference/lessons/23/renders/make.out", "r");
             char buf[512];
             while (f && std::fgets(buf, sizeof buf, f)) lines.push_back(buf);
             if (f) std::fclose(f);

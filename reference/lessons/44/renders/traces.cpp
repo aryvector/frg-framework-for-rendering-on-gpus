@@ -1,4 +1,4 @@
-// Lesson 44's checks for frgtools/traces.py 44. A shader lesson: its code blocks are maths notation, GLSL and shell
+// Lesson 44's checks for maintainer/tools/traces.py 44. A shader lesson: its code blocks are maths notation, GLSL and shell
 // commands, which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure44.py and
 // turn/variants.py run them).
 // What this file checks:
@@ -24,8 +24,8 @@
 #define MINUS "\xE2\x88\x92"
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -619,7 +619,7 @@ TRACE(byhand_other_lessons)
     CHECK(In(StepOf("04", 1), "layout(push_constant)") || In(Fold(ReadFile(L + "04/lesson.md")), "layout(push_constant) uniform PC"));
     CHECK(!Says("every member"));
     // the warm-up: fixit 43a's right half looks like the left
-    const std::string f43 = Fold(ReadFile("C:/tmp/bundle/fixits/43a/page.md"));
+    const std::string f43 = Fold(ReadFile(FRGP_REPO "/reference/fixits/43a/page.md"));
     CHECK(In(f43, "yet the right half looks exactly like the left."));
     CHECK(In(f43, "is 1 - z computed from a depth that has already been rounded?"));
     CHECK(In(Page, "@fixit 43a\n"));

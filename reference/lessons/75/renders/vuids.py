@@ -1,12 +1,13 @@
 """What the validation layer named in each run of appvariants.py: every VUID and hazard in the run's own log (the lines
 of appvariants.out are cut at the terminal's width), with how many times, run by run.
-Reads the runs' folders, C:/tmp/work-0/appvariants75/<run>/Build/run.log, as the last appvariants.py left them.
+Reads the runs' folders, work/scratch/appvariants75/<run>/Build/run.log, as the last appvariants.py left them.
     python vuids.py > vuids.out
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader, validation layer
 1.4.357 and tools) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. Converted by
 sh2py.py from the script of the same name."""
 import os, re, sys
 import glob as globmod
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 st = 0   # the last exit status
@@ -92,7 +93,7 @@ def globs(pattern):
     return [p.replace('\\', '/') for p in sorted(globmod.glob(pattern))] or [pattern]
 
 
-W = 'C:/tmp/work-0/appvariants75'
+W = f'{SCRATCH_DIR}/appvariants75'
 for d in [*globs(f'{W}/*/')]:
     name = os.path.basename(d.rstrip('/'))
     g2 = grep(cat(f'{d}/Build/run.log', missing_ok=True), 'VUID-[A-Za-z0-9_-]*|SYNC-HAZARD-[A-Z_-]*', o=True)

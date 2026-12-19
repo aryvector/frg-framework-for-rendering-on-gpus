@@ -5,6 +5,7 @@ Run on Windows 11 with the Vulkan SDK 1.4.357 (glslangValidator 16.4.0). It read
 files), not in your copy, so it does not ship (renders/.noship). Ported by hand from glsl.sh (15 December 2026)."""
 import os, re, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 GLSLANG = Path(os.environ['VULKAN_SDK']) / 'Bin' / 'glslangValidator.exe'
@@ -25,7 +26,7 @@ def write(name, text):
 
 
 with tempfile.TemporaryDirectory() as t:
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(HERE.parent / 'answer' / 'a'), t + '/a'],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(HERE.parent / 'answer' / 'a'), t + '/a'],
                    capture_output=True)
     S = Path(t) / 'a' / 'Source' / 'Shaders'
     os.chdir(t)

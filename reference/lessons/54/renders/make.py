@@ -12,12 +12,12 @@ import ctypes, os, shutil, subprocess, sys, tempfile
 from ctypes import wintypes
 from pathlib import Path
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 sys.stdout.reconfigure(line_buffering=True)
 C = Path(sys.argv[1]).resolve()
-H = Path('C:/tmp/bundle')
+H = Path(REF_DIR)
 HERE = Path(__file__).resolve().parent
 SDK = os.environ['VULKAN_SDK']
 W = Path(tempfile.mkdtemp(prefix='make54-'))

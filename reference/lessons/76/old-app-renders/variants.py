@@ -1,4 +1,4 @@
-"""Needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson76) and a scratch course with the
+"""Needs the maintainer's files: the reference app (reference/reference_apps/lesson76) and a scratch course with the
     reference engine. A learner's course has neither; this script is here so that what the page cites can be read.
     Lesson 76: what RunApps says of the reference app changed one way at a time, on a scratch course with the reference engine.
     The scratch course's path is taken out of what is printed, as appsim.py does: the paths read from the course folder.
@@ -7,7 +7,8 @@
     python3 variants.py SCRATCH_COURSE > variants.out     (SCRATCH_COURSE: run_reference_apps.sh's copy, already set up)"""
 import re, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson76')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson76')
 APP = W / 'apps' / 'lesson76'
 V = [
     ('the reference app, unchanged', None, None, None),

@@ -1,4 +1,4 @@
-// Lesson 20's checks for frgtools/traces.py 20. A shader lesson: its code blocks are GLSL, commands and a formula,
+// Lesson 20's checks for maintainer/tools/traces.py 20. A shader lesson: its code blocks are GLSL, commands and a formula,
 // which renders/variants.py lists in NOT_CODE. What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, the file it says it is (the
 //     answer's two shaders) or the part turn/variants.py ran (the given declarations); each command is what claims.py typed.
@@ -26,8 +26,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/20/";
-const std::string C = "/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/20/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -375,7 +375,7 @@ TRACE(byhand_step5_listing)
     // the ternary's reminder (Lesson 12, Step 5) and the shaders the page names
     CHECK(Has(ReadFile(L + "renders/ternary.frag"), "?"));
     CHECK(Has(ReadFile(L + "renders/switch.frag"), "switch ("));
-    CHECK(Has(ReadFile("/tmp/bundle/lessons/12/lesson.md"), "@details Need a reminder? The ternary"));
+    CHECK(Has(ReadFile(FRGP_REPO "/reference/lessons/12/lesson.md"), "@details Need a reminder? The ternary"));
 }
 
 TRACE(byhand_step8_and_questions)
@@ -429,7 +429,7 @@ TRACE(byhand_step8_and_questions)
     CHECK(Has(vars, "agree.frag at 322 by 200: the last pixel left of the split is 160; pixels in a subgroup whose lanes "
                     "disagree: 800, so 100 subgroups, in columns [160, 161, 162, 163]"));
     CHECK(Has(vars, "agree.frag at 321 by 200: the last pixel left of the split is 159; pixels in a subgroup whose lanes disagree: 0"));
-    CHECK(Has(ReadFile("/tmp/bundle/lessons/19/renders/make.out"), "row 100 x 160 to 167: [0, 1, 4, 5, 0, 1, 4, 5]"));
+    CHECK(Has(ReadFile(FRGP_REPO "/reference/lessons/19/renders/make.out"), "row 100 x 160 to 167: [0, 1, 4, 5, 0, 1, 4, 5]"));
 }
 
 TRACE(byhand_step10_mistakes)

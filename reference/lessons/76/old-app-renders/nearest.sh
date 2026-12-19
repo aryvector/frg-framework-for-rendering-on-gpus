@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Needs the maintainer's files: the reference app (/tmp/bundle/reference_apps/lesson76) and a scratch course with
+R="$(cd "$(dirname "$0")/../../.." && pwd)"   # the reference folder
+# Needs the maintainer's files: the reference app (reference/reference_apps/lesson76) and a scratch course with
 # the reference engine. A learner's course has neither; this script is here so that what the page cites can be read.
 # Lesson 76: the reference app as it is, run on a scratch course (run_reference_apps.sh's copy), its feedback row
 # printed: nearest.sh SCRATCH_COURSE > nearest.txt
 set -u
 S=$1
-cp /tmp/bundle/reference_apps/lesson76/* "$S/apps/lesson76/"
+cp $R/reference_apps/lesson76/* "$S/apps/lesson76/"
 true
 (cd "$S" && FRG_NO_RECORD=1 ./RunApps.sh 76 > /dev/null 2>&1)
 python3 - "$S/apps/lesson76/build/out.png" <<'P'
@@ -33,4 +34,4 @@ for y in range(h):
         for x in range(w):
             print(f'    column {x:2d}, level {x / 2:3.1f}: {"red" if line[4 * x] == 255 else "black"}')
 P
-cp /tmp/bundle/reference_apps/lesson76/* "$S/apps/lesson76/"
+cp $R/reference_apps/lesson76/* "$S/apps/lesson76/"

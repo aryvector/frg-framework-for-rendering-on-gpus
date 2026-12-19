@@ -5,7 +5,6 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools) and the Vulka
 maintainer's files (refapp.py and the reference framework), not in your copy, so it does not ship (renders/.noship)."""
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: refapp
 from refapp import framework, APP_FLAGS
 
 HERE = os.path.dirname(os.path.abspath(__file__))

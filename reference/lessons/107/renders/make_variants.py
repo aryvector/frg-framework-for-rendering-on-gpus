@@ -8,10 +8,11 @@ Each patch starts with two lines patch ignores: the mistake in words, and the le
 edit must find its text exactly once, or this script stops: a variant that no longer matches the app is not written."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 
 I = 'Inspector.cpp'; C = 'Shaders/check.comp'; G = 'Shaders/generate.comp'; V = 'Shaders/shape.vert'
 F = 'Fireflies.cpp'; H = 'Fireflies.hpp'; M = 'Shaders/meadow.frag'

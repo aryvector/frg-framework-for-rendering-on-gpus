@@ -11,14 +11,14 @@ reads the maintainer's files (the answers, refapp.py and unmark.py), not in your
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp, unmark
 from wintools import Lock
 from refapp import refapp, spec_value
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 ANSWER = HERE + '/../answer'
-WORK = 'C:/tmp/work-0/pictures85'
+WORK = f'{SCRATCH_DIR}/pictures85'
 IMAGES = C + '/lessons/images'
 SDK = os.environ['VULKAN_SDK']
 os.makedirs(WORK, exist_ok=True); os.makedirs(IMAGES, exist_ok=True)
@@ -46,7 +46,7 @@ def differ(a, b):
 
 def fresh(d, app, step=None):
     shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d] + ([str(step)] if step else []),
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d] + ([str(step)] if step else []),
                    capture_output=True, check=True)
     shutil.copy(f'{C}/Apps/85{app}/expected.spec', d)
 
@@ -56,14 +56,14 @@ def hand(app, step):
     d = f'{WORK}/{app}-step-{step}'
     fresh(d, app, step)
     print(f'==== 85{app} as after Step {step}, run by hand')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], C)
     if code: print('    did not build'); return
     args = spec_value(Path(f'{d}/expected.spec'), 'args').split()
     out = f'{d}/out'
     os.makedirs(out, exist_ok=True)
     env = {**os.environ, 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         r = subprocess.run([f'{d}/Build/app.exe', '--output_folder', out, '--output_image', f'{out}/capture.png'] + args,
                            cwd=f'{d}/Build', capture_output=True, text=True, errors='replace', env=env)
     log = r.stdout + r.stderr
@@ -90,7 +90,7 @@ def variant(name, app, patch=None, edit=None):
         with open(patch, encoding='utf-8') as f: print('    ' + f.readline().rstrip())
         r = subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d, capture_output=True, text=True)
         if r.returncode: print('    the patch does not apply'); return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
     for l in text.splitlines():
         if re.search(r'passing|FAILED|exit code', l): print('    ' + l.strip())

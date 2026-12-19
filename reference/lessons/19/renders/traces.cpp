@@ -1,4 +1,4 @@
-// Lesson 19's checks for frgtools/traces.py 19. A shader lesson: its code blocks are GLSL, a formula and shell
+// Lesson 19's checks for maintainer/tools/traces.py 19. A shader lesson: its code blocks are GLSL, a formula and shell
 // commands, which renders/variants.py lists in NOT_CODE. What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, a file that was compiled and
 //     run against both specs (shaders/step-10.frag, and Step 10's declarations as turn/variants.py ran them); each
@@ -18,8 +18,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/19/";
-const std::string C = "/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/19/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -175,11 +175,11 @@ TRACE(byhand_step2_operations)
     // the extension left out: glslang names the function and the extension
     CHECK(Has(kMake[14], "'subgroupAdd' : required extension not requested"));
     // Lesson 06, Step 4's table: Basic is bit 0, Quad the last of bits 4 to 7
-    const std::string l06 = ReadFile("/tmp/bundle/lessons/06/lesson.md");
+    const std::string l06 = ReadFile(FRGP_REPO "/reference/lessons/06/lesson.md");
     CHECK(Has(l06, "| 0 | 1 | `Basic` |") && Has(l06, "| 4 to 7 | 16 to 128 | `Shuffle`, `ShuffleRelative`, `Clustered`, `Quad` |"));
     CHECK(Has(l06, "## Step 4 · A set of bits deserves a type"));
     // Lesson 18, Step 2's words on #extension, which the page repeats
-    CHECK(Has(ReadFile("/tmp/bundle/lessons/18/lesson.md"), "`require` makes the compiler stop with an error if it does not"));
+    CHECK(Has(ReadFile(FRGP_REPO "/reference/lessons/18/lesson.md"), "`require` makes the compiler stop with an error if it does not"));
 }
 
 TRACE(byhand_step3_lanes)
@@ -210,7 +210,7 @@ TRACE(byhand_step4_partfull)
     // clip space: corners (-1,-1), (3,-1), (-1,3); long edge x + y = 2 meets x = 2 at (2, 0) and y = 2 at (0, 2)
     CHECK(3 + -1 == 2 && -1 + 3 == 2 && 2 + 0 == 2 && 0 + 2 == 2);
     // Lesson 18, Step 2 gives those corners
-    CHECK(Has(ReadFile("/tmp/bundle/lessons/18/lesson.md"), "puts the three in clip space at (-1, -1), (3, -1) and (-1, 3)"));
+    CHECK(Has(ReadFile(FRGP_REPO "/reference/lessons/18/lesson.md"), "puts the three in clip space at (-1, -1), (3, -1) and (-1, 3)"));
     // the helpers box: 40 pixels counted 1
     CHECK(counts[1] == 40);
 }
@@ -348,7 +348,7 @@ TRACE(byhand_step10_task_checks)
     CHECK(Has(spec, "a full subgroup up to 41 pixels wide, or one cut by a straight edge up to 32 pixels wide in blocks of 1, 2 or 4 rows"));
     CHECK(!Has(spec, "38 pixels"));
     // Lesson 02, Step 5's table: 32 for Nvidia, 32 or 64 for AMD, Intel 8 to 32
-    const std::string l02 = ReadFile("/tmp/bundle/lessons/02/lesson.md");
+    const std::string l02 = ReadFile(FRGP_REPO "/reference/lessons/02/lesson.md");
     CHECK(Has(l02, "| Nvidia, every generation so far | 32 |") && Has(l02, "| AMD RDNA | 32 or 64") &&
           Has(l02, "16 or 32 / 8, 16 or 32"));
 }
@@ -490,5 +490,5 @@ TRACE(byhand_deeper)
     CHECK(kMake.back().rfind("vulkaninfoSDK prints the same subgroup lines as vulkaninfo (", 0) == 0 && Has(kMake.back(), "): yes"));
     CHECK(Has(kMake[kMake.size() - 2], "vulkaninfoSDK"));
     // Lesson 12, Step 1's Deeper box: the variable changes the size reported
-    CHECK(Has(ReadFile("/tmp/bundle/lessons/12/lesson.md"), "`LP_NATIVE_VECTOR_WIDTH=512` set, the same command reports\n`512 bits` and a subgroup size of 16"));
+    CHECK(Has(ReadFile(FRGP_REPO "/reference/lessons/12/lesson.md"), "`LP_NATIVE_VECTOR_WIDTH=512` set, the same command reports\n`512 bits` and a subgroup size of 16"));
 }

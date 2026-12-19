@@ -15,8 +15,9 @@ last line printed); MISSED when every test passed; BUILD FAILED when it does not
 lines. The first line names the validation layer that ran."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     ('hash: another multiplier', "    const uint32_t state = input * 747796405u + 2891336453u;", "    const uint32_t state = input * 747796403u + 2891336453u;"),

@@ -10,9 +10,9 @@ and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device.
 answer, the reference framework through refapp.py), not in your copy, so it does not ship (renders/.noship).
 gpuav.py imports skew() from here."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 
@@ -47,7 +47,7 @@ def skew(path, by):
 
 
 def strip_dir(text, d):
-    """The app's folder taken out, as given and as Windows resolves it (C:/tmp/work-0 is a junction), either slash."""
+    """The app's folder taken out, as given and as Windows resolves it (in case a folder on the way is a junction), either slash."""
     for p in (d, os.path.realpath(d).replace('\\', '/')):
         for q in (p, p.replace('/', '\\')):
             text = text.replace(q + '/', '').replace(q + '\\', '')
@@ -57,7 +57,7 @@ def strip_dir(text, d):
 def run(course, work, name, by, patch):
     d = f'{work}/{name}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/b', d], stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/b', d], stdout=subprocess.DEVNULL)
     shutil.copy(f'{course}/Apps/107b/expected.spec', d)
     print(f'==== {name}')
     if patch:
@@ -68,7 +68,7 @@ def run(course, work, name, by, patch):
             return
     skew(f'{d}/Source/Fireflies.cpp', by)
     print(f"forced: the address told {by} bytes past the buffer's")
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], course)
     text = strip_dir(text, d)
     out, skip = [], False
@@ -95,7 +95,7 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True)
     C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
     os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
-    W = 'C:/tmp/work-0/offset107'
+    W = f'{SCRATCH_DIR}/offset107'
     shutil.rmtree(W, ignore_errors=True)
     os.makedirs(W)
     run(C, W, 'reference-b-skew-4', 4, '')

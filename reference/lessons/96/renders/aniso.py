@@ -10,9 +10,9 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
 import glob as globmod
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -144,14 +144,14 @@ def rm(*paths):
 
 
 HERE_ = HERE
-WORK = 'C:/tmp/work-0/aniso96'
+WORK = f'{SCRATCH_DIR}/aniso96'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
 for form in ['textureGrad', 'texture']:
     d = f'{WORK}/{form}'
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/a', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/a', d], out='null')
     st, out = run([sys.executable, '-c', PY1, f'{d}/Source', form], out='show')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], C)
     st = code
     if st != 0:
@@ -159,7 +159,7 @@ for form in ['textureGrad', 'texture']:
         st = 0
         sys.exit(1)
     for a in ['1', '16']:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             st, out = run([f'{d}/Build/app.exe', '--output_folder', f'{d}/out{a}', '--output_image', f'{d}/a{a}.png', '--taps', '1', '--sampler_anisotropy', *a.split()], out=(f'{d}/run{a}.log', 'w'), merge=True)
         rc = str(st)
         g2 = grep(cat(f'{d}/run{a}.log'), ' ERROR |hazard detected', c=True)

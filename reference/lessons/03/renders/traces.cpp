@@ -1,4 +1,4 @@
-// Lesson 03's page code and page numbers, checked (frgtools/traces.py 03). A shader lesson: its code blocks are GLSL,
+// Lesson 03's page code and page numbers, checked (maintainer/tools/traces.py 03). A shader lesson: its code blocks are GLSL,
 // so each one is kept here as a //== block inside a string, and checked to be, character for character, the file that
 // renders/make.py or turn/variants.py compiled and ran (comments and all). The numbers the page quotes are checked
 // against what those runs printed: renders/make.out and renders/turn.out (written by turn/variants.py).
@@ -7,8 +7,8 @@
 #include <fstream>
 #include <sstream>
 
-static const std::string kBundle = "/tmp/bundle/lessons/03/";
-static const std::string kCourse = "/home/you/gpud-course/";
+static const std::string kBundle = FRGP_REPO "/reference/lessons/03/";
+static const std::string kCourse = FRGP_REPO "/course/";
 
 static std::string ReadFile(const std::string& path)
 {

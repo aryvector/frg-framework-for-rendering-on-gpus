@@ -9,9 +9,9 @@ each run opens a window on the desktop for its frames (lavapipe on Windows has n
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import contextlib, os, re, shutil, subprocess, sys, tempfile
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock, bat_env
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -153,14 +153,14 @@ def environ(**values):
 
 
 HERE_ = HERE
-W = 'C:/tmp/work-0/window95'
+W = f'{SCRATCH_DIR}/window95'
 rm(W)
 for x in ['a', 'b']:
     d = f'{W}/{x}'
     os.makedirs(d, exist_ok=True)
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{x}', d], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/{x}', d], out='null')
     cp(f'{C}/Apps/95{x}/expected.spec', f'{d}/')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--build-only'], C, glfw=True)
     st = code
     if st != 0:
@@ -172,7 +172,7 @@ for x in ['a', 'b']:
     ARGS_ = out1.rstrip('\n')
     print(f'==== 95{x} --window {ARGS_}')
     st = 0
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         with environ(VK_LOADER_DEBUG='layer'):
             st, out = run([f'{d}/Build/app.exe', '--window', '--output_folder', f'{d}/out', '--output_image', f'{d}/out/capture.png', *ARGS_.split()], out=(f'{d}/run.log', 'w'), merge=True)
     print(('exit code ' + str(st)))
@@ -195,7 +195,7 @@ for x in ['a', 'b']:
     if x == 'b':
         print('==== 95b --frames 2 --pick_x 100 --pick_y 120')
         st = 0
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             st, out = run([f'{d}/Build/app.exe', '--frames', '2', '--pick_x', '100', '--pick_y', '120', '--output_folder', f'{d}/out2'], out=(f'{d}/run2.log', 'w'), merge=True)
         print(('exit code ' + str(st)))
         st = 0
@@ -205,7 +205,7 @@ for x in ['a', 'b']:
         st = 0
         print('==== 95b --pick_x 600')
         st = 0
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             st, out = run([f'{d}/Build/app.exe', '--pick_x', '600', '--output_folder', f'{d}/out3'], out=(f'{d}/run3.log', 'w'), merge=True)
         print(('exit code ' + str(st)))
         st = 0

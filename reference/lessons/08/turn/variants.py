@@ -6,7 +6,6 @@ in a scratch folder of its own (--check writes .frg_check.png where it runs), wi
 the course folder. Maintainer only: it imports wintools from frgtools, and it is the answer's own file."""
 import re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 sys.stdout.reconfigure(newline='\n')                  # variants.out has the same line ends on every system
 C = Path(sys.argv[1]).resolve(); H = Path(__file__).resolve().parent

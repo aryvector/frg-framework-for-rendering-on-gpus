@@ -3,17 +3,17 @@
 run through FixIt.bat exactly as the learner runs it. Prints FixIt.bat's output and its exit code.
 Machine: Windows 11, MSVC 19.51 (Visual Studio 2026 Build Tools), FixIt.bat's own cl flags (/Zi, no /MDd: the release
 library, with no checks on vector indexing). Maintainer only (it uses the bundle's reference engine as "your" engine).
-    python3 C:/tmp/bundle/fixits/05a/crash.py C:/home/you/gpud-course > C:/tmp/bundle/fixits/05a/crash.out
+    python3 reference/fixits/05a/crash.py course > reference/fixits/05a/crash.out
 Run it through heavy.py. A copy of the course's FixIt parts is made in a temporary folder, as verify_fixits.py makes one;
 nothing is written into the course."""
 import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 C, BUNDLE = Path(sys.argv[1]).resolve(), Path(__file__).resolve().parents[2]
-W = Path(tempfile.mkdtemp(prefix='crash05a-', dir='C:/tmp/work-0'))
+W = Path(tempfile.mkdtemp(prefix='crash05a-', dir=SCRATCH_DIR))
 course = W / 'course'
 F = next((C / 'originals' / 'fixit').glob('05a-*'))
 shutil.copytree(C / 'frg' / 'src', course / 'frg' / 'src', ignore=shutil.ignore_patterns('*.cpp'))   # your engine: the reference's

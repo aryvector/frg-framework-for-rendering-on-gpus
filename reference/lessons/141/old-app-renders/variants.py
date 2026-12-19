@@ -7,7 +7,8 @@
     python3 variants.py SCRATCH_COURSE COURSE > variants.out"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson141')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson141')
 APP = W / 'apps' / 'lesson141'
 GIVEN = ('README.md', 'expected.spec')
 MIS = "      sum += g1 / (PdfBrdf(k, w1.y) + PdfLight(k, w1.y)) + g2 / (PdfBrdf(k, w2.y) + PdfLight(k, w2.y));"

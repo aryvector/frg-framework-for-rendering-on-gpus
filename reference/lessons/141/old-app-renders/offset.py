@@ -7,7 +7,8 @@
 import os, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image
-W = Path(sys.argv[1]).resolve(); REF = Path('/tmp/bundle/reference_apps/lesson141'); APP = W / 'apps' / 'lesson141'
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]).resolve(); REF = Path(f'{REF_DIR}/reference_apps/lesson141'); APP = W / 'apps' / 'lesson141'
 for f in ('main.cpp', 'shader.comp'): shutil.copy(REF / f, APP / f)
 r = subprocess.run(['./RunApps.sh', '141'], cwd=W, capture_output=True, text=True, env={**os.environ, 'FRG_NO_RECORD': '1'})
 print('the reference app through RunApps:', 'all five stages passed' if 'All five stages passed' in r.stdout else 'FAILED')

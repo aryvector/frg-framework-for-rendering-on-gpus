@@ -8,13 +8,14 @@ Run on Windows 11 with the Vulkan SDK 1.4.357's glslangValidator and spirv-dis. 
 your copy, so it does not ship (renders/.noship); aligned.out ships."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 BIN = Path(os.environ['VULKAN_SDK']) / 'Bin'
 with tempfile.TemporaryDirectory() as w:
     w = Path(w)
     for x in 'ab':
-        subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(HERE.parent / 'answer' / x),
+        subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(HERE.parent / 'answer' / x),
                         str(w / x)], stdout=subprocess.DEVNULL, check=True)
     print(subprocess.run([str(BIN / 'glslangValidator'), '--version'], capture_output=True,
                          text=True).stdout.splitlines()[0])

@@ -3,6 +3,7 @@
 to variants/NAME.patch with two header lines (Mistake, Topic) that appvariants.py prints. python make_variants.py"""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 G, C = 'Source/Shaders/box.comp', 'Source/SmallLamp.cpp'
@@ -80,7 +81,7 @@ def main():
     for old in out.glob('*.patch'): old.unlink()
     with tempfile.TemporaryDirectory() as t:
         for app in 'ab':
-            subprocess.run([sys.executable, '/home/you/frgtools/unmark.py', str(HERE / '../answer' / app), f'{t}/{app}'],
+            subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(HERE / '../answer' / app), f'{t}/{app}'],
                            check=True, capture_output=True)
         for name, mistake, topic, edits in V:
             root = Path(t) / name[0]

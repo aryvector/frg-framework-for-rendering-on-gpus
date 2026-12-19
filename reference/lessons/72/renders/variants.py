@@ -13,7 +13,7 @@ NOT_CODE = {
 
 VARIANTS = []
 
-DOCTEST = '#include "C:/home/you/gpud-course/frg/third_party/doctest.h"\n'
+DOCTEST = '#include "course/frg/third_party/doctest.h"\n'
 COMPILES = [
     # Step 8's reminder: doctest refuses a && inside CHECK_MESSAGE; in parentheses it compiles
     ('and_refused', DOCTEST + 'void f(bool a, bool b) { CHECK_MESSAGE(a && b, "both"); }\n', 'error',

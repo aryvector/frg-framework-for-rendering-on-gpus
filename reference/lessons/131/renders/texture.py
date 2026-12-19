@@ -5,6 +5,7 @@ compiled, their sampling instructions printed, and the two modules compared.
 Run on Windows 11 with the Vulkan SDK 1.4.357's glslangValidator and spirv-dis. It reads the answer's App B (not in your
 copy), so it does not ship (renders/.noship). Ported by hand from texture.sh."""
 import filecmp, os, re, shutil, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 sys.stdout.reconfigure(line_buffering=True)
@@ -13,7 +14,7 @@ def call(argv, cwd=None):
     return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 with tempfile.TemporaryDirectory() as t:
-    call([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/b', f'{t}/ref'])
+    call([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/b', f'{t}/ref'])
     shutil.copytree(f'{t}/ref', f'{t}/b10')
     patch = open(f'{HERE}/variants/b10-texture-implicit.patch', encoding='utf-8').read().split('\n', 2)[2]
     with open(f'{t}/b10.patch', 'w', encoding='utf-8', newline='\n') as f:

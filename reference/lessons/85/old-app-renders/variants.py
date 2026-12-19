@@ -10,7 +10,8 @@
     COURSE: where the README and expected.spec are taken from)"""
 import os, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path('/tmp/bundle/reference_apps/lesson85')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); C = Path(sys.argv[2]); REF = Path(f'{REF_DIR}/reference_apps/lesson85')
 APP = W / 'apps' / 'lesson85'
 FILL = '            vkCmdFillBuffer(cb, count.Handle(), 0, sizeof(uint32_t), 0u);\n'
 DISPATCH = '            vkCmdDispatch(cb, groups.x, groups.y, groups.z);\n'

@@ -19,7 +19,7 @@ using namespace FRG::Commands;
 using namespace FRG::Pipelines;
 
 namespace {
-const std::string kDir = "C:/tmp/bundle/generators/test26/";
+const std::string kDir = FRGP_REPO "/reference/generators/test26/";
 std::shared_ptr<MemorySink> gSink;
 
 // Layer 1.4.357 no longer starts every message with its ID (and a hazard's text need not name it), so the ID is taken from
@@ -135,7 +135,7 @@ TEST_CASE("Lesson 26 measurements")
     FRG_REQUIRE_GPU();
     gSink = std::make_shared<MemorySink>();
     Log::AddSink(gSink);
-    gFull = std::fopen("C:/tmp/bundle/lessons/26/renders/make.messages.txt", "w");
+    gFull = std::fopen(FRGP_REPO "/reference/lessons/26/renders/make.messages.txt", "w");
     VkPhysicalDeviceFeatures2 aniso{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     aniso.features.samplerAnisotropy = VK_TRUE;
     {

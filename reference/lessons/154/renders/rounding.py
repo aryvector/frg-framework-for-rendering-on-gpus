@@ -7,6 +7,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys, tempfile
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -117,7 +118,7 @@ def rm(*paths):
 
 HERE_ = HERE
 W = tempfile.mkdtemp(prefix='rounding-').replace('\\', '/')
-st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/b', f'{W}/b'], out='null')
+st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/b', f'{W}/b'], out='null')
 st, out = run(['glslangValidator', '--target-env', 'vulkan1.3', '-S', 'task', '-o', f'{W}/task.spv', f'{W}/b/Source/Shaders/gbuffer.task'], out=(f'{W}/log', 'w'), merge=True)
 if st != 0:
     print('gbuffer.task: FAILED')

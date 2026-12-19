@@ -7,13 +7,13 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Under each run: refapp's own lines without empty lines, `exit:` and refapp's exit code, then the app's own log lines
 that say which path it took and why."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
-WORK = 'C:/tmp/work-0/emulated153'
+WORK = f'{SCRATCH_DIR}/emulated153'
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs for the apps built here
 sys.stdout.reconfigure(line_buffering=True)
 
@@ -21,11 +21,11 @@ shutil.rmtree(WORK, ignore_errors=True)
 for app in 'ab':
     d = f'{WORK}/{app}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d], check=True,
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d], check=True,
                    capture_output=True)
     shutil.copy(f'{C}/Apps/153{app}/expected.spec', d)
     print(f'==== 153{app} --emulated')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, ['--emulated'], C)
     for folder in {d, os.path.realpath(d)}:   # the run's folder, under either of its names, is left out of every path
         for form in {folder.replace('\\', '/'), folder.replace('/', '\\')}:

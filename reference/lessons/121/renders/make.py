@@ -1,5 +1,5 @@
 """Lesson 121's measurements, in plain Vulkan
-(SHADERS: the folder of the app's four shaders, C:/tmp/bundle/reference_apps/lesson121). The pictures shown on the page go to 121-*.png here.
+(SHADERS: the folder of the app's four shaders, reference/reference_apps/lesson121). The pictures shown on the page go to 121-*.png here.
 Needs the maintainer's reference app for its argument; a learner's course does not have it.
     python make.py SHADERS > make.out 2>&1      (in a shell where cl runs: a VS Developer prompt)
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader, validation layer

@@ -18,7 +18,6 @@ CHECKS = HERE / 'checks.png'
 IMAGES = COURSE / 'lessons' / 'images'
 WORK = Path(tempfile.mkdtemp(prefix='m28-'))
 
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 ENV = bat_env({'FRG_NO_RECORD': '1'})   # no learner progress is written
 

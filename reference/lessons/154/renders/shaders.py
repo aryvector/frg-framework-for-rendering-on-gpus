@@ -7,6 +7,7 @@ maintainer's files (the bundle, the answers or frgtools), not in your copy, so i
 Converted by sh2py.py from the script of the same name."""
 import os, shutil, subprocess, sys, tempfile
 import glob as globmod
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 SDK = os.environ['VULKAN_SDK']
@@ -74,7 +75,7 @@ def rm(*paths):
 HERE_ = HERE
 W = tempfile.mkdtemp(prefix='shaders-').replace('\\', '/')
 for app in ['a', 'b']:
-    st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{app}', f'{W}/{app}'], out='null')
+    st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/{app}', f'{W}/{app}'], out='null')
 def check(*args):
     st = 0
     st, out = run(['glslangValidator', '--target-env', 'vulkan1.3', *(args[2] if len(args) > 2 else "").split(), '-o', f'{W}/x.spv', (args[0] if len(args) > 0 else "")], out=(f'{W}/log', 'w'), merge=True)

@@ -26,7 +26,6 @@ CACHE = KIT / 'cache'
 # Windows (from 3 December 2026): TestEngine.bat built by MSVC on lavapipe; msvcobj reads the objects (lessonkit/msvcobj.py).
 WIN = os.name == 'nt'
 if WIN:
-    sys.path.insert(0, '/home/you/frgtools')
     from wintools import bat_env
     import msvcobj
 

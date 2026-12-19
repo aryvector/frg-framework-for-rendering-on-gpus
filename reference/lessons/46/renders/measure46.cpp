@@ -16,7 +16,7 @@ using namespace FRG::Commands;
 using namespace FRG::Pipelines;
 
 namespace {
-const std::string kDir = "C:/tmp/bundle/lessons/46/renders/glsl/";
+const std::string kDir = FRGP_REPO "/reference/lessons/46/renders/glsl/";
 std::shared_ptr<MemorySink> gSink;
 uint64_t Errors() { uint64_t n = 0; for (const auto& r : gSink->Records()) n += r.level == LogLevel::Error; gSink->Clear(); return n; }
 

@@ -406,18 +406,10 @@ flowchart LR
 `lesson.md` starts with `key: value` lines, then Markdown with directives such as `@byhand`, `@nudge`, `@mine`,
 `@seen`, `@fixit ID` and `@figure NAME`; the docstring at the top of `lessonkit/lesson.py` lists them all.
 
-The page tools are Python and import `markdown` and `PIL`. A full rebuild also needs things this repo does not hold:
-
-- the reading order, `syllabus-new.txt`, read by `lesson.py` from `/home/you/` or the repo root;
-- the helper module `wintools`, which the simulators and `verify_fixits.py` import from `/home/you/frgtools`;
-- the bundle at `/tmp/bundle`, where `tools/ship_renders.py` and `tools/ship_lessons.py` read it, and where
-  `course/tools/make_reviews.py` reads it unless `FRG_BUNDLE` names another folder (without it, it skips the pages it
-  cannot check);
-- `ship_lessons.py` also writes to the course at `/home/you/gpud-course`, and `verify_fixits.py` makes its scratch
-  folders in `/tmp/work-0`.
-
-On Windows these are folders on the current drive, for example `C:\tmp\bundle`; a junction to this repo's `reference`
-folder serves.
+The page tools are Python and import `markdown` and `PIL`. Everything a rebuild needs is in this repo: the reading
+order is `reference/syllabus-new.txt`, the maintainer tools are in `maintainer/tools`, and every tool finds the
+folders from its own place. `maintainer/README.md` says how to set up the toolchain (`maintainer/setup.ps1`) and
+rebuild one page or all of them.
 
 </details>
 

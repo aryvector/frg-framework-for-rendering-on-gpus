@@ -9,10 +9,11 @@ Each patch starts with two lines git apply ignores: the mistake in words, and th
 edit must find its text exactly once, or this script stops: a variant that no longer matches the app is not written."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = '/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 
 A = 'Leaves.cpp'; AH = 'Shaders/leaf.rahit'; AC = 'Shaders/leaf.rchit'; ACAM = 'Shaders/camera.rgen'
 B = 'Ball.cpp'; BC = 'Shaders/surface.rchit'; BSH = 'Shaders/shadow.rmiss'

@@ -6,13 +6,13 @@ answer's apps against the reference framework (the maintainer's files and frgtoo
 it does not ship (renders/.noship). Ported by hand from numbers.sh (15 December 2026)."""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 COURSE = str(Path(sys.argv[1]).resolve())
-W = Path('C:/tmp/work-0/numbers90')
+W = Path(f'{SCRATCH_DIR}/numbers90')
 SDK = os.environ['VULKAN_SDK']
 ENV = {**os.environ, 'PATH': SDK + '\\Bin;' + os.environ['PATH']}
 B = ['0,416,512,512', '0,464,512,512', '64,272,256,320']
@@ -20,9 +20,9 @@ sys.stdout.reconfigure(line_buffering=True)
 shutil.rmtree(W, ignore_errors=True)
 for x in 'ab':
     d = W / x; d.mkdir(parents=True)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', str(HERE.parent / 'answer' / x), str(d)],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', str(HERE.parent / 'answer' / x), str(d)],
                    capture_output=True)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         rc, _ = refapp(d, ['--build-only'], COURSE)
     if rc: sys.exit(f'90{x} did not build')
 
@@ -31,7 +31,7 @@ def run(app, *opts):
     """Runs the app with these options and prints its exit code."""
     d = W / app; out = d / 'out'
     shutil.rmtree(out, ignore_errors=True)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         r = subprocess.run([str(d / 'Build' / 'app.exe'), '--output_folder', str(out), '--output_image',
                             str(out / 'capture.png'), *opts], cwd=d / 'Build', capture_output=True, text=True,
                            encoding='utf-8', errors='replace', env=ENV, timeout=600)

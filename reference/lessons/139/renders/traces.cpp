@@ -1,4 +1,4 @@
-// Lesson 139's traces, each with a check for every state its comments claim (frgtools/traces.py 139 runs them).
+// Lesson 139's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 139 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/PathTracing/Random.cpp), which is linked first, so the answer's
 // definitions are what runs. Nothing here needs a GPU: the six functions are integer arithmetic and counting.

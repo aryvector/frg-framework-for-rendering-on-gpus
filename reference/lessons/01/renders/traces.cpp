@@ -1,4 +1,4 @@
-// Lesson 01's traces, each with a check for every state its comments claim (frgtools/traces.py 01 runs them).
+// Lesson 01's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 01 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 #include <Core/UniqueHandle.hpp>
 #include <vulkan/vulkan.h>

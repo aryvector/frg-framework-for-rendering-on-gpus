@@ -6,7 +6,6 @@ Windows 11, the Vulkan SDK 1.4.357, Mesa's lavapipe. Maintainers only (it reads 
     python3 claims.py COURSE > claims.out"""
 import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 
 C = Path(sys.argv[1]).resolve()

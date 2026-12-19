@@ -16,8 +16,9 @@ its standard error included, is copied below its first line; then its exit statu
 each). A run still going after 120 s is stopped, and says so."""
 import datetime, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 SEARCH = 'noexcept { vkCmdSetEvent2(cb, e.Handle(), &info); }'
 REPLACE = 'noexcept { (void)cb; (void)e; (void)info; }'

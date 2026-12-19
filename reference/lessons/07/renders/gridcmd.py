@@ -3,11 +3,11 @@ saved as grid.frag).   python gridcmd.py > gridcmd.out
 Made on Windows 11, Vulkan SDK 1.4.357, lavapipe llvmpipe (LLVM 21.1.7, 256 bits). Maintainer only (.noship): reads
 the answer and imports wintools from frgtools."""
 import shutil, subprocess, sys, tempfile
+from frgpaths import COURSE_DIR, REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 sys.stdout.reconfigure(newline='\n')
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
-C = Path('C:/home/you/gpud-course'); L = Path('C:/tmp/bundle/lessons/07')
+C = Path(COURSE_DIR); L = Path(f'{REF_DIR}/lessons/07')
 M = Path(tempfile.mkdtemp())
 (M / 'lessons' / 'renders' / '07').mkdir(parents=True)
 shutil.copy(C / 'lessons' / 'renders' / '07' / 'road.vert', M / 'lessons' / 'renders' / '07' / 'road.vert')

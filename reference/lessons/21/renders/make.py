@@ -6,9 +6,10 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, Vulkan 1.4.318."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference'); SDK = os.environ['VULKAN_SDK']
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference'); SDK = os.environ['VULKAN_SDK']
 T = (C / 'frg' / 'tests' / 'Test21Pipeline.cpp').read_text(encoding='utf-8').split('\n')
 a = T.index('namespace {'); b = next(i for i, l in enumerate(T) if l.startswith('Buffer VertexBuffer'))
 if '\n'.join(T[a:b + 8]) not in (HERE / 'measure21.cpp').read_text(encoding='utf-8'):

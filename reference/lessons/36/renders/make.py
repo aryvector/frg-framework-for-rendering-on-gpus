@@ -11,7 +11,8 @@ links it; the course's headers with the reference's over them. The test side is 
 is compiled again and linked with it."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
-R = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+R = Path(__file__).resolve().parent; C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 SDK = os.environ['VULKAN_SDK']; F = C / 'frg'
 B = Path(tempfile.mkdtemp(prefix='make36-'))
 shutil.copytree(F / 'include', B / 'include')

@@ -1,11 +1,11 @@
 """Lesson 135's measurements, in plain Vulkan
-(<your course folder>: the course folder, for the engine's PathTracer.hpp; it also needs the maintainer's bundle, C:/tmp/bundle, for
+(<your course folder>: the course folder, for the engine's PathTracer.hpp; it also needs the maintainer's bundle, reference, for
 the answers of Lessons 134 and 55.) The shader is read from shaders/ here: terms.comp, Part 1's shader.
 The pictures shown on the page go to 135-*.png here.
     python make.py <your course folder> > make.out 2> words.out      (in a shell where cl runs: a VS Developer prompt)
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader, validation layer
 1.4.357 and tools) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device. It reads the
-maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
+maintainer's files (the bundle, the answers or maintainer/tools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys, tempfile
 

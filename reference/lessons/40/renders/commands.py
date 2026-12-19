@@ -5,7 +5,6 @@ Not in your copy: it reads the lesson's page and the answer, and imports the mai
     python3 commands.py COURSE > commands.out      (COURSE: a scratch copy of the course; yours.frag is written there)"""
 import re, subprocess, sys
 from pathlib import Path
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import bat_env
 
 C = Path(sys.argv[1]).resolve()

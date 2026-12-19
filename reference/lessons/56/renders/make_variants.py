@@ -9,10 +9,11 @@ Every edit must find its text exactly once, or this script stops: a variant that
 written. It reads the answer and the maintainer's unmark.py, so it does not ship (renders/.noship)."""
 import difflib, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = Path(__file__).resolve().parent
 ANSWER = HERE.parent / 'answer'
-UNMARK = 'C:/home/you/frgtools/unmark.py'
+UNMARK = f'{TOOLS_DIR}/unmark.py'
 # name: (topic, words, [(file under Source/, old, new), ...])
 A = 'Postcard.cpp'; AS = 'Shaders/postcard.comp'; B = 'Life.cpp'; BS = 'Shaders/life.comp'
 VARIANTS = {

@@ -9,16 +9,16 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Ported by hand from the script of the same name."""
 import glob, os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 SDK = os.environ['VULKAN_SDK']
 os.environ['PATH'] = SDK + '\\Bin;' + os.environ['PATH']   # the SDK's DLLs (shaderc) for the programs built here
 sys.stdout.reconfigure(line_buffering=True)
-WORK = 'C:/tmp/work-0/seeds141'
+WORK = f'{SCRATCH_DIR}/seeds141'
 STORE = re.compile(r'imageStore\(picture, pixel, vec4\((clamp\(estimate, 0\.0, 1\.0\)|min\(shown, vec3\(1\.0\)\)), 1\.0\)\);')
 
 
@@ -31,7 +31,7 @@ def regions(d, label):
 
 def run_app(d, args):
     """The built app, run as RunApps runs it; its exit code."""
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         return subprocess.run([f'{d}/Build/app.exe', '--output_folder', f'{d}/Output', '--output_image', f'{d}/seed.png']
                               + args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
@@ -41,10 +41,10 @@ os.makedirs(WORK)
 for app in ('a', 'b'):
     d = f'{WORK}/{app}'
     os.makedirs(d)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{app}', d],
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{app}', d],
                    stdout=subprocess.DEVNULL)
     shutil.copy(f'{C}/Apps/141{app}/expected.spec', d)
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, _ = refapp(d, ['--build-only'], C)
     if code != 0:
         print(f'141{app} did not build')

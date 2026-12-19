@@ -13,8 +13,9 @@ under each line, the VUIDs the run's output names (the failing tests print the v
 Verdicts: CAUGHT (a test fails or crashes), MISSED (every test passes), NOT BUILT (the mutation itself is wrong)."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 M = [
     # Step 9: FreeList's constructor and counts

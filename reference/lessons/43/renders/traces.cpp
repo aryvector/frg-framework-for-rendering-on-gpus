@@ -1,4 +1,4 @@
-// Lesson 43's checks for frgtools/traces.py 43. A shader lesson: its code blocks are GLSL, formulas and shell commands,
+// Lesson 43's checks for maintainer/tools/traces.py 43. A shader lesson: its code blocks are GLSL, formulas and shell commands,
 // which renders/variants.py lists in NOT_CODE (the simulation, commands.py, measure43.py and turn/variants.py run them).
 // What this file checks:
 //   byhand_blocks_are_the_files: Step 11's declarations and answer are, character for character, the answer
@@ -21,8 +21,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "C:/tmp/bundle/lessons/";
-const std::string C = "C:/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -199,7 +199,7 @@ TRACE(byhand_blocks_are_the_files)
     CHECK(lines == 12);   // the braces and the ten lines between them
     // Windows only: no Linux command or word left on the page, nor on the fixit it shows next
     CHECK(!In(Page, "Linux") && !std::regex_search(Page, std::regex("\\.sh\\b")) && !In(Page, "./shadertool"));
-    CHECK(!In(ReadFile("C:/tmp/bundle/fixits/43a/page.md"), "Linux"));
+    CHECK(!In(ReadFile(FRGP_REPO "/reference/fixits/43a/page.md"), "Linux"));
 }
 
 TRACE(byhand_machine_and_runs)

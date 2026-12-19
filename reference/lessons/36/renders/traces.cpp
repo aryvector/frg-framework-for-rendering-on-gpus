@@ -1,4 +1,4 @@
-// Lesson 36's traces, each with a check for every state its comments claim (frgtools/traces.py 36 runs them).
+// Lesson 36's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 36 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer files (answer/src), which are linked first, so the answer's definitions are what runs.
 // The GPU traces run on this machine's lavapipe (llvmpipe (LLVM 21.1.7, 256 bits)) with validation layer 1.4.357. As the

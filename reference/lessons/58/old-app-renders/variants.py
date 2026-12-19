@@ -7,7 +7,8 @@
     Under RunApps' output, a variant whose run logged validation errors lists each one from run.log."""
 import re, shutil, subprocess, sys
 from pathlib import Path
-W = Path(sys.argv[1]); REF = Path('/tmp/bundle/reference_apps/lesson58')
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
+W = Path(sys.argv[1]); REF = Path(f'{REF_DIR}/reference_apps/lesson58')
 APP = W / 'apps' / 'lesson58'
 V = [
     ('the reference app, unchanged', None, None, None),

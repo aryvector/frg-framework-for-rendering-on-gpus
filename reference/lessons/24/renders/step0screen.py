@@ -13,6 +13,7 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 import contextlib, ctypes, json, shutil, subprocess, sys, tempfile, time
 from ctypes import wintypes
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 K = ctypes.windll.kernel32
 
@@ -51,7 +52,7 @@ if sys.argv[1] == '--inner':
     inner(sys.argv[2], sys.argv[3]); sys.exit(0)
 
 COURSE = sys.argv[1]
-B = Path('C:/tmp/bundle'); L = B / 'lessons' / '24'
+B = Path(REF_DIR); L = B / 'lessons' / '24'
 sys.path.insert(0, str(B / 'lessonkit')); import simulate
 T = Path(tempfile.mkdtemp(prefix='step0screen24-'))
 

@@ -1,9 +1,9 @@
-// Lesson 17's traces, each with a check for every state its comments claim (frgtools/traces.py 17 runs them).
+// Lesson 17's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 17 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py.
 // Every trace runs in every wrong version's build too, so a Value() is guarded by a //~ line: a wrong version may
 // refuse a module the answer accepts.
 #include <Shaders/SpirvReflection.hpp>
-#include "/home/you/gpud-course/frg/tests/Test17Modules.hpp"
+#include "course/frg/tests/Test17Modules.hpp"
 #include "trace_support.hpp"
 
 #include <cstdint>
@@ -379,7 +379,7 @@ TRACE(byhand_step13_glsl)
         {"layout(input_attachment_index = 0) uniform subpassInput sp;", "", VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT},
         {"uniform accelerationStructureEXT as;", "#extension GL_EXT_ray_query : require", VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR},
     };
-    std::ifstream page("C:/tmp/bundle/lessons/17/lesson.md");
+    std::ifstream page(FRGP_REPO "/reference/lessons/17/lesson.md");
     const std::string md((std::istreambuf_iterator<char>(page)), std::istreambuf_iterator<char>());
     const auto compiles = [](const std::string& extension, const std::string& declaration) {
         { std::ofstream("row.frag") << "#version 460\n" << extension << "\nlayout(set = 0, binding = 0) " << declaration << "\nvoid main() {}\n"; }

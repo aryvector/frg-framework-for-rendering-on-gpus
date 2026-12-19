@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
+R="$(cd "$(dirname "$0")/../../.." && pwd)"   # the reference folder
 # Lesson 75: the reference app's shader compiled with and without buffer_reference_align = 16, and the two SPIR-V
-# disassemblies compared. Needs the maintainer's reference app (/tmp/bundle/reference_apps/lesson75): align.sh > align.txt
-REF=/tmp/bundle/reference_apps/lesson75/shader.comp
+# disassemblies compared. Needs the maintainer's reference app (reference/reference_apps/lesson75): align.sh > align.txt
+REF=$R/reference_apps/lesson75/shader.comp
 T=$(mktemp -d)
 cp "$REF" "$T/with.comp"
 sed 's/, buffer_reference_align = 16//' "$REF" > "$T/without.comp"

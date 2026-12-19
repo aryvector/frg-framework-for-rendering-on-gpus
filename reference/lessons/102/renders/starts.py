@@ -8,15 +8,15 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Written by hand: sh2py could not convert the shell script it replaces."""
 import os, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 COURSE = os.path.abspath(sys.argv[1]).replace('\\', '/')
 os.environ['PATH'] = os.environ['VULKAN_SDK'] + '\\Bin;' + os.environ['PATH']
 sys.stdout.reconfigure(line_buffering=True)
-WORK = 'C:/tmp/work-0/starts102'
+WORK = f'{SCRATCH_DIR}/starts102'
 shutil.rmtree(WORK, ignore_errors=True)
 os.makedirs(WORK)
 OLD = 'return (floor(gl_FragCoord.xy / size) + 0.5) * size;'
@@ -25,7 +25,7 @@ for x, shader in (('a', 'street.frag'), ('b', 'petal.frag')):
     for sx, sy in ((1, 0), (0, 1), (1, 1)):
         d = f'{WORK}/{x}-{sx}-{sy}'
         os.makedirs(d)
-        subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/{x}', d],
+        subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/{x}', d],
                        stdout=subprocess.DEVNULL, check=True)
         shutil.copy(f'{COURSE}/Apps/102{x}/expected.spec', d)
         print(f'==== 102{x}, the areas started at pixel ({sx}, {sy})')
@@ -39,7 +39,7 @@ for x, shader in (('a', 'street.frag'), ('b', 'petal.frag')):
         with open(path, 'w', encoding='utf-8', newline='') as f:
             f.write(text.replace(OLD, new))
         print('changed line: ' + new)
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, out = refapp(d, [], COURSE)
         for p in (d, os.path.realpath(d).replace('\\', '/')):
             out = out.replace(p + '/', '').replace(p + '\\', '')

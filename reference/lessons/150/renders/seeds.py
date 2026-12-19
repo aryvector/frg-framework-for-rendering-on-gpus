@@ -7,9 +7,9 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 maintainer's files (the bundle, the answers or frgtools), not in your copy, so it does not ship (renders/.noship).
 Converted by sh2py.py from the script of the same name."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
@@ -91,7 +91,7 @@ def rm(*paths):
 
 
 HERE_ = HERE
-WORK = 'C:/tmp/work-0/seeds150'
+WORK = f'{SCRATCH_DIR}/seeds150'
 rm(WORK)
 os.makedirs(WORK, exist_ok=True)
 for app in ['a', 'b']:
@@ -100,10 +100,10 @@ for app in ['a', 'b']:
     if bool((os.environ.get('BASE', '') or '')):
         cp((os.environ.get('BASE', '') + '/150' + app + '/Source'), f'{d}/', r=True)
     else:
-        st, out = run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE_}/../answer/{app}', d], out='null')
+        st, out = run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE_}/../answer/{app}', d], out='null')
     cp(((os.environ.get('BASE', '') or f'{C}/Apps') + '/150' + app + '/expected.spec'), f'{d}/')
     for seed in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']:
-        with Lock('C:/tmp/work-0/app.lock'):
+        with Lock(f'{SCRATCH_DIR}/app.lock'):
             code, text = refapp(d, ['--seed', *seed.split()], C)
             out1 = text
         g2 = grep(out1, 'passing|exit code|Validation')

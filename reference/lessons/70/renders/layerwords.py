@@ -7,10 +7,11 @@ Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan S
 appvariants.py, which reads the maintainer's files (the answers, frgtools), not in your copy, so it does not ship
 (renders/.noship). Ported by hand from layerwords.sh."""
 import os, re, shutil, subprocess, sys
+from frgpaths import SCRATCH_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 C = os.path.abspath(sys.argv[1])   # the course folder
-WORK = 'C:/tmp/work-0/appvariants70'   # appvariants.py's working folder
+WORK = f'{SCRATCH_DIR}/appvariants70'   # appvariants.py's working folder
 NAMES = ['a08-no-timeline-feature', 'b33-canvas-never-cleared']
 sys.stdout.reconfigure(line_buffering=True)
 

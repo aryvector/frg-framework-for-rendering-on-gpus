@@ -1,4 +1,4 @@
-// Lesson 28's checks for frgtools/traces.py 28. A shader lesson: its code blocks are GLSL, a formula and shell
+// Lesson 28's checks for maintainer/tools/traces.py 28. A shader lesson: its code blocks are GLSL, a formula and shell
 // commands, which renders/variants.py lists in NOT_CODE (measure28.py, claims.py and turn/variants.py render and run them).
 // What this file checks:
 //   byhand_blocks_are_the_files: each GLSL block on the page is, character for character, a file that ran: the floor's
@@ -19,8 +19,8 @@
 #include <vector>
 
 namespace {
-const std::string L = "/tmp/bundle/lessons/28/";
-const std::string C = "/home/you/gpud-course/";
+const std::string L = FRGP_REPO "/reference/lessons/28/";
+const std::string C = FRGP_REPO "/course/";
 
 std::string ReadFile(const std::string& path)
 {
@@ -157,7 +157,7 @@ int RoundHalfUp(double v) { return static_cast<int>(std::floor(v + 0.5)); }
 // The text of Step k of lesson nn, from its heading to the next heading.
 std::string StepText(const std::string& nn, int k)
 {
-    const std::string md = ReadFile("/tmp/bundle/lessons/" + nn + "/lesson.md");
+    const std::string md = ReadFile(FRGP_REPO "/reference/lessons/" + nn + "/lesson.md");
     const std::string head = "## Step " + std::to_string(k) + " ·";
     size_t at = md.find(head);
     if (at == std::string::npos) return "";
@@ -556,7 +556,7 @@ TRACE(byhand_step14_tests_table)
 TRACE(byhand_other_lessons)
 {
     // every claim the page makes about another lesson, found inside the step it cites (C4.3, C4.4)
-    const std::string B = "/tmp/bundle/lessons/";
+    const std::string B = FRGP_REPO "/reference/lessons/";
     CHECK(Says(StepText("26", 1), "a texel is one element of an image, as"));                       // texel
     CHECK(Says(StepText("26", 1), Br("@(@(mip levels|")) && Says(StepText("26", 1), "halvings"));           // mip level
     CHECK(Says(StepText("26", 1), "the full picture, then each halving"));                                   // level 0 too
@@ -603,5 +603,5 @@ TRACE(byhand_other_lessons)
     CHECK(In(ReadFile(B + "29/lesson.md"), "title: Mipmaps and LOD selection"));
     CHECK(In(ReadFile(B + "30/lesson.md"), "title: Descriptors in practice"));
     CHECK(In(ReadFile(B + "31/lesson.md"), "title: Descriptor writing and update"));
-    CHECK(!ReadFile("/tmp/bundle/fixits/27a/page.md").empty());                                    // the warm-up's fixit
+    CHECK(!ReadFile(FRGP_REPO "/reference/fixits/27a/page.md").empty());                                    // the warm-up's fixit
 }

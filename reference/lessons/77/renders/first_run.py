@@ -7,16 +7,16 @@ It reads the maintainer's files (the answer, frgtools' refapp.py and unmark.py),
 (renders/.noship). Run on Windows 11 with MSVC 19.51, the Vulkan SDK 1.4.357 (validation layer 1.4.357) and Mesa's
 lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device."""
 import os, re, shutil, subprocess, sys
-sys.path.insert(0, 'C:/home/you/frgtools')
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')
-d = 'C:/tmp/work-0/first77'
+d = f'{SCRATCH_DIR}/first77'
 shutil.rmtree(d, ignore_errors=True)
 sys.stdout.reconfigure(line_buffering=True)
-subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{HERE}/../answer/a', d], capture_output=True)
+subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{HERE}/../answer/a', d], capture_output=True)
 shutil.copy(f'{C}/Apps/77a/expected.spec', d)
 p = f'{d}/Source/Gradients.cpp'
 t = open(p, encoding='utf-8').read()
@@ -46,14 +46,14 @@ swap('''        std::sort(times.begin(), times.end());
         std::sort(times.begin(), times.end());
 ''')
 open(p, 'w', encoding='utf-8', newline='').write(t)
-with Lock('C:/tmp/work-0/app.lock'):
+with Lock(f'{SCRATCH_DIR}/app.lock'):
     code, text = refapp(d, ['--build-only'], C)
 if code:
     sys.exit(f'the app did not build\n{text}')
 print(f'{os.cpu_count()} logical processors')
 for run in (1, 2, 3):
     print(f'== run {run} of the app')
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         r = subprocess.run([f'{d}/Build/app.exe', '--output_folder', f'{d}/Output/run{run}'],
                            capture_output=True, text=True, errors='replace')
     print(f'exit: {r.returncode}')

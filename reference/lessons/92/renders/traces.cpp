@@ -1,4 +1,4 @@
-// Lesson 92's traces, each with a check for every state its comments claim (frgtools/traces.py 92 runs them).
+// Lesson 92's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 92 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. Wrong versions: renders/variants.py, each one
 // change to the lesson's answer file (answer/src/MeshShading/MeshletStats.cpp), which is linked first, so the
 // answer's definitions are what runs. BuildMeshlets is Lesson 91's, from the reference engine.

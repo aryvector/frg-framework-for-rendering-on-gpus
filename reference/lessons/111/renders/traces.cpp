@@ -1,4 +1,4 @@
-// Lesson 111's traces, each with a check for every state its comments claim (frgtools/traces.py 111 runs them).
+// Lesson 111's traces, each with a check for every state its comments claim (maintainer/tools/traces.py 111 runs them).
 // The page's code is the lines that are not CHECK, WRONG or //~ lines. The lesson's answer is two apps, not engine
 // code, so traces.py links no answer of its own: the traces call the reference engine (Common::Colour, Common::LookAt,
 // Common::Perspective, Common::MakeSphere, Common::MakeCube, Common::CpuRandom) and work the apps' arithmetic as the
@@ -242,7 +242,7 @@ TRACE(byhand_step1)
 // ================================================================ Step 3: the four mistakes, from objects.bin
 TRACE(byhand_step3)
 {
-    FILE* f = std::fopen("C:/tmp/bundle/lessons/111/renders/objects.bin", "rb");
+    FILE* f = std::fopen(FRGP_REPO "/reference/lessons/111/renders/objects.bin", "rb");
     CHECK(f != nullptr);
     if (!f) return;
     uint32_t head[4]{}, o[32][4]{};

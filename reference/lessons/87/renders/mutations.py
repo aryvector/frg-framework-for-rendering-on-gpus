@@ -21,8 +21,9 @@ Each name starts with the build step whose rule it breaks. Moved to Windows on 1
 unchanged."""
 import os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
+from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-C = Path(sys.argv[1]); H = Path('C:/tmp/bundle/engine_reference')
+C = Path(sys.argv[1]); H = Path(f'{REF_DIR}/engine_reference')
 REF = (H / 'refimpl.cpp').read_text(encoding='utf-8')
 LIMIT = 900   # seconds: a run builds every file again first
 TAIL = '(size != VK_WHOLE_SIZE && (offset > bufferSize || size > bufferSize - offset))   // offset + size, without wrapping'

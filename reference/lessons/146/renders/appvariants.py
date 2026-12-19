@@ -11,14 +11,14 @@ Ported by hand from the script of the same name."""
 import glob, os, re, shutil, subprocess, sys
 import numpy as np
 from PIL import Image
-sys.path.insert(0, 'C:/home/you/frgtools')   # the maintainer's tools: wintools, refapp
 from wintools import Lock
 from refapp import refapp
+from frgpaths import SCRATCH_DIR, TOOLS_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/')
 C = os.path.abspath(sys.argv[1]).replace('\\', '/')   # the course folder
 ANSWER = f'{HERE}/../answer'
-WORK = 'C:/tmp/work-0/appvariants146'
+WORK = f'{SCRATCH_DIR}/appvariants146'
 SHOTS = os.environ.get('SHOTS', '')   # a folder to keep every capture in, when set
 KEEP = ('reference-a', 'reference-b', 'b04-no-guard')   # the captures the page shows
 OWN = re.compile(r"frame \d+'s \d+ reservoirs checked: \d+ with a problem|the first, reservoir \d+, problems \d+")
@@ -39,14 +39,14 @@ def skip_hints(text):
 def run(name, app, patch):
     d = f'{WORK}/{name}'
     os.makedirs(d, exist_ok=True)
-    subprocess.run([sys.executable, 'C:/home/you/frgtools/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
+    subprocess.run([sys.executable, f'{TOOLS_DIR}/unmark.py', f'{ANSWER}/{app}', d], capture_output=True)
     shutil.copy(f'{C}/Apps/146{app}/expected.spec', d)
     print(f'==== {name}')
     if patch:
         sys.stdout.write(''.join(open(patch, encoding='utf-8').readlines()[:2]))
         if subprocess.run(['git', 'apply', '-p1', '--whitespace=nowarn', patch], cwd=d).returncode:
             print('the patch does not apply'); return
-    with Lock('C:/tmp/work-0/app.lock'):
+    with Lock(f'{SCRATCH_DIR}/app.lock'):
         code, text = refapp(d, [], C)
     for p in (d, os.path.realpath(d).replace('\\', '/')):   # WORK may be a junction: glslang names its real path
         text = text.replace(p + '/', '').replace(p + '\\', '').replace(p.replace('/', '\\') + '\\', '')
