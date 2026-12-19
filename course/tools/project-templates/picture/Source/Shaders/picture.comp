@@ -1,0 +1,25 @@
+#version 450
+// The picture: rings around the middle, coloured from a deep blue at the centre to a warm orange at the edge.
+// One invocation a pixel, in groups of 8 x 8; a group at the right or bottom edge has invocations past the canvas.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0, rgba8) uniform writeonly image2D canvas;
+layout(push_constant) uniform Settings
+{
+    uint rings;   // how many rings, from the middle to the nearest edge
+} settings;
+
+void main()
+{
+    const ivec2 size = imageSize(canvas);
+    const ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= size.x || p.y >= size.y)
+        return;                                           // past the canvas: nothing to paint
+    const vec2 centred = (vec2(p) + 0.5 - 0.5 * vec2(size)) / (0.5 * float(min(size.x, size.y)));
+    const float d = length(centred);                      // 0 at the middle, 1 at the nearest edge
+    const float ring = 0.5 + 0.5 * cos(6.2831853 * float(settings.rings) * d);
+    const vec3 inner = vec3(0.07, 0.16, 0.38);
+    const vec3 outer = vec3(0.95, 0.55, 0.20);
+    const vec3 colour = mix(inner, outer, clamp(d, 0.0, 1.0)) * (0.55 + 0.45 * ring);
+    imageStore(canvas, p, vec4(colour, 1.0));
+}

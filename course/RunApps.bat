@@ -16,6 +16,9 @@ REM  Usage:  RunApps.bat 56a    one app
 REM          RunApps.bat 56     both of lesson 56's apps, a then b
 REM          RunApps.bat list   which apps there are
 REM          RunApps.bat 56a window    the same, built with GLFW and run in a window
+REM          RunApps.bat project NAME [window]   one of your own projects, Projects\NAME: what
+REM                                  RunProject.bat runs (stages 1, 2 and 4; a project has no
+REM                                  checks, and nothing is recorded)
 REM
 REM  The run writes into Apps\NNx\Output\RunApps (its own folder, so a run of
 REM  yours with your own options, in Apps\NNx\Output, is left alone).
@@ -32,6 +35,7 @@ REM  --window: a window opens for the frames the run draws, then closes.
 REM ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
+if /I "%~1"=="project" goto :project
 
 REM Every app folder, in lesson order: Apps\56a, Apps\56b, Apps\57a, ...
 set "APPS="
@@ -47,6 +51,9 @@ if /I "%~1"=="list" (
     exit /b 0
 )
 
+set "ST1=[1/5]"
+set "ST2=[2/5]"
+set "ST4=[4/5]"
 REM The second word: nothing, or window (built with GLFW, run with --window).
 set "WINDOW="
 if /I "%~2"=="window" set "WINDOW=--window"
@@ -115,6 +122,38 @@ echo           RunApps.bat 56a window   the same, built with GLFW and run in a w
 echo.
 exit /b 2
 
+REM A project: Projects\NAME, NAME a letter, then letters, digits, _ and -, 40 at most (FRG Hub's rule). The for /f
+REM finds a character that is none of those: what is left once they are all taken as separators.
+:project
+set "ID=%~2"
+if not defined ID goto :usage_project
+if not "!ID:~40!"=="" goto :usage_project
+for /f "delims=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" %%X in ("!ID!") do goto :usage_project
+for /f "delims=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" %%X in ("!ID:~0,1!") do goto :usage_project
+set "WINDOW="
+if /I "%~3"=="window" set "WINDOW=--window"
+if not "%~3"=="" if not defined WINDOW goto :usage_project
+set "PROJECT=1"
+set "ST1=[1/3]"
+set "ST2=[2/3]"
+set "ST4=[3/3]"
+set "DIR=Projects\!ID!"
+if not exist "!DIR!\Source\" (
+    echo.
+    echo   No project !ID!: there is no Projects\!ID!\Source. FRG Hub's Projects page makes one.
+    echo.
+    exit /b 2
+)
+goto :build
+
+:usage_project
+echo.
+echo   Usage:  RunProject.bat NAME          build your project Projects\NAME and run it
+echo           RunProject.bat NAME window   the same, built with GLFW and run in a window until you close it
+echo   NAME: a letter, then letters, digits, _ and -, 40 at most.
+echo.
+exit /b 2
+
 :one_app
 set "ID=!NUM!!LETTER!"
 set "DIR=Apps\!ID!"
@@ -125,6 +164,7 @@ if not exist "!DIR!\" (
     exit /b 2
 )
 
+:build
 call frg\FindCompiler.bat
 if "%FRG_COMPILER_FOUND%"=="0" exit /b 1
 
@@ -144,7 +184,7 @@ if defined SHADERC_DEF set "PATH=%VULKAN_SDK%\Bin;%PATH%"
 if not exist "!DIR!\Build" mkdir "!DIR!\Build"
 
 REM --- 1. the framework -----------------------------------------------------------
-if defined WINDOW (echo [1/5] building the framework, with GLFW) else echo [1/5] building the framework
+if defined WINDOW (echo !ST1! building the framework, with GLFW) else echo !ST1! building the framework
 set "FRG_SRC=!FRG_ENGINE_SRC!"
 if not defined FRG_SRC (
     call :fail "frg\src\ is empty. The app needs the framework you are writing; start with TestEngine.bat."
@@ -178,11 +218,12 @@ REM The objects' names go to the linker in a file: a whole framework's list is l
 (for %%O in (Apps\.frg\*.obj) do echo "%%O")> "Apps\.frg\objects.rsp"
 
 REM --- 2. the app -------------------------------------------------------------
-echo [2/5] building the app
+echo !ST2! building the app
 set "APP_SRC="
 for %%F in ("!DIR!\Source\*.cpp") do set "APP_SRC=!APP_SRC! "%%~fF""
 if not defined APP_SRC (
-    call :fail "!DIR!\Source has no .cpp yet. Read !DIR!\README.md for the assignment: main.cpp, the app's .hpp and its .cpp."
+    if defined PROJECT call :fail "!DIR!\Source has no .cpp yet: main.cpp, the app's .hpp and its .cpp."
+    if not defined PROJECT call :fail "!DIR!\Source has no .cpp yet. Read !DIR!\README.md for the assignment: main.cpp, the app's .hpp and its .cpp."
     exit /b 1
 )
 REM The app finds its Source\ (its shaders) through FRG_APP_FOLDER, written with forward slashes: in a C++ string a
@@ -211,6 +252,7 @@ if errorlevel 1 (
 call :show_warnings "!DIR!\Build\app.log"
 
 REM --- 3. the shaders ---------------------------------------------------------
+if defined PROJECT goto :run
 set "SPEC=%~dp0!DIR!\expected.spec"
 if not exist "!SPEC!" (
     call :fail "!SPEC! is missing. Reinstall the course files for this lesson."
@@ -239,13 +281,16 @@ if errorlevel 1 (
 
 REM --- 4. the run -------------------------------------------------------------
 :run
-if defined WINDOW (echo [4/5] running the app in a window) else echo [4/5] running the app
+if defined WINDOW (echo !ST4! running the app in a window) else echo !ST4! running the app
 set "OUTDIR=%~dp0!DIR!\Output\RunApps"
+if defined PROJECT set "OUTDIR=%~dp0!DIR!\Output\RunProject"
 if exist "!OUTDIR!" rmdir /s /q "!OUTDIR!"
 mkdir "!OUTDIR!"
 set "OUT=!OUTDIR!\capture.png"
 set "ARGS="
-for /f "tokens=1,*" %%A in ('findstr /B /C:"args " "!DIR!\expected.spec"') do if not defined ARGS set "ARGS=%%B"
+if not defined PROJECT for /f "tokens=1,*" %%A in ('findstr /B /C:"args " "!DIR!\expected.spec"') do if not defined ARGS set "ARGS=%%B"
+REM A project in a window runs until the window is closed (--frames 0); its first frame is the capture.
+if defined PROJECT if defined WINDOW set "ARGS=--frames 0"
 REM The framework turns the validation layer's synchronization checks on itself (--sync_validation, on by
 REM default), so nothing is set here.
 "%~dp0!DIR!\Build\app.exe" --output_folder "!OUTDIR!" --output_image "!OUT!" !ARGS! !WINDOW! > "!DIR!\Build\run.log" 2>&1
@@ -288,6 +333,13 @@ if not errorlevel 1 (
 if not exist "!OUT!" (
     call :fail "The app ran but no capture was written to !OUT!."
     exit /b 1
+)
+
+if defined PROJECT (
+    echo.
+    echo   Your project !ID! built and ran. Its log and picture: !DIR!\Output\RunProject
+    echo.
+    exit /b 0
 )
 
 REM --- 5. the picture ---------------------------------------------------------
@@ -347,5 +399,6 @@ REM Prints the message, then records the failure for the course pages; recording
 echo.
 echo   %~1
 echo.
+if defined PROJECT exit /b 0
 if "%~2"=="" (call "%~dp0tools\course\frgcourse.bat" record app !ID! fail --error "%~1" >nul 2>&1) else (call "%~dp0tools\course\frgcourse.bat" record app !ID! fail --error "%~1" --errors-from "%~2" >nul 2>&1)
 exit /b 0

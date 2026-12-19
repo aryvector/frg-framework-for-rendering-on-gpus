@@ -30,6 +30,10 @@ REM framework objects RunApps keeps for every app. Your Source\ is never touched
 for /d %%D in (Apps\*) do call :dropdir "%%D\Build"
 for /d %%D in (Apps\*) do call :dropdir "%%D\Output"
 call :dropdir Apps\.frg
+REM Your projects' Build\ and the runs RunProject.bat made (Output\RunProject); your Source\, notes and other
+REM output stay.
+for /d %%D in (Projects\*) do call :dropdir "%%D\Build"
+for /d %%D in (Projects\*) do call :dropdir "%%D\Output\RunProject"
 call :dropdir frg\CMakeFiles
 call :dropdir shadertool\CMakeFiles
 call :dropfile frg\CMakeCache.txt
@@ -61,7 +65,7 @@ if %REMOVED%==0 echo   Nothing to clean.
 if not %REMOVED%==0 if %DRY%==1 echo   %REMOVED% item^(s^) would be removed. Run without --dry-run to do it.
 if not %REMOVED%==0 if %DRY%==0 echo   %REMOVED% item^(s^) removed.
 echo.
-echo   Your work in frg\src, frg\app, Apps\*\Source and shader files was not touched.
+echo   Your work in frg\src, frg\app, Apps\*\Source, Projects\*\Source and shader files was not touched.
 echo.
 goto :eof
 
