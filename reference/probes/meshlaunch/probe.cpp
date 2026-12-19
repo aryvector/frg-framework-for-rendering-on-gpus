@@ -3,7 +3,7 @@
 // no plot past about number 16384 was drawn, though the driver reports 4294967295 workgroups on the X axis. This program
 // launches the same 81920 workgroups in several shapes and counts, for each, which ones ran: each task workgroup sets
 // its number's bit, and launches one mesh workgroup that sets the same bit in a second half. Nothing is drawn.
-//   Standalone, needing only the Vulkan SDK: g++ -std=c++20 probe.cpp -lvulkan (probe.sh), or ProbeMeshLaunch.bat.
+//   Standalone, needing only the Vulkan SDK: ProbeMeshLaunch.bat.
 //   usage: meshlaunch_probe TASKSPV MESHSPV     prints the report; exit code 0 if every shape ran every workgroup.
 #include <vulkan/vulkan.h>
 
@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("\n  validation errors: %d\n", validationErrors);
-    std::printf("  %s\n", allRan && validationErrors == 0 ? "EVERY SHAPE RAN EVERY WORKGROUP" : "SOME WORKGROUPS DID NOT RUN, OR THE LAYER REPORTED AN ERROR: please send this report");
+    std::printf("  %s\n", allRan && validationErrors == 0 ? "EVERY SHAPE RAN EVERY WORKGROUP" : "SOME WORKGROUPS DID NOT RUN, OR THE LAYER REPORTED AN ERROR: the rows above say which");
 
     vkDeviceWaitIdle(dev);
     vkDestroyFence(dev, fence, nullptr); vkDestroyCommandPool(dev, commandPool, nullptr); vkDestroyDescriptorPool(dev, descriptorPool, nullptr);
