@@ -32,6 +32,9 @@ under "Set up a machine".
 | `pipeline/` | the batch workflow `frg-lesson-batch.js` and its offline tests `wftests/` |
 | `baseline/windows-report.txt` | the last full VerifyWindows report, to compare a new run with |
 
+Old names still found in comments and in the briefs: `frgtools` is `maintainer/tools`, "the bundle" is `reference/`,
+`gpud-course` is `course/`.
+
 ## Set up a machine
 
 Needed, installed by hand (Windows 11, x64):
@@ -158,3 +161,9 @@ Results are logged in `briefs/OPTIMIZE-LOG.md`.
   `lessons-142-154`. The tag messages hold each batch's STATUS (`git tag -l --format='%(contents)' lessons-142-154`).
 - The baseline report is from that batch's verify run: reference apps 100 of 102 (76a and 76b need the AMD card).
 - Not decided: new lessons on loading models (parked by the owner, RULES.md section 14).
+- Open trace faults (`endcheck.py --steps item1`, 19 December 2026), none from the repo move:
+  - 10: the check that the loader is 1.4.357 fails. A driver update on 15 December put loader 1.4.363 in
+    `C:\Windows\System32`, and page 10 still says "the loader is 1.4.357".
+  - 29, 38, 40 and 46: six checks quote other lessons' words (pages 76, 143, 130, 120, 56 and 62) that changed when
+    those lessons were redone. Each needs its trace claim, or the page that cites it, brought in line.
+  - 79 needs the AMD card (`env-amd.sh`); on lavapipe its traces cannot run.

@@ -564,7 +564,7 @@ TRACE(byhand_step9_task)
     CHECK(In(Fold(StepOf("04", 1)), "The members after it could be left out"));
     // location (Lesson 03, Step 3), descriptor with its set and binding (Lesson 17, Step 7), SPIR-V (Lesson 17, Step 2)
     CHECK(In(StepOf("03", 3), "layout(location = 0) out vec4 out_color;"));
-    CHECK(In(ReadFile(C + "../frgtools/style4/TERMS.md"), "- **location** (locations) · Lesson 03, Step 3"));
+    CHECK(In(ReadFile(C + "../maintainer/briefs/TERMS.md"), "- **location** (locations) · Lesson 03, Step 3"));
     CHECK(In(StepOf("17", 7), "found by the shader at a set number and a binding number"));
     CHECK(In(StepOf("17", 2), "The binary form a shader is compiled to for Vulkan"));
 }
