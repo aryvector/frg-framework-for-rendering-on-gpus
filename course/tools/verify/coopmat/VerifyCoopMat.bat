@@ -69,8 +69,8 @@ set RESULT=%errorlevel%
 type coopmat_report.txt
 echo.
 echo   The report is saved in %~dp0coopmat_report.txt
-if "%RESULT%"=="0" echo   Exit code 0. Please send the report.
-if not "%RESULT%"=="0" echo   Exit code %RESULT%. Please send the report - every line of it.
+if "%RESULT%"=="0" echo   Exit code 0: every check passed.
+if not "%RESULT%"=="0" echo   Exit code %RESULT%: the report above names each check that failed.
 goto :done
 
 :no_compiler

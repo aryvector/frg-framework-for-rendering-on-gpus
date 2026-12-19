@@ -87,7 +87,17 @@ int main(int argc, char** argv) {
     const std::string sdkInclude = sdk ? (fs::path(sdk) / (kWindows ? "Include" : "include")).string() : "", sdkLib = sdk ? (fs::path(sdk) / (kWindows ? "Lib" : "lib")).string() : "";
 
     std::map<std::string, std::string> vars{{"S", (course / "shader-specs").string()}, {"C", course.string()}};
-    auto expand = [&](std::string s) { for (const auto& [k, v] : vars) { const std::string key = "{" + k + "}"; for (size_t p; (p = s.find(key)) != std::string::npos;) s.replace(p, key.size(), v); } return s; };
+    auto expandWord = [&](std::string s) { for (const auto& [k, v] : vars) { const std::string key = "{" + k + "}"; for (size_t p; (p = s.find(key)) != std::string::npos;) s.replace(p, key.size(), v); } return s; };
+    // A word naming {S} or {C} is a path: quoted when the course folder has a space ({B} is several words on purpose).
+    auto expand = [&](const std::string& s) {
+        std::string line;
+        for (const auto& w : Words(s)) {
+            std::string x = expandWord(w);
+            if ((w.find("{S}") != std::string::npos || w.find("{C}") != std::string::npos) && x.find(' ') != std::string::npos) x = Quote(x);
+            line += (line.empty() ? "" : " ") + x;
+        }
+        return line;
+    };
     const auto runStart = fs::file_time_type::clock::now() - std::chrono::seconds(2);
     fs::path dir = bundle;
     bool blockFailed = false;

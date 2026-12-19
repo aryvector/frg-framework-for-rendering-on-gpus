@@ -456,6 +456,8 @@ int main(int argc, char** argv)
     // MSVC prints both: "readable" (?decorated).
     static const std::regex gnu(R"(undefined reference to [`'](.+)'\s*$)");
     static const std::regex msvc(R"re(unresolved external symbol "(.+?)" \((\?[^)\s]+)\))re");
+    // A C function (vkCmdDrawMeshTasksEXT called directly) is written bare, without quotes or a decorated name.
+    static const std::regex msvcC(R"re(unresolved external symbol ([A-Za-z_]\w*)(?=\s|$))re");
     std::map<std::string, int> firstLesson;   // raw symbol -> earliest lesson that needs it (unknown if none named)
     std::map<std::string, std::set<std::string>> linkerNames;   // raw symbol -> the names the linker could not find for it
     bool msvcLog = false;
@@ -466,6 +468,7 @@ int main(int argc, char** argv)
         std::string raw, linked;
         if (std::regex_search(line, m, gnu)) { linked = m[1]; raw = Demangled(linked); }
         else if (std::regex_search(line, m, msvc)) { raw = m[1]; linked = m[2]; msvcLog = true; }
+        else if (std::regex_search(line, m, msvcC)) { raw = m[1]; linked = m[1]; msvcLog = true; }
         else continue;
         const int lesson = LessonOfLine(line);
         auto [it, added] = firstLesson.emplace(raw, lesson);

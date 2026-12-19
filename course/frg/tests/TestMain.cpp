@@ -173,7 +173,7 @@ struct PlainReporter : public doctest::IReporter
     std::string lastPrintedSuite;
 
     // Per lesson, for the course pages: tallies and each failure with its place.
-    struct LessonTally { int passed = 0, failed = 0; std::vector<FRG::Course::RecordError> errors; };
+    struct LessonTally { int passed = 0, failed = 0, noDevice = 0; std::vector<FRG::Course::RecordError> errors; };
     std::map<int, LessonTally> byLesson;
     const char* lastFile = "";
     int lastLine = 0;
@@ -266,8 +266,15 @@ struct PlainReporter : public doctest::IReporter
 
     void test_case_end(const doctest::CurrentTestCaseStats&) override
     {
-        if (failures.empty() && FRG::Test::Skipped().count(currentTest)) {   // no device: neither passed nor failed
+        if (failures.empty() && FRG::Test::Skipped().count(currentTest)) {   // skipped: neither passed nor failed
             ++skippedCases;
+            // Skipped for want of any device (no reason given, GpuSupport.hpp): the lesson's GPU work never ran, so the
+            // lesson is not recorded as passed. A test skipped for something one GPU lacks keeps its reason, and no say.
+            if (const int lesson = LessonOf(currentSuite); lesson > 0 && !FRG::Test::SkipReasons().count(currentTest)) {
+                LessonTally& t = byLesson[lesson];
+                ++t.noDevice;
+                t.errors.push_back({currentTest, "skipped, no Vulkan device", "", 0});
+            }
             return;
         }
         if (const int lesson = LessonOf(currentSuite); lesson > 0) {
@@ -420,7 +427,7 @@ struct PlainReporter : public doctest::IReporter
     {
         for (auto& [lesson, t] : byLesson) {
             FRG::Course::Record r;
-            r.kind = "engine"; r.lesson = lesson; r.pass = t.failed == 0;
+            r.kind = "engine"; r.lesson = lesson; r.pass = t.failed == 0 && t.noDevice == 0;
             r.passed = t.passed; r.failed = t.failed; r.errors = t.errors; r.files = CodeFor(lesson);
             FRG::Course::WriteRecord(r);
         }

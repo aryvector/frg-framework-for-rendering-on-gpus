@@ -6,10 +6,9 @@ if not exist build mkdir build
 call "%~dp0FindCompiler.bat"
 if "%FRG_COMPILER_FOUND%"=="0" exit /b 1
 
-set FRG_VK_INC=
-if defined VULKAN_SDK if exist "%VULKAN_SDK%\Include\vulkan\vulkan.h" set "FRG_VK_INC=%VULKAN_SDK%\Include"
-if not defined FRG_VK_INC if defined VULKAN_SDK if exist "%VULKAN_SDK%\include\vulkan\vulkan.h" set "FRG_VK_INC=%VULKAN_SDK%\include"
-if not defined FRG_VK_INC echo   Vulkan headers not found. Open a new terminal, or set VULKAN_SDK. & exit /b 1
+REM Your framework's sources and the Vulkan headers: EngineEnv.bat finds both, for every script that builds it.
+call "%~dp0EngineEnv.bat" vulkan
+if errorlevel 1 exit /b 1
 
 REM src\ is empty until the first lesson is implemented. Letting the compiler
 REM report that gives "Cannot open source file: 'src\*.cpp'", which reads like
@@ -26,10 +25,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM Every .cpp, each named: src\ itself and each module folder (src\Core\Log.cpp ...).
-set "SRC="
-for %%F in (src\*.cpp) do set "SRC=!SRC! %%F"
-for /d %%D in (src\*) do for %%F in (%%D\*.cpp) do set "SRC=!SRC! %%F"
+REM Every .cpp: src\ itself and each module folder (src\Core\*.cpp ...), as EngineEnv.bat lists them.
+set "SRC=!FRG_ENGINE_SRC!"
 echo building app with %FRG_CXX%...
 cl /nologo /std:c++20 /EHsc /Zi /I include /I third_party /I "%FRG_VK_INC%" app\main.cpp !SRC! /Fe:build\FrgApp.exe /Fo:build\ /Fd:build\ /link /LIBPATH:"%VULKAN_SDK%\Lib" vulkan-1.lib > build\app.log 2>&1
 if not errorlevel 1 goto :ok

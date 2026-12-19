@@ -20,7 +20,7 @@ set "FRG_VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.e
 if not exist "%FRG_VSWHERE%" goto :no_tidy
 REM Through a file rather than for /f, as FindCompiler.bat does: for /f runs the
 REM command with cmd /c, which can strip the quotes from a path holding "(x86)".
-"%FRG_VSWHERE%" -latest -products * -property installationPath >"%TEMP%\frg_vspath.txt" 2>nul
+"%FRG_VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang -property installationPath >"%TEMP%\frg_vspath.txt" 2>nul
 set "FRG_VSPATH="
 set /p FRG_VSPATH=<"%TEMP%\frg_vspath.txt"
 if not defined FRG_VSPATH goto :no_tidy

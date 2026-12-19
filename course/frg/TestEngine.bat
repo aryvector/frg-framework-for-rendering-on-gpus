@@ -124,40 +124,16 @@ for %%F in (tests\Test*.cpp) do (
     )
     if defined TNUM if 1!TNUM! LEQ 1!LIM3! set "SRC=!SRC! %%F"
 )
-REM Your implementations, one folder per module (src\Core\Log.cpp), and any file left in src\ itself.
-for %%F in (src\*.cpp) do set "SRC=!SRC! %%F"
-for /d %%D in (src\*) do for %%F in (%%D\*.cpp) do set "SRC=!SRC! %%F"
-
 if not exist build mkdir build
 
 call "%~dp0FindCompiler.bat"
 if "%FRG_COMPILER_FOUND%"=="0" exit /b 1
 
-REM Some headers use Vulkan types, so the SDK's include directory is needed.
-REM The SDK installer sets VULKAN_SDK; a Developer Command Prompt does not.
-set FRG_VK_INC=
-if defined VULKAN_SDK if exist "%VULKAN_SDK%\Include\vulkan\vulkan.h" set "FRG_VK_INC=%VULKAN_SDK%\Include"
-if not defined FRG_VK_INC if defined VULKAN_SDK if exist "%VULKAN_SDK%\include\vulkan\vulkan.h" set "FRG_VK_INC=%VULKAN_SDK%\include"
-if not defined FRG_VK_INC goto :no_vulkan
-goto :have_vulkan
-
-:no_vulkan
-echo.
-echo   Cannot find the Vulkan headers.
-echo.
-if defined VULKAN_SDK echo   VULKAN_SDK is set to: %VULKAN_SDK%
-if defined VULKAN_SDK echo   but there is no Include\vulkan\vulkan.h under it.
-if not defined VULKAN_SDK echo   VULKAN_SDK is not set in this shell.
-echo.
-echo   If you have just installed the SDK, open a NEW terminal: environment
-echo   variables set by an installer do not reach shells already running.
-echo.
-echo   If it is installed and VULKAN_SDK is still unset, point at it by hand:
-echo     set VULKAN_SDK=C:\VulkanSDK\1.4.357.0
-echo.
-exit /b 1
-
-:have_vulkan
+REM Your implementations, one folder per module (src\Core\Log.cpp), and any file left in src\ itself; and the Vulkan
+REM headers, which some headers use. EngineEnv.bat finds both, for every script that builds your framework.
+call "%~dp0EngineEnv.bat" vulkan
+if errorlevel 1 exit /b 1
+set "SRC=!SRC! !FRG_ENGINE_SRC!"
 
 REM Runtime GLSL compilation (Lesson 21) uses shaderc, which the Vulkan SDK ships. With cl, the SDK's
 REM shaderc_shared.lib is linked and FRG_HAS_SHADERC defined; its DLL is in the SDK's Bin folder.
@@ -182,7 +158,7 @@ if /I "%FRG_CXX%"=="cl" (
     REM No warnings from third_party (/external:W0); none for getenv or freopen,
     REM where MSVC advises _dupenv_s and freopen_s, not standard C++; and no C5046 for a template function not written yet,
     REM which the list of missing functions already names. Measured with VS 2026 on 3 December 2026.
-    cl /nologo /std:c++20 /EHsc /Zi /W3 /bigobj /D_CRT_SECURE_NO_WARNINGS /wd5046 /external:I third_party /external:W0 !SANFLAGS! !SHADERC_DEF! /I include /I third_party /I tests /I "%FRG_VK_INC%" %SRC% /Fe:build\FrgTests.exe /Fo:build\ /Fd:build\ /link /LIBPATH:"%VULKAN_SDK%\Lib" vulkan-1.lib !SHADERC_LIB! > build\build.log 2>&1
+    cl /nologo /std:c++20 /EHsc /Zi /MP /W3 /bigobj /D_CRT_SECURE_NO_WARNINGS /wd5046 /external:I third_party /external:W0 !SANFLAGS! !SHADERC_DEF! /I include /I third_party /I tests /I "%FRG_VK_INC%" %SRC% /Fe:build\FrgTests.exe /Fo:build\ /Fd:build\ /link /LIBPATH:"%VULKAN_SDK%\Lib" vulkan-1.lib !SHADERC_LIB! > build\build.log 2>&1
 )
 if errorlevel 1 (
     findstr /C:"unresolved external" build\build.log >nul
@@ -207,6 +183,8 @@ if errorlevel 1 (
         if exist build\MissingStubs.cpp del build\MissingStubs.cpp
         if exist build\MissingStubs.rsp del build\MissingStubs.rsp
         build\MissingReport.exe build\build.log include !ASKED! TestEngine.bat !STUBS! > build\missing.txt
+        REM An empty list (a link error MissingReport cannot place): show the build's own errors instead.
+        for %%A in (build\missing.txt) do if %%~zA==0 goto :build_failed
         if not exist build\MissingStubs.cpp (
             type build\missing.txt
             goto :exit1
@@ -228,13 +206,16 @@ if errorlevel 1 (
         set "STUBBED=yes"
         goto :built
     )
-    echo.
-    echo BUILD FAILED
-    findstr /C:"error" build\build.log
-    echo.
-    echo   Full output in build\build.log
-    exit /b 1
+    goto :build_failed
 )
+goto :built
+:build_failed
+echo.
+echo BUILD FAILED
+findstr /C:"error" build\build.log
+echo.
+echo   Full output in build\build.log
+exit /b 1
 :built
 call :show_warnings build\build.log
 

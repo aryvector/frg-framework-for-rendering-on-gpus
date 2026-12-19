@@ -177,7 +177,8 @@ is yours.
 ## Verifying the scripts
 
 `VerifyWindows.bat` runs every script in the course, in twenty-seven steps, and writes
-`windows-report.txt` — send that file back when a script misbehaves, so it can be fixed.
+`windows-report.txt`. Each test in it says what to expect; when a script misbehaves, compare its output
+with that, and see `docs/WINDOWS-SETUP.md`, "If something still fails".
 It last ran on 3 December 2026, on Windows 11 with MSVC 19.51 and lavapipe, a CPU
 standing in for the GPU.
 

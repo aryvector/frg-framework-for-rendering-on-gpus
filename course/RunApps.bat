@@ -128,17 +128,11 @@ if not exist "!DIR!\" (
 call frg\FindCompiler.bat
 if "%FRG_COMPILER_FOUND%"=="0" exit /b 1
 
-REM The Vulkan headers: the SDK installer sets VULKAN_SDK.
-set "VKINC="
-if defined VULKAN_SDK if exist "%VULKAN_SDK%\Include\vulkan\vulkan.h" set "VKINC=%VULKAN_SDK%\Include"
-if not defined VKINC if defined VULKAN_SDK if exist "%VULKAN_SDK%\include\vulkan\vulkan.h" set "VKINC=%VULKAN_SDK%\include"
-if not defined VKINC (
-    echo.
-    echo   Cannot find the Vulkan headers: VULKAN_SDK is not set, or has no Include\vulkan\vulkan.h.
-    echo   If you have just installed the SDK, open a NEW terminal.
-    echo.
-    exit /b 1
-)
+REM Your framework's sources and the Vulkan headers: EngineEnv.bat finds both, for every script that builds the
+REM framework, so RunApps builds the same files TestEngine.bat does.
+call frg\EngineEnv.bat vulkan
+if errorlevel 1 exit /b 1
+set "VKINC=!FRG_VK_INC!"
 REM Apps load their shaders with shaderc (Lesson 21), which the SDK ships. Its DLL is in the SDK's Bin folder,
 REM needed when the app runs.
 set "SHADERC_DEF="
@@ -151,8 +145,7 @@ if not exist "!DIR!\Build" mkdir "!DIR!\Build"
 
 REM --- 1. the framework -----------------------------------------------------------
 if defined WINDOW (echo [1/5] building the framework, with GLFW) else echo [1/5] building the framework
-set "FRG_SRC="
-for /d %%D in (frg\src\*) do if exist "%%D\*.cpp" set "FRG_SRC=!FRG_SRC! %%D\*.cpp"
+set "FRG_SRC=!FRG_ENGINE_SRC!"
 if not defined FRG_SRC (
     call :fail "frg\src\ is empty. The app needs the framework you are writing; start with TestEngine.bat."
     exit /b 1
@@ -171,7 +164,7 @@ if defined WINDOW set "GLFW_DEF=/DFRG_HAS_GLFW=1 /I shadertool\third_party\glfw\
 if defined WINDOW set GLFW_LIB="Apps\.frg\glfw\glfw3.lib" user32.lib gdi32.lib shell32.lib
 REM /W3: the warning level FixIt.bat and JudgeTests.bat use; a higher one was not measured with MSVC. No C4996 for getenv
 REM and the like, where MSVC advises _dupenv_s, not standard C++: as TestEngine.bat builds.
-cl /nologo /std:c++20 /EHsc /W3 /bigobj /D_CRT_SECURE_NO_WARNINGS /c !SHADERC_DEF! !GLFW_DEF! /I frg\include /I frg\third_party /I "!VKINC!" !FRG_SRC! ^
+cl /nologo /std:c++20 /EHsc /MP /W3 /bigobj /D_CRT_SECURE_NO_WARNINGS /c !SHADERC_DEF! !GLFW_DEF! /I frg\include /I frg\third_party /I "!VKINC!" !FRG_SRC! ^
    /Fo:"Apps\.frg\\" > "!DIR!\Build\framework.log" 2>&1
 if errorlevel 1 (
     echo.

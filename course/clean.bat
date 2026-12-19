@@ -23,6 +23,8 @@ call :dropdir shadertool\build
 call :dropdir tools\course\build
 REM Each fixit's build\ (its program, logs and picture); your fixes are the files beside it, and stay.
 for /d %%D in (fixit\*) do call :dropdir "%%D\build"
+REM Each testing lesson's build\ (JudgeTests.bat's objects and programs); your MyTests.cpp is beside it, and stays.
+for /d %%D in (testing\*) do call :dropdir "%%D\build"
 REM Each app's Build\ (its program and build logs) and Output\ (its runs' logs, summaries and captures), and the
 REM framework objects RunApps keeps for every app. Your Source\ is never touched.
 for /d %%D in (Apps\*) do call :dropdir "%%D\Build"
@@ -65,12 +67,17 @@ goto :eof
 
 :dropdir
 if not exist "%~1\" goto :eof
-if %DRY%==1 ( echo   would remove  %~1 ) else ( rmdir /s /q "%~1" & echo   removed  %~1 )
+REM Plain lines, not ( ... ) blocks: a path such as "course (1)" holds a ")" that would end the block early.
+if %DRY%==1 echo   would remove  %~1
+if %DRY%==0 rmdir /s /q "%~1"
+if %DRY%==0 echo   removed  %~1
 set /a REMOVED+=1
 goto :eof
 
 :dropfile
 if not exist "%~1" goto :eof
-if %DRY%==1 ( echo   would remove  %~1 ) else ( del /q "%~1" & echo   removed  %~1 )
+if %DRY%==1 echo   would remove  %~1
+if %DRY%==0 del /q "%~1"
+if %DRY%==0 echo   removed  %~1
 set /a REMOVED+=1
 goto :eof

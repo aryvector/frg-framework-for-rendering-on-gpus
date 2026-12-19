@@ -39,7 +39,7 @@ echo.
 
 :tools
 echo Other tools on PATH:
-where cmake              >nul 2>&1 && echo   cmake             yes || echo   cmake             NO  (needed for shadertool only)
+where cmake              >nul 2>&1 && echo   cmake             yes || echo   cmake             NO  (needed for shadertool and OpenCourse)
 where glslangValidator   >nul 2>&1 && echo   glslangValidator  yes || echo   glslangValidator  NO  (Vulkan SDK, shadertool only)
 echo.
 if defined VULKAN_SDK goto :vk_set

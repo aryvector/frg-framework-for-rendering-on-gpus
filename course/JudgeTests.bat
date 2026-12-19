@@ -20,8 +20,8 @@ if /I "%~1"=="list" (
     for /d %%D in (testing\*) do (
         if exist "%%D\judge.txt" (
             call :field "%%D" title T
-            set "N=%%~nxD"
-            echo   !N:~0,2!   !T!
+            for /f "delims=-" %%i in ("%%~nxD") do set "N=%%i   "
+            echo   !N:~0,3!  !T!
         )
     )
     exit /b 0
@@ -104,9 +104,9 @@ set "CFLAGS=/nologo /std:c++20 /EHsc /Zi /W3 /MP !SHADERC_DEF! /I frg\include /I
 
 echo [1/4] building your tests, against the correct code and each planted bug
 set "ENGINE_SRC="
-REM Your engine: one wildcard per module folder that holds a .cpp (an empty one would be an error).
-if exist "frg\src\*.cpp" set "ENGINE_SRC=frg\src\*.cpp"
-for /d %%D in (frg\src\*) do if exist "%%D\*.cpp" set "ENGINE_SRC=!ENGINE_SRC! %%D\*.cpp"
+REM Your engine, as EngineEnv.bat lists it for every script that builds it.
+call frg\EngineEnv.bat
+set "ENGINE_SRC=!FRG_ENGINE_SRC!"
 cl /c !CFLAGS! frg\tests\TestMain.cpp "!DIR!\MyTests.cpp" !ENGINE_SRC! /Fo:"!B!\obj\common\\" /Fd:"!B!\obj\common\\" > "!B!\obj\common.log" 2>&1
 if errorlevel 1 call :failed "!B!\obj\common.log" & exit /b 1
 cl /c !CFLAGS! "!DIR!\subject\*.cpp" /Fo:"!B!\obj\good\\" /Fd:"!B!\obj\good\\" > "!B!\obj\good.log" 2>&1

@@ -26,8 +26,8 @@ if /I "%~1"=="list" (
         if exist "%%D\fixit.txt" (
             call :field "%%D" kind K
             call :field "%%D" title T
-            set "N=%%~nxD"
-            echo   !N:~0,3!    !K!    !T!
+            for /f "delims=-" %%i in ("%%~nxD") do set "N=%%i    "
+            echo   !N:~0,4!   !K!    !T!
         )
     )
     exit /b 0
@@ -93,9 +93,9 @@ if "!USES_ENGINE!"=="yes" (
             exit /b 2
         )
     )
-    REM Your engine: one wildcard per module folder that holds a .cpp (an empty one would be an error).
-    if exist "frg\src\*.cpp" set "ENGINE_SRC=frg\src\*.cpp"
-    for /d %%D in (frg\src\*) do if exist "%%D\*.cpp" set "ENGINE_SRC=!ENGINE_SRC! %%D\*.cpp"
+    REM Your engine, as EngineEnv.bat lists it for every script that builds it.
+    call frg\EngineEnv.bat
+    set "ENGINE_SRC=!FRG_ENGINE_SRC!"
 )
 REM A fixit of their tests is judged as a testing lesson is: the correct code and the planted bugs, in every world.
 if /I "!KIND!"=="tests" (
@@ -116,7 +116,9 @@ if "%FRG_COMPILER_FOUND%"=="0" exit /b 1
 set "VKINC="
 set "LINK="
 if /I "!VULKAN!"=="yes" (
-    if defined VULKAN_SDK set "VKINC=/I"%VULKAN_SDK%\Include""
+    call frg\EngineEnv.bat vulkan
+    if errorlevel 1 exit /b 1
+    set "VKINC=/I"!FRG_VK_INC!""
     set "SHADERC_LIB="
     if defined VULKAN_SDK if exist "%VULKAN_SDK%\Lib\shaderc_shared.lib" set "SHADERC_LIB=shaderc_shared.lib"
     if defined VULKAN_SDK set "PATH=%VULKAN_SDK%\Bin;%PATH%"

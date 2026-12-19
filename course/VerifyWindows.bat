@@ -8,7 +8,7 @@ REM
 REM  Usage:  double-click, or run from a command prompt in this folder.
 REM          VerifyWindows.bat --references <folder>   also runs the maintainer bundle's reference apps
 REM          through RunApps (test 22). The folder is the unzipped maintainer-references.
-REM  Output: windows-report.txt, in this folder. Send that file back.
+REM  Output: windows-report.txt, in this folder.
 REM
 REM  Nothing here changes your system. It may build into frg\build, which
 REM  clean.bat removes, and it writes one text file.
@@ -90,8 +90,7 @@ echo.>> "%REPORT%"
 echo ============================================================>> "%REPORT%"
 echo TEST 2 - FindCompiler.bat>> "%REPORT%"
 echo Expect: finds Visual Studio via vswhere, or says clearly that>> "%REPORT%"
-echo it could not. This one has a known parse-time trap around>> "%REPORT%"
-echo errorlevel that I could not test, so read its output closely.>> "%REPORT%"
+echo it could not.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 echo [2/27] FindCompiler.bat
 set STEP=2
@@ -387,7 +386,7 @@ echo ============================================================>> "%REPORT%"
 echo TEST 21 - tools\verify\coopmat\VerifyCoopMat.bat --no-pause>> "%REPORT%"
 echo Expect: the shaders compile, coopmat_check.exe builds, and the report ends in>> "%REPORT%"
 echo "ALL PASSED, cooperative path included" - or "PASSED, portable path only" if the>> "%REPORT%"
-echo GPU does not list the 16 x 16 x 16 shape. A build error: send it.>> "%REPORT%"
+echo GPU does not list the 16 x 16 x 16 shape. A build error: see docs\WINDOWS-SETUP.md.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 echo [21/27] tools\verify\coopmat\VerifyCoopMat.bat
 set STEP=21
@@ -478,7 +477,7 @@ echo ============================================================>> "%REPORT%"
 echo TEST 24 - every lesson's spec on this GPU>> "%REPORT%"
 echo Expect: with --references, "42 of 42 checks pass": every spec in shader-specs, 41, against its lesson's answer, Lesson 04's twice, rendered by>> "%REPORT%"
 echo shadertool, with their method checks. App lessons are checked through RunApps, not here.>> "%REPORT%"
-echo A build error: send it. Without the references folder: skipped.>> "%REPORT%"
+echo A build error: see docs\WINDOWS-SETUP.md. Without the references folder: skipped.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 echo [24/27] every lesson's spec - this takes a while
 set STEP=24
@@ -502,7 +501,7 @@ echo ============================================================>> "%REPORT%"
 echo TEST 25 - FixIt.bat 01a - a fixit, as shipped>> "%REPORT%"
 echo Expect: three stages, [1/3] building, [2/3] running, [3/3] judging; the run shows>> "%REPORT%"
 echo "uploads: 17 (expected 7)" with MSVC and a FAIL line, and the judge says "Not yet", because>> "%REPORT%"
-echo the shipped code is the broken one. A compiler or linker dump: send it.>> "%REPORT%"
+echo the shipped code is the broken one. A compiler or linker dump: see docs\WINDOWS-SETUP.md.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 echo [25/27] FixIt.bat 01a
 set STEP=25
@@ -532,7 +531,7 @@ echo TEST 27 - Review.bat on the reference engine, in test 22's scratch copy>> "
 echo Expect: with --references, "Reviewing src\ with" and where clang-tidy was found, the lines it warns about, what>> "%REPORT%"
 echo the checks named mean, then a count of suggestions: clang-tidy 22 made 253 on the reference engine (3 December). It reads>> "%REPORT%"
 echo frg\third_party and the Vulkan SDK's headers as system headers and does not review them.>> "%REPORT%"
-echo A line naming VulkanSDK\Include or third_party: send it. Another version may count differently. "could not read all of your code" with errors under it: send it.>> "%REPORT%"
+echo A line naming VulkanSDK\Include or third_party, or "could not read all of your code" with errors under it: see docs\WINDOWS-SETUP.md. Another version may count differently.>> "%REPORT%"
 echo "clang-tidy is not installed" means it was found nowhere. Without the references folder: skipped.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 echo [27/27] Review.bat on the reference engine
@@ -557,7 +556,7 @@ echo ============================================================>> "%REPORT%"
 echo SECTION 9 - COVERAGE>> "%REPORT%"
 echo ============================================================>> "%REPORT%"
 echo Every .bat file in the course, and whether a test above runs it.>> "%REPORT%"
-echo A "NOT covered" line means this script needs extending - say so.>> "%REPORT%"
+echo A "NOT covered" line means no test above runs that script.>> "%REPORT%"
 echo ------------------------------------------------------------>> "%REPORT%"
 cd /d "%~dp0"
 set "VROOT=%~dp0"
@@ -573,11 +572,7 @@ echo ------------------------------------------------------------
 echo  Done. Report written to:
 echo    %REPORT%
 echo.
-echo  Send that file back.
-echo.
-echo  It contains: your Windows version, this folder's path, the
-echo  paths of any compilers found, and the output of the scripts.
-echo  Nothing else. Open it first if you want to check.
+echo  Each test in it says what to expect; compare its output with that.
 echo ------------------------------------------------------------
 echo.
 pause
@@ -591,7 +586,7 @@ REM ---------------------------------------------------------------------------
 set "REL=%~1"
 call set "REL=%%REL:%VROOT%=%%"
 set "MARK=NOT covered"
-for %%C in (frg\CheckSetup.bat frg\FindCompiler.bat frg\TestEngine.bat frg\Review.bat clean.bat frg\build.bat frg\run.bat RunApps.bat shadertool.bat OpenCourse.bat tools\course\frgcourse.bat practice\frame-debugger\build.bat tools\verify\coopmat\VerifyCoopMat.bat FixIt.bat JudgeTests.bat) do if /I "%REL%"=="%%C" set "MARK=covered    "
+for %%C in (frg\CheckSetup.bat frg\EngineEnv.bat frg\FindCompiler.bat frg\TestEngine.bat frg\Review.bat clean.bat frg\build.bat frg\run.bat RunApps.bat shadertool.bat OpenCourse.bat tools\course\frgcourse.bat practice\frame-debugger\build.bat tools\verify\coopmat\VerifyCoopMat.bat FixIt.bat JudgeTests.bat) do if /I "%REL%"=="%%C" set "MARK=covered    "
 if /I "%REL%"=="VerifyWindows.bat" set "MARK=this script"
 >> "%REPORT%" echo   %MARK%  %REL%
 exit /b 0

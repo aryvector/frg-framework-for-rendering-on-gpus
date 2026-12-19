@@ -38,7 +38,7 @@ goto :none
 :have_vswhere
 REM Through a file rather than for /f: for /f runs the command with cmd /c, whose quote
 REM handling can strip the quotes from a path containing "(x86)", and vswhere never runs.
-"%FRG_VSWHERE%" -latest -products * -property installationPath >"%TEMP%\frg_vspath.txt" 2>nul
+"%FRG_VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath >"%TEMP%\frg_vspath.txt" 2>nul
 set /p FRG_VSPATH=<"%TEMP%\frg_vspath.txt"
 if not defined FRG_VSPATH goto :none
 
@@ -86,7 +86,7 @@ goto :vcvars_failed
 echo.
 echo   Visual Studio's environment script ran - its log is below - but its settings
 echo   could not be read back. That is a problem in this course's script, not in your
-echo   setup: please send this whole output. The helper it ran was:
+echo   setup: see docs\WINDOWS-SETUP.md, "If something still fails". The helper it ran was:
 echo     %FRG_VCRUN%
 if exist "%FRG_VCRUN%" type "%FRG_VCRUN%"
 echo   --- the environment script's log ---
@@ -102,7 +102,7 @@ echo     %FRG_VSPATH%
 echo   but running its environment script did not make cl.exe available.
 echo.
 echo   If the log below ends "Environment initialized", the tools ARE installed and
-echo   this is the course's script at fault - please send this output. Otherwise,
+echo   this is the course's script at fault: see docs\WINDOWS-SETUP.md. Otherwise,
 echo   the most likely cause is that the C++ tools are not installed. Visual
 echo   Studio installs the IDE and the C++ compiler separately, and the
 echo   compiler comes with the "Desktop development with C++" workload.
@@ -142,7 +142,5 @@ echo.
 goto :done
 
 :done
-REM When run directly rather than called, say what was found.
-if "%0"=="%~f0" if "%FRG_COMPILER_FOUND%"=="1" echo found compiler: %FRG_CXX%
 if "%FRG_COMPILER_FOUND%"=="1" goto :eof
 exit /b 1

@@ -45,8 +45,8 @@ exit /b %errorlevel%
 echo.
 echo   shadertool did not build. The lines that matter:
 echo.
-findstr /i /r /c:"error" /c:"not found" "%STLOG%"
+findstr /i /r /c:"error" /c:"not found" /c:"not recognized" "%STLOG%"
 echo.
 echo   Full log: %STLOG%
-echo   Send it with the report if the lines above do not explain it.
+echo   If the lines above do not explain it, see docs\WINDOWS-SETUP.md, "If something still fails".
 exit /b 1

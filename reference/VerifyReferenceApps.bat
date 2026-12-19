@@ -32,7 +32,7 @@ if %RC% GEQ 8 goto :copy_failed
 REM The reference template headers, laid over the shipped ones in their module folders.
 xcopy /e /i /y /q "%BUNDLE%engine_reference\include" "%SCRATCH%\frg\include" >nul
 del /s /q "%SCRATCH%\frg\src\*.cpp" >nul 2>&1
-REM In a module folder of its own: RunApps.bat builds frg\src\<Module>\*.cpp, never a file at frg\src's top.
+REM In a module folder of its own, as a learner's would be (RunApps.bat builds frg\src\*.cpp and frg\src\<Module>\*.cpp).
 mkdir "%SCRATCH%\frg\src\Reference" 2>nul
 copy /y "%BUNDLE%engine_reference\refimpl.cpp" "%SCRATCH%\frg\src\Reference\" >nul
 set FRG_NO_RECORD=1
