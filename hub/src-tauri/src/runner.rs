@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::Workspace;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MAX_OUTPUT: usize = 8 << 20; // shortcut: output past 8 MiB is dropped; raise it if a real run ever gets near
 const CUT: &[u8] = b"\n... (the output is longer than 8 MB: the rest is not shown)\n";
 
@@ -29,7 +29,7 @@ pub fn lesson(id: &str) -> Result<u32, String> {
 }
 
 /// 1 to 3 digits, then one letter that `letters` allows (or none, when `optional`).
-fn numbered(id: &str, letters: &str, optional: bool) -> bool {
+pub(crate) fn numbered(id: &str, letters: &str, optional: bool) -> bool {
     let digits = id.bytes().take_while(u8::is_ascii_digit).count();
     let rest = &id[digits..];
     (1..=3).contains(&digits)
@@ -48,9 +48,12 @@ pub fn shader_file(file: &str, course: &Path) -> Result<String, String> {
     if file.contains(['"', '&', '|', '<', '>', '^', '%', '!']) || file.chars().any(char::is_control) {
         return Err(refused());
     }
-    let rel = match Path::new(file).strip_prefix(course) {
-        Ok(r) => r.to_string_lossy().into_owned(),
-        Err(_) => file.to_owned(),
+    // An absolute path (the file picker's) is compared as a real path: --course in other letter case, or through a junction.
+    let rel = if Path::new(file).is_absolute() {
+        let inside = crate::open::resolve(course, file).map_err(|_| refused())?;
+        inside.strip_prefix(course).map_err(|_| refused())?.to_string_lossy().into_owned()
+    } else {
+        file.to_owned()
     };
     let safe = crate::serve::safe_rel(&rel).filter(|p| p.file_name().is_some()).ok_or_else(refused)?;
     let ext = safe.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -106,6 +109,17 @@ pub fn command_line(kind: &str, id: &str, mode: &str, file: Option<&str>, course
             let f = shader_file(file.unwrap_or("yours.frag"), course)?;
             Ok(format!("shadertool.bat --file \"{f}\" --check shader-specs/lesson{n:02}.spec --verbose"))
         }
+        // a project of yours, by its name (projects::valid_name: letters, digits, _ and - only, so cmd reads it as it is)
+        "project" => {
+            if !crate::projects::valid_name(id) {
+                return Err(format!("\"{id}\" is not a project name"));
+            }
+            match mode {
+                "" => Ok(format!("RunProject.bat {id}")),
+                "window" => Ok(format!("RunProject.bat {id} window")),
+                _ => bad_mode(),
+            }
+        }
         "setup" => none(id).and(none(mode)).map(|_| "frg\\CheckSetup.bat".into()),
         "gpu" => none(id).and(none(mode)).map(|_| "shadertool.bat --info".into()),
         "review" => none(id).and(none(mode)).map(|_| "frg\\Review.bat".into()),
@@ -131,6 +145,7 @@ pub fn picture_source(kind: &str, id: &str, course: &Path) -> Option<PathBuf> {
     };
     match kind {
         "shader" => Some(course.join(".frg_check.png")),
+        "project" => Some(course.join("Projects").join(id).join("Output/RunProject/capture.png")),
         // shortcut: both apps of a lesson in one run (an id without a letter) show no picture; the panel always names one
         "app" if id.ends_with(['a', 'b']) => Some(course.join("Apps").join(split(id)?).join("Output/RunApps/capture.png")),
         "fixit" => {
@@ -167,7 +182,8 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 pub const BUSY: &str = "A check is running. Wait for it to end, or press Stop.";
 
-fn system32(exe: &str) -> PathBuf {
+/// A program in Windows' System32 folder, by its full path (never one found in the course folder).
+pub(crate) fn system32(exe: &str) -> PathBuf {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     PathBuf::from(root).join("System32").join(exe)
 }
@@ -179,6 +195,11 @@ fn with_run<T>(id: u64, f: impl FnOnce(&mut Run) -> T) -> Option<T> {
 /// Starts `cmd.exe /d /s /c "<command>"` in the course folder: no window, no input, output and errors in one stream.
 /// Err(BUSY) while another run is going. `picture`: the file the run writes its picture to (picture_source).
 pub fn start(ws: &Workspace, command: &str, asked: serde_json::Value, picture: Option<PathBuf>) -> Result<u64, String> {
+    start_in(ws, &ws.course_root, command, asked, picture)
+}
+
+/// start, in the folder `cwd`: the course folder, or the export's own folder for its check (export::CHECK).
+pub fn start_in(ws: &Workspace, cwd: &Path, command: &str, asked: serde_json::Value, picture: Option<PathBuf>) -> Result<u64, String> {
     let mut slot = RUN.lock().unwrap();
     if slot.as_ref().is_some_and(|r| !r.done) {
         return Err(BUSY.into());
@@ -186,7 +207,7 @@ pub fn start(ws: &Workspace, command: &str, asked: serde_json::Value, picture: O
     let (mut reader, writer) = std::io::pipe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(system32("cmd.exe"));
     cmd.raw_arg(format!("/d /s /c \"{command}\""))
-        .current_dir(&ws.course_root)
+        .current_dir(cwd)
         .env("TERM_PROGRAM", "frg-hub") // CheckSetup.bat pauses at its end unless TERM_PROGRAM is set
         .env("FRG_PROGRESS_DIR", &ws.progress_dir)
         // The table's bare names (shadertool.bat, RunApps.bat, ...) are found in the course folder only if cmd looks in
@@ -200,6 +221,7 @@ pub fn start(ws: &Workspace, command: &str, asked: serde_json::Value, picture: O
     drop(cmd); // our copies of the pipe's writing end: the reader then sees the end when the script's processes close theirs
 
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let is_export = asked["kind"] == "export";
     // A second early: a file system time can be a little behind the clock read here.
     let started = SystemTime::now() - Duration::from_secs(1);
     *slot = Some(Run {
@@ -234,6 +256,10 @@ pub fn start(ws: &Workspace, command: &str, asked: serde_json::Value, picture: O
                 }
             }
         });
+        if is_export {
+            let stopped = with_run(id, |r| r.stopped).unwrap_or(false);
+            crate::export::finished(id, code, stopped); // copy to the destination, or say why not
+        }
     });
     Ok(id)
 }
@@ -352,12 +378,13 @@ mod tests {
         ok("judge", "52", "", None, "JudgeTests.bat 52");
         ok("shader", "2", "", None, "shadertool.bat --file \"yours.frag\" --check shader-specs/lesson02.spec --verbose");
         ok("shader", "09", "", Some("lessons\\09\\mine.frag"), "shadertool.bat --file \"lessons/09/mine.frag\" --check shader-specs/lesson09.spec --verbose");
-        ok("shader", "09", "", Some("C:\\course\\work\\a.comp"), "shadertool.bat --file \"work/a.comp\" --check shader-specs/lesson09.spec --verbose");
         ok("setup", "", "", None, "frg\\CheckSetup.bat");
         ok("gpu", "", "", None, "shadertool.bat --info");
         ok("review", "", "", None, "frg\\Review.bat");
         ok("clean", "", "", None, "clean.bat");
         ok("clean", "", "dry", None, "clean.bat --dry-run");
+        ok("project", "MyGame", "", None, "RunProject.bat MyGame");
+        ok("project", "a-b_9", "window", None, "RunProject.bat a-b_9 window");
     }
 
     #[test]
@@ -373,6 +400,12 @@ mod tests {
         for id in ["", "11", "11A", "1234a", "11ab", "11a b", "11a\"", "a"] {
             assert!(cl("fixit", id, "", None).is_err(), "fixit {id:?}");
         }
+        for id in ["", "1a", "a b", "a&calc", "a\"", "a%PATH%", "a!x!", "a^b", "a|b", "a>b", "../a", "a.b", "CON", "nul", "COM1", "a\nb"] {
+            assert!(cl("project", id, "", None).is_err(), "project {id:?}");
+        }
+        assert!(cl("project", "Mine", "verbose", None).is_err());
+        assert!(cl("project", "Mine", "", Some("a.frag")).is_err());
+        assert!(cl("export", "", "", None).is_err(), "the export's check is never a page's to start");
         for kind in ["engine-all", "setup", "gpu", "review", "clean"] {
             assert!(cl(kind, "1", "", None).is_err(), "{kind} with an id");
         }
@@ -395,6 +428,26 @@ mod tests {
             assert!(cl(k, "1", "", None).is_err(), "kind {k:?}");
         }
         assert!(cl("engine", "1", "", Some("yours.frag")).is_err(), "a file for an engine run");
+    }
+
+    /// The file picker's absolute path: inside the course whatever the letter case of the course path given (--course
+    /// typed by hand), refused outside it.
+    #[test]
+    fn a_picked_file_is_found_in_the_course_whatever_its_letter_case() {
+        let tmp = std::env::temp_dir().join(format!("frg-hub-shader-case-test-{}", std::process::id()));
+        let course = tmp.join("Course");
+        std::fs::create_dir_all(course.join("work")).unwrap();
+        std::fs::write(course.join("work").join("a.comp"), "x").unwrap();
+        std::fs::write(tmp.join("out.frag"), "x").unwrap();
+        let lower = PathBuf::from(course.to_string_lossy().to_lowercase());
+        let want = "shadertool.bat --file \"work/a.comp\" --check shader-specs/lesson09.spec --verbose";
+        for c in [&course, &lower] {
+            let picked = course.join("work").join("a.comp").to_string_lossy().into_owned();
+            assert_eq!(command_line("shader", "09", "", Some(&picked), c).as_deref(), Ok(want), "{}", c.display());
+            let outside = tmp.join("out.frag").to_string_lossy().into_owned();
+            assert!(command_line("shader", "09", "", Some(&outside), c).is_err(), "{}", c.display());
+        }
+        let _ = std::fs::remove_dir_all(&tmp); // the test's own scratch folder
     }
 
     #[test]
@@ -421,6 +474,7 @@ mod tests {
         assert_eq!(p("app", "7a"), Some(tmp.join("Apps/07a/Output/RunApps/capture.png")));
         assert_eq!(p("app", "102b"), Some(tmp.join("Apps/102b/Output/RunApps/capture.png")));
         assert_eq!(p("app", "56"), None);
+        assert_eq!(p("project", "Mine"), Some(tmp.join("Projects/Mine/Output/RunProject/capture.png")));
         let fx = Some(tmp.join("fixit/09a-lit-from-the-wrong-side/build/picture.png"));
         assert_eq!(p("fixit", "09a"), fx);
         assert_eq!(p("fixit", "9a"), fx);

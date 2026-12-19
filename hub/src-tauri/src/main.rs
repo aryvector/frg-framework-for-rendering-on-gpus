@@ -2,8 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
+mod export;
 mod lesson;
 mod open;
+mod projects;
 mod runner;
 #[cfg(debug_assertions)]
 mod selftest;
@@ -154,6 +156,21 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    /// http://frg.localhost counts as a local origin to Tauri: a Tauri command or a capability file would be open to every
+    /// course page. New features are /hub/api/ routes (hub/README.md, "What it never does").
+    #[test]
+    fn no_page_can_call_the_rust_code_directly() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(!root.join("capabilities").exists(), "a capabilities folder");
+        let caps = std::fs::read_to_string(root.join("gen/schemas/capabilities.json")).unwrap_or_else(|_| "{}".into());
+        assert_eq!(caps.trim(), "{}", "gen/schemas/capabilities.json");
+        let (handler, command) = (["invoke", "_handler"].concat(), ["tauri::", "command"].concat());
+        for f in std::fs::read_dir(root.join("src")).unwrap().flatten() {
+            let t = std::fs::read_to_string(f.path()).unwrap_or_default();
+            assert!(!t.contains(&handler) && !t.contains(&command), "{} adds a Tauri command", f.path().display());
+        }
+    }
+
     #[test]
     fn the_window_shows_the_app_address_only() {
         let ok = |u: &str| super::app_address(&u.parse().unwrap());

@@ -225,7 +225,7 @@ set "RUSTFLAGS=--remap-path-prefix=%USERPROFILE%=~"
 cargo tauri build
 ```
 
-Run `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.1.0_x64-setup.exe`. It installs FRG Hub for you only (no
+Run `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.2.0_x64-setup.exe`. It installs FRG Hub for you only (no
 administrator prompt) and adds it to the Start menu. On first start it asks for the course folder: pick `course`.
 [hub/README.md](hub/README.md) covers settings, testing and uninstalling.
 

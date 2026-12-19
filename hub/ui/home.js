@@ -85,10 +85,7 @@
     }).join('');
   }
   function idOf(r) { return r.kind === 'app' ? pad2(r.lesson) + (r.app || '') : String(r.lesson); }
-  function post(url, body) {
-    return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); })
-      .catch(function () { return { ok: false, error: 'FRG Hub did not answer.' }; });
-  }
+  var post = window.FRGPost;   // theme.js
   // Open: the first failure's file and line if the record has one, else the files this check is about.
   function openFor(r) {
     var e = (r.errors || []).filter(function (x) { return x.file; })[0];
@@ -151,6 +148,20 @@
     $('setup-line').innerHTML = head + '<span class="su-text">' + esc(text) + (checked ? '<br>' + esc(checked) : '') + '</span>' +
       '<a class="btn small" href="/hub/setup.html">' + icon('wrench') + '<span>Open setup</span></a>';
   }
+
+  // --- your projects: each one's status and its open to-dos (GET /hub/api/projects) ---------------------------------------
+  var STATUS = { idea: 'Idea', building: 'Building', done: 'Done' };
+  function renderProjects(v) {
+    var list = v.projects || [], open = list.reduce(function (n, p) { return n + (p.open || 0); }, 0);
+    $('proj-sum').textContent = list.length ? open + ' to-do' + (open === 1 ? '' : 's') + ' open' : '';
+    $('proj-list').innerHTML = list.map(function (p) {
+      var todo = p.open ? p.open + ' to-do' + (p.open === 1 ? '' : 's') + ' open' : p.todos ? 'every to-do done' : 'no to-dos';
+      return '<li><a href="/hub/project.html?name=' + encodeURIComponent(p.name) + '"><span class="pj-name">' + esc(p.name) + '</span>' +
+        '<span class="pj-meta">' + esc(todo) + '</span><span class="pj-badge ' + esc(p.status) + '">' + esc(STATUS[p.status] || p.status) + '</span></a></li>';
+    }).join('') + '<li><a href="/hub/projects.html' + (list.length ? '' : '?new=1') + '"><span class="pj-meta">' +
+      (list.length ? 'All projects, a new one, and Export FRG' : 'None yet. Your own apps, built with your framework: make one') + '</span></a></li>';
+  }
+  fetch('/hub/api/projects', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(renderProjects).catch(function () {});
 
   var last = '';
   function load() {

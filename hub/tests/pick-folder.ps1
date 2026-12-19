@@ -34,16 +34,19 @@ $ok = [DlgF]::ById($dlg, 1)
 if ($ok -eq [IntPtr]::Zero) { Write-Output 'no Select Folder button (1)'; exit 5 }
 [void][DlgF]::PostMessage($dlg, 0x0111, [IntPtr]1, $ok)                  # WM_COMMAND: IDOK, BN_CLICKED, from the button
 # A typed folder path makes the dialog go INTO that folder (the field empties, the dialog stays open). A second press of
-# Select Folder, with the field empty, then picks the folder the dialog shows. Pressed only if the dialog shows it.
-for ($i = 0; $i -lt 20; $i++) {
+# Select Folder, with the field empty, then picks the folder the dialog shows. Pressed only if the dialog shows it, and
+# again each second until the dialog has closed: a press while it is still going into the folder does nothing (the
+# dialog opens in the folder it last gave, so a second run of a test is in it already).
+$presses = 1
+for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Milliseconds 250
   $w = $A::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
-  if (-not $w) { Write-Output "picked $Folder (one press)"; exit 0 }
+  if (-not $w) { Write-Output "picked $Folder ($presses presses)"; exit 0 }
   $addr = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
     (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, "Address: $Folder")))
-  if ($addr) {
+  if ($addr -and ($i % 4) -eq 3) {
     [void][DlgF]::PostMessage($dlg, 0x0111, [IntPtr]1, $ok)
-    Write-Output "picked $Folder (the dialog went into it; Select Folder pressed again)"; exit 0
+    $presses++
   }
 }
 Write-Output "the dialog is still open and does not show $Folder"; exit 6

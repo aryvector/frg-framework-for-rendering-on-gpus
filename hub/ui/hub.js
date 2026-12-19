@@ -18,11 +18,7 @@
   var shaders = {};                                          // the shader file chosen per lesson, saved by the app
 
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
-  function post(url, body) {
-    return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
-      return r.json().catch(function () { return { ok: r.ok }; });
-    }).catch(function () { return { ok: false, error: 'FRG Hub did not answer.' }; });
-  }
+  var post = window.FRGPost;   // theme.js
   var toastTimer = null;
   function toast(text) {
     toastEl.textContent = text;
@@ -48,13 +44,18 @@
 
   // --- the page in the frame, kept in the shell's address (#/lessons/01-....html#section) -----------------------------
   function wanted() {
-    var h = '';
+    var h = '', u = null;
     try { h = decodeURI(location.hash.slice(1)); } catch (e) {}
-    return /^\/(?![\/\\])/.test(h) ? h : HOME;      // one leading '/' (not "//" or "/\"): an address of this app, never another site
+    // as the URL parser reads it (it drops a tab or a line break, so "/<tab>/x" would be "//x"): this app's address only
+    try { u = /^\//.test(h) ? new URL(h, location.href) : null; } catch (e) {}
+    return u && u.origin === location.origin ? u.pathname + u.search + u.hash : HOME;
   }
   frame.src = wanted();
+  // The hub's own pages have no Checks panel, except a project's (Build and run) and Export (its check's output).
+  var PANEL_PAGES = /^\/hub\/(project|export)\.html$/;
+  function ownPage(pathname) { return pathname.indexOf('/hub/') === 0 && !PANEL_PAGES.test(pathname); }
   function go(url) {
-    if (new URL(url, location.href).pathname.indexOf('/hub/') === 0) document.body.classList.add('own-page');   // no panel while it loads
+    if (ownPage(new URL(url, location.href).pathname)) document.body.classList.add('own-page');   // no panel while it loads
     frame.contentWindow.location.href = url;
   }
 
@@ -64,11 +65,13 @@
     var here = l.pathname + l.search + l.hash;
     history.replaceState(null, '', '#' + encodeURI(here));
     var own = l.pathname.indexOf('/hub/') === 0;
-    document.body.classList.toggle('own-page', own);
+    document.body.classList.toggle('own-page', ownPage(l.pathname));
     var d = frame.contentDocument;
     var title = (d && d.title || '').replace(/\s+[—-]\s+FRG$/, '');
+    if (l.pathname === '/hub/project.html') title = 'Project ' + (new URLSearchParams(l.search).get('name') || '');
     document.getElementById('title').textContent = own ? (l.pathname === HOME ? '' : title) : title;
     document.getElementById('home-btn').classList.toggle('on', l.pathname === HOME);
+    document.getElementById('projects-btn').classList.toggle('on', /^\/hub\/(projects?|export)\.html$/.test(l.pathname));
     document.getElementById('settings-btn').classList.toggle('on', l.pathname === '/hub/settings.html');
     document.getElementById('setup-badge').classList.toggle('on', l.pathname === '/hub/setup.html');
     document.title = title && !own ? title + ' — FRG Hub' : 'FRG Hub';
@@ -134,7 +137,15 @@
     lesson = lessonOf(w);
     info = null;
     fixits = fixitsOf(d);
+    project = projectOf();
+    projectFiles = [];
     render();
+    if (project) {
+      var askedP = project;
+      fetch('/hub/api/projects/' + encodeURIComponent(project), { cache: 'no-store' }).then(function (x) { return x.json(); }).then(function (v) {
+        if (project === askedP) { projectFiles = v.files || []; render(); }
+      }).catch(function () {});
+    }
     refreshProgress();
     if (pendingAsk && lesson) startRun(askFor(pendingAsk.kind, pendingAsk.id));   // Run on Home: on the lesson's page
     pendingAsk = null;
@@ -154,6 +165,7 @@
 
   // --- top bar ----------------------------------------------------------------------------------------------------
   document.getElementById('home-btn').onclick = function () { go(HOME); };
+  document.getElementById('projects-btn').onclick = function () { go('/hub/projects.html'); };
   document.getElementById('settings-btn').onclick = function () { go('/hub/settings.html'); };
 
   document.getElementById('setup-badge').onclick = function () { go('/hub/setup.html'); };
@@ -375,7 +387,13 @@
   function clock(ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + pad2(s % 60); }
   function modeOf(k) { return MODES.filter(function (m) { return m.k === k; })[0] || MODES[0]; }
   function withN(text, num) { return text.replace(/N/g, pad2(num)); }
-  function pagePath() { var l = frameLocation(); return l ? l.pathname : ''; }
+  // the page a run belongs to: a project's page with its name (they share one file)
+  function pagePath() { var l = frameLocation(); return l ? l.pathname + (l.pathname === '/hub/project.html' ? l.search : '') : ''; }
+  function projectOf() {
+    var l = frameLocation();
+    return l && l.pathname === '/hub/project.html' ? new URLSearchParams(l.search).get('name') || null : null;
+  }
+  function exportPage() { var l = frameLocation(); return !!l && l.pathname === '/hub/export.html'; }
 
   var mode = 'upto';
   var lesson = null;   // the page's lesson from the course's own index (FRG_SITE): {num, type, key}, or null
@@ -383,6 +401,8 @@
   var fixits = [];     // the fixits the page shows, from its markup
   var appWindow = store('frg-hub-app-window') === '1';
   var run = null;      // the latest run this window started or found running
+  var project = null;  // the project whose page is open (its name), or null
+  var projectFiles = [];
 
   function lessonOf(w) {
     try {
@@ -410,7 +430,7 @@
   function askFor(kind, id) {
     var ask = { kind: kind, id: String(id) };
     if (kind === 'shader') ask.file = shaderFile();
-    if (kind === 'app' && appWindow) ask.mode = 'window';
+    if ((kind === 'app' || kind === 'project') && appWindow) ask.mode = 'window';
     if (kind === 'engine') ask.mode = mode;
     return ask;
   }
@@ -421,9 +441,14 @@
     toast: toast,
     refreshSetup: refreshSetup,
     shaderFile: shaderFileOf,
-    runAt: function (url, kind, id) { pendingAsk = { kind: kind, id: id }; go(url); }
+    runAt: function (url, kind, id) { pendingAsk = { kind: kind, id: id }; go(url); },
+    // the export page's check, started by POST /hub/api/export: its output shows in the panel
+    watchRun: function (id, kind, command) {
+      watch({ id: id, kind: kind, arg: '', num: 0, mode: '', file: '', command: command, page: pagePath(), start: Date.now() });
+    }
   };
   function lessonFiles() {
+    if (project) return projectFiles;
     if (!info) return [];
     var f = [];
     if (info.engine) f = f.concat(info.engine.files);
@@ -732,7 +757,8 @@
   function nameOf(r) {
     return r.kind === 'shader' ? 'Lesson ' + pad2(r.num) + '\'s shader' : r.kind === 'app' ? 'App ' + r.arg : r.kind === 'fixit' ? 'Fixit ' + r.arg
       : r.kind === 'judge' ? 'Your tests for Lesson ' + pad2(r.num) : r.kind === 'review' ? 'The review' : r.kind === 'clean' ? (r.mode === 'dry' ? 'What Clean would remove' : 'Clean')
-      : r.kind === 'setup' ? 'The setup check' : r.kind === 'gpu' ? 'The GPU check' : 'The check';
+      : r.kind === 'setup' ? 'The setup check' : r.kind === 'gpu' ? 'The GPU check' : r.kind === 'project' ? 'Project ' + r.arg
+      : r.kind === 'export' ? 'The export\'s check' : 'The check';
   }
   // The result of any other run: its record if it wrote one (shader-NN, app-NNx), else its exit code.
   function finishedOther(r) {
@@ -750,6 +776,14 @@
                text: at + (r.kind === 'review' ? ' · suggestions only: none of them fails a test.' : r.mode === 'dry' ? ' · nothing was removed.'
                  : r.kind === 'clean' ? ' · your code and shader files were not touched.' : ' · the setup page shows what it found.') };
     }
+    if (r.kind === 'project') {   // nothing is graded: built and ran, or where it stopped
+      return r.exit === 0 ? { cls: 'pass', title: name + ': built and ran', text: at + ' · its log and picture are in Projects\\' + r.arg + '\\Output\\RunProject.' }
+        : { cls: 'fail', title: name + ': did not run to the end', text: at + ' · exit code ' + r.exit + '. The output says where it stopped: a build error names its file and line.' };
+    }
+    if (r.kind === 'export') {
+      return r.exit === 0 ? { cls: 'pass', title: 'The export builds and runs', text: at + ' · it is copied to the folder you chose: the page above says where.' }
+        : { cls: 'fail', title: 'The export did not build', text: at + ' · exit code ' + r.exit + '. Nothing was copied; the output says why.' };
+    }
     if (r.exit === 0) return { cls: 'pass', title: name + ': passes', text: at + (r.kind === 'fixit' || r.kind === 'judge' ? ' · this check records nothing; the output is the result.' : '') };
     return { cls: 'fail', title: name + ': not yet', text: at + ' · exit code ' + r.exit + '. The output says why.' };
   }
@@ -766,11 +800,16 @@
     } catch (e) {}
     return '<div class="r-pics"><figure><img src="/hub/api/picture/' + r.id + '" alt="Your picture, from this run"><figcaption>Yours</figcaption></figure>' +
       (ref ? '<figure><img src="' + esc(ref) + '" alt="The lesson\'s finished picture"><figcaption>The lesson\'s finished picture</figcaption></figure>' : '') +
-      '</div><p class="r-text">To compare by eye: the checks decide pass or fail.</p>';
+      '</div>' + (ref ? '<p class="r-text">To compare by eye: the checks decide pass or fail.</p>' : '');
   }
 
   // The buttons for what this page can run (not while a run is going: Stop is the only action then).
+  var WINDOW_BTN = '<button type="button" class="btn quiet" id="app-window" aria-pressed="AP" title="Built with GLFW and shown in a window while it draws">In a window</button>';
   function kindButtonsHtml() {
+    if (project) {
+      return '<button type="button" class="btn primary" data-kind="project" data-id="' + esc(project) + '">' + icon('play') + '<span>Build and run</span></button>' +
+        WINDOW_BTN.replace('AP', appWindow);
+    }
     if (!lesson || !info) return '';
     var h = '';
     if (info.shader) {
@@ -780,12 +819,14 @@
     (info.apps || []).forEach(function (a) {
       h += '<button type="button" class="btn primary" data-kind="app" data-id="' + esc(a.id) + '">' + icon('play') + '<span>Run app ' + esc(a.id) + '</span></button>';
     });
-    if ((info.apps || []).length) h += '<button type="button" class="btn quiet" id="app-window" aria-pressed="' + appWindow + '" title="Built with GLFW and shown in a window while it draws">In a window</button>';
+    if ((info.apps || []).length) h += WINDOW_BTN.replace('AP', appWindow);
     if (info.testing) h += '<button type="button" class="btn primary" data-kind="judge" data-id="' + lesson.num + '">' + icon('play') + '<span>Judge my tests</span></button>';
     return h;
   }
   function whatRuns() {
     var c = [];
+    if (project) return ['RunProject.bat ' + project + (appWindow ? ' window' : '')];
+    if (exportPage()) return ['build.bat check, in the export\'s own folder'];
     if (hasEngine()) c.push(chip.title);
     if (info && info.shader) c.push('shadertool.bat --file "' + shaderFile() + '" --check ' + info.shader.spec + ' --verbose');
     (info && info.apps || []).forEach(function (a) { c.push('RunApps.bat ' + a.id + (appWindow ? ' window' : '')); });
@@ -795,6 +836,8 @@
   }
   function kindsText() {
     var k = [];
+    if (project) return 'your project';
+    if (exportPage()) return 'its check';
     if (hasEngine()) k.push('engine tests');
     if (info && info.shader) k.push('shader');
     if (info && info.apps && info.apps.length) k.push('apps');
@@ -808,7 +851,7 @@
     var engine = hasEngine(), kinds = kindsText();
     var any = !!kinds || fixits.length > 0;
     pbody.classList.toggle('with-result', !!r || any);
-    pctx.textContent = lesson && kinds ? 'Lesson ' + pad2(lesson.num) + ' · ' + kinds : '';
+    pctx.textContent = project ? 'Project ' + project : exportPage() ? 'Export' : lesson && kinds ? 'Lesson ' + pad2(lesson.num) + ' · ' + kinds : '';
     runSplit.hidden = !engine || running;
     stopBtn.hidden = !running;
     kindBtns.innerHTML = running ? '' : kindButtonsHtml();
@@ -839,7 +882,8 @@
       resultEl.className = 'result idle';
       var what = whatRuns();
       resultEl.innerHTML = '<p class="r-title">' + (lesson ? 'No run yet for Lesson ' + pad2(lesson.num) : 'No run yet') + '</p>' +
-        '<p class="r-text">' + (engine ? 'Run tests builds your engine, then checks Lesson ' + pad2(lesson.num) + (mode === 'upto' ? ' and the lessons before it' : '') +
+        '<p class="r-text">' + (project ? 'Build and run builds your framework and this project, then runs it: offscreen, or in a window until you close it. Nothing here is graded.'
+          : exportPage() ? 'Export builds the export in a folder of its own and runs its first app. Its output shows here.' : engine ?'Run tests builds your engine, then checks Lesson ' + pad2(lesson.num) + (mode === 'upto' ? ' and the lessons before it' : '') +
         '. The tests record the result in the course folder, and the page shows it.' : 'Each button runs one of the course\'s scripts. The output shows here, and the result beside it.') + '</p>' +
         (what.length ? '<p class="r-cmd"><span>What runs</span>' + what.map(function (c) { return '<code>' + esc(c) + '</code>'; }).join('') + '</p>' : '');
       return;
@@ -861,6 +905,8 @@
       var doing = r.kind === 'engine' ? 'Building, then each lesson in turn. A lesson with no FAILED line has passed.'
         : r.kind === 'app' ? 'Five stages: the framework, the app, its shaders, the run, the picture.' + (r.mode === 'window' ? ' A window opens while it draws.' : '')
         : r.kind === 'shader' ? 'Compiling ' + r.file + ', drawing it, then the spec\'s checks.'
+        : r.kind === 'project' ? 'Three stages: the framework, the project, the run.' + (r.mode === 'window' ? ' A window opens: close it to end the run.' : '')
+        : r.kind === 'export' ? 'CMake builds FRG and the apps, installs FRG, then the first app runs for three frames.'
         : nameOf(r) + ': the output shows each stage.';
       resultEl.innerHTML = '<p class="r-title running"><span class="spin" aria-hidden="true"></span><span>Running · ' + clock(Date.now() - r.start) + '</span></p>' +
         '<p class="r-text">' + esc(doing) + '</p>' + (rows ? '<ol class="r-suites">' + rows + '</ol>' : '');

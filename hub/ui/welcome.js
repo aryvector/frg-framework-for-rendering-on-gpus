@@ -7,10 +7,7 @@
   var TICK = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9"/></svg>';
   var ALERT = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.2v.3"/></svg>';
 
-  function post(url, body) {
-    return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); })
-      .catch(function () { return { ok: false, error: 'FRG Hub did not answer.' }; });
-  }
+  var post = window.FRGPost;   // theme.js
   function show(kind, text) {
     check.className = 'first-check' + (kind ? ' ' + kind : '');
     check.innerHTML = (kind === 'ok' ? TICK : kind === 'bad' ? ALERT : '') + '<span></span>';

@@ -8,10 +8,10 @@ use serde_json::json;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::serve::Resp;
-use crate::{lesson, open, runner, settings, setup, Hub, Workspace};
+use crate::{export, lesson, open, projects, runner, settings, setup, Hub, Workspace};
 
 /// Manual ticks, session and notes writes, one at a time (frgcourse.cpp's g_write).
-static WRITE: Mutex<()> = Mutex::new(());
+pub(crate) static WRITE: Mutex<()> = Mutex::new(());
 
 const CUT: &[u8] = b"\n... (cut at 256 KB)"; // frgcourse's ReadFile adds these words, whatever the limit
 
@@ -68,7 +68,7 @@ fn json_files(dir: &Path) -> Vec<(std::path::PathBuf, String)> {
 }
 
 /// The number a file name starts with after `prefix` (Progress.hpp's NumberAfter): "Test05Log.cpp", "Test" gives 5.
-fn number_after(name: &str, prefix: &str) -> Option<u32> {
+pub(crate) fn number_after(name: &str, prefix: &str) -> Option<u32> {
     let digits: String = name.strip_prefix(prefix)?.chars().take_while(char::is_ascii_digit).collect();
     if digits.is_empty() || digits.len() > 4 { None } else { digits.parse().ok() }
 }
@@ -307,6 +307,14 @@ fn fail(status: u16, error: &str) -> Resp {
     Resp::json(status, json!({ "ok": false, "error": error }))
 }
 
+/// A projects or export route's answer: its JSON, or { ok: false, error } with its status.
+fn answer(r: Result<serde_json::Value, (u16, String)>) -> Resp {
+    match r {
+        Ok(v) => Resp::json(200, v),
+        Err((status, e)) => fail(status, &e),
+    }
+}
+
 /// The folder the folder picker (POST browse) last gave in this run: the only one a page may save as the course
 /// folder once one is set, so a page's script alone cannot move the app to another folder (and run its scripts).
 pub static BROWSED: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
@@ -445,6 +453,47 @@ pub fn hub_api(hub: &Hub, app: Option<&tauri::AppHandle>, method: &str, route: &
             BROWSED.lock().unwrap().clone_from(&path);
             Resp::json(200, json!({ "path": path }))
         }
+        // --- your projects (projects.rs): Projects/<name>, a name only after projects::valid_name ---------------------
+        "projects" => {
+            let Some(ws) = ws() else { return fail(409, "No course folder is set.") };
+            Resp::json(200, projects::list(&ws.course_root, &ws.progress_dir))
+        }
+        // {name, template, app?, date}: the date is the page's own, as a project's "created" (2026-12-19)
+        "projects/new" if post => {
+            let Some(ws) = ws() else { return fail(409, "No course folder is set.") };
+            let date = field(body, "date").filter(|d| export::valid_date(d)).unwrap_or_default();
+            answer(projects::create(&ws.course_root, body, &date))
+        }
+        r if r.starts_with("projects/") => {
+            let Some(ws) = ws() else { return fail(409, "No course folder is set.") };
+            let (name, what) = r[9..].split_once('/').unwrap_or((&r[9..], ""));
+            match (what, post) {
+                ("", false) => answer(projects::get(&ws.course_root, name)),
+                ("state", true) => answer(projects::save_state(&ws.course_root, name, body)),
+                ("notes", true) => answer(projects::save_notes(&ws.course_root, name, body)),
+                _ => Resp::text(404, "not found"),
+            }
+        }
+        // --- export (export.rs): open when every engine lesson passes; written only where the folder picker says ------
+        "export" => {
+            let Some(ws) = ws() else { return fail(409, "No course folder is set.") };
+            if post { answer(export::start(&ws, body)) } else { Resp::json(200, export::state(&ws)) }
+        }
+        "export/browse" if post => {
+            let Some(app) = app else { return fail(503, "no window") };
+            let picked = app.dialog().file().set_title("Choose where the export goes").blocking_pick_folder();
+            let path = picked.and_then(|p| p.into_path().ok());
+            match path {
+                Some(p) if settings::network_or_device(&p.to_string_lossy()) || !p.is_dir() => {
+                    fail(400, "Choose a folder on a drive of this PC (a drive letter, not \\\\server).")
+                }
+                Some(p) => {
+                    *export::DEST.lock().unwrap() = Some(p.clone());
+                    Resp::json(200, json!({ "ok": true, "path": p }))
+                }
+                None => Resp::json(200, json!({ "ok": true, "path": export::DEST.lock().unwrap().clone() })),
+            }
+        }
         "open-url" if post => {
             let Some(url) = browser_url(&field(body, "url").unwrap_or_default()) else {
                 return fail(400, "Only https:// addresses open in your browser.");
@@ -562,6 +611,46 @@ mod tests {
         assert_eq!(hub_api(&hub, None, "POST", "course", "", check.as_bytes()).status, 200);
         assert!(!tmp.join("settings.json").exists());
         std::env::remove_var("FRG_HUB_SETTINGS");
+        let _ = std::fs::remove_dir_all(&tmp); // the test's own scratch folder
+    }
+
+    /// The projects and export routes through the protocol handler: another site's page is refused before any route
+    /// runs; names are checked in the path too; export stays shut until every engine lesson passes.
+    #[test]
+    fn the_projects_and_export_routes() {
+        let tmp = std::env::temp_dir().join(format!("frg-hub-routes-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let c = tmp.join("course");
+        for (p, t) in [("START-HERE.html", ""), ("tools/project-templates/window/Source/main.cpp", "w"), ("frg/tests/Test01A.cpp", "t")] {
+            std::fs::create_dir_all(c.join(p).parent().unwrap()).unwrap();
+            std::fs::write(c.join(p), t).unwrap();
+        }
+        let ws = Workspace { course_root: c.clone(), progress_dir: tmp.join("progress") };
+        let hub = Hub { workspace: Mutex::new(Some(ws)), from_command_line: true, ui_dir: tmp.clone() };
+        let req = |m: &str, p: &str, origin: Option<&str>, body: serde_json::Value| {
+            crate::serve::handle(&hub, None, m, p, origin, body.to_string().as_bytes())
+        };
+        let new = json!({ "name": "Mine", "template": "window", "date": "2026-12-19" });
+        for o in ["https://example.com", "null", "http://frg.localhost.evil.example"] {
+            assert_eq!(req("POST", "/hub/api/projects/new", Some(o), new.clone()).status, 400, "{o}");
+            assert_eq!(req("POST", "/hub/api/export", Some(o), json!({})).status, 400, "{o}");
+        }
+        assert!(!c.join("Projects").exists(), "a refused request made something");
+        assert_eq!(req("POST", "/hub/api/projects/new", Some(crate::ORIGIN), new.clone()).status, 200);
+        assert_eq!(req("POST", "/hub/api/projects/new", None, new.clone()).status, 409);
+        let got = req("GET", "/hub/api/projects/Mine", None, json!(null));
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&got.body).unwrap()["created"], "2026-12-19");
+        assert_eq!(req("POST", "/hub/api/projects/Mine/state", None, json!({ "status": "done" })).status, 200);
+        for p in ["/hub/api/projects/..%2F..%2Fx/state", "/hub/api/projects/CON/notes", "/hub/api/projects/a%20b/state"] {
+            assert!(matches!(req("POST", p, None, json!({ "text": "x" })).status, 400 | 404), "{p}");
+        }
+        assert_eq!(req("POST", "/hub/api/projects/Mine/other", None, json!({})).status, 404);
+        // export: Lesson 01 has tests and no result, so it is shut, whatever the page sends
+        let e = req("POST", "/hub/api/export", None, json!({ "apps": [], "projects": ["Mine"], "date": "2026-12-19" }));
+        assert_eq!(e.status, 409);
+        assert!(String::from_utf8_lossy(&e.body).contains("Lesson 01 not passed yet"), "{}", String::from_utf8_lossy(&e.body));
+        let s: serde_json::Value = serde_json::from_slice(&req("GET", "/hub/api/export", None, json!(null)).body).unwrap();
+        assert_eq!((s["ready"].as_bool(), s["missing"].clone()), (Some(false), json!([1])));
         let _ = std::fs::remove_dir_all(&tmp); // the test's own scratch folder
     }
 

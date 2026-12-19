@@ -4,10 +4,7 @@
   var msg = document.getElementById('course-msg');
   var change = document.getElementById('change');
   function say(text, bad) { msg.hidden = !text; msg.textContent = text; msg.classList.toggle('bad', !!bad); }
-  function post(url, body) {
-    return fetch(url, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return r.json(); })
-      .catch(function () { return { ok: false, error: 'FRG Hub did not answer.' }; });
-  }
+  var post = window.FRGPost;   // theme.js
 
   fetch('/hub/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
     document.getElementById('course').textContent = s.course || '';

@@ -159,10 +159,20 @@ for (const t of ['light', 'dark']) {
   await shot(page, `hub-${t}-lesson-11-failed-1280`, 1280, 800);
   await shot(page, `hub-${t}-lesson-11-failed-1920`, 1920, 1080);
 }
-// Home and Settings, from the top bar; the theme set from the shell (the pages follow localStorage)
-for (const [btn, name, file] of [['#home-btn', 'home', 'home.html'], ['#settings-btn', 'settings', 'settings.html']]) {
-  await page.locator(btn).click();
+// A project with a to-do of each kind and a note, for the project pages below (made in the scratch copy's Projects\)
+await page.evaluate(async () => {
+  const post = (u, b) => fetch(u, { method: 'POST', body: JSON.stringify(b) });
+  await post('/hub/api/projects/new', { name: 'LookProject', template: 'window', date: '2026-12-19' });
+  await post('/hub/api/projects/LookProject/state', { status: 'building', todos: [{ text: 'Open', done: false }, { text: 'Done one', done: true }] });
+  await post('/hub/api/projects/LookProject/notes', { text: '# LookProject\n\nA note.' });
+});
+// Home, Settings and Projects from the top bar, a project's page and Export (the gate shut) by address; the theme set
+// from the shell (the pages follow localStorage)
+for (const [btn, name, file] of [['#home-btn', 'home', 'home.html'], ['#settings-btn', 'settings', 'settings.html'], ['#projects-btn', 'projects', 'projects.html'],
+  ['hub/project.html?name=LookProject', 'project', 'project.html?name=LookProject'], ['hub/export.html', 'export', 'export.html']]) {
+  if (btn.startsWith('#')) await page.locator(btn).click(); else await frameOf().evaluate((u) => { location.href = '/' + u; }, btn);
   const f = await until(async () => { const x = frameOf(); return x && x.url().endsWith('/hub/' + file) && (await x.locator('.p-title').count()) ? x : null; }, 10000);
+  await sleep(800);   // the page's own data (projects, the export's gate)
   check(name + ' opens in the frame', !!f);
   for (const t of ['light', 'dark']) {
     await page.evaluate((th) => window.FRGHubTheme.set(th), t);

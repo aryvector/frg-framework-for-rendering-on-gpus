@@ -4,7 +4,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::runner::{system32, CREATE_NO_WINDOW};
 
 pub const NO_CODE: &str = "VS Code's code command is not found. Install VS Code (it adds code to PATH), then close FRG Hub and start it again.";
 
@@ -13,11 +13,10 @@ pub const NO_CODE: &str = "VS Code's code command is not found. Install VS Code 
 /// without a window; a course folder without the script is left alone.
 pub fn make_copies(course: &Path) {
     let script = course.join("tools").join("course").join("MyCopies.ps1");
-    let Some(root) = std::env::var_os("SystemRoot") else { return };
     if !script.is_file() {
         return;
     }
-    let _ = Command::new(PathBuf::from(root).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe"))
+    let _ = Command::new(system32("WindowsPowerShell\\v1.0\\powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
         .arg("all")
@@ -67,8 +66,7 @@ pub fn open(course: &Path, path: &str, line: Option<u64>) -> Result<(), String> 
         Some(l) if l > 0 => format!("-g \"{}:{l}\"", file.display()),
         _ => format!("\"{}\"", file.display()),
     };
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    Command::new(PathBuf::from(root).join("System32").join("cmd.exe"))
+    Command::new(system32("cmd.exe"))
         // code is code.cmd: only cmd runs it. By its full path: a code.bat in the course folder (cmd's current folder) never runs.
         .raw_arg(format!("/d /s /c \"\"{}\" {target}\"", code.display()))
         .current_dir(course)

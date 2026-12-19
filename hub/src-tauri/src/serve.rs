@@ -102,7 +102,11 @@ fn static_file(root: &Path, rel: &str) -> Resp {
     // Compared as real paths, after links: a junction or link inside the folder must not lead out of it.
     let inside = |f: &PathBuf| f.is_file() && root.canonicalize().is_ok_and(|r| f.starts_with(r));
     let Some(real) = file.canonicalize().ok().filter(inside) else { return Resp::text(404, "not found") };
-    let mut r = Resp::new(200, mime(&real), api::read_file(&real, 64 << 20));
+    // Over 64 MiB: refused before reading (no page links such a file; cut, it would be served damaged).
+    if std::fs::metadata(&real).map_or(true, |m| m.len() > 64 << 20) {
+        return Resp::text(413, "this file is larger than 64 MB, so FRG Hub does not show it");
+    }
+    let mut r = Resp::new(200, mime(&real), std::fs::read(&real).unwrap_or_default());
     if r.content_type.starts_with("text/html") {
         r.csp = Some(PAGE_CSP);
     }

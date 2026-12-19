@@ -54,7 +54,29 @@ build and use it.
   `docs/WINDOWS-SETUP.md`. **Check again** runs the check again. **Show my GPU** runs `shadertool.bat --info` and
   shows your GPU's name. After you install a tool, close FRG Hub and start it again: a program that is already open
   does not see what an installer changed.
-- **Top bar.** The tree button, Home, where you are ("Part 1 · Chapter 3 / title") with the lesson's state, the setup
+- **Projects.** Your own apps, built with the framework you write in the course. **Projects** in the top bar lists
+  them, each with its status and its open to-dos, and makes a new one: a name (a letter, then letters, digits, `_`
+  and `-`, 40 at most; not a name Windows keeps for a device, such as `CON` or `COM1`; not a name a project already
+  has) and what it starts from: an **empty window app**, an **offscreen picture app**, or a **copy of an app
+  lesson's app** that you passed (your `Apps\NNx\Source`). A project is a folder `Projects\NAME\` in the course
+  folder (git ignores it): its code in `Source\`, its status and to-dos in `project.json`, your notes in `NOTES.md`.
+  The project's page sets its status (idea, building, done), keeps its to-do list (add, tick, move up or down,
+  delete) and its notes (saved as you type), lists its files, and opens the folder and its `main.cpp` in VS Code. The
+  Checks panel under it has **Build and run** (`RunProject.bat NAME`, the first, second and fourth stages of
+  `RunApps.bat`: your framework, the project, the run) and **In a window**; the output, the picture and Stop work as
+  for an app lesson. Nothing in a project is graded or recorded. Home lists your projects too.
+- **Export.** **Export FRG**, on the Projects page, makes your finished framework a folder of its own,
+  `FRG-export-<date>`: FRG's headers and code, GLM, GLFW and stb_image with their licences, a CMake build for the
+  library (it also installs FRG as a CMake package), a `build.bat`, the apps you choose (app lessons' apps you passed,
+  as `apps\lesson-NNx`, and your projects), a README (what FRG is, how to build it, how to start a new app, the
+  licences) and an MIT `LICENSE`. The course's pages, tests, progress and notes are not in it. It opens only when
+  every engine lesson's tests have passed, by the results the course recorded; until then its button says which have
+  not ("Lessons 88, 104 not passed yet"). The folder it goes in comes only from the Windows folder picker. The export
+  is first written to a folder of the app's own in `%TEMP%`, built there and checked (`build.bat check`: FRG and the
+  apps build, then the first app runs offscreen and must draw its picture), with the output in the Checks panel. Only
+  then is it copied to the chosen folder, next to what is there (a second export the same day is
+  `FRG-export-<date>-2`), and zipped if you asked. If the check fails, nothing is copied.
+- **Top bar.** The tree button, Home, Projects, where you are ("Part 1 · Chapter 3 / title") with the lesson's state, the setup
   badge ("Setup: ready", "Setup: N missing" or "Setup: not checked") and Settings.
 - **Course tree.** Parts, chapters and lessons, each with its state (done, failing, or failing after it passed once),
   and a find field. The tree stays open at the side when the window leaves the page at least 1000 px. Otherwise it is
@@ -78,7 +100,11 @@ build and use it.
 - **It changes no course file.** No page, script or source file under `course/` is edited, and nothing is added to the
   pages. The app writes only what the course's own helper (`OpenCourse.bat`) also writes: your ticks
   (`progress\manual\`), where you left off (`progress\session.json`) and your notes (`NOTEBOOK\annotations\`). Check
-  results are written by the course's scripts, never by the app.
+  results are written by the course's scripts, never by the app. Besides those it writes only your projects,
+  `Projects\NAME\` (made from a template or from your own app, then `project.json` and `NOTES.md`), each file written
+  beside the old one and then renamed over it, and an export, only into the folder you chose in the folder picker.
+  An export or a new project copies files from inside the course folder only: it does not follow a junction or a
+  link out of it.
 - **It runs only the commands in this table.** A page asks for a kind, an id, a mode and maybe a file. The app checks
   each of them, then builds the command line from the table. Anything else is refused. The command runs in the
   course folder through `cmd.exe /d /s /c`, with no window and no input. One check runs at a time, because the
@@ -96,6 +122,8 @@ build and use it.
 | gpu | nothing | `shadertool.bat --info` |
 | review | nothing | `frg\Review.bat` |
 | clean | mode `dry` | `clean.bat`, `clean.bat --dry-run` |
+| project | a project's name (the rule above); mode `window` | `RunProject.bat NAME`, `RunProject.bat NAME window` |
+| export | nothing: the page cannot ask for it. The app starts it after `POST /hub/api/export` | `build.bat check`, in the export's own folder in `%TEMP%` |
 
 Notes on the table:
 
@@ -163,6 +191,7 @@ The app's identifier is `org.frg.hub`. Its own files are kept out of the course:
 | `%APPDATA%\org.frg.hub\shader-files.json` | the shader file you chose per lesson, such as `{"02": "shaders/mine.frag"}` |
 | `%LOCALAPPDATA%\org.frg.hub\` | WebView2's own folder for the app: the theme, the panel's height and whether the tree is hidden |
 | `%LOCALAPPDATA%\FRG Hub\` | the installed program (`frg-hub.exe`) and its `uninstall.exe` |
+| `%TEMP%\frg-hub-export-<time>\` | the last export, as it was built and checked before it was copied to your folder. The next export removes it |
 
 The installed app and a debug build use the same `%APPDATA%\org.frg.hub\` and `%LOCALAPPDATA%\org.frg.hub\` (a debug
 build started with `FRG_HUB_SETTINGS` uses another settings file).
@@ -220,24 +249,25 @@ git ls-files -co --exclude-standard course > "$TU/files.txt"
 `/usr/bin/tar` is Git Bash's own `tar`. With `C:\Windows\System32` first on PATH, a plain `tar` is Windows' `tar`,
 which stops with "Option --transform is not supported".
 
-The suites, with what each expects (the numbers are from the Phase 5 test runs):
+The suites, with what each expects (the numbers are from the runs of 19 December 2026, FRG Hub 0.2.0):
 
 | Suite | Command | Expected |
 |---|---|---|
-| unit tests | `cd hub/src-tauri && cargo test` | `30 passed; 0 failed`. No window, no port |
+| unit tests | `cd hub/src-tauri && cargo test` | `42 passed; 0 failed`. No window, no port |
 | self-test | `FRG_HUB_SETTINGS="$T\sel\settings.json" FRG_PROGRESS_DIR="$T\sel\progress" "$HUB" --selftest "$T\copy1"` | `102 passed, 0 failed`, exit code 0. Its fixture goes to a new folder in `%TEMP%`. It also runs `frg\TestEngine.bat list` and `frg\CheckSetup.bat` in the copy |
 | reading and the old API (`e2e.mjs`) | `node e2e.mjs --hub "$HUB" --course "$T\copy2" --progress "$T\progress2" --out "$T\out2"` | `44 passed, 0 failed`. The window opens three times |
 | engine checks on Lesson 01 (`e2e-checks.mjs`) | `node e2e-checks.mjs --hub "$HUB" --course "$T\copy3" --progress "$T\progress3" --answer "$REPO\reference\lessons\01\answer" --out "$T\out3"` | `40 passed, 0 failed`, about 3 minutes. It lays Lesson 01's answer over the copy |
 | every kind of check (`e2e-kinds.mjs`) | `node e2e-kinds.mjs --hub "$HUB" --course "$T\copy4" --progress "$T\progress4" --reference "$REPO\reference" --out "$T\out4"` | `44 passed, 0 failed`. It lays reference answers over the copy and builds the course helper first |
 | home, setup, top bar, tree (`e2e-p4.mjs`) | `node e2e-p4.mjs --hub "$HUB" --course "$T\copy5" --progress "$T\progress5" --reference "$REPO\reference" --out "$T\out5"` | `135 passed, 0 failed` |
-| look and contrast (`look.mjs`) | `node look.mjs --hub "$HUB" --course "$T\copy6" --progress "$T\progress6" --out "$T\out6"` | `34 passed, 0 failed`, and `0 below AA` on every block of `out6\contrast.txt` |
+| projects and export (`e2e-projects.mjs`) | first, on a copy with the reference engine laid over it (as `e2e-kinds.mjs` lays it), `frg\TestEngine.bat` in a Command Prompt with `FRG_PROGRESS_DIR` set to `$T\progress9`, so every engine lesson has passed; then `node e2e-projects.mjs --hub "$HUB" --course "$T\copy9" --progress "$T\progress9" --out "$T\out9"` | `52 passed, 0 failed`, about 3 minutes after the engine run (about 2 minutes). It makes a project from each template, builds and runs them (one in a window, closed by the test), and exports through the real folder dialog. It then renames the copy away for a while, to build the export without the course |
+| look and contrast (`look.mjs`) | `node look.mjs --hub "$HUB" --course "$T\copy6" --progress "$T\progress6" --out "$T\out6"` | `49 passed, 0 failed`, and `0 below AA` on every block of `out6\contrast.txt` (Projects, a project and Export included) |
 | no listening socket (`netstat.mjs`) | `node netstat.mjs "$HUB" "$T\copy7" "$T\progress7" "$T\settings7.json"` | `LISTENING sockets of these processes: none`, exit code 0. It does not use port 9222 |
 | same answers as the course helper (`compare.mjs`) | first, in a Command Prompt in a scratch copy, `tools\course\frgcourse.bat help` (it builds the helper); then `node compare.mjs --frgcourse "$T\copy8\tools\course\build\Release\frgcourse.exe" --hub "$HUB" --out "$T\cmp"` | `No difference.`, exit code 0. It uses the fixture in `hub\tests\fixture\`, not the copy |
 
 Run the `node` commands from `hub\tests`. The screenshots go to `<out>\shots\`.
 
-Two helpers in `hub\tests` are used by the tests and are not suites: `pick.ps1` picks a file in the app's real file
-dialog, and `window-shot.ps1` takes a picture of the app's window. `icons.mjs` rebuilds the app icons in
+Three helpers in `hub\tests` are used by the tests and are not suites: `pick.ps1` picks a file in the app's real file
+dialog, `pick-folder.ps1` a folder in its folder dialog, and `window-shot.ps1` takes a picture of the app's window. `icons.mjs` rebuilds the app icons in
 `src-tauri\icons\` from two SVG drawings that are not in the repo.
 
 ## Libraries
@@ -288,7 +318,7 @@ The first build downloads NSIS 3.13 (a tool that makes Windows installers) and T
 `%LOCALAPPDATA%\tauri\`, so it needs the internet once. A build takes about 2 minutes on this machine, more the first
 time. The build prints no warning.
 
-It makes one file, the setup program: `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.1.0_x64-setup.exe` (about
+It makes one file, the setup program: `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.2.0_x64-setup.exe` (about
 2.1 MB). Give that file to whoever installs FRG Hub. The program in `target\release\` is not the installed one: the
 setup program holds its own copy.
 
@@ -340,6 +370,11 @@ the uninstall.
 - **Open** and **[open]** need VS Code's `code` command on PATH. If it is missing, the app says how to install it.
 - A "With file and line" (verbose) run records nothing, so the page keeps its last result. The panel says so.
 - Tested at 100 % display scaling, at 1280 and 1920 px wide, on a machine with every tool installed.
+- A project's name and an export's apps are checked by the app; the files inside a project's `Source\` are yours, and
+  a project's build error shows in the panel as for an app lesson. Projects are not graded, so the panel says only
+  whether the project built and ran.
+- Export copies `frg\src` as it is: your framework, whatever else you put in it. Its check builds every app it holds,
+  but runs only the first (by name).
 
 ## Files in hub/
 
@@ -356,9 +391,12 @@ hub/
     src/lesson.rs    what a lesson can run and which files are its own
     src/setup.rs     the setup page's rows, from CheckSetup's output
     src/settings.rs  settings.json and shader-files.json
+    src/projects.rs  your projects: the name rule, a new project, project.json and NOTES.md
+    src/export.rs    Export: the gate, the export written, checked, copied and zipped
     src/selftest.rs  --selftest
   ui/              the hub's own pages: shell.html (the frame, top bar, tree, Checks panel), hub.js, hub.css,
-                   tokens.css, theme.js, home, setup, settings, welcome (first launch), fonts/
+                   tokens.css, theme.js, home, setup, settings, welcome (first launch), projects, project, export,
+                   fonts/
   tests/           the test suites above, fixture/ (a tiny course for the self-test and compare.mjs), package.json
 ```
 

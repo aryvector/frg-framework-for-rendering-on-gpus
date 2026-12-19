@@ -54,6 +54,11 @@ function lay(from, to) {   // copy a folder's files over another, keeping what i
 const dirOf = (parent, prefix) => path.join(parent, fs.readdirSync(parent).find((d) => d.startsWith(prefix)));
 
 // --- the reference answers, laid over the copy ------------------------------------------------------------------------
+// The learner's copies (fixit\, each testing lesson's MyTests.cpp) are made from originals\ by MyCopies.ps1, as
+// OpenCourse.bat and the app do: first, so the answers below land in them.
+const copies = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(COURSE, 'tools', 'course', 'MyCopies.ps1'), 'all'],
+  { cwd: COURSE, encoding: 'utf8' });
+log('Your copies made (MyCopies.ps1 all): exit ' + copies.status);
 log('Laying the reference answers over the copy');
 // the engine as VerifyReferenceApps.bat assembles it: reference headers over the shipped ones, refimpl.cpp in frg\src\Reference
 lay(path.join(REF, 'engine_reference', 'include'), path.join(COURSE, 'frg', 'include'));
