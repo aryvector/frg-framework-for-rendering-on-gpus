@@ -33,6 +33,21 @@ under "Set up a machine".
 | `baseline/windows-report.txt` | the last full VerifyWindows report, to compare a new run with |
 | `history/` | the course's full status logs to 19 December 2026, from before the move to Windows on; the course keeps only what was checked from 3 December |
 
+| In `reference/` | What it holds |
+|---|---|
+| `lessons/NN/` | one folder per lesson, 154 in all: `lesson.md` (the page's source), `diagrams.py`, the step-marked answer (`answer/`, or `shaders/` for a shader lesson), `sim/` (the output of real runs, step by step), `renders/` (the lesson's measurements), and the review and fix notes |
+| `lessonkit/` | the page builder (`lesson.py`, `kit.py`, `svgkit.py`) and the simulators (`simulate.py`, `shadersim.py`, `appsim.py`, `simulate_judge.py`) |
+| `fixits/ID/` | each fixit's page text (`page.md`), its fixed files (`fixed/`), and the output of the broken and fixed runs |
+| `engine_reference/` | the reference engine: `refimpl.cpp` and the reference template headers |
+| `reference_apps/` | each app lesson's two finished apps (`NNa/Source`, `NNb/Source`), the engine exerciser, and six older apps kept for their shaders |
+| `tools/` | `make_reference_apps.py`, `ship_renders.py`, `ship_lessons.py` and other maintainer scripts |
+| `generators/` | scripts that write generated engine headers from the Vulkan registry, such as `FormatTable.hpp` and `VkNames.hpp` |
+| `lNN_*.frag`, `.comp` and others | reference shaders for the course's specs |
+| `spec_checks.txt`, `verify_specs.cpp`, `VerifySpecs.bat` | every spec check, 42 of them, and the program that runs them |
+| `VerifyReferenceApps.bat` | runs the reference apps through the course's real `RunApps.bat` |
+| `probes/` | standalone Vulkan probes that measured claims the lessons make about validation |
+| everything else | `README.txt` (the bundle's own guide), older measurements (`mNN/`, `maths/`), browser tests (`ui/`), and scripts from before the move to Windows (`*.sh`), kept but not run |
+
 Old names still found in comments and in the briefs: `frgtools` is `maintainer/tools`, "the bundle" is `reference/`,
 `gpud-course` is `course/`.
 
@@ -121,6 +136,23 @@ It must end with "differ 0" for every step. `--out` must be a new folder each ru
   maintainer/pipeline/frg-lesson-batch.js` (also wftest5, wftest6).
 - Never run course scripts in the live course: copy it under `work/scratch/` and set `FRG_PROGRESS_DIR`
   (WORKING-RULES.md).
+
+The checks the end checks are made of, each of which also runs alone:
+
+| Check | What it proves |
+|---|---|
+| `course/tools/check_pages.py` | every check on the pages and READMEs in one run: prose rules, diagrams (text inside its frame), reading order, generated files up to date, every engine name a page mentions exists in the headers, and more |
+| `reference/lessonkit/check_sigs.py` | every declaration in a step's signature is in the engine headers, word for word |
+| `reference/VerifySpecs.bat <course folder>` | every spec in `course/shader-specs/` against its lesson's answer, on this machine's GPU |
+| `reference/VerifyReferenceApps.bat <course folder> [lesson ...]` | the reference engine and the reference apps through the real `RunApps.bat`, on a scratch copy of the course in `%TEMP%` |
+| `reference/verify_fixits.py <course root> [id ...]` | each fixit fails as shipped and passes with `fixits/<id>/fixed/` laid over it |
+
+`course\VerifyWindows.bat --references <folder>`, with `<folder>` this repo's `reference` folder, adds three tests:
+test 22 (the engine's tests against the reference engine, the exerciser, and every reference app through all five
+stages), test 24 (every shader spec) and test 27 (`Review.bat` on the reference engine).
+
+The repo README's banner and progress pictures come from `python .github/readme/make_readme_art.py 154` (the README
+no longer shows the progress picture).
 
 ## Rework or add a lesson
 
