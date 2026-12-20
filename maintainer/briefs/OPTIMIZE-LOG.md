@@ -365,3 +365,27 @@ phasecost for both: 369.7M (cwrite 17.43M, cache 348.10M, output 4.14M); the thr
   before only in 148/149 shipped shaders, now .noship): api_names_allow.txt. 147 make.out reshipped (the writer
   reran make.py after ship). tools/__pycache__ from running check_pages.py without env.sh. verify: 1 line differs,
   the Windows build (Windows Update).
+
+## Brief D, plain-language pass (20 December; 151 lessons after the pilot of 26, 102, 140; 6 workers; prose only)
+
+Runs (maintainer/pipeline/frg-plain-batch.js: editor Opus, checker and runner Sonnet, a second round when the checker
+finds something). phasecost TOTAL (input + cwrite + cache + output):
+
+| batch | lessons | run | tokens | a lesson | wall | clean after round 2 |
+|---|---|---|---|---|---|---|
+| A | 01-25, 27 | wf_42e3c6e8-9da | 53.7M | 2.1M | 28 min | not recorded; the coordinator restored trace quotes |
+| B | 28-53 | wf_93733f30-934 | 68.9M | 2.7M | 29 min | 19 of 26 |
+| C | 54-79 | wf_ded9c60b-7b8 | 71.6M | 2.8M | 30 min | 23 of 26 |
+| D | 80-101, 103, 104 | wf_84ada036-421 | 73.4M | 3.1M | 29 min | 22 of 24 |
+| E | 105-129 | wf_1220bc58-cbc | 90.2M | 3.6M | 35 min | 19 of 25 |
+| F | 130-139, 141-154 | wf_fa66e89f-080 | 128.1M | 5.3M | 44 min | 15 of 24 |
+| all | 151 | | 485.9M | 3.2M | | |
+
+- Not in the table: the pilot (about 1.1M of agents for 3 lessons, by the workflow's own count), the round-3 Opus fixers
+  (55 and 65 in C; 130, 131, 135, 137, 147, 154 in F, about 75k each by their own count) and the coordinator.
+- The cost grows with the page: F's pages are the longest, and at their required-reading cap every restored word
+  must be paid for by a cut, which takes a third round.
+- What the checker caught most: a pronoun ("It", "These", "its") left pointing at the wrong noun after a split, a
+  dropped qualifier ("where it needs them", "all", "again", "afterwards"), and a colon turned into a full stop that
+  lost its "because".
+- Candidates (longsent.py: over 35 words, stacked possessives, two colons) over all 154 pages: 4540 before, 218 after.
