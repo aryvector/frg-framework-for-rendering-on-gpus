@@ -86,7 +86,7 @@ Step 4, the whole Jacobian turned upside down, 1 / J, made band C 0.2566, 70% to
 <p>A <strong>denoiser</strong>: each pixel averaged with its neighbours, so that the noise goes and the picture stays, in a few cheap
 passes that stop at the edge of a <span class="no-term">surface</span>. Measured first: Lesson 146's scene, filtered on the GPU four ways, then
 five mistakes. Then <code>Denoiser.cpp</code>, in four steps.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each tested.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each tested.</p>
 <div class="fig"><!-- diagram:l151-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l151-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -309,7 +309,7 @@ kernel several times, leaving holes between its taps.</p>
   <text x="10" y="214" text-anchor="start" font-size="12" fill="#2D3748">Each pass reads 5 taps a row, as the first did, but they are spread further. Together the five reach</text>
   <text x="10" y="234" text-anchor="start" font-size="12" fill="#2D3748">4 x (1 + 2 + 4 + 8 + 16) + 1 = 125 pixels across, for 125 reads a pixel, not the 15,625 of a 125 x 125 kernel.</text>
 </svg></div>
-<p>Each pass averages pixels that the passes before have already averaged, so five passes of 25 taps act like one wide,
+<p>Each pass averages pixels the passes before have already averaged, so five passes of 25 taps act like one wide,
 smooth kernel.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Guides: where the blur must stop</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
@@ -377,9 +377,9 @@ lesson's answer, so its build script is not in your copy. Everything it printed 
   <span class="no-term">filters</span> the image, each band of 64 columns on its own: A not filtered, B 5 passes unguided, C 5 passes guided by
   depth, D 2 passes guided. Every pixel sees a flat surface facing up, so the normal weight is 1, the gradient 0, and
   depth does the work.</li>
-<li><strong>Printed for each band</strong>: its mean and spread; its <strong>error</strong>, the square root of the mean squared difference from
-  Lesson 146's exact values, over the band and within 3 pixels of the box's edge; and two strips beside the box's left
-  edge.</li>
+<li><strong>Printed for each band</strong>: its mean and spread, its <strong>error</strong> and two strips beside the box's left edge. The error
+  is the square root of the mean squared difference from Lesson 146's exact values, over the band and within 3 pixels
+  of the box's edge.</li>
 <li><strong>On the CPU</strong>: this lesson's <code>ATrousIteration</code> over the same noisy image and depths, compared with the GPU's result.</li>
 </ul>
 <pre><code>denoise.comp: Lesson 146's floor, box and 32 lights, one RIS estimate of 32 candidates
@@ -405,16 +405,16 @@ exact 0.416; columns 12 to 14, outside it on the floor, exact 0.207
   0.077. Just inside the box's edge it gave 0.291 where the exact value is 0.416, and outside 0.297 where it is 0.207:
   the box bled onto the floor.</li>
 <li><strong>Guided</strong>, band C, kept the edge: 0.414 inside, 0.224 outside; error 0.026, and 0.039 by the edge.</li>
-<li><strong>Two guided passes</strong>, band D, did better: 0.017, and 0.024 by the edge. Depth stops the blur at the box, but
-  the box's shadow on the floor has the floor's depth on both sides, and five wide passes blur it away: in the left
+<li><strong>Two guided passes</strong>, band D, did better: 0.017, and 0.024 by the edge. Depth stops the blur at the box. But
+  the box's shadow on the floor has the floor's depth on both sides, and five wide passes blur it away. In the left
   picture, band C has lost the shadow that band D keeps.</li>
 <li><strong>The CPU and the GPU agree to the last bit</strong> on the course's GPU, lavapipe (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a GPU
-  in software on the CPU): every float of the GPU's result, and every pixel of the 8-bit frame.</li>
+  in software on the CPU). Every float of the GPU's result matches, and every pixel of the 8-bit frame.</li>
 </ul>
 <p>The line <code>layer: nothing</code> says the validation layer, 1.4.357, reported no error while that case ran. The program's
 own messenger, the object the layer reports each message to (<a href="10-error-handling.html#step-9">Lesson 10</a>, Step 9), hears errors
 only and lets every call go on. Synchronization validation, the layer's check for reads and writes that nothing
-orders (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2), is off by default, and it was not turned on.</p>
+orders (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2), is off by default and was not turned on.</p>
 <details><summary>Deeper: another GPU may differ in the last bits</summary><p>Another GPU's <code>exp</code> and <code>pow</code> need not be correctly rounded. The precision table of the Vulkan specification, 1.4.357
 (appendix "SPIR-V Environment", section "Precision and Operation of SPIR-V Instructions"), holds <code>pow</code> only to the
 precision of <code>exp2(y times log2(x))</code>, and <code>log2</code> near 1 only to within 2^-21. So at sigma 128 a normal weight may be
@@ -526,9 +526,13 @@ been tried on another GPU.</p></details>
 <div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
 <h3><span class="num">Step 6</span>What the framework decides</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Given in the header: the B3-spline taps, <code>kB3Spline</code>. Written in Steps 8 to 11: a tap outside the image skipped, not
-<span class="no-term">moved</span> to the edge; the depth floor, with the centre pixel's gradient; at most 8 passes; and the images' sizes,
-counted in 64 bits.</p>
+<p>Given in the header: the B3-spline taps, <code>kB3Spline</code>. Written in Steps 8 to 11:</p>
+<ul>
+<li>a tap outside the image skipped, not <span class="no-term">moved</span> to the edge;</li>
+<li>the depth floor, with the centre pixel's gradient;</li>
+<li>at most 8 passes;</li>
+<li>the images' sizes, counted in 64 bits.</li>
+</ul>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -705,12 +709,12 @@ std::vector&lt;float&gt; out(8);                         // out: 8 pixels, all 0
 ATrousIteration(ramp, out, 8u, 1u, 0u, nullptr);   // out: 0.545 1.133 2 3 4 5 5.867 6.455
 </code></pre>
 <p>Pixel 0's taps at -2 and -1 lie outside the image, so they are skipped. The taps at 0, 1 and 2 give 0 x 3/8, 1 x 1/4
-and 2 x 1/16, 0.375 in all, and that is divided by the weights used, 3/8 + 1/4 + 1/16 = 11/16: 6/11, 0.545. In the
+and 2 x 1/16, 0.375 in all. That is divided by the weights used, 3/8 + 1/4 + 1/16 = 11/16: 6/11, 0.545. In the
 middle all five taps are inside, and a ramp averages to its own value.</p>
 <p><code>DenoiserGuides</code>, in the header, holds the guides: three spans of one entry per pixel, <code>depth</code>, <code>normal</code> and
 <code>depthGradient</code>, then <code>sigmaDepth</code> and <code>sigmaNormal</code>. A step, 16 by 8 pixels: value 0 at depth 1 on the left half,
-value 1 at depth 2 on the right, gradient 0 and normals up everywhere, in the vectors <code>v</code>, <code>depth</code>, <code>gradient</code> and
-<code>normal</code>. One pass at gap 2, without guides and with them:</p>
+value 1 at depth 2 on the right, gradient 0 and normals up everywhere. The vectors <code>v</code>, <code>depth</code>, <code>gradient</code> and
+<code>normal</code> hold it. One pass at gap 2, without guides and with them:</p>
 <pre><code>DenoiserGuides guides{depth, normal, gradient, 1.0f, 128.0f};   // guides: the image's depths, normals, gradients; sigmas 1 and 128
 std::vector&lt;float&gt; blurred(16 * 8), kept(16 * 8);                // two outputs, all 0
 ATrousIteration(v, blurred, 16u, 8u, 1u, nullptr);   // blurred at (7, 3): 0.3125   at (8, 3): 0.6875
@@ -751,7 +755,7 @@ included. Only the gradient is the pixel's alone. The depths and the normals com
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version clamps a tap outside the image to the nearest edge pixel. What is <code>out[0]</code> for the ramp?</p><details><summary>The answer</summary><p>0.375: pixel 0 is counted three times, with weights 1/16, 1/4 and 3/8, and the weights then sum to 1. "A flat image passes through unchanged, to the border" and the GPU test fail (<a href="renders/151/mutations.out"><code>renders/mutations.out</code></a>, "pass: clamped taps").</p></details></li><li><p>A version writes the sum without dividing it. What does the flat 0.42 give at a corner, in pass 0?</p><details><summary>The answer</summary><p>0.199: 0.42 x (11/16)^2. "A flat image passes through unchanged, to the border", "Guides stop the blur at an edge" and the GPU test fail ("pass: not renormalised").</p></details></li><li><p>A version never multiplies in the guides. What is <code>kept</code> at (7, 3)?</p><details><summary>The answer</summary><p>0.3125, as <code>blurred</code>. "Guides stop the blur at an edge" and the GPU test fail ("pass: guides ignored").</p></details></li><li><p>A version gives <code>DepthWeight</code> the tap's offset without the gap, or the tap's gradient, or leaves the normal weight out. Which test catches it?</p><details><summary>The answer</summary><p>Only the GPU test, whose image has a slope, a jump and tilted normals ("pass: the distance without the gap", "pass: the tap's gradient", "pass: no normal weight").</p></details></li><li><p>A version's outside test reads <code>qx &gt; width</code> and <code>qy &gt; height</code>, one too far. What does the NaN-padded flat image, 20 by 12, give in pass 0?</p><details><summary>The answer</summary><p>NaN in the bottom two rows and in the last two pixels of the row above: a tap that lands one past the image's last row reads the NaN after it. "A flat image passes through unchanged, to the border" fails ("pass: bounds off by one").</p></details></li></ol></div>
-<p><strong>Also required.</strong> The outside test comes before the tap is used as an index: with no test at all, only the
+<p><strong>Also required.</strong> The outside test comes before the tap is used as an index. With no outside test, only the
 NaN-padded test caught the reads outside the <span class="no-term">buffer</span>, in the run kept here ("pass: no outside check"). Nothing is
 written to <code>in</code>, a span of <code>const float</code>: cl refuses the write with "error C3892: 'in': assignment to const-qualified
 variable of type 'std::span<const float,18446744073709551615>'". <code>noexcept</code>, as the header declares it.</p>
@@ -810,8 +814,13 @@ uint64_t total = d.totalBytes;                       // total: 87091200, 42 byte
 uint32_t capped = PlanDenoiser({1920u, 1080u}, 12u).iterations;   // capped: 8
 uint64_t huge = PlanDenoiser({65536u, 65536u}, 5u).totalBytes;    // huge: 180388626432, 4,294,967,296 pixels x 42
 </code></pre>
-<p>A format's name gives its bytes a pixel (<a href="49-formats-and-their-rules.html#step-1">Lesson 49</a>, Step 1): RGBA16F is four channels of 16 bits,
-4 x 2 = 8 bytes; RG32F two of 32 bits, 8; R16_UINT one of 16, 2; R32F 4 and RG16 4, 8 together.</p>
+<p>A format's name gives its bytes a pixel (<a href="49-formats-and-their-rules.html#step-1">Lesson 49</a>, Step 1):</p>
+<ul>
+<li>RGBA16F is four channels of 16 bits, 4 x 2 = 8 bytes;</li>
+<li>RG32F two of 32 bits, 8;</li>
+<li>R16_UINT one of 16, 2;</li>
+<li>R32F 4 and RG16 4, 8 together.</li>
+</ul>
 <div class="fig"><!-- diagram:l151-plan -->
 <svg viewBox="0 0 760 180" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l151-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -901,9 +910,9 @@ TestCraft.cpp, the test program's own files, which the mutation program builds i
 other 2 do not build: <code>ATrousWeight</code> without <code>noexcept</code> (error C2382) and the result written into <code>in</code> (error C3892).
 Three of the 23, the distance without the gap, the tap's gradient in place of the centre's and the normal weight left
 out, were caught only by the GPU test.</p></details>
-<div class="box"><span class="box-title">At work</span><p>SVGF, the <span class="no-term">filter</span> real-time path tracers have used since 2017, is these a-trous passes guided by depth and normal,
-with one more guide: each pixel's own noise, tracked over frames, so that the blur also stops where brightness changes
-by more than the noise explains. That is Lesson 152. Learned denoisers, neural networks trained on
+<div class="box"><span class="box-title">At work</span><p>SVGF, the <span class="no-term">filter</span> real-time path tracers have used since 2017, is these a-trous passes guided by depth and normal.
+It adds one more guide, each pixel's own noise tracked over frames, so that the blur also stops where brightness
+changes by more than the noise explains. That is Lesson 152. Learned denoisers, neural networks trained on
 pictures, take guides of the same kind.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>

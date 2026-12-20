@@ -16,15 +16,15 @@ dark with four. Before you open a hint, say what the throughput is at the start 
 
 @outcome
 Two apps of yours on your framework, and `RunApps` checks both. App A path traces one ball, painted in four bands, by
-ray queries from a compute shader, twice side by side: on the left inside a **furnace**, a closed room whose every
-surface gives off the same light and reflects all it receives, where a band whose weights are right **vanishes** and
-only the grey band shows; on the right in a sky. App B draws a Cornell box six times side by side, one **term** of the
-rendering equation a view, from what a surface gives off to what leaves it, at four samples a pixel resolved into one
-picture. Measured first, on the course's GPU, with a program in plain Vulkan (and Lesson 134's `PlanPathTracer` for its
-groups): a floor whose answer is exactly 0.5, estimated with uniform and with cosine-weighted directions, and five
-mistakes.
+ray queries from a compute shader, twice side by side. On the left, inside a **furnace**, a closed room whose every
+surface gives off the same light and reflects all it receives. There a band whose weights are right **vanishes**, and
+only the grey band shows. On the right, in a sky. App B draws a Cornell box six times side by side, one **term** of
+the rendering equation a view: from what a surface gives off to what leaves it. Four samples a pixel, resolved into
+one picture. Measured first, on the course's GPU, with a program in plain Vulkan
+(and Lesson 134's `PlanPathTracer` for its groups): a floor whose answer is exactly 0.5, and five mistakes. The floor
+is estimated with uniform and with cosine-weighted directions.
 
-**Time:** about four and a half hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps
+**Time:** about four and a half hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps
 over two apps, each run.
 
 @figure route
@@ -35,10 +35,10 @@ over two apps, each run.
 
 ## Step 1 · The rendering equation, one term at a time {background}
 
-The light a point of a [[surface]] sends towards the camera is what it emits, plus what it [[reflects]]: of the light
-arriving from every direction of the hemisphere above it, the share the [[surface]] sends the camera's way. The
-*hemisphere* is every direction above the [[surface]]; a *solid angle* measures a set of directions by the area they
-cover on a sphere of radius 1 round the point, so the hemisphere is a solid angle of 2 pi
+The light a point of a [[surface]] sends towards the camera is what it emits, plus what it [[reflects]]. Of the light
+arriving from every direction of the hemisphere above it, that is the share the [[surface]] sends the camera's way.
+The *hemisphere* is every direction above the [[surface]]. A *solid angle* measures a set of directions by the area
+they cover on a sphere of radius 1 round the point. So the hemisphere is a solid angle of 2 pi
 ([Lesson 35](lesson:35#step-2), Step 2). *Radiance* is the light carried along one direction, per unit of solid angle
 and of area facing it: what a ray brings back, and what a pixel shows. Written as an integral, for a [[surface]] that
 emits nothing:
@@ -58,24 +58,25 @@ to 18):
 - The integral adds up every direction of the hemisphere, 2 pi of solid angle.
 
 For this floor and sky the integral is `(0.75 / pi) x (2 pi / 3) = 0.5`, at every pixel. No real scene has an answer in
-closed form; this one is built to, so that the estimates can be checked against it.
+closed form; this one is built to, so the estimates can be checked against it.
 
 ## Step 2 · Estimating it with random directions {background}
 
 A shader cannot add up every direction. It chooses some at random, and for each works out `f x L_i x cos(theta)`, then
-divides by `pdf`, how likely that direction was to be chosen: a direction chosen twice as often must count half as
+divides by `pdf`, how likely that direction was to be chosen. A direction chosen twice as often must count half as
 much, or the directions chosen often would outweigh the rest. The average of many such samples is the integral; that it
 always is, and how fast it gets there, is Lesson 136's.
 
 @figure directions
 
-- **Uniform**: `cos(theta)` uniform in [0, 1), so every bit of the hemisphere is as likely as every other: the band of a
-  hemisphere between two heights has an area of 2 pi times the difference in height, and `cos(theta)` is the height, so
+- **Uniform**: `cos(theta)` uniform in [0, 1), so every bit of the hemisphere is as likely as every other. The band of
+  a hemisphere between two heights has an area of 2 pi times the difference in height. `cos(theta)` is the height, so
   equal steps of it hold equal areas. `pdf` is 1 over the hemisphere's 2 pi. One sample is `1.5 cos(theta)^2`: 0 near
   the horizon, 1.5 straight up.
 - **Cosine-weighted**: `r` a random number uniform in [0, 1), a point `sqrt(r)` from the centre of a disc of radius 1,
-  at a random angle around it (the square root makes equal areas of the disc equally likely, not equal distances from
-  its centre), then lifted straight up onto the hemisphere: more directions near the normal, `pdf` `cos(theta) / pi`.
+  at a random angle around it. The square root makes equal areas of the disc equally likely, not equal distances from
+  its centre. The point is then lifted straight up onto the hemisphere: more directions near the normal, `pdf`
+  `cos(theta) / pi`.
   Then `f x cos(theta) / pdf` is `(0.75 / pi) x cos(theta) / (cos(theta) / pi)`, the albedo, 0.75: one sample is the
   albedo times what arrives, `0.75 cos(theta)`.
 
@@ -83,18 +84,18 @@ That cancellation is why Lesson 134's bounce loop multiplies the throughput by t
 directions are cosine-weighted. With uniform directions the weight is `f x cos(theta) / pdf`, `2 x albedo x
 cos(theta)`, and the albedo alone is wrong.
 
-Both kinds of sample average 0.5. They differ in how far one sample strays: worked out from the two formulas, a spread
-of 0.4472 (the square root of 0.2) for uniform directions and 0.1768 (the square root of 0.03125) for cosine-weighted
-ones; an average of N samples strays that over the square root of N.
+Both kinds of sample average 0.5. They differ in how far one sample strays. Worked out from the two formulas: a
+spread of 0.4472 (the square root of 0.2) for uniform directions and 0.1768 (the square root of 0.03125) for
+cosine-weighted ones. An average of N samples strays that over the square root of N.
 
 ## Step 3 · Measured: the two halves {background}
 
-Part 1's shader, one bounce, with the floor and the sky above; 256 by 128, each half's mean and spread taken as
-`RunApps`' checks take them, the standard deviation of a half's pixels (a program in plain Vulkan with Lesson 134's
-`PlanPathTracer` for the groups; everything it printed is in `renders/make.out`). It was measured with the validation
-layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), through the program's own messenger, which reports
-each error and lets the call go on (it returns `VK_FALSE`): "layer: nothing" means that messenger heard no error in that
-case.
+Part 1's shader, one bounce, with the floor and the sky above; 256 by 128. Each half's mean and spread taken as
+`RunApps`' checks take them, the standard deviation of a half's pixels. (A program in plain Vulkan with Lesson 134's
+`PlanPathTracer` for the groups; everything it printed is in `renders/make.out`.) It was measured with the validation
+layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), through the program's own messenger. That
+messenger reports each error and lets the call go on (it returns `VK_FALSE`). Here "layer: nothing" means it heard no
+error in that case.
 
 @terminal renders/make.out 1-17
 
@@ -104,7 +105,7 @@ Both halves came out 0.5 at every sample count, to the third decimal. The spread
 0.0280, measured 0.0277; 0.1768 / 16 is 0.0110, measured 0.0112; at 16 samples 0.1107 and 0.0447, at 1,024, 0.0140 and
 0.0057. Cosine-weighted directions were 2.5 times less noisy for the same samples; the same noise from uniform ones
 would take 6 times the samples. The line of each case that starts `(64, 64)` is one pixel of each half, its red
-byte from 0 to 255: (64, 64) in the uniform half, (192, 64) in the cosine half; the exact 0.5 is 127.5.
+byte from 0 to 255: (64, 64) in the uniform half, (192, 64) in the cosine half. The exact 0.5 is 127.5.
 
 ## Step 4 · Measured: five mistakes {background}
 
@@ -128,9 +129,9 @@ directions in both halves give two right answers; only the left half's spread sh
 lesson asked for.
 @end
 
-A bounce ray started on the floor itself, with no offset, lost 15% of the light on the course's GPU: some of the rays
-met the floor they started on, the mistake Lesson 129's offset is for. Another GPU may lose more, less or none: how
-often a ray from exactly on a [[surface]] meets it is the GPU's.
+A bounce ray started on the floor itself, with no offset, lost 15% of the light on the course's GPU, because some
+rays met the floor they started on. Lesson 129's offset is for that mistake. Another GPU may lose more, less or none:
+how often a ray from exactly on a [[surface]] meets it is the GPU's.
 
 ## Step 5 · Two apps: a ball in a furnace, a box term by term {background}
 
@@ -139,17 +140,22 @@ two apps of yours, on your framework, use the rendering equation: App A to trace
 look at its terms one at a time.
 
 **App A, a ball in a furnace.** [Lesson 134](lesson:134#step-3)'s furnace (Step 3 there) is a closed room whose every
-wall gives off the same light E and [[reflects]] the same share a: whichever way a path goes, every step finds a wall
-like that, so every path brings back E + aE + a²E + ..., at every pixel, with no grain. App A builds one from a single
+wall gives off the same light E and [[reflects]] the same share a. Whichever way a path goes, every step finds a wall
+like that. So every path brings back E + aE + a²E + ..., at every pixel, with no grain. App A builds one from a single
 sphere: scaled by 100 and seen from inside, it is the room; as it is, at the centre, it is a ball. Every [[surface]]
-gives off E = (0.11, 0.13, 0.15), and the room [[reflects]] all it receives, a = 1, so a path of 4 bounces collects E
-five times: 5 E = (0.55, 0.65, 0.75), which is Lesson 134's `FurnaceRadiance` of E, 1 and 4 bounces
+gives off E = (0.11, 0.13, 0.15), and the room [[reflects]] all it receives, a = 1. So a path of 4 bounces collects E
+five times: 5 E = (0.55, 0.65, 0.75), Lesson 134's `FurnaceRadiance` of E, 1 and 4 bounces
 ([Lesson 134](lesson:134#step-9), Step 9).
 
-The ball is painted in four bands, by the height of its normal, from the top: white, its directions cosine-weighted;
-white under a clear coat, which [[reflects]] Schlick's share F and lets 1 - F through to the white beneath
-([Lesson 38](lesson:38#step-4), Steps 2 and 4); grey, albedo 0.5; and white, its directions uniform over the
-hemisphere. A white band [[reflects]] all it receives, so in the furnace it vanishes into the walls, but only
+The ball is painted in four bands, by the height of its normal, from the top:
+
+- white, its directions cosine-weighted;
+- white under a clear coat, which [[reflects]] Schlick's share F and lets 1 - F through to the white beneath
+  ([Lesson 38](lesson:38#step-4), Steps 2 and 4);
+- grey, albedo 0.5;
+- white, its directions uniform over the hemisphere.
+
+A white band [[reflects]] all it receives, so in the furnace it vanishes into the walls, but only
 if its weight, `f x cos(theta) / pdf`, is right. The grey band shows, at exactly E + 0.5 x 4 E = 3 E. The uniform
 band vanishes on average, but each of its samples weighs `2 cos(theta)`, from 0 to 2 (Step 2), so it shows as grain.
 Twelve rows under the furnace are painted with `FurnaceRadiance` worked out on the CPU, beside the GPU's walls: where
@@ -161,13 +167,19 @@ room out of its rays ([Lesson 115](lesson:115#step-3), Step 3), so they meet the
 **App B, a Cornell box term by term.** A white room with a red wall on the left and a green wall on the right, two balls
 on its floor, and a square lamp in its ceiling of radiance (40, 36, 28). The only light is the lamp's, so the integral
 over the hemisphere is taken over the lamp instead, as a sum over sixteen of its points (Step 17 works it out). Each of
-six [[views]] shows one term of it at every pixel: what the [[surface]] gives off, L_e; its BRDF, f, shown times pi; the
-share of the lamp that reaches it, L_i; Lambert's cosine, the very term of [Lesson 09](lesson:9#step-2) (Step 2 there);
-the solid angle the lamp covers; and what leaves, L_o, the sum of their products over the sixteen points. The balls are
-Lesson 09's coarse sphere, 12 slices by 6 stacks, so that a normal left short shows. All six [[views]] are drawn at four
-samples a pixel into one image and resolved into the target at the end ([Lesson 45](lesson:45#step-5), Step 5). The
-[[views]] show only light that comes straight from the lamp: no light that bounced off a wall first, which App A's paths
-would add.
+six [[views]] shows one term of it at every pixel:
+
+- what the [[surface]] gives off, L_e;
+- its BRDF, f, shown times pi;
+- the share of the lamp that reaches it, L_i;
+- Lambert's cosine, the very term of [Lesson 09](lesson:9#step-2) (Step 2 there);
+- the solid angle the lamp covers;
+- what leaves, L_o, the sum of their products over the sixteen points.
+
+The balls are Lesson 09's coarse sphere, 12 slices by 6 stacks, so a normal left short shows. All six [[views]]
+are drawn at four samples a pixel into one image and resolved into the target at the end
+([Lesson 45](lesson:45#step-5), Step 5). The [[views]] show only light that comes straight from the lamp: no light
+that bounced off a wall first, which App A's paths would add.
 
 @figure views
 
@@ -175,15 +187,15 @@ would add.
 
 ## Step 6 · Measured: what each mistake looks like {background}
 
-Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework (the
-mistakes are `renders/variants/*.patch`; what `RunApps` said, without the "Why this matters" and "Hint" paragraphs
-under each failed check, is in `renders/appvariants.out`). The validation layer is 1.4.357, on lavapipe, through the
-framework's own messenger, which reports each error and lets the call go on (it returns `VK_FALSE`); a run in which the
-layer reported an error fails at its end, on the count of errors, and `RunApps` stops at stage 4. Of a run's log,
+Each finished app changed one way at a time, each run as `RunApps` runs it, with the reference framework. The mistakes
+are `renders/variants/*.patch`. What `RunApps` said is in `renders/appvariants.out`, without the "Why this matters"
+and "Hint" paragraphs under each failed check. The validation layer is 1.4.357, on lavapipe, through the framework's
+own messenger, which reports each error and lets the call go on (it returns `VK_FALSE`). A run in which the layer
+reported an error fails at its end, on the count of errors, and `RunApps` stops at stage 4. Of a run's log,
 `appvariants.out` keeps the first 10 lines that name an error. The values each check reads in the two reference
 pictures (0.7606, 0.0595, 0.2055, 0.3754 and the rest) are read by the course's own `shadertool`, as `RunApps` reads
 them, in `renders/refvalues.out`. There every check is set to fail on purpose, with a range no picture can meet
-(2 to 3) or the colour (0, 0, 1), so that `shadertool` prints the value it read. A run named a.. changes App A, b..
+(2 to 3) or the colour (0, 0, 1), so `shadertool` prints the value it read. A run named a.. changes App A, b..
 App B. Each build step's By hand names the runs that make its mistakes; the table has all of them:
 
 @details Deeper: every run, in one table
@@ -229,7 +241,7 @@ App B. Each build step's By hand names the runs that make its mistakes; the tabl
 | b20 | 09 | the floor's normal pointing down, out of the box | stage 5, 9 of 11 | the floor's cosine and L_o 0 |
 
 The lessons are those each mistake belongs to: this lesson's (135), and the older ones the apps use (134 and 38 in App
-A, 09 and 45 in App B), with three that belong to lessons the apps lean on: a01 to Lesson 126's queries, a query never
+A, 09 and 45 in App B). Three more belong to lessons the apps lean on: a01 to Lesson 126's queries, a query never
 walked; a14 to Lesson 115's masks; and a18 to Lesson 129's offset from the [[surface]].
 @end
 
@@ -237,7 +249,7 @@ Two of them, as `RunApps` captured them (Steps 13 and 17 say why each looks so):
 
 @image 135-a11-coat-no-one-minus-f.png,135-b08-lamp-direction-not-unit.png Left: App A with the white under the coat not taking 1 - F (run a11). Right: App B with the direction to the lamp not made unit length (run b08).
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes
 caught: by a check of the picture, at stage 3, or at stage 4.
 
 Two mistakes pass, each pass measured: the coat's F0 (a13) and a room ten times smaller (a16). Steps 13 and 9 say
@@ -252,22 +264,22 @@ why.
 | `Apps/135a/Source/` (new) | `main.cpp`, `Furnace.hpp`, `Furnace.cpp`, `Shaders/furnace.comp` | 8 to 13 |
 | `Apps/135b/Source/` (new) | `main.cpp`, `Cornell.hpp`, `Cornell.cpp`, `Shaders/box.vert`, `Shaders/terms.frag` | 14 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). App A's README gives its shader's first lines: the set, the push constants and the
+Given: each app's `README.md` (the whole assignment, what it draws, its numbers, its options and its checks)
+and `expected.spec` (the checks). App A's README gives its shader's first lines: the set, the push constants and the
 constants are the contract between the shader and its app, and the numbers the checks read the picture by. App B's
 README gives the box, wall by wall, and the lamp's and the [[views]]' constants, for the same reason.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Each app also uses two older lessons, where it needs them:
 
-- App A uses [Lesson 134](lesson:134) (the furnace and its exact answer, `FurnaceRadiance`; the bounce loop, which adds
-  what each [[surface]] gives off times the throughput, then multiplies the throughput; and `PlanPathTracer`, the
-  groups and the most rays of a frame) and [Lesson 38](lesson:38) (Schlick's F, and the white beneath a coat taking
-  only the 1 - F that the coat lets through, so that the two together [[reflect]] no more than arrives).
-- App B uses [Lesson 09](lesson:9) (Lambert's cosine, kept at 0 or above, between a normal and a direction both of
-  length 1, the blended normal made unit length again) and [Lesson 45](lesson:45) (`ChooseSampleCount`, images of four
-  samples a pixel, and `MakeResolvingColorAttachment`, which averages each pixel's samples into the target).
+- App A uses [Lesson 134](lesson:134): the furnace and its exact answer, `FurnaceRadiance`; the bounce loop; and
+  `PlanPathTracer`, the groups and the most rays of a frame. The loop adds what each [[surface]] gives off times the
+  throughput, then multiplies the throughput. And [Lesson 38](lesson:38): Schlick's F, and the white beneath a coat
+  taking only the 1 - F that the coat lets through, so the two together [[reflect]] no more than arrives.
+- App B uses [Lesson 09](lesson:9): Lambert's cosine, kept at 0 or above, between a normal and a direction both of
+  length 1, the blended normal made unit length again. And [Lesson 45](lesson:45): `ChooseSampleCount`, images of four
+  samples a pixel, and `MakeResolvingColorAttachment`, which averages each pixel's samples into the target.
 
 `RunApps.bat 135` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 135a` runs only App A. Run `RunApps.bat 135a` before writing
@@ -279,8 +291,8 @@ anything:
 
 ## Step 8 · App A: the app, its options, and a device that can trace {think sim=8}
 
-App A's first form declares its two options, makes a device that can build acceleration structures and ask ray
-queries, and each frame clears the target to one dark grey, a stand-in until Step 10 traces:
+App A's first form declares its two options and makes a device that can build acceleration structures and ask ray
+queries. Each frame clears the target to one dark grey, a stand-in until Step 10 traces:
 
 ```
 uint32_t samples = 64u;                            // --samples: paths a pixel, when the command line names none
@@ -326,10 +338,10 @@ A: Lesson 126 measured it on its App A: stage 4 stops at the shader's module (it
 **Also required.** The class `Apps::Furnace`, final, in `Source/Furnace.hpp` and `Source/Furnace.cpp`, `main.cpp`
 only running it: `RunApps` builds every `.cpp` of `Source/` into one program, and the README asks for these names.
 Drawing stays asked for, as it is by default: Step 10's blit needs a queue that draws
-(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). The target is in `UNDEFINED` at the start of every frame: transitioned
-([Lesson 26](lesson:26#step-14), Step 14) to `TRANSFER_DST_OPTIMAL` for `vkCmdClearColorImage`, which takes only that
-layout, `GENERAL` or a shared present one (`VUID-vkCmdClearColorImage-imageLayout-01394`), and to `FinalLayout()` after
-it.
+(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). The target is in `UNDEFINED` at the start of every frame. It is
+transitioned ([Lesson 26](lesson:26#step-14), Step 14) to `TRANSFER_DST_OPTIMAL` for `vkCmdClearColorImage`, which
+takes only that layout, `GENERAL` or a shared present one (`VUID-vkCmdClearColorImage-imageLayout-01394`). After the
+clear, to `FinalLayout()`.
 
 **Write** `main.cpp`, `Furnace.hpp` and `Furnace.cpp`.
 
@@ -353,7 +365,7 @@ call its setters, then move it into the function that keeps it.
 ## Step 9 · One sphere: the room and the ball {think sim=9}
 
 A step of `Setup`, `"scene"`, builds what the rays will ask: one sphere in one bottom level, used twice in one top
-level. Scaled by 100 and seen from inside it is the room, closed, so that no path gets out; as it is, at the centre, it
+level. Scaled by 100 and seen from inside it is the room, closed, so no path gets out; as it is, at the centre, it
 is the ball. The masks decide which rays see which:
 
 ```
@@ -366,7 +378,7 @@ bool skySeesBall = (0x02u & 0x02u) != 0u;          // true
 ```
 
 **The contract.** `"scene"` builds `Common::MakeSphere(1, 64, 32)` into one bottom level, then a top level of two
-records: first the room, the sphere scaled by 100, custom index 0, mask `0x01`; then the ball, the sphere as it is,
+records. First the room, the sphere scaled by 100, custom index 0, mask `0x01`; then the ball, the sphere as it is,
 custom index 1, mask `0x02`. It logs the top level's size. A mesh a build would refuse, or a record `MakeInstance`
 refuses, ends `Setup` with `InvalidArgument`; a build that fails comes back as it was.
 
@@ -386,7 +398,7 @@ The mask says which rays may hit: a ray's cull mask must share a bit with an [[i
 
 @byhand
 Q: The sky half's rays given the furnace's mask, `0x03`?
-A: They meet the room, which gives off nothing in the sky half and lets nothing out: the last pixel, sky in the reference, is black, and "The last row and column are traced" fails, 8 of 9 (run a14).
+A: They meet the room, which gives off nothing in the sky half and lets nothing out. The last pixel, sky in the reference, is black, and "The last row and column are traced" fails, 8 of 9 (run a14).
 Q: From a wall 100 away the ball covers a solid angle of about pi / 100², 0.000314 steradians. What share of the wall's cosine-weighted bounce rays meets it? And with the room 10 in radius?
 A: About 1 in 10,000: towards the ball the density of a cosine-weighted direction is about 1 / pi, so the share is the solid angle over pi. At 10, about 1 in 100 (arithmetic). Measured with the room 10 in radius: all five stages still pass (run a16). No check sees the difference: the radius is checked only by reading it.
 Q: The stride given as 12, the size of a position alone?
@@ -418,8 +430,8 @@ rays then see?
 ## Step 10 · The picture, the plan, and the camera's rays {think sim=10}
 
 Everything a frame needs, and `Shaders/furnace.comp` in its first form. Two steps of `Setup` make a picture the shader
-writes, its set, Lesson 134's plan of the frame, the furnace's answer worked out on the CPU, and the compute pipeline;
-each frame dispatches the plan's groups and blits the picture onto the target:
+writes, its set, Lesson 134's plan of the frame, the furnace's answer worked out on the CPU, and the compute pipeline.
+Each frame dispatches the plan's groups and blits the picture onto the target:
 
 ```
 PathTracing::PathTracerPlan plan = PathTracing::PlanPathTracer({500u, 250u}, 64u, 4u, {8u, 8u, 1u});
@@ -432,19 +444,19 @@ RayTracing::Vec3 answer = PathTracing::FurnaceRadiance({0.11f, 0.13f, 0.15f}, {1
 usage. `"pipeline"` makes the set (the picture at binding 0, the top level at binding 1), the plan, the push constants
 and the pipeline; a plan whose groups the GPU cannot dispatch ends `Setup` with `NotSupported`. Each frame dispatches
 the plan's groups and blits the whole picture onto the whole target. The shader paints the furnace's last 12 rows with
-`push.furnace`; every other pixel is what its camera ray meets: in the furnace E, whatever it meets; in the sky half the
-sky if it meets nothing, black where it meets the ball, which gives off nothing.
+`push.furnace`. Every other pixel is what its camera ray meets: in the furnace E, whatever it meets. In the sky half:
+the sky if it meets nothing, black where it meets the ball, which gives off nothing.
 
 **The picture and its set.** A compute shader writes through a storage image. With `--window` the target is a
-swapchain image, which the framework makes for drawing and copying only ([Lesson 37](lesson:37#step-16), Step 16), so
-the shader writes a picture of its own and the frame blits it onto the target, pixel for pixel, as Lesson 126's apps
+swapchain image, which the framework makes for drawing and copying only ([Lesson 37](lesson:37#step-16), Step 16). So
+the shader writes a picture of its own, and the frame blits it onto the target, pixel for pixel, as Lesson 126's apps
 did. `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19) makes it. `DescriptorSetLayoutBuilder`
-([Lesson 30](lesson:30#step-14), Step 14) builds the set layout, `DescriptorAllocatorBuilder` (Lesson 30, Step 18) an
-allocator whose `Allocate` returns the set, and `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Steps 11 and 13)
-writes both bindings into it, the picture in `GENERAL`, the layout a storage image is written in.
+([Lesson 30](lesson:30#step-14), Step 14) builds the set layout, and `DescriptorAllocatorBuilder` (Lesson 30, Step 18)
+an allocator whose `Allocate` returns the set. `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Steps 11 and 13)
+writes both bindings into the set, the picture in `GENERAL`, the layout a storage image is written in.
 
 **The plan and the push constants.** `PlanPathTracer` ([Lesson 134](lesson:134#step-10), Step 10) takes the frame's
-size, the paths a pixel, the bounces and the group's size, and returns the groups, rounded up, and the most rays a
+size, the paths a pixel, the bounces and the group's size. It returns the groups, rounded up, and the most rays a
 frame can trace: 500 x 250 pixels, 64 paths of up to 5 rays. The 63 x 32 groups reach past the picture's edge, so an
 invocation with no pixel returns. `ValidateDispatch` ([Lesson 55](lesson:55#step-11), Step 11) checks the groups
 against the GPU's limits, which `QueryComputeLimits` (Step 10 there) reads, and lists the problems, none when they fit.
@@ -475,13 +487,17 @@ walk is over, and `rayQueryGetIntersectionTypeEXT(query, true)` is `gl_RayQueryC
 it committed a hit. `gl_RayFlagsOpaqueEXT` alone keeps the closest hit. The cull mask is `0x03` in the furnace and
 `0x02` in the sky half: Step 9's masks.
 
-**The frame.** What it must achieve: the shader writes the picture in `GENERAL`; the blit copies it onto the target
-pixel for pixel (`VK_FILTER_NEAREST`), each image in the layout a blit needs; the target ends in its `FinalLayout()`.
+**The frame.** What it must achieve:
+
+- the shader writes the picture in `GENERAL`;
+- the blit copies it onto the target pixel for pixel (`VK_FILTER_NEAREST`), each image in the layout a blit needs;
+- the target ends in its `FinalLayout()`.
+
 Neither image's content from the frame before is kept.
 
 @byhand
 Q: The groups the size over 8, rounded down?
-A: 62 by 31: the last 4 columns and 2 rows are never written, the corner pixel is black, and "The last row and column are traced" and "No seam between the furnace and FurnaceRadiance" fail, 7 of 9 (run a06).
+A: 62 by 31. The last 4 columns and 2 rows are never written, and the corner pixel is black. "The last row and column are traced" and "No seam between the furnace and FurnaceRadiance" fail, 7 of 9 (run a06).
 Q: The CPU's answer asked for one bounce more than the shader runs?
 A: The strip is 6 E, and "No seam between the furnace and FurnaceRadiance" fails, spread 0.0654, 8 of 9 (run a03).
 Q: No `rayQueryProceedEXT` anywhere?
@@ -490,15 +506,15 @@ Q: The column not taken modulo half the width?
 A: The left half's checks would not see it: there the column modulo half the width is the column itself. In the right half only the corner pixel is checked, and no run left the modulo out: checked only by reading it.
 
 **Also required.** `furnace.comp`'s first lines and constants as the README gives them, but `kPi`, `kRoom`, `kGrey`,
-`kF0` and `kLift`, which later steps add, and `Sky()` as the README gives it: the app's set and push constants match
+`kF0` and `kLift`, which later steps add, and `Sky()` as the README gives it. The app's set and push constants match
 these declarations, and the checks read the picture where these numbers put the ball and its bands. `Furnace::Push` as
 the README gives it, with a `static_assert` that it is 24 bytes. The log lines `the plan: ...` and `the furnace's
 answer: ...`, as the README gives them.
 
-**Write** the steps `"picture"` and `"pipeline"`, their functions `MakePicture` and `MakePipeline`, the frame in place
-of Step 8's clear, and `furnace.comp` in its first form: one invocation a pixel, the strip, the camera's ray, and one
-query walked to its end. Its edge cases: an invocation whose pixel is outside the image returns; in the furnace a ray
-that meets nothing brings nothing, never the sky, since the room is closed.
+**Write** the steps `"picture"` and `"pipeline"`, their functions `MakePicture` and `MakePipeline`, and the frame in
+place of Step 8's clear. And `furnace.comp` in its first form: one invocation a pixel, the strip, the camera's ray,
+and one query walked to its end. Its edge cases: an invocation whose pixel is outside the image returns; in the
+furnace a ray that meets nothing brings nothing, never the sky, since the room is closed.
 
 @details Need a reminder? static_assert and sizeof
 `sizeof(T)` is the size of a `T` in bytes, padding included. `static_assert(condition, "message")` is checked by the
@@ -531,15 +547,15 @@ furnace, and ends the path. The pixel is the mean of its paths.
 
 The ball is at the centre, so its normal is the hit point made unit length; the room's is the opposite, inwards,
 chosen by the committed custom index (`rayQueryGetIntersectionInstanceCustomIndexEXT`, an `int`). The next ray starts
-`kLift`, 0.001, along the normal, with a least distance of 0: every coordinate here is under 100, where a float's step
+`kLift`, 0.001, along the normal, with a least distance of 0. Every coordinate here is under 100, where a float's step
 is far below 0.001 ([Lesson 129](lesson:129), whose `OffsetRayOrigin` [[handles]] any size).
 
-The random numbers: a state for each pixel, from its x and y through the README's "lowbias32" `Hash`, as in Lesson
-126; each number is the state hashed again, its top 24 bits over 2^24, from 0 to just under 1 (a float holds 24 bits
-exactly). The constant `0x9E3779B9` is XORed in because the hash sends 0 to 0: without it pixel (0, 0)'s state would
-be 0, and so would every number it draws.
+The random numbers: a state for each pixel, from its x and y through the README's "lowbias32" `Hash`, as in
+Lesson 126. Each number is the state hashed again, its top 24 bits over 2^24, from 0 to just under 1 (a float holds
+24 bits exactly). The constant `0x9E3779B9` is XORed in because the hash sends 0 to 0: without it pixel (0, 0)'s
+state would be 0, and so would every number it draws.
 
-A cosine-weighted direction: a number r, then the angle φ, 2π times the next number; the point of the unit disc
+A cosine-weighted direction: a number r, then the angle φ, 2π times the next number. The point of the unit disc
 `sqrt(r)` from its centre at the angle φ, lifted onto the hemisphere, `(cos φ sqrt(r), sin φ sqrt(r), sqrt(1 - r))`,
 about +z. The README's `AboutNormal`, Duff and others' basis, turns it to stand on the normal, as Lesson 126's
 occlusion rays were turned ([Lesson 126](lesson:126#step-13), Step 13). About any normal the local height is
@@ -558,7 +574,7 @@ float pdf = cosTheta / kPi;                      // 0.078: cosine-weighted
 float weight = f * cosTheta / pdf;               // 1: the cosine and the pi cancel
 ```
 
-In the furnace every [[surface]] now gives off E and keeps all it receives at a weight of exactly 1: every path brings
+In the furnace every [[surface]] now gives off E and keeps all it receives at a weight of exactly 1. Every path brings
 back E five times, 5 E, and the ball, white all over, vanishes into the walls (Step 5's figure).
 
 @question 1 0.001
@@ -587,13 +603,21 @@ f / pdf is 1 / cos(theta).
 white (run a07).
 @end
 
-**Write** in `furnace.comp`, in place of Step 10's one query: the constants `kPi`, `kRoom` and `kLift`, as the README
-gives them; `Hash`, `Random`, `AboutNormal` and `CosineDirection`; the state for each pixel, `Hash(x * 9781u ^ y * 6271u
-^ 0x9E3779B9u)`; and the loop over `push.samples` paths, each over the bounces from 0 up to and including
-`push.maxBounces`, with `w`, `f` and `pdf` for now those of white. Its edge cases: a ray that meets nothing adds the sky
-in the sky half only, then ends the path; at a hit, the emission is added (in the furnace) before the test for the last
-bounce, and the throughput is multiplied after it; a path that leaves the loop by a miss or after its last bounce still
-adds its radiance to the sum; the pixel is the sum over `push.samples`, alpha 1.
+**Write** in `furnace.comp`, in place of Step 10's one query:
+
+- the constants `kPi`, `kRoom` and `kLift`, as the README gives them;
+- `Hash`, `Random`, `AboutNormal` and `CosineDirection`;
+- the state for each pixel, `Hash(x * 9781u ^ y * 6271u ^ 0x9E3779B9u)`;
+- the loop over `push.samples` paths, each over the bounces from 0 up to and including `push.maxBounces`, with `w`,
+  `f` and `pdf` for now those of white.
+
+Its edge cases:
+
+- a ray that meets nothing adds the sky in the sky half only, then ends the path;
+- at a hit, the emission is added (in the furnace) before the test for the last bounce, and the throughput is
+  multiplied after it;
+- a path that leaves the loop by a miss or after its last bounce still adds its radiance to the sum;
+- the pixel is the sum over `push.samples`, alpha 1.
 
 @byhand
 Q: The loop runs while `bounce < maxBounces`?
@@ -633,8 +657,8 @@ From 0 down to -0.5 the ball is grey; below -0.5 it is white with directions uni
 read rectangles well inside each band.
 
 Grey: the albedo goes into `f`, `0.5 / pi`, with the same cosine-weighted directions and the same `pdf`, so each sample
-weighs 0.5. A grey pixel collects E where the camera's ray lands, then half of what each of the four bounces brings
-from the white walls, which is 4 E: E + 0.5 × 4 E = 3 E, with no grain.
+weighs 0.5. A grey pixel collects E where the camera's ray lands. Then half of what each of the four bounces
+brings from the white walls, which is 4 E: E + 0.5 × 4 E = 3 E, with no grain.
 
 Uniform: the height c, which is the cosine, uniform from 0 to 1, since equal steps of height hold equal areas of the
 hemisphere (Step 2). The angle φ as before, and the radius `sqrt(1 - c²)`, as far out as a direction of length 1 can
@@ -682,13 +706,13 @@ The band's bounce keeps half on average, as the grey band's does, and the walls 
 
 **Write** `kGrey` and `UniformDirection`, as the README gives them, and the cases in the loop, in place of Step 11's
 one line. Its edge cases: the room is white and cosine-weighted, whatever its normal's y; a normal's y of exactly 0 is
-grey and of exactly -0.5 uniform (the README's bands: above 0, -0.5 to 0, -0.5 and below). The README's `max(0, ...)`
-under the square root never changes anything here: `Random` returns at most 1 - 2^-24, and for all 2^24 values it can
-return, the least `1 - c²` worked in float is about 1.19 × 10^-7 (a trace tries every one, on the CPU).
+grey and of exactly -0.5 uniform. The README's bands: above 0, -0.5 to 0, -0.5 and below. The README's
+`max(0, ...)` under the square root never changes anything here, since `Random` returns at most 1 - 2^-24, and over
+all its 2^24 values, the least `1 - c²` in float is about 1.19 × 10^-7. A trace tries every one, on the CPU.
 
 @byhand
 Q: The uniform band's weight taken with the cosine-weighted `pdf`, as if its directions were cosine-weighted?
-A: Every sample then weighs the albedo alone, 1: the band's mean still passes, since the furnace's light is the same from every direction, but its grain is gone, spread 0.0001, and "Uniform directions: grainy" fails, 8 of 9 (run a10).
+A: Every sample then weighs the albedo alone, 1. The band's mean still passes, since the furnace's light is the same from every direction. But its grain is gone, spread 0.0001, and "Uniform directions: grainy" fails, 8 of 9 (run a10).
 
 @nudge
 The uniform height is the random number itself. Why not its square root, as the cosine-weighted radius was?
@@ -706,9 +730,9 @@ The grey band chooses its directions as white does. Which of `w`, `f` and `pdf` 
 Lesson 38 built one. In the furnace it must vanish like the white above it.
 
 **The maths, whole.** The coat [[reflects]] Schlick's share F of the light ([Lesson 38](lesson:38#step-2), Step 2):
-`F = F0 + (1 - F0)(1 - c)^5`, with F0 0.04 and c the cosine between the normal and V, the direction back towards where
-the ray came from, the negated ray direction. For a mirror the halfway vector H is the normal itself, so H · V is
-N · V ([Lesson 38](lesson:38#step-3), Step 3). Straight on, 4% is [[reflected]]; at a grazing angle, nearly all.
+`F = F0 + (1 - F0)(1 - c)^5`. Here F0 is 0.04 and c the cosine between the normal and V, the direction back towards
+where the ray came from, the negated ray direction. For a mirror the halfway vector H is the normal itself, so H · V
+is N · V ([Lesson 38](lesson:38#step-3), Step 3). Straight on, 4% is [[reflected]]; at a grazing angle, nearly all.
 
 The white beneath takes only what the coat lets through ([Lesson 38](lesson:38#step-4), Step 4): `(1 - F)` of the
 light, so its `f` is `(1 - F) / pi`. Together F + (1 - F) = 1: no more than arrives.
@@ -762,9 +786,11 @@ picture).
 @end
 
 **Write** `kF0` and `Schlick`, as the README gives them; the white test [[moved]] to the normal's y above 0.5; and the
-coat's case between it and the grey. Its edge cases: the cosine for F is with the way back, the negated ray direction,
-not the new direction, and kept at 0 or above; the mirror's case sets the next origin and direction itself and goes on
-to the next bounce with `continue`, skipping the lines after the cases.
+coat's case between it and the grey. Its edge cases:
+
+- the cosine for F is with the way back, the negated ray direction, not the new direction, and kept at 0 or above;
+- the mirror's case sets the next origin and direction itself and goes on to the next bounce with `continue`,
+  skipping the lines after the cases.
 
 @byhand
 Q: The mirror's weight F, not F over the probability of choosing it?
@@ -785,8 +811,8 @@ Is the cosine for F that of the new direction, or of the way the ray came in?
 
 ## Step 14 · App B: the app, and the box {think sim=14}
 
-App B's first form makes a device that can draw and builds the box once, in `Setup`: five walls, the lamp and two
-balls, as one list of vertices and one of indices, each copied into a buffer the GPU reads. Each frame clears the
+App B's first form makes a device that can draw and builds the box once, in `Setup`. It holds five walls, the lamp and
+two balls, in one list of vertices and one of indices, each copied into a buffer the GPU reads. Each frame clears the
 target to black for now:
 
 ```
@@ -807,7 +833,7 @@ with its error.
 
 Every corner carries its position, its normal, its albedo and its emission: `Cornell::Vertex`, 40 bytes. The box is
 built straight in the world, so the vertex shader needs no model matrix. Each wall is one rectangle, a corner and two
-edges u and v: four corners, the corner, plus u, plus u and v, plus v, and two triangles, indices 0, 1, 2 and 0, 2, 3,
+edges u and v. Four corners: the corner, plus u, plus u and v, plus v. Two triangles: indices 0, 1, 2 and 0, 2, 3,
 each plus the number of the rectangle's first vertex. Every wall's normal points into the box. The lamp is one more
 rectangle, just under the ceiling, facing down, emission 1, albedo 0. The balls are `Common::MakeSphere(1, 12, 6)`,
 Lesson 09's coarse sphere ([Lesson 09](lesson:9#step-4), Step 4), each vertex [[moved]] to its ball's centre plus its
@@ -847,7 +873,7 @@ A ball's corner is the unit sphere's corner [[moved]]. Which of its parts change
 ## Step 15 · Four samples a pixel, six views, one resolve {think sim=15}
 
 `MakeSamples` and `MakePipeline`, two more steps of `Setup`, and a frame that draws the whole box six times, once into
-each [[view]], all into an image of four samples a pixel, which the rendering resolves into the target as it ends.
+each [[view]], all into an image of four samples a pixel. The rendering resolves it into the target as it ends.
 `Shaders/box.vert` and `Shaders/terms.frag`, new; for now every [[view]] shows the albedo:
 
 ```
@@ -860,7 +886,7 @@ glm::vec3 edge = (red + red + white + white) / 4.f;  // (0.678, 0.388, 0.365): t
 ```
 
 **The contract.** `"samples"` chooses four samples a pixel for the target's format and `D32_SFLOAT`, refusing any other
-count with `NotSupported`, and makes a colour image in the target's format and a depth image, both of four samples,
+count with `NotSupported`. It makes a colour image in the target's format and a depth image, both of four samples,
 used only as attachments. `"pipeline"` makes one graphics pipeline from `box.vert` and `terms.frag` at that count,
 with 80 bytes of push constants. Each frame draws every index once a [[view]], each [[view]] with its own viewport,
 scissor and `term`, into the four-sample image, and resolves it into the target.
@@ -872,7 +898,7 @@ each at its `offsetof()`, the three `vec3`s as `VK_FORMAT_R32G32B32_SFLOAT` and 
 The pipeline's sample count must be the images' ([Lesson 21](lesson:21#step-18), Step 18). No culling, since the walls
 are seen from inside; the depth test `LESS` with writes, so the balls hide the walls behind them.
 `MakeResolvingColorAttachment` ([Lesson 45](lesson:45#step-15), Step 15) makes the colour attachment: the four-sample
-image, cleared, and the target as its resolve image, in `VK_RESOLVE_MODE_AVERAGE_BIT`, so that when the rendering ends
+image, cleared, and the target as its resolve image, in `VK_RESOLVE_MODE_AVERAGE_BIT`. So when the rendering ends,
 each pixel of the target is the mean of its four samples. The depth attachment is cleared to 1 and not stored. The six
 [[views]] do not overlap, so one clear of each attachment serves all six. The camera is the same in each: `Perspective`
 of 40 degrees, in radians (`glm::radians()`), the [[view]]'s width over its height, 0.1 and 10, times `LookAt` from (0,
@@ -886,7 +912,7 @@ with alpha 1.
 Q: The [[views]] drawn at one sample a pixel, straight into the target?
 A: The edge pixel is all white, (185, 181, 173), and "Four samples a pixel, averaged: the edge is half and half" fails, 10 of 11 (run b01).
 Q: The pipeline left at one sample, the images at four?
-A: At every draw the layer (1.4.357) reports "vkCmdDrawIndexed(): VkRenderingInfo::pColorAttachments[0].imageView was created with an image sample count (VK_SAMPLE_COUNT_4_BIT) which does not match the corresponding VkPipelineMultisampleStateCreateInfo::rasterizationSamples (VK_SAMPLE_COUNT_1_BIT).", `VUID-vkCmdDrawIndexed-multisampledRenderToSingleSampled-07285`, and the same of the depth image, `-07286`: six times each, 12 errors, and stage 4 stops (run b03; every VUID of its log, counted, in `renders/b03log.out`).
+A: At every draw the layer (1.4.357) reports "vkCmdDrawIndexed(): VkRenderingInfo::pColorAttachments[0].imageView was created with an image sample count (VK_SAMPLE_COUNT_4_BIT) which does not match the corresponding VkPipelineMultisampleStateCreateInfo::rasterizationSamples (VK_SAMPLE_COUNT_1_BIT).", `VUID-vkCmdDrawIndexed-multisampledRenderToSingleSampled-07285`, and the same of the depth image, `-07286`. That is six times each, 12 errors, and stage 4 stops (run b03; every VUID of its log, counted, in `renders/b03log.out`).
 Q: The resolve in `VK_RESOLVE_MODE_SAMPLE_ZERO_BIT`?
 A: The layer (1.4.357) reports "vkCmdBeginRendering(): pRenderingInfo->pColorAttachments[0].resolveMode (VK_RESOLVE_MODE_SAMPLE_ZERO_BIT) must be VK_RESOLVE_MODE_NONE or VK_RESOLVE_MODE_AVERAGE_BIT for non-integer formats (VK_FORMAT_R8G8B8A8_UNORM).", `VUID-VkRenderingAttachmentInfo-imageView-06129`, and stage 4 stops (run b02). The specification also allows `VK_RESOLVE_MODE_CUSTOM_BIT_EXT`, from an extension this app does not use.
 Q: The resolve in `VK_RESOLVE_MODE_NONE`?
@@ -932,13 +958,14 @@ glm::vec3 fShown = f * kPi;                      // (0.63, 0.065, 0.05): f times
 
 **The contract.** `terms.frag` works out six colours and writes the one at `push.term`, alpha 1. On the lamp (an
 emission above 0): `emitted` (the emission times `kLamp`) times `kShow`, black four times, and `emitted` itself, for
-L_o: the lamp [[reflects]] nothing but gives off its light. Elsewhere, for now: `emitted` times `kShow`, the albedo,
+L_o. The lamp [[reflects]] nothing but gives off its light. Elsewhere, for now: `emitted` times `kShow`, the albedo,
 black three times, and `emitted`.
 
-GLSL builds an array in one expression, `vec3[6](a, b, c, d, e, f)`; `[push.term]` picks one. Measured: with the
-[[view]] of f showing f itself, the red wall is (51, 5, 4), 9 of 11 (run b16); with the vertex shader passing 0 for
-the emission, the lamp is black in L_e and in L_o, 9 of 11 (run b18); with the lamp's L_o left black, 10 of 11 (run
-b15).
+GLSL builds an array in one expression, `vec3[6](a, b, c, d, e, f)`; `[push.term]` picks one. Measured:
+
+- with the [[view]] of f showing f itself, the red wall is (51, 5, 4), 9 of 11 (run b16);
+- with the vertex shader passing 0 for the emission, the lamp is black in L_e and in L_o, 9 of 11 (run b18);
+- with the lamp's L_o left black, 10 of 11 (run b15).
 
 **Write** the constants `kLamp` and `kShow`, as the README gives them, and the six colours.
 
@@ -953,15 +980,16 @@ over the lamp's 16 points; the [[view]] of the solid angle shows their sum, time
 
 **The maths, whole.** Light arrives only from the lamp, so of all the directions of the hemisphere only those towards
 the lamp bring anything. A piece of the lamp of area dA, at a distance r, whose normal makes an angle theta' with the
-direction to the [[surface]], covers a solid angle `cos(theta') dA / r²`: a lamp seen at a slant is narrower, and a
+direction to the [[surface]], covers a solid angle `cos(theta') dA / r²`. A lamp seen at a slant is narrower, and a
 farther one smaller. Sixteen points of the lamp, the middle of each cell of a 4 by 4 grid, each standing for a
 sixteenth of its area A, turn the integral into a sum. The lamp is a square 0.5 across, its centre at (0, 1.99, 0),
 facing down: cell (i, j)'s middle is the centre plus 0.25 times `((i + 0.5) / 4 × 2 - 1, 0, (j + 0.5) / 4 × 2 - 1)`.
 
 For each point q: the direction l from the fragment to q, the difference over its length, whose square is r². Lambert's
 cosine, as Lesson 09 wrote it ([Lesson 09](lesson:9#step-2), Step 2): the dot product of the normal and l, both of
-length 1, and nothing below 0, since light from behind a [[surface]] does not reach it. The lamp's own cosine: its
-normal, straight down, with the direction from the lamp to the [[surface]], the negated l, also kept at 0 or above.
+length 1. The cosine is never below 0, since light from behind a [[surface]] does not reach it. The lamp's own
+cosine: its normal, straight down, with the direction from the lamp to the [[surface]], the negated l, also kept at 0
+or above.
 
 The normal arrives blended: between a triangle's corners the rasteriser blends their normals, and a blend of unit
 vectors is shorter than 1 ([Lesson 09](lesson:9#step-4), Step 4). Made unit length again in the fragment shader, the
@@ -1010,16 +1038,16 @@ does the [[view]] of the solid angle show there, 0 to 1?
 (`renders/refvalues.out`).
 @end
 
-**Write** the constants `kLampCentre`, `kLampHalf`, `kLampNormal`, `kSide` and `kShowAngle`, as the README gives them,
-and, off the lamp, the normal made unit length again and the loop over the 16 points, adding up the cosines and the
-dw; the [[view]] of the cosine shows the mean of the cosines, the [[view]] of the solid angle the sum of dw times
+**Write** the constants `kLampCentre`, `kLampHalf`, `kLampNormal`, `kSide` and `kShowAngle`, as the README gives them.
+Off the lamp, write the normal made unit length again and the loop over the 16 points, adding up the cosines and the
+dw. The [[view]] of the cosine shows the mean of the cosines, the [[view]] of the solid angle the sum of dw times
 `kShowAngle`. Its edge cases: both cosines kept at 0 or above; the direction divided by its length, not used as it is.
 
 @byhand
 Q: The normal used as it arrives?
 A: The big ball between its corners comes out darker, 0.7291 where the reference has 0.7606 (`renders/refvalues.out`), and "cos(theta): the ball's blended normal is unit length" fails, 10 of 11 (run b05). The same, 0.7291, with the direction to the lamp made unit length by `normalize` instead of the division (run b06).
 Q: `cosTheta` the bare dot product, not kept at 0 or above?
-A: Near the big ball's shadow line the points of the lamp below the horizon count negative: the region 0.0422, not the reference's 0.0595, and "cos(theta): a point of the lamp below the horizon adds nothing" fails (run b07).
+A: Near the big ball's shadow line the points of the lamp below the horizon count negative. So the region is 0.0422, not the reference's 0.0595, and "cos(theta): a point of the lamp below the horizon adds nothing" fails (run b07).
 Q: The direction to the lamp used as `toLamp` itself?
 A: The cosine is multiplied by the distance: the [[view]] of the cosine white on the floor, 6 of 11 (run b08; Step 6 shows its picture).
 Q: dw without the lamp's cosine? Without the distance squared? Without the area over the points?
@@ -1044,20 +1072,20 @@ arrive, times the lamp's colour over 40; L_o is the rendering equation's answer 
 lamp.
 
 **The maths, whole.** L_i along a direction is the lamp's radiance if nothing is in the way, and nothing if something
-is. The only things in the way here are the two balls, so the test needs no acceleration structure: does the segment
-from the [[surface]] point p to the lamp's point q enter a ball between its ends? With d = q - p and m = p - c, for a
-ball of centre c and radius R, the points p + t d on the sphere solve `a t² + 2 b t + c' = 0`, with a = d · d,
+is. The only things in the way here are the two balls, so the test needs no acceleration structure. Does the segment
+from the [[surface]] point p to the lamp's point q enter a ball between its ends? Take d = q - p and m = p - c, for a
+ball of centre c and radius R. The points p + t d on the sphere solve `a t² + 2 b t + c' = 0`, with a = d · d,
 b = m · d and c' = m · m - R². No real root, `b² - a c'` of 0 or less: the line misses. Else the smaller root,
 `(-b - sqrt(b² - a c')) / a`, is where the segment enters; between 0.0001 and 1, the ball is in the way. A point of a
-ball is a hair inside the true sphere, since the ball is made of flat triangles, so its segment never enters its own
+ball is a hair inside the true sphere, since the ball is made of flat triangles. So its segment never enters its own
 ball: the test is of the entry point only.
 
 A point of the lamp below the [[surface]]'s horizon sends it nothing either: the light would have to come through the
 [[surface]]. So a point counts as arriving only if the dot of the normal and l is above 0 and no ball is in the way.
 
 Each point brings `f x L x visible x cos(theta) x dw`, with `f` the albedo over pi. The integral of a product is not
-the product of the [[views]]' means, which is why each term is worked out at each point and multiplied there; the
-[[views]] of L_i, the cosine and the solid angle are each one factor, to look at. Only the lamp gives off light, so off
+the product of the [[views]]' means. So each term is worked out at each point and multiplied there. The [[views]] of
+L_i, the cosine and the solid angle are each one factor, to look at. Only the lamp gives off light, so off
 the lamp L_o is the sum alone, and on the lamp Step 16's L_e. The floor's centre and the lamp's point of cell (0, 0),
 past the big ball:
 
@@ -1099,10 +1127,13 @@ f is 0.725 / pi; L is 40 in red.
 @end
 
 **Write** the constant `kPi`, the array `kBalls` and `Blocked()`, as the README gives them; `f`, the albedo over pi;
-and in the loop `visible`, its sum, and the products, with the six colours finished: the [[view]] of L_i `kLamp` times
+and in the loop `visible`, its sum, and the products. Finish the six colours: the [[view]] of L_i `kLamp` times
 `kShow` times the share of points that arrive, the [[view]] of L_o `emitted` plus the sum of the products. Its edge
-cases: a ball whose quadratic has no real root is passed by; a root at 0.0001 or below, or at 1 or above, is no block;
-a point below the horizon does not arrive.
+cases:
+
+- a ball whose quadratic has no real root is passed by;
+- a root at 0.0001 or below, or at 1 or above, is no block;
+- a point below the horizon does not arrive.
 
 @byhand
 Q: `f` the albedo itself in the sum, not over pi?
@@ -1134,10 +1165,10 @@ RunApps.bat 135
 ```
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
-course's reference framework in place of yours. In a window, `RunApps.bat 135a window` and `RunApps.bat 135b window`;
-both finished apps ran so here, on the course's GPU, each capture checked against its spec, with no validation error
-(validation layer 1.4.357, through the framework's own messenger; the last line of each run counts the error lines in
-its log):
+course's reference framework in place of yours. In a window, `RunApps.bat 135a window` and `RunApps.bat 135b window`.
+Both finished apps ran so here, on the course's GPU, each capture checked against its spec, with no validation error.
+Validation layer 1.4.357, through the framework's own messenger; the last line of each run counts the error
+lines in its log:
 
 @terminal renders/window.out
 
@@ -1147,16 +1178,16 @@ Then play. App A, run with one option changed, and a few of its pixels read back
 
 @terminal renders/play.out
 
-`--samples 4` makes the grain of four paths a pixel: the uniform band's spread 0.1488 where 64 paths gave 0.0350, the
-sky half's ball 0.0742 where it was 0.0216, and the furnace's walls (140, 166, 191), as flat as before, since there
-every path brings back the same. All nine checks still pass. `--max_bounces 1` dims the furnace to 2 E, (56, 66, 76),
-and the strip follows it, since the CPU's answer is asked for the same bounces; the checks, made for 4 bounces, pass 3
-of 9.
+`--samples 4` makes the grain of four paths a pixel: the uniform band's spread 0.1488 where 64 paths gave 0.0350,
+the sky half's ball 0.0742 where it was 0.0216. The furnace's walls stay (140, 166, 191), as flat as before, since
+there every path brings back the same. All nine checks still pass. `--max_bounces 1` dims the furnace to 2 E,
+(56, 66, 76), and the strip follows, since the CPU's answer is asked for the same bounces; the checks, made for 4
+bounces, pass 3 of 9.
 
 @box At work
 The furnace is a common test of a renderer's materials: a white material that is right vanishes, at every angle,
 and one that gains or loses energy shows as a bright or a dark rim. A rough BRDF that loses the
-light its single bounce does not follow shows as a darker ball, which is what energy compensation sets out to fix.
+light its single bounce does not follow shows as a darker ball, which energy compensation sets out to fix.
 Debug [[views]] of the terms, like App B's, are how a renderer is taken apart when a picture is wrong.
 @end
 

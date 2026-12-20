@@ -80,15 +80,17 @@ comment says the two halves are swapped last; the code never does it.</p></detai
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 145 · Reservoir storage
 
   10 of 10 passing.</code></pre></div>
-<p>The structure ReSTIR is built on: a <strong>reservoir</strong>, which watches a stream of candidates and keeps one, each in
-proportion to its weight, in four numbers of memory (three to choose, and the kept candidate's target, which
-Step 2 adds); <strong>resampled importance sampling</strong> (RIS), which uses it to pick one
-sample of many cheap ones and shade only that; and <strong>combining</strong> two reservoirs as if one had seen all their
-candidates. Measured first: RIS on the CPU, from 1 candidate to 32; then, on the course's GPU, the framework's
-reservoir in GLSL, in four bands, every pixel predicted on the CPU, and four mistakes. Then <code>Reservoir.cpp</code>, in four
-steps.</p>
-<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
-tested.</p>
+<p>The structure ReSTIR is built on:</p>
+<ul>
+<li>a <strong>reservoir</strong>, which watches a stream of candidates and keeps one, each in proportion to its weight, in four
+  numbers of memory (three to choose, and the kept candidate's target, which Step 2 adds);</li>
+<li><strong>resampled importance sampling</strong> (RIS), which uses it to pick one sample of many cheap ones and shade only that;</li>
+<li><strong>combining</strong> two reservoirs as if one had seen all their candidates.</li>
+</ul>
+<p>Measured first: RIS on the CPU, from 1 candidate to 32; then, on the course's GPU, the framework's reservoir in GLSL,
+in four bands, every pixel predicted on the CPU, and four mistakes. Then <code>Reservoir.cpp</code>, in four steps.</p>
+<p><strong>Time:</strong> about two and a half hours. Ten minutes of warm-up, forty of reading with measurements, then four steps,
+each tested.</p>
 <div class="fig"><!-- diagram:l145-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l145-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -129,7 +131,7 @@ tested.</p>
 <h3><span class="num">Step 1</span>One of many, in three numbers</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>What it is for.</strong> A renderer often has to choose one thing of many by weight: one light of a thousand, in proportion
-to its power, so that the one shadow ray it can afford goes where most light is. The plain way stores every weight,
+to its power. So the one shadow ray it can afford goes where most light is. The plain way stores every weight,
 adds them up, and searches the running total. A <strong>reservoir</strong> chooses in one pass and in constant memory: it sees each
 <strong>candidate</strong> once and then forgets it.</p>
 <p><strong>Where it sits.</strong> Each candidate is <strong>offered</strong> to the reservoir: its weight is added to a running sum, and then the
@@ -182,7 +184,7 @@ seen. Step 2 adds a fourth.</p>
 <p><strong>What it is for.</strong> An <strong>estimate</strong> (<a href="136-monte-carlo-estimation.html#step-1">Lesson 136</a>, Step 1) averages random samples of a function <code>f</code>.
 It is <strong>unbiased</strong> when its mean, what it comes to on average, is the integral of <code>f</code>; its <strong>spread</strong> is how far one
 sample strays from that mean. <a href="137-importance-sampling-in-practice.html#step-2">Lesson 137</a>, Step 2, drew its samples from a <strong>pdf</strong>, a function that
-says how likely each value is to be drawn, and divided each sample by it: a pdf shaped like <code>f</code> gives a small spread.
+says how likely each value is to be drawn, and divided each sample by it. A pdf shaped like <code>f</code> gives a small spread.
 Often no such pdf can be drawn from. A light's contribution, with its shadow, is known only once a ray has been traced.</p>
 <p><strong>Where it sits.</strong> RIS needs a cheap <strong>target</strong>, written <code>p_hat</code>: a guess that follows <code>f</code> roughly and can be
 evaluated anywhere. In the example below <code>f</code> is <code>x^2</code> and the target is <code>x</code>, so a candidate at 0.8 has target 0.8. RIS
@@ -310,11 +312,16 @@ and its App B measures it.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The same program runs a compute shader, <code>reservoir.comp</code>: the framework's reservoir written out in GLSL, for this
 measurement only. It holds this lesson's answer in GLSL, so it is not in your copy. Each pixel of a 256 by 128 image
-draws its numbers with <a href="139-random-numbers-per-pixel.html#step-10">Lesson 139</a>'s <code>PixelRng</code>, in the same order as the C++, in four bands of
-64 columns: A, one of four candidates of weights 1, 2, 3 and 4, shown as <code>(kept + 0.5) / 4</code>; B, Step 2's RIS with 8
-candidates; C, one plain sample; D, two reservoirs of 4 combined. The GPU is lavapipe,
-<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a GPU in software on the CPU, under validation layer 1.4.357, the one installed
-here (<a href="renders/145/mutations.out"><code>renders/mutations.out</code></a> names it on its first line).</p>
+draws its numbers with <a href="139-random-numbers-per-pixel.html#step-10">Lesson 139</a>'s <code>PixelRng</code>, in the same order as the C++. Four bands of 64
+columns:</p>
+<ul>
+<li>A, one of four candidates of weights 1, 2, 3 and 4, shown as <code>(kept + 0.5) / 4</code>;</li>
+<li>B, Step 2's RIS with 8 candidates;</li>
+<li>C, one plain sample;</li>
+<li>D, two reservoirs of 4 combined.</li>
+</ul>
+<p>The GPU is lavapipe, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a GPU in software on the CPU, under validation layer
+1.4.357, the one installed here (<a href="renders/145/mutations.out"><code>renders/mutations.out</code></a> names it on its first line).</p>
 <pre><code>on the GPU:
 reservoir.comp, 256 x 128, bands of 64 columns; exact: A 0.625, B to D 1/3
 A: one of 4 kept, weights 1:2:3:4, shown (kept + 0.5) / 4
@@ -334,7 +341,7 @@ B: RIS of x^2, 8 candidates, target x; C: one plain sample; D: two reservoirs of
 that one was a single step off.</p>
 <details><summary>Deeper: the one pixel a step off</summary><p>Pixel (137, 124), in band C, is one plain sample <code>x</code> squared. Its value times 255 is 254.500008 on the CPU, worked out
 in double: just past the middle between 254 and 255, so the CPU predicts 255. The shader's store to the 8-bit image
-multiplies by 255 in float, where the same value gives exactly 254.5, a tie, and Vulkan lets that conversion return
+multiplies by 255 in float, where the same value gives exactly 254.5, a tie. Vulkan lets that conversion return
 either neighbour (Vulkan-Docs 1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point"). The product <code>x</code>
 times <code>x</code> may also round either way (Step 6's Deeper box). Both are allowed. The shader's float was not read back, so
 which one gave 254 was not measured. No pixel came out further.</p></details>
@@ -409,8 +416,8 @@ Synchronization validation was not turned on.</p>
 <li><strong>The weight after the test</strong>: the newcomer meets a sum without itself. Candidate 0 meets a sum of 0 and is always
   kept; candidate 1 meets 1 and is kept whenever <code>u x 1 &lt; 2</code>, which is always; so is candidate 2, <code>u x 3 &lt; 3</code>. Only
   candidate 3 is a real choice, <code>u x 6 &lt; 4</code>: two times in three.</li>
-<li><strong><code>W</code> without <code>M</code></strong>: <code>W</code> is the sum over <code>M x p_hat</code>, and without the <code>M</code> the estimate is <code>M</code> times too large: band B,
-  8 times. In band D each reservoir of 4 is four times too heavy when combined, and the combined one is finalised
+<li><strong><code>W</code> without <code>M</code></strong>: <code>W</code> is the sum over <code>M x p_hat</code>, and without the <code>M</code> the estimate is <code>M</code> times too large, in band
+  B 8 times. In band D each reservoir of 4 is four times too heavy when combined, and the combined one is finalised
   without its 8: 32 times.</li>
 <li><strong>The other's <code>M</code> left out</strong>: each reservoir offered weighs a quarter of the weights it saw, so the combined sum is a
   quarter of what it should be, and <code>W</code> with it.</li>
@@ -634,7 +641,7 @@ FinalizeReservoir(empty);              // empty.contributionWeight: 0: nothing w
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version leaves out the count: <code>W = weightSum / targetPdf</code>. What is <code>r</code>'s <code>W</code>?</p><details><summary>The answer</summary><p>8, eight times too large: Step 5's case 3, where band B came out 0.9651. Five tests fail (<a href="renders/145/mutations.out"><code>renders/mutations.out</code></a>, "finalize: W without M").</p></details></li><li><p>A version with no check at all. What is <code>empty</code>'s <code>W</code>?</p><details><summary>The answer</summary><p>NaN, 0 / 0. "The contribution weight, and nothing kept" fails ("finalize: no guard").</p></details></li><li><p>A version checks only the target. Which row of the table goes wrong?</p><details><summary>The answer</summary><p>The second: NaN, where 0 was due ("finalize: no count guard").</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>noexcept</code>, as in Step 8: one comparison and one guarded division cannot throw. A finalise that also
 clears the sum fails only the GPU test, which compares your sum after finalising with the GPU's ("finalize: the sum
-cleared as well"); on a machine with no Vulkan device, where that test is skipped, this is checked only by reading.</p>
+cleared as well"). On a machine with no Vulkan device, where that test is skipped, this is checked only by reading.</p>
 <p><strong>Write</strong> <code>FinalizeReservoir</code>.</p>
 <details><summary>Need a reminder? The conditional operator</summary><p><code>c ? a : b</code> is <code>a</code> when <code>c</code> is true and <code>b</code> when it is false, in one expression: <code>int sign = x &lt; 0 ? -1 : 1;</code>. An <code>if</code>
 with an <code>else</code> does the same in two statements.</p></details>
@@ -816,9 +823,13 @@ skipped, and says why.</p>
 TestCraft.cpp, the test program's own files, which the mutation program builds in too. 20 changes were caught. 1 does
 not build: <code>UpdateReservoir</code> without <code>noexcept</code> (error C2382). 1 passes every test, as it should: the finalise inside
 the combine (Step 10), checked only by reading.</p></details>
-<div class="box"><span class="box-title">At work</span><p>ReSTIR, in the 2020 paper and in the renderers built on it since, keeps a reservoir like this one for every pixel:
-candidates from the lights, resampled with a target that leaves out the shadow ray, combined across neighbours and
-frames, and one shadow ray for the sample that survives. Lesson 146 builds the first part of it.</p></div>
+<div class="box"><span class="box-title">At work</span><p>ReSTIR, in the 2020 paper and in the renderers built on it since, keeps a reservoir like this one for every pixel:</p>
+<ul>
+<li>candidates from the lights, resampled with a target that leaves out the shadow ray;</li>
+<li>combined across neighbours and frames;</li>
+<li>one shadow ray for the sample that survives.</li>
+</ul>
+<p>Lesson 146 builds the first part of it.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 

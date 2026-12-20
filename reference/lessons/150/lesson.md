@@ -18,16 +18,16 @@ a hint, say what `NaN > 1.0f` gives, and what `NaN < 1.0f` gives.
 ReSTIR for light that has bounced once. A reservoir now keeps a **sample point**, where a bounce landed, and the light
 leaving it; reusing a neighbour's point means seeing it from here, and the solid angle it covers changes, by the
 **Jacobian**. Measured first, with a program in plain Vulkan: a matte floor under a ceiling panel whose light is known,
-every pixel's exact value worked out on the CPU, four ways of reuse, twenty renders through Lesson 149's
+every pixel's exact value worked out on the CPU. It measures four ways of reuse, twenty renders through Lesson 149's
 `EstimateBias`, and four mistakes. Then two apps of yours on your framework, checked by `RunApps`. App A, **the room**:
-a red wall, a green wall and a box under one lamp, whose ceiling gets only light that bounced; three panels show the
-lamp alone ([Lesson 146](lesson:146)'s reservoir of points on the lamp), one bounce with no reuse (its point's light
-found by [Lesson 141](lesson:141)'s MIS), and the same bounce reused from last frame and from neighbours. App B, **the
-check**: the same light in a room with a glass ball ([Lesson 143](lesson:143)'s refraction), found by ReSTIR and by a
-slow reference, their difference block by block, and the reservoirs read back and checked by
+a red wall, a green wall and a box under one lamp, whose ceiling gets only light that bounced. Three panels show the
+lamp alone ([Lesson 146](lesson:146)'s reservoir of points on the lamp) and one bounce with no reuse (its point's light
+found by [Lesson 141](lesson:141)'s MIS). The third, the same bounce reused from last frame and from neighbours.
+App B, **the check**: the same light in a room with a glass ball ([Lesson 143](lesson:143)'s refraction), found by
+ReSTIR and by a slow reference, and their difference block by block. It reads the reservoirs back and checks them with
 [Lesson 149](lesson:149)'s `ValidateReservoirs`.
 
-**Time:** about four hours: ten minutes of warm-up, forty-five of reading with measurements, then thirteen steps over
+**Time:** about four hours. Ten minutes of warm-up, forty-five of reading with measurements, then thirteen steps over
 two apps, each run.
 
 @figure route
@@ -40,13 +40,13 @@ two apps, each run.
 
 Lessons 146 and 148 chose among lights, each a fixed point with a known power. Indirect light has no list: it comes
 from wherever a bounce lands. Here the floor, albedo 0.5, lies under a ceiling panel 0.3 above it, from -1.5 to 1.5 in
-x and z, whose leaving radiance is given: 0.16 where x < 0, 0.48 where x >= 0. Each pixel looks straight down from just
-under the panel, so the floor sees only the panel's light: one bounce.
+x and z. The panel's leaving radiance is given: 0.16 where x < 0, 0.48 where x >= 0. Each pixel looks straight down
+from just under the panel, so the floor sees only the panel's light: one bounce.
 
 @figure bounce
 
 Each frame, each pixel traces one cosine-weighted bounce. A bounce that hits the panel is a candidate with weight
-`p_hat / pdf`, which comes to `albedo x L`, 0.08 or 0.24; a bounce that misses is a candidate too, with weight 0, so
+`p_hat / pdf`, which comes to `albedo x L`, 0.08 or 0.24. A bounce that misses is a candidate too, with weight 0. So
 the reservoir starts with a count of 1, the one bounce, before the bounce is traced. The reservoir keeps the point and
 its radiance in place of a light index, so it grows to 32 bytes. Part 1's shader (`renders/shaders/shader.comp`) keeps
 this reservoir as a struct, `Res`, of five members in this order: `vec4 pointL` (the sample point and its radiance),
@@ -61,9 +61,9 @@ angle; seen from here the same point covers another one.
 @figure jacobian
 
 The **Jacobian** `J` converts one into the other, and multiplies the neighbour's weight: `p_hat here x W x M x J`. In
-general `J` holds a ratio of cosines too; under a panel parallel to the floor the cosine ratio is `d_there / d_here`
-as well, so `J = (d_there / d_here)^3`, and a point nearer to this pixel than to the neighbour looks larger from here,
-`J > 1`; a farther one smaller. Band D leaves `J` out on purpose, so that its effect can be measured.
+general `J` holds a ratio of cosines too. Under a panel parallel to the floor the cosine ratio is `d_there / d_here`
+as well, so `J = (d_there / d_here)^3`. A point nearer to this pixel than to the neighbour looks larger from here,
+`J > 1`; a farther one smaller. Band D leaves `J` out on purpose, so its effect can be measured.
 
 ## Step 3 · Measured: the exact values, and four bands {background}
 
@@ -101,12 +101,12 @@ frames on, each band's 20 means through `EstimateBias` against the exact mean:
 @terminal renders/make.out 14-20
 
 - Band A: -0.8%, z -7.86, significant; against its 8-bit expectation, 0.14991, z -0.33. The bias is the image's.
-- Band B: -0.1%, z -1.79; band C: +0.4%, z +0.88: no bias twenty renders can see.
+- Band B -0.1%, z -1.79, and band C +0.4%, z +0.88: no bias twenty renders can see.
 - Band D: -11.5%, z -109.
 
-The Jacobian is a trade. With it, spatial reuse is right on average and as noisy as no reuse at all; without it, it is
-quiet and 11.5% too dark. Temporal reuse, which reconnects nothing, is both right and quiet here. Without `J`, each
-neighbour's point is weighed as though this pixel saw it at the neighbour's solid angle: points nearer here are
+The Jacobian is a trade. With it, spatial reuse is right on average and as noisy as no reuse; without it, it is
+quiet and 11.5% too dark. Temporal reuse, which reconnects nothing, is right and quiet here. Without `J`, each
+neighbour's point is weighed as though this pixel saw it at the neighbour's solid angle. Points nearer here are
 weighed too little, farther ones too much, and here the two did not cancel.
 
 Then Part 1's shader changed one way at a time:
@@ -128,8 +128,8 @@ And one change that the means hardly show. Part 1's shader cuts last frame's cou
 @terminal renders/make.out 45-51
 
 Bands A and B did not change: band B's count grows by 1 a frame, the one bounce, and after 8 frames it is at most 8.
-Bands C and D changed in 14,227 pixels: each spatial combine adds up to three neighbours' counts to the pixel's own,
-and the next frame's temporal combine takes that sum as last frame's count, so there the cap binds. A history whose
+Bands C and D changed in 14,227 pixels. Each spatial combine adds up to three neighbours' counts to the pixel's own,
+and the next frame's temporal combine takes that sum as last frame's count. So there the cap binds. A history whose
 count is that large outweighs this frame's one bounce almost entirely. Band C's mean [[moved]] from 0.1497 to 0.1523 and
 its spread from 0.0847 to 0.0957; band D's mean from 0.1342 to 0.1307. App A, below, keeps the cap, and there leaving
 it out shows (Step 6).
@@ -140,29 +140,29 @@ Steps 1 to 4 measured the technique on one floor, with a program in plain Vulkan
 framework, take it into a room, where bounced light is most of what there is to see, and then check it.
 
 **App A, the room.** A small room, open at the front: a white floor, ceiling and back wall, a red wall on the left, a
-green one on the right, and a white box, lit by one square lamp hanging under the ceiling and facing down. The ceiling
-gets none of the lamp's light: all of its light has bounced once, off the floor and the walls, and so has the red and
+green one on the right, and a white box. One square lamp lights it from under the ceiling, facing down. The ceiling
+gets none of the lamp's light: all of its light has bounced once, off the floor and the walls. So has the red and
 green that the white walls pick up near the corners. Each pixel traces with ray queries from a compute shader, in two
 passes a frame, 16 frames. Three panels of the same [[view]], 768 by 256:
 
 - **left, the lamp alone**: 8 points on the lamp offered to a reservoir, one kept, one shadow ray, as
   [Lesson 146](lesson:146#step-13)'s App A chose a light (Step 13 there);
-- **middle, plus one bounce, no reuse**: a cosine-weighted bounce, and the light leaving the point where it lands,
-  found two ways at once, a point on the lamp and a cosine-weighted direction, weighed by the balance heuristic, as
-  [Lesson 141](lesson:141#step-14)'s App A weighed them (Step 14 there);
+- **middle, plus one bounce, no reuse**: a cosine-weighted bounce, and the light leaving the point where it lands.
+  That light is found two ways at once, a point on the lamp and a cosine-weighted direction, weighed by the balance
+  heuristic, as [Lesson 141](lesson:141#step-14)'s App A weighed them (Step 14 there);
 - **right, plus the same bounce, reused**: the bounce's reservoir combined with this pixel's from last frame, then
   with 3 neighbours', each neighbour's weight times `J`.
 
 @figure room
 
 **App B, the check.** The same kind of room with no box, and a glass ball in front, through which the camera sees the
-room upside down: each camera ray is bent where it crosses the ball's [[surface]], by
+room upside down. Each camera ray is bent where it crosses the ball's [[surface]], by
 [Lesson 143](lesson:143#step-12)'s law (Step 12 there). The picture is the bounced light alone, found two ways. On the
 left, ReSTIR, as App A's right panel. In the middle, a **reference**: 8 plain bounces a pixel a frame, no reuse,
-averaged over all 32 frames, 256 bounces a pixel in the end: slow, simple, and with nothing to get wrong in reuse. On
+averaged over all 32 frames, 256 bounces a pixel in the end. Slow, simple, and with nothing to get wrong in reuse. On
 the right, the **difference**, block by block: each 8 by 8 block shows ReSTIR's mean over the frames less the
-reference's, on grey. Where ReSTIR is right on average the panel is grey; where it is biased, it is not. And along the
-bottom, five tiles: at the start of each frame the app reads last frame's reservoirs back and runs
+reference's, on grey. Where ReSTIR is right on average the panel is grey; where it is biased, it is not. Along the
+bottom, five tiles. At the start of each frame the app reads last frame's reservoirs back and runs
 [Lesson 149](lesson:149#step-8)'s `ValidateReservoirs` on them (Step 8 there), one tile for each of its five rules.
 
 @figure check
@@ -171,7 +171,7 @@ bottom, five tiles: at the start of each frame the app reads last frame's reserv
 
 ## Step 6 · Measured: other seeds, and what each mistake looks like {background}
 
-A check of a noisy picture is a range, and a range must hold for any correct app, not only for one stream of random
+A check of a noisy picture is a range, and a range must hold for any correct app, not only one stream of random
 numbers. Both apps take a `--seed`. Each finished app was built once against the course's [[reference]] framework and
 run as `RunApps` runs it with the seeds 1 to 10, each region check read as `RunApps` reads it. Every run is in
 `renders/seeds.out`, each value with its check's range:
@@ -182,12 +182,12 @@ run as `RunApps` runs it with the seeds 1 to 10, each region check read as `RunA
 
 Over the 10 seeds both apps passed every check, App A 8 of 8 and App B 6 of 6, each region inside its range. The
 narrowest margin of all is App B's: the middle of the difference panel ran from 0.4926 to 0.5046 in a range of 0.486 to
-0.516, since a bias the check must see is not much larger than one run's noise there.
+0.516. It is narrow since a bias the check must see is not much larger than one run's noise there.
 
 @details Deeper: each check's values over the ten seeds
 App A: the right panel's ceiling spread from 0.0309 to 0.0361 (at most 0.045) and averaged 0.2418 to 0.2464 (0.235 to
-0.26); the middle panel's ceiling spread from 0.1637 to 0.1742 (at least 0.12) and averaged 0.1662 to 0.1738 (0.15 to
-0.19); the green wall 0.2779 to 0.2788 (0.27 to 0.29); the floor in the left panel 0.4420 to 0.4438 (0.42 to 0.47); left
+0.26). The middle panel's ceiling spread from 0.1637 to 0.1742 (at least 0.12) and averaged 0.1662 to 0.1738 (0.15 to
+0.19). The green wall 0.2779 to 0.2788 (0.27 to 0.29); the floor in the left panel 0.4420 to 0.4438 (0.42 to 0.47). Left
 of the box 0.0076 to 0.0100 (at most 0.03); the back wall 0.4276 to 0.4316 (0.41 to 0.45). App B: the reference's spread
 0.0426 to 0.0432 (at most 0.06); the ball's edge 0.4360 to 0.4387 (0.40 to 0.47); the three tiles green for every seed.
 @end
@@ -206,18 +206,24 @@ neighbour's weight not multiplied by the Jacobian:
 
 @terminal renders/appvariants.out 369-381
 
-Every lesson's checks fail for its own mistakes: Lesson 150's for a01, a02, a04 to a08, a10, a11, a21, b01 to b07, and
-a20 and b18 at stage 4; Lesson 146's for a12 to a14; Lesson 141's for a16, a17 and a19; Lesson 149's for b08 to b12;
-Lesson 143's for b15 to b17. Six runs pass every check, and are wrong all the same: a03, a09, a15, a18, b13 and b14.
+Every lesson's checks fail for its own mistakes:
+
+- Lesson 150's for a01, a02, a04 to a08, a10, a11, a21, b01 to b07, and a20 and b18 at stage 4;
+- Lesson 146's for a12 to a14;
+- Lesson 141's for a16, a17 and a19;
+- Lesson 149's for b08 to b12;
+- Lesson 143's for b15 to b17.
+
+Six runs pass every check, and are wrong all the same: a03, a09, a15, a18, b13 and b14.
 Each is explained where its rule is, in a By-hand answer of Step 11, 12, 14 or 20. App A's checks cannot see a03 and
 a09, the Jacobian left out and neighbours on another [[surface]] taken; App B's comparison sees both, as its runs b01
 and b05. The table at the end of this step lists every run.
 
 **The mean of a noisy picture bends.** a16, both of the bounce point's samples counted in full, doubles the light
-leaving every bounce's point on average, yet the middle panel's ceiling [[moved]] only from 0.1681 to 0.1742, while the
+leaving every bounce's point on average. Yet the middle panel's ceiling [[moved]] only from 0.1681 to 0.1742, while the
 right panel's went from 0.2460 to 0.3430. The finished app's two panels are two estimates of the same light, by design,
-and their ceilings average 0.1681 and 0.2460. No run here measured the cause apart. The likely one is `Put`: it cuts a
-bright speck to white before the speck can raise the mean, and it writes each pixel raised to the power 1 / 2.2, and the
+and their ceilings average 0.1681 and 0.2460. No run here measured the cause apart. The likely one is `Put`. It cuts a
+bright speck to white before the speck can raise the mean. It writes each pixel raised to the power 1 / 2.2, and the
 mean of that power of noisy values is below the power of their mean (arithmetic). Reuse spreads the same light over many
 pixels, so less of it is lost. Each check's range was measured on its own panel.
 
@@ -278,21 +284,21 @@ in every run is in `renders/appvariants.out`.
 | `Apps/150a/Source/` (new) | `main.cpp`, `BounceRoom.hpp`, `BounceRoom.cpp`, `Shaders/room.comp` | 8 to 14 |
 | `Apps/150b/Source/` (new) | `main.cpp`, `ReferenceCheck.hpp`, `ReferenceCheck.cpp`, `Shaders/check.comp` | 15 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its room, its numbers, its options, its checks)
+Given: each app's `README.md`, the whole assignment (what it draws, its room, its numbers, its options, its checks),
 and `expected.spec` (the checks). Each README gives its shader's first lines: the set's bindings, the reservoirs as
 they are stored and the push constants are the contract between the shader and its app. Each README also gives the
 order in which every random number is drawn, since the checks were measured with those numbers.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Both trace with ray queries from a compute shader, in two
-passes a frame, as [Lesson 148](lesson:148)'s App B did, and both port Lesson 145's reservoir to GLSL, now keeping a
-point and the light leaving it. Each app also uses older lessons, where it needs them:
+passes a frame, as [Lesson 148](lesson:148)'s App B did. Both port Lesson 145's reservoir to GLSL, now keeping a point
+and the light leaving it. Each app also uses older lessons, where it needs them:
 
-- App A uses [Lesson 146](lesson:146) (the lamp's light by resampled importance sampling: points on the lamp offered
-  to a reservoir, each weighed by its target over its pdf, one shadow ray for the one kept) and
-  [Lesson 141](lesson:141) (the light leaving a bounce's point, from a point on the lamp and a cosine-weighted
-  direction, each weighed by the balance heuristic).
+- App A uses [Lesson 146](lesson:146) for the lamp's light by resampled importance sampling: lamp points offered to
+  a reservoir, each weighed by its target over its pdf, one shadow ray for the one kept. It uses
+  [Lesson 141](lesson:141) for the light leaving a bounce's point, from a point on the lamp and a cosine-weighted
+  direction, each weighed by the balance heuristic.
 - App B uses [Lesson 149](lesson:149) (`ValidateReservoirs` on the reservoirs read back, its five rules drawn as five
   tiles) and [Lesson 143](lesson:143) (Snell's law: the camera's rays bent through a glass ball).
 
@@ -306,8 +312,8 @@ anything:
 
 ## Step 8 · App A: the app, its options, and a device that can trace {quick sim=8}
 
-App A's first form runs: three options of its own, a device that can build acceleration structures and ask ray
-queries from a compute shader, and a frame that clears the whole target to a dark grey until Step 10 draws:
+App A's first form runs, with three options of its own and a device that can build acceleration structures and ask
+ray queries from a compute shader. Its frame clears the whole target to a dark grey until Step 10 draws:
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 10 draws
@@ -327,11 +333,11 @@ features, made with `CreateDevice`. A GPU without one of the six is not chosen. 
 `rayQuery`: the layer reports at the shader's module and stage 4 stops ([Lesson 126](lesson:126#step-6), Step 6, its run
 a19).
 
-The target is in `UNDEFINED` at the start of every frame: `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14)
+The target is in `UNDEFINED` at the start of every frame. `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14)
 takes it to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be
 VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL",
-`VUID-vkCmdClearColorImage-imageLayout-01394`, registry 1.4.357), and after the clear to `FinalLayout()`, the layout the
-framework reads it from.
+`VUID-vkCmdClearColorImage-imageLayout-01394`, registry 1.4.357). After the clear it takes it to `FinalLayout()`, the
+layout the framework reads it from.
 
 **Also required.** The class `Apps::BounceRoom`, final, derived from `FRG::Framework::App`, in `Source/BounceRoom.hpp`
 and `Source/BounceRoom.cpp`, `main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of
@@ -439,14 +445,14 @@ long stored = std::lround(shown * 255.f);                                       
 **The contract.** `Setup` gains the picture and a step, `"pipeline"`: the README's set, the groups and the compute
 pipeline of `Shaders/room.comp`. Each frame is the README's: two dispatches with their barriers, then one blit.
 
-**Three panels, one [[view]].** The picture is 768 by 256, three squares side by side, and every pixel of the left
-square is one invocation: it writes its own pixel and the two at `size` and `2 size` to the right. `DispatchFor`
-([Lesson 55](lesson:55#step-9), Step 9) of the height by the height in groups of 8 by 8 gives the 32 by 32 groups,
-which `ValidateDispatch` ([Lesson 55](lesson:55#step-11), Step 11) checks against the device's limits from
+**Three panels, one [[view]].** The picture is 768 by 256, three squares side by side. Every pixel of the left square
+is one invocation: it writes its own pixel and the two at `size` and `2 size` to the right. `DispatchFor`
+([Lesson 55](lesson:55#step-9), Step 9) of the height by the height in groups of 8 by 8 gives the 32 by 32 groups.
+`ValidateDispatch` ([Lesson 55](lesson:55#step-11), Step 11) checks them against the device's limits from
 `QueryComputeLimits`; a problem there is `NotSupported`.
 
 **A picture of the app's own.** With `--window` the target is a swapchain's image, which has no storage usage
-([Lesson 37](lesson:37#step-16), Step 16), so the shader writes an image of the app's own with `imageStore`, in
+([Lesson 37](lesson:37#step-16), Step 16). So the shader writes an image of the app's own with `imageStore`, in
 `GENERAL`, and `vkCmdBlitImage` copies it onto the target, pixel for pixel. The blit reads the picture as a transfer
 source: without that usage, "srcImage must have been created with the VK_IMAGE_USAGE_TRANSFER_SRC_BIT usage flag set"
 (`VUID-vkCmdBlitImage-srcImage-00219`, registry 1.4.357).
@@ -458,9 +464,9 @@ dispatch, and first in the frame, `RecordMemoryBarrier` ([Lesson 26](lesson:26#s
 shader's storage writes to its storage reads and writes.
 
 **What a ray met.** `Trace` runs one ray query to its end and returns the custom index of what it met, or -1, how far,
-and the triangle (`rayQueryGetIntersectionPrimitiveIndexEXT`); `HitAt` turns that into a point, a normal and a colour
-from the tables. Pass 1 cannot trace the camera's ray again for every neighbour it reads, so pass 0 stores each pixel's
-point (w 1), its normal (w the custom index) and, for now, its colour; pass 0 shows that colour in the left and middle
+and the triangle (`rayQueryGetIntersectionPrimitiveIndexEXT`). `HitAt` turns that into a point, a normal and a colour
+from the tables. Pass 1 cannot trace the camera's ray again for every neighbour it reads. So pass 0 stores each pixel's
+point (w 1), its normal (w the custom index) and, for now, its colour. Pass 0 shows that colour in the left and middle
 panels, pass 1 in the right. The sky, black, and the lamp, its light `kLe`, the README's `Le`, store a `Surface` of
 zeros with that colour. `Put` writes a colour clamped to 0 to 1 and raised to the power 1 / 2.2.
 
@@ -504,7 +510,7 @@ Which layout must the picture be in while the shader writes it, and which while 
 ## Step 11 · The lamp's light: a reservoir of points on it {think sim=11}
 
 `room.comp`: light. At each point the camera sees, 8 points on the lamp are offered to a reservoir, each weighed by
-its target over its pdf; one is kept, and one shadow ray towards it says whether its light arrives, weighed by `W`.
+its target over its pdf. One is kept, and one shadow ray towards it says whether its light arrives, weighed by `W`.
 This is Lesson 146's resampled importance sampling ([Lesson 146](lesson:146#step-13), Step 13 there), with points on
 a square in place of lights from a list. It is the left panel; for now the middle and right panels show it too. The
 first point offered at Step 10's pixel (`Luminance` and `kLe` are the README's, in C++):
@@ -548,7 +554,7 @@ nothing new.
 
 **The target and the pdf.** Every point of the lamp is as likely as any other, so a point's pdf is `1 / area`, 4, and
 its weight, the target over the pdf, is the target times the area. The target is the light the point would bring if
-nothing were in the way: cos at the pixel's point, cos' at the lamp, which faces down, each counted as 0 when it is not
+nothing were in the way: cos at the pixel's point, cos' at the lamp, which faces down. Each counts as 0 when it is not
 above 0. `W` is Lesson 145's ([Lesson 145](lesson:145#step-9), Step 9), and 0 when nothing was kept.
 
 **One shadow ray**, from `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8) towards the kept point, to `1
@@ -570,9 +576,15 @@ A: 0. The lamp hangs at y = 1.98, below the ceiling, and faces down: cos' is 0 f
 **Also required.** The stream's four arguments and the README's order of the numbers: the checks' ranges were
 measured with them, and seeds 1 to 10 passed (Step 6). No run here changed them, so they are checked only by reading.
 
-**Write** in `room.comp`: `Luminance`; `PcgHash`, `NextUint`, `NextFloat` and `PixelRng`, Lesson 139's in GLSL
-([Lesson 139](lesson:139#step-9), Step 9); `OffsetRayOrigin`, Lesson 129's; `Visible`, `LampPoint` and `Geometry`, the
-`cos x cos' / d^2` of a point and a lamp point; the struct `LampPick` and `Direct`; and in `main` the stream, made once.
+**Write** in `room.comp`:
+
+- `Luminance`;
+- `PcgHash`, `NextUint`, `NextFloat` and `PixelRng`, Lesson 139's in GLSL ([Lesson 139](lesson:139#step-9), Step 9);
+- `OffsetRayOrigin`, Lesson 129's;
+- `Visible`, `LampPoint` and `Geometry`, the `cos x cos' / d^2` of a point and a lamp point;
+- the struct `LampPick` and `Direct`;
+- and in `main` the stream, made once.
+
 GLSL keeps `sample` as a word of its own: call the kept point `y`.
 
 @details Need a reminder? inout in GLSL
@@ -602,8 +614,8 @@ between its normal and the way to `s`. The bounce's direction is cosine-weighted
 ([Lesson 131](lesson:131#step-13), Step 13), pdf `cos / pi`, so its weight `p_hat / pdf` is `Luminance(L) x pi`.
 
 The bounce is one candidate, wherever it lands: the fresh reservoir counts 1 before the bounce is traced. A bounce that
-leaves through the open front, or meets the lamp, offers nothing, a weight of 0: the lamp's own light is the left
-panel's, and a bounce that brought it too would add it a second time (no run here does that: checked only by reading).
+leaves through the open front, or meets the lamp, offers nothing, a weight of 0, since the lamp's own light is the left
+panel's. A bounce that brought it too would add it a second time (no run here does that; checked only by reading).
 So `Offer` here only adds the weight and keeps the point when `u x sum < weight`; the count is set where candidates are
 counted, unlike Lesson 145's `UpdateReservoir` ([Lesson 145](lesson:145#step-8), Step 8). `Finalize` gives `W = sum /
 (count x target kept)`, 0 when the count is 0 or the target kept is not above 0. The pixel's bounced light is `albedo /
@@ -612,9 +624,9 @@ pi x L x cos x W`.
 The light leaving `s` is found two ways at once, as [Lesson 141](lesson:141#step-14)'s App A found a plate's (Step 14
 there). A point on the lamp, with a shadow ray, is good where the lamp looks small; a cosine-weighted direction that
 happens to meet the lamp is good where it looks large, close by. The balance heuristic weighs each sample by its pdf
-over the sum of both, and both pdfs must be per solid angle, that is, per steradian, the unit of solid angle: the lamp
-point's is `d^2 / (cos' x area)` ([Lesson 141](lesson:141#step-13), Step 13 there turns 1 / area into it), the
-direction's `cos / pi`. Each sample is `albedo / pi x kLe x cos / pdf`, times its share; the direction counts only when
+over the sum of both. Both pdfs must be per solid angle, per steradian, the unit of solid angle. The lamp point's is
+`d^2 / (cos' x area)` ([Lesson 141](lesson:141#step-13), Step 13 there turns 1 / area into it), the direction's
+`cos / pi`. Each sample is `albedo / pi x kLe x cos / pdf`, times its share; the direction counts only when
 it meets the lamp from below, its y above 0, since the lamp sends light down only.
 
 Pass 1 combines, as Lesson 145's `CombineReservoirs` ([Lesson 145](lesson:145#step-10), Step 10): another
@@ -698,15 +710,25 @@ Its own pdf over the sum of both.
 meets the lamp.
 @end
 
-**Write** in `room.comp`: the README's `StoredReservoir` and its buffer, binding 2; `CosineDirection`, given a normal
-and the stream; `Bounced`, given the bounce's hit, its origin and the stream, the light leaving it; the struct
-`Reservoir`, with `Empty`, `Stored`, `Offer`, `Finalize`, `Combine`, `Target` and `Shade`; in pass 0, after `Direct`,
-the fresh reservoir, stored at part 0 at the pixel's index, and the middle panel, the lamp's light plus `Shade` of it;
-in pass 1 the pixel's part 0 reservoir combined into an empty one, finalised, and shaded in the right panel if its
-point is visible. Its edge cases: the fresh count is 1 whatever the bounce met; a bounce that meets nothing within
-10, or the lamp, offers nothing; the fresh offer's `u` is 0 and draws no number; a cosine not above 0 gives a target
-of 0, and a lamp point behind either [[surface]] no sample; a stored `W` not above 0 gives a target of 0 in a combine,
-and `Shade` black; the sky and the lamp store an empty reservoir and show their own colour on the right.
+**Write** in `room.comp`:
+
+- the README's `StoredReservoir` and its buffer, binding 2;
+- `CosineDirection`, given a normal and the stream;
+- `Bounced`, given the bounce's hit, its origin and the stream, the light leaving it;
+- the struct `Reservoir`, with `Empty`, `Stored`, `Offer`, `Finalize`, `Combine`, `Target` and `Shade`;
+- in pass 0, after `Direct`, the fresh reservoir, stored at part 0 at the pixel's index, and the middle panel, the
+  lamp's light plus `Shade` of it;
+- in pass 1 the pixel's part 0 reservoir combined into an empty one, finalised, and shaded in the right panel if its
+  point is visible.
+
+Its edge cases:
+
+- the fresh count is 1 whatever the bounce met;
+- a bounce that meets nothing within 10, or the lamp, offers nothing;
+- the fresh offer's `u` is 0 and draws no number;
+- a cosine not above 0 gives a target of 0, and a lamp point behind either [[surface]] no sample;
+- a stored `W` not above 0 gives a target of 0 in a combine, and `Shade` black;
+- the sky and the lamp store an empty reservoir and show their own colour on the right.
 
 @byhand
 Q: A bounce that meets no wall not counted: the count set to 1 only on a hit?
@@ -741,12 +763,12 @@ converted?
 
 ## Step 13 · Last frame's reservoir, and the cap {think sim=13}
 
-Temporal reuse. From frame 1 on, pass 0 combines the fresh reservoir with this pixel's result from last frame; pass 1
+Temporal reuse. From frame 1 on, pass 0 combines the fresh reservoir with this pixel's result from last frame. Pass 1
 now stores its result, its count cut to at most 20, for the next frame to read.
 
 **The maths, whole.** The reservoirs are in three parts. Frame f's results go to part `1 + f % 2`; frame f reads last
 frame's from part `1 + (f + 1) % 2`, which frame f - 1 wrote; part 0 holds this frame's reservoirs between the
-passes. A pixel's pass 1 reads other pixels' part 0 while it writes its own result: if the result went to part 0 too,
+passes. A pixel's pass 1 reads other pixels' part 0 while it writes its own result. If the result went to part 0 too,
 a neighbour could read it already combined, or not yet, by chance of who ran first. Lesson 148's apps took turns the
 same way ([Lesson 148](lesson:148#step-12), Step 12 there).
 
@@ -758,16 +780,20 @@ this frame's `p`: no reprojection, and it covers the same solid angle, so `J` is
 the stream, in that order. Frame 0 has no last frame: nothing has been written to the result parts yet, and the
 combined reservoir is the fresh one.
 
-Each frame a reservoir takes in last frame's count and, from Step 14, three neighbours': its count can grow fourfold a
+Each frame a reservoir takes in last frame's count and, from Step 14, three neighbours'. Its count can grow fourfold a
 frame, and so large a history outweighs this frame's one bounce (Step 4 measured it). So before a result is stored its
 count is cut to `kCap`, 20. `W` was worked out before the cut, so the reservoir's light is unchanged; only how much it
 weighs next time is.
 
 Pixel (128, 15) again, in frame 1. Its new bounce also lands on the green wall, lower down, with a target of 0.0505 and
 a `W` of 4.19; `fresh` is that reservoir, and `old` is Step 12's, as frame 0 stored it. The functions are Step 12's, in
-C++: `Empty()` is a reservoir that holds nothing; `Stored(r)` is `r` as the buffer keeps it; `Combine(into, other,
-target, J, u)` takes the stored reservoir `other` into `into` as one candidate, given its point's target here, the
-Jacobian and the random number of its keep test; `Finalize` works out `W`:
+C++:
+
+- `Empty()` is a reservoir that holds nothing;
+- `Stored(r)` is `r` as the buffer keeps it;
+- `Combine(into, other, target, J, u)` takes the stored reservoir `other` into `into` as one candidate, given its
+  point's target here, the Jacobian and the random number of its keep test;
+- `Finalize` works out `W`.
 
 ```
 Reservoir combined = Empty();
@@ -814,16 +840,24 @@ The sum over the count times the target kept.
 `0.9 / (3 x 0.15) = 2`.
 @end
 
-**Write** in `room.comp`: `kCap`; in `main`, `pixels`, the size squared, and where this frame's part and last
-frame's start; in pass 0, after `Finalize` of the fresh reservoir, the combined one, stored at part 0 in place of the
-fresh one; in pass 1, after the visibility ray, the cut and the store at this frame's part. Its edge cases: on frame 0
-the combined reservoir is the fresh one, and no `u` is drawn; last frame's `W` not above 0 gives a target of 0, and
-its count is still added; the middle panel still shades the fresh reservoir, not the combined one; the count is cut
-after `Finalize`, and before the store; the sky and the lamp store an empty reservoir at this frame's part too.
+**Write** in `room.comp`:
+
+- `kCap`;
+- in `main`, `pixels`, the size squared, and where this frame's part and last frame's start;
+- in pass 0, after `Finalize` of the fresh reservoir, the combined one, stored at part 0 in place of the fresh one;
+- in pass 1, after the visibility ray, the cut and the store at this frame's part.
+
+Its edge cases:
+
+- on frame 0 the combined reservoir is the fresh one, and no `u` is drawn;
+- last frame's `W` not above 0 gives a target of 0, and its count is still added;
+- the middle panel still shades the fresh reservoir, not the combined one;
+- the count is cut after `Finalize`, and before the store;
+- the sky and the lamp store an empty reservoir at this frame's part too.
 
 @byhand
 Q: No temporal reuse at all?
-A: Measured on the finished app: the right panel's ceiling spreads by 0.1007 where 0.0334 is right, and averages 0.2251: "Reuse quiets the ceiling" and "Reuse keeps the ceiling's brightness" fail (Step 6, run a01, 6 of 8).
+A: Measured on the finished app, the right panel's ceiling spreads by 0.1007 where 0.0334 is right, and averages 0.2251. "Reuse quiets the ceiling" and "Reuse keeps the ceiling's brightness" fail (Step 6, run a01, 6 of 8).
 Q: The middle panel shaded with the combined reservoir too?
 A: It is smooth where the check wants grain, 0.0302, and averages 0.2466: "Without reuse the middle panel stays grainy" fails (run a11, 6 of 8).
 Q: The stored count not cut?
@@ -848,7 +882,7 @@ neighbours' from part 0.
 
 **The maths, whole.** The combine is Step 12's; what is new is that the point was found from somewhere else. Seen
 from the neighbour's point on the room, nearer or farther, at another angle, the sample point covered one solid
-angle; seen from here it covers another, and the weight the neighbour gave it was in its own (Step 2). `J` is the
+angle. Seen from here it covers another, and the weight the neighbour gave it was in its own (Step 2). `J` is the
 ratio. With `a = here - s` and `b = there - s`, `s` the sample point and `ns` its normal (the figure's `d_here` is
 `|a|`, its `d_there` `|b|`):
 
@@ -863,12 +897,12 @@ point.
 
 A neighbour is a random pixel within 10 in x and y: two numbers for its place, each giving `int(number x 21) - 10`, and
 a third for its combine. A neighbour outside the [[view]], or equal to the pixel, is skipped, and still uses its three
-numbers. One that saw the sky or the lamp is skipped too, and so is one on another [[surface]]: its bounces left towards
-the directions above that [[surface]], not this one, and its candidates are not candidates here. The pixel takes a
-neighbour only when their normals' dot is at least 0.9 and the neighbour's point lies within 0.05 of the pixel's plane,
-as [Lesson 148](lesson:148#step-17)'s App B kept to its own height (Step 17 there). Then `Finalize`, the visibility ray,
-the cut and the store, as Step 13: the result that next frame reads has taken in three neighbours this frame, which is
-what makes the cap bind.
+numbers. One that saw the sky or the lamp is skipped too, and so is one on another [[surface]]. Its bounces left towards
+the directions above that [[surface]], not this one: its candidates are not candidates here. The pixel takes a
+neighbour only when their normals' dot is at least 0.9 and the neighbour's point lies within 0.05 of the pixel's plane.
+[Lesson 148](lesson:148#step-17)'s App B kept to its own height the same way (Step 17 there). Then `Finalize`, the
+visibility ray, the cut and the store, as Step 13: the result that next frame reads has taken in three neighbours this
+frame, which is what makes the cap bind.
 
 Pixel (128, 15) in frame 0. Its third neighbour is pixel (125, 11), a few pixels away on the ceiling, whose
 bounce landed on the red wall; its target seen from here is 0.0253, its `W` 7.24 and its count 1:
@@ -936,14 +970,17 @@ Pass 0: `20 + 1 = 21`. Pass 1: `4 x 21 = 84`, cut to 20. With no cap the counts 
 @end
 
 **Write** in `room.comp`: `kRadius`; `Jacobian`, given here, there, the sample point and its normal; and in pass 1,
-after the pixel's own `Combine`, the neighbours. Its edge cases: a neighbour outside the [[view]] or equal to the
-pixel is skipped after its three numbers are drawn; a neighbour whose stored point has a w of 0 saw the sky or the
-lamp; the two tests of the [[surface]]; a neighbour's `W` not above 0 gives a target of 0 and a `J` of 1, and its
-count is still added; `J` takes the neighbour's point on the room, from the [[surfaces]], not the pixel's.
+after the pixel's own `Combine`, the neighbours. Its edge cases:
+
+- a neighbour outside the [[view]] or equal to the pixel is skipped after its three numbers are drawn;
+- a neighbour whose stored point has a w of 0 saw the sky or the lamp;
+- the two tests of the [[surface]];
+- a neighbour's `W` not above 0 gives a target of 0 and a `J` of 1, and its count is still added;
+- `J` takes the neighbour's point on the room, from the [[surfaces]], not the pixel's.
 
 @byhand
 Q: Two of pixel (128, 15)'s three neighbours hold a `W` of 0: their bounces brought nothing. Are they left out?
-A: No. Each is a candidate here of weight 0, and its count is added: the count is 4, the sum 0.599 + 0.185 = 0.784, and `W` = 0.784 / (4 x 0.0253) = 7.76, with the red wall's point kept.
+A: No. Each is a candidate here of weight 0, and its count is added. The count is 4, the sum 0.599 + 0.185 = 0.784, and `W` = 0.784 / (4 x 0.0253) = 7.76, with the red wall's point kept.
 Q: No neighbour taken in?
 A: The right panel's ceiling spreads by 0.0552, Step 13's value, and "Reuse quiets the ceiling" fails (Step 6, run a02, 7 of 8).
 Q: The Jacobian upside down, here and there swapped?
@@ -986,8 +1023,8 @@ checked only by reading.
 ## Step 16 · The room, the buffers, the pipeline, drawn flat {think sim=16}
 
 App B's room and everything its frames use, in one step, since App A has shown each piece: the scene, four buffers, the
-set of six bindings, the pipeline, the two passes, and `check.comp`, new, which draws the room flat in the left and
-middle panels and grey, 0.5, in the right. The sizes, for the 768 by 256 the checks run at:
+set of six bindings, the pipeline, the two passes, and `check.comp`, new. It draws the room flat in the left and middle
+panels and grey, 0.5, in the right. The sizes, for the 768 by 256 the checks run at:
 
 ```
 uint32_t pixels = 256u * 256u;                                                        // 65536
@@ -1004,12 +1041,12 @@ six bindings and the pipeline of `Shaders/check.comp`. Each frame is App A's, an
 
 **A header the CPU can read.** Step 20 reads every reservoir back and gives it to Lesson 149's `ValidateReservoirs`,
 which takes a span of `GpuReservoir` ([Lesson 145](lesson:145#step-11), Step 11): the sample, the sum, the count and
-`W`. So the reservoir is split in two: that header, whose sample is now the side of the room the point lies on, 0 to
-4, in a buffer the CPU reads; and the point, its normal and its light beside it, in one only the GPU reads.
+`W`. So the reservoir is split in two. That header, whose sample is now the side of the room the point lies on, 0 to
+4, goes in a buffer the CPU reads. The point, its normal and its light go beside it, in one only the GPU reads.
 `MemoryUsage::HostCached` is the memory made for reading back.
 
 **Five sides, and the lamp after them.** A sample point lies on the floor, the ceiling or a wall, never on the lamp. The
-lamp's custom index is the count of sides, `ReferenceCheck::kSurfaces`, 5, so that "a point on a side" is "an index
+lamp's custom index is the count of sides, `ReferenceCheck::kSurfaces`, 5, so "a point on a side" is "an index
 below 5", which is what `ValidateReservoirs` asks of a light index.
 
 **Whole groups.** Each 8 by 8 group will be one block of the difference panel (Step 19), where every invocation of a
@@ -1034,10 +1071,15 @@ each `InvalidArgument`. No run here changed them, so they are checked only by re
 
 **Write** in `ReferenceCheck.hpp`: the struct `Push`; `kSurfaces`, a static `uint32_t` of 5; `BuildScene()`,
 `MakeBuffers()` and `MakePipeline()`; the members. In `ReferenceCheck.cpp`: those three, as App A's, and the frame. In
-`check.comp`: the README's first lines, without the reservoirs and the sums for now; its numbers as constants, `kShown`
-the 3 that `Put` multiplies by; `Trace`, `Hit` and `HitAt`; `Primary`, given the pixel, the size and a hit to fill,
-which returns the custom index the camera's ray met, or -1; `Put`; `main`. In pass 0 the sky and the lamp store a point
-of w 0, and every pixel the custom index in the normal's w, -1 for the sky.
+`check.comp`:
+
+- the README's first lines, without the reservoirs and the sums for now;
+- its numbers as constants, `kShown` the 3 that `Put` multiplies by;
+- `Trace`, `Hit` and `HitAt`;
+- `Primary`, given the pixel, the size and a hit to fill, which returns the custom index the camera's ray met, or -1;
+- `Put`; `main`.
+
+In pass 0 the sky and the lamp store a point of w 0, and every pixel the custom index in the normal's w, -1 for the sky.
 
 @details Need a reminder? Memory the CPU reads
 `MemoryUsage::DeviceLocal` memory is the GPU's own: fast for the shader, and not mapped. `MemoryUsage::HostCached`
@@ -1094,8 +1136,8 @@ the room.
 ray leaves over the one it enters. When it returns `vec3(0.0)` the light cannot leave: total internal [[reflection]],
 and the ray is `reflect`ed.
 
-**Only camera rays.** Bounces and shadow rays go through the scene alone, and the ball is not in it: by the README's
-design it casts no shadow, and bounces pass through it (no check reads either: checked only by reading). Both ways App B
+**Only camera rays.** Bounces and shadow rays go through the scene alone, and the ball is not in it. By the README's
+design it casts no shadow, and bounces pass through it (no check reads either; checked only by reading). Both ways App B
 finds the light use the same camera path, so the comparison is fair; a renderer that let bounces meet the glass would
 need Lesson 143's caustics too.
 
@@ -1107,7 +1149,7 @@ A: `refract` is given a normal along the ray, and the ray never leaves: 8 crossi
 Q: The ray not bent at all?
 A: The ball shows what lies behind it: the edge 0.3671, and the same check fails (run b17).
 Q: Can the `reflect` branch run for a camera ray?
-A: Not for this ball. Light inside glass of index 1.5 cannot leave beyond 41.8 degrees from the normal; a ray that came in from outside is at most that far from the normal inside, and meets the far side at the same angle, 26.2 degrees both times above. The branch is there for a ray that starts inside. Checked only by reading.
+A: Not for this ball. Light inside glass of index 1.5 cannot leave beyond 41.8 degrees from the normal. A ray that came in from outside is at most that far from the normal inside, and meets the far side at the same angle, 26.2 degrees both times above. The branch is there for a ray that starts inside. Checked only by reading.
 Q: The new ray started on the [[surface]], with no step of `1e-4`?
 A: The next `Ball` could return the same crossing again, at a distance near 0 that rounding puts on either side of `1e-4`. Not measured; checked only by reading.
 
@@ -1118,7 +1160,7 @@ its loop in place of the one straight ray.
 
 @details Need a reminder? refract and reflect in GLSL
 `refract(I, N, eta)` takes the incident direction `I` and a normal `N`, both of length 1, with `N` on the side `I`
-comes from, and `eta`, the index of the side `I` is in over the index of the side it enters. It returns the bent
+comes from. `eta` is the index of the side `I` is in over the index of the side it enters. It returns the bent
 direction, or a vector of zeros when there is none. `reflect(I, N)` mirrors `I` about `N`.
 @end
 
@@ -1178,11 +1220,15 @@ A: ReSTIR's panel is black, and the difference panel shows the reference alone, 
 empty reservoir, at part 0 in pass 0 and at this frame's part in pass 1. No run here changed them, so they are checked
 only by reading.
 
-**Write** in `check.comp`: the README's `Header` and `SamplePoint` and their buffers, bindings 2 and 3; `kCap` and
-`kRadius`; App A's functions as they are, but `Bounced` as above, `Reservoir` with a `uint` `surface`, which `Offer`
-keeps too, and `Combine` given a header and a sample point; `Store`; `TargetOf`, a stored reservoir's target here, 0
-when its `W` is not above 0; and in `main` the two passes, with `Put` of the estimate in the left panel in place of the
-flat colour.
+**Write** in `check.comp`:
+
+- the README's `Header` and `SamplePoint` and their buffers, bindings 2 and 3;
+- `kCap` and `kRadius`;
+- App A's functions as they are, but `Bounced` as above, `Reservoir` with a `uint` `surface`, which `Offer` keeps
+  too, and `Combine` given a header and a sample point;
+- `Store`;
+- `TargetOf`, a stored reservoir's target here, 0 when its `W` is not above 0;
+- and in `main` the two passes, with `Put` of the estimate in the left panel in place of the flat colour.
 
 @details Need a reminder? Two buffers, one index
 The header at index i and the sample point at index i are one reservoir. Part k of either buffer starts at
@@ -1219,7 +1265,7 @@ A block at a time, in shared memory. Each 8 by 8 group is one block. Every invoc
 arrays of 64 shared by its group, waits at `barrier()`, then sums all 64: every pixel of the block shows the block's
 difference. A shared array and the [[barrier]] that makes the group's writes visible to it are
 [Lesson 57](lesson:57#step-3)'s (Steps 1 and 3 there). GLSL allows a compute shader's `barrier()` only where every
-invocation of the group reaches it: pass 1's branches for the sky and for a point both fall through to it, and Step
+invocation of the group reaches it. Pass 1's branches for the sky and for a point both fall through to it, and Step
 16's test of the height keeps every group whole.
 
 Grey where they agree: the right panel shows `0.5 + kDiff x kShown x (ReSTIR's mean - the reference's)`, `kDiff` 4,
@@ -1272,14 +1318,21 @@ Take the grey from the upper end, and undo the 12.
 stayed between 0.4926 and 0.5046 (Step 6), and without the Jacobian the panel came out 0.4800.
 @end
 
-**Write** in `check.comp`: the README's `Sums` and its buffer, binding 5; two shared arrays of 64 `vec3`,
-`blockRestir` and `blockExact`; `kDiff`; in pass 0, after the store, the reference's bounces and its running sum; in
-pass 1, for a point, ReSTIR's running sum, the two means, and `Put` of the reference's in the middle panel; after
-both branches, the two arrays at `gl_LocalInvocationIndex`, `barrier()`, the two sums, and the right panel. Its edge
-cases: on frame 0 a running sum starts from nothing, since the buffer holds whatever was there; a bounce that meets
-the lamp or nothing adds no light and is still in the number; the sky's and the lamp's pixels are in the blocks too,
-with 0 for both means, and reach `barrier()`; the reference's bounces are drawn after the two `u`s of temporal reuse,
-in the README's order.
+**Write** in `check.comp`:
+
+- the README's `Sums` and its buffer, binding 5;
+- two shared arrays of 64 `vec3`, `blockRestir` and `blockExact`;
+- `kDiff`;
+- in pass 0, after the store, the reference's bounces and its running sum;
+- in pass 1, for a point, ReSTIR's running sum, the two means, and `Put` of the reference's in the middle panel;
+- after both branches, the two arrays at `gl_LocalInvocationIndex`, `barrier()`, the two sums, and the right panel.
+
+Its edge cases:
+
+- on frame 0 a running sum starts from nothing, since the buffer holds whatever was there;
+- a bounce that meets the lamp or nothing adds no light and is still in the number;
+- the sky's and the lamp's pixels are in the blocks too, with 0 for both means, and reach `barrier()`;
+- the reference's bounces are drawn after the two `u`s of temporal reuse, in the README's order.
 
 @byhand
 Q: The reference's bounces not multiplied by the albedo here?
@@ -1305,7 +1358,7 @@ Which two numbers does a running sum need, so that its mean can be shown at any 
 ## Step 20 · The reservoirs read back, and Lesson 149's five rules {think sim=20}
 
 `ReferenceCheck.cpp` and `check.comp`. At the start of every frame from frame 1 on, the app reads back the headers
-that last frame stored, all 65,536, and gives them to Lesson 149's `ValidateReservoirs`
+that last frame stored, all 65,536. It gives them to Lesson 149's `ValidateReservoirs`
 ([Lesson 149](lesson:149#step-8), Step 8 there) with the five sides and the cap of 20. Five tiles along the bottom of
 the difference panel show its five rules. Four headers made by hand, two of them wrong; the part that the 32nd
 frame checks; and the tile that one of the checks' pixels lies in:
@@ -1323,14 +1376,18 @@ int tile = (596 - 512 - 8) / 32;                             // 2: the check's p
 **The contract.** From frame 1 on, `CheckReservoirs` gives the headers that last frame stored to `ValidateReservoirs`
 and puts its five counts into the push's `problems`, with `checked` 1. `check.comp` shows count k as tile k.
 
-**The five rules, as the function counts them,** in `ReservoirHealth`'s order: `notFinite`, `W` or the sum not finite;
-`negative`, either below 0; `lightOutOfRange`, `W` above 0 with a light index not below the count given, here a side not
-below 5; `countOverCap`, a count above the cap given; `weightWithoutCount`, `W` above 0 with a count of 0.
+**The five rules, as the function counts them,** in `ReservoirHealth`'s order:
+
+- `notFinite`, `W` or the sum not finite;
+- `negative`, either below 0;
+- `lightOutOfRange`, `W` above 0 with a light index not below the count given, here a side not below 5;
+- `countOverCap`, a count above the cap given;
+- `weightWithoutCount`, `W` above 0 with a count of 0.
 
 **What the CPU may read, and when.** The framework waited on last frame's fence before this frame began, so last frame's
-work is done. A fence makes the work complete, not its writes visible to the host: a barrier at the end of each frame,
+work is done. A fence makes the work complete, not its writes visible to the host. A barrier at the end of each frame,
 from the compute shader's storage writes to `VK_PIPELINE_STAGE_2_HOST_BIT` with `VK_ACCESS_2_HOST_READ_BIT`, does that
-([Lesson 16](lesson:16#step-4), Step 4), and `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) makes memory that is
+([Lesson 16](lesson:16#step-4), Step 4). `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) makes memory that is
 not coherent show the device's writes. The headers to check are the part `1 + (frame - 1) % 2` of the mapped buffer,
 from `MappedData()`.
 
@@ -1341,7 +1398,7 @@ of tiles 0, 2 and 3.
 
 @byhand
 Q: Part 0 checked, not the part last frame's results went to?
-A: Part 0 holds pass 0's reservoirs, whose counts reach 21, a capped history and the fresh bounce: tile 3 red, and "Tile 3: no reservoir counts more than 20 candidates" fails (Step 6, run b12, 5 of 6).
+A: Part 0 holds pass 0's reservoirs, whose counts reach 21, a capped history and the fresh bounce. Tile 3 is red, and "Tile 3: no reservoir counts more than 20 candidates" fails (Step 6, run b12, 5 of 6).
 Q: The part this frame will write, `1 + frame % 2`?
 A: It holds frame f - 2's results, which are as healthy as frame f - 1's: every tile green, 6 of 6 (run b13). The tiles check the wrong frame, and no picture can tell. Checked only by reading.
 Q: `ValidateReservoirs` given 4, the last side's index?
@@ -1393,9 +1450,9 @@ GPU.
 @box At work
 ReSTIR GI, the 2021 paper that brought reservoirs to indirect light, keeps exactly this: a sample point and the light
 leaving it, reused in time and in space, with the Jacobian for every reconnection. It goes further where this lesson
-stops: the points are anywhere in the scene and the paths may bounce again; neighbours are judged by depth and normal,
-as both apps' plane test does; and the combines are weighed so that they stay unbiased where a neighbour's point cannot
-be seen from here, which App B's room, empty but for the lamp, seldom asks. Checking against a reference, as App B
+stops. The points are anywhere in the scene, and the paths may bounce again. Neighbours are judged by depth and normal,
+as both apps' plane test does. The combines are weighed to stay unbiased where a neighbour's point cannot be seen from
+here, which App B's room, empty but for the lamp, seldom asks. Checking against a reference, as App B
 does, is how such a renderer is trusted: the picture can look right and still be biased. Lesson 151's denoiser takes
 over where reuse leaves noise.
 @end

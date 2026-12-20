@@ -113,18 +113,18 @@ Lesson 154b · Capstone integration: the courtyard for less
 
   All five stages passed for app 154b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
-<p>First, measured with a program in plain Vulkan: Part
-6's real-time path tracer in one frame, Lesson 146's floor, box and 32 lights, one path a pixel with <strong>direct light at
-every vertex</strong>, a cosine-weighted <strong>bounce</strong>, <strong>Russian roulette</strong>, <strong>accumulation</strong> and three <strong>guided a-trous
-passes</strong>, and three checks of whether the whole is right. Then two apps of yours on your framework, checked by
-<code>RunApps</code>, built the way a real-time renderer makes a frame. App A, <strong>a courtyard in one frame</strong>: a raster <strong>G-buffer</strong>,
-hard shadows by <strong>ray queries</strong>, one <strong>bounce</strong> of light by rays, an a-trous <strong>filter</strong> that takes its noise out, and
-the compose; the barriers between the passes chosen by <a href="66-the-render-graph-part-two.html">Lesson 66</a>'s <strong>render graph</strong>, every pass timed by
-<a href="80-timestamp-queries.html">Lesson 80</a>'s <strong>timestamps</strong>. App B, <strong>the courtyard for less</strong>: the G-buffer drawn by
-<a href="90-mesh-and-task-shaders.html">Lesson 90</a>'s <strong>task and mesh shaders</strong>, which cull the patches the view cannot see; their decisions read
-back and <strong>checked frame by frame</strong>, as <a href="112-verifying-gpu-driven-results.html">Lesson 112</a> taught; and the light shaded at
-<a href="102-variable-rate-shading.html">Lesson 102</a>'s <strong>variable rates</strong>, applied by the GPU where it can and emulated where it cannot.</p>
-<p><strong>Time:</strong> about five hours: ten minutes of warm-up, forty-five of reading with measurements, then thirteen steps over
+<p>First, measured with a program in plain Vulkan: Part 6's real-time path tracer in one frame, on Lesson 146's floor,
+box and 32 lights. One path a pixel, with <strong>direct light at every vertex</strong>, a cosine-weighted <strong>bounce</strong>, <strong>Russian
+roulette</strong>, <strong>accumulation</strong> and three <strong>guided a-trous passes</strong>. Three checks say whether the whole is right. Then
+two apps of yours on your framework, checked by <code>RunApps</code>, built the way a real-time renderer makes a frame. App A,
+<strong>a courtyard in one frame</strong>: a raster <strong>G-buffer</strong>, hard shadows by <strong>ray queries</strong>, one <strong>bounce</strong> of light by rays,
+an a-trous <strong>filter</strong> that takes its noise out, and the compose. <a href="66-the-render-graph-part-two.html">Lesson 66</a>'s <strong>render graph</strong> chooses the
+barriers between the passes, and <a href="80-timestamp-queries.html">Lesson 80</a>'s <strong>timestamps</strong> time every pass. App B, <strong>the courtyard for
+less</strong>: the G-buffer drawn by <a href="90-mesh-and-task-shaders.html">Lesson 90</a>'s <strong>task and mesh shaders</strong>, which cull the patches the view
+cannot see. Their decisions are read back and <strong>checked frame by frame</strong>, as <a href="112-verifying-gpu-driven-results.html">Lesson 112</a> taught. The
+light is shaded at <a href="102-variable-rate-shading.html">Lesson 102</a>'s <strong>variable rates</strong>, applied by the GPU where it can and emulated where
+it cannot.</p>
+<p><strong>Time:</strong> about five hours. Ten minutes of warm-up, forty-five of reading with measurements, then thirteen steps over
 two apps, each run.</p>
 <div class="fig"><!-- diagram:l154-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -203,13 +203,13 @@ two apps, each run.</p>
 <p>The camera stands at Lesson 147's second eye, (0.3, 1.6, 2.2), and looks straight at (0, 0.2, 0). (Lesson 147 aimed both
 its eyes parallel, along the line from (0, 1.6, 2.2) to the target; this one is turned a little towards the target.)
 From there the box's sides, and the light that bounces off them, are in <span class="no-term">view</span>. The box's normal is the face the ray
-hit, found from the hit point in the box's own unit coordinates. The image has four panels of 128 x 128: one frame of
-one path (top left), 8 frames accumulated (top right), 8 frames denoised (bottom left), and the reference converged at
-2,048 paths a pixel (bottom right). "8 frames accumulated" is Lesson 152's accumulation: a plain average for the first
+hit, found from the hit point in the box's own unit coordinates. The image has four panels of 128 x 128. Top left is
+one frame of one path, top right 8 frames accumulated, bottom left 8 frames denoised, bottom right the reference
+converged at 2,048 paths a pixel. "8 frames accumulated" is Lesson 152's accumulation: a plain average for the first
 five frames, then each new frame given 20%.</p>
 <p>This shader counts differently from Lessons 134 and 142. Those count a path's bounces after
 the first <span class="no-term">surface</span>: 0 bounces is what the camera sees directly. The shader's <code>maxBounces</code> counts the <span class="no-term">surfaces</span> a
-path may reach: 1 is direct light at the first <span class="no-term">surface</span> and no bounce at all, and 8 is up to 7 bounces. On this page
+path may reach: 1 is direct light at the first <span class="no-term">surface</span> and no bounce, and 8 is up to 7 bounces. On this page
 "8 <span class="no-term">surfaces</span>" means what those lessons call 7 bounces.</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Knowing that it is right</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
@@ -238,22 +238,22 @@ path may reach: 1 is direct light at the first <span class="no-term">surface</sp
   <text x="10" y="222" text-anchor="start" font-size="12" fill="#2D3748">With bounces, no formula gives a pixel&#x27;s value. So each check takes a part where one does, or compares the</text>
   <text x="10" y="242" text-anchor="start" font-size="12" fill="#2D3748">renderer with itself where only the noise may differ, or the fast answer with the slow one.</text>
 </svg></div>
-<p>The first check needs exact values, and with direct light alone, one <span class="no-term">surface</span> and no bounce, there are: the CPU sums
-every light's contribution at the first <span class="no-term">surface</span>, the box hiding some from the floor, through the same camera. The
-second compares the renderer with itself: roulette must change the noise of a path and never its mean, so two converged
-references, one with roulette and one without, which ends a path only when it escapes or reaches its 8th <span class="no-term">surface</span>,
-must agree. The third is the one that matters to someone looking at the frame: how far each panel is from the converged
-answer.</p>
+<p>The first check needs exact values. Direct light alone, one <span class="no-term">surface</span> and no bounce, has them: the CPU sums every
+light's contribution at the first <span class="no-term">surface</span>, the box hiding some from the floor, through the same camera. The second
+compares the renderer with itself. Roulette must change the noise of a path and never its mean. So two converged
+references must agree: one with roulette and one without, which ends a path only when it escapes or reaches its 8th
+<span class="no-term">surface</span>. The third is the one that matters to someone looking at the frame: how far each panel is from the
+converged answer.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the three checks</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-3" data-title="Step 3 · Measured: the three checks">
 <h3><span class="num">Step 3</span>Measured: the three checks</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Part 1's shader (<a href="renders/154/shaders/shader.comp"><code>renders/shaders/shader.comp</code></a>): the direct-light reference, the two references of up to 8 <span class="no-term">surfaces</span>,
-then the frames, and two windows of the picture, a shadow on the floor beside the box and the box's top
-(<a href="renders/154/measure154.cpp"><code>renders/measure154.cpp</code></a>; what the program printed is in <a href="renders/154/make.out"><code>renders/make.out</code></a>, and what the validation layer said goes to
-<a href="renders/154/words.out"><code>renders/words.out</code></a>, which is empty):</p>
+<p>Part 1's shader (<a href="renders/154/shaders/shader.comp"><code>renders/shaders/shader.comp</code></a>) gives the direct-light reference, the two references of up to 8
+<span class="no-term">surfaces</span>, then the frames. Last, two windows of the picture: a shadow on the floor beside the box and the
+box's top (<a href="renders/154/measure154.cpp"><code>renders/measure154.cpp</code></a>). What the program printed is in <a href="renders/154/make.out"><code>renders/make.out</code></a>. What the validation layer
+said goes to <a href="renders/154/words.out"><code>renders/words.out</code></a>:</p>
 <pre><code>Part 1's shader.comp: Lesson 146's floor, box and 32 lights, seen from Lesson 147's
 second eye aimed at (0, 0.2, 0); 128 x 128 a panel; paths of up to 8 surfaces (7
 bounces); the reference converged over 2,048 paths a pixel with roulette; windows in
@@ -274,20 +274,20 @@ the box's top x 82 to 91, y 42 to 51
 <figure class="render"><div class="row"><img src="images/154-given.png" width="512" height="512" alt="Left: Part 1&#x27;s shader. Right: the denoiser without variance guidance. In each, one frame and 8 frames above, 8 frames denoised and the reference below."><img src="images/154-novariance.png" width="512" height="512" alt="Left: Part 1&#x27;s shader. Right: the denoiser without variance guidance. In each, one frame and 8 frames above, 8 frames denoised and the reference below."></div><figcaption>Left: Part 1's shader. Right: the denoiser without variance guidance. In each, one frame and 8 frames above, 8 frames denoised and the reference below.</figcaption></figure>
 <ul>
 <li><strong>Check 1</strong>: direct light converged to 0.1753 against an exact 0.1754, -0.05%, 0.0077 off a pixel after 256 paths.</li>
-<li><strong>Check 2</strong>: 0.1809 with roulette and without, the difference below 0.01% and 0.0003 a pixel. The reason:
-  the two references use the same random numbers (both add 100000 to the frame), and the one without
-  roulette only skips roulette's draws, so each pair of paths is the same path up to the first roulette draw. Measured
+<li><strong>Check 2</strong>: 0.1809 with roulette and without, the difference below 0.01% and 0.0003 a pixel. The reason: the two
+  references use the same random numbers (both add 100000 to the frame), and the one without roulette only skips
+  roulette's draws. So each pair of paths is the same path up to the first roulette draw. Measured
   below with the reference without roulette given numbers of its own: 0.1809 and 0.1810, -0.02% apart, 0.0038 a pixel.</li>
 <li><strong>Check 3</strong>: one frame 0.1238 off the reference a pixel, 8 frames 0.0455, denoised 0.0080: fifteen times closer than
-  one frame, and nearly six times closer than 8 frames alone.</li>
+  one frame, nearly six times closer than 8 frames alone.</li>
 <li><strong>The windows</strong>: the box's top denoised 0.4364 against the <span class="no-term">reference</span>'s 0.4365. The shadow is where the denoiser
   pays: 0.0939 against 0.0781, 20% bright, where 8 frames alone measured 0.0828. Three guided passes still carry some
-  lit floor into the shadow. The likely reason is that after 8 frames the variance at the shadow's edge is still too
-  large to tell the edge from noise; this lesson does not measure that reason.</li>
+  lit floor into the shadow. The likely reason: after 8 frames the variance at the shadow's edge is still too large
+  to tell the edge from noise; this lesson does not measure that reason.</li>
 </ul>
-<p>How the paths end, and check 2 with numbers of its own: the shader changed to return, instead of its light, a code for
-how each path ended, read from the one-frame panel of the last frame; then check 2 again, the reference without roulette
-given its own random numbers:</p>
+<p>How the paths end, and check 2 with numbers of its own. The shader was changed to return, instead of its light, a code
+for how each path ended, read from the one-frame panel of the last frame. Then check 2 again, the reference without
+roulette given its own random numbers:</p>
 <pre><code>6. as written: how the last frame's paths ended
     escaped at the first bounce 14787; escaped later 939; ended by roulette 655;
       reached the 8th surface 3; camera ray missed 0; of 16384 paths
@@ -296,7 +296,7 @@ given its own random numbers:</p>
     check 2, 2,048 paths a pixel: with roulette 0.1809, without 0.1810 (-0.02%); rms
       difference 0.0038
     layer: nothing</code></pre>
-<p>Of the last frame's 16,384 paths, 14,787 escaped to the sky at their first bounce: the scene has no ceiling or walls, so
+<p>Of the last frame's 16,384 paths, 14,787 escaped to the sky at their first bounce. The scene has no ceiling or walls, so
 a bounce hits something only if it runs into the box or, from the box's sides, the floor. 939 escaped later, 655 were
 ended by roulette and 3 reached their 8th <span class="no-term">surface</span>.</p>
 <p>Validation layer 1.4.357 reported nothing: "layer: nothing" under every case, and <a href="renders/154/words.out"><code>renders/words.out</code></a> is empty.</p>
@@ -394,7 +394,7 @@ versions, as <code>vulkaninfo --summary</code> reports them.</p></details>
   divided by the chance of surviving. Without it the mean drops, but only by 0.14%: roulette is played on few paths here
   (Step 3: 1,597 of 16,384 paths in a frame reach a second <span class="no-term">surface</span>, and it ends 655). A tolerance of 0.2% on check 2
   would let it through. Sharing their random numbers, the references agree to better than 0.01% when right, so a
-  tolerance of 0.03% catches it; with numbers of their own (Step 3: 0.02% apart) it would be too close to tell.</li>
+  tolerance of 0.03% catches it. With numbers of their own (Step 3: 0.02% apart) it would be too close to tell.</li>
 <li><strong>Normals up</strong>: the box's sides then face the sky and the lights above it; check 1 sees it in direct light alone.</li>
 <li><strong>No albedo</strong>: every bounce passes on all of its light, so bounced light fills the shadow.</li>
 <li><strong>No variance guide</strong>: the passes are guided by depth and normal only, and the shadow on the flat floor has neither an
@@ -406,10 +406,10 @@ versions, as <code>vulkaninfo --summary</code> reports them.</p></details>
 <div class="bite" id="step-5" data-title="Step 5 · Two apps: a courtyard in one frame, and the courtyard for less">
 <h3><span class="num">Step 5</span>Two apps: a courtyard in one frame, and the courtyard for less</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Part 1's path tracer spends every ray on one pixel's one path. A real-time renderer seldom does: it makes a frame out of
-parts, each the cheapest that is right enough for its job, and the work is in putting them together and knowing that the
-whole is right. Two apps of yours, on your framework, do that with one small scene: a courtyard of 48 patches, a floor,
-a red wall, a white wall, a tall white box and a low blue box, in a low sun and a blue sky.</p>
+<p>Part 1's path tracer spends every ray on one pixel's one path. A real-time renderer seldom does. It makes a frame out
+of parts, each the cheapest that is right enough for its job. The work is in putting them together and knowing
+the whole is right. Two apps of yours, on your framework, do that with one small scene, a courtyard of 48 patches in a
+low sun and a blue sky. It has a floor, a red wall, a white wall, a tall white box and a low blue box.</p>
 <p><strong>App A, a courtyard in one frame.</strong> Five passes. A raster pass draws the scene into a <strong>G-<span class="no-term">buffer</span></strong>: for every pixel
 of the <span class="no-term">view</span>, the albedo of what it sees, its point in the world with the <span class="no-term">surface</span>'s number, and its normal. A
 compute pass asks one <strong>ray query</strong> towards the sun from every pixel's point: hard shadows, exact, one ray a pixel, as
@@ -491,27 +491,28 @@ point plus the filtered bounce. Beside the <span class="no-term">view</span>, fo
   <text x="10" y="290" text-anchor="start" font-size="12" fill="#2D3748">CA colour attachment, DA depth attachment, SR storage read, SW storage write (FrameGraph::Usage).</text>
   <text x="10" y="310" text-anchor="start" font-size="12" fill="#2D3748">At each change of use the graph asks BarrierFor (Lesson 66); a read after a read in one layout needs none: 20 barriers.</text>
 </svg></div>
-<p>The <strong>render graph</strong> decides the barriers. Before each pass the app says which images it uses and how, and
-<a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a>'s <code>BarrierFor</code> (Step 9 there) gives the barrier from each image's last use to this one, or
-none when a read follows a read in the same layout. The strip shows one tick for each barrier the graph recorded, 20 of
-them, and five bars, each pass's time in the frame before, measured by <a href="80-timestamp-queries.html#step-9">Lesson 80</a>'s <code>GpuTimer</code> (Steps
-8 to 11 there). The times are this machine's and change from run to run; a bar's colour says whether its time was read
-and was a time.</p>
+<p>The <strong>render graph</strong> decides the barriers. Before each pass the app says which images it uses and how.
+<a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a>'s <code>BarrierFor</code> (Step 9 there) gives the barrier from each image's last use to this one,
+or none when a read follows a read in the same layout. The strip shows one tick for each barrier the graph recorded,
+20 of them, and five bars, each pass's time in the frame before, measured by <a href="80-timestamp-queries.html#step-9">Lesson 80</a>'s
+<code>GpuTimer</code> (Steps 8 to 11 there). The times are this machine's and change from run to run; a bar's colour says whether
+its time was read and was a time.</p>
 <p><strong>App B, the courtyard for less.</strong> The same courtyard, the same light, App A's bounce and <span class="no-term">filter</span> unchanged, and
-three changes, each saving work and each checked:</p>
+three changes, each saving work and checked:</p>
 <ul>
 <li>The G-<span class="no-term">buffer</span> is drawn by <strong>mesh shaders</strong> (<a href="90-mesh-and-task-shaders.html#step-8">Lesson 90</a>, Steps 7 to 10 there). One task workgroup
   tests the 48 patches' bounding spheres against the <span class="no-term">view</span>'s six planes (<a href="85-compute-frustum-culling.html#step-5">Lesson 85</a>, Step 5) and
   launches a mesh workgroup only for the patches it keeps: 33 of 48 here.</li>
-<li>Those decisions are <strong>checked frame by frame</strong>, as <a href="112-verifying-gpu-driven-results.html#step-10">Lesson 112</a>'s harbour checks its boats (Steps
-  10 and 11 there): the task shader also writes each kept patch's number into a list; a frame later the CPU counts how
-  many times each patch is there and compares it with its own test in <code>double</code>, with a band where <code>float</code> may decide
-  either way. A map shows every patch's verdict. To show that the check works, the app can plant three faults the
-  picture cannot show: the tall box's back face left out, a patch behind the camera kept, and one drawn twice.</li>
-<li>The light is shaded at <strong>variable rates</strong> (<a href="102-variable-rate-shading.html#step-5">Lesson 102</a>, Steps 5, 12 and 13 there): one fragment
+<li>Those decisions are <strong>checked frame by frame</strong>, as <a href="112-verifying-gpu-driven-results.html#step-10">Lesson 112</a>'s harbour checks its boats
+  (Steps 10 and 11 there). The task shader also writes each kept patch's number into a list. A frame later the CPU
+  counts how many times each patch is there. It compares that with its own test in <code>double</code>, with a band where <code>float</code>
+  may decide either way. A map shows every patch's verdict. To show the check works, the app can plant three
+  faults the picture cannot show: the tall box's back face left out, a patch behind the camera kept, and one drawn
+  twice.</li>
+<li>The light is shaded at <strong>variable rates</strong> (<a href="102-variable-rate-shading.html#step-5">Lesson 102</a>, Steps 5, 12 and 13 there). One fragment
   shader reads the G-<span class="no-term">buffer</span>, asks the sun's ray query itself, as <a href="125-ray-queries-from-a-fragment-shader.html#step-11">Lesson 125</a>'s did (Step 11
-  there), and adds the filtered bounce, once for each pixel at the edges and near, once for two pixels further away,
-  once for four far away. Fewer shadings, fewer rays.</li>
+  there), and adds the filtered bounce. It runs once for each pixel at the edges and near, once for two pixels further
+  away, once for four far away. Fewer shadings, fewer rays.</li>
 </ul>
 <div class="fig"><!-- diagram:l154-thrifty -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -551,12 +552,12 @@ three changes, each saving work and each checked:</p>
   <text x="10" y="200" text-anchor="start" font-size="12" fill="#2D3748">App A&#x27;s bounce and filter run between the rates and the light. The rates are applied by the GPU</text>
   <text x="10" y="220" text-anchor="start" font-size="12" fill="#2D3748">where it offers VK_KHR_fragment_shading_rate, and emulated in the light&#x27;s fragment shader where it does not.</text>
 </svg></div>
-<p><strong>The GPU's rates, and this machine.</strong> As in Lesson 102, App B looks at its device: where it offers
+<p><strong>The GPU's rates, and this machine.</strong> As in Lesson 102, App B looks at its device. Where it offers
 <code>VK_KHR_fragment_shading_rate</code> with <code>attachmentFragmentShadingRate</code> and rate images of 8 by 8 texels, the GPU applies
-the rate image; where it does not, the light's fragment shader emulates it, each pixel shading at the centre of the
-fragment area it falls in. The course's GPU (lavapipe) has no such extension, so everything here was run with the rates
-emulated, and <strong>the GPU's path was not run here</strong> (Step 20 says what was checked of it, and why the same checks judge
-both paths).</p>
+the rate image. Where it does not, the light's fragment shader emulates it: each pixel shades at the centre of the
+fragment area it falls in. The course's GPU (lavapipe) has no such extension, so everything here was run with the
+rates emulated, and <strong>the GPU's path was not run here</strong>. Step 20 says what was checked of it, and why the same checks
+judge both paths.</p>
 <details><summary>Deeper: the mesh limits</summary><p>A mesh workgroup here writes at most 25 vertices and 32 triangles, and a task workgroup has 64 invocations;
 <code>QueryMeshSupport</code> (<a href="89-the-meshlet-pipeline-builder.html#step-7">Lesson 89</a>, Step 7) compares the two counts with the device's limits on any GPU.</p></details>
 <figure class="render"><div class="row"><img src="images/154-reference-a.png" width="1024" height="640" alt="The two finished apps, as RunApps captures them: App A, 1024 by 640, frame 2, and App B, 768 by 512, frame 2, with the planted faults."><img src="images/154-reference-b.png" width="768" height="512" alt="The two finished apps, as RunApps captures them: App A, 1024 by 640, frame 2, and App B, 768 by 512, frame 2, with the planted faults."></div><figcaption>The two finished apps, as <code>RunApps</code> captures them: App A, 1024 by 640, frame 2, and App B, 768 by 512, frame 2, with the planted faults.</figcaption></figure>
@@ -568,7 +569,7 @@ both paths).</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's <span class="no-term">reference</span> framework
 and the validation layer 1.4.357, with the framework's settings, on the course's GPU. Each mistake is a patch in
-<a href="renders/154/variants/"><code>renders/variants/</code></a>; what each run printed is in <a href="renders/154/appvariants.out"><code>renders/appvariants.out</code></a>, and under each run that made a capture,
+<a href="renders/154/variants/"><code>renders/variants/</code></a>. What each run printed is in <a href="renders/154/appvariants.out"><code>renders/appvariants.out</code></a>, and under each run that made a capture,
 every region check's value, passing or not, as <a href="renders/154/regions.py"><code>renders/regions.py</code></a> reads it from the capture. App A has 19 picture
 checks and 2 of its shader, App B 17 and 2. A mistake
 here shows in one of three ways:</p>
@@ -599,24 +600,33 @@ Lesson 154a · Capstone integration: a courtyard in one frame
   16 of 19 passing.   Add --verbose to see the checks that passed.
 exit: 1
 regions: spread 0.2980 [0, 0.002], spread 0.0321 [0.02, 1], spread 0.0020 [0, 0.006], mean 0.4736 [0.45, 0.50], mean 0.5170 [0.64, 0.69], mean 0.4363 [0.42, 0.45], mean 0.3678 [0.34, 0.39], mean 0.2976 [0.27, 0.33], spread 0.0144 [0, 0.04]</code></pre>
-<details><summary>Deeper: which lesson&#x27;s checks each mistake fails</summary><p>Every topic's checks fail for its own mistakes: the capstone's (raster, ray queries, bounce, compose) for a01, a02, a04,
-a06, a08, a13, a14, a22, a24 and b11, with b12 stopped at stage 4; Lesson 129's for a03; Lesson 139's for a05; Lesson
-151's for a09 to a12; Lesson 66's for a17 and a23 in the picture, with a15, a16 and a18 stopped at stage 4; Lesson 80's
-for a19 and a20, with a21 stopped at stage 4; Lesson 90's for b01 to b03 and b13 to b15; Lesson 112's for b04, b05 and
-b16; Lesson 102's for b07 to b10. And every one of the 40 checks, the 21 of App A and the 19 of App B, fails in at least
-one of these runs. b17 is not a mistake in a topic: it is why Step 15 declares an option that Step 17 uses.</p></details>
+<details><summary>Deeper: which lesson&#x27;s checks each mistake fails</summary><p>Every topic's checks fail for its own mistakes:</p>
+<ul>
+<li>the capstone's (raster, ray queries, bounce, compose) for a01, a02, a04, a06, a08, a13, a14, a22, a24 and b11, with
+  b12 stopped at stage 4;</li>
+<li>Lesson 129's for a03;</li>
+<li>Lesson 139's for a05;</li>
+<li>Lesson 151's for a09 to a12;</li>
+<li>Lesson 66's for a17 and a23 in the picture, with a15, a16 and a18 stopped at stage 4;</li>
+<li>Lesson 80's for a19 and a20, with a21 stopped at stage 4;</li>
+<li>Lesson 90's for b01 to b03 and b13 to b15;</li>
+<li>Lesson 112's for b04, b05 and b16;</li>
+<li>Lesson 102's for b07 to b10.</li>
+</ul>
+<p>And every one of the 40 checks, the 21 of App A and the 19 of App B, fails in at least one of these runs. Run b17 is
+not a mistake in a topic: it is why Step 15 declares an option that Step 17 uses.</p></details>
 <p>One passes:</p>
 <ul>
 <li><strong>b06</strong>, no barrier after the count is set to 0: the count is set by <code>vkCmdFillBuffer</code>, a transfer, and read and
-  written by the task shader's <code>atomicAdd</code>; nothing in Vulkan orders the two without a dependency, but the layer,
+  written by the task shader's <code>atomicAdd</code>. Nothing in Vulkan orders the two without a dependency. But the layer,
   1.4.357 with the framework's settings, reported nothing, and nothing the run printed shows a fault. The rule stays,
   checked only by reading it.</li>
 </ul>
 <p>a15, a16, a18 and b12 change no region check's value (the values under each of them in <a href="renders/154/appvariants.out"><code>renders/appvariants.out</code></a> are the
 <span class="no-term">reference</span>'s): lavapipe runs the passes in order and keeps an image's bytes whatever its layout. What stops them is
-the validation layer. With the framework's messenger a report does not stop the call it is about: the layer reports, the
-run goes on to its end, the framework counts the reports ("The validation layer reported 9 error(s)", run a15) and ends
-with exit code 1, and <code>RunApps</code> stops at stage 4. a21 ends the same way, without a capture.</p>
+the validation layer. With the framework's messenger a report does not stop the call it is about. The layer reports
+and the run goes on to its end. The framework counts the reports ("The validation layer reported 9 error(s)", run a15)
+and ends with exit code 1, and <code>RunApps</code> stops at stage 4. a21 ends the same way, without a capture.</p>
 <p>The faults App B plants change nothing in the <span class="no-term">view</span>. Both ways, the finished App B built once and run as <code>RunApps</code>
 runs it (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>):</p>
 <pre><code>--faults none: exit code 0
@@ -966,38 +976,42 @@ changes App A, b.. App B.</p>
 </tbody>
 </table>
 <p>App B's <code>gbuffer.frag</code>, <code>bounce.comp</code> and <code>filter.comp</code> are App A's, copied unchanged: their bindings are the same in
-both apps.</p>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, the 48 patches, the camera, the sun, the light, the
-images, the sets and their bindings, the uniform block, the push constants, the options, the lines it logs, the checks)
-and <code>expected.spec</code> (the checks). The README's blocks and bindings are the contract between the shaders and their app,
+both.</p>
+<p>Given: each app's <code>README.md</code> and <code>expected.spec</code> (the checks). The README is the whole assignment:</p>
+<ul>
+<li>what it draws, the 48 patches, the camera, the sun, the light;</li>
+<li>the images, the sets and their bindings, the uniform block, the push constants;</li>
+<li>the options, the lines it logs, the checks.</li>
+</ul>
+<p>The README's blocks and bindings are the contract between the shaders and their app,
 and its numbers are the ones the checks read the picture by.</p>
 <p>Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's <code>FRG::Framework::App</code>
-(<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and
+(<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and
 submits one frame, and <code>main.cpp</code> is the one line that runs it. Both compose a picture of their own with a compute
-shader and blit it onto the target: with <code>--window</code> the target is a swapchain's <code>B8G8R8A8_UNORM</code> image, made with no
-storage usage (Lesson 37, Step 16), so a compute shader cannot write it there. Each app also uses older lessons, where
-it needs them; each step of Part 3 names the one it uses.</p>
+shader and blit it onto the target. With <code>--window</code> the target is a swapchain's <code>B8G8R8A8_UNORM</code> image, made with no
+storage usage (Lesson 37, Step 16), so a compute shader cannot write it there. Each app also uses older lessons,
+where it needs them; each step of Part 3 names the one it uses.</p>
 <details><summary>Deeper: the older lessons each app uses</summary><ul>
-<li>App A uses <a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a> (the render graph's barriers: <code>StageAccessFor</code>, Step 7, and <code>BarrierFor</code>,
-  Step 9, which gives none where <code>NeedsBarrier</code>, Step 8, says none is needed) and <a href="80-timestamp-queries.html#step-9">Lesson 80</a>
-  (timestamps: <code>QueryTimestampProperties</code>, Step 8; a <code>GpuTimer</code> of regions, Step 9; <code>Read</code>, Step 10; and
-  <code>ValidateTimings</code>, Step 11).</li>
-<li>App B uses <a href="90-mesh-and-task-shaders.html#step-8">Lesson 90</a> (a task shader that culls and launches, a mesh shader that makes the
-  geometry, Steps 7 to 10), <a href="102-variable-rate-shading.html#step-12">Lesson 102</a> (a rate image of 8 by 8 tiles, emulated in the fragment
-  shader, Step 12, or applied by the GPU, Step 13) and <a href="112-verifying-gpu-driven-results.html#step-10">Lesson 112</a> (a GPU's decisions read back and
-  counted against the CPU's, Step 10, with a band for the arithmetic, Step 11).</li>
+<li>App A uses <a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a> for the render graph's barriers: <code>StageAccessFor</code>, Step 7, and
+  <code>BarrierFor</code>, Step 9, which gives none where <code>NeedsBarrier</code>, Step 8, says none is needed. It uses
+  <a href="80-timestamp-queries.html#step-9">Lesson 80</a> for timestamps: <code>QueryTimestampProperties</code>, Step 8; a <code>GpuTimer</code> of regions, Step 9;
+  <code>Read</code>, Step 10; and <code>ValidateTimings</code>, Step 11.</li>
+<li>App B uses <a href="90-mesh-and-task-shaders.html#step-8">Lesson 90</a> for a task shader that culls and launches and a mesh shader that makes the
+  geometry, Steps 7 to 10. It uses <a href="102-variable-rate-shading.html#step-12">Lesson 102</a> for a rate image of 8 by 8 tiles, emulated in the
+  fragment shader, Step 12, or applied by the GPU, Step 13. It uses <a href="112-verifying-gpu-driven-results.html#step-10">Lesson 112</a> for a GPU's
+  decisions read back and counted against the CPU's, Step 10, with a band for the arithmetic, Step 11.</li>
 </ul>
 <p>Both use Lesson 129's <code>OffsetRayOrigin</code> in GLSL, as <a href="132-where-the-seams-show.html#step-12">Lesson 132</a>'s App A ported it (Step 12 there;
 the function is <a href="129-traced-shadow-integration.html#step-8">Lesson 129</a>'s, Step 8), and Lesson 139's <code>PixelRng</code>
 (<a href="139-random-numbers-per-pixel.html#step-10">Lesson 139</a>, Step 10).</p></details>
 <p>In Part 3 a step that teaches a shader's idea gives the maths whole, a trace of it on the CPU, and questions to work
-before you write; a step of C++, or of a shader that only carries data, gives a trace and a contract. Every trace was
+before you write. A step of C++, or of a shader that only carries data, gives a trace and a contract. Every trace was
 run with the course's engine (the numbers in its comments are checked), and "the square" in a trace's comments is the
 <span class="no-term">view</span>, 512 pixels a side.</p>
 <p><code>RunApps.bat 154</code> runs both apps, App A and then App B, each through the five stages of <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>,
-Step 6: stage 3 checks one shader's instructions (App A's <code>bounce.comp</code>, App B's <code>gbuffer.task</code>), stage 4 runs the app
+Step 6. Stage 3 checks one shader's instructions (App A's <code>bounce.comp</code>, App B's <code>gbuffer.task</code>). Stage 4 runs the app
 without a window, with the validation layer and synchronization validation, and wants exit code 0, a capture and no
-error, and stage 5 checks the picture. <code>RunApps.bat 154a</code> runs only App A. Run <code>RunApps.bat 154a</code> before writing
+error. Stage 5 checks the picture. <code>RunApps.bat 154a</code> runs only App A. Run <code>RunApps.bat 154a</code> before writing
 anything:</p>
 <pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
@@ -1013,8 +1027,8 @@ anything:</p>
 <div class="bite" id="step-8" data-title="Step 8 · App A: the app, its options, and a device that can trace">
 <h3><span class="num">Step 8</span>App A: the app, its options, and a device that can trace</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App A's first form runs: two options of its own, a size it checks before any device is made, a device that can draw,
-compute and ask ray queries, and a frame that clears the whole target to a dark grey until Step 10 draws:</p>
+<p>App A's first form runs: two options of its own, a size it checks before any device is made, and a device that
+can draw, compute and ask ray queries. Its frame clears the whole target to a dark grey until Step 10 draws:</p>
 <pre><code>VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};  // the stand-in until Step 10 draws
 VkImageSubresourceRange whole{.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1u, .layerCount = 1u};  // level 0, layer 0
 uint32_t width = 1024u, height = 640u, strip = 128u;  // the size RunApps runs App A at
@@ -1022,31 +1036,35 @@ bool refused = width % 2u != 0u || width &lt; 256u || height != width / 2u + str
 uint32_t side = width / 2u;                           // 512: the square on the left of the picture
 </code></pre>
 <p><strong>The contract.</strong> The constructor declares <code>--samples</code> (bounce rays a pixel, 2) and <code>--passes</code> (the <span class="no-term">filter</span>'s a-trous
-passes, 4). <code>Setup</code> runs one step, <code>"device"</code>: it returns <code>InvalidArgument</code> for a width that is odd or under 256, a
-height that is not half the width plus 128, 0 samples or more than 5 passes; else it keeps the <span class="no-term">view</span>'s side, half the
-width, and returns what <code>CreateDevice</code> gives. Each frame clears <code>whole</code> of the target to <code>grey</code>, leaves it in
+passes, 4). <code>Setup</code> runs one step, <code>"device"</code>. It returns <code>InvalidArgument</code> for a width that is odd or under 256, a
+height that is not half the width plus 128, 0 samples or more than 5 passes. Else it keeps the <span class="no-term">view</span>'s side, half
+the width, and returns what <code>CreateDevice</code> gives. Each frame clears <code>whole</code> of the target to <code>grey</code>, leaves it in
 <code>FinalLayout()</code>, and submits once.</p>
 <p><code>AddOption</code> names an option without its dashes, a line of help and the member it is read into; the framework parses the
 command line after the constructor and before <code>Setup</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17). The picture is the
-<span class="no-term">view</span>, a square on the left, four half-size images beside it and a strip of 128 rows under them, so the target is
+<span class="no-term">view</span>, a square on the left, four half-size images beside it and a strip of 128 rows under them. So the target is
 twice the <span class="no-term">view</span> across and the <span class="no-term">view</span> plus 128 down. The target does not exist until the device does: the size is
 read from the standard options, <code>Standard()</code>, as the command line gave them, and <code>RunApps</code> gives 1024 by 640 (the spec's
 <code>args</code> line).</p>
-<p>The device is the one <a href="146-restir-for-direct-light.html#step-9">Lesson 146</a>'s App A asked for (Step 9 there), with drawing kept: a
-<code>DeviceFeatureSet</code> with <code>GraphicsOperations()</code> and <code>ComputeOperations()</code>; the extensions
-<code>VK_KHR_acceleration_structure</code>, <code>VK_KHR_ray_query</code>, and <code>VK_KHR_deferred_host_operations</code>, which the first requires;
-the features <code>accelerationStructure</code>, <code>rayQuery</code> and Vulkan 1.2's <code>bufferDeviceAddress</code>, since a build reads its inputs
-by address. <code>RunSteps</code> (<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs the step and logs it if it fails; a failed <code>Setup</code>
+<p>The device is the one <a href="146-restir-for-direct-light.html#step-9">Lesson 146</a>'s App A asked for (Step 9 there), with drawing kept:</p>
+<ul>
+<li>a <code>DeviceFeatureSet</code> with <code>GraphicsOperations()</code> and <code>ComputeOperations()</code>;</li>
+<li>the extensions <code>VK_KHR_acceleration_structure</code>, <code>VK_KHR_ray_query</code>, and <code>VK_KHR_deferred_host_operations</code>, which the
+  first requires;</li>
+<li>the features <code>accelerationStructure</code>, <code>rayQuery</code> and Vulkan 1.2's <code>bufferDeviceAddress</code>, since a build reads its
+  inputs by address.</li>
+</ul>
+<p><code>RunSteps</code> (<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs the step and logs it if it fails; a failed <code>Setup</code>
 ends the run with code 1 (<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Step 21).</p>
 <details><summary>Deeper: a device without rayQuery</summary><p>Lesson 126 measured a device without <code>rayQuery</code>: the
 layer reports at the shader's module and stage 4 stops (<a href="126-ray-queries-from-a-compute-shader.html#step-6">Lesson 126</a>, Step 6, its run a19).</p></details>
-<p>The target is in <code>UNDEFINED</code> at the start of every frame: it is transitioned (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
+<p>The target is in <code>UNDEFINED</code> at the start of every frame. It is transitioned (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
 to <code>TRANSFER_DST_OPTIMAL</code>, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>), and
-after the clear to <code>FinalLayout()</code>, the layout the framework captures it from.</p>
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>).
+After the clear it goes to <code>FinalLayout()</code>, the layout the framework captures it from.</p>
 <p><strong>Also required.</strong> The class <code>Apps::Courtyard</code>, final, in <code>Source/Courtyard.hpp</code> and <code>Source/Courtyard.cpp</code>, <code>main.cpp</code>
 only running it (the README's names; <code>RunApps</code> builds every <code>.cpp</code> of <code>Source/</code>). One <code>Submit</code> a frame. No run here
-changed them, or gave a refused size: they are checked only by reading.</p>
+changed them, or gave a refused size: checked only by reading.</p>
 <p><strong>Write</strong> <code>main.cpp</code>, <code>Courtyard.hpp</code> and <code>Courtyard.cpp</code>.</p>
 <details><summary>Need a reminder? std::move, and a type that cannot be copied</summary><p><code>std::move(x)</code> hands <code>x</code>'s contents to whatever takes it; <code>x</code> is left valid, but is not used again. A type that owns
 something it cannot share, as <code>DeviceFeatureSet</code> owns its structures, has no copy: it can only be moved. So make it,
@@ -1176,38 +1194,38 @@ uint32_t a = 1u * row + 3u, b = a + 1u, c = b + row, d = a + row;      // the pi
 uint32_t triangles[2][3]{{a, b, c}, {a, c, d}};                        // (8, 9, 14) and (8, 14, 13)
 uint32_t points = row * (cutDown + 1u), count = 2u * cutAcross * cutDown;  // 15 vertices and 16 triangles
 </code></pre>
-<p><strong>The contract.</strong> <code>"scene"</code> makes one mesh of all 48 patches in the README's order: for each, its grid points as
-<code>Common::Vertex3D</code> (the position, the patch's normal, the <span class="no-term">surface</span>'s number in <code>uv.x</code>), then for each piece of the
-grid the triangles (a, b, c) and (a, c, d) and two records, each the normal and the <span class="no-term">surface</span>'s number. It builds one
-bottom level of the mesh and a top level of one <span class="no-term">instance</span> of it, keeps both, logs
-<code>the courtyard: 48 patches, N vertices, M triangles</code>, and returns <code>InvalidArgument</code> for a mesh <code>ValidateTriangles</code> finds
-a problem in, and a failed build as it was. <code>"images"</code> makes nine images (the albedo, position, normal and depth of the
-G-<span class="no-term">buffer</span>, the sunlight, the bounce, ping, pong and the picture) and a uniform buffer of one <code>Scene</code>, the README's
-block of 112 bytes. <code>"sets"</code> writes set 0: binding 0 the block, 1 the top level, 2 the records, 3 to 8 the albedo,
-position, normal, sunlight, bounce and picture as storage images in <code>GENERAL</code>.</p>
-<p>Grid point (i, j) is the corner plus i parts of one edge and j of the other, and the normal is the edges' cross product,
-normalized: the order of the two edges decides which way a patch faces. The same vertices and indices are the raster
-pass's vertex and index buffers (Step 10) and the bottom level's triangles, so the rays meet what the camera sees: two
-<code>HostBuffer</code>s (a host-visible buffer holding the data it is given, <a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19) with the
-usages build input, read only, and shader device address, and the vertex or the index usage. A <code>TriangleMeshDesc</code> names
-the two buffers by address, with their counts, the vertex stride and format and the index type; <code>ValidateTriangles</code>
-lists what would stop a build, and <code>DescribeTriangles</code> turns the mesh into a build's geometry
-(<a href="114-acceleration-structure-basics.html#step-8">Lesson 114</a>, Step 8). <code>BuildBottomLevel</code> builds the bottom level from it; <code>MakeInstance</code> makes one
-<span class="no-term">instance</span> of it with the identity (<a href="114-acceleration-structure-basics.html#step-9">Lesson 114</a>, Step 9), and <code>BuildTopLevel</code> builds the top
-level of that instance (<a href="118-as-memory-management.html#step-10">Lesson 118</a>, Step 10). <a href="146-restir-for-direct-light.html#step-10">Lesson 146</a>'s App A built its
-scene the same way (Step 10 there).</p>
-<p>A bounce ray must know what it hit. One <span class="no-term">instance</span> means one custom index for everything, so Step 12's shader asks for
-the number of the triangle in the bottom level, and a storage buffer of records, one a triangle in the mesh's order,
+<p><strong>The contract.</strong> <code>"scene"</code> makes one mesh of all 48 patches in the README's order. Each patch gives its grid points
+as <code>Common::Vertex3D</code> (the position, the patch's normal, the <span class="no-term">surface</span>'s number in <code>uv.x</code>). Then each piece of the
+grid gives the triangles (a, b, c) and (a, c, d) and two records, each the normal and the <span class="no-term">surface</span>'s number. It
+builds one bottom level of the mesh and a top level of one <span class="no-term">instance</span> of it, keeps both, and logs
+<code>the courtyard: 48 patches, N vertices, M triangles</code>. It returns <code>InvalidArgument</code> for a mesh <code>ValidateTriangles</code>
+finds a problem in, and a failed build as it was. <code>"images"</code> makes nine images (the albedo, position, normal and depth
+of the G-<span class="no-term">buffer</span>, the sunlight, the bounce, ping, pong and the picture) and a uniform buffer of one <code>Scene</code>, the
+README's block of 112 bytes. <code>"sets"</code> writes set 0: binding 0 the block, 1 the top level, 2 the records, 3 to 8 the
+albedo, position, normal, sunlight, bounce and picture as storage images in <code>GENERAL</code>.</p>
+<p>Grid point (i, j) is the corner plus i parts of one edge and j of the other. The normal is the edges' cross product,
+normalized, so the order of the two edges decides which way a patch faces. The same vertices and indices are the
+raster pass's vertex and index buffers (Step 10) and the bottom level's triangles, so the rays meet what the camera
+sees. They are two <code>HostBuffer</code>s (a host-visible buffer holding the data it is given, <a href="15-buffers-and-staging.html#step-19">Lesson 15</a>,
+Step 19) with the usages build input, read only, and shader device address, and the vertex or the index usage. A
+<code>TriangleMeshDesc</code> names the two buffers by address, with their counts, the vertex stride and format and the index
+type. <code>ValidateTriangles</code> lists what would stop a build, and <code>DescribeTriangles</code> turns the mesh into a build's
+geometry (<a href="114-acceleration-structure-basics.html#step-8">Lesson 114</a>, Step 8). <code>BuildBottomLevel</code> builds the bottom level from it; <code>MakeInstance</code>
+makes one <span class="no-term">instance</span> of it with the identity (<a href="114-acceleration-structure-basics.html#step-9">Lesson 114</a>, Step 9), and <code>BuildTopLevel</code> builds
+the top level of that instance (<a href="118-as-memory-management.html#step-10">Lesson 118</a>, Step 10). <a href="146-restir-for-direct-light.html#step-10">Lesson 146</a>'s App A
+built its scene the same way (Step 10 there).</p>
+<p>A bounce ray must know what it hit. One <span class="no-term">instance</span> means one custom index for everything, so Step 12's shader asks
+for the number of the triangle in the bottom level. A storage buffer of records, one a triangle in the mesh's order,
 gives that triangle's normal and <span class="no-term">surface</span>.</p>
-<p>The G-<span class="no-term">buffer</span>'s images are written by the raster pass and read by compute shaders, so each is a colour attachment and
-a storage image: the albedo <code>R8G8B8A8_UNORM</code>, the position <code>R32G32B32A32_SFLOAT</code>, the normal <code>R16G16B16A16_SFLOAT</code>; the
-depth is <code>D32_SFLOAT</code>. Each of those formats must support both uses on every Vulkan GPU (the specification's tables of
-required format features). The sunlight, the bounce, ping and pong are <code>R16G16B16A16_SFLOAT</code> storage images, and the
-picture is the target's size, as the README lists them. Ping and pong are not in set 0: Step 13 gives the <span class="no-term">filter</span> a
-set of its own.</p>
+<p>The G-<span class="no-term">buffer</span>'s images are written by the raster pass and read by compute shaders, so each is a colour attachment
+and a storage image. The albedo is <code>R8G8B8A8_UNORM</code>, the position <code>R32G32B32A32_SFLOAT</code>, the normal
+<code>R16G16B16A16_SFLOAT</code>. The depth is <code>D32_SFLOAT</code>. Each of those formats must support both uses on every Vulkan GPU
+(the specification's tables of required format features). The sunlight, the bounce, ping and pong are
+<code>R16G16B16A16_SFLOAT</code> storage images, and the picture is the target's size, as the README lists them. Ping and pong
+are not in set 0: Step 13 gives the <span class="no-term">filter</span> a set of its own.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>How many vertices and triangles do the 48 patches make?</p><details><summary>The answer</summary><p>986 and 1,220. The floor's 36 patches are 4 by 4: 25 vertices and 32 triangles each, 900 and 1,152. The two walls are 4 by 2: 15 and 16 each. The boxes' eight sides are 1 by 2, 6 and 4 each, and their two tops 1 by 1, 4 and 2: 56 and 36. The app logs <code>the courtyard: 48 patches, 986 vertices, 1220 triangles</code> (<a href="renders/154/stepruns.out"><code>renders/stepruns.out</code></a>).</p></details></li><li><p>A ray meets the red wall. What is the smallest triangle number it can report?</p><details><summary>The answer</summary><p>1,152: the floor's triangles come first, 0 to 1,151, and the red wall is patch 36. Record 1,152 holds the normal (1, 0, 0) and <span class="no-term">surface</span> 1.</p></details></li><li><p>The tall box's top has the edges (1.2, 0, 0) and (0, 0, -1.2). Which way is its normal?</p><details><summary>The answer</summary><p>Up: the cross product is (0, 1.44, 0). With the edges in the other order it would point down, and the sun would never light it.</p></details></li><li><p>The records written in another order than the triangles?</p><details><summary>The answer</summary><p>A hit takes another triangle's normal and <span class="no-term">surface</span>, and so another patch's albedo. No run here measured it: checked only by reading.</p></details></li><li><p>The <span class="no-term">surface</span>'s number left out of <code>uv.x</code>?</p><details><summary>The answer</summary><p>Step 10's raster pass picks the albedo by it: every <span class="no-term">surface</span> would take <span class="no-term">surface</span> 0's, the floor's grey. Run a22 measured that from the shader's side: 16 of 19, the blue box the floor's grey.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The block in the README's order, held to 112 bytes by a <code>static_assert</code>: std140 is how the shaders
-read it. The images under names of their slots, so that Step 10's graph can speak of them by slot: an enum of nine and a
+read it. The images under names of their slots, so Step 10's graph can speak of them by slot: an enum of nine and a
 table of formats and usages is one way. Checked only by reading.</p>
 <p><strong>Write</strong> the steps <code>"scene"</code>, <code>"images"</code> and <code>"sets"</code>, the README's table of patches, the camera and the sun as
 constants in the unnamed namespace, the struct <code>Scene</code>, and the members they fill.</p>
@@ -1591,40 +1609,45 @@ std::optional&lt;FrameGraph::Barrier&gt; toRead = FrameGraph::BarrierFor(Usage::
 std::optional&lt;FrameGraph::Barrier&gt; again = FrameGraph::BarrierFor(Usage::StorageRead, Usage::StorageRead);        // nothing: a read after a read
 uint32_t recorded = 4u + 3u;  // 7: the G-buffer's four first uses, then the compose's albedo, position and picture
 </code></pre>
-<p><strong>The contract.</strong> A private <code>Pass(cb, uses)</code> takes a list of (slot, <code>FrameGraph::Usage</code>) and, for each: at the slot's
+<p><strong>The contract.</strong> A private <code>Pass(cb, uses)</code> takes a list of (slot, <code>FrameGraph::Usage</code>). For each: at the slot's
 first use in the frame, a barrier from no stage and <code>UNDEFINED</code> to <code>StageAccessFor(usage)</code>; else
 <code>BarrierFor(last use, this use)</code>, and nothing when that is empty. It remembers every use, records all the pass's
-barriers in one <code>vkCmdPipelineBarrier2</code>, and adds their number to a count the frame sets to 0. Each frame: the block
-(the matrix above, the eye, the sun, the frame's number, the samples, the <span class="no-term">view</span>'s side), written and flushed; <code>Pass</code>
-of the albedo, position and normal as <code>ColourAttachment</code> and the depth as <code>DepthAttachment</code>; the G-<span class="no-term">buffer</span> drawn over
-the <span class="no-term">view</span>; <code>Pass</code> of the albedo and position as <code>StorageRead</code> and the picture as <code>StorageWrite</code>; the compose
-dispatched over the picture; the picture blitted onto the target; on frame 0 the line
-<code>the graph recorded N image barriers</code>.</p>
+barriers in one <code>vkCmdPipelineBarrier2</code>, and adds their number to a count the frame sets to 0. Each frame:</p>
+<ul>
+<li>the block (the matrix above, the eye, the sun, the frame's number, the samples, the <span class="no-term">view</span>'s side), written and
+  flushed;</li>
+<li><code>Pass</code> of the albedo, position and normal as <code>ColourAttachment</code> and the depth as <code>DepthAttachment</code>;</li>
+<li>the G-<span class="no-term">buffer</span> drawn over the <span class="no-term">view</span>;</li>
+<li><code>Pass</code> of the albedo and position as <code>StorageRead</code> and the picture as <code>StorageWrite</code>;</li>
+<li>the compose dispatched over the picture;</li>
+<li>the picture blitted onto the target;</li>
+<li>on frame 0 the line <code>the graph recorded N image barriers</code>.</li>
+</ul>
 <details><summary>Deeper: what Lesson 66&#x27;s functions give</summary><p><a href="66-the-render-graph-part-two.html#step-7">Lesson 66</a>'s <code>Usage</code> (Step 7 there) says what a pass does with an image, and <code>StageAccessFor</code> gives
 the stage, the access and the layout that use needs. <code>BarrierFor(before, after)</code> (<a href="66-the-render-graph-part-two.html#step-9">Lesson 66</a>, Step 9)
 gives the barrier between two uses: its source the earlier use's stage and its writes, its destination the later use's
 stage and access, the old and new layouts. When both only read in one layout it gives nothing
 (<a href="66-the-render-graph-part-two.html#step-8">Lesson 66</a>, Step 8), and the graph records nothing. A barrier recorded where <code>BarrierFor</code> gives
-none draws no word from the layer: in run a17 only the strip's count of ticks fails (Lesson 66, Step 4 saw the layer
-silent about a barrier of zeros). At a slot's first use in a
-frame nothing the image held is kept, which is right here: every image is written before it is read.</p></details>
+none draws no word from the layer. In run a17 only the strip's count of ticks fails (Lesson 66, Step 4 saw the layer
+silent about a barrier of zeros). At a slot's first use in a frame nothing the image held is kept, which is right
+here: every image is written before it is read.</p></details>
 <p>The G-<span class="no-term">buffer</span> pass is dynamic rendering of three colour attachments and the depth over the <span class="no-term">view</span>'s square, in the
-layouts <code>StageAccessFor</code> gave, so that the graph and the rendering agree. The position is cleared to w = -1, by which
+layouts <code>StageAccessFor</code> gave, so the graph and the rendering agree. The position is cleared to w = -1, by which
 every later pass tells the sky; the mesh is drawn with its vertex and index buffers, the depth test <code>LESS</code> with writes,
 no culling. <code>Perspective</code> takes its angle in radians, and the README gives 50 degrees. The compose is one invocation a
-pixel of the picture, in groups of 8 by 8: <code>DispatchFor</code> gives the number of groups that covers the picture, and
+pixel of the picture, in groups of 8 by 8. <code>DispatchFor</code> gives the number of groups that covers the picture.
 <code>ValidateDispatch</code> lists any count or size over the device's limits, which <code>QueryComputeLimits</code> reads
 (<a href="55-compute-pipelines.html#step-9">Lesson 55</a>, Steps 9 to 11). For now it shows the <span class="no-term">view</span>'s albedo with
 the README's <code>Show</code>, the sky where w is below 0, the albedo again at half size, top left of the right half, and the
 README's background elsewhere.</p>
 <p>The picture then goes to <code>TRANSFER_SRC_OPTIMAL</code> and is blitted onto the target outside the graph: Lesson 66's copy rows
 name the <code>COPY</code> stage, and a blit runs at <code>BLIT</code>, which <code>COPY</code> does not cover.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The compose reads the albedo and the position and writes the picture. How many barriers does its <code>Pass</code> record, and how many the frame?</p><details><summary>The answer</summary><p>3, and 7 with the G-<span class="no-term">buffer</span>'s 4: the albedo and the position from colour writes to the compute shader's reads, the picture from nothing. The app logs <code>the graph recorded 7 image barriers</code> (<a href="renders/154/stepruns.out"><code>renders/stepruns.out</code></a>).</p></details></li><li><p>A pass reads the position, and the next pass reads it again?</p><details><summary>The answer</summary><p>No barrier: <code>BarrierFor(StorageRead, StorageRead)</code> is empty. Recorded anyway, the strip of Step 14 shows more than 20 ticks, 18 of 19 (run a17).</p></details></li><li><p><code>Pass</code> forgets each slot's last use, and takes every use from <code>UNDEFINED</code>?</p><details><summary>The answer</summary><p>Stage 4 stops: the layer reports <code>WRITE_AFTER_WRITE</code> and <code>WRITE_AFTER_READ</code> hazards (run a18, on the finished app).</p></details></li><li><p>Only each slot's first transition recorded, and no barrier between passes?</p><details><summary>The answer</summary><p>Stage 4 stops: images in the wrong layout ("Cannot use VkImage ... with specific layout VK_IMAGE_LAYOUT_GENERAL") and <code>READ_AFTER_WRITE</code> hazards, 26 errors in the run (run a16).</p></details></li><li><p>The compose's read given as <code>SampledTexture</code>?</p><details><summary>The answer</summary><p><code>StageAccessFor</code> then asks for <code>SHADER_READ_ONLY_OPTIMAL</code>, which an image made without sampled usage cannot take, and the storage descriptor wants <code>GENERAL</code>: the layer reports both in every frame, and stage 4 stops (run a15, measured on the finished app's read of the <span class="no-term">filter</span>'s result).</p></details></li><li><p>The G-<span class="no-term">buffer</span> drawn without the depth test?</p><details><summary>The answer</summary><p>The last triangle drawn wins: the tall box's back face comes out over its front, 18 of 19 (run a01).</p></details></li><li><p>Where is the albedo's pixel (172, 280) in the picture?</p><details><summary>The answer</summary><p>At (598, 140): half of (172, 280) is (86, 140), and the right half starts at x = 512. The spec reads the blue box there.</p></details></li></ol></div>
-<p><strong>Also required.</strong> The position's clear w = -1, and the rendering's layouts <code>StageAccessFor</code>'s. The picture's blit
-outside the graph. No run here changed them: checked only by reading.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The compose reads the albedo and the position and writes the picture. How many barriers does its <code>Pass</code> record, and how many the frame?</p><details><summary>The answer</summary><p>3, and 7 with the G-<span class="no-term">buffer</span>'s 4: the albedo and the position from colour writes to the compute shader's reads, the picture from nothing. The app logs <code>the graph recorded 7 image barriers</code> (<a href="renders/154/stepruns.out"><code>renders/stepruns.out</code></a>).</p></details></li><li><p>A pass reads the position, and the next pass reads it again?</p><details><summary>The answer</summary><p>No barrier: <code>BarrierFor(StorageRead, StorageRead)</code> is empty. Recorded anyway, the strip of Step 14 shows more than 20 ticks, 18 of 19 (run a17).</p></details></li><li><p><code>Pass</code> forgets each slot's last use, and takes every use from <code>UNDEFINED</code>?</p><details><summary>The answer</summary><p>Stage 4 stops: the layer reports <code>WRITE_AFTER_WRITE</code> and <code>WRITE_AFTER_READ</code> hazards (run a18, on the finished app).</p></details></li><li><p>Only each slot's first transition recorded, and no barrier between passes?</p><details><summary>The answer</summary><p>Stage 4 stops: images in the wrong layout ("Cannot use VkImage ... with specific layout VK_IMAGE_LAYOUT_GENERAL") and <code>READ_AFTER_WRITE</code> hazards, 26 errors in the run (run a16).</p></details></li><li><p>The compose's read given as <code>SampledTexture</code>?</p><details><summary>The answer</summary><p><code>StageAccessFor</code> then asks for <code>SHADER_READ_ONLY_OPTIMAL</code>, which an image made without sampled usage cannot take, and the storage descriptor wants <code>GENERAL</code>. The layer reports both in every frame, and stage 4 stops (run a15, measured on the finished app's read of the <span class="no-term">filter</span>'s result).</p></details></li><li><p>The G-<span class="no-term">buffer</span> drawn without the depth test?</p><details><summary>The answer</summary><p>The last triangle drawn wins: the tall box's back face comes out over its front, 18 of 19 (run a01).</p></details></li><li><p>Where is the albedo's pixel (172, 280) in the picture?</p><details><summary>The answer</summary><p>At (598, 140): half of (172, 280) is (86, 140), and the right half starts at x = 512. The spec reads the blue box there.</p></details></li></ol></div>
+<p><strong>Also required.</strong> The position cleared to w = -1, and the rendering in the layouts <code>StageAccessFor</code> gives. The
+picture's blit outside the graph. No run here changed them: checked only by reading.</p>
 <p><strong>Write</strong> <code>Pass</code>, the step <code>"pipelines"</code> (the G-<span class="no-term">buffer</span>'s graphics pipeline, the groups, the compose's pipeline), the
-frame in place of Step 8's clear, and the three shaders as the README declares them: <code>gbuffer.vert</code> passes the world
-position, the normal and the <span class="no-term">surface</span> on; <code>gbuffer.frag</code> writes the <span class="no-term">surface</span>'s albedo, the position with the
+frame in place of Step 8's clear, and the three shaders as the README declares them. <code>gbuffer.vert</code> passes the world
+position, the normal and the <span class="no-term">surface</span> on. <code>gbuffer.frag</code> writes the <span class="no-term">surface</span>'s albedo, the position with the
 <span class="no-term">surface</span> in w, and the normal.</p>
 <details><summary>Need a reminder? std::optional and std::initializer_list</summary><p>A <code>std::optional&lt;T&gt;</code> holds a <code>T</code> or nothing: <code>if (x)</code> asks which, and <code>*x</code> or <code>x-&gt;member</code> reads the value. <code>BarrierFor</code>
 returns one, empty when no barrier is needed. A parameter of type <code>std::initializer_list&lt;T&gt;</code> takes a braced list at the
@@ -2297,7 +2320,7 @@ void main()
 <p>The second pass: <code>direct.comp</code>, new, writes into the sunlight image how much sunlight reaches each pixel's point. The
 compose lights the <span class="no-term">view</span> by it, and shows it at half size, top right.</p>
 <p><strong>The maths, whole.</strong> The G-<span class="no-term">buffer</span> gives each pixel its point <code>p</code> and its normal <code>n</code>; the block gives the unit
-direction to the sun. A <span class="no-term">surface</span> facing the sun squarely gets all of its light, and one turned away from it gets the
+direction to the sun. A <span class="no-term">surface</span> facing the sun squarely gets all its light, and one turned away from it gets the
 cosine of the angle between <code>n</code> and the direction: <code>max(dot(n, toSun), 0)</code>. Facing away, the dot product at or below 0,
 the point gets nothing, and no ray is needed.</p>
 <p>A point that faces the sun still gets nothing when something stands between them. One ray query answers that: from the
@@ -2307,8 +2330,8 @@ when the committed intersection, the hit the query kept when its walk ended, is 
 <p>The ray must not start on the <span class="no-term">surface</span> itself. The G-<span class="no-term">buffer</span>'s point is rounded, and may lie a float's step under
 the floor: a ray from there can meet the floor's own triangle. <a href="129-traced-shadow-integration.html#step-8">Lesson 129</a>'s <code>OffsetRayOrigin</code> (Step
 8 there), in GLSL as the README gives it (<a href="132-where-the-seams-show.html#step-12">Lesson 132</a>, Step 12), <span class="no-term">moves</span> the start off along the
-normal: for each coordinate, 256 float steps times the normal's part along it, or that part over 65,536 where the
-coordinate is under 1/32. The ray then starts at tMin 0.</p>
+normal. Each coordinate shifts 256 float steps times the normal's part along it, or that part over 65,536
+where the coordinate is under 1/32. The ray then starts at tMin 0.</p>
 <p>The sunlight image holds <code>(sun, sun, sun, 1)</code>, and 0 for the sky, where the position's w is below 0. Pixel (256, 316) of
 the <span class="no-term">view</span>, a point of the floor 1 m from the tall box's foot, on the CPU, with your engine's
 <code>RayTracing::OffsetRayOrigin</code> (a <code>RayTracing::Vec3</code> is three floats):</p>
@@ -2329,15 +2352,21 @@ bounced light reaches it.</p></div></details></div>
 <div class="practice frg-question" data-answer="2.70" data-tol="0.01"><div class="practice-q"><p><strong>The shadow's length.</strong> The tall box is 2 m high. How far from its top edge's foot does its shadow reach on the floor?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>A ray from the shadow's tip to the box's top edge rises 2 m. How far does it travel across the floor while it rises
 0.595 for each unit of its length?</p></div><div class="frg-full"><p>Across the floor the sun's direction covers <code>sqrt(0.757^2 + 0.270^2) = 0.804</code> for each 0.595 it rises:
 <code>2 / 0.595 x 0.804 = 2.70</code> m. The trace's point is inside it: its ray met the box's front 1.03 m up.</p></div></details></div>
-<p><strong>Write</strong> <code>direct.comp</code> as the README declares it (the block, the top level, the position, the normal and the sunlight),
-with <code>OffsetRayOrigin</code> and a function of your own that says whether the sun is seen from a point. Its edge cases: a
-pixel outside the <span class="no-term">view</span>'s square is left alone; the sky gets 0; a point facing away gets 0 without a ray; the ray
-starts at <code>OffsetRayOrigin(p, n)</code> with tMin 0, never at <code>p</code>. In C++: the sun's pipeline and pass, and in <code>compose.comp</code>
-the <span class="no-term">view</span> as <code>Show</code> of the albedo times the README's <code>kSun</code> times the sunlight, and the sunlight at half size, top
+<p><strong>Write</strong> <code>direct.comp</code> as the README declares it (the block, the top level, the position, the normal and the
+sunlight). Give it <code>OffsetRayOrigin</code> and a function of your own that says whether the sun is seen from a point. Its
+edge cases:</p>
+<ul>
+<li>a pixel outside the <span class="no-term">view</span>'s square is left alone;</li>
+<li>the sky gets 0;</li>
+<li>a point facing away gets 0 without a ray;</li>
+<li>the ray starts at <code>OffsetRayOrigin(p, n)</code> with tMin 0, never at <code>p</code>.</li>
+</ul>
+<p>In C++: the sun's pipeline and pass, and in <code>compose.comp</code> the <span class="no-term">view</span> as <code>Show</code> of the albedo times the README's
+<code>kSun</code> times the sunlight, and the sunlight at half size, top
 right.</p>
 <p><strong>The contract.</strong> Between the G-<span class="no-term">buffer</span> and the compose, the sun's pass reads the position and the normal and writes
 the sunlight, and the compose reads the sunlight too: the log says <code>the graph recorded 10 image barriers</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The shadow ray started at the point itself, not at <code>OffsetRayOrigin</code>?</p><details><summary>The answer</summary><p>The open floor is speckled with false shadow: "The shadows: no speckles on the open floor" fails, a spread of 0.2980 where at most 0.0020 is let through, 16 of 19 (run a03, shown in Step 6).</p></details></li><li><p>No shadow ray: the cosine alone?</p><details><summary>The answer</summary><p>The tall box's shadow is gone: "The shadows: the tall box's shadow on the floor" reads 152 there, the sunlit floor's byte, 17 of 19 (run a02).</p></details></li><li><p>How many image barriers does the graph record now?</p><details><summary>The answer</summary><p>10. The sun's pass records 3: the position and the normal from the G-<span class="no-term">buffer</span>'s colour writes to its reads, and the sunlight from nothing. The compose records 3 again: the albedo, the sunlight, the picture; the position needs none the second time (<a href="renders/154/stepruns.out"><code>renders/stepruns.out</code></a>: 10).</p></details></li><li><p>Where does <code>OffsetRayOrigin</code> start a ray from the white wall's point (-2.77, 0.33, -3)?</p><details><summary>The answer</summary><p>At z = -2.99994: 256 float steps off the wall, each 0.00000024 at 3, along the normal (0, 0, 1). x and y stay, since the normal has nothing along them.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The shadow ray started at the point itself, not at <code>OffsetRayOrigin</code>?</p><details><summary>The answer</summary><p>The open floor is speckled with false shadow. "The shadows: no speckles on the open floor" fails, a spread of 0.2980 where at most 0.0020 is let through, 16 of 19 (run a03, shown in Step 6).</p></details></li><li><p>No shadow ray: the cosine alone?</p><details><summary>The answer</summary><p>The tall box's shadow is gone: "The shadows: the tall box's shadow on the floor" reads 152 there, the sunlit floor's byte, 17 of 19 (run a02).</p></details></li><li><p>How many image barriers does the graph record now?</p><details><summary>The answer</summary><p>10. The sun's pass records 3: the position and the normal from the G-<span class="no-term">buffer</span>'s colour writes to its reads, and the sunlight from nothing. The compose records 3 again: the albedo, the sunlight, the picture. The position needs none the second time (<a href="renders/154/stepruns.out"><code>renders/stepruns.out</code></a> says 10).</p></details></li><li><p>Where does <code>OffsetRayOrigin</code> start a ray from the white wall's point (-2.77, 0.33, -3)?</p><details><summary>The answer</summary><p>At z = -2.99994: 256 float steps off the wall, each 0.00000024 at 3, along the normal (0, 0, 1). x and y stay, since the normal has nothing along them.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which of the query's two flags makes it stop at the first triangle it meets?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>After the walk, which intersection do you ask about: the committed one, or the candidate?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154a/Source/Courtyard.cpp</code></p><pre><code>#include "Courtyard.hpp"
 
 #include &lt;Common/Maths.hpp&gt;
@@ -3034,22 +3063,22 @@ rays leave its point, and the bounce is the mean of what they bring back.</p>
 the <span class="no-term">surface</span>'s albedo times what comes back along it: the cosine and the 1 / pi cancel
 (<a href="135-the-rendering-equation.html#step-2">Lesson 135</a>, Step 2). The compose multiplies by the albedo, so the bounce image holds the mean of
 what came back. From two numbers <code>r</code> and <code>turn</code> in [0, 1): <code>phi = 2 pi turn</code>, and the direction is
-<code>normalize(t cos(phi) sqrt(r) + b sin(phi) sqrt(r) + n sqrt(1 - r))</code>, with the README's tangent,
-<code>t = normalize(cross(n, up))</code>, <code>up</code> being (0, 1, 0), or (1, 0, 0) where <code>n</code>'s y is 0.9 or more either way, and
+<code>normalize(t cos(phi) sqrt(r) + b sin(phi) sqrt(r) + n sqrt(1 - r))</code>. The README's tangent is
+<code>t = normalize(cross(n, up))</code>, with <code>up</code> (0, 1, 0), or (1, 0, 0) where <code>n</code>'s y is 0.9 or more either way, and
 <code>b = cross(n, t)</code>. <code>sqrt(1 - r)</code> is the cosine of the ray's angle to the normal.</p>
-<p>The two numbers come from the pixel's own stream: Lesson 139's PCG in GLSL as the README gives it, the stream
-<code>PixelRng(x, y, view, frame)</code> (<a href="139-random-numbers-per-pixel.html#step-10">Lesson 139</a>, Step 10), made once a pixel, <code>r</code> then <code>turn</code> for each
-ray, the state passed <code>inout</code>. Neighbouring pixels draw different directions, so the bounce is noise around the right
-mean.</p>
+<p>The two numbers come from the pixel's own stream: Lesson 139's PCG in GLSL as the README gives it. The stream
+<code>PixelRng(x, y, view, frame)</code> (<a href="139-random-numbers-per-pixel.html#step-10">Lesson 139</a>, Step 10) is made once a pixel, <code>r</code> then <code>turn</code> for
+each ray, the state passed <code>inout</code>. Neighbouring pixels draw different directions, so the bounce is noise around the
+right mean.</p>
 <p>What a ray brings back: the ray is one query from <code>OffsetRayOrigin(p, n)</code>, opaque, walked to its end. Nothing committed
 is the sky, <code>kSky</code>, the same in every direction. Otherwise the committed triangle's number,
 <code>rayQueryGetIntersectionPrimitiveIndexEXT</code>, gives its record (Step 9): the normal, turned round when the ray met a wall
 from behind (<code>dot(m, d) &gt; 0</code>), and the <span class="no-term">surface</span>. The hit point is the start plus the direction times the committed
 distance. The hit is lit by the sun only if its cosine is above 0 and a second ray, from the hit towards the sun, meets
 nothing: then the ray brings <code>kAlbedo[surface] x kSun x cosine</code>, else 0.</p>
-<p>Pixel (246, 228) of the <span class="no-term">view</span> in frame 2, the frame <code>RunApps</code> captures: the white wall near the red wall, 0.33 m
-above the floor, where the sun never reaches (<code>PathTracing::PixelRng</code> and <code>NextFloat</code> are your engine's, Lesson 139's;
-<code>kPi</code> is the README's constant):</p>
+<p>Pixel (246, 228) of the <span class="no-term">view</span> in frame 2, the frame <code>RunApps</code> captures: the white wall near the red wall,
+0.33 m above the floor, where the sun never reaches. <code>PathTracing::PixelRng</code> and <code>NextFloat</code> are your engine's, Lesson
+139's; <code>kPi</code> is the README's constant:</p>
 <pre><code>PathTracing::Rng rng = PathTracing::PixelRng(246u, 228u, 512u, 2u);         // pixel (246, 228) in frame 2: the white wall, in shadow
 float r = PathTracing::NextFloat(rng), turn = PathTracing::NextFloat(rng);  // 0.2677 and 0.7871: the first ray's two numbers
 glm::vec3 n{0.f, 0.f, 1.f}, t = glm::normalize(glm::cross(n, glm::vec3{0.f, 1.f, 0.f})), b = glm::cross(n, t);  // t (-1, 0, 0), b (0, -1, 0)
@@ -3069,15 +3098,21 @@ bounce as traced is noisy" checks that it is.</p>
 <div class="practice frg-question" data-answer="1048576" data-tol="0"><div class="practice-q"><p><strong>The rays of a frame.</strong> The <span class="no-term">view</span> is 512 by 512 and <code>--samples</code> is 2. How many rays at most does this pass ask in a
 frame, the hits' rays towards the sun included?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Each bounce ray may ask one more, from its hit.</p></div><div class="frg-full"><p><code>512 x 512 x 2 x 2 = 1,048,576</code>: two bounce rays a pixel, and one towards the sun from each hit that faces it. Fewer in
 fact: the sky's pixels ask none, and a ray that meets the sky or a <span class="no-term">surface</span> turned from the sun asks no second.</p></div></details></div>
-<p><strong>Write</strong> <code>bounce.comp</code> as the README declares it, with its constants, the generator's four functions,
-<code>OffsetRayOrigin</code>, a function for a direction about a normal, Step 11's function for the sun, and one for what a ray
-brings back. Its edge cases: the sky's pixels store 0; the stream is made once a pixel, before the rays; a record's
-normal is turned to face the ray; a hit turned from the sun, or one that does not see it, brings 0; the sum is divided
-by the samples. In C++: the bounce's pipeline and pass, and in <code>compose.comp</code> the bounce added to the sun's light
+<p><strong>Write</strong> <code>bounce.comp</code> as the README declares it, with its constants, the generator's four functions and
+<code>OffsetRayOrigin</code>. Add a function for a direction about a normal, Step 11's function for the sun, and one for what a
+ray brings back. Its edge cases:</p>
+<ul>
+<li>the sky's pixels store 0;</li>
+<li>the stream is made once a pixel, before the rays;</li>
+<li>a record's normal is turned to face the ray;</li>
+<li>a hit turned from the sun, or one that does not see it, brings 0;</li>
+<li>the sum is divided by the samples.</li>
+</ul>
+<p>In C++: the bounce's pipeline and pass, and in <code>compose.comp</code> the bounce added to the sun's light
 before the albedo multiplies, and shown at half size, bottom left.</p>
 <p><strong>The contract.</strong> After the sun's pass, the bounce's pass reads the position and the normal and writes the bounce, and
 the compose reads the bounce too: 12 image barriers a frame (By hand).</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A bounce ray brings back the sunlight on what it met, without that <span class="no-term">surface</span>'s albedo?</p><details><summary>The answer</summary><p>The red wall bounces white light, (1.363, 1.287, 1.136) for (1.090, 0.154, 0.114): no red on the floor beside it, and the bounce too bright, 0.5049, 13 of 19 (run a04).</p></details></li><li><p>The same stream in every pixel?</p><details><summary>The answer</summary><p>Every pixel draws the same two directions: the bounce comes out in even patches, its spread 0.0000 where the noise check wants at least 0.02, 13 of 19 (run a05).</p></details></li><li><p>The sun counted at a hit without the second ray?</p><details><summary>The answer</summary><p>Every hit that faces the sun counts as lit, in a shadow too, so the shadowed walls get light they should not: the white wall in the shadow 0.5216 for 0.2976, 17 of 19 (run a06).</p></details></li><li><p>The record found by <code>rayQueryGetIntersectionInstanceCustomIndexEXT</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "OpRayQueryGetIntersectionPrimitiveIndexKHR does not appear in the compiled shader" (run a08). There is one <span class="no-term">instance</span>, so every hit would take record 0, the floor's.</p></details></li><li><p>No ray at all, the bounce taken as the sky's light?</p><details><summary>The answer</summary><p>Stage 3 stops: "OpRayQueryInitializeKHR does not appear in the compiled shader" (run a24).</p></details></li><li><p>Both rays of a pixel meet the sky. What is its bounce?</p><details><summary>The answer</summary><p><code>kSky</code>, (0.16, 0.22, 0.34), a brightness of 0.24. Pixel (256, 316), the floor in the tall box's shadow, is one in frame 2.</p></details></li><li><p>How many image barriers now?</p><details><summary>The answer</summary><p>12: the bounce's pass adds 1, its own image from nothing (the position and the normal were last read), and the compose's read of the bounce 1.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A bounce ray brings back the sunlight on what it met, without that <span class="no-term">surface</span>'s albedo?</p><details><summary>The answer</summary><p>The red wall bounces white light, (1.363, 1.287, 1.136) for (1.090, 0.154, 0.114): no red on the floor beside it, and the bounce too bright, 0.5049, 13 of 19 (run a04).</p></details></li><li><p>The same stream in every pixel?</p><details><summary>The answer</summary><p>Every pixel draws the same two directions: the bounce comes out in even patches, its spread 0.0000 where the noise check wants at least 0.02, 13 of 19 (run a05).</p></details></li><li><p>The sun counted at a hit without the second ray?</p><details><summary>The answer</summary><p>Every hit that faces the sun counts as lit, in a shadow too, so the shadowed walls get light they should not. The white wall in the shadow is 0.5216 for 0.2976, 17 of 19 (run a06).</p></details></li><li><p>The record found by <code>rayQueryGetIntersectionInstanceCustomIndexEXT</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "OpRayQueryGetIntersectionPrimitiveIndexKHR does not appear in the compiled shader" (run a08). There is one <span class="no-term">instance</span>, so every hit would take record 0, the floor's.</p></details></li><li><p>No ray at all, the bounce taken as the sky's light?</p><details><summary>The answer</summary><p>Stage 3 stops: "OpRayQueryInitializeKHR does not appear in the compiled shader" (run a24).</p></details></li><li><p>Both rays of a pixel meet the sky. What is its bounce?</p><details><summary>The answer</summary><p><code>kSky</code>, (0.16, 0.22, 0.34), a brightness of 0.24. Pixel (256, 316), the floor in the tall box's shadow, is one in frame 2.</p></details></li><li><p>How many image barriers now?</p><details><summary>The answer</summary><p>12: the bounce's pass adds 1, its own image from nothing (the position and the normal were last read), and the compose's read of the bounce 1.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which built-in gives the number of the triangle a query committed, and which the number of its <span class="no-term">instance</span>?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A ray from inside the courtyard meets a wall from the front. What if it met it from behind: which way must the normal
 point for the sun's cosine to be right?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154a/Source/Courtyard.cpp</code></p><pre><code>#include "Courtyard.hpp"
 
@@ -3887,12 +3922,12 @@ the B3 spline, (1/16, 1/4, 3/8, 1/4, 1/16) across times the same down. In pass i
 (<a href="151-the-denoiser-pass.html#step-8">Lesson 151</a>, Steps 8 and 10).</p>
 <p>A plain mean would smear light across edges, so each tap also counts by how like this pixel it is, with
 <a href="151-the-denoiser-pass.html#step-9">Lesson 151</a>'s two guides (Step 9 there). By depth:
-<code>exp(-|zP - zQ| / max(|slope| x distance, 0.0001))</code>, <code>z</code> being how far a pixel's point is from the eye, <code>distance</code> how
-many pixels away the tap is, and <code>slope</code> how much the depth changes from one pixel to the next on this pixel's
-<span class="no-term">surface</span>. By normal: <code>max(dot(nP, nQ), 0)</code> to the power 128.</p>
-<p>The slope is taken as <a href="152-the-spatiotemporal-filter.html#step-12">Lesson 152</a>'s App A takes it (Step 12 there): across, the smaller of the
-changes to the left neighbour and to the right one, so that a neighbour on another <span class="no-term">surface</span> does not count as a
-slope; down, the same; then the larger of the two. A neighbour outside the <span class="no-term">view</span> is left out.</p>
+<code>exp(-|zP - zQ| / max(|slope| x distance, 0.0001))</code>. <code>z</code> is how far a pixel's point is from the eye, and
+<code>distance</code> how many pixels away the tap is. <code>slope</code> is how much the depth changes from one pixel to the next on this
+pixel's <span class="no-term">surface</span>. By normal: <code>max(dot(nP, nQ), 0)</code> to the power 128.</p>
+<p>The slope is taken as <a href="152-the-spatiotemporal-filter.html#step-12">Lesson 152</a>'s App A takes it (Step 12 there). Across, it is the smaller of
+the changes to the left neighbour and to the right one, so a neighbour on another <span class="no-term">surface</span> does not count as a
+slope. Down, the same; then the larger of the two. A neighbour outside the <span class="no-term">view</span> is left out.</p>
 <p>The weights of the taps that count do not add up to 1 once some are skipped or weighed down, so the sum of <code>w x source</code>
 is divided by the sum of <code>w</code>. A tap outside the <span class="no-term">view</span> or on the sky is skipped; a pixel of the sky is copied as it
 is.</p>
@@ -3912,19 +3947,30 @@ float weight = PathTracing::ATrousWeight(1, 0) * byDepth * byNormal;  // 0.094 t
 <div class="practice frg-question" data-answer="0.614" data-tol="0.001"><div class="practice-q"><p><strong>Five degrees.</strong> Two normals 5 degrees apart: the normal's weight?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>cos(5 degrees)</code> is 0.99619.</p></div><div class="frg-full"><p><code>0.99619^128 = 0.614</code>. The power 128 makes the guide strict: at 10 degrees it is 0.14.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.0439" data-tol="0.0001"><div class="practice-q"><p><strong>A step in depth.</strong> <code>zP</code> 10, <code>zQ</code> 10.5, a slope of 0.02 a pixel, the tap 8 pixels away: the depth's weight?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The slope allows 0.16 over 8 pixels; the tap is 0.5 away.</p></div><div class="frg-full"><p><code>exp(-0.5 / (0.02 x 8)) = exp(-3.125) = 0.0439</code>.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.1406" data-tol="0.0001"><div class="practice-q"><p><strong>The middle tap.</strong> The kernel's weight of the pixel itself?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>3/8 across, 3/8 down.</p></div><div class="frg-full"><p><code>3/8 x 3/8 = 9/64 = 0.1406</code>. A corner tap's is <code>1/16 x 1/16 = 0.0039</code>.</p></div></details></div>
-<p><strong>Write</strong> <code>filter.comp</code> as the README declares it: the position and the normal from set 0, the source (read only) at set
-1, binding 0, the destination (write only) at set 1, binding 1, and the push block of the pass's number and its gap. Its
-edge cases: the sky's pixel copied; a tap outside the <span class="no-term">view</span> or on the sky skipped; the slope from the smaller change
-on each side, and a neighbour outside the <span class="no-term">view</span> left out; the distance of a tap <code>length(dx, dy) x gap</code>; the sum
-divided by the weights used. In C++: the <span class="no-term">filter</span>'s set layout of two storage images and its three sets, set 1 in
+<p><strong>Write</strong> <code>filter.comp</code> as the README declares it:</p>
+<ul>
+<li>the position and the normal from set 0;</li>
+<li>the source (read only) at set 1, binding 0;</li>
+<li>the destination (write only) at set 1, binding 1;</li>
+<li>the push block of the pass's number and its gap.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>the sky's pixel copied;</li>
+<li>a tap outside the <span class="no-term">view</span> or on the sky skipped;</li>
+<li>the slope from the smaller change on each side, and a neighbour outside the <span class="no-term">view</span> left out;</li>
+<li>the distance of a tap <code>length(dx, dy) x gap</code>;</li>
+<li>the sum divided by the weights used.</li>
+</ul>
+<p>In C++: the <span class="no-term">filter</span>'s set layout of two storage images and its three sets, set 1 in
 every compute pipeline's layout, and the passes in the frame.</p>
 <p><strong>The contract.</strong> Pass i of <code>--passes</code> reads its source and writes its destination, a pair bound as set 1 (bounce to
-ping, then ping to pong and pong to ping in turn), with the push constants <code>{i, 1 &lt;&lt; i}</code>; the compose reads the result
+ping, then ping to pong and pong to ping in turn), with the push constants <code>{i, 1 &lt;&lt; i}</code>. The compose reads the result
 through set 1, binding 0, as the README declares it: the set whose source the next pass would read.</p>
-<details><summary>Deeper: why a source and a destination</summary><p>A source and a destination, not ping and pong both in one set: the layer's synchronization checks read a shader's
-instructions without running them, and count a store as a write and a load as a read (<a href="68-barriers-stages-access-masks.html#step-4">Lesson 68</a>,
-Step 4). A <span class="no-term">filter</span> that could load and store both images would be taken to write both in every pass, and the graph's
-<code>StorageRead</code> of the source would not describe it. No run here measured that
+<details><summary>Deeper: why a source and a destination</summary><p>A source and a destination, not ping and pong both in one set. The reason: the layer's synchronization checks read a
+shader's instructions without running them. They count a store as a write and a load as a read
+(<a href="68-barriers-stages-access-masks.html#step-4">Lesson 68</a>, Step 4). A <span class="no-term">filter</span> that could load and store both images would be taken to write
+both in every pass, and the graph's <code>StorageRead</code> of the source would not describe it. No run here measured that
 shape: checked only by reading.</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Which pair does each of four passes bind, and which the compose?</p><details><summary>The answer</summary><p>Pass 0 bounce to ping, pass 1 ping to pong, pass 2 pong to ping, pass 3 ping to pong; the compose the pair whose source is pong. Numbering the pairs 0, 1, 2 in that order: 0 for pass 0, then <code>2 - i % 2</code>.</p></details></li><li><p>How many image barriers does a frame record now?</p><details><summary>The answer</summary><p>20: the G-<span class="no-term">buffer</span> 4, the sun 3, the bounce 1, each <span class="no-term">filter</span> pass 2 (its source from a write to a read, its destination), the compose 4 (the albedo, the sunlight, the result, the picture). The position and the normal are read by every pass after the G-<span class="no-term">buffer</span> and need a barrier only once.</p></details></li><li><p>Every pass with its taps 1 apart?</p><details><summary>The answer</summary><p>The <span class="no-term">filter</span> reaches 8 pixels, not 30, and leaves noise: "The <span class="no-term">filter</span> takes the noise out" fails, the filtered floor's spread 0.0061, 16 of 19 (run a10).</p></details></li><li><p>The sum not divided by the weights?</p><details><summary>The answer</summary><p>Wherever taps were skipped or weighed down the light falls: the filtered floor 0.2205 for 0.4736, 12 of 19 (run a09).</p></details></li><li><p>No depth weight?</p><details><summary>The answer</summary><p>The box's light comes onto the wall beside it, 0.4144 for 0.3678, 18 of 19 (run a12).</p></details></li><li><p>No normal weight?</p><details><summary>The answer</summary><p>The wall's light comes onto the floor at its foot, 0.4611 for 0.4363, 18 of 19 (run a11).</p></details></li><li><p>The <span class="no-term">view</span> lit by the bounce as traced, not the <span class="no-term">filter</span>'s result?</p><details><summary>The answer</summary><p>The shadowed wall is speckled, a spread of 0.1956 for 0.0144, 15 of 19 (run a13). Lit by the sun alone, every shadow is black, 15 of 19 (run a14).</p></details></li><li><p>On the floor in the tall box's shadow, pixel (256, 316), which way is the slope, and what is the depth's weight of a tap 8 pixels to the right?</p><details><summary>The answer</summary><p>Down the picture, 0.035 a pixel; across, the depth does not change. The tap is at nearly the same depth, and its weight is above 0.99: on one flat <span class="no-term">surface</span> the depth guide lets every tap through.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The neighbour to the right is on another <span class="no-term">surface</span>. Which of the two changes across should the slope take?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>After pass 3 of four, which image holds the result: ping or pong?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154a/Source/Courtyard.cpp</code></p><pre><code>#include "Courtyard.hpp"
@@ -4741,9 +4787,9 @@ Lesson 154a · Capstone integration: a courtyard in one frame
 <div class="bite" id="step-14" data-title="Step 14 · Every pass timed, and the strip">
 <h3><span class="num">Step 14</span>Every pass timed, and the strip</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>The last part of App A: <a href="80-timestamp-queries.html#step-9">Lesson 80</a>'s timer round every pass, and the strip under the picture, drawn
-by <code>compose.comp</code>: five bars, each pass's share of the frame before, and a tick for every image barrier the graph
-recorded. One pass's time, and the places of a bar and of the ticks:</p>
+<p>The last part of App A: <a href="80-timestamp-queries.html#step-9">Lesson 80</a>'s timer round every pass, and the strip under the picture.
+<code>compose.comp</code> draws its five bars, each pass's share of the frame before, and a tick for every image barrier
+the graph recorded. One pass's time, and the places of a bar and of the ticks:</p>
 <pre><code>std::vector&lt;std::string&gt; problems = Profiling::ValidateTimings({{&quot;G-buffer&quot;, 1.1e6}}, 30.0e6);  // none: 1.1 ms inside a frame of 30 ms
 float share = float(1.1e6 / 30.0e6);                    // 0.0367 of the frame
 int bar = std::max(4, int(share * 480.f));              // 17 of the bar's 480 pixels; never under 4, so a bar always shows
@@ -4751,28 +4797,28 @@ uint32_t firstTick = 544u, last = firstTick + 19u * 12u;  // ticks 12 apart, 8 w
 </code></pre>
 <p><strong>The contract.</strong> <code>Setup</code> gains <code>"timer"</code>: <code>QueryTimestampProperties</code> of the GPU and the graphics queue's family,
 logged, and a <code>GpuTimer</code> of six regions, one for each pass and one round the whole frame. From frame 1 on, each frame
-first reads the frame before's times with <code>Read</code>; a pass whose time and the frame's both came back, and for which
-<code>ValidateTimings</code> of that one region inside the frame's time finds no problem, gets kind 1 and its share of the frame;
-any other gets kind 2 and a share of 1. Then <code>Reset</code>, the frame's region begun, each pass between its <code>Begin</code> and <code>End</code>,
+first reads the frame before's times with <code>Read</code>. A pass gets kind 1 and its share of the frame when its time and the
+frame's both came back, and <code>ValidateTimings</code> of that one region inside the frame's time finds no problem. Any other
+gets kind 2 and a share of 1. Then <code>Reset</code>, the frame's region begun, each pass between its <code>Begin</code> and <code>End</code>,
 and the frame's region ended after the blit. The compose's push block is the README's <code>Strip</code>, 48 bytes: the five
 shares, the five kinds, the count of barriers and the number of <span class="no-term">filter</span> passes.</p>
-<details><summary>Deeper: Lesson 80&#x27;s timer, call by call</summary><p><code>QueryTimestampProperties</code> (<a href="80-timestamp-queries.html#step-8">Lesson 80</a>, Step 8) says how many nanoseconds a tick is and how many of a
-timestamp's bits are valid, for the queue the frames run on. A query must be reset before it is written, so <code>Reset</code>
-comes before the first <code>Begin</code> of the frame (<a href="80-timestamp-queries.html#step-9">Lesson 80</a>, Step 9). The framework waited on the frame's
-fence before this frame began, so the frame before's queries are written: <code>Read</code> (<a href="80-timestamp-queries.html#step-10">Lesson 80</a>, Step
-10) at the start of the next frame, before <code>Reset</code>, gives each region's nanoseconds, or nothing for one that was not
-written. <code>ValidateTimings</code> (<a href="80-timestamp-queries.html#step-11">Lesson 80</a>, Step 11) says whether a number can be a time inside the
-frame's.</p></details>
+<details><summary>Deeper: Lesson 80&#x27;s timer, call by call</summary><p><code>QueryTimestampProperties</code> (<a href="80-timestamp-queries.html#step-8">Lesson 80</a>, Step 8) says how many nanoseconds a tick is and how many of
+a timestamp's bits are valid, for the queue the frames run on. A query must be reset before it is written, so <code>Reset</code>
+comes before the first <code>Begin</code> of the frame (<a href="80-timestamp-queries.html#step-9">Lesson 80</a>, Step 9). The framework waited on the
+frame's fence before this frame began, so the frame before's queries are written. <code>Read</code>
+(<a href="80-timestamp-queries.html#step-10">Lesson 80</a>, Step 10) at the start of the next frame, before <code>Reset</code>, gives each region's
+nanoseconds, or nothing for one that was not written. <code>ValidateTimings</code> (<a href="80-timestamp-queries.html#step-11">Lesson 80</a>, Step 11) says
+whether a number can be a time inside the frame's.</p></details>
 <p>The bars' lengths are this machine's and change from run to run; no check reads one. A bar's colour says only whether
 its time was read and was a time: the pass's own colour for kind 1, red for kind 2, dark while there is none (frame 0).
 Bar k is 14 rows high from row <code>12 + 22 k</code>, starting at x = 16; the ticks stand right of the <span class="no-term">view</span>, from x = 544, one
 lit for each barrier, as the README gives them.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A region ended before it begins: its time comes back negative, or 0. What does <code>ValidateTimings</code> say?</p><details><summary>The answer</summary><p>"G-<span class="no-term">buffer</span>: not a duration; the query was probably never written": kind 2, and the G-<span class="no-term">buffer</span>'s bar is red, 18 of 19 (run a19).</p></details></li><li><p>The <span class="no-term">filter</span>'s region never ended?</p><details><summary>The answer</summary><p>Its second timestamp is never written, <code>Read</code> gives nothing for it, and its bar is red, 18 of 19 (run a20).</p></details></li><li><p>No <code>Reset</code>?</p><details><summary>The answer</summary><p>Stage 4 stops: the layer reports "query not reset" at <code>vkCmdWriteTimestamp2</code> (<code>VUID-vkCmdWriteTimestamp2-None-03864</code>), ten times before it stops repeating a message, and the run ends with exit code 1 without a capture (run a21).</p></details></li><li><p>A time of 40 ms in a frame of 30 ms?</p><details><summary>The answer</summary><p>"G-<span class="no-term">buffer</span>: longer than the frame containing it; suspect a counter wrap": kind 2. No run here produced one: checked with the engine's function alone.</p></details></li><li><p>Which x does the 21st tick start at, and when is it lit?</p><details><summary>The answer</summary><p>784. It is lit when the graph recorded more than 20 barriers: the spec reads it dark, and reads the 20th, at 772, lit. One barrier too many lights it (run a17); a graph that counts one barrier a pass counts 8, and the 20th is dark (run a23).</p></details></li><li><p>A pass that took a thousandth of the frame: how long is its bar?</p><details><summary>The answer</summary><p>4 pixels, the least: <code>0.001 x 480</code> is under half a pixel, and a bar that could not be seen could not be checked.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>Read</code> before <code>Reset</code>, and not on frame 0, when nothing has been written. The frame's region ended
-after the blit, so that it holds every pass. No run here changed them: checked only by reading.</p>
-<p><strong>Write</strong> the step <code>"timer"</code>, the struct <code>Strip</code> with its <code>static_assert</code>, a function that reads the times and fills the
-kinds and shares, the regions in the frame, the compose's push constants, and in <code>compose.comp</code> the strip's rows as the
-README gives them.</p>
+after the blit, so it holds every pass. No run here changed them: checked only by reading.</p>
+<p><strong>Write</strong> the step <code>"timer"</code>, the struct <code>Strip</code> with its <code>static_assert</code>, and a function that reads the times and
+fills the kinds and shares. Add the regions in the frame, the compose's push constants, and in <code>compose.comp</code> the
+strip's rows as the README gives them.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which region must still be open when the blit is recorded?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>On frame 0 no frame came before. What do the bars show?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154a/Source/Courtyard.cpp</code></p><pre><code>#include "Courtyard.hpp"
 
 #include &lt;Common/Maths.hpp&gt;
@@ -5587,7 +5633,7 @@ Lesson 154a · Capstone integration: a courtyard in one frame
 <div class="bite" id="step-15" data-title="Step 15 · App B: the app, its options, and a device for mesh shaders">
 <h3><span class="num">Step 15</span>App B: the app, its options, and a device for mesh shaders</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App B starts as App A did: the class, <code>main</code>, the options, one step <code>"device"</code> and the grey frame are Step 8's, with
+<p>App B starts as App A did. The class, <code>main</code>, the options, one step <code>"device"</code> and the grey frame are Step 8's, with
 another size rule, one more option and one more extension:</p>
 <pre><code>uint32_t width = 768u, height = 512u, tile = 8u, column = 256u;  // the size RunApps runs App B at
 bool refused = height &lt; 256u || height % tile != 0u || width != height + column;  // false
@@ -5595,14 +5641,14 @@ uint32_t side = height, tiles = side / tile;  // the square is 512 a side: 64 ti
 </code></pre>
 <p><strong>The contract.</strong> The constructor declares <code>--faults</code>, a choice of <code>none</code> (the default) and <code>planted</code>, then App A's
 <code>--samples</code> and <code>--passes</code>. <code>"device"</code> returns <code>InvalidArgument</code> for a height under 256 or not a multiple of 8, a width
-that is not the height plus 256, and App A's bad options; else it keeps the <span class="no-term">view</span>'s side, the height, and makes App
+that is not the height plus 256, and App A's bad options. Else it keeps the <span class="no-term">view</span>'s side, the height, and makes App
 A's device with <code>VK_EXT_mesh_shader</code> and its features <code>meshShader</code> and <code>taskShader</code> added. Each frame is Step 8's grey
 frame.</p>
 <p>The <span class="no-term">view</span> is the height's square, and the column right of it, 256 pixels wide, will hold two maps. The rate image's
 tiles are 8 by 8 pixels (Step 19), so the <span class="no-term">view</span> must be a whole number of tiles. Mesh shaders are asked for as
 <a href="90-mesh-and-task-shaders.html#step-7">Lesson 90</a>'s App A asked for them (Step 7 there); a GPU without them is not chosen.</p>
 <details><summary>Deeper: why --faults is declared now</summary><p>Nothing reads <code>--faults</code> until Step 17, and it is declared now for a reason. <code>RunApps</code> runs App B with
-<code>--faults planted</code> every time (the spec's <code>args</code> line), and the framework refuses a command line that holds an option
+<code>--faults planted</code> every time (the spec's <code>args</code> line). The framework refuses a command line that holds an option
 the app never declared: a bad command line ends the run with exit code 2, before <code>Setup</code>
 (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17). The first run that reaches stage 4 is Step 16's. <code>AddChoiceOption</code> declares
 an option that takes one of a list of words, each standing for a value of an enum, as <a href="112-verifying-gpu-driven-results.html#step-7">Lesson 112</a>'s
@@ -5746,20 +5792,24 @@ makes each kept patch's triangles, and <code>gbuffer.frag</code> is App A's. <co
 now.</p>
 <p><strong>The maths, whole.</strong> A patch can be skipped when no part of it is in <span class="no-term">view</span>. The <span class="no-term">view</span> is the space between six
 planes: left, right, top, bottom, near and far. Each plane is four numbers <code>(a, b, c, d)</code> with <code>a x + b y + c z + d</code> at
-or above 0 for a point inside. They are rows of the camera's matrix added or subtracted, row 3 plus row 0 for the left,
-row 3 less row 0 for the right, row 3 plus and less row 1 for the top and the bottom, row 2 for the near, row 3 less row
-2 for the far, each divided by the length of its <code>(a, b, c)</code> (<a href="85-compute-frustum-culling.html#step-5">Lesson 85</a>, Step 5), so that the sum is
-a distance in metres. The CPU works them out once and puts them in the block.</p>
+or above 0 for a point inside. They are rows of the camera's matrix added or subtracted:</p>
+<ul>
+<li>row 3 plus row 0 for the left, row 3 less row 0 for the right;</li>
+<li>row 3 plus and less row 1 for the top and the bottom;</li>
+<li>row 2 for the near, row 3 less row 2 for the far.</li>
+</ul>
+<p>Each is divided by the length of its <code>(a, b, c)</code> (<a href="85-compute-frustum-culling.html#step-5">Lesson 85</a>, Step 5), so the sum is a
+distance in metres. The CPU works them out once and puts them in the block.</p>
 <p>A patch's bounding sphere has its middle at the corner plus half of each edge, and half its diagonal as radius. The
-sphere is wholly outside a plane when the plane's sum at its middle is below minus the radius; a patch is culled when
+sphere is wholly outside a plane when the plane's sum at its middle is below minus the radius. A patch is culled when
 that holds for any of the six, and kept otherwise (<a href="90-mesh-and-task-shaders.html#step-8">Lesson 90</a>, Step 8, tested four sides). The test
 is on the safe side: a patch it keeps may still be out of <span class="no-term">view</span>, and a patch it culls never is in <span class="no-term">view</span>.</p>
-<p>One task workgroup of 64 invocations tests the 48 patches, invocation <code>p</code> patch <code>p</code>. Invocation 0 sets a shared count to
-0; after a <code>barrier()</code> each invocation that keeps its patch takes a slot of the payload with <code>atomicAdd</code> on the count
-and writes its patch's number there; after a second <code>barrier()</code> the workgroup calls <code>EmitMeshTasksEXT(count, 1, 1)</code>: one
-mesh workgroup for each kept patch. Mesh workgroup <code>k</code> reads its patch's number from slot <code>k</code>, and makes Step 9's grid
-from the patch's record: <code>(across + 1)(down + 1)</code> vertices and two triangles a piece of the grid, in Step 9's order, so
-that the raster and the rays agree.</p>
+<p>One task workgroup of 64 invocations tests the 48 patches, invocation <code>p</code> patch <code>p</code>. Invocation 0 sets a shared count
+to 0. After a <code>barrier()</code> each invocation that keeps its patch takes a slot of the payload with <code>atomicAdd</code> on the
+count, and writes its patch's number there. After a second <code>barrier()</code> the workgroup calls
+<code>EmitMeshTasksEXT(count, 1, 1)</code>: one mesh workgroup for each kept patch. Mesh workgroup <code>k</code> reads its patch's number
+from slot <code>k</code>. It makes Step 9's grid from the patch's record: <code>(across + 1)(down + 1)</code> vertices and two triangles a
+piece of the grid, in Step 9's order, so the raster and the rays agree.</p>
 <p>Patch 27, a floor patch near the camera, against the bottom plane:</p>
 <pre><code>glm::vec4 bottom{-0.4206f, 0.7340f, -0.5333f, 2.9272f};  // the bottom plane: row 3 less row 1 of the matrix, over its length
 glm::vec3 corner{0.f, 0.f, 4.f}, across{0.f, 0.f, 4.f}, down{4.f, 0.f, 0.f};  // patch 27: the floor under the camera's gaze
@@ -5775,26 +5825,32 @@ outside: culled.</p></div></details></div>
 <div class="practice frg-question" data-answer="25" data-tol="0"><div class="practice-q"><p><strong>A floor patch's vertices.</strong> A floor patch is cut 4 by 4. How many vertices does its mesh workgroup write?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Grid points, not pieces.</p></div><div class="frg-full"><p><code>5 x 5 = 25</code>, and <code>2 x 4 x 4 = 32</code> triangles: the largest any patch needs, and what the mesh shader declares as
 <code>max_vertices</code> and <code>max_primitives</code>.</p></div></details></div>
 <p><strong>Write</strong> <code>gbuffer.task</code> and <code>gbuffer.mesh</code> as the README declares them (the block with its six planes, the patches'
-records at binding 10, the mesh shader's outputs the inputs of <code>gbuffer.frag</code>). Their edge cases: invocations 48 to 63
-test nothing; the count is set to 0 by one invocation, before a <code>barrier()</code>; <code>EmitMeshTasksEXT</code> after a second
-<code>barrier()</code>; <code>SetMeshOutputsEXT</code> of the patch's own counts, not the largest; a mesh workgroup of 32 invocations writes
-25 vertices, so each invocation writes every vertex whose number is its own plus a multiple of 32. The array of patches
-needs a name other than <code>patch</code>: GLSL keeps that word for itself.</p>
+records at binding 10, the mesh shader's outputs the inputs of <code>gbuffer.frag</code>). Their edge cases:</p>
+<ul>
+<li>invocations 48 to 63 test nothing;</li>
+<li>the count is set to 0 by one invocation, before a <code>barrier()</code>;</li>
+<li><code>EmitMeshTasksEXT</code> after a second <code>barrier()</code>;</li>
+<li><code>SetMeshOutputsEXT</code> of the patch's own counts, not the largest;</li>
+<li>a mesh workgroup of 32 invocations writes 25 vertices, so each invocation writes every vertex whose number is its
+  own plus a multiple of 32.</li>
+</ul>
+<p>The array of patches needs a name other than <code>patch</code>: GLSL keeps that word for itself.</p>
 <p><strong>The contract.</strong> In C++, <code>Setup</code> gains <code>"shaders"</code> before the device (<code>LoadShaderCode</code> of the task and the mesh
 shader), and <code>"scene"</code>, <code>"images"</code>, <code>"sets"</code> and <code>"pipelines"</code> after it. <code>"device"</code> asks for <code>maintenance4</code> when
 <code>NeedsMaintenance4</code> of either code says so, and logs <code>maintenance4 on</code> or <code>off</code>. <code>"scene"</code> builds App A's mesh, bottom
-level, top level and records (Step 9), a record for each patch as the README lays it out, 80 bytes (its corner, its
-edges with their cuts, its normal with the <span class="no-term">surface</span>, its sphere), and the block, 208 bytes: App A's fields, <code>faults</code>,
-and the six planes. The G-<span class="no-term">buffer</span>'s pipeline is the task, mesh and fragment stages; each frame draws it with
-<code>vkCmdDrawMeshTasksEXT</code> of one task workgroup, takes the G-<span class="no-term">buffer</span> to <code>GENERAL</code>, and runs the panel and the blit.</p>
+level, top level and records (Step 9). It adds a record for each patch as the README lays it out, 80 bytes (its
+corner, its edges with their cuts, its normal with the <span class="no-term">surface</span>, its sphere). It makes the block too, 208 bytes:
+App A's fields, <code>faults</code>, and the six planes. The G-<span class="no-term">buffer</span>'s pipeline is the task, mesh and fragment stages; each
+frame draws it with <code>vkCmdDrawMeshTasksEXT</code> of one task workgroup, takes the G-<span class="no-term">buffer</span> to <code>GENERAL</code>, and runs the
+panel and the blit.</p>
 <p><code>QueryMeshSupport</code>
 (<a href="89-the-meshlet-pipeline-builder.html#step-7">Lesson 89</a>, Step 7) is asked for 25 vertices and 32 triangles before the pipeline is made, and
 <code>ValidateMeshStages</code> for the three stages. App B has no graph: its barriers are written by hand, one image barrier at a
 time.</p>
 <details><summary>Deeper: why maintenance4</summary><p>glslangValidator here writes a local size as <code>LocalSizeId</code> (<a href="renders/154/rounding.out"><code>renders/rounding.out</code></a>), which needs <code>maintenance4</code>
 (<a href="89-the-meshlet-pipeline-builder.html#step-10">Lesson 89</a>, Step 10). The code is read before the device is made, and App B's log says
-<code>maintenance4 on</code> (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>): the app's own compiled code needs it too. Never asked for, Lesson 90's App A stopped at stage 4 on a validation
-error at each shader's module (<a href="90-mesh-and-task-shaders.html#step-5">Lesson 90</a>, Step 5, its run a20).</p></details>
+<code>maintenance4 on</code> (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>): the app's own compiled code needs it too. Never asked for, Lesson 90's App A
+stopped at stage 4 on a validation error at each shader's module (<a href="90-mesh-and-task-shaders.html#step-5">Lesson 90</a>, Step 5, its run a20).</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The task shader tests the patch's middle alone, <code>sum &lt; 0</code>?</p><details><summary>The answer</summary><p>Eight patches whose middles are outside the <span class="no-term">view</span> but whose spheres reach into it are culled: 3, 16, 18, 19, 22, 26, 27 and 28. Step 17's check finds them missing, and the two checks that read patches 27 and 22 fail, 15 of 17 (run b03).</p></details></li><li><p>How far past the bottom plane does patch 27's sphere reach?</p><details><summary>The answer</summary><p>1.71 m: the middle is 1.114 below, the radius 2.828.</p></details></li><li><p>No test at all: every patch kept?</p><details><summary>The answer</summary><p>The picture is the same, since a patch out of <span class="no-term">view</span> is clipped away; only Step 17's check sees it: patch 5 kept though culled, 16 of 17 (run b15).</p></details></li><li><p>The mesh shader's second triangle (b, c, d), not (a, c, d)?</p><details><summary>The answer</summary><p>A corner of every piece of the grid is left open: holes let the sky through the floor, 0.6964 for 0.6602, 10 of 17 (run b01).</p></details></li><li><p><code>SetMeshOutputsEXT</code> given half the triangles?</p><details><summary>The answer</summary><p>Half of every patch is not drawn, 10 of 17 (run b02).</p></details></li><li><p>No <code>EmitMeshTasksEXT</code>? The slot taken by reading the count and adding 1 by hand?</p><details><summary>The answer</summary><p>Stage 3 stops, for each: "OpEmitMeshTasksEXT does not appear in the compiled shader" (run b13) and "OpAtomicIAdd does not appear in the compiled shader" (run b14). Two invocations that read the same count take the same slot.</p></details></li><li><p>The count set to 0 with no <code>barrier()</code> after it?</p><details><summary>The answer</summary><p>An invocation may add to the count before it is set. Lesson 90's App A measured it, the count set by another invocation than the first: a crash, exit code -1073741819, in four of five runs (<a href="90-mesh-and-task-shaders.html#step-5">Lesson 90</a>, Step 5, its run a10). No run here changed it.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The sum at the middle is -1.1 and the radius 2.8. Is any part of the sphere on the plane's inner side?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A mesh workgroup has 32 invocations and 25 vertices to write. Which vertices does invocation 3 write? And for a patch of
 6 vertices, invocation 7?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154b/Source/Shaders/gbuffer.frag</code></p><pre><code>#version 460
@@ -6625,7 +6681,7 @@ Lesson 154b · Capstone integration: the courtyard for less
 <div class="bite" id="step-17" data-title="Step 17 · The check, frame by frame">
 <h3><span class="num">Step 17</span>The check, frame by frame</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>The task shader's decisions, checked. It also writes each kept patch's number into a list the CPU can read; a frame
+<p>The task shader's decisions, checked. It also writes each kept patch's number into a list the CPU can read. A frame
 later the CPU counts how many times each patch is in the list and compares that with its own test of every patch. A
 verdict each, drawn on a map by <code>panel.comp</code>. And Step 15's option gets its job: <code>--faults planted</code> makes the task
 shader leave out patch 41, keep patch 35 and keep patch 22 twice. The CPU's test of patch 27 on the bottom plane:</p>
@@ -6636,37 +6692,39 @@ for (double term : terms) { margin += term; sizes += std::fabs(term); }  // marg
 double band = 10.0 * step * sizes;                   // 0.0000058: as far as the shader's float sum may be off
 bool culled = margin &lt; -band, sure = margin &gt; band;  // false and true: kept, and no float can say otherwise
 </code></pre>
-<p><strong>The contract.</strong> The list is a host-visible storage buffer, binding 11: a count, three words of padding, and 64 slots.
-Each frame sets the count to 0 with <code>vkCmdFillBuffer</code> before the G-<span class="no-term">buffer</span> pass, with a barrier from the transfer to
-the task shader, and records a host-read barrier from the task shader's writes after the pass. The task shader takes a
-slot of the list for each patch it keeps, with <code>atomicAdd</code> on the list's count, and writes the patch's number there if
-the slot is under 64. At the start of each frame but the first, the CPU reads the list of the frame before, counts each
-patch's times, and for each patch works out a reference over the six planes as the trace does: culled if any plane's
-margin is below minus its band, kept if every margin is above its band, else either. The verdict is the README's table:
-twice or more, kept twice; kept by the reference and 0 times, missing; culled by the reference and once, kept though
-culled; else the <span class="no-term">reference</span>'s own answer. The verdicts go to a buffer at binding 12, and the README's line is logged:
-<code>frame N's list: S slots; the reference: K keep, C cull, E either;</code> and the faults found, or <code>no fault</code>.</p>
+<p><strong>The contract.</strong> The list is a host-visible storage buffer, binding 11: a count, three words of padding, and 64
+slots. Each frame sets the count to 0 with <code>vkCmdFillBuffer</code> before the G-<span class="no-term">buffer</span> pass, with a barrier from the
+transfer to the task shader. After the pass it records a host-read barrier from the task shader's writes. The task
+shader takes a slot of the list for each patch it keeps, with <code>atomicAdd</code> on the list's count, and writes the patch's
+number there if the slot is under 64. At the start of each frame but the first, the CPU reads the list of the frame
+before and counts each patch's times. For each patch it works out a reference over the six planes as the trace does:
+culled if any margin is below minus its band, kept if every margin is above its band, else either. The verdict is the
+README's table: twice or more, kept twice; kept by the reference and 0 times, missing; culled by the reference and
+once, kept though culled; else the <span class="no-term">reference</span>'s own answer. The verdicts go to a buffer at binding 12, and the
+README's line is logged: <code>frame N's list: S slots; the reference: K keep, C cull, E either;</code> and the faults found, or
+<code>no fault</code>.</p>
 <p>The GPU decides and the CPU checks, as <a href="112-verifying-gpu-driven-results.html#step-10">Lesson 112</a>'s harbour (Step 10 there): not whether each
 patch is in the list, but how many times. Kept twice is a fault too: two mesh workgroups draw the same patch.</p>
 <p>The reference uses the same <code>float</code> planes and spheres the shader has, in <code>double</code>. The shader's own sum is three
 products and three additions in <code>float</code>, and it declares no rounding mode (<a href="renders/154/rounding.out"><code>renders/rounding.out</code></a>: its only execution
-mode is its local size). So each of the six may be off by a whole float step, at most 2 u of its result, with u = 2^-24
-(<a href="53-testing-checking-results.html#step-4">Lesson 53</a>, Step 4): 2 u of each product, and 2 u of a partial sum for each addition, together at
-most 8 u times the sum of the terms' sizes. The band is 10 u times that sum, on the safe side. Where the <code>double</code> margin
-is within the band of 0, the shader's <code>float</code> may decide either way, and either is right: the third answer of
-<a href="112-verifying-gpu-driven-results.html#step-11">Lesson 112</a>'s reference (Step 11 there). Here no patch falls in a band: 33 keep, 15 cull, 0 either.</p>
+mode is its local size). So each of the six may be off by a whole float step, at most 2 u of its result, with u =
+2^-24 (<a href="53-testing-checking-results.html#step-4">Lesson 53</a>, Step 4). That gives 2 u of each product and 2 u of a partial sum for each
+addition, together at most 8 u times the sum of the terms' sizes. The band is 10 u times that sum, on the safe side.
+Where the <code>double</code> margin is within the band of 0, the shader's <code>float</code> may decide either way, and either is right:
+the third answer of <a href="112-verifying-gpu-driven-results.html#step-11">Lesson 112</a>'s reference (Step 11 there). Here no patch falls in a band: 33
+keep, 15 cull, 0 either.</p>
 <p>The list a frame wrote is read after the framework has waited on that frame's fence, and the host-read barrier makes the
 task shader's writes visible to the CPU by then.</p>
-<p>The three faults are ones the picture cannot show. Patch 41 is the tall box's back face, hidden by its front. Patch 35
+<p>The picture cannot show the three faults. Patch 41 is the tall box's back face, hidden by its front. Patch 35
 is behind the camera: kept, its triangles are clipped away. Patch 22 drawn twice: the second draw's fragments fail the
 depth test <code>LESS</code> at the same depth. With and without the faults the <span class="no-term">view</span> is the same, pixel for pixel, 0 of 262,144
 differing (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>); only the check sees them.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>With the faults planted, how many slots does a frame's list take?</p><details><summary>The answer</summary><p>34: the 33 kept, less patch 41, plus patch 35, plus patch 22's second. The log: <code>frame 1's list: 34 slots</code> and "patch 22 kept twice; patch 35 kept though culled; patch 41 missing;" (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>).</p></details></li><li><p>The check asks whether a patch is in the list, not how many times?</p><details><summary>The answer</summary><p>Patch 22, kept twice, is not found: 16 of 17 (run b04).</p></details></li><li><p>The count never set back to 0?</p><details><summary>The answer</summary><p>Frame 1's list still holds frame 0's entries: two frames ask for 68 slots, the task shader writes only the 64 below the limit, and patches 0, 27 and 35 come out kept twice, 14 of 17 (run b05).</p></details></li><li><p>The check never asks whether a patch the reference keeps is missing?</p><details><summary>The answer</summary><p>Patch 41, left out, is shown as kept: 16 of 17 (run b16).</p></details></li><li><p>No barrier between the fill and the task shader?</p><details><summary>The answer</summary><p>Every check passes, and the layer says nothing (run b06, Step 6). Vulkan orders a transfer and a later shader access only with a dependency: the rule is checked only by reading it.</p></details></li><li><p>The band left out: culled when the margin is below 0, kept otherwise?</p><details><summary>The answer</summary><p>Nothing changes in this picture, since no patch lies in a band. On another camera a patch could, and the check would then call a right decision a fault. Checked only by reading.</p></details></li><li><p>A band of 5 u?</p><details><summary>The answer</summary><p>It would promise more than a GPU must keep: without a declared rounding mode each multiply and add may round up or down, 2 u of its result, not u (Lesson 53, Step 4). Checked only by reading.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>With the faults planted, how many slots does a frame's list take?</p><details><summary>The answer</summary><p>34: the 33 kept, less patch 41, plus patch 35, plus patch 22's second. The log: <code>frame 1's list: 34 slots</code> and "patch 22 kept twice; patch 35 kept though culled; patch 41 missing;" (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>).</p></details></li><li><p>The check asks whether a patch is in the list, not how many times?</p><details><summary>The answer</summary><p>Patch 22, kept twice, is not found: 16 of 17 (run b04).</p></details></li><li><p>The count never set back to 0?</p><details><summary>The answer</summary><p>Frame 1's list still holds frame 0's entries. Two frames ask for 68 slots, and the task shader writes only the 64 below the limit. Patches 0, 27 and 35 come out kept twice, 14 of 17 (run b05).</p></details></li><li><p>The check never asks whether a patch the reference keeps is missing?</p><details><summary>The answer</summary><p>Patch 41, left out, is shown as kept: 16 of 17 (run b16).</p></details></li><li><p>No barrier between the fill and the task shader?</p><details><summary>The answer</summary><p>Every check passes, and the layer says nothing (run b06, Step 6). Vulkan orders a transfer and a later shader access only with a dependency: the rule is checked only by reading it.</p></details></li><li><p>The band left out: culled when the margin is below 0, kept otherwise?</p><details><summary>The answer</summary><p>Nothing changes in this picture, since no patch lies in a band. On another camera a patch could, and the check would then call a right decision a fault. Checked only by reading.</p></details></li><li><p>A band of 5 u?</p><details><summary>The answer</summary><p>It would promise more than a GPU must keep: without a declared rounding mode each multiply and add may round up or down, 2 u of its result, not u (Lesson 53, Step 4). Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The faults only when the option says <code>planted</code>: the block's <code>faults</code> is 1 then, and the task shader
 reads it. The list read with <code>Invalidate</code> first, and the count taken as at most 64. Checked only by reading.</p>
-<p><strong>Write</strong> the list and the verdicts' buffers, bindings 11 and 12, a function that checks the list, the fill and its two
-barriers in the frame; in <code>gbuffer.task</code> the list and the three faults; in <code>panel.comp</code> the verdict map as the README
-describes it.</p>
+<p><strong>Write</strong> the list and the verdicts' buffers, bindings 11 and 12, a function that checks the list, and the fill and
+its two barriers in the frame. In <code>gbuffer.task</code>, the list and the three faults; in <code>panel.comp</code>, the verdict map
+as the README describes it.</p>
 <details><summary>Need a reminder? std::ldexp</summary><p><code>std::ldexp(x, n)</code> is <code>x</code> times 2 to the power <code>n</code>, exactly: <code>std::ldexp(1.0, -24)</code> is 2^-24.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A patch is in the list twice and the reference says culled. Which verdict comes first in the README's table?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which frame's list does frame 1 read, and why not its own?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154b/Source/Shaders/gbuffer.task</code></p><pre><code>#version 460
 #extension GL_EXT_mesh_shader : require
@@ -7551,14 +7609,20 @@ glm::vec2 corners[3]{{-1.f, -1.f}, {3.f, -1.f}, {-1.f, 3.f}};  // light.vert's o
 // the triangle's edge from (3, -1) to (-1, 3) passes through (1, 1): the square's far corner is on it
 </code></pre>
 <p><strong>The contract.</strong> The bounce, ping and pong (<code>R16G16B16A16_SFLOAT</code>, storage) and the lit <span class="no-term">view</span> (<code>R8G8B8A8_UNORM</code>, a
-colour attachment and a storage image) are new, with App A's pairs as set 1. Each frame, after the G-<span class="no-term">buffer</span>: the
-three images from <code>UNDEFINED</code> to <code>GENERAL</code>; the bounce dispatched; for each <span class="no-term">filter</span> pass a barrier from the compute
-shader's writes to its reads, then App A's pair, push constants and dispatch; a barrier from the compute shader's writes
-to the fragment shader's reads; the lit <span class="no-term">view</span> rendered with <code>vkCmdDraw</code> of 3 vertices, sets 0 and the pair whose
-source is the <span class="no-term">filter</span>'s result; the lit <span class="no-term">view</span> to <code>GENERAL</code>; the panel showing it. <code>light.frag</code> works out
-everything at one point, a function <code>ShadingPoint()</code> that returns <code>gl_FragCoord.xy</code> for now: it reads the G-<span class="no-term">buffer</span>
-at <code>ivec2(point)</code>, and writes the sky where w is below 0, else <code>Show</code> of the albedo times (<code>kSun</code> times the sunlight
-plus the filtered bounce), the sunlight being Step 11's, ray query and all.</p>
+colour attachment and a storage image) are new, with App A's pairs as set 1. Each frame, after the G-<span class="no-term">buffer</span>:</p>
+<ul>
+<li>the three images from <code>UNDEFINED</code> to <code>GENERAL</code>;</li>
+<li>the bounce dispatched;</li>
+<li>for each <span class="no-term">filter</span> pass a barrier from the compute shader's writes to its reads, then App A's pair, push constants
+  and dispatch;</li>
+<li>a barrier from the compute shader's writes to the fragment shader's reads;</li>
+<li>the lit <span class="no-term">view</span> rendered with <code>vkCmdDraw</code> of 3 vertices, sets 0 and the pair whose source is the <span class="no-term">filter</span>'s result;</li>
+<li>the lit <span class="no-term">view</span> to <code>GENERAL</code>;</li>
+<li>the panel showing it.</li>
+</ul>
+<p><code>light.frag</code> works out everything at one point, a function <code>ShadingPoint()</code> that returns <code>gl_FragCoord.xy</code> for now. It
+reads the G-<span class="no-term">buffer</span> at <code>ivec2(point)</code>. It writes the sky where w is below 0, else <code>Show</code> of the albedo
+times (<code>kSun</code> times the sunlight plus the filtered bounce), the sunlight being Step 11's, ray query and all.</p>
 <details><summary>Deeper: the copied shaders, the fragment shader&#x27;s query, the triangle</summary><p>App A's <code>bounce.comp</code> and <code>filter.comp</code> have the same bindings here (0, 1, 2, 4, 5, 7, and set 1), so the files are
 copied as they are. The fragment shader asks its ray query as <a href="125-ray-queries-from-a-fragment-shader.html#step-11">Lesson 125</a>'s App A did (Step 11
 there): the stage that shades asks, and no sunlight image is needed. The triangle is <a href="102-variable-rate-shading.html#step-11">Lesson 102</a>'s
@@ -8740,25 +8804,25 @@ Lesson 154b · Capstone integration: the courtyard for less
 <div class="bite" id="step-19" data-title="Step 19 · The rates, decided and emulated">
 <h3><span class="num">Step 19</span>The rates, decided and emulated</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>The rates. <code>rates.comp</code>, new, decides a rate for each 8 by 8 tile of the <span class="no-term">view</span> and writes it into the rate image;
-<code>light.frag</code> emulates the rates, and gives every <span class="no-term">surface</span> a fine grain so that each rate shows; the panel draws the
+<p>The rates. <code>rates.comp</code>, new, decides a rate for each 8 by 8 tile of the <span class="no-term">view</span> and writes it into the rate image.
+<code>light.frag</code> emulates the rates, and gives every <span class="no-term">surface</span> a fine grain so each rate shows. The panel draws the
 rate map.</p>
 <p><strong>The maths, whole.</strong> Far away a 2 by 2 area of pixels is a small piece of the courtyard, and the light changes little
 across it: shading it once is safe. At an edge two <span class="no-term">surfaces</span> meet within one tile, and shaded coarsely it would show
 stair-steps. So a tile whose 64 pixels hold more than one <span class="no-term">surface</span> (the position's w, the sky's -1 included) is
-shaded at full rate; a tile of one <span class="no-term">surface</span> by its nearest point's distance from the eye: under 8 m at full rate,
-under 11 m 2 by 1, further 2 by 2; and a tile of sky 2 by 2.</p>
-<p>The rate image is <code>R8_UINT</code>, one texel a tile, and holds Vulkan's own code, <code>(log2(width) &lt;&lt; 2) | log2(height)</code>: 0 for 1
+shaded at full rate. A tile of one <span class="no-term">surface</span> goes by its nearest point's distance from the eye: under 8 m at full
+rate, under 11 m 2 by 1, further 2 by 2. A tile of sky is 2 by 2.</p>
+<p>The rate image is <code>R8_UINT</code>, one texel a tile. It holds Vulkan's own code, <code>(log2(width) &lt;&lt; 2) | log2(height)</code>: 0 for 1
 by 1, 4 for 2 by 1, 5 for 2 by 2 (<a href="102-variable-rate-shading.html#step-10">Lesson 102</a>, Steps 1 and 10). It is the code the GPU's path reads
 (Step 20).</p>
 <p>The emulation, as <a href="102-variable-rate-shading.html#step-12">Lesson 102</a>'s App A (Step 12 there): a pixel reads its tile's code at
-<code>ivec2(gl_FragCoord.xy) / 8</code>; the area's width is 1 shifted by bits 2 and 3 of the code, its height 1 shifted by bits 0
-and 1; the areas are laid from the <span class="no-term">view</span>'s corner, and the pixel shades at the middle of the one it falls in,
+<code>ivec2(gl_FragCoord.xy) / 8</code>. The area's width is 1 shifted by bits 2 and 3 of the code, its height 1 shifted by bits 0
+and 1. The areas are laid from the <span class="no-term">view</span>'s corner, and the pixel shades at the middle of the one it falls in,
 <code>(floor(gl_FragCoord.xy / size) + 0.5) x size</code>. Every pixel of an area then gets the colour worked out at one point. The
 emulation saves no work, but its picture is the one the GPU's path makes.</p>
 <p>The grain is finer than any area: <code>0.5 (sin(pi mod(x, 2)) + sin(pi mod(y, 2)))</code>, Lesson 102's. At a pixel's centre each
 sine is +1 or -1; on a whole number it is 0. The middle of an area 2 wide is a whole number across. So 1 by 1 keeps the
-grain, 2 by 1 keeps the rows' half of it, and 2 by 2 loses it all. The albedo is multiplied by 1 plus a quarter of the
+grain, 2 by 1 the rows' half of it, and 2 by 2 loses it all. The albedo is multiplied by 1 plus a quarter of the
 grain.</p>
 <p>Tile (10, 16), on the red wall, and pixel (81, 128) in it:</p>
 <pre><code>float nearest = 9.724f;  // tile (10, 16): the red wall alone, its nearest point 9.72 m from the eye
@@ -8777,13 +8841,19 @@ both, and both sines are 0. At full rate the same pixel's grain would be -1.</p>
 <div class="practice frg-question" data-answer="1.125" data-tol="0"><div class="practice-q"><p><strong>The trace's pixel.</strong> By what is the albedo multiplied at pixel (81, 128)?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Its grain is 0.5.</p></div><div class="frg-full"><p><code>1 + 0.25 x 0.5 = 1.125</code>. Every pixel of that row of the wall gets it, and the row below <code>1 - 0.125</code>: at 2 by 1 the wall
 is striped along its rows.</p></div></details></div>
 <p><strong>Write</strong> <code>rates.comp</code> as the README declares it, one invocation a tile, and in <code>light.frag</code> the rate image at binding
-6, <code>ShadingPoint()</code> as the emulation, and the grain. Their edge cases: an invocation past the last tile returns; a pixel
-past the <span class="no-term">view</span>'s edge is not read; a tile is mixed when any pixel's w differs from its first pixel's; the sky's
-pixels do not count for the nearest distance; the width comes from bits 2 and 3, the height from bits 0 and 1. In C++: the
-rate image, its transition from <code>UNDEFINED</code> to <code>GENERAL</code> with the bounce's images, the pipeline and the dispatch.</p>
+6, <code>ShadingPoint()</code> as the emulation, and the grain. Their edge cases:</p>
+<ul>
+<li>an invocation past the last tile returns;</li>
+<li>a pixel past the <span class="no-term">view</span>'s edge is not read;</li>
+<li>a tile is mixed when any pixel's w differs from its first pixel's;</li>
+<li>the sky's pixels do not count for the nearest distance;</li>
+<li>the width comes from bits 2 and 3, the height from bits 0 and 1.</li>
+</ul>
+<p>In C++: the rate image, its transition from <code>UNDEFINED</code> to <code>GENERAL</code> with the bounce's images, the pipeline and the
+dispatch.</p>
 <p><strong>The contract.</strong> <code>"device"</code> also requires <code>shaderStorageImageExtendedFormats</code> (the rate image is <code>r8ui</code>). Each frame
 <code>rates.comp</code> writes the rate image, <code>VK_FORMAT_R8_UINT</code>, one texel a tile, before the bounce, and the panel draws the
-rate map as the README describes it; the barrier before the light already covers that write.</p>
+rate map as the README describes it. The barrier before the light already covers that write.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A tile where the two walls meet, 12.3 m away: which rate?</p><details><summary>The answer</summary><p>Full rate, code 0: it holds two <span class="no-term">surfaces</span>. Without the edge test it is 2 by 2, and "An edge is shaded at full rate" fails, 16 of 17 (run b07).</p></details></li><li><p>The width and the height read from the wrong bits?</p><details><summary>The answer</summary><p>A 2 by 1 tile is shaded 1 by 2: the trace's pixel shades at (81.5, 129) and its grain is -0.5, the columns' half, not 0.5. "Further, two pixels across share one shading (2 x 1)" fails, 16 of 17 (run b08).</p></details></li><li><p>Every pixel shaded at its own centre?</p><details><summary>The answer</summary><p>The rate image is ignored: the far wall keeps its grain, 14 of 17 (run b09).</p></details></li><li><p>Shaded at the area's corner, <code>floor(p / size) x size</code>?</p><details><summary>The answer</summary><p>A 1 by 1 area's corner is a whole number both ways, and the grain there is 0: the near floor loses its grain, 14 of 17 (run b10).</p></details></li><li><p>App A shows the floor at pixel (256, 316) as the byte 89. And App B?</p><details><summary>The answer</summary><p>93: its tile is 2 by 1 and the grain at its shading point 0.5, so the albedo, and with it the light before <code>Show</code>, is 1.125 times App A's.</p></details></li><li><p>How many tiles, and how many workgroups of 8 by 8 decide them?</p><details><summary>The answer</summary><p>64 by 64 tiles, 4,096, in 8 by 8 workgroups.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>mixed</code> compares every pixel with the tile's first. What does the first pixel hold when the tile is all sky?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A pixel at x = 81 in a 2-wide area: which x does the area start at, and where is its middle?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/154b/Source/Shaders/light.frag</code></p><pre><code>#version 460
 #extension GL_EXT_ray_query : require
@@ -9814,25 +9884,29 @@ bool fits = smallest.width &lt;= 8u &amp;&amp; 8u &lt;= largest.width &amp;&amp;
 bool byTheGpu = offered &amp;&amp; feature &amp;&amp; fits;    // false here: the fragment shader emulates the rates
 VkFragmentShadingRateCombinerOpKHR combine[2]{VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, VK_FRAGMENT_SHADING_RATE_COMBINER_OP_REPLACE_KHR};  // the pipeline's rate kept, then the rate image's in its place
 </code></pre>
-<p><strong>The contract.</strong> <code>"device"</code> asks for the extension with <code>OptionalExtension</code> and for the feature with <code>Optional</code>;
-<code>Setup</code> gains <code>"rates"</code> after the device, which decides as the trace does from <code>Features()</code> and the GPU's
-<code>minFragmentShadingRateAttachmentTexelSize</code> and <code>maxFragmentShadingRateAttachmentTexelSize</code>, and logs the README's line:
+<p><strong>The contract.</strong> <code>"device"</code> asks for the extension with <code>OptionalExtension</code> and for the feature with <code>Optional</code>.
+<code>Setup</code> gains <code>"rates"</code> after the device. It decides as the trace does from <code>Features()</code> and the GPU's
+<code>minFragmentShadingRateAttachmentTexelSize</code> and <code>maxFragmentShadingRateAttachmentTexelSize</code>. It logs the README's line:
 <code>rates: applied by the GPU (VK_KHR_fragment_shading_rate), tiles of 8 x 8</code>, or
-<code>rates: emulated in the fragment shader (WHY)</code>. On the GPU's path: the rate image also has the usage
-<code>VK_IMAGE_USAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR</code>; the light's pipeline is made with the rate state 1 by 1 and
-<code>combine</code>, the flag <code>VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR</code>, and <code>light.frag</code> compiled
-with the define <code>DEVICE_RATES</code>, under which <code>ShadingPoint()</code> returns <code>gl_FragCoord.xy</code>; each frame takes the rate image
-to <code>VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR</code> before the light, names it in the rendering with a
-<code>VkRenderingFragmentShadingRateAttachmentInfoKHR</code> of 8 by 8 texels, and takes it back to <code>GENERAL</code> for the panel.</p>
+<code>rates: emulated in the fragment shader (WHY)</code>. On the GPU's path:</p>
+<ul>
+<li>the rate image also has the usage <code>VK_IMAGE_USAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR</code>;</li>
+<li>the light's pipeline is made with the rate state 1 by 1 and <code>combine</code>, the flag
+  <code>VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR</code>;</li>
+<li><code>light.frag</code> is compiled with the define <code>DEVICE_RATES</code>, under which <code>ShadingPoint()</code> returns <code>gl_FragCoord.xy</code>;</li>
+<li>each frame takes the rate image to <code>VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR</code> before the light,
+  names it in the rendering with a <code>VkRenderingFragmentShadingRateAttachmentInfoKHR</code> of 8 by 8 texels, and takes it
+  back to <code>GENERAL</code> for the panel.</li>
+</ul>
 <details><summary>Deeper: the combiners, and why the same checks judge both paths</summary><p>The extension and the feature are optional, as in <a href="102-variable-rate-shading.html#step-13">Lesson 102</a>'s App A (Step 13 there): the device
 is made without them where they are missing, and <code>Features()</code> says afterwards whether it has them. The pipeline's own
 rate is 1 by 1; the first combiner keeps it, and the second replaces it by the rate image's, so the rate image's rate is
 the one used.</p>
-<p>The same checks judge both paths. On the GPU's path the shader runs once for each fragment area, and "the x and y
+<p>The same checks judge both paths. On the GPU's path the shader runs once for each fragment area. There "the x and y
 components of FragCoord reflect the location of the center of the fragment" (Lesson 102, Step 5): the emulation's point.
-Only rates every GPU with the extension must offer are used: "Implementations must support at least the following
-shading rates", 1 by 1, 2 by 1 and 2 by 2 among them (Lesson 102, Step 5), so none is changed into another. The
-specification does not say where a GPU starts its areas; each checked pixel is in a tile of one <span class="no-term">surface</span>, and the
+Only rates every GPU with the extension must offer are used. "Implementations must support at least the following
+shading rates", and 1 by 1, 2 by 1 and 2 by 2 are among them (Lesson 102, Step 5). So none is changed into another. The
+specification does not say where a GPU starts its areas. But each checked pixel is in a tile of one <span class="no-term">surface</span>, and the
 areas left, right, above and below of it have the same colour, so the GPU's own start cannot change it.</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>What does the app log here, and why?</p><details><summary>The answer</summary><p>"rates: emulated in the fragment shader (VK_KHR_fragment_shading_rate not offered)" (<a href="renders/154/faults.out"><code>renders/faults.out</code></a>): lavapipe has no such extension. Every check passes, 17 of 17.</p></details></li><li><p><code>--vrs emulate</code> on a GPU that has the extension?</p><details><summary>The answer</summary><p>The emulation, and the log gives "--vrs emulate" as the reason. Not run here: no GPU here offers the extension.</p></details></li><li><p>The rate image without the attachment usage, read in <code>GENERAL</code>, or the pipeline without its flag, on the GPU's path?</p><details><summary>The answer</summary><p>The specification's rules name each: <code>VUID-VkRenderingFragmentShadingRateAttachmentInfoKHR-imageView-06148</code> (the usage), <code>-06147</code> (the layout) and <code>VUID-vkCmdDraw-imageView-06183</code> (the flag), which Lesson 102, Step 5 quotes. Not run here: checked only by reading.</p></details></li><li><p>Does <code>light.frag</code> compile with <code>DEVICE_RATES</code>?</p><details><summary>The answer</summary><p>Yes, and it passes <code>spirv-val</code>: "154b light.frag with DEVICE_RATES: compiled, spirv-val ok" (<a href="renders/154/shaders.out"><code>renders/shaders.out</code></a>). It was not run.</p></details></li><li><p>A GPU whose smallest rate image texel is 16 by 16?</p><details><summary>The answer</summary><p><code>fits</code> is false: the app emulates, and logs "its rate image texels cannot be 8 x 8" as the reason. Not run here.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The option's name and its two words, <code>vrs</code> with <code>auto</code> and <code>emulate</code>, the README's. Checked only by
@@ -10871,11 +10945,14 @@ with the same checks passing: that run was not made here. <code>--vrs emulate</c
 two pictures. The times in App A's log and on its bars differ from device to device and from run to run; no check
 reads one.</p>
 <div class="box"><span class="box-title">At work</span><p>This is the shape of a hybrid real-time renderer: rasterized primary visibility into a G-<span class="no-term">buffer</span>, ray queries where
-rays pay (shadows, one bounce), a denoiser for what rays leave noisy, all scheduled by a render graph and timed every
-frame; then the economies: mesh shaders that cull before anything is drawn, and shading at a lower rate where the eye
-will not see it. What this capstone leaves out, earlier lessons taught: reservoirs reused across pixels and frames
-(Lessons 148 and 150), history reprojected as the camera <span class="no-term">moves</span> (Lessons 147 and 152), and a learned denoiser
-running on matrix hardware (Lesson 153).</p></div>
+rays pay (shadows, one bounce), a denoiser for what rays leave noisy. It is all scheduled by a render graph and timed
+every frame. Then the economies: mesh shaders that cull before anything is drawn, and shading at a lower rate
+where the eye will not see it. What this capstone leaves out, earlier lessons taught:</p>
+<ul>
+<li>reservoirs reused across pixels and frames (Lessons 148 and 150);</li>
+<li>history reprojected as the camera <span class="no-term">moves</span> (Lessons 147 and 152);</li>
+<li>a learned denoiser running on matrix hardware (Lesson 153).</li>
+</ul></div>
 <div class="step-next"><span></span><button type="button" data-step="step-21">Mark this step done</button></div>
 </div>
 

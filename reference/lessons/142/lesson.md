@@ -19,15 +19,15 @@ much of the weight three lobe samples get together.
 How a path ends. Stopped after a fixed number of bounces, it leaves light out; given every bounce it could need, it
 costs rays no one can afford. **Russian roulette** ends paths at random and divides the survivors' throughput by their
 chance of surviving: no limit, no light left out, and far fewer rays. Measured first, on the course's GPU, with a
-program in plain Vulkan: a furnace, a closed box whose walls all emit and reflect the same, so the exact answer is
-known, in four bands, A to D: A stops every path after 4 bounces, B after 64, C plays the roulette from the first wall,
-and D after 3 sure bounces; then three mistakes. Then two apps of yours on your framework, checked by `RunApps`. App A
-stands you inside a box of mirrors, where light goes round for dozens of bounces: on the left every path stops after
-three walls, on the right Russian roulette lets it go on, every wall lit by multiple importance sampling and the frames
-averaged. App B is a poster of the furnace's four bands: their noise, every pixel's standard error, and each band's time
-on the GPU.
+program in plain Vulkan: a furnace in four bands, A to D. A furnace is a closed box whose walls all emit and reflect
+the same, so the exact answer is known. Band A stops every path after 4 bounces, B after 64, C plays the roulette from
+the first wall, and D after 3 sure bounces. Then three mistakes. Then two apps of yours on your framework, checked by
+`RunApps`. App A stands you inside a box of mirrors, where light goes round for dozens of bounces. On the left every
+path stops after three walls; on the right Russian roulette lets it go on. Every wall is lit by multiple importance
+sampling; the frames are averaged. App B is a poster of the furnace's four bands: their noise, every pixel's
+standard error, and each band's time on the GPU.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -39,8 +39,8 @@ apps, each run.
 ## Step 1 · Where to stop a path {background}
 
 The box runs from -1 to 1 in x, y and z, the camera at its centre. Every wall emits `E` = 0.1 and [[reflects]] `a` = 0.8
-of what reaches it, so a path brings back 0.1 from the first wall it reaches, 0.1 x 0.8 from the second, 0.1 x 0.8^2
-from the third, and so on for ever: `E / (1 - a)` = 0.5 in all, at every pixel. It is the furnace of [Lesson
+of what reaches it. So a path brings back 0.1 from the first wall, 0.1 x 0.8 from the second, 0.1 x 0.8^2 from the
+third, and so on for ever. In all, `E / (1 - a)` = 0.5, at every pixel. It is the furnace of [Lesson
 134](lesson:134#step-3) (Step 3 there): a scene whose exact answer is known.
 
 The path's throughput ([Lesson 134](lesson:134#step-1), Step 1) is what the next wall's light is multiplied by: 1 at
@@ -61,7 +61,7 @@ At each wall, after its light is added, draw a random number: with chance 0.2 th
 and its throughput is divided by 0.8.
 
 Why it is still right: whatever the rest of the path would bring back, `X` on average, is now 0 with chance 0.2 and
-`X / 0.8` with chance 0.8, and `0.8 x X / 0.8` is `X`. Every wall still counts in full on average, with no limit at all.
+`X / 0.8` with chance 0.8, and `0.8 x X / 0.8` is `X`. Every wall still counts in full on average, with no limit.
 How long a path runs: it reaches a first wall for sure and each next one with chance 0.8, 5 walls on average, 5 rays.
 
 What it costs: a path's light is now random. Here the division by 0.8 cancels the wall's 0.8 exactly, so the throughput
@@ -70,19 +70,19 @@ deviation, how far one sample strays from the mean ([Lesson 136](lesson:136#step
 walls spreads by `sqrt(0.8) / 0.2` = 4.47, so one path spreads by 0.447 and a mean of 16 paths by 0.112.
 
 **Sure bounces first**: play the roulette only after the first few walls. Band D reaches 4 walls for sure, 0.295 of the
-light without any noise, and only the rest is random; there each wall adds 0.1 x 0.8^3 = 0.0512, 0.512 times what it
-adds in band C, so the spread is 0.512 times band C's, 0.057, for 3 rays a path more.
+light without any noise, and only the rest is random. There each wall adds 0.1 x 0.8^3 = 0.0512, 0.512 times what it
+adds in band C. So the spread is 0.512 times band C's, 0.057, for 3 rays a path more.
 
 @figure sure
 
 The figure's numbers were measured by Step 3's program (`renders/make.out`, its runs 1, 6 and 7). In a real scene the
-sure bounces' own directions are random too, and a path's first few bounces carry the most light, which is why renderers
+sure bounces' own directions are random too. A path's first few bounces carry the most light, which is why renderers
 start the roulette after a few bounces, not at the first.
 
 ## Step 3 · Measured: the four bands {background}
 
-Part 1's shader, `renders/shaders/shader.comp`, 256 by 128, 16 paths a pixel, then 256; each band's mean and spread
-taken as an app's region checks take them, and its rays a path from the shader's own counters
+Part 1's shader, `renders/shaders/shader.comp`, 256 by 128, 16 paths a pixel, then 256. Each band's mean and spread
+are taken as an app's region checks take them, and its rays a path from the shader's own counters
 (`renders/measure142.cpp`; everything its run printed is in `renders/make.out`):
 
 @terminal renders/make.out 1-15
@@ -90,7 +90,7 @@ taken as an app's region checks take them, and its rays a path from the shader's
 @image 142-given.png,142-many.png Left: 16 paths a pixel, as Part 1's shader draws them. Right: 256. Bands A to D, left to right.
 
 Band A came out 0.3373 and band B 0.4980: the 8-bit steps nearest 0.3362 and 0.4999997, 86 and 127 of 255, with no
-spread at all. Band C came out 0.5025 at 5.02 rays a path, spread 0.1119, the 0.112 worked out; band D 0.4995 at 7.99
+spread. Band C came out 0.5025 at 5.02 rays a path, spread 0.1119, the 0.112 worked out; band D 0.4995 at 7.99
 rays, spread 0.0568. With 256 paths both spreads fell four times, 0.0279 and 0.0142, the square root of 16. Band B spent
 65 rays a path, 13 times band C's, for an answer no more right on average. The validation layer, 1.4.357, reported no
 error in any run (the last line of `renders/make.out` names the layer and the GPU); the program's messenger takes only
@@ -122,23 +122,24 @@ Steps 1 to 4 measured the roulette in a furnace, with a program in plain Vulkan.
 framework: one where deep bounces are the picture, and one that puts the four ways of ending a path side by side.
 
 **App A, a mirror box.** You stand inside a closed box, -1 to 1 in x, y and z, whose six walls are metal: five sharp
-mirrors and a rough floor, two of the mirrors tinted, gold on the left and blue on the right. A strip of light runs
-along each of the box's twelve edges, and a small ball of light hangs inside. Every mirror shows every other, so the
-strips and the ball are seen again and again, further and further down a corridor that has no end: light goes round
-this box for dozens of bounces, and every wall gives back most of what reaches it. The same camera twice, 512 by 256:
+mirrors and a rough floor. Two of the mirrors are tinted, gold on the left and blue on the right. A strip of light
+runs along each of the box's twelve edges, and a small ball of light hangs inside. Every mirror shows every other, so
+the strips and the ball are seen again and again, further and further down a corridor that has no end. Light goes
+round this box for dozens of bounces, and every wall gives back most of what reaches it. The same camera twice, 512
+by 256:
 
 - On the left, every path stops after its third wall: the first few reflections are there, the deep ones are black, and
   the whole panel is darker than the box is.
-- On the right, every path goes on: three walls sure, then Russian roulette at every wall, with the chance of going on
+- On the right, every path goes on: three walls sure, then Russian roulette at every wall. The chance of going on is
   taken from the path's own throughput, at most 0.95, as production renderers take it (Step 13).
 
-At every wall a path reaches, the ball's light is found both ways, by a point chosen on the ball and by the direction
-the wall's lobe chose, each weighed by the balance heuristic: [Lesson 141](lesson:141#step-14)'s MIS (Step 14 there),
-now at every bounce of a path. And the frames are averaged into one picture with your framework's
+At every wall a path reaches, the ball's light is found both ways: by a point chosen on the ball and by the direction
+the wall's lobe chose. Each is weighed by the balance heuristic, [Lesson 141](lesson:141#step-14)'s MIS (Step 14
+there), now at every bounce of a path. And the frames are averaged into one picture with your framework's
 `NextAccumulationFrame` ([Lesson 138](lesson:138#step-8), Step 8): 16 frames of 16 paths a pixel.
 
 **App B, a variance poster.** Part 1's furnace again, with the camera at its centre and the box's walls worked out in
-the shader, so that every pixel's exact value is known: 0.5. Four bands of 128 columns, Part 1's bands A to D. Under
+the shader, so every pixel's exact value is known: 0.5. Four bands of 128 columns, Part 1's bands A to D. Under
 each band, two more things. One is every pixel's **standard error**: how far that pixel's mean of 16 paths
 is likely to be from the right value, worked out from those 16 paths alone (Step 18 teaches it). The other is a
 **bar**: the band's time on the GPU in the frame before, measured with your framework's timestamps
@@ -165,11 +166,12 @@ From the finished apps' runs, in `renders/appvariants.out`:
 
 Your shaders will draw other numbers than the finished apps' shaders did. Both apps take a `--seed`, mixed into every
 pixel's random numbers. Each finished app was built once against the course's [[reference]] framework and run as
-`RunApps` runs it with the seeds 1 to 10 and with its default, 142, each region check read as `RunApps` reads it, and
-App B's three bar pixels; then with its default seed and every value stored already rounded down to an 8-bit level,
-and rounded up, since the specification says a GPU "should round to nearest", not that it must (Vulkan-Docs 1.4.357,
-"Conversion From Floating-Point to Normalized Fixed-Point"; [Lesson 138](lesson:138#step-5), Step 5, keeps that text in
-its spec.txt). Every run, each value with its check's range, is in `renders/seeds.out`:
+`RunApps` runs it, with the seeds 1 to 10 and with its default, 142. Each region check was read as `RunApps` reads it,
+and App B's three bar pixels too. Then each ran with its default seed and every value stored already rounded down to
+an 8-bit level, and rounded up. This is because the specification says a GPU "should round to nearest", not that it
+must (Vulkan-Docs 1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point").
+[Lesson 138](lesson:138#step-5), Step 5, keeps that text in its spec.txt. Every run, each value with its check's
+range, is in `renders/seeds.out`:
 
 @terminal renders/seeds.out 1-3
 
@@ -179,20 +181,26 @@ its spec.txt). Every run, each value with its check's range, is in `renders/seed
 
 @terminal renders/seeds.out 38-41
 
-Over the 11 runs every region of both apps stayed inside its range, and App B's three bar pixels came out the same
-in every run: band B's bar lit to its end, band C's lit at its start, orange, a time that was measured, and dark
-three quarters of the way along. Rounded down or up, every mean [[moved]] by at most 0.0040, one 8-bit level, no
-spread [[moved]] at all, and every check passed.
+Over the 11 runs every region of both apps stayed inside its range. App B's three bar pixels came out the same in
+every run. Band B's bar lit to its end. Band C's lit at its start, orange, a time that was measured, and dark three
+quarters of the way along. Rounded down or up, every mean [[moved]] by at most 0.0040, one 8-bit level, no spread
+[[moved]], and every check passed.
 
 @details Deeper: every range, over the 11 runs
-App A: the left panel's far end from 0.0070 to 0.0113 (at most 0.03), the right panel's from 0.3196 to 0.3266 (0.30 to
-0.345), the glow from 0.4236 to 0.4305 on the left (0.41 to 0.445) and from 0.5771 to 0.5843 on the right (0.565 to
-0.595), the floor's spread from 0.0766 to 0.0802 (at most 0.1).
+App A:
 
-App B: bands A and B the same in every run, 0.3373 and 0.4980, and band A's standard errors 0; band C from 0.5000 to
-0.5017 (0.49 to 0.515), its spread from 0.1103 to 0.1133 (0.095 to 0.13); band D from 0.4990 to 0.5005 (0.49 to 0.51),
-its spread from 0.0568 to 0.0575 (0.045 to 0.07); the standard errors, times 4, from 0.4226 to 0.4255 in band C (0.414
-to 0.434) and from 0.2165 to 0.2177 in band D (0.205 to 0.23).
+- the left panel's far end from 0.0070 to 0.0113 (at most 0.03)
+- the right panel's from 0.3196 to 0.3266 (0.30 to 0.345)
+- the glow from 0.4236 to 0.4305 on the left (0.41 to 0.445) and from 0.5771 to 0.5843 on the right (0.565 to 0.595)
+- the floor's spread from 0.0766 to 0.0802 (at most 0.1).
+
+App B:
+
+- bands A and B the same in every run, 0.3373 and 0.4980, and band A's standard errors 0
+- band C from 0.5000 to 0.5017 (0.49 to 0.515), its spread from 0.1103 to 0.1133 (0.095 to 0.13)
+- band D from 0.4990 to 0.5005 (0.49 to 0.51), its spread from 0.0568 to 0.0575 (0.045 to 0.07)
+- the standard errors, times 4, from 0.4226 to 0.4255 in band C (0.414 to 0.434) and from 0.2165 to 0.2177 in band D
+  (0.205 to 0.23).
 
 Rounded: band A, 0.33616 exactly, is 85.7 levels, 86 to the nearest and 85 down; band A's standard errors, rounded up,
 came out 0.0039, a level above 0, inside their range. The bar pixels, rounded up, came out one level higher in red and
@@ -220,16 +228,20 @@ Two of them, as `RunApps` captured them:
 
 @image 142-a01-not-divided.png,142-b05-limit-kept.png Left: App A with the roulette's survivors not divided by their chance (run a01): the right panel's deep reflections fade, and its floor is dimmer. Right: App B with bands C and D still ended at band B's limit (run b05): no noise and no standard error in any band.
 
-Three changes pass every check, each for a reason said where its code is written: the roulette from the first wall,
-with no sure walls (a04), the ball's pdf with `d` where `d^2` belongs (a12), and no barrier between one frame's
-average and the next (a18). The By-hand answers name the runs; the tables have all of them.
+Three changes pass every check, each for a reason said where its code is written:
+
+- the roulette from the first wall, with no sure walls (a04)
+- the ball's pdf with `d` where `d^2` belongs (a12)
+- no barrier between one frame's average and the next (a18).
+
+The By-hand answers name the runs; the tables have all of them.
 
 @details Deeper: every run, by lesson
-The topic is each run's `Topic:` line in `renders/appvariants.out`: the lesson its mistake belongs to, this one (142)
-or an older one the apps use, or the part of the app that is only this app's (the box, the bands). A run named a..
-changes App A, b.. App B. In App A's table, "the far end" is the corridor's far end, beyond the third [[reflection]],
-in the right panel unless the left is named; "the glow" is the rough floor's glow under the ball, left and right; "the
-floor's spread" is what the fifth check reads.
+The topic is each run's `Topic:` line in `renders/appvariants.out`. It names the lesson its mistake belongs to: this
+one (142) or an older one the apps use. Or it names the part of the app that is only this app's (the box, the bands).
+A run named a.. changes App A, b.. App B. In App A's table, "the far end" is the corridor's far end, beyond the third
+[[reflection]], in the right panel unless the left is named. There "the glow" is the rough floor's glow under the
+ball, left and right, and "the floor's spread" is what the fifth check reads.
 
 | Run | Topic | The mistake | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
@@ -285,13 +297,13 @@ floor's spread" is what the fifth check reads.
 | `Apps/142a/Source/` (new) | `main.cpp`, `MirrorBox.hpp`, `MirrorBox.cpp`, `Shaders/mirrors.comp` | 9 to 14 |
 | `Apps/142b/Source/` (new) | `main.cpp`, `VariancePoster.hpp`, `VariancePoster.cpp`, `Shaders/poster.comp` | 15 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each README gives its shader's first lines and every constant: the set, the push
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec` (the checks). Each README gives its shader's first lines and every constant. The set, the push
 constants and the scene's numbers are the contract between the shader and its app, and the numbers the checks read the
 picture by.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. App A uses [Lesson 141](lesson:141)'s multiple importance
 sampling at every wall and [Lesson 138](lesson:138)'s running average of the frames. App B uses
 [Lesson 136](lesson:136)'s estimates and their spread, and [Lesson 80](lesson:80)'s timestamps. Both draw their random
@@ -309,7 +321,7 @@ anything:
 ## Step 9 · App A: the app, its options, and a device that can trace {quick sim=9}
 
 App A's first form runs: two options of its own, a device that can build acceleration structures and ask ray queries,
-and a frame that clears the whole target to a dark grey until Step 11 draws:
+and a frame. The frame clears the whole target to a dark grey until Step 11 draws:
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 11 draws
@@ -324,23 +336,27 @@ Lesson 141's device made with `CreateDevice`. Each frame clears `whole` of the t
 
 `AddOption` names an option without its dashes, a line of help and the member it is read into; the framework parses
 the command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17). The samples set
-the work of a frame. The seed is mixed into every pixel's random numbers, so that a run can be repeated exactly, or
+the work of a frame. The seed is mixed into every pixel's random numbers, so a run can be repeated exactly, or
 with other numbers (Step 6).
 
-The device is the one Lesson 141's App A made ([Lesson 141](lesson:141#step-9), Step 9): a `DeviceFeatureSet` with
-`ComputeOperations()`; the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the
-queries, and `VK_KHR_deferred_host_operations`, which the first requires; the features `accelerationStructure`,
-`rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by address. Drawing, on by default,
-stays asked for: Step 11's blit needs a queue that can draw (`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A GPU
-without one of them is not chosen; a device that cannot be made comes back from `Setup` as an error, which the
-framework logs before it ends the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured a
-device without `rayQuery`: the layer reports at the shader's module and stage 4 stops
-([Lesson 126](lesson:126#step-6), Step 6, its run a19).
+The device is the one Lesson 141's App A made ([Lesson 141](lesson:141#step-9), Step 9):
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+- a `DeviceFeatureSet` with `ComputeOperations()`
+- the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the queries, and
+  `VK_KHR_deferred_host_operations`, which the first requires
+- the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its
+  inputs by address.
+
+Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw
+(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A GPU without one of them is not chosen. A device that cannot be made
+comes back from `Setup` as an error. The framework logs it before it ends the run with code 1
+([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured a device without `rayQuery`: the layer reports at the
+shader's module and stage 4 stops ([Lesson 126](lesson:126#step-6), Step 6, its run a19).
+
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`).
+After the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::MirrorBox`, final, in `Source/MirrorBox.hpp` and `Source/MirrorBox.cpp`,
 `main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). One `Submit` a frame. No
@@ -382,20 +398,22 @@ The shader needs each wall's normal, colour and roughness, and the cheapest way 
 order of the triangles. A hit reports its primitive index, its triangle's place in the geometry. With two triangles a
 face and the faces in a fixed order, that index over 2 is the face, and the shader keeps its tables in the same order.
 
-A face's four corners go round it, and its two triangles are corners 0, 1, 2 and 0, 2, 3 of the four: they share the
-diagonal from corner 0 to corner 2 and nothing else, so their areas add up to the face's, and the two cross products
+A face's four corners go round it, and its two triangles are corners 0, 1, 2 and 0, 2, 3 of the four. They share the
+diagonal from corner 0 to corner 2 and nothing else. So their areas add up to the face's, and the two cross products
 point the same way. A matrix product acts on a point from the right: the ball is scaled to the light's radius first
 and taken to the light's centre last.
 
-**The contract.** `"scene"` builds two bottom levels, the box from the README's 24 corners and the ball,
-`Common::MakeSphere(1, 32, 16)`, and one top level of two records: the box as it is, the ball scaled by 0.18 and taken
-to (0.3, 0.45, -0.35).
+**The contract.** `"scene"` builds two bottom levels: the box from the README's 24 corners and the ball,
+`Common::MakeSphere(1, 32, 16)`. It builds one top level of two records: the box as it is, the ball scaled by 0.18 and
+taken to (0.3, 0.45, -0.35).
 
-Each mesh is built as Lesson 141's App A built its square and ball ([Lesson 141](lesson:141#step-10), Step 10): its
-vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address; a
-`TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
-`ValidateTriangles`; `DescribeTriangles`; and `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10). One
-lambda serves both meshes. `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) makes each record, and
+Each mesh is built as Lesson 141's App A built its square and ball ([Lesson 141](lesson:141#step-10), Step 10):
+
+- its vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address
+- a `TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`
+- `ValidateTriangles`, `DescribeTriangles` and `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10).
+
+One lambda serves both meshes. `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) makes each record, and
 `BuildTopLevel` (Lesson 118, Step 10 too) the top level. The shader tells the ball from the box by the committed
 [[instance]]'s custom index, and holds the same centre and radius, to choose points on the ball (Step 12).
 
@@ -449,18 +467,18 @@ glm::vec3 p = glm::vec3{0.f, -0.1f, 0.92f} + t * d;                             
 glm::vec3 shown = 1.f - glm::exp(-0.25f * glm::vec3{0.9f});                                          // 0.2015 a channel: the floor, flat
 ```
 
-A panel is half the width, 256 pixels; a pixel's x less its panel's start gives both panels the same [[view]]: from
+A panel is half the width, 256 pixels. A pixel's x less its panel's start gives both panels the same [[view]]: from
 `kEye`, (0, -0.1, 0.92), just inside the front wall, along -z towards the back wall. The angle of [[view]] is 90
-degrees, so the tangent of its half, `kTanHalf`, is 1; the screen runs from -1 to 1 across the panel, and its y is
+degrees, so the tangent of its half, `kTanHalf`, is 1. The screen runs from -1 to 1 across the panel, and its y is
 turned, since image rows count down from the top. The trace works the floor out by hand, because this ray's wall is
 plain to see: it goes down, and reaches y = -1 after 1.52, long before the back wall, 2.39 away along it. The shader
 does not work it out: it asks the scene.
 
 What a ray meets is found as Lesson 141's App A found it: a query walked with `rayQueryProceedEXT` until it returns
-false ([Lesson 126](lesson:126#step-11), Step 11); nothing committed is -1, else the committed [[instance]]'s custom
+false ([Lesson 126](lesson:126#step-11), Step 11). Nothing committed is -1, else the committed [[instance]]'s custom
 index, with the distance and the committed primitive index, whose half is the face (Step 10).
 
-A point on a wall is on an edge's strip when two of its coordinates are within `kStrip`, 0.03, of 1 in size: one is 1
+A point on a wall is on an edge's strip when two of its coordinates are within `kStrip`, 0.03, of 1 in size. One is 1
 already, since the point is on a face; a second near 1 means a second face is near. The strips are the box's own
 light: they glow, and every mirror shows them again.
 
@@ -525,9 +543,9 @@ What do you take away from a pixel's x to get its x within its panel?
 
 `mirrors.comp` again: every pixel's light is estimated by `samples` paths that each end at their first wall, in both
 panels for now. At that wall the ball's light is found both ways, as Lesson 141's right panel found its lights
-([Lesson 141](lesson:141#step-14), Step 14): by a point chosen on the ball, and by a direction drawn from the wall's
-lobe, each over the sum of both pdfs at its own direction. Step 11's floor point, and the point of the ball that faces
-it (`Brdf` and `PdfLobe` are the README's formulas, in C++; `kPi` is pi):
+([Lesson 141](lesson:141#step-14), Step 14). One way is a point chosen on the ball, the other a direction drawn from
+the wall's lobe. Each is over the sum of both pdfs at its own direction. Step 11's floor point, and the point of the
+ball that faces it (`Brdf` and `PdfLobe` are the README's formulas, in C++; `kPi` is pi):
 
 ```
 glm::vec3 n{0.f, 1.f, 0.f}, f0{0.9f, 0.9f, 0.9f};                   // the floor's row of the tables; its roughness is 0.4
@@ -548,30 +566,30 @@ glm::vec3 fromLobe = throughput * glm::vec3{14.f, 12.6f, 9.8f} * (pLobe / (pLobe
 
 From the rough floor the ball is a small target. The light's way gives this direction a pdf of 4.04; the floor's lobe
 gives it 0.047, so a draw from the lobe meets the ball seldom. Whichever way found it, the same light comes back,
-(0.203, 0.183, 0.142): the point on the ball carries 0.989 of this direction's weight and the lobe 0.011, and the two
+(0.203, 0.183, 0.142). The point on the ball carries 0.989 of this direction's weight and the lobe 0.011. The two
 shares add up to 1, so the direction is counted once. On the sharp mirrors it is the other way round: the lobe carries
 nearly all of it (By hand).
 
 **The contract.** The pixel is the sum of `samples` paths' radiance over `samples`, stored as `1 - exp(-x)`. A path is
-the README's "A path" and "At each wall", in their order and by their formulas (`FromLight` is its "The ball, from a
-point on it"), as far as the lobe's ray: for now the path ends there, whatever that ray met. Step 13 lets it go on.
+the README's "A path" and "At each wall", in their order and by their formulas, as far as the lobe's ray. (`FromLight`
+is its "The ball, from a point on it".) For now the path ends there, whatever that ray met. Step 13 lets it go on.
 
 Every number a pixel needs comes from its own stream: Lesson 139's PCG ported to GLSL by you, `uint` wrapping as
-`uint32_t` does (`PcgHash`, and a stream's `NextUint` and `NextFloat` from its top 24 bits,
-[Lesson 139](lesson:139#step-9), Step 9), and `PixelRng(x, y, width, PcgHash(push.seed) + push.frame)`, the stream of
-one pixel ([Lesson 139](lesson:139#step-10), Step 10), made once, the state passed `inout`.
+`uint32_t` does. The port is `PcgHash`, and a stream's `NextUint` and `NextFloat` from its top 24 bits
+([Lesson 139](lesson:139#step-9), Step 9). `PixelRng(x, y, width, PcgHash(push.seed) + push.frame)` gives the stream
+of one pixel ([Lesson 139](lesson:139#step-10), Step 10), made once, the state passed `inout`.
 
 Every ray from a wall starts at `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8), the point taken
-off its wall by a number of float steps, so that the ray does not meet the wall it starts on; Lesson 132's apps port
-it to GLSL ([Lesson 132](lesson:132#step-12), Step 12). The wall's BRDF is [Lesson 39](lesson:39#step-9)'s specular
-model (Step 9 there) with the face's colour and roughness: 0.4 for the floor, a broad glossy lobe; 0.06 for the other
-five, nearly mirrors. The lobe's direction and its pdf, `D(n.h) (n.h) / (4 (h.v))`, are Lesson 141's
-([Lesson 141](lesson:141#step-12), Step 12); so is the point on the ball and its pdf,
+off its wall by a number of float steps. So the ray does not meet the wall it starts on. Lesson 132's apps port it to
+GLSL ([Lesson 132](lesson:132#step-12), Step 12). The wall's BRDF is [Lesson 39](lesson:39#step-9)'s specular model
+(Step 9 there) with the face's colour and roughness: 0.4 for the floor, a broad glossy lobe; 0.06 for the other five,
+nearly mirrors. The lobe's direction and its pdf, `D(n.h) (n.h) / (4 (h.v))`, are Lesson 141's
+([Lesson 141](lesson:141#step-12), Step 12). So is the point on the ball and its pdf,
 `d^2 / (cos(theta') 4 pi r^2)` ([Lesson 141](lesson:141#step-13), Step 13), here with one light and so no chance of
 choosing it.
 
-Lesson 141's light samples traced a shadow ray. Here the box is convex and the ball is the only thing in it: a point
-on the side of the ball that faces the wall, `cos(theta')` above 0, is always in sight, and a point on the far side is
+Lesson 141's light samples traced a shadow ray. Here the box is convex and the ball is the only thing in it. A point
+on the side of the ball that faces the wall, `cos(theta')` above 0, is always in sight. A point on the far side is
 skipped by that same test. So there is no shadow ray.
 
 @byhand
@@ -591,14 +609,20 @@ Q: A point drawn on the ball's far side?
 A: `cos(theta')` is 0 or below, `FromLight` returns black, and the sample still counts: the sum is over `samples` whatever each path brought.
 
 **Also required.** Each light is multiplied by the throughput as it is added. `FromLight` is black if either cosine is 0
-or below; a lobe's direction with `n.l` at 0 or below ends the path; the ball met straight from the camera brings its
+or below. A lobe's direction with `n.l` at 0 or below ends the path. The ball met straight from the camera brings its
 `kLightLight` and ends the path. The stream is made once a pixel, before the paths, and every number is drawn from it in
 order. No run of App A changed these (run a14 changes the frame the stream is given): checked only by reading.
 
-**Write** in `mirrors.comp`: `kPi`; `kNormal`, `kRoughness`, `kLightAt`, `kLightRadius` and `kMostWalls` as the README
-gives them; `PcgHash`, `NextUint`, `NextFloat` and `PixelRng`; `OffsetRayOrigin`; `AboutNormal`, Lesson 141's; `D`,
-`G1`, `Brdf`, `PdfLobe` and `PdfLight`; `FromLight`; and in `main` the paths, in place of Step 11's one ray, each in a
-loop over walls that Step 13 will let go round.
+**Write** in `mirrors.comp`:
+
+- `kPi`
+- `kNormal`, `kRoughness`, `kLightAt`, `kLightRadius` and `kMostWalls` as the README gives them
+- `PcgHash`, `NextUint`, `NextFloat` and `PixelRng`
+- `OffsetRayOrigin`
+- `AboutNormal`, Lesson 141's
+- `D`, `G1`, `Brdf`, `PdfLobe` and `PdfLight`
+- `FromLight`
+- in `main` the paths, in place of Step 11's one ray, each in a loop over walls that Step 13 will let go round.
 
 @details Need a reminder? GLSL's inout
 A GLSL function gets a copy of each argument. `inout` copies the value in at the call and back out at the return, so
@@ -631,15 +655,15 @@ On the left, every path ends after its third wall: light that took four bounces 
 counted. That is bias, as Step 1's band A.
 
 On the right, a path's first three walls are sure, and from the third wall on each next wall is played for. After a
-wall's light is added and the lobe's ray has met the next wall, the path draws a number `u` and has a chance `p` of
-going on: if `u` is below `p` it goes on, and its throughput is divided by `p`; else it ends. Step 2's reason holds for
-any `p` above 0.
+wall's light is added and the lobe's ray has met the next wall, the path draws a number `u`. The path has a chance
+`p` of going on: if `u` is below `p` it goes on, and its throughput is divided by `p`; else it ends. Step 2's reason
+holds for any `p` above 0.
 
 The chance `p`: in Part 1's furnace every wall [[reflects]] 0.8, and the chance was 0.8. Here a wall gives back from
-0.45 to 0.95 of a colour head on, and more at a glancing angle, so the path's own throughput says what it still carries:
-`p = min(max(r, g, b), 0.95)`, its largest channel, at most 0.95. A path whose throughput has fallen low brings little,
-and is let go more often; a survivor's largest channel is back at 1. The cap is there because a throughput can be above
-1, as Step 12's 1.27 was: without it such a path would be sure to go on.
+0.45 to 0.95 of a colour head on, and more at a glancing angle. So the path's own throughput says what it still
+carries: `p = min(max(r, g, b), 0.95)`, its largest channel, at most 0.95. A path whose throughput has fallen low
+brings little, and is let go more often; a survivor's largest channel is back at 1. The cap is there because a
+throughput can be above 1, as Step 12's 1.27 was: without it such a path would be sure to go on.
 
 `kMostWalls`, 256, is a guard: the most walls a path may reach. With `p` at most 0.95, a path reaches it from its
 third wall with a chance below 0.95^253, about 2 in a million.
@@ -687,12 +711,16 @@ The fourth wall is reached with the chance 0.9, the fifth with 0.9 x 0.9, and so
 `3 + 0.9 / (1 - 0.9)` = 3 + 9 = 12. At the cap, 0.95, it is 3 + 19 = 22.
 @end
 
-**Write** in `mirrors.comp`: `kSureWalls` as the README gives it, and in the loop over walls, after the lobe's ray
-has met the next wall and in place of Step 12's last line, the left panel's stop, the right panel's roulette, and the
-path's next origin and direction. Its edge cases: walls are counted from 1, and the left panel's path ends when the
-wall just lit was its third; the roulette is played in the right panel only, at the third wall and every wall after
-it; a number equal to the chance ends the path; the chance is never above 0.95; a path that ended in one of Step 12's
-ways, its lobe's direction below the wall or the ball met, has ended before the roulette is reached.
+**Write** in `mirrors.comp`: `kSureWalls` as the README gives it, and the left panel's stop, the right panel's
+roulette, and the path's next origin and direction. These go in the loop over walls, after the lobe's ray has met the
+next wall and in place of Step 12's last line. The code's edge cases:
+
+- walls are counted from 1, and the left panel's path ends when the wall just lit was its third
+- the roulette is played in the right panel only, at the third wall and every wall after it
+- a number equal to the chance ends the path
+- the chance is never above 0.95
+- a path that ended in one of Step 12's ways, its lobe's direction below the wall or the ball met, has ended before
+  the roulette is reached.
 
 @byhand
 Q: A path that goes on, not divided by its chance?
@@ -722,8 +750,8 @@ The left panel and the right panel both look at the same wall counter. Which tes
 
 ## Step 14 · Sixteen frames, averaged {think sim=14}
 
-The frames are averaged: `"pictures"` also makes the **average**, an image that keeps every pixel's running mean from
-frame to frame; each frame asks your framework's `NextAccumulationFrame` for its weight; and `mirrors.comp` takes the
+The frames are averaged. `"pictures"` also makes the **average**, an image that keeps every pixel's running mean from
+frame to frame. Each frame asks your framework's `NextAccumulationFrame` for its weight, and `mirrors.comp` takes the
 average towards the frame's estimate by that weight. Three frames of 16 paths a pixel, and one pixel's average:
 
 ```
@@ -741,8 +769,8 @@ average = average + (0.3f - average) * third.weight;       // 0.5: the mean of 0
 
 After N frames of s paths the noise is `sigma / sqrt(N s)`, still falling ([Lesson 138](lesson:138#step-1), Step 1):
 16 frames of 16 paths are 256 paths a pixel, a quarter of one frame's noise. `NextAccumulationFrame`
-([Lesson 138](lesson:138#step-8), Step 8) keeps the frames and samples so far in the state, gives the new frame's
-share, its samples over all the samples so far, and starts over when the key is not the one it was given last, as
+([Lesson 138](lesson:138#step-8), Step 8) keeps the frames and samples so far in the state. It gives the new frame's
+share, its samples over all samples so far. It starts over when the key is not the one it was given last, as
 [Lesson 140](lesson:140#step-14)'s App A used it (Step 14 there). The key says what the picture is
 ([Lesson 138](lesson:138#step-3), Step 3): the camera, the extent, and the bounces the picture is made with, here the
 three sure walls. None of them changes in this app, so the average starts over only at frame 0.
@@ -776,15 +804,19 @@ A: Not measured here. The region also holds the floor's own shading under the ba
 
 **Also required.** `NextAccumulationFrame` is called once a frame, with the app's `AccumulationState`, the key and the
 samples (By hand has what twice does); the frame's `Index()` is pushed as `frame`. On the step's `reset` the average
-goes from `UNDEFINED` to `GENERAL`; on every other frame a memory barrier (`RecordMemoryBarrier`,
-[Lesson 26](lesson:26#step-25), Step 25) from the compute shader's storage writes to its storage reads and writes makes
-the last frame's average visible to this one. With `push.weight` below 1 the shader reads the old average from the
-image; else it does not read it. The image is named `"average"`. The average is in 32-bit floats: an 8-bit image would
-round each frame's small step away; no run here changed the format: checked only by reading.
+goes from `UNDEFINED` to `GENERAL`. On every other frame a memory barrier (`RecordMemoryBarrier`,
+[Lesson 26](lesson:26#step-25), Step 25) goes from the compute shader's storage writes to its storage reads and
+writes. It makes the last frame's average visible to this one. With `push.weight` below 1 the shader reads the old
+average from the image; else it does not read it. The image is named `"average"`. The average is in 32-bit floats: an
+8-bit image would round each frame's small step away. No run here changed the format. Checked only by reading.
 
-**Write** the average's image and its binding; in `ExecuteIteration` the key, the step, the push constants and the
-reset or the barrier; the members `average_` and `accumulated_`; `kEye`, `kLookAt`, `kFieldOfView` and `kSureWalls`
-in the unnamed namespace; and in `mirrors.comp` binding 1 and the update, in place of Step 12's store.
+**Write**:
+
+- the average's image and its binding
+- in `ExecuteIteration` the key, the step, the push constants and the reset or the barrier
+- the members `average_` and `accumulated_`
+- `kEye`, `kLookAt`, `kFieldOfView` and `kSureWalls` in the unnamed namespace
+- in `mirrors.comp` binding 1 and the update, in place of Step 12's store.
 
 @details Need a reminder? glm::value_ptr and std::copy_n
 `glm::value_ptr(m)` gives a pointer to the first of a matrix's 16 floats, in the order glm keeps them.
@@ -804,8 +836,8 @@ Which frame must not read the average's image, and what tells the shader that it
 ## Step 15 · App B: the app, its options, and a device that can dispatch {quick sim=15}
 
 App B's first form: App A's three files as they stood after Step 9, the class renamed `VariancePoster`, its brief its
-own, and the device without ray tracing. App B's box is Part 1's furnace, seen from its centre: from inside a box the
-wall a ray meets is worked out in a few lines of the shader (Step 16), so nothing is built and nothing is traced.
+own, and the device without ray tracing. App B's box is Part 1's furnace, seen from its centre. From inside a box the
+wall a ray meets is worked out in a few lines of the shader (Step 16). So nothing is built and nothing is traced.
 
 **The contract.** The constructor declares `--samples` (16) and `--seed` (142); `Setup` runs one step, `"device"`: a
 `DeviceFeatureSet` with `ComputeOperations()` made with `CreateDevice`. Each frame clears the target to Step 9's grey,
@@ -823,9 +855,9 @@ reading.
 
 ## Step 16 · The poster: four bands, two of them by fixed limits {think sim=16}
 
-`Setup` gains the steps `"picture"` and `"pipeline"`; each frame dispatches `poster.comp` four times, once a band, and
-blits its picture onto the target; and `poster.comp`, new, fills the top 128 rows of each band with the mean of
-`samples` paths in the furnace. For now band A ends its paths at wall 4, band B at wall 64, and bands C and D as band
+`Setup` gains the steps `"picture"` and `"pipeline"`. Each frame dispatches `poster.comp` four times, once a band, and
+blits its picture onto the target. `poster.comp`, new, fills the top 128 rows of each band with the mean of `samples`
+paths in the furnace. For now band A ends its paths at wall 4, band B at wall 64, and bands C and D as band
 B. A path through the centre of place (100, 20) of a band, to its first wall and on to a second (`Wall` is this
 step's function, in C++):
 
@@ -838,16 +870,17 @@ float bandA = 0.1f * (1.f + 0.8f + 0.64f + 0.512f + 0.4096f);    // 0.3362: wall
 float stored = std::round(bandA * 255.f) / 255.f;                // 0.3373: 85.7 of 255, stored as 86
 ```
 
-From a point inside the box along a direction `d`, the face ahead in each of x, y and z is at +1 or at -1, by the sign
-of `d` there; its distance is `|(±1 - p) / d|`, and the nearest of the three is the wall met. Its normal points back
-into the box. The second direction above has a 0 in it: the distance in y is infinite, and never the nearest.
+From a point inside the box along a direction `d`, the face ahead in each of x, y and z is at +1 or at -1. The sign of
+`d` there decides which. Its distance is `|(±1 - p) / d|`, and the nearest of the three is the wall met. Its normal
+points back into the box. The second direction above has a 0 in it: the distance in y is infinite, and never the
+nearest.
 
 Every wall adds `kEmit`, 0.1, times the throughput, and then multiplies the throughput by `kAlbedo`, 0.8. Each next
 direction is drawn about the wall's normal with the density `cos(theta) / pi` ([Lesson 135](lesson:135#step-2),
 Step 2): then `f cos(theta) / pdf` is the albedo itself. So a path that ends at wall 4 brings back 0.3362 whatever its
-directions were, and band A has no noise at all: Step 1's sum.
+directions were, and band A has no noise: Step 1's sum.
 
-Each band is its own way of ending a path, and Step 19 times each band on its own: so the frame dispatches the same
+Each band is its own way of ending a path, and Step 19 times each band on its own. So the frame dispatches the same
 pipeline four times, 16 by 40 groups each, and the push constants say which band. The four dispatches write different
 pixels of one picture, but the synchronization layer does not track which pixels a shader writes: it sees two
 dispatches writing one image with nothing between them. A barrier from the compute shader's storage writes to its
@@ -879,9 +912,11 @@ tested after the wall's light is added. The push block's 24 bytes, `band`, `samp
 `timed`, as the shader declares them: a `static_assert` holds the size, and the order is yours to keep. Checked only by
 reading.
 
-**Write** the steps `"picture"` and `"pipeline"`, `MakePicture()`, `MakePipeline()`, the struct `Push`, the members
-they fill, the frame's four dispatches and its blit in place of Step 15's clear, and `Shaders/poster.comp` with
-Lesson 139's four functions, `AboutNormal`, `Wall`, `Path` and `main`.
+**Write**:
+
+- the steps `"picture"` and `"pipeline"`, `MakePicture()`, `MakePipeline()`, the struct `Push`, the members they fill
+- the frame's four dispatches and its blit, in place of Step 15's clear
+- `Shaders/poster.comp`, with Lesson 139's four functions, `AboutNormal`, `Wall`, `Path` and `main`.
 
 @details Need a reminder? GLSL's out
 A GLSL function returns one value. A parameter marked `out` is a second way back: the function writes it, and the
@@ -905,12 +940,12 @@ For each of x, y and z, which face is ahead of the point: what decides between +
 shader did.
 
 **The maths, whole.** Step 2's rule, in the box whose exact answer is known. At each wall from `kSure` of the band
-on, after the wall's light is added and the throughput multiplied by 0.8, the path draws a number: at or above
+on, after the wall's light is added and the throughput multiplied by 0.8, the path draws a number. At or above
 `kSurvive`, 0.8, the path ends; below it the path goes on, and its throughput is divided by 0.8. Band C plays from
 wall 0. Band D plays from wall 3, after three sure bounces.
 
-The chance is a constant here. Every wall [[reflects]] 0.8, so a chance taken from the throughput, as App A takes it
-(Step 13), would also be 0.8 at every wall but one: band D's first played wall, where the throughput is 0.41. The
+The chance is a constant here. Every wall [[reflects]] 0.8. So a chance taken from the throughput, as App A takes it
+(Step 13), would also be 0.8 at every wall but one: band D's first played wall. There the throughput is 0.41. The
 constant says it outright, and is what Part 1 measured.
 
 Nothing else ends a path: no limit stands beside the roulette, only the README's guard, `kMostWalls`, 4096.
@@ -962,10 +997,14 @@ Its first played wall is wall 3, and a wall's light is added before the roulette
 @end
 
 **Write** in `poster.comp`: `kSure` and `kSurvive` as the README gives them, and in `Path`, in place of Step 16's
-stand-in for bands C and D, the roulette. Its edge cases: the wall's light is added and the throughput multiplied by
-`kAlbedo` before the roulette is played, so the wall a path has reached counts in full; band D's walls 0 to 2 are not
-played for, and its wall 3 is; a number equal to `kSurvive` ends the path; bands A and B end as they did; no limit
-but `kMostWalls` ends a path of band C or D.
+stand-in for bands C and D, the roulette. Its edge cases:
+
+- the wall's light is added and the throughput multiplied by `kAlbedo` before the roulette is played, so the wall a
+  path has reached counts in full
+- band D's walls 0 to 2 are not played for, and its wall 3 is
+- a number equal to `kSurvive` ends the path
+- bands A and B end as they did
+- no limit but `kMostWalls` ends a path of band C or D.
 
 @byhand
 Q: The paths that go on not divided by 0.8: what do the two bands read?
@@ -1005,7 +1044,7 @@ with. But each pixel can say it alone, from its own paths.
 A pixel's n paths are n samples of one random number. That number's variance, its spread squared
 ([Lesson 136](lesson:136#step-2), Step 2), can be estimated from the samples themselves: the sum of their squared
 differences from their own mean, over n - 1. Over n - 1, not n: the samples' own mean sits closer to them than the
-true mean does, so the sum comes out a little small, and dividing by n - 1 makes up for it (Lesson 136 names this
+true mean does, so the sum comes out a little small. Dividing by n - 1 makes up for it (Lesson 136 names this
 correction in its Step 4). One pass over the paths is enough, with two sums: the sum of squared differences is
 `squares - n x mean^2`, where `squares` is the sum of each path's light squared.
 
@@ -1064,10 +1103,18 @@ The variance of one path does not change; n does.
 `sqrt(16 / 64)` = 0.5: four times the paths halve it.
 @end
 
-**Write** in `poster.comp`, in the top rows: the sum of squares beside the sum, the variance and the standard error,
-the mean stored at the pixel as before, and 4 times the standard error, grey, alpha 1, at the pixel 128 rows below.
-Its edge cases: the variance is at least 0; rows 128 to 255 are written by the invocations 128 rows above them, so an
-invocation in those rows writes nothing; rows 256 and below stay (0.08, 0.08, 0.08).
+**Write** in `poster.comp`, in the top rows:
+
+- the sum of squares beside the sum
+- the variance and the standard error
+- the mean stored at the pixel as before
+- 4 times the standard error, grey, alpha 1, at the pixel 128 rows below.
+
+Its edge cases:
+
+- the variance is at least 0
+- rows 128 to 255 are written by the invocations 128 rows above them, so an invocation in those rows writes nothing
+- rows 256 and below stay (0.08, 0.08, 0.08).
 
 @byhand
 Q: The paths' spread stored, without the division by n?
@@ -1109,7 +1156,7 @@ bool dark = !(float(92 - 8) < share * 112.f);                  // true: x = 92, 
 `GpuTimer` ([Lesson 80](lesson:80#step-9), Step 9) holds two queries a region: `Begin` writes a timestamp, and `End`
 another once the work before it is done. Its queries are reset in the command buffer before they are written, every
 frame. A timestamp exists only once the GPU has run the work. The framework waits for each frame's fence before the
-next frame starts, so at the start of frame k, frame k - 1's times are there: `Read`
+next frame starts. So at the start of frame k, frame k - 1's times are there. `Read`
 ([Lesson 80](lesson:80#step-10), Step 10) returns each region's nanoseconds, or nothing for a region not written.
 
 A region never ended, or ended before it began, is not a time. `ValidateTimings` ([Lesson 80](lesson:80#step-11),
@@ -1120,13 +1167,13 @@ A time in milliseconds is this machine's; another GPU takes another time. So the
 longest band's, and band B's runs to the end.
 
 Frame 0 has no times to show. And in frame 0 of all three runs band A, the pipeline's first dispatch, took 16.5 to
-18.9 ms, longer than band B's 4.6; Lesson 80 measured a pipeline's first dispatch taking longer too
+18.9 ms, longer than band B's 4.6. Lesson 80 measured a pipeline's first dispatch taking longer too
 ([Lesson 80](lesson:80#step-4), Step 4), and on what was not looked into. So the spec runs 3 frames: the capture is
 frame 2, whose bars show frame 1's times.
 
 **The contract.** `"timer"` makes a `GpuTimer` of 5 regions: region b for band b, region 4 for the four together. From
-frame 1 on, a frame first reads the frame before's times; each band's share is its time over the longest that counts as
-a time, and a band with none gets the share 1 and `timed` 0. `poster.comp` draws each band's bar in rows 256 to 319, as
+frame 1 on, a frame first reads the frame before's times. Each band's share is its time over the longest that counts
+as a time. A band with none gets the share 1 and `timed` 0. `poster.comp` draws each band's bar in rows 256 to 319, as
 long as its share of 112 pixels: orange when `timed` is 1, red when it is 0.
 
 @byhand
@@ -1139,9 +1186,9 @@ A: (348, 288): x = 92 of band C, 84 along the bar, three quarters of 112. It is 
 Q: The timer's queries never reset?
 A: The layer (1.4.357) reports each timestamp's write: "query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses.", 10 times, its default limit for one message. FRG's messenger lets the calls through, and the framework ends the run with code 1 on the layer's errors: stage 4 stops (run b11).
 Q: Band C's region never ended?
-A: It has no time, so its share is 1 and `timed` 0: its bar is red, and runs to the end. "Band C's time was measured: its bar is orange", which reads the bar's first pixel, (264, 288), fails, and so does "Band C's bar ends before three quarters of band B's" (run b12, 10 of 12).
+A: It has no time, so its share is 1 and `timed` 0: its bar is red, and runs to the end. The check "Band C's time was measured: its bar is orange" reads the bar's first pixel, (264, 288), and fails. So does "Band C's bar ends before three quarters of band B's" (run b12, 10 of 12).
 Q: Each band's `End` recorded before its `Begin`? Region 4 never written? All four bands timed in band A's region?
-A: Each leaves no band with a time that counts: bands B's and C's bars, the two the checks read, are red (runs b13, b14 and b15, each 9 of 12).
+A: Each leaves no band with a time that counts: the bars of bands B and C, the two the checks read, are red (runs b13, b14 and b15, each 9 of 12).
 Q: Each time over the shortest band's, not the longest?
 A: Every share is 1 or more, and every bar runs to the end: "Band C's bar ends before three quarters of band B's" fails (run b16, 11 of 12).
 Q: Frame 0's times in the capture?
@@ -1149,11 +1196,14 @@ A: Band A's 16.5 ms would be the longest: band B's share 0.277, its bar 32 pixel
 
 **Also required.** The README has each call of the frame in its order, the log lines, and the bar's rows, start and
 colours. A band's time counts as a time when it and region 4's are there and `ValidateTimings` of the band's name and
-time, inside region 4's, is empty (By hand: runs b12 to b15). And, checked only by reading: `"timer"` first reads
-`QueryTimestampProperties` ([Lesson 80](lesson:80#step-8), Step 8) of the device's `PhysicalHandle()` and its graphics
-queue's family, and makes the timer with `GpuTimer::Create`; a failure of either, or of `Read()`, is returned. The times
-are read at the start of the next frame, before the timer's `Reset` is recorded: the next frame's reset throws them away
-(Lesson 80, Step 10).
+time, inside region 4's, is empty (By hand: runs b12 to b15). And, checked only by reading:
+
+- `"timer"` first reads `QueryTimestampProperties` ([Lesson 80](lesson:80#step-8), Step 8) of the device's
+  `PhysicalHandle()` and its graphics queue's family, and makes the timer with `GpuTimer::Create`
+- a failure of either, or of `Read()`, is returned.
+
+The times are read at the start of the next frame, before the timer's `Reset` is recorded: the next frame's reset
+throws them away (Lesson 80, Step 10).
 
 **Write** the step `"timer"`, `MakeTimer()` and `ReadTimes()`, the members `timer_`, `share_` and `timed_`, the
 regions round the four dispatches, the push constants' last two members, and the bar in `poster.comp`.
@@ -1193,18 +1243,18 @@ RunApps.bat 142
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here, on lavapipe,
 with the course's [[reference]] framework in place of yours. Every picture check is a range that held for 11 seeds and
 for a store rounded down or up (Step 6); another GPU's arithmetic should stay inside them, but no run here used
-another GPU. App B's bars are this GPU's times: on a GPU that overlaps its work, two regions may overlap, and their
-sum is more than the time they took (Lesson 80, Step 4), so a bar may come out longer than its band took.
+another GPU. App B's bars are this GPU's times. On a GPU that overlaps its work, two regions may overlap, and their
+sum is more than the time they took (Lesson 80, Step 4). So a bar may come out longer than its band took.
 
 Then play: App A with `--frames 64`, and watch the right panel's grain fall; App B with `--samples 64`, and watch bands
 C and D grow smoother and their standard errors halve.
 
 @box At work
 Production path tracers play Russian roulette after a few bounces, usually with a survival chance taken from the path's
-throughput, as App A does, so that a path carrying little light is likely to end and one carrying a lot is likely to go
-on. The rule is the same as in the furnace: whatever the chance, the survivors are divided by it. A roulette's cost is
-measured in time, not only in rays: App B's band C took about three and a half times band A's time for as many walls a
-path (Step 19's Deeper box).
+throughput, as App A does. That way a path carrying little light is likely to end, and one carrying a lot is likely to
+go on. The rule is the same as in the furnace: whatever the chance, the survivors are divided by it. A roulette's cost
+is measured in time, not only in rays: App B's band C took about three and a half times band A's time for as many
+walls a path (Step 19's Deeper box).
 @end
 
 # Where this shows up next

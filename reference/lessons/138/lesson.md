@@ -15,13 +15,13 @@ twice the answer at exponent 1. Before you open a hint, say what 65 / 64 and 2 /
 # Before you start
 
 @outcome
-A path tracer that keeps going: each frame folded into a **running average** that every later frame improves; the
-**reset** that throws the average away when the picture changes; and the **cost**, how many frames a target noise
-takes. Measured first on the course's GPU (lavapipe, a software GPU that runs on the CPU): Lesson 136's scene for 64
-frames, the sky doubled halfway, a true running average beside a [[moving]] one; then 1,024 frames, and the average
-kept in 8 bits. Then `Accumulation.cpp`, in three steps.
+A path tracer that keeps going. Each frame is folded into a **running average** that every later frame improves. The
+**reset** throws the average away when the picture changes. The **cost** is how many frames a target noise takes.
+Measured first on the course's GPU (lavapipe, a software GPU that runs on the CPU): Lesson 136's scene for 64 frames,
+the sky doubled halfway, a true running average beside a [[moving]] one. Then 1,024 frames, the average kept in 8
+bits. Then `Accumulation.cpp`, in three steps.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -32,8 +32,8 @@ kept in 8 bits. Then `Accumulation.cpp`, in three steps.
 ## Step 1 · A running average {background}
 
 **What it is for.** A path tracer that draws each frame from scratch is stuck at one frame's noise. Lesson 136's App A
-([Step 13](lesson:136#step-13)) did better: it kept each pixel's **running mean**, the mean of its estimates so far, in a
-float image, and [[moved]] it towards each new frame's estimate by a share of the gap:
+([Step 13](lesson:136#step-13)) did better. It kept each pixel's **running mean**, the mean of its estimates so far, in a
+float image. It [[moved]] that mean towards each new frame's estimate by a share of the gap:
 
 ```
 float mean = 0.75f;                      // frame 0: the mean is its estimate
@@ -68,8 +68,8 @@ which is 1 / (alpha (2 - alpha)). The square root of alpha^2 / (alpha (2 - alpha
 
 ## Step 2 · Measured: 64 frames {background}
 
-`renders/shaders/accumulate.comp` draws Lesson 136's scene (its floor of albedo 0.5, 4 uniform samples a pixel each
-frame, the frame's index in the seed so every frame draws new numbers) into a 256 by 128 image, for 64 frames. The
+`renders/shaders/accumulate.comp` draws Lesson 136's scene into a 256 by 128 image, for 64 frames: its floor of albedo
+0.5, 4 uniform samples a pixel each frame. The frame's index goes in the seed, so every frame draws new numbers. The
 left half folds each frame in with the weight the framework's `NextAccumulationFrame` gives; the right half is a
 [[moving]] average, every weight at least 0.2. From frame 32 the sky is twice as bright, and the scene's version
 changes with it. The history is a 32-bit float image, read back after chosen frames (`renders/measure138.cpp`;
@@ -131,10 +131,10 @@ held before: garbage, or the last scene's average.
 @details Deeper: other old values, and what the specifications say
 Blending with weight 1 is the frame only while the old value is an ordinary number. An infinity becomes a NaN (infinity
 minus infinity), and a huge old value swallows the frame: in float, `1e30 + (0.5 - 1e30)` is 0. A Vulkan shader need
-not even keep a NaN or an infinity: unless it declares the SPIR-V execution mode `SignedZeroInfNanPreserve`, the GPU may
-assume none ever appears, and what it makes of one is undefined (Vulkan-Docs 1.4.357, the SPIR-V environment appendix;
-`accumulate.comp` declares no such mode). No specification says what a NaN written to 8 bits becomes: Vulkan's
-"Conversion From Floating-Point to Normalized Fixed-Point" clamps to 0 to 1 and does not mention a NaN, and the Khronos
+not even keep a NaN or an infinity. Unless it declares the SPIR-V execution mode `SignedZeroInfNanPreserve`, the GPU may
+assume none ever appears, and what it makes of one is undefined (Vulkan-Docs 1.4.357, the SPIR-V environment appendix).
+`accumulate.comp` declares no such mode. No specification says what a NaN written to 8 bits becomes. Vulkan's
+"Conversion From Floating-Point to Normalized Fixed-Point" clamps to 0 to 1 and does not mention a NaN. The Khronos
 Data Format Specification 1.4.0 leaves special values to the API. Another GPU may show it otherwise. The quotes are in
 `renders/spec.txt`.
 @end
@@ -180,8 +180,14 @@ frames.
 
 ## Step 6 · What the framework decides {background}
 
-Steps 1 to 5 come down to six questions, each answered by one function of the framework: is the average still valid,
-the next frame's reset and weight, the update, the noise, the cost, and the [[moving]] average's noise floor.
+Steps 1 to 5 come down to six questions, each answered by one function of the framework:
+
+- is the average still valid;
+- the next frame's reset and weight;
+- the update;
+- the noise;
+- the cost;
+- the [[moving]] average's noise floor.
 
 # Part 2 · Where the code goes
 
@@ -249,7 +255,7 @@ exactly only up to 2^24. No test counts more than 40 samples, and with the divis
 (`renders/mutations.out`, "next: the weight in float"), so this is checked only by reading your code. So is the
 comparison of all 16 numbers of the matrix: the tests change only element 12, and comparing only that one passed them
 all ("valid: one number of the camera"). Every function of the header is declared `noexcept`, and a definition must
-say so too: without it cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::NextAccumulationFrame':
+say so too. Without it cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::NextAccumulationFrame':
 redefinition; different exception specifications" (`renders/mutations.out` tried three of the six functions: each
 failed so).
 
@@ -410,8 +416,11 @@ with your weights.
 Of 31 small changes to the [[reference]] code for this lesson (`renders/mutations.py`, its output `renders/mutations.out`),
 25 were caught by these tests (its counts of 15 tests are these 11 and 4 from `TestMain.cpp` and `TestCraft.cpp`).
 Three do not compile: `noexcept` left out of `NextAccumulationFrame`, `ExpectedNoise` and `FramesToReach` (error
-C2382, Step 8). Three pass, each said above to be checked only by reading: only one number of the camera's matrix
-compared, the weight divided in float, and at most one frame taken off the ceiling, not as many as it takes.
+C2382, Step 8). Three pass, each said above to be checked only by reading:
+
+- only one number of the camera's matrix compared;
+- the weight divided in float;
+- at most one frame taken off the ceiling, not as many as it takes.
 @end
 
 @box At work

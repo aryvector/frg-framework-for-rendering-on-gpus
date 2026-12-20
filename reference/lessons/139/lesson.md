@@ -16,13 +16,17 @@ all the samples that frame of 12 holds.
 # Before you start
 
 @outcome
-The random numbers every path tracer lesson draws, done properly: **PCG** (a permuted congruential generator, Step 2), a
-published generator whose state never sticks; a **stream** for each pixel, no two the same within a frame, and a new one
-for every pixel every frame; and a float in [0, 1) that is never 1. Measured first: how often the old seed of Lessons
-134 to 138's measurements repeated, at 1080p and 4K; then, on the course's GPU, PCG written out in GLSL against the
-old generator and four mistakes, in four bands of one image. Then `Random.cpp`, in three steps.
+The random numbers every path tracer lesson draws, done properly:
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+- **PCG** (a permuted congruential generator, Step 2), a published generator whose state never sticks;
+- a **stream** for each pixel, no two the same within a frame, and a new one for every pixel every frame;
+- a float in [0, 1) that is never 1.
+
+Measured first: how often the old seed of Lessons 134 to 138's measurements repeated, at 1080p and 4K. Then, on the
+course's GPU, PCG written out in GLSL against the old generator and four mistakes, in four bands of one image. Then
+`Random.cpp`, in three steps.
+
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -38,7 +42,7 @@ and draws every later number from it.
 
 **Where it sits.** The measurement shaders of Lessons 134 to 138, and App 135a, made the seed from the pixel's x and y:
 `x * 9781 ^ y * 6271 ^ 0x9E3779B9`. The `^` is exclusive or (XOR): each bit of the result is 1 where the two bits
-differ. (134's and 138's shaders XORed in the sample's or the frame's index `* 26699` too.) Each number drawn was the
+differ. (The shaders of 134 and 138 XORed in the sample or frame index `* 26699` too.) Each number drawn was the
 state hashed again, `state = Hash(state)`. A **hash** turns a 32-bit number into another that looks unrelated to it.
 
 **One seed, by numbers.** Three pixels of a 1920 by 1080 frame:
@@ -90,9 +94,9 @@ wraps round at 2^32. Input 0, through `PcgHash`, one step and the permutation:
 | that, times 277803737, in 32 bits | 129708028 |
 | `(word >> 22) ^ word`: `PcgHash(0)` | 129708002 |
 
-Every part is **one-to-one**: two different inputs never give one output. That is arithmetic, not a run: a multiply
-by an odd number and an added constant can be undone in 32 bits, and so can an XOR with a copy of itself shifted right
-by 4 or more, from the top bits down. The test "The hash never sends two inputs to one output" checks it on 2^20
+Every part is **one-to-one**: two different inputs never give one output. That is arithmetic, not a run. A multiply
+by an odd number and an added constant can be undone in 32 bits. So can an XOR with a copy of itself shifted right by
+4 or more, from the top bits down. The test "The hash never sends two inputs to one output" checks it on 2^20
 inputs. A pixel's index is distinct within a frame, so `PcgHash` of it gives each pixel a seed no other pixel has. A
 **stream** is a state that [[moves]] on by the step at every draw.
 
@@ -117,15 +121,15 @@ lesson's answer, so its build script is not in your copy. Everything it printed 
 @terminal renders/make.out 9-18
 
 At 1080p 99,397 pixels, 4.8%, got a seed an earlier pixel already had, and 195,555, 9.4%, share their seed with another
-pixel, up to six pixels one seed; at 4K 772,811 repeated; `PixelRng`'s seeds repeated for none. On the GPU every band
-came out within 0.003 of 0.5, and every spread within 0.001 of what independent numbers give.
+pixel. Up to six pixels share one seed. At 4K 772,811 repeated, and `PixelRng`'s seeds repeated for none. On the GPU
+every band came out within 0.003 of 0.5, and every spread within 0.001 of what independent numbers give.
 
 A **correlation** measures how two sets of numbers move together, from -1 to 1. It is 1 when they rise and fall
-together, -1 when one rises as the other falls, and near 0 when they have nothing to do with each other: off by about
-1 / sqrt(number of pairs) by chance. Band B's neighbours correlated 0.013, where chance alone over 8,064 pairs gives
-about ±0.011 (1 / sqrt(8,064)).
+together, -1 when one rises as the other falls, and near 0 when they are unrelated. Then chance puts it off by about
+1 / sqrt(number of pairs). Band B's neighbours correlated 0.013, where chance alone over 8,064 pairs gives about
+±0.011 (1 / sqrt(8,064)).
 
-All 8,192 pixels of band A came out as the CPU's numbers rounded to the image's 8 bits: integer arithmetic in 32 bits
+All 8,192 pixels of band A came out as the CPU's numbers rounded to the image's 8 bits. Integer arithmetic in 32 bits
 wraps the same way on both, so a CPU test can predict what a shader draws.
 
 The line `layer: nothing` says the program's own messenger heard no error from the validation layer while that case's
@@ -146,8 +150,8 @@ The same image, the shader changed one way at a time:
 
 @terminal renders/make.out 19-72
 
-In cases 2 to 5 and 7 band A's seed is no longer `PixelRng`'s, so its line against the CPU is meant to fail, and its
-first two pixels, `pixel (0, 0)` and `(1, 0)` in 8 bits, change with it. Case 6 changes band C only.
+In cases 2 to 5 and 7, band A's seed is no longer `PixelRng`'s, so its line against the CPU is meant to fail. Its
+first two pixels, `pixel (0, 0)` and `(1, 0)` in 8 bits, change with the seed. Case 6 changes band C only.
 
 | The change | What the bands show |
 |---|---|
@@ -167,22 +171,22 @@ With the frame XORed in unhashed, pixel `i` in frame `f` gets the seed pixel `i 
 63, band B's 64 pixels of a row only swap the same 64 streams among themselves, and each pixel and its neighbour came
 out correlated 1.000. The plain LCG XORs the frame in unhashed as well, so its band B shows the same correlation; its
 spread there, 0.0118, comes from both changes. Without PCG's permutation, a plain step from the pixel index gives
-neighbours first numbers 747796405 apart in 32 bits (arithmetic: (i + 1) × a + c - (i × a + c) = a), and band D,
-whose mean is 0.5 only if neighbours are independent, came out 0.5230.
+neighbours first numbers 747796405 apart in 32 bits (arithmetic: (i + 1) × a + c - (i × a + c) = a). Band D, whose
+mean is 0.5 only if neighbours are independent, came out 0.5230.
 @end
 
 @details Deeper: how far chance moves a band
 A mean, a spread or a correlation over 8,192 pixels is itself random. On the CPU, in float, every band was worked out
 again over 64 blocks of 64 by 128 pixels, the first block being the image itself. The image's numbers came out as the
-GPU's to within 0.0001 (the GPU's are rounded to 8 bits), and the 64 blocks show how far each number strays by chance,
-as their mean ± their deviation:
+GPU's to within 0.0001 (the GPU's are rounded to 8 bits). The 64 blocks show how far each number strays by chance, as
+their mean ± their deviation:
 
 @terminal renders/make.out 74-84
 
 Every number of the first three cases lies within two deviations of its blocks' mean (the case without the constant
 measured against the old generator's blocks), but one. The old generator's band B correlation 0.018 is 1.6 deviations
 off (-0.001 ± 0.012), and band A's spread without the constant, 0.2906, 1.5 (0.2886 ± 0.0013). The one beyond two is
-the old generator's band D spread, 0.1708 against 0.1666 ± 0.0018: it is its image's own block, the largest of its 64,
+the old generator's band D spread, 0.1708 against 0.1666 ± 0.0018. That spread is the old generator's own image block, the largest of its 64 blocks,
 and one of `PixelRng`'s 64 blocks reaches it too:
 
 @terminal renders/make.out 6-8
@@ -236,14 +240,14 @@ value a `uint32_t` that wraps at 2^32.
 Q: For input 0, how far does the permutation shift the state? Can any input make it shift by 32 or more?
 A: 14 places: the state 2891336453's top 4 bits are 10, plus 4. No: the top 4 bits are at most 15, so the shift is at most 19.
 Q: A version shifts by `(state >> 27) + 4`, the top 5 bits plus 4. What goes wrong?
-A: The shift can reach 35, and C++ leaves shifting a 32-bit value by 32 or more undefined. For input 0 it is 25, and `a` comes out 2690928090, so "PCG's hash is the published one" fails; at Step 10 four more tests fail with it, "The hash never sends two inputs to one output" among them (`renders/mutations.out`, "hash: shift by 27").
+A: The shift can reach 35, and C++ leaves shifting a 32-bit value by 32 or more undefined. For input 0 it is 25, and `a` comes out 2690928090, so "PCG's hash is the published one" fails. At Step 10 four more tests fail with it, "The hash never sends two inputs to one output" among them (`renders/mutations.out`, "hash: shift by 27").
 Q: A version writes `const auto state = input * 747796405u + 2891336453;`, without the last `u`. What are `a`, `b` and `c`?
-A: `a` and `b` are right; `c` is 4267686529. Without its `u`, 2891336453 is too big for an `int` and for a `long` (both 32 bits with cl), so cl makes it a 64-bit `long long`. The product `input * 747796405u` is still 32 bits and wraps, but the sum is worked out in 64 bits, and the shifts and the multiply after it too: for input 2 it is 1495592810 + 2891336453 = 4386929263, past 2^32, where a `uint32_t` would wrap (`renders/literal.out`). For 0 and 1 the sum stays below 2^32. Checking the two published values does not find it; three tests do, once Step 10 is written ("hash: the state in 64 bits").
+A: `a` and `b` are right; `c` is 4267686529. Without its `u`, 2891336453 is too big for an `int` and for a `long` (both 32 bits with cl), so cl makes it a 64-bit `long long`. The product `input * 747796405u` is still 32 bits and wraps. But the sum is worked out in 64 bits, and so are the shifts and the multiply after it. For input 2 the sum is 1495592810 + 2891336453 = 4386929263, past 2^32, where a `uint32_t` would wrap (`renders/literal.out`). For 0 and 1 the sum stays below 2^32. Checking the two published values does not find it; three tests do, once Step 10 is written ("hash: the state in 64 bits").
 
 **Also required.** `PcgHash` is `noexcept`, as the header declares it. Without it cl (MSVC 19.51) refuses the
 definition: "error C2382: 'FRG::PathTracing::PcgHash': redefinition; different exception specifications". The `auto`
 state of By hand 3 also makes cl warn, twice, on the line that works out `word`, with the flags `TestEngine.bat`
-builds with; `TestEngine.bat` prints up to five warnings under its count of them. The second of the two: "warning
+builds with. `TestEngine.bat` prints up to five warnings under its count of them. The second of the two: "warning
 C4244: 'initializing': conversion from '__int64' to 'const uint32_t', possible loss of data".
 
 **Write** `PcgHash`, the first function of the new `Random.cpp`.
@@ -341,11 +345,11 @@ A: 0: the sorted copy is 3 5 5 5 8 9 9, and no later seed equals 3. "The old see
 Q: A version loops from 0 while `i < seeds.size() - 1`, comparing each seed with the next. What happens with no seeds?
 A: `size()` is unsigned, so 0 - 1 wraps to 2^64 - 1, and the loop reads far past the end of the copy. In the mutation run the test crashed: `CRASHED  No seeds, no repeats` ("repeats: to size minus one").
 Q: A version sorts the caller's seeds in place, without a copy. What happens?
-A: It does not build: the span's elements are `const`. cl stops inside `std::sort`: "error C3892: '_First': assignment to const-qualified variable of type 'const _BidIt'" ("repeats: sorted in place (does not build)").
+A: It does not build: the span's elements are `const`. cl stops inside `std::sort` with "error C3892: '_First': assignment to const-qualified variable of type 'const _BidIt'" ("repeats: sorted in place (does not build)").
 
 **Also required.** `PixelRng` is `noexcept` and `CountRepeatedSeeds` is not, as the header declares them: the copy
-takes memory, which can run out. The outer `PcgHash` is the shaders' formula: without it the numbers still pass the
-independence test, and only "A pixel's stream is the formula the shaders use" and the GPU test catch it ("pixel: the
+takes memory, which can run out. The outer `PcgHash` is the shaders' formula. Without it the numbers still pass the
+independence test. Only "A pixel's stream is the formula the shaders use" and the GPU test catch it ("pixel: the
 index unhashed").
 
 **Write** `PixelRng` and `CountRepeatedSeeds`.
@@ -410,8 +414,8 @@ skipped, and says why.
 `renders/mutations.out` says which test caught each. The run counts 15 tests: these 11 and 4 from
 TestMain.cpp and TestCraft.cpp, the test program's own files, which the mutation program builds in too.
 21 changes were caught. The other 2 do not build: `PcgHash` without `noexcept` (error C2382) and the seeds sorted in
-place (error C3892). "No seeds, no repeats" is last in its file on purpose: in the run with the loop to `size() - 1` it
-crashed, this lesson's other 10 tests had passed before it, and the 4 tests after it were lost.
+place (error C3892). "No seeds, no repeats" is last in its file on purpose. In the run with the loop to `size() - 1` it
+crashed. This lesson's other 10 tests had passed before it, and the 4 tests after it were lost.
 @end
 
 @box At work

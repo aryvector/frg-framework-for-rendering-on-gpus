@@ -16,16 +16,16 @@ must be divided by.
 # Before you start
 
 @outcome
-Glass in the path tracer: at every [[surface]] a path **[[reflects]]** or **refracts**, chosen at random with the
-**Fresnel** probability, and bends by **Snell's law**; inside the glass, past the critical angle, it always
-[[reflects]]: **total internal [[reflection]]**. Measured first, with a program in plain Vulkan: a glass cube, twice:
-in a uniform sky, where correct glass is invisible and every pixel is exactly 0.6, and in a sky split at the horizon,
-where the cube flips the horizon into a bright chevron. Every pixel's exact value worked out on the CPU, and the GPU's
-image measured against it, with four mistakes. Then two apps of yours on your framework, checked by `RunApps`. App A
-hangs a glass ball over a tiled floor: the ball gathers the light into a **caustic** in its own shadow, every pixel
-path traced in a compute shader, the floor lit by multiple importance sampling. App B lies you on the floor of a pool,
-looking up: the sky comes through one circle of the [[surface]], **Snell's window**, and past its edge the [[surface]]
-is a mirror, the pool and its balls found by an intersection shader and the paths ended by Russian roulette.
+Glass in the path tracer. At every [[surface]] a path **[[reflects]]** or **refracts**, chosen at random with the
+**Fresnel** probability, and bends by **Snell's law**. Inside the glass, past the critical angle, it always
+[[reflects]]: **total internal [[reflection]]**. Measured first, with a program in plain Vulkan, on a glass cube,
+twice. In a uniform sky correct glass is invisible, and every pixel is exactly 0.6. In a sky split at the horizon, the
+cube flips the horizon into a bright chevron. Every pixel's exact value worked out on the CPU, and the GPU's image
+measured against it, with four mistakes. Then two apps of yours on your framework, checked by `RunApps`. App A hangs
+a glass ball over a tiled floor. The ball gathers the light into a **caustic** in its own shadow. Every pixel is path
+traced in a compute shader, the floor lit by multiple importance sampling. App B lies you on the floor of a pool,
+looking up. The sky comes through one circle of the [[surface]], **Snell's window**, and past its edge the
+[[surface]] is a mirror. An intersection shader finds the pool and its balls, and Russian roulette ends the paths.
 
 **Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.
@@ -39,7 +39,7 @@ each run.
 ## Step 1 · Glass at one surface {background}
 
 **What it is for.** Glass, water, a diamond: whatever you can see through bends the light that passes through it, and
-mirrors a little of it as well. A renderer that does neither draws a glass ball as a grey ball.
+mirrors a little of it. A renderer that does neither draws a glass ball as a grey ball.
 
 **Where it sits.** All of it happens at the [[surface]], where a ray crosses from one [[material]] into another. Each
 [[material]] has an **index of refraction**: how many times slower light travels in it than in empty space. Air's is 1
@@ -53,7 +53,7 @@ to three places, water's is 1.33, and the glass of this lesson's is 1.5.
   `i` the ray arrived at: `sin(t) = eta x sin(i)`. **eta** is the index on the side the ray comes from over the index
   on the side it goes to: 1 / 1.5 going into the glass, 1.5 coming out. Here `sin(t) = 0.707 / 1.5 = 0.471`, so `t` is
   28.1 degrees: going in, a ray bends towards the normal.
-- **The Fresnel [[reflectance]]** `F` is the share of the light that is mirrored instead of going on. It follows from
+- **The Fresnel [[reflectance]]** `F` is the share of the light mirrored instead of going on. It follows from
   `cos(i)`, `cos(t)` and `eta` alone, by the formula in the box at the end of this step. At 45 degrees going in, `F`
   is 0.050: one twentieth [[reflects]], the rest refracts.
 - **The critical angle.** Coming out of the glass, `eta` is 1.5, and `sin(t) = 1.5 sin(i)` reaches 1 where `i` is
@@ -62,8 +62,9 @@ to three places, water's is 1.33, and the glass of this lesson's is 1.5.
   light [[reflects]], and `F` is 1.
 
 A shader never takes the angles. With `d` the ray's direction and `n` the normal on the side the ray comes from, both
-of length 1: `cos(i) = -d.n`; `sin^2(t) = eta^2 (1 - cos^2(i))`; where that is below 1, `cos(t) = sqrt(1 - sin^2(t))`
-and the refracted direction is `eta d + (eta cos(i) - cos(t)) n`; the mirrored direction is `d + 2 cos(i) n`.
+of length 1, `cos(i) = -d.n` and `sin^2(t) = eta^2 (1 - cos^2(i))`. Where that is below 1,
+`cos(t) = sqrt(1 - sin^2(t))` and the refracted direction is `eta d + (eta cos(i) - cos(t)) n`. The mirrored direction
+is `d + 2 cos(i) n`.
 
 @figure curve
 
@@ -92,17 +93,17 @@ as the closed room of [Lesson 134](lesson:134#step-3) (Step 3 there) was for wal
 directions, so it shows parts of the sky that are not behind it.
 
 Part 1's shader intersects the cube itself, a slab test against `[-0.5, 0.5]^3`, with no acceleration structure. That
-lets the CPU follow exactly the same rays: from every pixel, both branches at every [[surface]], each weighted by its
-share, to the pixel's exact expected value, and the spread one path's value has about it.
+lets the CPU follow exactly the same rays, from every pixel, both branches at every [[surface]], each weighted by its
+share. It reaches the pixel's exact expected value, and the spread one path's value has about it.
 
 ## Step 3 · Measured: the two halves {background}
 
 Part 1's shader, `renders/shaders/shader.comp`, draws 256 by 128 pixels with 256 paths a pixel: the uniform sky on the
-left, the split sky on the right. `renders/measure143.cpp` ran it and compared it with the CPU's exact values; all it
-printed is in `renders/make.out`. Each half's mean and spread are taken as an app's region checks take them. Every
-pixel is held against its exact value in **noise levels**: `|GPU - exact| / (one path's spread / 16 + 0.5 / 255)`, the
-distance over the noise a 256-path average has (16 is the square root of 256; for Step 4's 16 paths the divisor is 4)
-plus half a step of 8-bit colour.
+left, the split sky on the right. `renders/measure143.cpp` ran it against the CPU's exact values; all it printed is
+in `renders/make.out`. Each half's mean and spread are taken as an app's region checks take them. Every
+pixel is held against its exact value in **noise levels**: `|GPU - exact| / (one path's spread / 16 + 0.5 / 255)`.
+It is the distance over the noise a 256-path average has (16 is the square root of 256; for Step 4's 16 paths the
+divisor is 4) plus half a step of 8-bit colour.
 
 @terminal renders/make.out 1-10
 
@@ -112,8 +113,8 @@ The CPU's exact values in the uniform half were 0.6 to nine digits in every pixe
 pixel of it: the cube is invisible. In the split half every one of 16,384 pixels was within four noise levels of its
 exact value, the worst at 3.2; the chevron's rectangle came out 0.7561 against 0.7563. All of it ran on lavapipe
 (llvmpipe, a software GPU; Vulkan 1.4.318) with validation layer 1.4.357 and the program's own messenger, which takes
-validation errors only and lets every call go on: it reported no error (each case of `renders/make.out` ends with
-`layer: nothing`, and the file's last line gives the layer's version and the device).
+validation errors only and lets every call go on. It reported no error: each case of `renders/make.out` ends with
+`layer: nothing`, and the file's last line gives the layer's version and the device.
 
 These numbers come from one stream of random numbers, and your apps will draw others. Your apps' checks are ranges,
 and Step 6 measures how far other numbers, and a GPU that rounds another way, [[move]] what they read.
@@ -130,11 +131,11 @@ Where the chevron comes from, followed on the CPU along the likeliest branch:
 @figure paths
 
 The camera sees two faces of the cube: the **front**, z = 0.5, and the side x = 0.5. The ray through pixel (193, 92),
-in the middle of the chevron, enters the front going down, meets the bottom from inside at 76.6 degrees, far past
-41.8, [[reflects]] totally, and leaves through the **back**, z = -0.5, going up, into the bright sky: below the horizon
-the cube shows what is above it. Pixel (43, 61) does the same off the side x = -0.5, at 60.8 degrees, and leaves going
-down. Not every ray of the chevron's rectangle enters by the front: the one through (208, 95) enters by the side
-x = 0.5.
+in the middle of the chevron, enters the front going down. It meets the bottom from inside at 76.6 degrees, far past
+41.8, and [[reflects]] totally. It leaves through the **back**, z = -0.5, going up, into the bright sky: below the
+horizon the cube shows what is above it. Pixel (43, 61) does the same off the side x = -0.5, at 60.8 degrees, and
+leaves going down. Not every ray of the chevron's rectangle enters by the front: the one through (208, 95) enters by
+the side x = 0.5.
 
 ## Step 4 · Measured: four mistakes {background}
 
@@ -151,11 +152,12 @@ The same shader, changed one way at a time (cases 2 to 5), and with 16 paths a p
 | the weight multiplied by F as well as chosen with F | 0.5667; the darkest 90 | 128 | 0.6217 |
 | Fresnel [[reflection]] ignored | 0.6, every pixel 153 | 153 | 0.8000 |
 
-- **Ended at total internal [[reflection]]**: the light that goes round the inside of the cube never comes out: black
+- **Ended at total internal [[reflection]]**: the light that goes round the inside of the cube never comes out. Black
   where it carries the pixel, and the chevron gone.
-- **The weight multiplied by F as well**: each branch counts `F^2` or `(1 - F)^2`, which add up to less than 1, so light
-  is lost at every [[surface]] that both [[reflects]] and refracts: at Step 1's 45 degrees, `1 - (0.950^2 + 0.050^2)`,
-  9.5% of it. A [[surface]] that [[reflects]] totally, `F` 1, loses nothing. The darkest pixel is 63 levels under 153.
+- **The weight multiplied by F as well**: each branch counts `F^2` or `(1 - F)^2`, which add up to less than 1. So
+  light is lost at every [[surface]] that both [[reflects]] and refracts. At Step 1's 45 degrees,
+  `1 - (0.950^2 + 0.050^2)`, 9.5% of it. A [[surface]] that [[reflects]] totally, `F` 1, loses nothing. The darkest
+  pixel is 63 levels under 153.
 - **The index ratio upside down**: going in with 1.5 and out with 1 / 1.5 turns which side [[reflects]] totally round;
   every path still ends in the sky, so the uniform half cannot see it.
 - **Fresnel ignored**: every path refracts unless it must [[reflect]]; no energy is lost, so the uniform half cannot
@@ -178,8 +180,8 @@ light up and to the left; above it all, a dim sky. Every pixel is path traced in
 
 - **The caustic.** The ball is a lens: the light that passes through it is bent twice and gathered into a bright patch
   on the floor, in the middle of the ball's own shadow. That patch is the **caustic**.
-- **The glass itself.** Through the ball the floor behind it shows bent and upside down; on its top, the light,
-  [[reflected]] with Schlick's F from [Lesson 38](lesson:38#step-2) (Step 2 there); at its bottom, light that was
+- **The glass itself.** Through the ball the floor behind it shows bent and upside down. On its top, the light,
+  [[reflected]] with Schlick's F from [Lesson 38](lesson:38#step-2) (Step 2 there). At its bottom, light that was
   [[reflected]] inside it.
 - **The floor**, lit two ways and weighed by the balance heuristic, as [Lesson 141](lesson:141#step-14)'s App A did it
   (Step 14 there): a point chosen on the light, and the floor's own cosine-weighted direction. The glass stands in the
@@ -188,7 +190,7 @@ light up and to the left; above it all, a dim sky. Every pixel is path traced in
 @figure lens
 
 **App B, Snell's window.** You lie on the floor of a pool, 3 metres deep and 8 across, and look up. A ray from under
-the water leaves for the air only if it meets the [[surface]] at less than `asin(1 / 1.33)` = 48.8 degrees, and bends
+the water leaves for the air only if it meets the [[surface]] at less than `asin(1 / 1.33)` = 48.8 degrees. It bends
 away from the normal as it goes, to skim the water at 48.8: the whole sky is squeezed into one bright circle of the
 [[surface]]. Past the circle's edge no refracted ray exists, and the [[surface]] is a mirror that shows the pool and
 its balls upside down. 512 by 288, 128 paths a pixel, with a ray tracing pipeline:
@@ -198,7 +200,7 @@ its balls upside down. 512 by 288, 128 paths a pixel, with a ray tracing pipelin
   one round each of four balls. One intersection shader finds the face a ray leaves the pool by, or the point it meets
   a ball at.
 - **Russian roulette**, from [Lesson 142](lesson:142#step-13) (Step 13 there): the pool is lit only by the sky through
-  the window, and that light goes round the tiles and the mirror many times before it reaches the eye.
+  the window. That light goes round the tiles and the mirror many times before it reaches the eye.
 - At the [[surface]], this lesson's exact Fresnel (Step 1), which rises fast towards the critical angle and darkens the
   window's rim.
 
@@ -219,7 +221,7 @@ What the two pictures hold, from the finished apps' runs (`renders/appvariants.o
 
 Your shaders will draw other numbers than the finished apps' shaders did. Both apps take a `--seed`, mixed into every
 pixel's random numbers. Each finished app was built once against the [[reference]] framework and run on lavapipe as
-`RunApps` runs it, with the seeds 1 to 8 and with its default, 143, each region check read as `RunApps` reads it. Then
+`RunApps` runs it. It used the seeds 1 to 8 and its default, 143, each region check read as `RunApps` reads it. Then
 it ran with its default seed and every value stored already rounded down to an 8-bit level, and rounded up. Vulkan
 1.4.357 lets a GPU store either of the two levels nearest a value, and says only "Implementations should round to
 nearest" (Fundamentals, "Conversion From Floating-Point to Normalized Fixed-Point"). Every run is in
@@ -237,8 +239,8 @@ B's white ball, 0.2462 to 0.2477 in a range of 0.243 to 0.255. Rounded down or u
 ## Step 7 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]]
-framework, on lavapipe with validation layer 1.4.357 and FRG's messenger, which lets a reported call go on; stage 4
-fails on any error it reports. Each mistake is a patch in `renders/variants/`; what each run printed is in
+framework. It ran on lavapipe with validation layer 1.4.357 and FRG's messenger, which lets a reported call go on.
+Stage 4 fails on any error it reports. Each mistake is a patch in `renders/variants/`; what each run printed is in
 `renders/appvariants.out`, with every region check's value, passing or not. App A has five picture checks and no
 shader method check; App B has one shader method check and seven picture checks. A mistake here shows in one of two
 ways:
@@ -255,20 +257,24 @@ Two of them, as `RunApps` captured them:
 
 @image 143-a16-glass-weighed.png,143-b02-tir-ends.png Left: App A with a light met through the glass weighed as if met from the floor (run a16): the caustic dims. Right: App B with every path ended at total internal [[reflection]] (run b02): everything past the window's edge is black, and the upper half of the walls with it, since it was the mirror.
 
-Five changes pass every check, each for a reason said where its code is written: a path ended at total internal
-[[reflection]] in App A (a05), a refracted ray started on the near side of the glass (a06), Schlick's F taken at the
-glass side's angle (a09), Schlick's F in place of the exact one in App B (b06), and the roulette with no sure bounces
-(b19). The By-hand answers name the runs; the tables have all of them.
+Five changes pass every check, each for a reason said where its code is written:
+
+- a path ended at total internal [[reflection]] in App A (a05);
+- a refracted ray started on the near side of the glass (a06);
+- Schlick's F taken at the glass side's angle (a09);
+- Schlick's F in place of the exact one in App B (b06);
+- the roulette with no sure bounces (b19).
+
+The By-hand answers name the runs; the tables have all of them.
 
 @details Deeper: every run, by lesson
 The lesson is the one that taught the method the mistake is made in: this lesson's (143), or an older one the apps
 use. So Fresnel ignored is under 38 for App A, whose F is Schlick's, and under 143 for App B, whose F is the exact
-one; a16 and a17 break Lesson 141's weighing, though Steps 11 and 12 here are where it is written. A run named a..
-changes App A, b.. App B. In App A, "the floor" is the lit tile of the first check, "the caustic" the second, "the
-[[reflection]]" the light seen on top of the ball, the third, "the shadow" the fourth, "inside" the light [[reflected]]
-inside the ball, the fifth. In App B, "the sky" is the first picture check, "the edge" the second, "the mirror" the
-third, "the sun" the fourth, "the ball" the white ball's lower half, the fifth, "the top" the white ball's top edge,
-the sixth, "the floor" the seventh.
+one. Runs a16 and a17 break Lesson 141's weighing, though Steps 11 and 12 here are where it is written. A run named
+a.. changes App A, b.. App B. In App A, the checks in order: "the floor" (the lit tile), "the caustic", "the
+[[reflection]]" (the light seen on top of the ball), "the shadow" and "inside" (the light [[reflected]] inside the
+ball). In App B, the picture checks in order: "the sky", "the edge", "the mirror", "the sun", "the ball" (the white
+ball's lower half), "the top" (the white ball's top edge) and "the floor".
 
 | Run | Lesson | The mistake | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
@@ -323,13 +329,13 @@ the sixth, "the floor" the seventh.
 | `Apps/143a/Source/` (new) | `main.cpp`, `GlassBall.hpp`, `GlassBall.cpp`, `Shaders/glass.comp` | 9 to 13 |
 | `Apps/143b/Source/` (new) | `main.cpp`, `SnellsWindow.hpp`, `SnellsWindow.cpp`, `Shaders/paths.rgen`, `Shaders/nothing.rmiss`, `Shaders/shapes.rint`, `Shaders/shapes.rchit` | 14 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each README gives its shader's first lines and every constant: the set, the push
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. Each README gives its shader's first lines and every constant. The set, the push
 constants and the scene's numbers are the contract between the shaders and the app, and the numbers the checks read
 the picture by.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. App A uses [Lesson 38](lesson:38)'s Schlick Fresnel and
 [Lesson 141](lesson:141)'s multiple importance sampling. App B uses [Lesson 122](lesson:122)'s intersection shaders
 and [Lesson 142](lesson:142)'s Russian roulette. Both draw their random numbers with [Lesson 139](lesson:139)'s PCG,
@@ -345,8 +351,8 @@ anything:
 
 ## Step 9 · App A: the app, its options, and a device that can dispatch {quick sim=9}
 
-App A's first form runs: two options of its own, a device that can dispatch compute work, and a frame that clears the
-whole target to a dark grey until Step 10 draws:
+App A's first form runs. It has two options of its own, a device that can dispatch compute work, and a frame that
+clears the whole target to a dark grey until Step 10 draws:
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 10 draws
@@ -361,18 +367,18 @@ of the target to `grey`, leaves it in `FinalLayout()`, and submits once.
 
 `AddOption` names an option without its dashes, a line of help and the member it is read into; the framework parses
 the command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17). The samples set
-the work of a frame. The seed is mixed into every pixel's random numbers, so that a run can be repeated exactly, or
-with other numbers (Step 6).
+the work of a frame. The seed is mixed into every pixel's random numbers, so a run can be repeated exactly, or with
+other numbers (Step 6).
 
-The ball, the floor and the light are worked out in the shader, so the device needs nothing for ray tracing: a
+The ball, the floor and the light are worked out in the shader, so the device needs nothing for ray tracing. It needs a
 `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) that asks for compute as well as drawing, which is on by
 default. A device that cannot be made comes back from `Setup` as an error, which the framework logs before it ends the
 run with code 1 ([Lesson 37](lesson:37#step-21), Step 21).
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`).
+After the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::GlassBall`, final, in `Source/GlassBall.hpp` and `Source/GlassBall.cpp`,
 `main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). One `Submit` a frame.
@@ -409,13 +415,13 @@ glm::ivec2 cell = glm::ivec2(glm::floor(glm::vec2{p.x, p.z} / 0.5f));   // (-3, 
 ```
 
 The camera stands at `kEye`, (0, 2.4, 4.4), and looks at `kLookAt`, (0, 0.55, 0). The screen runs from -1 to 1 across
-the picture and down it; `kTanHalf`, 0.4, is the tangent of half the angle of [[view]] from top to bottom, and the width
+the picture and down it. `kTanHalf`, 0.4, is the tangent of half the angle of [[view]] from top to bottom, and the width
 over the height keeps the pixels square. `screen.y` is taken away, since image rows count down from the top.
 
 The ball is met by a quadratic. With `oc` the ray's origin less the ball's centre and `d` of length 1, the ray is on
-the sphere where `t^2 + 2 (oc.d) t + (oc.oc - r^2) = 0`: with `b = oc.d`, the roots are `-b` less and plus the square
-root of `b^2 - (oc.oc - r^2)`, and none where that is negative ([Lesson 122](lesson:122#step-10), Step 10, has it with
-a direction of any length). Pixel (234, 112), which "The light, [[reflected]] in the glass" reads, has the ray `b`,
+the sphere where `t^2 + 2 (oc.d) t + (oc.oc - r^2) = 0`. With `b = oc.d`, the roots are `-b` less and plus the square
+root of `b^2 - (oc.oc - r^2)`, and none where that is negative. [Lesson 122](lesson:122#step-10), Step 10, has it with
+a direction of any length. Pixel (234, 112), which "The light, [[reflected]] in the glass" reads, has the ray `b`,
 (-0.044, -0.232, -0.972), by the same arithmetic (`Sphere` is this step's function, in C++, the `k` names the README's
 constants):
 
@@ -439,8 +445,8 @@ copying only ([Lesson 37](lesson:37#step-16), Step 16): so the shader writes a p
 pixel for pixel. One invocation a pixel: `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) rounds the groups of 8
 by 8 up; `ValidateDispatch` (Step 11 there) checks them against the limits `QueryComputeLimits` (Step 10 there) reads
 from the physical device. The scene is three shapes, so the shader tests every ray against all of it, as Part 1's
-shader did its cube: the ball's nearer root, the floor at `-o.y / d.y` for a ray going down, the light's nearer root,
-and the nearest of them wins.
+shader did its cube. It takes the ball's nearer root, the floor at `-o.y / d.y` for a ray going down, and the light's
+nearer root. The nearest of them wins.
 
 @byhand
 Q: At this step "The floor in the light" reads 0.1752. Why that number?
@@ -463,10 +469,14 @@ picture onto the whole target. The push block's 8 bytes, `samples` then `seed`, 
 Checked only by reading.
 
 **Write** the steps `"picture"` and `"pipeline"`, `MakePicture()`, `MakePipeline()`, the struct `Push`, the members
-they fill, the frame's dispatch and blit in place of Step 9's clear, and `Shaders/glass.comp`: `Sphere`, given an
-origin, a direction, a centre, a radius and whether the ray is inside; `Trace`, which returns what a ray meets and
-gives the distance through an `out` parameter; `Tile`, a point's colour; and `main`. `GlassBall.cpp` includes
-`Pipelines/GraphicsPipelineBuilder.hpp`, which declares `ComputePipelineBuilder`.
+they fill, the frame's dispatch and blit in place of Step 9's clear, and `Shaders/glass.comp`:
+
+- `Sphere`, given an origin, a direction, a centre, a radius and whether the ray is inside;
+- `Trace`, which returns what a ray meets and gives the distance through an `out` parameter;
+- `Tile`, a point's colour;
+- `main`.
+
+`GlassBall.cpp` includes `Pipelines/GraphicsPipelineBuilder.hpp`, which declares `ComputePipelineBuilder`.
 
 @details Need a reminder? static_assert and sizeof
 `static_assert(condition, "message")` is checked by the compiler: if the condition is false, the build stops with the
@@ -500,12 +510,12 @@ Four things from earlier lessons carry a path:
   `2 pi u'`, stood on the normal by Duff and others' basis, `AboutNormal`. Its pdf is `cos(theta) / pi`, so a matte
   floor's bounce comes to the throughput times the albedo.
 - **A point on the light.** `z = 1 - 2 u` and an angle `2 pi u'` give a point uniform over the light ball's area, with
-  the pdf `1 / (4 pi r^2)` over it; seen from the floor that is `d^2 / (cos(theta') 4 pi r^2)` a unit of solid angle,
-  `d` the distance and `theta'` the angle at the light between its normal and the way back
-  ([Lesson 140](lesson:140#step-2), Step 2).
+  the pdf `1 / (4 pi r^2)` over it. Seen from the floor that is `d^2 / (cos(theta') 4 pi r^2)` a unit of solid angle
+  ([Lesson 140](lesson:140#step-2), Step 2). There `d` is the distance, and `theta'` the angle at the light between
+  its normal and the way back.
 
 At the floor the light is found both ways, and each is weighed by the balance heuristic
-([Lesson 141](lesson:141#step-2), Step 2): whichever way found a direction, what it brings is divided by the sum of
+([Lesson 141](lesson:141#step-2), Step 2). Whichever way found a direction, what it brings is divided by the sum of
 both ways' pdfs of that direction. Step 10's floor point, and the point of the light that faces it:
 
 ```
@@ -540,7 +550,7 @@ directions (Step 5's figure): Step 12 makes it count.
 
 @byhand
 Q: The point on the light divided by its own pdf alone, not by the sum?
-A: The lit floor reads 0.5819, and "The floor in the light, found two ways and weighed by MIS", whose range is 0.50 to 0.555, fails (run a12): the floor's own directions bring their share on top.
+A: The lit floor reads 0.5819, and "The floor in the light, found two ways and weighed by MIS", whose range is 0.50 to 0.555, fails (run a12). The floor's own directions bring their share on top.
 Q: The floor's direction that meets the light counted in full?
 A: 0.7263 there (run a13). Both counted in full, 0.7580 (run a11): the light is counted twice.
 Q: The point on the light left out? The floor's direction that meets the light left out?
@@ -560,9 +570,13 @@ A: The ball is black, so its regions are 0, and no light comes through it: the c
 brings nothing. The glass test starts at the point plus `kNudge` along the normal, and compares the ball's distance
 with the point's. Any good stream passes the checks: 9 seeds did (Step 6).
 
-**Write** in `glass.comp`: `kNudge` and `kMostSurfaces` as the README gives them; `PcgHash`, `NextUint`, `NextFloat`,
-`PixelRng` and `AboutNormal`; `PdfLight`, given a squared distance and the cosine at the light; `FromLight`, given the
-floor's point, its normal, its albedo and the stream; and in `main` the paths in place of Step 10's one ray.
+**Write** in `glass.comp`:
+
+- `kNudge` and `kMostSurfaces` as the README gives them;
+- `PcgHash`, `NextUint`, `NextFloat`, `PixelRng` and `AboutNormal`;
+- `PdfLight`, given a squared distance and the cosine at the light;
+- `FromLight`, given the floor's point, its normal, its albedo and the stream;
+- in `main`, the paths in place of Step 10's one ray.
 
 @details Need a reminder? inout in GLSL
 A GLSL function's parameter is copied in. Marked `inout`, it is copied back out when the function returns, so the
@@ -600,7 +614,7 @@ A new ray starts a little off the [[surface]], on the side it goes to: a [[refle
 refracted one at `p - kNudge n`.
 
 Last, a light met right after the glass counts in full. From the caustic, a point on the light is blocked by the glass
-(Step 11), so the floor's direction through the glass is the only way that light is found, and nothing is left to
+(Step 11). So the floor's direction through the glass is the only way that light is found, and nothing is left to
 share it with. Step 11's rule for the camera becomes: in full after the camera or the glass, weighed after the floor.
 
 Step 10's ray `b` through pixel (234, 112), from where it enters the ball at `q` to where it leaves:
@@ -661,10 +675,13 @@ B's water meets it at every angle.
 @end
 
 **Write** in `glass.comp`: `kGlass` as the README gives it, and in `main`, in place of the ball's stop, the normal on
-the ray's side, `cos(i)`, `eta`, `sin^2(t)` and the two branches. Its edge cases: `n` and `eta` both follow the flag,
-and the flag turns only when the path refracts; where `sin^2(t)` is 1 or more the path [[reflects]] and no square root
-is taken; the refracted direction is made of length 1; each new ray starts on the side it goes to; after the glass, a
-light met counts in full.
+the ray's side, `cos(i)`, `eta`, `sin^2(t)` and the two branches. Its edge cases:
+
+- `n` and `eta` both follow the flag, and the flag turns only when the path refracts;
+- where `sin^2(t)` is 1 or more the path [[reflects]] and no square root is taken;
+- the refracted direction is made of length 1;
+- each new ray starts on the side it goes to;
+- after the glass, a light met counts in full.
 
 @byhand
 Q: The index ratio upside down, 1.5 going in and 1 / 1.5 coming out?
@@ -698,8 +715,8 @@ The path [[reflected]] at the far side, inside the glass. Is it inside or outsid
 `F = F0 + (1 - F0)(1 - c)^5`, with `c` a cosine and `F0` the [[reflectance]] square on, `((n - 1) / (n + 1))^2` for a
 [[material]] of index `n` in air. Lesson 38 used it for light arriving from the air.
 
-Coming out of the glass, which cosine? The exact Fresnel of Step 1 is the same from both sides of one pair of angles:
-light inside at `i` [[reflects]] as much as light outside at `t` (at `i` = 35 degrees, 0.0861 both ways:
+Coming out of the glass, which cosine? The exact Fresnel of Step 1 is the same from both sides of one pair of angles.
+Light inside at `i` [[reflects]] as much as light outside at `t` (at `i` = 35 degrees, 0.0861 both ways,
 `renders/fresnel_sym.out`). Schlick's formula follows that curve as a function of the angle in the air. So `c` is the
 cosine on the air side: `cos(i)` going in, `cos(t)` coming out. Where Snell's law gives no refracted ray, `F` stays 1.
 
@@ -787,8 +804,9 @@ A path [[reflects]] with chance `F`. What is its throughput afterwards?
 
 ## Step 14 · App B: the app, its options, and a device that can trace rays {quick sim=14}
 
-App B's first form: App A's three files as they stood after Step 9, the class renamed `SnellsWindow`, its brief its
-own, 128 samples by default, and a device that can build acceleration structures and run a ray tracing pipeline.
+App B's first form is App A's three files as they stood after Step 9, the class renamed `SnellsWindow` and its brief
+its own. It takes 128 samples by default, and its device can build acceleration structures and run a ray tracing
+pipeline.
 
 **The contract.** The constructor declares `--samples` (128) and `--seed` (143); `Setup` runs one step, `"device"`: a
 `DeviceFeatureSet` with `ComputeOperations()`, the extensions `VK_KHR_acceleration_structure`,
@@ -812,10 +830,10 @@ not chosen. Lavapipe has all of them, so no run here shows that: checked only by
 
 `Setup` gains a step `"scene"`, which builds what the rays will meet: one bottom level of five boxes and one top level
 of one [[instance]]. A bottom level of boxes, `VK_GEOMETRY_TYPE_AABBS_KHR`, holds nothing but where each box is
-([Lesson 122](lesson:122#step-9), Step 9): the shape inside is the intersection shader's to find, and a ray that
-enters a box hands the shader the box's place in the list, its primitive index. The white ball, ball 3 of the README's
-table (`Ball` is the README's struct in C++: two `glm::vec4`, 32 bytes with no gap, which is how the README's `std430`
-buffer holds a ball; the colour's fourth float is not used):
+([Lesson 122](lesson:122#step-9), Step 9). The shape inside is the intersection shader's to find. A ray that enters a
+box hands the shader the box's place in the list, its primitive index. The white ball is ball 3 of the README's table.
+`Ball` is the README's struct in C++: two `glm::vec4`, 32 bytes with no gap, which is how the README's `std430`
+buffer holds a ball. The colour's fourth float is not used.
 
 ```
 Ball white{{0.2f, -2.5f, -0.3f, 0.50f}, {0.90f, 0.90f, 0.88f, 0.f}};   // centre and radius, then colour and one unused float
@@ -831,7 +849,7 @@ The ball rests on the pool's floor, y = -3, and its box touches it. The pool is 
 shader runs for it, and there looks for the face the ray leaves by (Step 16).
 
 **The contract.** `"scene"` puts the four balls into a buffer the shaders read, and the pool's box and then the balls'
-into a second that only the build reads; it builds one bottom level of the five boxes and one top level of one
+into a second that only the build reads. It builds one bottom level of the five boxes and one top level of one
 [[instance]]. The README's "The device and the scene" has every usage and size, and the line the step logs.
 
 `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a host-visible buffer of exactly the data's size, holding
@@ -843,7 +861,7 @@ is ball k, `balls[k - 1]` in the buffer.
 
 @byhand
 Q: The boxes 60% of the balls' size. What is the white ball's box, and what happens outside it?
-A: (-0.1, -2.8, -0.6) to (0.5, -2.2, 0). A ray that passes the ball's rim misses the box, the intersection shader never runs for it, and the wall behind shows through: "The white ball's top edge, inside its box" reads 0.1413 where 0.3483 belongs (run b11).
+A: (-0.1, -2.8, -0.6) to (0.5, -2.2, 0). A ray that passes the ball's rim misses the box, and the intersection shader never runs for it. The wall behind shows through: "The white ball's top edge, inside its box" reads 0.1413 where 0.3483 belongs (run b11).
 Q: Why is that check on the ball's edge, and not only on its lower half?
 A: The lower half reads 0.2411 with the small boxes, just under its range of 0.243 to 0.255; stored rounded up, it reads 0.2431, inside. The top edge reads 0.1391 to 0.1434 over 9 seeds and both roundings, far from its 0.32 to 0.38 every time (`renders/b11seeds.out`).
 Q: The pool's box put last, after the balls?
@@ -852,8 +870,8 @@ Q: Why does the balls' buffer stay a member, and the boxes' buffer not?
 A: The shaders read the balls every frame. The boxes are read by the build only, which has finished when `BuildBottomLevel` returns.
 
 **Also required.** `InvalidArgument` if `MakeInstance` refuses the description, and a failed buffer or build returned
-as it was; the balls' buffer named `"balls"`. The geometry opaque, so that no any-hit shader is asked; the
-[[instance]]'s transform the identity, so that the shader's space is the world. Checked only by reading.
+as it was; the balls' buffer named `"balls"`. The geometry opaque, so no any-hit shader is asked; the
+[[instance]]'s transform the identity, so the shader's space is the world. Checked only by reading.
 
 **Write** the step `"scene"`, a private `BuildScene()`, three members (the balls' buffer, the bottom level and the
 top level), and the pool's corners and the README's table as constants in the unnamed namespace. `SnellsWindow.hpp`
@@ -884,7 +902,7 @@ in three groups, the binding table and, each frame, the trace.
 **The pool, from inside.** On each [[axis]] a ray has two distances, one to each of the box's two planes; the larger is
 the plane it leaves by on that [[axis]]. The smallest of the three is where it leaves the box. Pixel (260, 18), which
 "Snell's window: the sky, straight up" reads, has the ray `d`, (0.017, 0.840, -0.542), by Step 10's arithmetic with
-App B's camera (`kEyeB` is App B's `kEye`, (0, -2.6, 3); `kPoolMin` and `kPoolMax` are the pool's corners):
+App B's camera. `kEyeB` is App B's `kEye`, (0, -2.6, 3), and `kPoolMin` and `kPoolMax` are the pool's corners:
 
 ```
 glm::vec3 farT = glm::max((kPoolMin - kEyeB) / d, (kPoolMax - kEyeB) / d);   // (234.7, 3.09, 12.9): the plane it leaves by, on each axis
@@ -910,7 +928,7 @@ float wallT = std::min(poolFar.x, std::min(poolFar.y, poolFar.z));            //
 
 **The guard.** This ray is in two boxes, the pool's and the white ball's, and the intersection shader runs for both,
 in an order the GPU chooses. `reportIntersectionEXT` accepts a distance only inside the ray's range, from
-`gl_RayTminEXT` to `gl_RayTmaxEXT`, and an accepted distance becomes the new `gl_RayTmaxEXT`: GLSL's ray tracing
+`gl_RayTminEXT` to `gl_RayTmaxEXT`, and an accepted distance becomes the new `gl_RayTmaxEXT`. GLSL's ray tracing
 extension (GLSL_EXT_ray_tracing, revision 25) says a distance that "falls outside the current ray interval" is
 rejected. So if the ball's 2.83 is reported first, the wall's 7.00 is refused, and the closest-hit shader must read
 the ball's normal. Vulkan 1.4.357 says a reported candidate "includes the values stored in variables with the
@@ -932,13 +950,15 @@ VkDeviceSize hitAt = RayTracing::AlignUp(missAt + stride, base);           // 64
 VkDeviceSize bytes = hitAt + stride;                                       // 96: the buffer is one base alignment larger, 128
 ```
 
-**The contract.** `shapes.rint` reports where a ray leaves the pool or meets a ball, with its hit kind and normal;
-`shapes.rchit` and `nothing.rmiss` hand that back in the payload `Hit`; the app gains the picture, the set, the
+**The contract.** `shapes.rint` reports where a ray leaves the pool or meets a ball, with its hit kind and normal.
+`shapes.rchit` and `nothing.rmiss` hand that back in the payload `Hit`. The app gains the picture, the set, the
 pipeline and the binding table, and each frame traces and blits. For now `paths.rgen` sends one ray through each
 pixel's centre and stores the [[surface]] as (0.7, 0.85, 1.0), a ball or a tile at half its colour, nothing as black.
 
-The README has every part: "The shaders" for the four shaders, the payload and each ray's flags and range, and "The
-picture, the set, the pipeline, the binding table and the frame" for the app's four new steps and its frame.
+The README has every part:
+
+- "The shaders" for the four shaders, the payload and each ray's flags and range;
+- "The picture, the set, the pipeline, the binding table and the frame" for the app's four new steps and its frame.
 
 `RtPipelineBuilder`'s `AddShader` and its `Add...Group` calls return the index the stage or group was given
 ([Lesson 119](lesson:119#step-8), Steps 8 and 9), so they do not chain; `SetMaxRecursionDepth` (Step 10 there) returns
@@ -970,10 +990,14 @@ A: The ray generation region is 64, the miss record at 64, the hit record at 128
 and each region starts on the base alignment (the rules Lesson 122, Step 12 gives with their VUIDs). The payload `Hit`
 at location 0 in all three shaders that use it. Checked only by reading.
 
-**Write** `shapes.rint`, `shapes.rchit`, `nothing.rmiss` and `paths.rgen` (the README's lines down to the tiles'
-constants, the payload, `Tiles`, and `main`); in the app, the four steps, `MakePicture()`, `MakeSet()`,
-`MakePipeline()` and `MakeTable()`, their members, the group numbers, `Push`, and the frame's trace and blit in place
-of the clear. `SnellsWindow.cpp` includes `RayTracing/RtPipelineBuilder.hpp`.
+**Write**:
+
+- `shapes.rint`, `shapes.rchit`, `nothing.rmiss` and `paths.rgen` (the README's lines down to the tiles' constants,
+  the payload, `Tiles`, and `main`);
+- in the app, the four steps, `MakePicture()`, `MakeSet()`, `MakePipeline()` and `MakeTable()`, their members, the
+  group numbers, `Push`, and the frame's trace and blit in place of the clear.
+
+`SnellsWindow.cpp` includes `RayTracing/RtPipelineBuilder.hpp`.
 
 @details Need a reminder? A lambda that uses the function's locals
 `auto put = [&](VkDeviceSize offset, uint32_t group) { ... };` is a small function written inside another. `[&]` lets
@@ -1071,12 +1095,23 @@ square on: 0.02 is the `F0` of App B's Schlick trial (run b06).
 `exp(-0.66) = 0.52`. Of the blue, `exp(-0.12) = 0.89`.
 @end
 
-**Write** in `paths.rgen`: `kPi`, the water's, the sky's and the path's constants of the README, with `kSureBounces`;
-Lesson 139's four functions and `AboutNormal`, as App A's; `Sky`; `Fresnel`, given `cos(i)`, `cos(t)` and `eta`; and
-in `main` the paths in place of Step 16's one ray. Its edge cases: a miss ends the path; the water's share is taken
-after every ray, before anything else; past the critical angle the path [[reflects]] and goes on, and no square root
-is taken; a path that leaves ends, with the sky along the refracted direction of length 1; the throughput is never
-multiplied by `F`; every new ray starts at `p + kNudge n`; a path stops when its diffuse bounces reach `kSureBounces`.
+**Write** in `paths.rgen`:
+
+- `kPi`, the README's constants for the water, the sky and the path, with `kSureBounces`;
+- Lesson 139's four functions and `AboutNormal`, as App A's;
+- `Sky`;
+- `Fresnel`, given `cos(i)`, `cos(t)` and `eta`;
+- in `main`, the paths in place of Step 16's one ray.
+
+Its edge cases:
+
+- a miss ends the path;
+- the water's share is taken after every ray, before anything else;
+- past the critical angle the path [[reflects]] and goes on, and no square root is taken;
+- a path that leaves ends, with the sky along the refracted direction of length 1;
+- the throughput is never multiplied by `F`;
+- every new ray starts at `p + kNudge n`;
+- a path stops when its diffuse bounces reach `kSureBounces`.
 
 @byhand
 Q: `eta` upside down, 1 / 1.33 from the water to the air?
@@ -1108,9 +1143,9 @@ Which of `d` and the refracted direction points at the part of the sky the light
 
 ## Step 18 · Russian roulette after three sure bounces {think sim=18}
 
-`paths.rgen` again: a path no longer stops at its third bounce. The pool is lit only through the window, and the
-light goes round the tiles, the balls and the mirror many times before it reaches the eye: three bounces leave much of
-it out (Step 17's numbers).
+`paths.rgen` again: a path no longer stops at its third bounce. The pool is lit only through the window. The light
+goes round the tiles, the balls and the mirror many times before it reaches the eye: three bounces leave much of it
+out (Step 17's numbers).
 
 Russian roulette is [Lesson 142](lesson:142#step-2)'s (Step 2 there): a path goes on with a chance `p`, and one that
 goes on is divided by `p`. Whatever the rest of the path would bring, `X`, becomes 0 with chance `1 - p` and `X / p`
@@ -1125,9 +1160,13 @@ bool ends = 0.7f >= p;                                             // true: a nu
 glm::vec3 on = tp / p;                                             // (0.108, 0.666, 1): what a path that goes on carries
 ```
 
-**The contract.** From the third diffuse bounce on, after the throughput is multiplied by the colour: `p` is the
-throughput's largest channel, at most 0.95; a new number at or above `p` ends the path; otherwise the throughput is
-divided by `p`. Before the third bounce nothing changes. `kMostSurfaces`, 64, stays as a guard.
+**The contract.** From the third diffuse bounce on, after the throughput is multiplied by the colour:
+
+- `p` is the throughput's largest channel, at most 0.95;
+- a new number at or above `p` ends the path;
+- otherwise the throughput is divided by `p`.
+
+Before the third bounce nothing changes. `kMostSurfaces`, 64, stays as a guard.
 
 @byhand
 Q: A path that goes on is not divided by `p`?
@@ -1139,7 +1178,7 @@ A: A path with a small chance almost always goes on, and is divided by that smal
 Q: No roulette, every path stopped after three bounces, as Step 17 had it?
 A: The floor 0.0791, the mirror 0.1202: four checks fail (run b18).
 Q: The roulette from the first bounce, `kSureBounces` 1?
-A: Every check passes, the floor at 0.1320 (run b19), inside the 0.1314 to 0.1340 that 9 seeds of the finished app gave (`renders/seeds.out`). The roulette is right from any bounce: a path that goes on is divided by its chance, so the average stays where it was, and only the noise changes, which a region's mean does not show. That reason is this step's arithmetic, not a measurement. Three sure bounces is the README's rule, checked only by reading.
+A: Every check passes, the floor at 0.1320 (run b19), inside the 0.1314 to 0.1340 that 9 seeds of the finished app gave (`renders/seeds.out`). The roulette is right from any bounce: a path that goes on is divided by its chance, so the average stays where it was. Only the noise changes, which a region's mean does not show. That reason is this step's arithmetic, not a measurement. Three sure bounces is the README's rule, checked only by reading.
 Q: A throughput of (0.97, 0.99, 1.0)?
 A: `p` is 0.95, not 1: one path in twenty still ends, so no path can go on for ever between white [[surfaces]].
 
@@ -1169,19 +1208,19 @@ for a store rounded down or up (Step 6). No run here used another GPU. One kept 
 App B on an AMD Radeon RX 9070 XT, kept from 24 November 2026; the operating system it ran on is not recorded with it.
 App B's `expected.spec` says, at its fifth picture check, that it drew the shader that wrote the normal for every
 report; nothing kept with the picture records which shader drew it. It reads 0.2477 on the white ball and 0.3483 on
-its top edge, passes all 7 picture checks, and differs from the guarded shader's picture on lavapipe by 0.003 of an
-8-bit level on average, with 12 of 147,456 pixels more than 8 levels off (`renders/attribute.out`). The guarded
+its top edge, and passes all 7 picture checks. It differs from the guarded shader's picture on lavapipe by 0.003 of
+an 8-bit level on average, with 12 of 147,456 pixels more than 8 levels off (`renders/attribute.out`). The guarded
 shader has not been run there, and App A has not been run on a hardware GPU.
 
-Then play: App A with `--samples 16`, and watch the whole floor grow grainy and the caustic and the shadow round it
-fill with bright specks, since the paths that find the light through the glass are the rare ones. Run here
+Then play: App A with `--samples 16`. Watch the whole floor grow grainy, and the caustic and the shadow round it fill
+with bright specks, since the paths that find the light through the glass are the rare ones. Run here
 (`renders/samples16.out`): the step from one pixel to the next in the caustic's region grew from 0.0085 on average to
-0.1395, and three checks fall out of their ranges, the caustic at 0.8616 among them. App B with `--seed 7`: another
+0.1395. Three checks fall out of their ranges, the caustic at 0.8616 among them. App B with `--seed 7`: another
 set of numbers but the same pool, every region within 0.0012 of the default seed's (`renders/seeds.out`).
 
 @box At work
 A caustic thrown onto a floor, as App A's, is hard for a path tracer: a path from the floor reaches the light through
-the glass only by chance, and App A's 1024 paths a pixel are there for it. That is what bidirectional methods and
+the glass only by chance. App A's 1024 paths a pixel are there for it. That is what bidirectional methods and
 photon mapping are for.
 @end
 

@@ -15,15 +15,16 @@ Before you open a hint, say what the sum of the powers is when the second light 
 # Before you start
 
 @outcome
-Many lights, few shadow rays. A floor and a box lit by 32 point lights, four shadow rays a pixel, and four ways to
-choose where each goes: uniformly, by power, and by Lesson 145's reservoir over 8 or 32 cheap candidates, each weighed
-by its **unshadowed contribution**, the light it would give with nothing in the way. Choosing by that, and tracing a
-shadow ray only to the light kept, is the first half of **ReSTIR**. Measured first in plain Vulkan: RIS with 32
-candidates came out 3.3 times closer to the exact picture than uniform choice, for the same shadow rays. Then two apps
-of yours, checked by `RunApps`: App A lights a floor and four balls with 1,024 lights, uniform choice on the left and a
-reservoir on the right; App B stores a reservoir a pixel, draws it as a heat-map, and checks every one on the CPU.
+Many lights, few shadow rays. A floor and a box lit by 32 point lights, four shadow rays a pixel. Four ways to choose
+where each goes: uniformly, by power, and by Lesson 145's reservoir over 8 or 32 cheap candidates. Each
+candidate is weighed by its **unshadowed contribution**, the light it would give with nothing in the way. Choosing by
+that, and tracing a shadow ray only to the light kept, is the first half of **ReSTIR**. Measured first in plain Vulkan:
+RIS with 32 candidates came out 3.3 times closer to the exact picture than uniform choice, for the same shadow rays.
+Then two apps of yours, checked by `RunApps`. App A lights a floor and four balls with 1,024 lights, uniform choice on
+the left and a reservoir on the right. App B stores a reservoir a pixel, draws it as a heat-map, and checks every one
+on the CPU.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.
 
 @figure route
@@ -35,8 +36,8 @@ each run.
 ## Step 1 · Many lights, four shadow rays {background}
 
 This part measures the idea with a program in plain Vulkan (not in your copy; what it printed is in
-`renders/make.out`), before your two apps take it to a thousand lights. The floor is matte, albedo 0.5; the box, from
-x -0.5 to 0.5, y 0.25 to 0.55 and z -0.35 to 0.35, is held above it, its top seen by the camera and its shadow cast
+`renders/make.out`), before your two apps take it to a thousand lights. The floor is matte, albedo 0.5. The box, from
+x -0.5 to 0.5, y 0.25 to 0.55 and z -0.35 to 0.35, is held above it. The camera sees its top, and its shadow falls
 beside it. 32 point lights, of power 0.09 to 1.40, hang between 1.2 and 2.5 above the floor. A light's
 **contribution** to a floor point, if nothing is in the way, is
 
@@ -67,45 +68,53 @@ less:
 
 @figure pixel
 
-The target leaves out the one thing that matters most in a shadow: whether the light is hidden. That is what keeps it
-cheap, and it is also why RIS cannot be perfect: at the point in the figure, pixel (38, 95) of each band, inside the
-shadow beside the box, the light with the largest `c_k` is behind the box. That is arithmetic, worked out by a script
-from Part 1's 32 lights and the box, not a run: the pixel is the floor at x = 38.5 / 64 x 2 - 1 = 0.203 and
+The target leaves out the one thing that matters most in a shadow: whether the light is hidden. That keeps it cheap,
+and it is also why RIS cannot be perfect. At the point in the figure, pixel (38, 95) of each band, inside the shadow
+beside the box, the light with the largest `c_k` is behind the box. That is arithmetic, worked out by a script from
+Part 1's 32 lights and the box, not a run. The pixel is the floor at x = 38.5 / 64 x 2 - 1 = 0.203 and
 z = 95.5 / 128 x 2 - 1 = 0.492, as the program maps it.
 
 ## Step 3 · Measured: the four bands {background}
 
-Part 1's shader, 256 by 128, four shadow rays a pixel, then 64; each band's mean and spread taken as `RunApps` takes a
-check's (brightness, its mean and standard deviation), each band against the exact values, root mean square, and the
-box's top and the shadow beside it:
+Part 1's shader, 256 by 128, four shadow rays a pixel, then 64. Measured:
+
+- each band's mean and spread, taken as `RunApps` takes a check's (brightness, its mean and standard deviation);
+- each band against the exact values, root mean square;
+- the box's top and the shadow beside it.
 
 @terminal renders/make.out 1-19
 
 @image 146-given.png,146-unshadowed.png Left: as written. Right: the shadow ray left out, every light counted as seen. Bands A to D, left to right; the box's top in the middle of each, its shadow beside it.
 
 All four bands averaged the exact 0.2586 to within 0.0015. Off the exact values, a pixel at a time: uniform 0.1943, by
-power 0.1343, RIS of 8 0.0877, RIS of 32 0.0586, 3.3 times closer than uniform and 2.3 times closer than power, for the
-same four shadow rays. Part of every band's spread is not noise: the exact values alone spread by 0.0768 across a band,
-the real fall-off of light. At 64 shadow rays the bands came out 0.0533, 0.0347, 0.0216 and 0.0150 off: the order holds.
-The validation layer, 1.4.357, on the course's GPU (lavapipe: llvmpipe, a software GPU, Vulkan 1.4.318), reported no
-error in any run; the measuring program's messenger hears errors only.
+power 0.1343, RIS of 8 0.0877, RIS of 32 0.0586. The last is 3.3 times closer than uniform and 2.3 times closer than
+power, for the same four shadow rays. Part of every band's spread is not noise: the exact values alone spread by
+0.0768 across a band, the real fall-off of light. At 64 shadow rays the bands came out 0.0533, 0.0347, 0.0216 and
+0.0150 off: the order holds. The validation layer, 1.4.357, on the course's GPU (lavapipe: llvmpipe, a software GPU,
+Vulkan 1.4.318), reported no error in any run; the measuring program's messenger hears errors only.
 
 Another correct shader would draw other random numbers, so a check of a noisy picture is a range that must hold for
-any of them: the Deeper box below measures that on Part 1's shader, Step 6 on your two apps.
+any of them. The Deeper box below measures that on Part 1's shader, Step 6 on your two apps.
 
 @details Deeper: Part 1's values over 200 other streams, and rounding to 8 bits
-The same program measured how far ten values [[move]], each against a trial range a check of it could be given, when
-only the random numbers change: 100 other seeds of Lesson 139's PCG, 100 streams of another generator, and the
-reference's own picture with every pixel rounded down and then up to its 8 bits, since the specification lets a GPU
-return either of the two nearest values (every run is in `renders/streams.out`):
+The same program measured how far ten values [[move]] when only the random numbers change, each against a trial range
+a check of it could be given:
+
+- 100 other seeds of Lesson 139's PCG;
+- 100 streams of another generator;
+- the reference's own picture with every pixel rounded down and then up to its 8 bits, since the specification lets a
+  GPU return either of the two nearest values.
+
+Every run is in `renders/streams.out`:
 
 @terminal renders/streams.out 208-212
 
 @terminal renders/streams.out 337-347
 
 Each line of the second block is one value over the 200 streams: the range it allows, the range the streams' values
-covered, their mean and standard deviation, and how many standard deviations the nearer end of the range is from that
-mean, first as measured and then with the mean [[moved]] as far as rounding every pixel down, or up, [[moved]] it. Once
+covered, and their mean and standard deviation. Then comes how many standard deviations the nearer end of the range is
+from that mean. It is given first as measured, then with the mean [[moved]] as far as rounding every pixel down, or
+up, [[moved]] it. Once
 rounding is counted, every range's nearer end was more than 6.5 standard deviations away, in either set of 100 alone and
 in both. Band A's mean averaged 0.2540 over the 200 streams, below the exact 0.2586: a uniform sample counts 32 times
 one light, and the few pixels whose four samples average above 1 are stored as 1. Band C's mean [[moved]] over the 200
@@ -132,15 +141,15 @@ streams with a standard deviation of 0.0010, and rounding alone [[moved]] it by 
   times too dark.
 
 @details Deeper: why one render does not catch the weight added after the test
-Band C's spread, 0.1180, over the square root of 8,192 pixels is 0.0013; measured over 200 streams, band C's mean
-[[moved]] with a standard deviation of 0.0010, and rounding to 8 bits alone may [[move]] it by 0.002 (Step 3). Over 100
+Band C's spread, 0.1180, over the square root of 8,192 pixels is 0.0013. Measured over 200 streams, band C's mean
+[[moved]] with a standard deviation of 0.0010. Rounding to 8 bits alone may [[move]] it by 0.002 (Step 3). Over 100
 streams of the reference's generator, band C's mean with the mistake came out 0.2608 to 0.2658, against 0.2561 to
 0.2614 without it (`renders/streams.out`). A range that allows for every correct stream and either rounding lets the
 mistake through; App A's run a08 shows it again (Step 7).
 
 The bias is not even across a band: in one window, band D's right 16 columns, rows 24 to 93, it is about 0.008. More
 samples would catch it there. In that window, at 256 samples a pixel, every correct render came out 0.2146 to 0.2193
-and every render with the mistake 0.2225 to 0.2271, whichever way the pixels were rounded; at 4 samples the two overlap
+and every render with the mistake 0.2225 to 0.2271, whichever way the pixels were rounded. At 4 samples the two overlap
 once either rounding is allowed, 0.2125 to 0.2226 against 0.2203 to 0.2318 (`renders/windows.out`). Lesson 145's
 engine test "Each candidate is kept in proportion to its weight" catches the mistake exactly, on the CPU; Lesson 149
 measures a bias like it over several renders.
@@ -162,7 +171,7 @@ the **right** it goes to the one light a **reservoir** kept from 32 candidates: 
 
 **App B, a reservoir debug [[view]].** A floor and three low blocks under 64 lamps, 40 lit at a time, seen from
 straight above. The left half **stores** one reservoir a pixel in a buffer, in the form of Lesson 145's `GpuReservoir`
-([Lesson 145](lesson:145#step-11), Step 11), and lights the floor through it; the right half draws the same buffer as
+([Lesson 145](lesson:145#step-11), Step 11), and lights the floor through it. The right half draws the same buffer as
 a heat-map. The lamps change every frame in a table of recycled slots (Step 16), and the app checks every stored
 reservoir on the CPU, with seven tiles for the verdicts (Step 18).
 
@@ -174,16 +183,18 @@ reservoir on the CPU, with seven tiles for the verdicts (Step 18).
 
 Step 3 said a check of a noisy picture is a range. Both apps take a `--seed`, mixed into every pixel's random numbers.
 Each finished app was built once against the course's [[reference]] framework and run as `RunApps` runs it, with the
-seeds 1 to 20 and with its default, 146; each region check is read as `RunApps` reads it, and every picture check is
-counted as stage 5 counts it (every run is in `renders/seeds.out`, each value with its check's range):
+seeds 1 to 20 and with its default, 146. Each region check is read as `RunApps` reads it, and every picture check
+is counted as stage 5 counts it. Every run is in `renders/seeds.out`, each value with its check's range:
 
 @terminal renders/seeds.out 1-3
 
 @terminal renders/seeds.out 44-46
 
 Over the 21 runs every check of each app passed, 6 of 6 and 13 of 13. The nearest any value came to an end of its
-range: App A's floor beyond the lights, 0.1218 against at least 0.10 (seed 12), and App B's floor lit through `W`,
-0.1752 against at least 0.13 (seed 4).
+range:
+
+- App A's floor beyond the lights, 0.1218 against at least 0.10 (seed 12);
+- App B's floor lit through `W`, 0.1752 against at least 0.13 (seed 4).
 
 @details Deeper: every region over the 21 seeds
 | App | The region (its check) | Lowest | Highest | Its range |
@@ -216,9 +227,9 @@ Each finished app was changed one way at a time and run as `RunApps` runs it, wi
 validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`; `renders/appvariants.out`
 holds what each run printed: every region check's value, how many pixels differ from the reference's capture, and App
 B's log lines about its reservoirs. The framework's messenger logs what the layer reports and lets the call go on. A
-mistake stops `RunApps` at **stage 3** (the shader lacks an instruction the spec looks for), at **stage 4** (the app
-ends with an error, or the layer reported something), or fails some of **stage 5**'s checks of the picture: App A has
-6, App B 13 (five regions, one pixel and the seven tiles).
+mistake stops `RunApps` at **stage 3** (the shader lacks an instruction the spec looks for) or at **stage 4** (the app
+ends with an error, or the layer reported something). Or it fails some of **stage 5**'s checks of the picture: App A
+has 6, App B 13 (five regions, one pixel and the seven tiles).
 
 One run, a01, App A with no reservoir on the right either:
 
@@ -229,9 +240,9 @@ Four mistakes pass every check, each for a reason said where its code is written
 
 @image 146-b04-no-guard.png App B with the guard of `FinalizeReservoir` left out (run b04): the picture is the same as the reference's but for tile 0, red (`renders/b04-piccmp.out`: 676 pixels differ, all in tile 0's 26 by 26). 17,549 of the last frame's reservoirs fail the checks, the first with a NaN, 0 / 0 where no lamp reaches.
 
-Vulkan 1.4.357 does not promise what a shader does with that NaN: without the execution mode
+Vulkan 1.4.357 does not promise what a shader does with that NaN. Without the execution mode
 `SignedZeroInfNanPreserve`, which these shaders do not declare, a shader's arithmetic may be compiled as if no value
-were ever a NaN, so another GPU may draw something else.
+were ever a NaN. So another GPU may draw something else.
 
 @details Deeper: every run, by lesson
 The lesson is the one each mistake belongs to: this lesson's (146), or an older one the apps use. A run named a..
@@ -287,18 +298,24 @@ the picture's regions.
 | `Apps/146a/Source/` (new) | `main.cpp`, `ThousandLights.hpp`, `ThousandLights.cpp`, `Shaders/lights.comp` | 9 to 13 |
 | `Apps/146b/Source/` (new) | `main.cpp`, `ReservoirDebug.hpp`, `ReservoirDebug.cpp`, `Shaders/reservoirs.comp` | 14 to 18 |
 
-Given: each app's `README.md`, the whole assignment (what it draws, its options, its checks, its shader's first lines,
-every constant and struct, App A's formula of its lights, App B's lamps and six reservoirs made wrong on purpose), and
-`expected.spec`, the checks. The README's numbers are the contract between the shader and its app.
+Given:
+
+- each app's `README.md`, the whole assignment: what it draws, its options, its checks, its shader's first lines,
+  every constant and struct, App A's light formula, App B's lamps and six reservoirs made wrong on purpose;
+- `expected.spec`, the checks.
+
+The README's numbers are the contract between the shader and its app.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Both draw their random numbers with
 [Lesson 139](lesson:139)'s PCG, ported to GLSL. App A also uses [Lesson 145](lesson:145)'s reservoir and
 [Lesson 140](lesson:140)'s next event estimation: a light's contribution, a shadow ray, and a sample divided by the
-chance of the light it chose. App B uses [Lesson 41](lesson:41)'s slots in a table, handed out and taken back by
-`BindlessIndexAllocator`, and the checks of a reservoir that [Lesson 149](lesson:149) will write into the engine as
-`ValidateReservoirs`, here written by hand in the app.
+chance of the light it chose. App B uses:
+
+- [Lesson 41](lesson:41)'s slots in a table, handed out and taken back by `BindlessIndexAllocator`;
+- the checks of a reservoir that [Lesson 149](lesson:149) will write into the engine as `ValidateReservoirs`, here
+  written by hand in the app.
 
 `RunApps.bat 146` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 146a` runs only App A. Run `RunApps.bat 146a` before writing
@@ -310,8 +327,11 @@ anything:
 
 ## Step 9 · App A: the app, its options, and a device that can trace {quick sim=9}
 
-App A's first form runs: three options of its own, a device that can build acceleration structures and ask ray
-queries, and a frame that clears the whole target to a dark grey until Step 11 draws:
+App A's first form runs:
+
+- three options of its own;
+- a device that can build acceleration structures and ask ray queries;
+- a frame that clears the whole target to a dark grey until Step 11 draws.
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                         // a dark grey, until Step 11 draws
@@ -323,22 +343,30 @@ uint32_t targets = samples * candidates;                                   // 12
 **The contract.** The constructor declares the options `samples` (4), `candidates` (32) and `seed` (146); `Setup` runs
 one step, `"device"`. Each frame clears `whole` of the target to `grey`, leaves it in `FinalLayout()`, and submits once.
 
-The options are the README's table: the samples are the shadow rays a pixel in each half; the candidates, the lights
-a reservoir weighs for each of those rays (Step 13); the seed is mixed into every pixel's random numbers. `AddOption`
-names an option without its dashes, gives it a line of help and the variable it is read into; the framework parses the
-command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17).
+The options are the README's table:
 
-The device is the one Lesson 140's App A made ([Lesson 140](lesson:140#step-9), Step 9): a `DeviceFeatureSet` with
-`ComputeOperations()`; the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and
-`VK_KHR_deferred_host_operations`, which the first requires; the features `accelerationStructure`, `rayQuery` and Vulkan
-1.2's `bufferDeviceAddress`. Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw.
+- the samples, the shadow rays a pixel in each half;
+- the candidates, the lights a reservoir weighs for each of those rays (Step 13);
+- the seed, mixed into every pixel's random numbers.
+
+`AddOption` names an option without its dashes, gives it a line of help and the variable it is read into. The
+framework parses the command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17).
+
+The device is the one Lesson 140's App A made ([Lesson 140](lesson:140#step-9), Step 9):
+
+- a `DeviceFeatureSet` with `ComputeOperations()`;
+- the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` and `VK_KHR_deferred_host_operations`, which the
+  first requires;
+- the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`.
+
+Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw.
 `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) runs the step; a device that cannot be made comes back from
 `Setup` as an error, and the run ends with code 1 ([Lesson 37](lesson:37#step-21), Step 21).
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`).
+After the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::ThousandLights`, final, in `Source/ThousandLights.hpp` and
 `Source/ThousandLights.cpp`, `main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of
@@ -374,11 +402,11 @@ glm::vec4 top = ball * glm::vec4{0.f, 1.f, 0.f, 1.f};    // (1.2, 0.7, -0.5): th
 glm::vec4 foot = ball * glm::vec4{0.f, -1.f, 0.f, 1.f};  // (1.2, 0, -0.5): the ball stands on the floor
 ```
 
-The lights hang on a sunflower spiral: light i is `3 sqrt((i + 0.5) / 1024)` from the middle, turned from the last by
-the golden angle, 2.39996 radians, so the square root spreads the 1,024 evenly over the disc of radius 3 and the golden
-angle never lines them up in rows. Each light's colour is the hue of its angle, so the lights in one direction share a
-colour and the floor under them takes it; its intensity is 0.06 times the colour, and its **brightness** the
-intensity's luminance, `0.2126 r + 0.7152 g + 0.0722 b`: Step 13's target weighs lights by it.
+The lights hang on a sunflower spiral. Light i is `3 sqrt((i + 0.5) / 1024)` from the middle, turned from the last by
+the golden angle, 2.39996 radians. So the square root spreads the 1,024 evenly over the disc of radius 3, and the
+golden angle never lines them up in rows. Each light's colour is the hue of its angle, so the lights in one direction
+share a colour and the floor under them takes it. A light's intensity is 0.06 times the colour, and its
+**brightness** the intensity's luminance, `0.2126 r + 0.7152 g + 0.0722 b`. Step 13's target weighs lights by it.
 
 **The contract.** `"scene"` builds one top level: the floor, `Common::MakePlane(12, 1)`, custom index 0, and ball i of
 the README, `Common::MakeSphere(1, 48, 24)` scaled by its radius and [[moved]] to its centre, custom index i, 1 to 4.
@@ -386,9 +414,13 @@ the README, `Common::MakeSphere(1, 48, 24)` scaled by its radius and [[moved]] t
 `1024 lights, B brightness in all`.
 
 @details Deeper: building the meshes, as Lesson 140 did
-Each mesh is built as Lesson 140's App A built its own ([Lesson 140](lesson:140#step-10), Step 10): its vertices and
-indices in two `HostBuffer`s with the build-input and device-address usages; a `TriangleMeshDesc` of their addresses
-and counts; `ValidateTriangles`; `DescribeTriangles`; `BuildBottomLevel`. `MakeInstance` makes each record from a
+Each mesh is built as Lesson 140's App A built its own ([Lesson 140](lesson:140#step-10), Step 10):
+
+- its vertices and indices in two `HostBuffer`s with the build-input and device-address usages;
+- a `TriangleMeshDesc` of their addresses and counts;
+- `ValidateTriangles`, `DescribeTriangles` and `BuildBottomLevel`.
+
+`MakeInstance` makes each record from a
 transform, a custom index and a bottom level's address, and `BuildTopLevel` makes the scene. The custom index is how the
 shader learns what a ray met: 0 the floor, i ball i, whose centre the shader keeps to find the normal. The lights are
 points: not in the scene, so no camera ray meets one, and a shadow ray that reaches one meets nothing.
@@ -400,7 +432,7 @@ A: Hue 0.7639: its angle, 4.7999, as a share of a turn. The colour (0.5836, 0, 1
 Q: The scale and the translation swapped, `glm::translate(glm::scale(one, radius), centre)`. Where is ball 2's top?
 A: (0.42, 0.4725, -0.175): the centre is scaled by 0.35 too. A product acts on a point from the right, so the scale must be the right-hand matrix. No run here measured it.
 Q: A `Light` of 28 bytes, the padding float left out?
-A: In std430 a `vec3` starts on a multiple of 16 bytes, so the shader reads 32 bytes a light: it looks for light 1 at byte 32, 4 bytes past where its data starts at byte 28, and every light after it further off. A `static_assert` that a `Light` is 32 bytes stops the build first. No run here measured the picture.
+A: In std430 a `vec3` starts on a multiple of 16 bytes, so the shader reads 32 bytes a light. It looks for light 1 at byte 32, 4 bytes past where its data starts at byte 28, and every light after it further off. A `static_assert` that a `Light` is 32 bytes stops the build first. No run here measured the picture.
 
 **Also required.** `kLights` is 1,024. The four balls are the README's centres and radii, in its order; every region
 check reads the floor where they put things, and the shadow in front of the biggest ball. A mesh `ValidateTriangles`
@@ -452,45 +484,48 @@ the angle of [[view]], along `right` and `up`; image rows count down, so `screen
 `NotSupported`.
 
 **The contract.** `"buffers"` first refuses a width that is not twice the height, and 0 samples or candidates, with
-`InvalidArgument`, then makes the picture; a new step `"pipeline"` makes the set (the picture at binding 0, the top
+`InvalidArgument`, then makes the picture. A new step `"pipeline"` makes the set (the picture at binding 0, the top
 level at 1, the lights at 2), the groups, logged, and the pipeline from `Shaders/lights.comp` with the 16 bytes of
 `Push`. Each frame pushes its index, the seed, the samples and the candidates, dispatches, and blits the picture onto
 the target.
 
 The picture is the target's size, `R8G8B8A8_UNORM`, storage and transfer-source usage, written in `GENERAL`. A compute
-shader writes through a storage image, and with `--window` the target is a swapchain image, made with colour-attachment
-and transfer usage but no storage usage ([Lesson 37](lesson:37#step-16), Step 16): so the shader writes a picture of
-the app's own and a blit,
-`VK_FILTER_NEAREST`, puts it on the target pixel for pixel. `Push` is the README's block: `frame`, `seed`, `samples`,
-`candidates`. The log line: `64 x 32 groups of 8 x 8; 4 shadow rays a pixel; 32 candidates for each on the right`.
+shader writes through a storage image. With `--window` the target is a swapchain image, made with colour-attachment
+and transfer usage but no storage usage ([Lesson 37](lesson:37#step-16), Step 16). So the shader writes a picture of
+the app's own, and a blit, `VK_FILTER_NEAREST`, puts it on the target pixel for pixel. `Push` is the README's block:
+`frame`, `seed`, `samples`, `candidates`. The log line:
+`64 x 32 groups of 8 x 8; 4 shadow rays a pixel; 32 candidates for each on the right`.
 
 `lights.comp` starts with the README's first lines and constants. Its `Trace(o, d, tmax, out t)` is the one function
 every ray of the app uses: a query from `o` along `d`, opaque, cull mask 0xFF, tMin 0, walked with
-`rayQueryProceedEXT` until it returns false ([Lesson 126](lesson:126#step-11), Step 11); nothing committed gives -1 and
-`t` = `tmax`, else the committed custom index and distance. `main` traces each pixel's camera ray to 100: nothing met is
-`kSky`; else a `Surface` of the point, its normal (+y on the floor, from `kBalls[hit - 1]`'s centre on a ball) and its
-albedo (`kFloorAlbedo` or `kBallAlbedo`), stored flat for now, alpha 1.
+`rayQueryProceedEXT` until it returns false ([Lesson 126](lesson:126#step-11), Step 11). Nothing committed gives -1
+and `t` = `tmax`, else the committed custom index and distance. `main` traces each pixel's camera ray to 100. Nothing
+met is `kSky`; else a `Surface` of the point, its normal (+y on the floor, from `kBalls[hit - 1]`'s centre on a ball)
+and its albedo (`kFloorAlbedo` or `kBallAlbedo`), stored flat for now, alpha 1.
 
 @byhand
 Q: Pixel (176, 200), in the left half?
 A: The same ray: 176 mod 256 is 176, as 432 mod 256 is. Both halves show the same scene.
 Q: `screen.y` added, not subtracted?
-A: The ray of pixel (432, 200) leans up the picture: it reaches the floor's height only at (2.776, 0, -6.154), past the floor's far edge at z = -6, so the pixel shows the sky where it should show the floor at (1.1288, 0, 2.5025). The picture is upside down. No run here made the change.
+A: The ray of pixel (432, 200) leans up the picture. It reaches the floor's height only at (2.776, 0, -6.154), past the floor's far edge at z = -6. So the pixel shows the sky where it should show the floor at (1.1288, 0, 2.5025). The picture is upside down. No run here made the change.
 Q: The target 500 by 250: how many groups?
 A: 63 by 32: `DispatchFor` rounds 500 / 8 = 62.5 up. The last column's invocations fall outside the picture and return.
 Q: No `rayQueryProceedEXT`?
 A: Stage 3 stops: "Every ray query is run to its end" (run a15).
 
 **Also required.** A `static_assert` that `Push` is 16 bytes: the shader reads the block by those offsets. The set's
-three bindings as the README's shader declares them, and a push constant range that holds the block: each resource
+three bindings as the README's shader declares them, and a push constant range that holds the block. Each resource
 the shader declares must be in the pipeline's layout for its stage (`VUID-VkComputePipelineCreateInfo-layout-07988`)
-and with its descriptor type (`VUID-VkComputePipelineCreateInfo-layout-07990`), and the push constant block must lie
+and with its descriptor type (`VUID-VkComputePipelineCreateInfo-layout-07990`). The push constant block must lie
 inside the layout's range for the stage (`VUID-VkComputePipelineCreateInfo-layout-10069`). No run here left one out,
 so it is checked only by reading.
 
-**Write** the step `"pipeline"`, `MakePipeline()`, the checks and the picture in `MakeBuffers()`, `Push`, `kGroup`,
-the members `picture_`, `setLayout_`, `sets_`, `set_`, `shade_` and `groups_`, the frame in place of Step 9's clear,
-and `lights.comp`: the README's first lines, `Trace`, the struct `Surface` of `p`, `n` and `albedo`, and `main`.
+**Write**:
+
+- the step `"pipeline"`, `MakePipeline()`, the checks and the picture in `MakeBuffers()`;
+- `Push`, `kGroup`, the members `picture_`, `setLayout_`, `sets_`, `set_`, `shade_` and `groups_`;
+- the frame in place of Step 9's clear;
+- `lights.comp`: the README's first lines, `Trace`, the struct `Surface` of `p`, `n` and `albedo`, and `main`.
 
 @details Need a reminder? glm::cross and glm::normalize
 `glm::cross(a, b)` is a vector at right angles to both `a` and `b`; its length is `|a| |b|` times the sine of the angle
@@ -522,9 +557,9 @@ it is seen, Step 1's `c_k x V_k`, with colour.
   with the chance `p` = 1 / 1,024. A sample that divides its term by `p` averages the whole sum: each term comes up `p`
   of the time and counts `1 / p` times over. So a light that is seen counts 1,024 times.
 - Whether it is seen: the shadow ray, [Lesson 129](lesson:129#step-10)'s (Step 10 there), from
-  `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8), the point [[moved]] off its [[surface]] so that the
-  ray does not meet what it starts on, along `toLight / d`, with `tmax` just short of the light, `d x (1 - 1e-4)`. If it
-  meets anything, the sample is 0.
+  `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8), the point [[moved]] off its [[surface]] so the ray
+  does not meet what it starts on. It goes along `toLight / d`, with `tmax` just short of the light, `d x (1 - 1e-4)`.
+  If it meets anything, the sample is 0.
 - The pixel is the sum over `samples`, divided by `samples`, each channel at most 1.
 - The numbers: Lesson 139's PCG as the README gives it in GLSL, `PixelRng(x, y, width, frame)`, one stream a pixel
   ([Lesson 139](lesson:139#step-10), Step 10), with the frame argument the frame's index plus 65,536 times the seed.
@@ -581,12 +616,21 @@ The way to the light's y, over its length, since the normal is +y.
 1.1014 x 0.9999 = 1.1013: the ray stops 0.00011 short of the light.
 @end
 
-**Write** in `lights.comp`: `PcgHash()`, `NextUint()`, `NextFloat()` and `PixelRng()` as the README gives them,
-`OffsetRayOrigin()` in GLSL, a fourth member of `Surface`, `origin`; `Unshadowed(s, k)`, light k's contribution;
-`Visible(s, k)`, its shadow ray; and in `main`, in place of the flat colour, the samples. Its edge cases: the `min` on
-the light's index; `cos(theta)` 0 or below gives nothing, and no shadow ray is traced for nothing; the shadow ray from
-the origin, not the point, and its `tmax` short of the light, not 100; every seen sample counted 1,024 times; the sum
-over `samples` clamped to at most 1.
+**Write** in `lights.comp`:
+
+- `PcgHash()`, `NextUint()`, `NextFloat()` and `PixelRng()` as the README gives them;
+- `OffsetRayOrigin()` in GLSL, a fourth member of `Surface`, `origin`;
+- `Unshadowed(s, k)`, light k's contribution;
+- `Visible(s, k)`, its shadow ray;
+- in `main`, in place of the flat colour, the samples.
+
+Its edge cases:
+
+- the `min` on the light's index;
+- `cos(theta)` 0 or below gives nothing, and no shadow ray is traced for nothing;
+- the shadow ray from the origin, not the point, and its `tmax` short of the light, not 100;
+- every seen sample counted 1,024 times;
+- the sum over `samples` clamped to at most 1.
 
 @byhand
 Q: In the finished app, the left half's sample not divided by its chance, the 1,024 left out?
@@ -624,11 +668,11 @@ stays Step 12's.
 - `candidates` times: a light drawn uniformly, as on the left, with the chance `p` = 1 / 1,024, offered with the weight
   `p_hat / p`, `target x 1024`.
 - Each offer is Lesson 145's `UpdateReservoir` ([Lesson 145](lesson:145#step-8), Step 8): the weight added to
-  `weightSum` and 1 to `count` first; then the candidate kept, with its target, when `u x weightSum < weight`, for a
+  `weightSum` and 1 to `count` first. Then the candidate is kept, with its target, when `u x weightSum < weight`, for a
   number u of its own.
 - Then `FinalizeReservoir` ([Lesson 145](lesson:145#step-9), Step 9): `W = weightSum / (count x target kept)`, and 0
   when the count is 0 or the target kept is 0 or below.
-- One shadow ray, to the light kept. If it is seen, the sample is its contribution, Step 12's `Unshadowed`, times `W`:
+- One shadow ray, to the light kept. If it is seen, the sample is its contribution, Step 12's `Unshadowed`, times `W`.
   `c x V x W` estimates the light at the point without bias (Lesson 145, Step 2), and the same shadow rays as the left
   half leave far less grain.
 
@@ -685,13 +729,23 @@ The count is 4.
 the app's 32, clamped at 1 (run a05).
 @end
 
-**Write** in `lights.comp`: the struct `Reservoir` of `kept`, `targetPdf`, `weightSum`, `count` and
-`contributionWeight` (GLSL keeps `sample` as a word of its own); `UpdateReservoir()`, given the reservoir `inout`, the
-candidate, its weight, its target and u, returning whether it kept it; `FinalizeReservoir()`; `Target(s, k)`; and in
-`main` `reservoir`, whether the pixel's x is at least half the width, and for it each shadow ray's light from a
-reservoir of zeros. Its edge cases: the weight added to the sum before the keep test; each candidate's number, then its
-keep test's number, drawn one after the other as the README says; `W` 0 when nothing was kept, and the shadow ray only
-for `W` above 0; the sample the kept light's contribution times `W`, not its target times `W`.
+**Write** in `lights.comp`:
+
+- the struct `Reservoir` of `kept`, `targetPdf`, `weightSum`, `count` and `contributionWeight` (GLSL keeps `sample`
+  as a word of its own);
+- `UpdateReservoir()`, given the reservoir `inout`, the candidate, its weight, its target and u, returning whether it
+  kept it;
+- `FinalizeReservoir()`;
+- `Target(s, k)`;
+- in `main` `reservoir`, whether the pixel's x is at least half the width, and for it each shadow ray's light from a
+  reservoir of zeros.
+
+Its edge cases:
+
+- the weight added to the sum before the keep test;
+- each candidate's number, then its keep test's number, drawn one after the other as the README says;
+- `W` 0 when nothing was kept, and the shadow ray only for `W` above 0;
+- the sample the kept light's contribution times `W`, not its target times `W`.
 
 @byhand
 Q: Each candidate weighed by its target alone, the 1,024 left out?
@@ -699,13 +753,13 @@ A: Every weight, and `W`, 1,024 times too small: the right half black, 0.0000. "
 Q: The keep test reversed, kept when `u x sum` is above the weight?
 A: The right floor 0.5578, 3 of 6 (run a07).
 Q: The target the light's brightness alone, without `cos(theta) / d^2`?
-A: Still unbiased before a pixel is clamped at 1, but blind to where the light is: the right floor's grain 0.1901 where the reservoir leaves 0.0932, and "A reservoir's shadow rays leave less grain" fails, 5 of 6 (run a03).
+A: Still unbiased before a pixel is clamped at 1, but blind to where the light is. The right floor's grain is 0.1901 where the reservoir leaves 0.0932, and "A reservoir's shadow rays leave less grain" fails, 5 of 6 (run a03).
 Q: The sample the kept light's target times `W`?
 A: Target times `W` is the mean weight, 11.93 in the trace: the right floor white, 1.0000, 3 of 6 (run a04).
 Q: The weight added to the sum after the keep test?
 A: All five stages pass: the right floor 0.3969 against 0.4009, inside the 0.3946 to 0.4090 of the correct app's 21 seeds (Step 6), so one render does not show Step 4's bias (run a08). No check of App A catches it; Lesson 145's engine test "Each candidate is kept in proportion to its weight" does.
 Q: `W` without its guard?
-A: A reservoir that kept nothing divides 0 by 0, a NaN, which is not above 0: no shadow ray, and the picture the same, pixel for pixel (run a09; Step 7 says why another GPU may differ). No check of App A catches it; App B's checks do (Step 18).
+A: A reservoir that kept nothing divides 0 by 0, a NaN, which is not above 0. No shadow ray is traced, and the picture is the same, pixel for pixel (run a09; Step 7 says why another GPU may differ). No check of App A catches it; App B's checks do (Step 18).
 Q: The reservoir in the left half too?
 A: The left floor's grain 0.0915: "Lights chosen uniformly leave more grain" fails, 5 of 6 (run a02).
 
@@ -761,25 +815,30 @@ Descriptors::BindlessIndexAllocator slots{40u + 8u * 1u, 1u};              // 48
 size_t tableBytes = slots.Capacity() * size_t(32u);                        // 1536: one 32-byte Lamp a slot
 ```
 
-Each half sees x and z from -2 to 2 (`kHalfView`), a ray from height 5 straight down through the pixel's centre, so the
-checks' regions are places on the floor: the strips under rows 2 and 5 of lamps, and the floor round the bright lamp
-of fixture 45, which hangs over (0.75, 0.75) (Step 16). Every [[surface]] seen faces up, the floor and the blocks' tops,
-so the normal is +y everywhere.
+Each half sees x and z from -2 to 2 (`kHalfView`), a ray from height 5 straight down through the pixel's centre. So
+the checks' regions are places on the floor: the strips under rows 2 and 5 of lamps, and the floor round the bright
+lamp of fixture 45, which hangs over (0.75, 0.75) (Step 16). Every [[surface]] seen faces up, the floor and the
+blocks' tops, so the normal is +y everywhere.
 
 **The contract.** `"scene"` builds the floor, `Common::MakePlane(8, 1)`, custom index 0, and the block,
 `Common::MakeCube(1)`, scaled by (0.3, 0.2, 0.3) at the README's three places, custom indices 1 to 3. `"buffers"` checks
 the size and the candidates as App A's, makes the picture as App A's, and three host buffers with storage usage, all
-zeros: the lamp table, `slots_.Capacity()` `Lamp`s; the list, one `LightList`; the reservoirs, one
-`PathTracing::GpuReservoir` a pixel of the left half, row by row. It logs `a lamp table of 48 slots; 65536 reservoirs
-of 16 bytes`. `"pipeline"` makes the set (the picture at 0, the scene at 1, the table, the list and the reservoirs at 2
-to 4), the groups, logged, and the pipeline from `Shaders/reservoirs.comp` with the 24 bytes of `Push`. Each frame
-pushes its index, the seed, a count of 0, the candidates, pass 0 and no tiles, dispatches, and blits.
+zeros:
+
+- the lamp table, `slots_.Capacity()` `Lamp`s;
+- the list, one `LightList`;
+- the reservoirs, one `PathTracing::GpuReservoir` a pixel of the left half, row by row.
+
+It logs `a lamp table of 48 slots; 65536 reservoirs of 16 bytes`. `"pipeline"` makes the set (the picture at 0, the
+scene at 1, the table, list and reservoirs at 2 to 4), the groups, logged, and the pipeline from
+`Shaders/reservoirs.comp` with the 24 bytes of `Push`. Each frame pushes its index, the seed, a count of 0, the
+candidates, pass 0 and no tiles, dispatches, and blits.
 
 The table holds a lamp a slot: 48 slots, the 40 lamps lit plus the 8 changed a frame times the 1 frame in flight, as
-[Lesson 41](lesson:41#step-5) sizes a table (Step 5 there); `slots_`, the `BindlessIndexAllocator` member made with
+[Lesson 41](lesson:41#step-5) sizes a table (Step 5 there). `slots_`, the `BindlessIndexAllocator` member made with
 those numbers, says the size. The list holds the slots of the lamps lit (Step 16). The reservoirs are Lesson 145's
 `GpuReservoir`, 16 bytes ([Lesson 145](lesson:145#step-11), Step 11): the same struct in C++, from the engine's header,
-and in GLSL as the README's `StoredReservoir`, so the CPU can read what the shader wrote (Step 18).
+and in GLSL as the README's `StoredReservoir`. So the CPU can read what the shader wrote (Step 18).
 
 `reservoirs.comp` starts with the README's first lines and constants and has App A's `Trace`. Its `main`: the pixel in
 its half, `at`, then a ray from (at.x, 5, at.y) straight down, `tmax` 10; the albedo of what it met, `kFloorAlbedo` or
@@ -798,10 +857,16 @@ A: 131,072 of them, 2 MiB, and the second half never written. Nothing here reads
 sizes of the README's structs. The floor custom index 0 and the blocks 1 to 3 at the README's places, 0.2 high: the
 lamps hang from 0.4 up, above every block. Checked only by reading.
 
-**Write** the steps `"scene"`, `"buffers"` and `"pipeline"`, `BuildScene()`, `MakeBuffers()` and `MakePipeline()`,
-`kFixtures`, `kLit` and `kChanged`, the structs `Lamp`, `LightList` and `Push` as the README gives them, `kGroup` and
-`kBlocks`, the members `floor_`, `block_`, `scene_`, `picture_`, `table_`, `list_`, `reservoirs_`, `slots_`,
-`setLayout_`, `sets_`, `set_`, `shade_` and `groups_`, the frame in place of Step 14's clear, and `reservoirs.comp`.
+**Write**:
+
+- the steps `"scene"`, `"buffers"` and `"pipeline"`;
+- `BuildScene()`, `MakeBuffers()` and `MakePipeline()`;
+- `kFixtures`, `kLit` and `kChanged`, the structs `Lamp`, `LightList` and `Push` as the README gives them, `kGroup`
+  and `kBlocks`;
+- the members `floor_`, `block_`, `scene_`, `picture_`, `table_`, `list_`, `reservoirs_`, `slots_`, `setLayout_`,
+  `sets_`, `set_`, `shade_` and `groups_`;
+- the frame in place of Step 14's clear;
+- `reservoirs.comp`.
 
 @details Need a reminder? A std::vector of n values
 `std::vector<T> v(n)` holds `n` elements, each value-initialised: every number of a plain struct of numbers is 0.
@@ -821,12 +886,16 @@ Which of App A's Step 10 and Step 11 pieces carry over unchanged, and which need
 ## Step 16 · The lamps' table: slots handed out and taken back {think sim=16}
 
 The lamps, and the table the shader reads them from. [Lesson 41](lesson:41#step-1)'s idea (Step 1 there): the shader
-reads a lamp by its **slot** in one table, bound once, and a list tells it which slots hold the lamps lit now; lamps
-come and go without a new set or a new pipeline. Lesson 41's `BindlessIndexAllocator` decides the slots: `Acquire`
-gives a free slot, or nothing when there is none; `Release` gives one back, and says false if it was not handed out;
-`EndFrame`, once a frame after its last `Release`, lets a slot given back be handed out again once the frames in flight
-have passed ([Lesson 41](lesson:41#step-2), Step 2; the three functions are its Steps 9 to 11). The first two frames,
-worked on the CPU:
+reads a lamp by its **slot** in one table, bound once. A list tells it which slots hold the lamps lit now. Lamps come
+and go without a new set or a new pipeline. Lesson 41's `BindlessIndexAllocator` decides the slots
+([Lesson 41](lesson:41#step-2), Step 2; the three functions are its Steps 9 to 11):
+
+- `Acquire` gives a free slot, or nothing when there is none;
+- `Release` gives one back, and says false if it was not handed out;
+- `EndFrame`, once a frame after its last `Release`, lets a slot given back be handed out again once the frames in
+  flight have passed.
+
+The first two frames, worked on the CPU:
 
 ```
 Descriptors::BindlessIndexAllocator slots{48u, 1u};      // 48 slots; one given back waits 1 frame
@@ -842,23 +911,23 @@ uint32_t waiting = slots.Pending();                      // 8: slots 0 to 7 wait
 Lamp bright = FixtureLamp(45u);                          // row 5, column 5: over (0.75, 0.75), (0.75, 0.6375, 0.45)
 ```
 
-Your framework waits for every frame before the next ([Lesson 37](lesson:37#step-19), Step 19), so 1 frame in flight:
-a slot released in frame k is free again in frame k + 1: in frame 1, row 0's slots wait, and row 5 takes the 8 spare
-slots, 40 to 47. The schedule: frame 0 lights rows 0 to 4; every later
-frame k puts out row `(k - 1) mod 8`, then lights row `(k + 4) mod 8`. `FixtureLamp(f)` is the README's lamp of
-fixture f, row `f / 8` and column `f mod 8`: one in seven, f mod 7 = 3, is 0.75 times its colour, the rest 0.3.
+Your framework waits for every frame before the next ([Lesson 37](lesson:37#step-19), Step 19), so 1 frame in flight.
+A slot released in frame k is free again in frame k + 1. In frame 1, row 0's slots wait, and row 5 takes the 8 spare
+slots, 40 to 47. The schedule: frame 0 lights rows 0 to 4; every later frame k puts out row `(k - 1) mod 8`, then
+lights row `(k + 4) mod 8`. `FixtureLamp(f)` is the README's lamp of fixture f, row `f / 8` and column `f mod 8`:
+one in seven, f mod 7 = 3, is 0.75 times its colour, the rest 0.3.
 
 @figure slots
 
 **The contract.** `LightRow(row)` gives each of the row's 8 lamps a slot and writes its `FixtureLamp` into the table
-there, keeping the slot beside the fixture; `DarkenRow(row)` gives each slot back and forgets it; `WriteList` writes
+there, keeping the slot beside the fixture. `DarkenRow(row)` gives each slot back and forgets it. `WriteList` writes
 every lit fixture's slot, in fixture order, flushes the table and the list, and returns the count. Each frame follows
 the schedule, writes the list, logs `frame K: 40 lamps lit, P slots waiting`, pushes the count, and after its `Submit`
 calls `EndFrame`.
 
 A lamp with no slot to take ends the frame with `OutOfMemory`, `the lamp table is full: no slot for lamp F`; a slot
 `Release` refuses, with `InvalidArgument`. The CPU writes the table and the list through their mappings, so it flushes
-them ([Lesson 16](lesson:16#step-13), Step 13). The list is made from the fixtures, not from slot numbers: after a few
+them ([Lesson 16](lesson:16#step-13), Step 13). The list is made from the fixtures, not from slot numbers. After a few
 frames the lit lamps' slots are not 0 to 39, and the slots of rows put out still hold their old lamps, since nothing
 clears them. `reservoirs.comp` reads the table and the list: a pixel within `kMarker` of a lit lamp's x and z shows the
 lamp's intensity over its largest channel.
@@ -878,9 +947,13 @@ A: It is still in the table, and shines: the strip under row 2 0.2235, "The lamp
 **Also required.** `kNone`, `~0u`, for a fixture with no slot. The flush: this GPU's host memory is coherent
 (`renders/memory.out`), so nothing here shows a missing flush; checked only by reading.
 
-**Write** `kNone`, `kRows`, `FixtureLamp()`, `LightRow()`, `DarkenRow()` and `WriteList()`, the member `slotOf_` (a
-`std::array` of `kFixtures` slots, filled with `kNone` in the constructor), the frame's schedule, the log line and the
-count in the push, `EndFrame()` after the submit, and in `reservoirs.comp` the lamps drawn.
+**Write**:
+
+- `kNone`, `kRows`, `FixtureLamp()`, `LightRow()`, `DarkenRow()` and `WriteList()`;
+- the member `slotOf_` (a `std::array` of `kFixtures` slots, filled with `kNone` in the constructor);
+- the frame's schedule, the log line and the count in the push;
+- `EndFrame()` after the submit;
+- in `reservoirs.comp`, the lamps drawn.
 
 @details Need a reminder? std::optional
 `std::optional<uint32_t>` holds a `uint32_t` or nothing. It converts to `true` when it holds one, and `*opt` reads the
@@ -908,19 +981,19 @@ run?
   falloff`. The **falloff** is `x^2`, with `x = clamp(1 - (d / range)^4, 0, 1)`: 1 near the lamp, smoothly 0 at its
   range, 0.8. The target is the same without `albedo / pi`, as a luminance: `brightness x max(cos(theta), 0) / d^2 x
   falloff`. A lamp out of reach has the target 0 and is never kept.
-- **Pass 0**, the left half: a reservoir of zeros; `candidates` times, while the list's count is above 0, an entry
-  drawn uniformly, `min(floor(u x count), count - 1)`, its slot, its target, offered with the weight `target x count`,
-  the chance being `1 / count`; finalized as App A's. Stored at the pixel's index, `row x 256 + column`, as the README's
-  `StoredReservoir`: (the slot kept, the sum, the count, `W`). The floor lit through it: if `W` is above 0 and the lamp
-  kept is seen, its light times `W`, else black; then the lamps' dots as before.
+- **Pass 0**, the left half: a reservoir of zeros. `candidates` times, while the list's count is above 0, an entry is
+  drawn uniformly, `min(floor(u x count), count - 1)`; its slot, its target, offered with the weight `target x count`,
+  the chance being `1 / count`. Finalized as App A's. Stored at the pixel's index, `row x 256 + column`, as the
+  README's `StoredReservoir`: (the slot kept, the sum, the count, `W`). The floor lit through it: if `W` is above 0
+  and the lamp kept is seen, its light times `W`, else black; then the lamps' dots as before.
 - Where no lit lamp reaches, every target is 0, nothing is kept, and the guard makes `W` 0.
 - **Pass 1**, the right half: the reservoir at the same index, drawn as `Heat(weightSum / count / kHeatScale)` if its
   `W` is above 0, else `kEmpty`, dark blue. `weightSum / count` is the mean of the candidates' weights: the reservoir's
   own estimate of all the light that could reach the point, in the target's units. `Heat(v)` is the README's ramp,
   black, red, yellow, white, its brightness `v`; `kHeatScale`, 4, is the estimate shown as white.
-- The app dispatches twice, pushing pass 0 and then pass 1, with a barrier between: pass 1 reads what pass 0 wrote,
-  [Lesson 26](lesson:26#step-25)'s `RecordMemoryBarrier` (Step 25 there), from the compute shader's storage writes to
-  its storage reads and writes.
+- The app dispatches twice, pushing pass 0 and then pass 1, with a barrier between. Pass 1 reads what pass 0 wrote.
+  The barrier is [Lesson 26](lesson:26#step-25)'s `RecordMemoryBarrier` (Step 25 there), from the compute shader's
+  storage writes to its storage reads and writes.
 
 Lamp 45, the bright one, seen from Step 15's point under pixel (176, 176), with 40 lamps lit (`Lamp` and
 `FixtureLamp` as Step 16's):
@@ -972,12 +1045,23 @@ its neighbours' candidates.
 @end
 
 **Write** in `ReservoirDebug.cpp`: `Sync/Sync.hpp`, and after the first dispatch the barrier, the push's `pass` 1,
-pushed again, and the second dispatch. In `reservoirs.comp`: Lesson 139's four functions, `OffsetRayOrigin()`, the
-struct `Reservoir` with `UpdateReservoir()` and `FinalizeReservoir()` as App A's, `Falloff()`, `Unshadowed()` and
-`Target()` for a point facing up, `Visible()`, `Heat()` as the README gives it, and in `main` the two passes. Its edge
-cases: a pixel whose half is not this pass's returns at once; no candidate is drawn when the count is 0; every pixel of
-the left half stores its reservoir, an empty one too, every frame; the shadow ray only where the camera's ray met
-something and `W` is above 0; `kEmpty` where `W` is 0.
+pushed again, and the second dispatch. In `reservoirs.comp`:
+
+- Lesson 139's four functions;
+- `OffsetRayOrigin()`;
+- the struct `Reservoir` with `UpdateReservoir()` and `FinalizeReservoir()` as App A's;
+- `Falloff()`, `Unshadowed()` and `Target()` for a point facing up;
+- `Visible()`;
+- `Heat()` as the README gives it;
+- in `main` the two passes.
+
+Its edge cases:
+
+- a pixel whose half is not this pass's returns at once;
+- no candidate is drawn when the count is 0;
+- every pixel of the left half stores its reservoir, an empty one too, every frame;
+- the shadow ray only where the camera's ray met something and `W` is above 0;
+- `kEmpty` where `W` is 0.
 
 @byhand
 Q: Each candidate weighed by its target alone, not times the count?
@@ -987,12 +1071,12 @@ A: Every lamp wanted everywhere: the heat-map white even where no lamp reaches. 
 Q: `W` without the count?
 A: The floor 0.9045, and "The floor is lit through W" fails, 10 of 13 (run b03). The heat-map uses `W` only to ask whether it is above 0, so it stays right.
 Q: `W` without its guard?
-A: Where no lamp reaches `W` is 0 / 0, a NaN, not above 0: both halves drew what they drew with the guard, pixel for pixel but tile 0 of Step 18, 12 of 13 (run b04, pictured in Step 7).
+A: Where no lamp reaches, `W` is 0 / 0, a NaN, not above 0. Both halves drew what they drew with the guard, pixel for pixel but tile 0 of Step 18, 12 of 13 (run b04, pictured in Step 7).
 Q: No barrier between the passes?
-A: The validation layer, 1.4.357, reports a `WRITE_AFTER_WRITE` hazard at the second dispatch, on the picture and on the reservoirs, every frame; the framework's messenger lets each dispatch go on, the picture is captured all the same, and stage 4 fails on the 8 errors counted at the end (run b16). The shader holds a store to both, whichever pass runs it, and the layer, with the setting `syncval_shader_accesses_heuristic` your framework turns on, goes by the stores a shader holds, not by the pixels a pass writes ([Lesson 68](lesson:68#step-4), Step 4).
+A: The validation layer, 1.4.357, reports a `WRITE_AFTER_WRITE` hazard at the second dispatch, on the picture and on the reservoirs, every frame. The framework's messenger lets each dispatch go on, and the picture is captured all the same. Stage 4 fails on the 8 errors counted at the end (run b16). The shader holds a store to both, whichever pass runs it. With the setting `syncval_shader_accesses_heuristic` your framework turns on, the layer goes by the stores a shader holds, not by the pixels a pass writes ([Lesson 68](lesson:68#step-4), Step 4).
 
-**Also required.** Every pixel of the left half writes its reservoir every frame: pass 1 and the CPU read the whole
-buffer, and a reservoir not written would be the last frame's, for lamps that may have gone out. Checked only by
+**Also required.** Every pixel of the left half writes its reservoir every frame, since pass 1 and the CPU read the
+whole buffer. A reservoir not written would be the last frame's, for lamps that may have gone out. Checked only by
 reading.
 
 @nudge
@@ -1024,11 +1108,20 @@ uint32_t state = (bits >> (2u * 3u)) & 3u;            // 2: what pass 1 reads fo
 ```
 
 **The contract.** `Problems(r, lit, cap)` gives a reservoir's problems, a bit each, as the README's table:
-`kNotFinite` when `W` or the sum is not finite; `kNegative` when either is below 0; `kLampNotLit` when `W` is above 0
-and its slot is past `lit`'s end or not lit; `kCountOverCap` when the count is above `cap`; `kWeightWithoutCount` when
-`W` is above 0 with a count of 0. `CheckReservoirs(frame)`, first thing in every frame, returns the tiles: 0 at frame 0;
-from frame 1 on, tiles 1 to 6 from the README's six reservoirs made on purpose, 1 when `Problems` gives exactly the
-problems listed and 2 otherwise, and tile 0 from the last frame's reservoirs, 1 when none has a problem. It logs
+
+- `kNotFinite` when `W` or the sum is not finite;
+- `kNegative` when either is below 0;
+- `kLampNotLit` when `W` is above 0 and its slot is past `lit`'s end or not lit;
+- `kCountOverCap` when the count is above `cap`;
+- `kWeightWithoutCount` when `W` is above 0 with a count of 0.
+
+`CheckReservoirs(frame)`, first thing in every frame, returns the tiles, 0 at frame 0. From frame 1 on:
+
+- tiles 1 to 6 from the README's six reservoirs made on purpose, 1 when `Problems` gives exactly the problems listed
+  and 2 otherwise;
+- tile 0 from the last frame's reservoirs, 1 when none has a problem.
+
+It logs
 `frame K's 65536 reservoirs checked: B with a problem` and, when B is not 0, `the first, reservoir I, problems P`. The
 tiles go in the push; after the second dispatch, `RecordHostReadBarrier` from the compute shader's storage writes.
 Pass 1 draws the seven tiles along the bottom of the right half, as the README places them.
@@ -1036,17 +1129,17 @@ Pass 1 draws the seven tiles along the bottom of the right half, as the README p
 **One rule made stricter.** Lesson 149 asks whether the light is a light at all, its index below the count. Here a
 reservoir keeps a slot, and a slot can be in the table and hold a lamp put out: the check asks whether the slot held a
 lamp lit when the reservoir was made. So the reservoirs of frame k are checked at the start of frame k + 1, before its
-lamps change: the framework has waited for frame k's fence, and its lamps are still the lit ones. Frame 0 has no lamp
-lit and no reservoir yet: nothing is checked, and every tile stays grey.
+lamps change. By then the framework has waited for frame k's fence, and its lamps are still the lit ones. Frame 0 has
+no lamp lit and no reservoir yet: nothing is checked, and every tile stays grey.
 
 **The checks, tried on wrong reservoirs.** A check that tests nothing passes on a correct app too. So the checks are
-also tried on six reservoirs, five made wrong one way each and one empty and healthy, each built
-from the first lit slot or the first slot with no lit lamp (found with `std::find`); each must get exactly its own
+also tried on six reservoirs, five made wrong one way each and one empty and healthy. Each is built
+from the first lit slot or the first slot with no lit lamp (found with `std::find`). Each must get exactly its own
 problem, the empty one none.
 
 **The CPU reads what the GPU wrote.** [Lesson 26](lesson:26#step-15)'s `RecordHostReadBarrier` (Step 15 there) orders
-the shader's writes before the host's reads; the barrier, then the fence and the wait on it, make them visible to the
-host ([Lesson 16](lesson:16#step-4), Step 4); `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) is needed besides
+the shader's writes before the host's reads. The barrier, then the fence and the wait on it, make them visible to the
+host ([Lesson 16](lesson:16#step-4), Step 4). `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) is needed besides
 when the memory is not coherent. Then a `std::span` over `MappedData()`, 65,536
 `GpuReservoir`s, is read like an array.
 
@@ -1068,10 +1161,14 @@ A: Tiles 4 and 5 come out red in an app otherwise right (`renders/frame0.out`): 
 Q: No host read barrier?
 A: Every check passes, and layer 1.4.357 reports nothing (run b17): the course's GPU has one memory type, host-coherent (`renders/memory.out`), so no run here can show it missing. Checked only by reading.
 
-**Write** the enum `Problem` of the README's five bits, the public static `Problems()`, given a `GpuReservoir`, a
-`std::span` of `bool` and the cap; `kSlots`; `CheckReservoirs()`, returning a `Result` of a `uint32_t`; in
-`ExecuteIteration` the checks first and the tiles in the push, and the host read barrier; and in `reservoirs.comp`,
-pass 1, the tiles.
+**Write**:
+
+- the enum `Problem` of the README's five bits;
+- the public static `Problems()`, given a `GpuReservoir`, a `std::span` of `bool` and the cap;
+- `kSlots`;
+- `CheckReservoirs()`, returning a `Result` of a `uint32_t`;
+- in `ExecuteIteration` the checks first and the tiles in the push, and the host read barrier;
+- in `reservoirs.comp`, pass 1, the tiles.
 
 @details Need a reminder? std::find
 `std::find(first, last, value)` returns an iterator to the first element equal to `value` between `first` and `last`,
@@ -1106,8 +1203,8 @@ Then play: App A with `--samples 64` (Step 6 measured it) or `--candidates 4`; A
 
 @box At work
 This is the first half of ReSTIR, Bitterli et al., 2020: candidates resampled by their unshadowed contribution, one
-shadow ray for the one kept. The second half reuses reservoirs across neighbouring pixels and across frames, so each
-pixel's choice is in effect made over hundreds of candidates for the price of a few: that is why App B stores its
+shadow ray for the one kept. The second half reuses reservoirs across neighbouring pixels and across frames. So each
+pixel's choice is in effect made over hundreds of candidates for the price of a few. That is why App B stores its
 reservoirs, and why a renderer checks them. Lessons 147 and 148 build up to the reuse; Lesson 149 writes the checks
 into the engine.
 @end

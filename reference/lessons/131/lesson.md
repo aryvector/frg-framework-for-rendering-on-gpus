@@ -16,15 +16,16 @@ you open a hint, say which way the camera ray's direction points where it meets 
 
 @outcome
 Two apps of yours on your framework, each made by compute shaders that trace **ambient occlusion**, and `RunApps`
-checks both. App A is a city of fifteen boxes in clay: each frame sends **one** occlusion ray a pixel, adds its answer
-to a running sum the GPU keeps from frame to frame, and an **edge-aware [[filter]]** averages each pixel only with
+checks both. App A is a city of fifteen boxes in clay. Each frame sends **one** occlusion ray a pixel and adds its
+answer to a running sum the GPU keeps from frame to frame. An **edge-aware [[filter]]** averages each pixel only with
 neighbours on the same face of the same building, guided by what the camera ray hit and which way it faces. App B is
-four stone balls on a cobbled floor: sixteen rays a pixel about the normal a **normal map** gives, the directions that
-get out added up into the **bent normal**, and a tree in shared memory that takes each tile's mean, drawn as a needle.
+four stone balls on a cobbled floor. It sends sixteen rays a pixel about the normal a **normal map** gives, and adds
+the directions that get out into the **bent normal**. A tree in shared memory takes each tile's mean, drawn as a
+needle.
 Measured first, on the course's GPU (lavapipe, a software GPU), with a program in plain Vulkan: one ray a pixel against
 1,024, and [[filters]] of several kinds.
 
-**Time:** about four and a half hours: ten minutes of warm-up, forty of reading with measurements, then thirteen steps
+**Time:** about four and a half hours. Ten minutes of warm-up, forty of reading with measurements, then thirteen steps
 over two apps, each run.
 
 @figure route
@@ -35,8 +36,8 @@ over two apps, each run.
 
 ## Step 1 · One ray a pixel, and two passes {background}
 
-**Ambient occlusion** is how much of the sky above a point is open, as Lesson 126 measured it: short rays from the
-point in directions over the hemisphere about its normal, and the fraction that meet nothing. Out in the open it is 1;
+**Ambient occlusion** is how much of the sky above a point is open. Lesson 126 measured it as the fraction of short
+rays from the point, in directions over the hemisphere about its normal, that meet nothing. Out in the open it is 1;
 at the foot of a wall, less. Lesson 126's measured shader asked sixteen such occlusion rays at each pixel and wrote
 that fraction. With one ray, each pixel's estimate is 0 or 1: right on average, but a picture of black and white
 grains. Neighbouring pixels on the same [[surface]] see almost the same hemisphere, so averaging their estimates gives
@@ -58,22 +59,23 @@ For each pixel `k`, pass 2 takes a weighted average of the raw estimates within 
 [[surface]]'s colour. A neighbour `j`'s weight is three factors: a Gaussian of its distance, so near neighbours count
 most; 0 if it is another [[surface]], by `id`; and a fall with the depth difference, `exp(-|depth[j] - depth[k]| /
 (0.02 depth[k]))`. A **plain Gaussian [[filter]]** keeps only the first and skips the sky. It is not a box [[filter]],
-whose weights are all equal: its weights are Gaussian too. What it lacks is any sense of edges.
+whose weights are all equal: its weights are Gaussian too. It lacks any sense of edges.
 
 @figure filter
 
 ## Step 3 · Measured: rays, and filters {background}
 
-The floor and the arrow, 0.1 above it, as in Lesson 126's measurements; 128 by 128; each frame against the one from
-1,024 rays a pixel, the root mean square difference in steps of 1/255, over every pixel and over the 2,558 within 2
-pixels of another [[surface]] or the sky. The measuring shaders hold the code of Steps 13 and 14, so they and their
-program are not in your copy; what the program printed is in `renders/make.out`, and the layer's own words in
+The floor and the arrow, 0.1 above it, as in Lesson 126's measurements; 128 by 128. Each frame against the one from
+1,024 rays a pixel: the root mean square difference in steps of 1/255. It is taken over every pixel, and over the 2,558
+within 2 pixels of another [[surface]] or the sky. The measuring shaders hold the code of Steps 13 and 14, so they and
+their program are not in your copy. What the program printed is in `renders/make.out`, and the layer's own words in
 `renders/words.out`. It ran on the course's GPU under the validation layer 1.4.357, as the last
 line of `make.out` says, with a messenger of its own that reports each error and lets the call go on.
 
-The program runs two shaders, the two passes of an earlier, single app of this lesson, kept for these measurements:
-its trace, with two switches the cases set (the number of rays, and one direction everywhere), and its [[filter]], as
-it is. They are close to what you write in Steps 13 and 14, so leave them unread until you have written those.
+The program runs two shaders, the two passes of an earlier, single app of this lesson, kept for these measurements.
+One is its trace, with two switches the cases set (the number of rays, and one direction everywhere); the other, its
+[[filter]], as it is. They are close to what you write in Steps 13 and 14, so leave them unread until you have written
+those.
 
 @terminal renders/make.out 1-21
 
@@ -82,7 +84,7 @@ it is. They are close to what you write in Steps 13 and 14, so leave them unread
 @image 131-box.png,131-right.png Left: one ray, a plain Gaussian [[filter]] of radius 4. Right: one ray, the edge-aware [[filter]] of radius 4.
 
 One ray raw was 12.7 steps off, 24.4 near the edges. The plain Gaussian [[filter]] brought it to 4.1, but 9.8 near the
-edges: at (73, 57), on the arrow, it averaged in the darkened floor around it, (212, 47, 47) instead of the arrow's
+edges. At (73, 57), on the arrow, it averaged in the darkened floor around it: (212, 47, 47) instead of the arrow's
 (230, 51, 51). The edge-aware [[filter]], 2.7 and 5.7: a sixteenth of the rays for 1.4 times the error of sixteen over
 every pixel, and about twice it near the edges (5.7 against 2.9).
 
@@ -94,7 +96,7 @@ every pixel, and about twice it near the edges (5.7 against 2.9).
 
 A radius of 8 averaged away real variation: 3.1, and (63, 62) beside the arrow came out 124, lighter than the 99 of
 1,024 rays. With the same direction at every pixel, one ray asks "is anything that way?" everywhere: a hard shadow on
-one side, (36, 45) at 52 instead of 129, and no [[filter]] can average it away; 8.5.
+one side, (36, 45) at 52 instead of 129. No [[filter]] can average it away; 8.5.
 
 The mean brightness was 0.563 to 0.565 in every case. A [[filter]] [[moves]] grain around; it hardly changes the
 average. So the mean says nothing about a [[filter]], and the apps' checks read pixels and small regions.
@@ -104,10 +106,10 @@ And the edge-aware [[filter]] without its depth factor, by [[surface]] alone:
 @terminal renders/make.out 30-34
 
 The error was the same to a tenth, 2.7 and 5.7, and 553 pixels of 16,384 changed, by at most 4 of 255. Here each
-[[surface]] is flat and faces the camera, so a neighbour on the same [[surface]] is at nearly the same depth and the
+[[surface]] is flat and faces the camera. So a neighbour on the same [[surface]] is at nearly the same depth, and the
 factor is close to 1: here the depth adds almost nothing to the [[id]]. In a city, a building's roof and its walls are
 one [[instance]], with one custom index (the number each [[instance]] carries for its shaders,
-[Lesson 115](lesson:115#step-12), Step 12), and they meet at a fold: there the **normal** tells them apart, and App A
+[Lesson 115](lesson:115#step-12), Step 12). They meet at a fold: there the **normal** tells them apart, and App A
 guides its [[filter]] by the [[id]] and the normal.
 
 Last, case 4 with the barrier between the passes left out, and synchronization validation on:
@@ -129,7 +131,7 @@ ambient occlusion from compute shaders, on your framework, each built with Lesso
 
 **App A, a clay city.** Fifteen buildings on open ground under an even sky, each one box scaled and [[moved]] by its
 [[instance]]: [Lesson 115](lesson:115)'s one mesh, many [[instances]]. Each frame sends one occlusion ray a pixel and
-adds its answer, 0 or 1, to the pixel's **running sum** in a buffer the GPU keeps from frame to frame: after sixteen
+adds its answer, 0 or 1, to the pixel's **running sum** in a buffer the GPU keeps from frame to frame. After sixteen
 frames, sixteen rays a pixel, at the cost of one a frame. Adding frames up so is accumulation, which
 [Lesson 138](lesson:138) teaches in full. `filter.comp` averages each pixel's mean with its neighbours on the same
 [[surface]] and the same face (Steps 8 to 14).
@@ -159,24 +161,27 @@ One run, a11, the plain Gaussian [[filter]], the guides off:
 
 @terminal renders/appvariants.out 262-276
 
-Two of them, as `RunApps` captured them: App A with no [[filter]], the raw grain of sixteen rays (run a10); and with
-the plain Gaussian [[filter]] (run a11), where each roof's edge takes in its wall's shade and building 11's wall the
-shade of building 6 above it in the picture:
+Two of them, as `RunApps` captured them:
+
+- App A with no [[filter]], the raw grain of sixteen rays (run a10).
+- With the plain Gaussian [[filter]] (run a11). Each roof's edge takes in its wall's shade, and building 11's wall the
+  shade of building 6 above it in the picture.
 
 @image 131-a10-no-filter.png,131-a11-plain-gaussian.png Left: App A with no [[filter]] (run a10). Right: with the plain Gaussian [[filter]] (run a11): look at the edges of the roofs.
 
-Three more, from their runs again with the captures kept (`renders/captures.out`): the camera ray ended at its first
-hit, so each building shows its far walls and the ground inside it (run a16); each instance's matrix copied row by
-row, every building in one pile at the city's middle (run a24); and the building [[moved]] first and scaled after, the
-buildings scattered and some off the ground (run a25):
+Three more, from their runs again with the captures kept (`renders/captures.out`):
+
+- the camera ray ended at its first hit, so each building shows its far walls and the ground inside it (run a16);
+- each instance's matrix copied row by row, every building in one pile at the city's middle (run a24);
+- the building [[moved]] first and scaled after, the buildings scattered and some off the ground (run a25).
 
 @image 131-a16-eye-first-hit.png,131-a24-transform-transposed.png Left: the camera ray ended at its first hit (run a16). Right: each instance's matrix copied row by row (run a24).
 
 @image 131-a25-scale-then-move-swapped.png The building [[moved]] first and scaled after (run a25).
 
-Seven mistakes pass every check, each for a reason said where its code is written; runs a29, a30 and b27 swap the hash
-for another and pass too, which shows that the checks do not read the [[reference]] app's own grain. The By-hand answers
-name the runs; the table has all of them.
+Seven mistakes pass every check, each for a reason said where its code is written. Runs a29, a30 and b27 swap the hash
+for another and pass too, so the checks do not read the [[reference]] app's own grain. The By-hand answers name the
+runs; the table has all of them.
 
 @details Deeper: every run, by lesson
 The lesson is the one each mistake belongs to: this lesson's (131), or an older one the apps use (126 and 115 in App
@@ -246,8 +251,8 @@ captures, the values the rows are compared with, is in `renders/refvalues.out`.
 | b28 | 131 | the floor told from a ball by the instance [[id]], its place, not the custom index | stage 3 | "The floor is told from a ball by the custom index" |
 | b29 | 131 | no occlusion ray traced: every direction above the [[surface]] counted open | stage 5, 4 of 8 | every ray above the floor open: the floor beside the big ball at 0.46 |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4. Three of the runs that fail show this GPU's answer to
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+by a check of the picture, at stage 3, or at stage 4. Three of the runs that fail show this GPU's answer to
 what Vulkan leaves undefined, a `barrier()` left out or skipped inside a shader (b17, b18, b20), and another GPU may
 answer otherwise.
 @end
@@ -261,19 +266,18 @@ answer otherwise.
 | `Apps/131a/Source/` (new) | `main.cpp`, `ClayCity.hpp`, `ClayCity.cpp`, `Shaders/trace.comp`, `Shaders/filter.comp` | 8 to 14 |
 | `Apps/131b/Source/` (new) | `main.cpp`, `Courtyard.hpp`, `Courtyard.cpp`, `Shaders/ao.comp`, `Shaders/tiles.comp`, `Shaders/picture.comp` | 15 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its option, its checks) and
-`expected.spec` (the checks). Both READMEs give their main shader's first lines: the bindings and push constants are
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its option, its checks), and
+`expected.spec`, the checks. Both READMEs give their main shader's first lines: the bindings and push constants are
 the contract between a shader and its app, and the constants are the numbers the checks read the picture by. App A's
-README gives the table of the fifteen buildings, and App B's the formula of the cobble: the checks read the picture to
-the pixel, and this lesson is about tracing occlusion, not about making a scene.
+README gives the table of the fifteen buildings, and App B's the formula of the cobble. Both are given because the
+checks read the picture to the pixel, and this lesson is about tracing occlusion, not making a scene.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it.
 
-`RunApps.bat 131` runs both apps, App A and then App B, each through the five stages of
-[Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 131a` runs only App A. Run `RunApps.bat 131a` before writing
-anything:
+`RunApps.bat 131` runs App A and then App B, each through the five stages of [Lesson 56](lesson:56#step-6), Step 6;
+`RunApps.bat 131a` runs only App A. Run `RunApps.bat 131a` before writing anything:
 
 @terminal sim/step-0.txt 1-5
 
@@ -281,8 +285,8 @@ anything:
 
 ## Step 8 · App A: the app, and a device that can trace {quick sim=8}
 
-App A's first form runs: a device that can build acceleration structures and ask ray queries, and a frame that clears
-the whole target to the clay's lightest colour, until there is a picture (Step 12):
+App A's first form runs, with a device that can build acceleration structures and ask ray queries. Until there is a
+picture (Step 12), its frame clears the whole target to the clay's lightest colour:
 
 ```
 VkClearColorValue kClay{{0.95f, 0.91f, 0.85f, 1.f}};    // the clay where every ray gets out: bytes 242, 232, 217
@@ -292,20 +296,25 @@ VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // leve
 **The contract.** `Setup` runs one step, `"device"`: Lesson 126's device, three extensions and three features, made
 with `CreateDevice`. Each frame clears `all` of the target to `kClay`, leaves it in `FinalLayout()`, and submits once.
 
-The device is the one Lesson 126's apps made ([Lesson 126](lesson:126#step-8), Step 8): a `DeviceFeatureSet` with
-`ComputeOperations()`, a queue family that can dispatch, since every shader here is a compute shader; the extensions
-`VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the queries, and
-`VK_KHR_deferred_host_operations`, which the first requires; the features `accelerationStructure`, `rayQuery` and
-Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by address. Drawing, on by default, stays asked for:
-Step 12's blit needs a queue that can draw (`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A GPU without one of them is
-not chosen; a device that cannot be made comes back from `Setup` as an error, which the framework logs before it ends
-the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured the device without `rayQuery`: the
-layer reports the shader's module and stage 4 stops ([Lesson 126](lesson:126#step-6), Step 6, its run a19).
+The device is the one Lesson 126's apps made ([Lesson 126](lesson:126#step-8), Step 8):
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+- a `DeviceFeatureSet` with `ComputeOperations()`, a queue family that can dispatch, since every shader here is a
+  compute shader;
+- the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the queries, and
+  `VK_KHR_deferred_host_operations`, which the first requires;
+- the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its
+  inputs by address.
+
+Drawing, on by default, stays asked for: Step 12's blit needs a queue that can draw
+(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A GPU without one of them is not chosen. A device that cannot be made
+comes back from `Setup` as an error, which the framework logs before it ends the run with code 1
+([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured the device without `rayQuery`: the layer reports the
+shader's module and stage 4 stops ([Lesson 126](lesson:126#step-6), Step 6, its run a19).
+
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`).
+After the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::ClayCity`, final, in `Source/ClayCity.hpp` and `Source/ClayCity.cpp`, `main.cpp`
 only running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). One `Submit` a frame. No run here
@@ -325,10 +334,10 @@ call its setters, then move it into the function that keeps it.
 
 ## Step 9 · The city: one box, sixteen instances {think sim=9}
 
-`Setup` gains a step `"city"`, which builds what the rays will meet: two bottom levels, the ground and a box, and one
+`Setup` gains a step `"city"`, which builds what the rays will meet. Two bottom levels, the ground and a box, and one
 top level of sixteen [[instances]]: the fifteen buildings of the README's table, in its order, then the ground. Every
 building is the same box, `Common::MakeCube(1)`, the cube of side 1 centred on the origin, scaled to the building's
-width, height and depth and then [[moved]] so that its foot stands on the ground. The tower, building 7, as its
+width, height and depth and then [[moved]] so its foot stands on the ground. The tower, building 7, as its
 transform takes the box:
 
 ```
@@ -344,28 +353,32 @@ keeps its 16 floats column by column, the move in the last column, and `AsInstan
 `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) packs them into the record's rows.
 
 **The contract.** `"city"` builds one bottom level of `Common::MakePlane(1, 1)`, the ground, and one of
-`Common::MakeCube(1)`, the box, and one top level of sixteen records: building k (k from 1) the box with its transform
-and custom index k, then the ground scaled by 400 with custom index 0. It keeps the three structures as members, logs
-`the city: 15 buildings of one box, a top level of N bytes`, and returns `InvalidArgument` for a mesh
+`Common::MakeCube(1)`, the box. It builds one top level of sixteen records: building k (k from 1) the box with its
+transform and custom index k, then the ground scaled by 400 with custom index 0. It keeps the three structures as
+members, logs `the city: 15 buildings of one box, a top level of N bytes`, and returns `InvalidArgument` for a mesh
 `ValidateTriangles` finds a problem in or a record `MakeInstance` refuses, and a failed build as it was.
 
-Each mesh is built as Lesson 126's App A built its plane and sphere ([Lesson 126](lesson:126#step-9), Step 9): its
-vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address; a
-`TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
-`ValidateTriangles`; `DescribeTriangles`; and `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10), which
-builds it and waits, so the buffers can be locals. The custom index names the [[surface]]: `trace.comp` keeps it as the
-pixel's `id`, the [[filter]]'s first guide. The ground is stored last, so its place in the top level, the [[instance]]
-[[id]], is 15, not its custom index 0.
+Each mesh is built as Lesson 126's App A built its plane and sphere ([Lesson 126](lesson:126#step-9), Step 9):
+
+- its vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address;
+- a `TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
+- `ValidateTriangles`;
+- `DescribeTriangles`;
+- `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10), which builds it and waits, so the buffers can be
+  locals.
+
+The custom index names the [[surface]]: `trace.comp` keeps it as the pixel's `id`, the [[filter]]'s first guide. The
+ground is stored last, so its place in the top level, the [[instance]] [[id]], is 15, not its custom index 0.
 
 @byhand
 Q: Each matrix copied row by row into `AsInstanceDesc`?
-A: The tower's move, 3.6, 2.5 and -1.2, then sits in floats 3, 7 and 11, and the record's move is 0: every building in one pile at the city's middle, and "The tower stands at (3.6, -1.2), 5 high" fails, 2 of 7 (run a24, pictured in Step 6). Lesson 114, Step 3 measured a transform copied as it lies.
+A: The tower's move, 3.6, 2.5 and -1.2, then sits in floats 3, 7 and 11, and the record's move is 0. Every building is in one pile at the city's middle, and "The tower stands at (3.6, -1.2), 5 high" fails, 2 of 7 (run a24, pictured in Step 6). Lesson 114, Step 3 measured a transform copied as it lies.
 Q: Building 1, at (-3.6, -3.6), 1.6 by 2.2 by 1.6, [[moved]] first and scaled after: where is its centre?
 A: At (-5.76, 2.42, -5.76): the scale acts on the move too. The buildings are scattered, some off the ground, 2 of 7 (run a25).
 Q: Each building [[moved]] to (x, 0, z), not lifted by half its height?
 A: Its centre is on the ground: the tower runs from -2.5 to 2.5, half of it under the ground. The tower's pixel is open ground, 3 of 7 (run a26).
 Q: Every building given custom index 1?
-A: Two buildings side by side in the picture share their shade: building 11's wall takes building 6's, (141, 133, 125), and "Where two buildings meet in the picture, neither takes the other's shade" fails, 6 of 7 (run a27).
+A: Two buildings side by side in the picture share their shade. Building 11's wall takes building 6's, (141, 133, 125), and "Where two buildings meet in the picture, neither takes the other's shade" fails, 6 of 7 (run a27).
 Q: A stride of 12, the size of a position alone?
 A: The build reads normals and texture coordinates as positions. No run here measured it; Lesson 115 did: the meshes are splinters ([Lesson 115](lesson:115), its run b12).
 
@@ -392,17 +405,21 @@ The custom index and the place in the top level are two numbers. Which one does 
 
 ## Step 10 · The pixels' buffer, and the picture {quick sim=10}
 
-`Setup` gains a step `"buffers"`: the **pixels**, one record of 32 bytes for each pixel of the target, which
-`trace.comp` writes and `filter.comp` reads; and the **picture**, an image the target's size that `filter.comp` writes
-and the frame blits onto the target. At 480 by 320:
+`Setup` gains a step `"buffers"`:
+
+- the **pixels**, one record of 32 bytes for each pixel of the target, which `trace.comp` writes and `filter.comp`
+  reads;
+- the **picture**, an image the target's size that `filter.comp` writes and the frame blits onto the target.
+
+At 480 by 320:
 
 ```
 VkDeviceSize bytes = VkDeviceSize{480u} * 320u * 32u;   // 4915200: 153600 records of 32 bytes, one a pixel
 ```
 
 **The contract.** `"buffers"` makes the pixels with `BufferBuilder`, the target's width times its height times 32
-bytes, storage-buffer usage, `GpuMemory::MemoryUsage::DeviceLocal`, named `"pixels"`, logs
-`the pixels: W x H records of 32 bytes`, and makes the picture with `ImageBuilder`, the target's extent,
+bytes, storage-buffer usage, `GpuMemory::MemoryUsage::DeviceLocal`, named `"pixels"`, and logs
+`the pixels: W x H records of 32 bytes`. It makes the picture with `ImageBuilder`, the target's extent,
 `R8G8B8A8_UNORM`, storage and transfer-source usage, named `"picture"`. A failure of either is returned.
 
 The record is the README's `Pixel`. Its offsets follow GLSL's std430 rules, worked out here by arithmetic (the C++
@@ -417,7 +434,7 @@ needs only the 32):
 | `vec2 unused` | 24 | 8 | fills the record to 32 |
 
 Only shaders read and write the records, so they live in device-local memory. The buffer is made once and nothing
-clears it: what frame f writes, frame f + 1 finds, and that is what makes the sum a running sum. With `--window` the
+clears it: what frame f writes, frame f + 1 finds, and that makes the sum a running sum. With `--window` the
 target is a swapchain image without storage usage ([Lesson 37](lesson:37#step-16), Step 16), so `filter.comp` writes a
 picture of the app's own and a blit puts it on the target.
 
@@ -436,13 +453,16 @@ does not promise. Checked only by reading.
 `Source/Shaders/trace.comp`, new, in its first form: one invocation for each pixel finds what the pixel sees and
 writes the guides and the running sum into its record. `RunApps` checks it from now on (stage 3) and runs the app.
 
-**The maths, whole.** The camera is Lesson 126's pinhole ([Lesson 126](lesson:126#step-11), Step 11): `forward` from
-the eye to the point looked at, `right` and `up` across it, the pixel's centre from -1 to 1 on each [[axis]], and a ray
-through it. The query is flagged `gl_RayFlagsOpaqueEXT` alone and walked to the end, so that it keeps the nearest hit.
+**The maths, whole.** The camera is Lesson 126's pinhole ([Lesson 126](lesson:126#step-11), Step 11):
+
+- `forward` from the eye to the point looked at, `right` and `up` across it;
+- the pixel's centre from -1 to 1 on each [[axis]], and a ray through it.
+
+The query is flagged `gl_RayFlagsOpaqueEXT` alone and walked to the end, so it keeps the nearest hit.
 
 The face: a building is the cube of side 1, scaled and [[moved]], never turned. The query gives the ray in the
 [[instance]]'s own space (`rayQueryGetIntersectionObjectRayOriginEXT` and
-`rayQueryGetIntersectionObjectRayDirectionEXT` of the committed intersection), where the origin plus t times the
+`rayQueryGetIntersectionObjectRayDirectionEXT` of the committed intersection). There the origin plus t times the
 direction is the hit point, between -0.5 and 0.5 on each [[axis]]. The face it lies on is the [[axis]] on which it is
 farthest from the centre, at 0.5; the normal is that [[axis]], with that coordinate's sign. Unturned, the box's [[axes]]
 are the world's. The ground's normal is up.
@@ -496,15 +516,19 @@ The sum after frame 3, over how many frames?
 The sum is 1 + 1 + 0 + 1 = 3, over frame + 1 = 4 frames: 0.75.
 @end
 
-**Write** `trace.comp`: the README's first lines and constants, then `main`. Its edge cases: an invocation outside the
-picture returns; a pixel whose ray commits no triangle gets `id` `kSky` and nothing else, and returns, so that nothing
-reads a hit that is not there; `id` is the committed custom index as a `uint` (the function returns an `int`); a tie
-between the largest coordinates goes to x, then y; on frame 0 the sum is `open` alone, whatever the record held; and
-`open` is `1.0` for now.
+**Write** `trace.comp`: the README's first lines and constants, then `main`. Its edge cases:
+
+- an invocation outside the picture returns;
+- a pixel whose ray commits no triangle gets `id` `kSky` and nothing else, and returns, so nothing reads a hit that
+  is not there;
+- `id` is the committed custom index as a `uint` (the function returns an `int`);
+- a tie between the largest coordinates goes to x, then y;
+- on frame 0 the sum is `open` alone, whatever the record held;
+- `open` is `1.0` for now.
 
 @byhand
 Q: The camera's ray flagged `gl_RayFlagsTerminateOnFirstHitEXT` as well?
-A: The query keeps the first face the traversal meets, often one behind the nearest: the buildings come out hollow, their far walls and the ground inside them showing, 4 of 7 (run a16, pictured in Step 6).
+A: The query keeps the first face the traversal meets, often one behind the nearest. The buildings come out hollow, their far walls and the ground inside them showing, 4 of 7 (run a16, pictured in Step 6).
 Q: No `rayQueryProceedEXT` at all?
 A: Stage 3 stops: "Every ray query is walked through the scene" (run a17).
 Q: `#version 450`?
@@ -544,9 +568,9 @@ glm::vec3 open = glm::mix(kShade, kClay, 1.f) * face;                           
 dark clay at a mean of 0, the light one at 1. The face light, 0.72 plus 0.28 times how squarely the normal faces
 `kSun`, makes roofs and walls differ in an even sky.
 
-**The contract.** `"sets"` makes one set layout and one set of it; `"pipelines"` makes `trace.comp`'s and
-`filter.comp`'s compute pipelines with that [[layout]] and 12 bytes of push constants, `width`, `height` and `frame`,
-over the groups `DispatchFor` gives for 8 by 8, checked by `ValidateDispatch`, and logs
+**The contract.** `"sets"` makes one set layout and one set of it. `"pipelines"` makes the compute pipelines of
+`trace.comp` and `filter.comp` with that [[layout]] and 12 bytes of push constants, `width`, `height` and `frame`.
+That step works over the groups `DispatchFor` gives for 8 by 8, checked by `ValidateDispatch`, and logs
 `the picture: W x H, X x Y groups of 8 x 8`. Each frame records the four above in one command buffer, with the layouts
 the README's "Frame f" gives, and submits once. `filter.comp` draws `kSky`'s pixels as the sky,
 `mix(kZenith, kHaze, y / height)`, and every other one as `mix(kShade, kClay, sum / (frame + 1)) * face`.
@@ -602,24 +626,25 @@ Which command must the barrier sit between, and what does each side of it do to 
 `trace.comp` again: the stand-in `open` becomes the answer of one occlusion ray. This is the step that traces the
 occlusion.
 
-**The maths, whole.** From the hit point, one short ray in a direction drawn from the hemisphere about the normal; it
+**The maths, whole.** From the hit point, one short ray in a direction drawn from the hemisphere about the normal. It
 is open if it meets nothing within 1, and its 0 or 1 goes into the running sum (Step 11).
 
 The hemisphere about the normal: Lesson 126's basis ([Lesson 126](lesson:126#step-13), Step 13), two more directions
-at right angles to the normal and to each other, `tangent` and `other`, so that a direction (a, b, c) about +z becomes
+at right angles to the normal and to each other, `tangent` and `other`. So a direction (a, b, c) about +z becomes
 a `tangent` + b `other` + c `normal`. A building's walls face four ways and its roof up: the basis stands each pixel's
 hemisphere on its own face.
 
-One cosine-weighted direction: a point u = (u.x, u.y) of the unit square gives r, the square root of u.x, the angle phi
-a whole turn times u.y, and the height, the square root of 1 - u.x. More directions lie near the normal, as light from
-an even sky counts (Lesson 126, Step 13). With one ray there is no stratification to do: the point is the hash.
+One cosine-weighted direction: a point u = (u.x, u.y) of the unit square gives r, the square root of u.x, and the
+angle phi, a whole turn times u.y. The height is the square root of 1 - u.x. More directions lie near the normal, as
+light from an even sky counts (Lesson 126, Step 13). With one ray there is no stratification to do: the point is the
+hash.
 
 A point per pixel, per frame: two numbers from the lowbias32 hash of sums of the pixel's x and y and the frame, each
 times 1 / 2^32. Neighbouring pixels ask other directions, so the error is grain, not one hard shadow (Step 4); each
 frame asks other directions again, so the sum over sixteen frames is sixteen different rays.
 
 The ray: from the hit point, least distance 0.001, greatest 1, flagged `gl_RayFlagsOpaqueEXT` and
-`gl_RayFlagsTerminateOnFirstHitEXT`: anything at all within the radius blocks it, so the first hit ends the walk. Open,
+`gl_RayFlagsTerminateOnFirstHitEXT`. Anything within the radius blocks it, so the first hit ends the walk. Open,
 1, if it commits nothing; else 0.
 
 The tower's pixel on frame 0, worked on the CPU (`Hash` is the README's lowbias32, the same three xor-shifts and two
@@ -677,11 +702,21 @@ The first sum is 370 × 1973 + 120 × 9277 + 26699 = 1869949; its hash times 1 /
 each frame must give.
 @end
 
-**Write** in `trace.comp`: `kTmin`, `kRadius` and `Hash` as the README gives them; the hit point, `kEye` plus `t` times
-the camera's direction; the basis; `u`, `r`, `phi` and `d`; a second `rayQueryEXT` from the hit point, both flags,
-`0xFF`, `kTmin`, `d` and `kRadius`, walked to the end; and `open` from whether it committed nothing. Its edge cases: a
-normal with z exactly 0 takes s = 1; the sums are in `uint`, which wraps, as a hash wants; the ray starts from this
-pixel's hit point, not from the eye; and the occlusion query is a query of its own, not the camera's used again.
+**Write** in `trace.comp`:
+
+- `kTmin`, `kRadius` and `Hash` as the README gives them;
+- the hit point, `kEye` plus `t` times the camera's direction;
+- the basis;
+- `u`, `r`, `phi` and `d`;
+- a second `rayQueryEXT` from the hit point, both flags, `0xFF`, `kTmin`, `d` and `kRadius`, walked to the end;
+- `open` from whether it committed nothing.
+
+Its edge cases:
+
+- a normal with z exactly 0 takes s = 1;
+- the sums are in `uint`, which wraps, as a hash wants;
+- the ray starts from this pixel's hit point, not from the eye;
+- the occlusion query is a query of its own, not the camera's used again.
 
 @byhand
 Q: The occlusion ray's least distance 0, not 0.001?
@@ -695,7 +730,7 @@ A: Hard shadows: the ground beside building 10 at 0.13 and building 1's wall at 
 Q: The frame left out of the hash?
 A: Sixteen frames add one ray sixteen times: the grain check reads 0.0737, above the 0.05 it allows, 5 of 7 (run a04).
 Q: The direction uniform over the hemisphere?
-A: Building 1's east wall, facing a taller building across a street, comes out at 0.66 instead of 0.56, and the ground at the foot of building 10 at 0.40, below the 0.43 its check needs: 5 of 7 (run a21). The [[reference]]'s values are in `renders/refvalues.out`.
+A: Building 1's east wall, facing a taller building across a street, comes out at 0.66 instead of 0.56. The ground at the foot of building 10 comes out at 0.40, below the 0.43 its check needs: 5 of 7 (run a21). The [[reference]]'s values are in `renders/refvalues.out`.
 Q: The direction about +z, not turned by the basis?
 A: The roof's edge comes out (127, 119, 111), and the ground beside building 10 at 0.66: 5 of 7 (run a22).
 Q: r = u.x, not its square root?
@@ -721,7 +756,7 @@ Where does the occlusion ray start, and which variable already holds that point'
 within a radius. This is the lesson's [[filter]], on a running sum instead of one ray.
 
 **The maths, whole.** A weighted average keeps two sums side by side, the weights times the values and the weights
-alone, and divides at the end; so the weights need not add up to 1, and a neighbour that does not count adds nothing
+alone, and divides at the end. So the weights need not add up to 1, and a neighbour that does not count adds nothing
 to either. A neighbour outside the picture is skipped: a pixel near the border averages fewer. The pixel itself is one
 of the neighbours, at distance 0, weight 1.
 
@@ -729,10 +764,10 @@ A neighbour (dx, dy) away weighs `exp(-(dx² + dy²) / (2 sigma²))`, with `sigm
 window reaches two widths out (the `filter` figure, Step 2). Then the guides:
 
 - The sky has no estimate, and weighs 0 always.
-- With the edge flag, another [[id]], another building or the ground, weighs 0, so that a roof beside another
+- With the edge flag, another [[id]], another building or the ground, weighs 0, so a roof beside another
   building's wall in the picture does not take its shade.
 - With the edge flag, a neighbour whose normal's dot product with the pixel's is below 0.9 is another face, and weighs
-  0: a roof and a wall of one building share an [[id]], and only the normal tells them apart (Step 4).
+  0. A roof and a wall of one building share an [[id]], and only the normal tells them apart (Step 4).
 
 Sum, then divide: the neighbours' sums are averaged and the result divided by `frame + 1`, which is the same as
 averaging their means, with one division a pixel.
@@ -785,15 +820,19 @@ Now both neighbours weigh 0.135.
 @end
 
 **Write** in `filter.comp`: two more push constants after `frame`, an `int` `radius` and a `uint` `edges`, and `kFace`,
-0.9; the loop over the window in place of the pixel's own mean. Its edge cases: a neighbour outside the picture is
-skipped, on either side; the sky weighs 0 with the flag on or off; the dot product's limit is below 0.9, not at or
-below; the second sum is kept from 0 by at least 1e-6; and the pixel itself is not skipped.
+0.9; the loop over the window in place of the pixel's own mean. Its edge cases:
+
+- a neighbour outside the picture is skipped, on either side;
+- the sky weighs 0 with the flag on or off;
+- the dot product's limit is below 0.9, not at or below;
+- the second sum is kept from 0 by at least 1e-6;
+- the pixel itself is not skipped.
 
 **And in C++.** `Push` gains `radius`, an `int32_t`, and `edges`, a `uint32_t`: 20 bytes. The app's two options are
 declared with `AddOption` in the constructor ([Lesson 37](lesson:37#step-17), Step 17), which writes the value given
-into a member before `Setup`: `--radius` into `radius_`, 3 by default, and `--plain`, a flag, present or not, into
-`plain_`. A first step of `Setup`, `"options"`, returns `InvalidArgument` for a radius below 0 or above 8. Each frame
-pushes `radius_`, and `edges` 0 with `--plain`, else 1.
+into a member before `Setup`. `--radius` goes into `radius_`, 3 by default, and `--plain`, a flag, present or not,
+into `plain_`. A first step of `Setup`, `"options"`, returns `InvalidArgument` for a radius below 0 or above 8. Each
+frame pushes `radius_`, and `edges` 0 with `--plain`, else 1.
 
 @byhand
 Q: No [[filter]], the radius 0?
@@ -803,7 +842,7 @@ A: The walls' shade on the roof's edge, (182, 173, 161), and building 6's on bui
 Q: The [[id]] alone as the guide?
 A: The edge of building 10's roof takes its wall's shade, (182, 173, 161) instead of (227, 218, 203), and "A roof's edge keeps the roof's colour" fails, 6 of 7 (run a12).
 Q: The normal alone as the guide?
-A: Building 11's south wall takes building 6's shade above it in the picture, (141, 133, 125) instead of (199, 190, 178), and "Where two buildings meet in the picture, neither takes the other's shade" fails, 6 of 7 (run a13).
+A: Building 11's south wall takes building 6's shade above it in the picture, (141, 133, 125) instead of (199, 190, 178). The check "Where two buildings meet in the picture, neither takes the other's shade" fails, 6 of 7 (run a13).
 Q: A sky neighbour not left out?
 A: All five stages pass (run a14): with the edge flag its [[id]], `kSky`, already leaves it out. It matters for `--plain`, which no check runs: checked only by reading.
 Q: `sigma` the radius itself?
@@ -826,8 +865,8 @@ A neighbour on the same building, round the corner on its wall: which guide send
 
 ## Step 15 · App B: the app, and the floor's colour {quick sim=15}
 
-App B's first form: App A's three files as they stood after Step 8, the class renamed `Courtyard`, and the clear to
-the floor's stone colour until there is a picture (Step 19):
+App B's first form is App A's three files as they stood after Step 8, the class renamed `Courtyard`. It clears to the
+floor's stone colour until there is a picture (Step 19):
 
 ```
 VkClearColorValue kStoneColour{{0.80f, 0.76f, 0.70f, 1.f}};   // the floor's stone: red 0.80, green 0.76, blue 0.70
@@ -861,13 +900,13 @@ glm::vec4 bottom = place * glm::vec4{0.f, -1.f, 0.f, 1.f};   // (-1.7, 0, -0.6):
 glm::vec4 top = place * glm::vec4{0.f, 1.f, 0.f, 1.f};       // (-1.7, 1.5, -0.6)
 ```
 
-**The contract.** `"scene"` builds the floor's bottom level and the ball's, and one top level of five records: first
+**The contract.** `"scene"` builds the floor's bottom level and the ball's, and one top level of five records. First
 the floor, scaled by 200, custom index 0; then the README's four balls, in its order, custom index 1. It keeps the
 three structures, logs `the scene: 4 balls on a floor, a top level of N bytes`, and fails as Step 9 does.
 
 The custom index is the floor's 0 or a ball's 1: `ao.comp` maps the floor's normal and takes a ball's from its centre.
 The floor, 200 across, reaches past the picture's every edge, so `ao.comp` has no sky to draw. Here the floor is stored
-first, so its place in the top level is 0 too: reading the place would, by reasoning, draw the same picture, and stage
+first, so its place in the top level is 0 too. Reading the place would, by reasoning, draw the same picture, and stage
 3 is what stops it (run b28 stops there).
 
 **Write** the step `"scene"`, a private `BuildScene()`, the members `floor_`, `ball_` and `scene_`, and the table as
@@ -879,12 +918,12 @@ first, so its place in the top level is 0 too: reading the place would, by reaso
 
 ## Step 17 · The normal map {think sim=17}
 
-`Setup` gains a step `"normal map"`: a 64 by 64 image whose texels are the normals of one cobble, worked out on the CPU
-from the README's formula and stored as colours, and a sampler that tiles it over the floor. A direction has three
-numbers from -1 to 1, a texel three channels from 0 to 255, which a shader reads as 0 to 1; so each number n is stored
-as (n + 1) / 2 and read back as the colour times 2 less 1 ([Lesson 33](lesson:33#step-1), Step 1). Inside a circle of
-radius 0.42 of the map's square the cobble is a dome, its normal leaning out from the middle by up to 0.75 at the rim;
-outside it is the mortar, straight out, (0, 0, 1). One texel on the dome:
+`Setup` gains a step `"normal map"`: a 64 by 64 image whose texels are the normals of one cobble, and a sampler that
+tiles it over the floor. The normals are worked out on the CPU from the README's formula and stored as colours. A
+direction has three numbers from -1 to 1, a texel three channels from 0 to 255, which a shader reads as 0 to 1. So each
+number n is stored as (n + 1) / 2 and read back as the colour times 2 less 1 ([Lesson 33](lesson:33#step-1), Step 1).
+Inside a circle of radius 0.42 of the map's square the cobble is a dome, its normal leaning out from the middle by up
+to 0.75 at the rim. Outside, it is the mortar, straight out, (0, 0, 1). One texel on the dome:
 
 ```
 float dx = (40.f + 0.5f) / 64.f - 0.5f, dy = (32.f + 0.5f) / 64.f - 0.5f;   // 0.133, 0.008: texel (40, 32)
@@ -905,12 +944,16 @@ fills it from a staging `HostBuffer` of the 4096 texels, row after row, in one `
 `SHADER_READ_ONLY_OPTIMAL`, and logs `the normal map: 64 x 64 texels, one cobble`. It makes a sampler, linear and
 repeating on every [[axis]]. A failure of the image, the staging buffer or the copy is returned.
 
-`ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16) records the image's move to `TRANSFER_DST_OPTIMAL`, one
-`vkCmdCopyBufferToImage` of one region, `MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), Step 11) of level 0,
-layer 0, one layer, offset 0, and the move to `SHADER_READ_ONLY_OPTIMAL`, where a shader may sample it; it waits, so the
-staging buffer may go when it returns. Lesson 121's App A uploaded its leaf the same way. Linear filtering keeps the
-dome smooth between texels; repeat makes u and v beyond 1 tile the cobble over the whole floor (a sampler,
-[Lesson 26](lesson:26#step-24), Step 24).
+`ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16) records:
+
+- the image's move to `TRANSFER_DST_OPTIMAL`;
+- one `vkCmdCopyBufferToImage` of one region, `MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), Step 11) of
+  level 0, layer 0, one layer, offset 0;
+- the move to `SHADER_READ_ONLY_OPTIMAL`, where a shader may sample it.
+
+It waits, so the staging buffer may go when it returns. Lesson 121's App A uploaded its leaf the same way. Linear
+filtering keeps the dome smooth between texels; repeat makes u and v beyond 1 tile the cobble over the whole floor (a
+sampler, [Lesson 26](lesson:26#step-24), Step 24).
 
 @byhand
 Q: Texel (0, 0)?
@@ -961,12 +1004,12 @@ of length 1. A ball's normal is the hit less its centre, the fourth column of th
 made of length 1.
 
 Two normals: the floor's own, up, and the mapped one, leaning on a cobble's side. The rays stand on the mapped one, so a
-cobble's side is shaded by the sky it faces; but a direction that leaves below the floor's own normal would go into the
+cobble's side is shaded by the sky it faces. But a direction that leaves below the floor's own normal would go into the
 floor, and is blocked without being traced.
 
-Sixteen rays, Lesson 126's ([Lesson 126](lesson:126#step-13), Step 13): ray i's point is ((i + 0.5) / 16, the radical
-inverse of i), turned by a rotation from a hash of the pixel's x and y, then Step 13's direction about the normal;
-tmin, both flags, and here the README's radius 0.8.
+Sixteen rays, Lesson 126's ([Lesson 126](lesson:126#step-13), Step 13). Ray i's point is ((i + 0.5) / 16, the radical
+inverse of i), turned by a rotation from a hash of the pixel's x and y, then Step 13's direction about the normal.
+Each takes tmin, both flags, and here the README's radius 0.8.
 
 The bent sum: a ray that gets out adds its direction `d` to a sum and 1 to the count. Where something hides part of
 the sky, its directions are missing from the sum, and the sum leans away. The record keeps the sum as it is:
@@ -1028,10 +1071,16 @@ Add d1, d2 and d3, then make the sum of length 1.
 @end
 
 **Write** `ao.comp`: the README's first lines and constants, `Hash`, and `Radical` as Lesson 126's, then `main`. Its
-edge cases: the custom index is compared as an `int`; `textureLod` at level 0, said outright; B is (0, 0, 1), not
-`cross(N, T)`; the turned normal is made of length 1; a direction is tested against the floor's own normal, not the
-mapped one, since every `d` is above the mapped one by construction; the rotation is from the pixel's x and y alone;
-and the record keeps the sum, not its direction.
+edge cases:
+
+- the custom index is compared as an `int`;
+- `textureLod` at level 0, said outright;
+- B is (0, 0, 1), not `cross(N, T)`;
+- the turned normal is made of length 1;
+- a direction is tested against the floor's own normal, not the mapped one, since every `d` is above the mapped one by
+  construction;
+- the rotation is from the pixel's x and y alone;
+- the record keeps the sum, not its direction.
 
 @byhand
 Q: Each open ray adds the normal, not its own direction?
@@ -1049,7 +1098,7 @@ A: Every normal leans towards (1, 1, 1): the open tile's dot (154, 214, 155), 1 
 Q: B taken as `cross(N, T)`?
 A: The cobbles' front and back swap: "A cobble is dark on the far side from the lamp" reads 0.54, above the 0.42 it allows, 4 of 8 (run b12). With x along B and y along T, the left and the front swap: 0.44 and 0.69, 5 of 8 (run b13).
 Q: The turned normal not made of length 1?
-A: All five stages pass (run b15): checked only by reading. Why, by reasoning: each texel is of length 1 to within its rounding (the trace's 0.998), and the turn keeps a length; only where filtering blends two unlike texels, at a cobble's rim, is the normal much shorter ([Lesson 33](lesson:33#step-10), Step 10).
+A: All five stages pass (run b15): checked only by reading. Why, by reasoning: each texel is of length 1 to within its rounding (the trace's 0.998), and the turn keeps a length. Only where filtering blends two unlike texels, at a cobble's rim, is the normal much shorter ([Lesson 33](lesson:33#step-10), Step 10).
 Q: The map read with `texture()`?
 A: All five stages pass (run b10). In a compute shader the compiler makes `texture()` a read at level 0: compiled with glslangValidator 16.4.0, both give `OpImageSampleExplicitLod` at `Lod %float_0`, and the two modules are identical (`renders/texture.out`). Checked only by reading.
 Q: The same sixteen directions at every pixel?
@@ -1083,10 +1132,10 @@ times how squarely the mapped normal faces it. On the floor the lamp shows the c
 dark behind; the sky shows the shade of the balls.
 
 **The contract.** `"buffers"` makes the pixels, 32 bytes a pixel (two `vec4`s), storage, `DeviceLocal`, and the
-picture as App A's; `"sets"` one [[layout]] and one set; `"pipelines"` the two pipelines with 8 bytes of push constants,
-`width` and `height`, validated and logged as in Step 12. Each frame is App A's, `ao.comp` and `picture.comp` in place
-of its two passes. `picture.comp` stores `albedo * (0.55 * count / 16 + 0.45 * lamp)`, the albedo `kStone` where the
-record's w is 0, else `kClay`.
+picture as App A's. `"sets"` makes one [[layout]] and one set. `"pipelines"` makes the two pipelines with 8 bytes of
+push constants, `width` and `height`, validated and logged as in Step 12. Each frame is App A's, `ao.comp` and
+`picture.comp` in place of its two passes. `picture.comp` stores `albedo * (0.55 * count / 16 + 0.45 * lamp)`, the
+albedo `kStone` where the record's w is 0, else `kClay`.
 
 | Binding | What | Type |
 |---|---|---|
@@ -1123,12 +1172,12 @@ Step 12's lambda binds, pushes and dispatches one pipeline. What changes for App
 normal, drawn as a needle.
 
 **The maths, whole.** One group of 16 by 16 invocations for each tile of 32 by 32 pixels, the counts rounded up. Each
-invocation brings the bent sums and counts of its four pixels, a square of 2 by 2; a tree in shared memory adds the
+invocation brings the bent sums and counts of its four pixels, a square of 2 by 2. A tree in shared memory adds the
 256 ([Lesson 58](lesson:58#step-2), Step 2): strides 128, 64 down to 1, each step adding the entry a stride further on
-into the lower half; a `barrier()` after the values are written, and one at the end of every step, outside the `if`,
-since each step reads what other invocations wrote ([Lesson 58](lesson:58#step-3), Step 3).
+into the lower half. A `barrier()` comes after the values are written, and one at the end of every step, outside the
+`if`, since each step reads what other invocations wrote ([Lesson 58](lesson:58#step-3), Step 3).
 
-Four pixels an invocation: a group may hold 1024 invocations on this GPU ([Lesson 55](lesson:55#step-5), Step 5), but
+Four pixels an invocation: a group may hold 1024 invocations on this GPU ([Lesson 55](lesson:55#step-5), Step 5). But
 256 of four pixels each keeps the tree at 256 and the shared memory at 4096 bytes, which `SharedMemoryFits`
 ([Lesson 55](lesson:55#step-11), Step 11) checks.
 
@@ -1136,13 +1185,17 @@ Past the edge: 528 by 336 is 16 tiles and a half across, 10 and a half down. In 
 is not read, and an invocation with none of its four inside still writes its zero and reaches every `barrier()`: every
 invocation of a group must.
 
-The mean: xyz, the summed directions, made of length 1, the mean bent normal of some 16,000 rays, steady without a
-[[filter]] (or zero, if the sum is zero); w, the open rays over 16 times the tile's own pixels, its width inside the
-picture times its height inside it, so a cut tile is averaged over what it has. Invocation 0 writes it at the group's
-row times the groups across, plus its column.
+The mean:
+
+- xyz, the summed directions, made of length 1, the mean bent normal of some 16,000 rays, steady without a
+  [[filter]] (or zero, if the sum is zero);
+- w, the open rays over 16 times the tile's own pixels, its width inside the picture times its height inside it, so a
+  cut tile is averaged over what it has.
+
+Invocation 0 writes it at the group's row times the groups across, plus its column.
 
 The needle: from the centre of the tile's part inside the picture, a line 14 pixels times the mean's projection on the
-camera's right and up, `right` and `up` as `ao.comp` makes them; and a dot of radius 3 in the colour
+camera's right and up, `right` and `up` as `ao.comp` makes them. Its dot, of radius 3, is in the colour
 (m × 0.5 + 0.5) times the openness: straight up is pale green, leaning right redder, leaning towards the camera bluer.
 
 @figure tiles
@@ -1204,29 +1257,32 @@ The centre is (16, 16), and `right` is (1, 0, 0).
 @end
 
 **Write** `tiles.comp` (GLSL 450, local size 16 by 16; binding 2 `readonly`, binding 3 an std430 `writeonly` buffer
-`Tiles` of `vec4 tile[]`; `width`, `height`; `kSamples`; `shared vec4 part[256]`), and in `picture.comp` binding 3
+`Tiles` of `vec4 tile[]`; `width`, `height`; `kSamples`; `shared vec4 part[256]`). In `picture.comp`, write binding 3
 `readonly`, a third push constant `needles`, `ao.comp`'s `kEye` and `kLookAt`, and the README's `kTile`, `kInk`,
-`kNeedle` and `kDot`. Edge cases: the barrier in the loop is outside the `if`, or the invocations that skip the add
-skip it too; an invocation with no pixel inside writes zero and does not return; the index is the row times the groups
-across, `gl_NumWorkGroups.x`, not a fixed 17; a zero sum gives a zero mean, not a division by 0; and the needle's
-centre is that of the tile's part inside the picture.
+`kNeedle` and `kDot`. Edge cases:
+
+- the barrier in the loop is outside the `if`, or the invocations that skip the add skip it too;
+- an invocation with no pixel inside writes zero and does not return;
+- the index is the row times the groups across, `gl_NumWorkGroups.x`, not a fixed 17;
+- a zero sum gives a zero mean, not a division by 0;
+- the needle's centre is that of the tile's part inside the picture.
 
 **And in C++.** `Push` gains `needles`, 12 bytes now: 0 with `--hide_needles`, an `AddOption` flag, else 1. `kTile`,
 32, is public in `Courtyard`. `"buffers"` adds the tiles, 16 bytes a tile, `DeviceLocal`, and logs
-`the tiles: N of 32 x 32 pixels`; `"sets"` adds binding 3, a storage buffer; `"pipelines"` adds `tiles.comp`'s, one
+`the tiles: N of 32 x 32 pixels`. `"sets"` adds binding 3, a storage buffer. `"pipelines"` adds `tiles.comp`'s, one
 group a tile, checked by `ValidateDispatch` and `SharedMemoryFits` as the maths above says, and logs
 `the picture: W x H, X x Y groups of 8 x 8; the tiles: X x Y groups of 16 x 16`. The frame runs `tiles.comp` after
 `ao.comp`, with the storage barrier after each of the two.
 
 @byhand
 Q: No `barrier()` at the end of each step of the tree?
-A: The sums lose their parts: every dot nearly black, (23, 46, 24) on open floor, and the four checks of the dots fail, 4 of 8 (run b17): undefined behaviour, which this GPU happens to show this way.
+A: The sums lose their parts: every dot nearly black, (23, 46, 24) on open floor, and the four checks of the dots fail, 4 of 8 (run b17). Undefined behaviour, which this GPU happens to show this way.
 Q: No `barrier()` between writing the values and the tree?
 A: The cut tile's dot comes out (184, 255, 187), 5 of 8 (run b18): undefined behaviour, which this GPU happens to show there.
 Q: The strides from 64?
 A: Half of each group's values are never added, the dots half as bright, (61, 122, 62) on open floor, 4 of 8 (run b19).
 Q: An invocation with no pixel inside returns early?
-A: The cut tiles' dots come out white, (255, 255, 255), and "A tile cut short by the picture's edge is averaged over its own pixels" fails, 7 of 8 (run b20): undefined behaviour, which this GPU happens to show this way.
+A: The cut tiles' dots come out white, (255, 255, 255), and "A tile cut short by the picture's edge is averaged over its own pixels" fails, 7 of 8 (run b20). Undefined behaviour, which this GPU happens to show this way.
 Q: A cut tile's w over a whole tile's 1024 pixels?
 A: Its openness is halved, as the fourth question found: its dot (61, 122, 62), 7 of 8 (run b21).
 Q: The groups rounded down, 16 by 10?
@@ -1258,13 +1314,13 @@ RunApps.bat 131
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
 course's [[reference]] framework in place of yours. In a window, `RunApps.bat 131a window` and
-`RunApps.bat 131b window`; both finished apps ran so here, each capture checked against its spec, and each run printed
-`validation errors: 0` (`renders/window.out`): the framework's messenger, as in Step 6, logs and counts what the layer
+`RunApps.bat 131b window`. Both finished apps ran so here, each capture checked against its spec, and each run printed
+`validation errors: 0` (`renders/window.out`). The framework's messenger, as in Step 6, logs and counts what the layer
 reports, the layer 1.4.357 that `renders/make.out`'s last line names:
 
 @terminal renders/window.out
 
-Their checks read pictures made from whole-number hashes and fixed directions; App A's were measured with two other
+Their checks read pictures made from whole-number hashes and fixed directions. App A's were measured with two other
 hashes as well (runs a29 and a30), and App B's with one (run b27), and passed every time. No run here used another GPU.
 
 Then play. App A: `--frames 1` shows one ray a pixel, [[filtered]]; `--radius 0 --frames 1`, its raw grain; `--plain`,
@@ -1274,14 +1330,14 @@ averaging. App B: `--hide_needles` shows the courtyard alone; `--width 1024 --he
 
 @box At work
 Real-time renderers trace one or two occlusion rays a pixel, as App A does, and hand the grain to a denoiser
-([Lesson 151](lesson:151) builds one) that averages across neighbours, guided by depth and normals as App A's
+([Lesson 151](lesson:151) builds one). It averages across neighbours, guided by depth and normals as App A's
 [[filter]] is, and across frames, reprojecting last frame's result onto this frame's pixels where App A's camera
-simply stands still. Bent normals are stored beside
-ambient occlusion in many engines: the light of the sky, or of a probe, is then looked up along the bent normal, the
-way the open sky lies, rather than along the [[surface]]'s normal.
+stands still. Bent normals are stored beside ambient occlusion in many engines. The light of the sky, or of a
+probe, is then looked up along the bent normal, the way the open sky lies, rather than along the [[surface]]'s normal.
 @end
 
 # Where this shows up next
 
-- [Lesson 132](lesson:132) is where the seams show: rays that start on a [[surface]], as every occlusion ray here does,
-  and what goes wrong where that [[surface]] is only an approximation, or where they leave it at a grazing angle.
+- [Lesson 132](lesson:132) is where the seams show: rays that start on a [[surface]], as every occlusion ray
+  here does. That lesson shows what goes wrong where that [[surface]] is only an approximation, or where the rays
+  leave it at a grazing angle.

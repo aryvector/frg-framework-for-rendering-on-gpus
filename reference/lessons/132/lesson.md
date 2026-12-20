@@ -16,10 +16,10 @@ than the pixel itself. Before you open a hint, say what sign `depthJ - depthK` h
 
 @outcome
 Two apps of yours on your framework, App A (two moons) and App B (a salt flat), each about a seam where a ray meets
-the [[surface]] it left, and `RunApps` checks both; Step 6 says what each draws. First, a program in plain Vulkan
-measures three ways of starting a shadow ray.
+the [[surface]] it left. `RunApps` checks both; Step 6 says what each draws. First, a program in plain Vulkan measures
+three ways of starting a shadow ray.
 
-**Time:** about five hours: ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
+**Time:** about five hours. Ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -100,7 +100,7 @@ The pictures below are the 128 by 128 frames drawn twice as large, 256 by 256: p
 The offset origin's 49 false shadow pixels are the step at the bottom of the terminator: (62, 86) is one, dimly lit in
 the reference and the ambient light alone here. Hanika's shift and the big offset both clear the step, but lose a
 little of the real shadow. Flat shading's numbers are its facets: the reference is shaded with the smooth normal, and
-flat shading changes which pixels face the light at all.
+flat shading changes which pixels face the light.
 
 @image 132-right.png,132-flat.png Left: Hanika's shift. Right: flat shading.
 
@@ -126,7 +126,7 @@ A fixed **tmin**, such as 0.001, tells the ray to ignore anything nearer than th
 
 Whether tmin is enough depends on the angle a the ray leaves at. A ray that starts h below a flat [[surface]] crosses
 back over it at a distance of h / sin(a). Steeply, sin(a) is near 1, the distance is about h, far inside tmin, and the
-crossing is ignored. At a **grazing** angle sin(a) is small, the crossing lies past tmin, and the ray meets the very
+crossing is ignored. At a **grazing** angle sin(a) is small, the crossing lies past tmin, and the ray meets the
 [[surface]] it left.
 
 @figure grazing
@@ -156,21 +156,21 @@ every angle: it [[moves]] each coordinate by float steps of the coordinate's own
 With the flat at 3,000 but level, only 16 pixels changed in rows 98 to 109. A level flat's horizon is higher, at row 85
 (`renders/geometry.out`), so its most grazing rows, 86 to 97, fall in the first band, rows 0 to 97, which changed 10
 pixels. The reason, worked out and not measured: a level flat at 3,000 lies at a height that is itself a float, and a
-hit point's height rounds onto it. Nearer the camera that run changed 1,245 pixels in rows 130 to 255; what they are was
-not taken apart here (the two ways of starting differ in more than the seams: the offset lifts every start by about
-0.06). A real flat is never quite level: App B's is tilted by 2 degrees, and its points round off it.
+hit point's height rounds onto it. Nearer the camera that run changed 1,245 pixels in rows 130 to 255. What they are
+was not taken apart here. The two ways of starting differ in more than the seams: the offset lifts every start by
+about 0.06. A real flat is never quite level: App B's is tilted by 2 degrees, and its points round off it.
 @end
 
 ## Step 6 · Two apps: two moons, and a salt flat {background}
 
 **App A, two moons at dusk.** Two moons of Step 3's size and tessellation, side by side, lit by a low sun from the
 right, each with a pebble of the small sphere's size hanging off its lit side. The moons are **rasterised**, through an
-orthographic camera so that both are seen from the same direction, and every fragment that faces the sun asks a ray
-query whether anything is in its way, as [Lesson 125](lesson:125)'s fragment shaders did. The left moon starts its
-shadow rays from the offset origin alone, and shows the steps of Step 3; the right moon starts them from Hanika's
-shift, and its terminator is smooth. Over the right
-moon its triangles' edges are drawn as lines, so you can see it is made of the same flat triangles. Those lines lie in
-their triangles' own planes, and win the depth test only by a **depth bias** ([Lesson 25](lesson:25#step-7), Step 7).
+orthographic camera so that both are seen from the same direction. Every fragment that faces the sun asks a ray query
+whether anything is in its way, as [Lesson 125](lesson:125)'s fragment shaders did. The left moon starts its shadow
+rays from the offset origin alone, and shows the steps of Step 3; the right moon starts them from Hanika's shift, and
+its terminator is smooth. Over the right moon its triangles' edges are drawn as lines, so you can see it is made of the
+same flat triangles. Those lines lie in their triangles' own planes, and win the depth test only by a **depth bias**
+([Lesson 25](lesson:25#step-7), Step 7).
 
 **App B, a salt flat at sundown.** The flat of Step 5, at a height of 3,000, tilted 2 degrees away from the camera, with
 five cairns of two stones standing on it. A ray tracing pipeline: camera rays colour what they hit; the flat sends a
@@ -183,7 +183,7 @@ hit record for each ([Lesson 124](lesson:124)).
 ## Step 7 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]]
-framework and the validation layer 1.4.357 on the course's GPU: each mistake is a patch in `renders/variants/`, each
+framework and the validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`, each
 run's output in `renders/appvariants.out`. The framework's messenger logs what the layer reports and lets the call go
 on, so a mistake shows in one of three ways:
 
@@ -261,9 +261,13 @@ differ from the finished app's picture.
 | b18 | 129 | no `OffsetRayOrigin` written: from the hit point, tmin 0.001 | stage 3 | "Those rays start by float steps" | |
 | b19 | 132 | the flat sends no rays: no shadow, no mirror | stage 3 | both of its checks: no `OpTraceRayKHR`, no `OpBitcast` | |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: Lesson 25 by the seams' check, Lesson 23 at stage 4, Lesson 129 by App A's acne check and App B's stage 3 and
-its lit flat, Lesson 124 by four checks of App B's cairns and its shadow, Lesson 38 by its two Fresnel checks and more.
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+
+- Lesson 25 by the seams' check
+- Lesson 23 at stage 4
+- Lesson 129 by App A's acne check and App B's stage 3 and its lit flat
+- Lesson 124 by four checks of App B's cairns and its shadow
+- Lesson 38 by its two Fresnel checks and more.
 @end
 
 # Part 2 · Where the code goes
@@ -280,7 +284,7 @@ and its shaders' bindings, push constants, payloads and constants), and `expecte
 below gives a short contract; a closed Deeper box in the step says why each call is there.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it.
 
 `RunApps.bat 132` runs both apps, App A and then App B, each through the five stages of
@@ -293,8 +297,8 @@ anything:
 
 ## Step 9 · App A: the app, and a device that can trace and draw lines {quick sim=9}
 
-App A's first form runs: its device, and a frame that clears the whole target to the dusk's colour until the moons are
-drawn (Step 11):
+App A's first form runs, with its device and a frame that clears the whole target to the dusk's colour until the
+moons are drawn (Step 11):
 
 ```
 VkClearColorValue kDusk{{0.07f, 0.08f, 0.13f, 1.f}};    // the sky behind the moons: bytes 18, 20, 33
@@ -306,25 +310,26 @@ VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // leve
 leaves it in `FinalLayout()`, and submits once.
 
 @details Deeper: the device, feature by feature, and the frame's layouts
-The device is the one Lesson 125's App A made ([Lesson 125](lesson:125#step-8), Step 8): a `DeviceFeatureSet` with
-`GraphicsOperations()`, a queue family that draws; the extensions `VK_KHR_acceleration_structure`, `VK_KHR_ray_query`
-and `VK_KHR_deferred_host_operations`, which the first requires; the features `accelerationStructure`, `rayQuery` and
-Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by address. Two features of Vulkan 1.0 are new
-here. `geometryShader`: the fragment shader will find its triangle by `gl_PrimitiveID` (Step 12), and a fragment shader
-that reads it declares SPIR-V's `Geometry` capability, which needs that feature even with no geometry shader in sight.
-`fillModeNonSolid`: the seams are polygons drawn as lines (Step 14; [Lesson 23](lesson:23#step-6), Step 6). A GPU
-without one of them is not chosen; a device that cannot be made comes back from `Setup` as an error, which the
-framework logs before it ends the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21).
+The device is the one Lesson 125's App A made ([Lesson 125](lesson:125#step-8), Step 8). Its `DeviceFeatureSet` has
+`GraphicsOperations()`, a queue family that draws. Its extensions are `VK_KHR_acceleration_structure`,
+`VK_KHR_ray_query` and `VK_KHR_deferred_host_operations`, which the first requires. Its features are
+`accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by address.
+Two features of Vulkan 1.0 are new here. `geometryShader`: the fragment shader will find its triangle by
+`gl_PrimitiveID` (Step 12), and a fragment shader that reads it declares SPIR-V's `Geometry` capability, which needs
+that feature even with no geometry shader in sight. `fillModeNonSolid`: the seams are polygons drawn as lines (Step 14;
+[Lesson 23](lesson:23#step-6), Step 6). A GPU without one of them is not chosen. A device that cannot be made comes
+back from `Setup` as an error. The framework logs it before it ends the run with code 1
+([Lesson 37](lesson:37#step-21), Step 21).
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`). After
+the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 @end
 
 @byhand
 Q: `geometryShader` not asked for?
-A: The layer reports `vkCreateShaderModule()` for the fragment shader that reads `gl_PrimitiveID`, "SPIR-V Capability Geometry was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::geometryShader)", under `VUID-VkShaderModuleCreateInfo-pCode-08740`. The framework's messenger lets the call go on, so the frame is drawn, the same picture as the finished app's; the run then fails at its end on the count of errors, and stage 4 fails (run a20).
+A: The layer reports `vkCreateShaderModule()` for the fragment shader that reads `gl_PrimitiveID`, "SPIR-V Capability Geometry was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::geometryShader)", under `VUID-VkShaderModuleCreateInfo-pCode-08740`. The framework's messenger lets the call go on, so the frame is drawn, the same picture as the finished app's. The run then fails at its end on the count of errors, and stage 4 fails (run a20).
 Q: `fillModeNonSolid` not asked for?
 A: Your builder refuses the seam pipeline, "polygon mode LINE needs the fillModeNonSolid feature", and `Setup` fails at its step `"pipelines"`: stage 4 (run a19).
 
@@ -358,42 +363,48 @@ uint32_t corner = first + pebble.indices[0];                     // 154: the peb
 ```
 
 @details Deeper: where the pebble sits, and the moon's vertices
-`at` is a point on the moon, 1 from its centre, then 0.25 along the sun's direction: the pebble's [[surface]] is 0.03
+`at` is a point on the moon, 1 from its centre, then 0.25 along the sun's direction. The pebble's [[surface]] is 0.03
 off the moon along the sun, and 0.010 from the moon's triangles at its nearest (`renders/geometry.out`).
 `MakeSphere(1, 16, 8)` is Step 3's moon: 17 columns of 9 vertices, each with the round sphere's normal, and no triangles
 at the poles, where they would have no area.
 @end
 
 **The contract.** `"mesh"` builds the one list, the moon's vertices and indices first (the seams, Step 14, draw the
-first 672 indices as the moon's), then the pebble's vertices [[moved]] by `at` and its indices plus the moon's vertex
-count. It returns `InvalidArgument` unless the list holds 224 + 960 = 1,184 triangles. It puts the vertices and the
-indices in two `HostBuffer`s. `"scene"` builds one bottom level of the whole list and a top level of two [[instances]]
-of it, [[moved]] to (-1.3, 0, 0) and (1.3, 0, 0), and logs `1184 triangles a moon, two moons: a top level of N bytes`.
+first 672 indices as the moon's). The pebble's vertices follow, [[moved]] by `at`, and its indices plus the moon's
+vertex count. It returns `InvalidArgument` unless the list holds 224 + 960 = 1,184 triangles. It puts the vertices and
+the indices in two `HostBuffer`s. `"scene"` builds one bottom level of the whole list and a top level of two
+[[instances]] of it, [[moved]] to (-1.3, 0, 0) and (1.3, 0, 0), and logs
+`1184 triangles a moon, two moons: a top level of N bytes`.
 
 @details Deeper: the build and the buffers' four usages, as Lesson 125 did it
-The bottom level is built as Lesson 125's App A built its yard ([Lesson 125](lesson:125#step-9), Step 9): a
-`TriangleMeshDesc` of the two buffers' addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`
-(position, normal and texture coordinates, eight floats); every message of `ValidateTriangles` returned as an error;
-`DescribeTriangles`; and `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10). Each instance's transform is
-16 floats column by column, as `glm::mat4` keeps them, made into a record by `MakeInstance`
-([Lesson 114](lesson:114#step-9), Step 9); a record it refuses is an `InvalidArgument`. The buffers have four readers,
-so four usages besides their kind (vertex buffer, index buffer): the build reads them by address (build input read
-only, shader device address, [Lesson 115](lesson:115#step-10), Step 10), the draws bind them, and `scene.frag` reads
-them as storage buffers to find a fragment's triangle (Step 12).
+The bottom level is built as Lesson 125's App A built its yard ([Lesson 125](lesson:125#step-9), Step 9):
+
+- a `TriangleMeshDesc` of the two buffers' addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`
+  (position, normal and texture coordinates, eight floats)
+- every message of `ValidateTriangles` returned as an error
+- `DescribeTriangles`
+- `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10).
+
+Each instance's transform is 16 floats column by column, as `glm::mat4` keeps them, made into a record by
+`MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9); a record it refuses is an `InvalidArgument`. The buffers
+have four readers, so four usages besides their kind (vertex buffer, index buffer). The build reads them by address
+(build input read only, shader device address, [Lesson 115](lesson:115#step-10), Step 10). The draws bind them, and
+`scene.frag` reads them as storage buffers to find a fragment's triangle (Step 12).
 @end
 
 @byhand
 Q: The pebble's indices appended as `MakeSphere` gave them, not counted on?
-A: Its triangles are made of the moon's vertices 0 to 152 and its own first ones, and light shows through under the pebble: region mean 0.6002 where 0 to 0.08 is allowed, "Under the pebble, its shadow is whole" fails (run a25).
+A: Its triangles are made of the moon's vertices 0 to 152 and its own first ones. Light shows through under the pebble: region mean 0.6002 where 0 to 0.08 is allowed, "Under the pebble, its shadow is whole" fails (run a25).
 Q: Both [[instances]] left at the origin, untransformed?
 A: The draws still place the moons (Step 11), but the rays meet them both at the origin: the pebbles' shadows are not where they are drawn, and three checks fail, 5 of 8 (run a24).
 Q: The two buffers made without storage buffer usage?
-A: When the set is written (Step 11) the layer reports `VUID-VkWriteDescriptorSet-descriptorType-00331` for each buffer. The framework's messenger lets the call go on: the frame is drawn, the same picture as the finished app's, and the run fails at its end, "The validation layer reported 2 error(s)": stage 4 (run a21).
+A: When the set is written (Step 11) the layer reports `VUID-VkWriteDescriptorSet-descriptorType-00331` for each buffer. The framework's messenger lets the call go on, so the frame is drawn, the same picture as the finished app's. The run fails at its end, "The validation layer reported 2 error(s)", at stage 4 (run a21).
 Q: How many triangles does the check count if the pebble were `MakeSphere(0.22, 16, 8)`?
 A: 224 + 224 = 448, not 1,184: `Setup` fails at `"mesh"`. No run here broke the count, so the check is checked only by reading.
 
-**Write** the steps `"mesh"` and `"scene"`, two private functions `MakeMesh()` and `BuildScene()`, the members for the
-two buffers, their two counts and the two structures, and `kSun` and the two moons' places in the unnamed namespace.
+**Write** the steps `"mesh"` and `"scene"`, two private functions `MakeMesh()` and `BuildScene()`, and the members for
+the two buffers, their two counts and the two structures. Put `kSun` and the two moons' places in the unnamed
+namespace.
 
 @details Need a reminder? glm::value_ptr and std::copy_n
 `glm::value_ptr(m)` gives a pointer to the first of a matrix's 16 floats, in the order glm keeps them.
@@ -435,17 +446,28 @@ four bindings written. `"pipelines"` makes the moons' pipeline of `scene.vert` a
 whole mesh twice, once a moon, each with its `Draw`.
 
 @details Deeper: the set, the pipeline and the frame, call by call
-The set is the contract between the app and the shaders: binding 0, the top level, for the fragment stage; binding 1,
-the camera, for the vertex stage; bindings 2 and 3, the vertices and the indices as storage buffers, for the fragment
-stage. All four now, though only the camera is read until Step 12. The pipeline is built with
-`GraphicsPipelineBuilder` as Lesson 125's App A built its own ([Lesson 125](lesson:125#step-10), Step 10): one vertex
-binding of 32 bytes, position at location 0 and normal at location 1, both `VK_FORMAT_R32G32B32_SFLOAT`; back faces
-culled; the target's colour format; the depth format, test `LESS`, write on; the set's [[layout]]; and push constants
-of `sizeof(Draw)` for the vertex and fragment stages. `Draw` is the README's push constant block in C++, a `glm::vec4`
-place and a `uint32_t` start: 16 + 4 = 20 bytes. Each frame: the target to `COLOR_ATTACHMENT_OPTIMAL` and the depth
-image to `DEPTH_ATTACHMENT_OPTIMAL`; rendering begun, the target cleared to `kDusk` and depth to 1; the viewport and
-scissor; the buffers, the pipeline and the set bound; for each moon its `Draw` pushed and all the indices drawn;
-rendering ended; the target to `FinalLayout()`.
+The set is the contract between the app and the shaders. Binding 0, the top level, is for the fragment stage; binding
+1, the camera, for the vertex stage. Bindings 2 and 3, the vertices and the indices as storage buffers, are for the
+fragment stage. All four now, though only the camera is read until Step 12. The pipeline is built with
+`GraphicsPipelineBuilder` as Lesson 125's App A built its own ([Lesson 125](lesson:125#step-10), Step 10):
+
+- one vertex binding of 32 bytes, position at location 0 and normal at location 1, both `VK_FORMAT_R32G32B32_SFLOAT`
+- back faces culled
+- the target's colour format
+- the depth format, test `LESS`, write on
+- the set's [[layout]]
+- push constants of `sizeof(Draw)` for the vertex and fragment stages.
+
+`Draw` is the README's push constant block in C++, a `glm::vec4` place and a `uint32_t` start: 16 + 4 = 20 bytes.
+Each frame:
+
+- the target to `COLOR_ATTACHMENT_OPTIMAL` and the depth image to `DEPTH_ATTACHMENT_OPTIMAL`
+- rendering begun, the target cleared to `kDusk` and depth to 1
+- the viewport and scissor
+- the buffers, the pipeline and the set bound
+- for each moon its `Draw` pushed and all the indices drawn
+- rendering ended
+- the target to `FinalLayout()`.
 @end
 
 The shaders: `scene.vert` adds `place.xyz` to the position, passes the normal on as it is (a move turns no normal),
@@ -488,7 +510,7 @@ position the first three, plus the draw's `place`, and its normal the next three
 
 The flat normal: the cross product of B - A and C - A is at right angles to the triangle. Which way it points depends on
 the corners' order, so if its dot product with the smooth normal is below 0 it is turned round; then it is made of
-length 1. The offset [[moves]] the start off the triangle the point is on, and that is the triangle's own normal's job.
+length 1. The offset [[moves]] the start off the triangle the point is on: the job of the triangle's own normal.
 
 The start: `OffsetRayOrigin` is Lesson 129's ([Lesson 129](lesson:129#step-8), Step 8), written in GLSL. Each
 coordinate is [[moved]] by `int(256 n)` steps of its float's bit pattern: `floatBitsToInt`, an add, `intBitsToFloat`.
@@ -540,9 +562,14 @@ The face points outwards already, so `ng` is the face made of length 1: (0.027, 
 @end
 
 **Write** the shadow ray in `scene.frag`: the extension `GL_EXT_ray_query` and the three new bindings as the README
-gives them, then `main`'s new part. Its edge cases: no ray where `lit` is 0; the triangle's number times three; each
-corner [[moved]] by the draw's place; the face turned when its dot product with the smooth normal is below 0; tmin 0;
-and the committed type compared with `gl_RayQueryCommittedIntersectionTriangleEXT`.
+gives them, then `main`'s new part. Its edge cases:
+
+- no ray where `lit` is 0
+- the triangle's number times three
+- each corner [[moved]] by the draw's place
+- the face turned when its dot product with the smooth normal is below 0
+- tmin 0
+- the committed type compared with `gl_RayQueryCommittedIntersectionTriangleEXT`.
 
 @byhand
 Q: A vertex read as 6 floats, not 8?
@@ -575,12 +602,15 @@ Which of the two normals says which way is off the triangle, and which one says 
 `Shaders/scene.frag` again: for the right moon, `start` 1, the shadow ray starts from Hanika's shift of the fragment's
 point instead of the point itself, then is offset as before. The left moon keeps the offset origin alone (Step 6).
 
-**The maths, whole.** The point's weights: the rasteriser blended the position by the fragment's barycentrics, but a
+**The maths, whole.** The point's weights: the rasteriser blended the position by the fragment's barycentrics. But a
 fragment shader reads them only with `VK_KHR_fragment_shader_barycentric`, which App A's device does not ask for
-(Step 9), so they are worked out again from the point. A corner's weight is the share of the triangle's area that the
+(Step 9). So they are worked out again from the point. A corner's weight is the share of the triangle's area that the
 triangle of the point and the other two corners takes: for A, the triangle p, B, C. Each area is a cross product.
 Its dot product with the face, over the face's dot product with itself, gives the share with its sign:
-wA = dot(cross(C - B, p - B), face) / dot(face, face), wB the same with A - C and p - C, and wC = 1 - wA - wB.
+
+- wA = dot(cross(C - B, p - B), face) / dot(face, face)
+- wB the same with A - C and p - C
+- wC = 1 - wA - wB.
 
 One lift for each corner (Step 2 and its figure): from corner A to the point, `tA = p - A`. Its part along A's normal is
 `dot(tA, nA)`. If that is below 0, the point lies below A's tangent plane, and taking that part away lifts it onto the
@@ -661,9 +691,9 @@ The right moon's edges are drawn over it as lines. `Shaders/seam.frag` is new, o
 pipeline, `seam`, an option `--seams`, and, after the moons, the right moon's own 224 triangles drawn again with it.
 
 In polygon mode `Line` a triangle is set up, clipped and culled as if filled, and only its edges are drawn
-([Lesson 23](lesson:23#step-6), Step 6): Lesson 25's two [[surfaces]] in one plane, which the depth test decides between
-by rounding ([Lesson 25](lesson:25#step-6), Step 6). Depth bias adds m × slopeFactor + r × constantFactor to every
-fragment's depth, in any polygon mode ([Lesson 25](lesson:25#step-7), Step 7): m is how fast the triangle's depth
+([Lesson 23](lesson:23#step-6), Step 6): Lesson 25's two [[surfaces]] in one plane. The depth test decides between
+them by rounding ([Lesson 25](lesson:25#step-6), Step 6). Depth bias adds m × slopeFactor + r × constantFactor to every
+fragment's depth, in any polygon mode ([Lesson 25](lesson:25#step-7), Step 7). Here m is how fast the triangle's depth
 changes across a pixel ([Lesson 25](lesson:25#step-8), Step 8), and r the smallest step the depth format keeps apart.
 Triangle 80 of the right moon (Step 12), put on the screen by Step 11's `vp`, has a depth slope m of 0.000114 a pixel
 and a largest depth of 0.38:
@@ -714,8 +744,8 @@ The moon and the pebble share one index buffer. Which part of it is the moon's?
 
 ## Step 15 · App B: the app, and a device that can trace rays {quick sim=15}
 
-App B's first form runs: its device, and a frame that clears the whole target to the evening sky's blue until the rays
-draw (Step 18):
+App B's first form runs, with its device and a frame that clears the whole target to the evening sky's blue until the
+rays draw (Step 18):
 
 ```
 VkClearColorValue kDusk{{0.16f, 0.26f, 0.52f, 1.f}};    // the sky high up: bytes 41, 66, 133
@@ -766,21 +796,29 @@ glm::mat4 flat = glm::translate(glm::mat4(1.f), {0.f, 3000.f, 0.f})
 glm::vec4 foot = flat * glm::vec4{-2.2f, 0.f, -7.f, 1.f};              // (-2.2, 2999.756, -6.996): cairn 1 on the flat
 ```
 
-**The contract.** `"scene"` builds the bottom levels `flat` (one geometry) and `cairn` (the stone, then the cap), plans
-the records as the trace does for all five cairns, keeps the plan and the hit groups of `HitGroupsFor` as members, and
-builds a top level of six [[instances]]: the flat, `flat` times a stretch of (4000, 1, 4000), then the five cairns,
-`flat` times a move to their places, each with its `sbtOffset` from the plan. It logs
+**The contract.** `"scene"` builds the bottom levels `flat` (one geometry) and `cairn` (the stone, then the cap). It
+plans the records as the trace does for all five cairns, and keeps the plan and the hit groups of `HitGroupsFor` as
+members. It builds a top level of six [[instances]]:
+
+- the flat, `flat` times a stretch of (4000, 1, 4000)
+- then the five cairns, `flat` times a move to their places, each with its `sbtOffset` from the plan.
+
+It logs
 `the hit records: the flat at 0, the cairns' cap at 4, 6 in all`; a message of `ValidateTriangles` or
 `ValidateHitPlan`, or a record `MakeInstance` refuses, is an `InvalidArgument`.
 
 @details Deeper: the three meshes, and the plan's two functions
-The three meshes: the flat, `Common::MakePlane(1)`, a square 1 across facing up; a stone,
-`Common::MakeSphere(0.6, 48, 24)` lifted by 0.6, so that it stands on y = 0; a cap, `Common::MakeSphere(0.35, 32, 16)`
-lifted by 1.55, resting on the stone. Each in two `HostBuffer`s with the usages build input read only and shader device
-address, described and built as in Step 10. `ValidateHitPlan` ([Lesson 124](lesson:124#step-9), Step 9) says what is
-wrong with a plan; `HitGroupsFor` ([Lesson 124](lesson:124#step-10), Step 10) lists the group of every record, from a
-function of the instance, the geometry and the ray type: a shadow ray's record the shadow group, a colour ray's the
-floor group for the flat and the stone group for a cairn. The group numbers are the order Step 17 adds the groups in,
+The three meshes:
+
+- the flat, `Common::MakePlane(1)`, a square 1 across facing up
+- a stone, `Common::MakeSphere(0.6, 48, 24)` lifted by 0.6, so that it stands on y = 0
+- a cap, `Common::MakeSphere(0.35, 32, 16)` lifted by 1.55, resting on the stone.
+
+Each in two `HostBuffer`s with the usages build input read only and shader device address, described and built as in
+Step 10. `ValidateHitPlan` ([Lesson 124](lesson:124#step-9), Step 9) says what is wrong with a plan. `HitGroupsFor`
+([Lesson 124](lesson:124#step-10), Step 10) lists the group of every record, from a function of the instance, the
+geometry and the ray type. A shadow ray's record gets the shadow group, a colour ray's the floor group for the flat and
+the stone group for a cairn. The group numbers are the order Step 17 adds the groups in,
 the README's: ray generation 0, the sky 1, the sun 2, the floor 3, the stone 4, the shadow 5.
 @end
 
@@ -799,8 +837,8 @@ A: The plan has 22 records, and the materials are written only into instance 1's
 **Also required.** The flat tilted: a level flat all but hides the seams of a fixed tmin (Step 5's Deeper box). This
 plan gives `ValidateHitPlan` no message, so that check is checked only by reading.
 
-**Write** the step `"scene"`, the struct `Mesh` and the functions `Upload`, `Describe` and `BuildScene`, the members,
-and in the unnamed namespace `kHeight`, `kTilt`, the ray types, the group numbers, the README's three materials as a
+**Write** the step `"scene"`, the struct `Mesh`, the functions `Upload`, `Describe` and `BuildScene`, and the members.
+In the unnamed namespace, put `kHeight`, `kTilt`, the ray types, the group numbers, the README's three materials as a
 struct `Material` of two `glm::vec4`s, `colour` and `centre`, and the five cairns.
 
 @details Need a reminder? A lambda
@@ -823,8 +861,8 @@ The five cairns share one block. Whose block is it, in the plan's instance order
 `Setup` gains four steps, `"picture"`, `"set"`, `"pipeline"` and `"binding table"`, and the frame traces one ray a
 pixel and blits the picture onto the target. Six shaders are new: `camera.rgen`, `sky.rmiss`, `sun.rmiss`,
 `floor.rchit`, `stone.rchit` and `shadow.rchit`. For now the two closest hit shaders colour a [[surface]] by the sun and
-the sky, with no shadow and no mirror. The table, on the course's GPU's limits, as [Lesson 123](lesson:123#step-8),
-Step 8 read them:
+the sky, with no shadow and no mirror. The table, on the limits of the course's GPU, as
+[Lesson 123](lesson:123#step-8), Step 8 read them:
 
 ```
 RayTracing::SbtLimits limits{32u, 16u, 32u, 16384u};                 // handle 32, its alignment 16, base 32, stride at most 16384
@@ -846,18 +884,29 @@ The rays write a picture of the app's own, in `GENERAL`, because the target may 
 The pipeline is `RtPipelineBuilder`'s ([Lesson 119](lesson:119#step-9), Step 9): `AddGeneralGroup` for the ray
 generation and the two miss shaders, `AddTriangleHitGroup` for the three closest hits; the groups are numbered in the
 order they are added. Recursion depth 3: a camera ray, a [[reflection]] ray from the flat, a shadow ray from what that
-meets. The table is Lesson 123's: `QuerySbtLimits` ([Lesson 123](lesson:123#step-8), Step 8), `PlanSbt` with 2 miss
-records, the plan's 6 hit records and 32 bytes of record data, a host-visible buffer of the [[layout]]'s size plus the
-base alignment with binding table and device address usage, its start rounded up with `AlignUp`, every message of
-`ValidateSbt` an `InvalidArgument`, and `FillSbt` ([Lesson 123](lesson:123#step-11), Step 11) with the group [[handles]]
-(`vkGetRayTracingShaderGroupHandlesKHR`, through `Functions()`), raygen group 0, miss groups 1 and 2, and the hit groups
-of Step 16. Then each colour ray's material goes into the record `RecordFor` gives: instance 0's geometry 0 for the
-flat, instance 1's geometries 0 and 1 for the stone and the cap; the other cairns share instance 1's block, so one write
+meets. The table is Lesson 123's:
+
+- `QuerySbtLimits` ([Lesson 123](lesson:123#step-8), Step 8)
+- `PlanSbt` with 2 miss records, the plan's 6 hit records and 32 bytes of record data
+- a host-visible buffer of the [[layout]]'s size plus the base alignment with binding table and device address usage,
+  its start rounded up with `AlignUp`
+- every message of `ValidateSbt` an `InvalidArgument`
+- `FillSbt` ([Lesson 123](lesson:123#step-11), Step 11) with the group [[handles]]
+  (`vkGetRayTracingShaderGroupHandlesKHR`, through `Functions()`), raygen group 0, miss groups 1 and 2, and the hit
+  groups of Step 16.
+
+Then each colour ray's material goes into the record `RecordFor` gives: instance 0's geometry 0 for the flat,
+instance 1's geometries 0 and 1 for the stone and the cap. The other cairns share instance 1's block, so one write
 serves all five. `Flush`; the four regions from `StridedRegion`.
 
-The frame: the picture to `GENERAL`; the pipeline and the set bound; `vkCmdTraceRaysKHR` with the four regions, the
-target's width and height, depth 1; the picture to `TRANSFER_SRC_OPTIMAL`, the target to `TRANSFER_DST_OPTIMAL`; a
-blit, nearest; the target to `FinalLayout()`.
+The frame:
+
+- the picture to `GENERAL`
+- the pipeline and the set bound
+- `vkCmdTraceRaysKHR` with the four regions, the target's width and height, depth 1
+- the picture to `TRANSFER_SRC_OPTIMAL`, the target to `TRANSFER_DST_OPTIMAL`
+- a blit, nearest
+- the target to `FinalLayout()`.
 @end
 
 The shaders are written as the README gives them. Every ray carries one payload, `Ray`, a colour and a depth; the
@@ -944,11 +993,15 @@ The block, plus the geometry times the stride, plus the ray type.
 @end
 
 **Write** in `Saltflat.cpp` the option `--ray_start` (`offset` 0, `tmin` 1, default `offset`), a push constant range of
-4 bytes, `rayStart`, for the closest hit stage, and the push before the trace; and in both closest hit shaders `next`,
-the top level, the push constant block, the constants the README gives, `OffsetRayOrigin` (as App A's), `Trace`, and
-`Lit` with its shadow ray. Its edge cases: a shadow ray only where the [[surface]] faces the sun and the ray's depth is
-below 2; the start and tmin by `rayStart`; terminate on the first hit for a shadow ray only; `next`'s colour set to 0
-before the trace; and `traceRayEXT`'s last argument the location of the payload it carries, 1, not the incoming one's 0.
+4 bytes, `rayStart`, for the closest hit stage, and the push before the trace. In both closest hit shaders, write
+`next`, the top level, the push constant block, the constants the README gives, `OffsetRayOrigin` (as App A's),
+`Trace`, and `Lit` with its shadow ray. Its edge cases:
+
+- a shadow ray only where the [[surface]] faces the sun and the ray's depth is below 2
+- the start and tmin by `rayStart`
+- terminate on the first hit for a shadow ray only
+- `next`'s colour set to 0 before the trace
+- `traceRayEXT`'s last argument the location of the payload it carries, 1, not the incoming one's 0.
 
 @byhand
 Q: The shadow rays with sbtRecordOffset 0?
@@ -978,8 +1031,8 @@ How deep is a shadow ray sent from the flat's [[reflection]] ray, and may it sen
 
 ## Step 19 · The flat's mirror, by Fresnel {think sim=19}
 
-`floor.rchit` again: the flat also sends a [[reflection]] ray, a colour ray along the mirror direction, and its colour
-is the lit salt and that [[reflection]] mixed by Schlick's Fresnel: a little mirror where the camera looks steeply down,
+`floor.rchit` again: the flat also sends a [[reflection]] ray, a colour ray along the mirror direction. Its colour is
+the lit salt and that [[reflection]] mixed by Schlick's Fresnel: a little mirror where the camera looks steeply down,
 nearly all mirror where it grazes.
 
 **The maths, whole.** v points back towards the eye: `v = -gl_WorldRayDirectionEXT`. The cosine is `max(dot(n, v), 0)`.
@@ -990,8 +1043,8 @@ The mirror is `Trace` along `reflect(-v, n)`, a colour ray, so it starts from `O
 do: at a grazing angle, exactly where a fixed tmin fails (Step 5). Only a ray of depth 0, the camera's, sends a
 [[reflection]]; a deeper ray takes the lit colour as its mirror.
 
-Two pixels' camera rays, worked on the CPU: `nearRay` and `farRay` are the directions `camera.rgen` gives pixels
-(200, 240) and (420, 110) at 512 by 256, each meeting the flat, and n is the flat's normal of Step 18:
+Two pixels' camera rays, worked on the CPU. `nearRay` and `farRay` are the directions `camera.rgen` gives pixels
+(200, 240) and (420, 110) at 512 by 256, each meeting the flat; n is the flat's normal of Step 18:
 
 ```
 float cosNear = std::max(glm::dot(n, -nearRay), 0.f);        // 0.380: 22 degrees above the flat
@@ -1027,9 +1080,12 @@ Below 0, so `max` gives 0, and F = 0.04 + 0.96 = 1: a mirror everywhere.
 1 - 0.128 = 0.872.
 @end
 
-**Write** the mirror in `floor.rchit`'s `main`. Its edge cases: the cosine no lower than 0; the [[reflection]] ray only
-for a ray of depth 0, the diffuse colour for a deeper one; `reflect` of minus v, the incoming direction; the mix with
-the diffuse colour first.
+**Write** the mirror in `floor.rchit`'s `main`. Its edge cases:
+
+- the cosine no lower than 0
+- the [[reflection]] ray only for a ray of depth 0, the diffuse colour for a deeper one
+- `reflect` of minus v, the incoming direction
+- the mix with the diffuse colour first.
 
 @byhand
 Q: A share of 0.04 everywhere?
@@ -1037,7 +1093,7 @@ A: The far flat dull: region mean 0.2707 where 0.45 to 0.66 is allowed (run b07)
 Q: A share of 1 everywhere, or Schlick with a power of 1?
 A: The near flat a bright mirror: region mean 0.3934 and 0.3033 where 0.15 to 0.22 is allowed (runs b08, b09).
 Q: The cosine with the ray's own direction, as the second question?
-A: The same checks fail as with a share of 1 everywhere, with the same values, region mean 0.3934 among them, and the same 75,839 pixels change (run b11 against b08; the two captures were not compared).
+A: The same checks fail as with a share of 1 everywhere, with the same values, region mean 0.3934 among them. The same 75,839 pixels change (run b11 against b08; the two captures were not compared).
 Q: `mix(mirror, diffuse, F)`?
 A: Both Fresnel checks fail: near bright 0.3628, far dull 0.3079 (run b10).
 
@@ -1073,8 +1129,8 @@ Then play. App A: `--seams none` shows the right moon as smooth as it shades; co
 one's. App B: `--ray_start tmin` draws Step 5's seams across the flat.
 
 @box At work
-The two seams come from a renderer's choices, not from these apps: coarse smooth-shaded meshes step the terminator
-(Steps 3 and 4), and large coordinates with a fixed tmin give rays that find their own [[surface]] (Step 5). The
+The two seams come from a renderer's choices, not from these apps. Coarse smooth-shaded meshes step the terminator
+(Steps 3 and 4). Large coordinates with a fixed tmin give rays that find their own [[surface]] (Step 5). The
 answers measured here are Hanika's shift and an offset that grows with the coordinates. Keeping coordinates small,
 relative to the camera ([Lesson 129](lesson:129#step-5), Step 5), was not measured here.
 @end

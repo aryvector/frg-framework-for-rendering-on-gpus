@@ -109,14 +109,15 @@ Lesson 146b · ReSTIR for direct light: a reservoir debug view
 
   All five stages passed for app 146b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
-<p>Many lights, few shadow rays. A floor and a box lit by 32 point lights, four shadow rays a pixel, and four ways to
-choose where each goes: uniformly, by power, and by Lesson 145's reservoir over 8 or 32 cheap candidates, each weighed
-by its <strong>unshadowed contribution</strong>, the light it would give with nothing in the way. Choosing by that, and tracing a
-shadow ray only to the light kept, is the first half of <strong>ReSTIR</strong>. Measured first in plain Vulkan: RIS with 32
-candidates came out 3.3 times closer to the exact picture than uniform choice, for the same shadow rays. Then two apps
-of yours, checked by <code>RunApps</code>: App A lights a floor and four balls with 1,024 lights, uniform choice on the left and a
-reservoir on the right; App B stores a reservoir a pixel, draws it as a heat-map, and checks every one on the CPU.</p>
-<p><strong>Time:</strong> about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
+<p>Many lights, few shadow rays. A floor and a box lit by 32 point lights, four shadow rays a pixel. Four ways to choose
+where each goes: uniformly, by power, and by Lesson 145's reservoir over 8 or 32 cheap candidates. Each
+candidate is weighed by its <strong>unshadowed contribution</strong>, the light it would give with nothing in the way. Choosing by
+that, and tracing a shadow ray only to the light kept, is the first half of <strong>ReSTIR</strong>. Measured first in plain Vulkan:
+RIS with 32 candidates came out 3.3 times closer to the exact picture than uniform choice, for the same shadow rays.
+Then two apps of yours, checked by <code>RunApps</code>. App A lights a floor and four balls with 1,024 lights, uniform choice on
+the left and a reservoir on the right. App B stores a reservoir a pixel, draws it as a heat-map, and checks every one
+on the CPU.</p>
+<p><strong>Time:</strong> about four hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.</p>
 <div class="fig"><!-- diagram:l146-route -->
 <svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -155,8 +156,8 @@ each run.</p>
 <h3><span class="num">Step 1</span>Many lights, four shadow rays</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>This part measures the idea with a program in plain Vulkan (not in your copy; what it printed is in
-<a href="renders/146/make.out"><code>renders/make.out</code></a>), before your two apps take it to a thousand lights. The floor is matte, albedo 0.5; the box, from
-x -0.5 to 0.5, y 0.25 to 0.55 and z -0.35 to 0.35, is held above it, its top seen by the camera and its shadow cast
+<a href="renders/146/make.out"><code>renders/make.out</code></a>), before your two apps take it to a thousand lights. The floor is matte, albedo 0.5. The box, from
+x -0.5 to 0.5, y 0.25 to 0.55 and z -0.35 to 0.35, is held above it. The camera sees its top, and its shadow falls
 beside it. 32 point lights, of power 0.09 to 1.40, hang between 1.2 and 2.5 above the floor. A light's
 <strong>contribution</strong> to a floor point, if nothing is in the way, is</p>
 <pre><code>c_k = (albedo / pi) x I_k x cos(theta) / d^2
@@ -259,10 +260,10 @@ less:</p>
   <text x="10" y="300" text-anchor="start" font-size="12" fill="#2D3748">Light 25 gives this point the most, 17.5% of all c_k, and the box hides it: RIS sends many shadow rays</text>
   <text x="10" y="320" text-anchor="start" font-size="12" fill="#2D3748">here to lights that come back dark. c_k leaves the shadow out; only the shadow ray sees the box.</text>
 </svg></div>
-<p>The target leaves out the one thing that matters most in a shadow: whether the light is hidden. That is what keeps it
-cheap, and it is also why RIS cannot be perfect: at the point in the figure, pixel (38, 95) of each band, inside the
-shadow beside the box, the light with the largest <code>c_k</code> is behind the box. That is arithmetic, worked out by a script
-from Part 1's 32 lights and the box, not a run: the pixel is the floor at x = 38.5 / 64 x 2 - 1 = 0.203 and
+<p>The target leaves out the one thing that matters most in a shadow: whether the light is hidden. That keeps it cheap,
+and it is also why RIS cannot be perfect. At the point in the figure, pixel (38, 95) of each band, inside the shadow
+beside the box, the light with the largest <code>c_k</code> is behind the box. That is arithmetic, worked out by a script from
+Part 1's 32 lights and the box, not a run. The pixel is the floor at x = 38.5 / 64 x 2 - 1 = 0.203 and
 z = 95.5 / 128 x 2 - 1 = 0.492, as the program maps it.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the four bands</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
@@ -270,9 +271,12 @@ z = 95.5 / 128 x 2 - 1 = 0.492, as the program maps it.</p>
 <div class="bite" id="step-3" data-title="Step 3 · Measured: the four bands">
 <h3><span class="num">Step 3</span>Measured: the four bands</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Part 1's shader, 256 by 128, four shadow rays a pixel, then 64; each band's mean and spread taken as <code>RunApps</code> takes a
-check's (brightness, its mean and standard deviation), each band against the exact values, root mean square, and the
-box's top and the shadow beside it:</p>
+<p>Part 1's shader, 256 by 128, four shadow rays a pixel, then 64. Measured:</p>
+<ul>
+<li>each band's mean and spread, taken as <code>RunApps</code> takes a check's (brightness, its mean and standard deviation);</li>
+<li>each band against the exact values, root mean square;</li>
+<li>the box's top and the shadow beside it.</li>
+</ul>
 <pre><code>Part 1's shader; a floor, albedo 0.5, a box above it, 32 point lights
 256 x 128, four bands of 64 columns, 4 shadow rays a pixel in each
 exact, on the CPU: mean 0.2586 (0.3021 with no shadows); its own spread 0.0768
@@ -294,17 +298,22 @@ lights' power 0.0900 to 1.4033, 15.1348 in all
     layer: nothing</code></pre>
 <figure class="render"><div class="row"><img src="images/146-given.png" width="512" height="256" alt="Left: as written. Right: the shadow ray left out, every light counted as seen. Bands A to D, left to right; the box&#x27;s top in the middle of each, its shadow beside it."><img src="images/146-unshadowed.png" width="512" height="256" alt="Left: as written. Right: the shadow ray left out, every light counted as seen. Bands A to D, left to right; the box&#x27;s top in the middle of each, its shadow beside it."></div><figcaption>Left: as written. Right: the shadow ray left out, every light counted as seen. Bands A to D, left to right; the box's top in the middle of each, its shadow beside it.</figcaption></figure>
 <p>All four bands averaged the exact 0.2586 to within 0.0015. Off the exact values, a pixel at a time: uniform 0.1943, by
-power 0.1343, RIS of 8 0.0877, RIS of 32 0.0586, 3.3 times closer than uniform and 2.3 times closer than power, for the
-same four shadow rays. Part of every band's spread is not noise: the exact values alone spread by 0.0768 across a band,
-the real fall-off of light. At 64 shadow rays the bands came out 0.0533, 0.0347, 0.0216 and 0.0150 off: the order holds.
-The validation layer, 1.4.357, on the course's GPU (lavapipe: llvmpipe, a software GPU, Vulkan 1.4.318), reported no
-error in any run; the measuring program's messenger hears errors only.</p>
+power 0.1343, RIS of 8 0.0877, RIS of 32 0.0586. The last is 3.3 times closer than uniform and 2.3 times closer than
+power, for the same four shadow rays. Part of every band's spread is not noise: the exact values alone spread by
+0.0768 across a band, the real fall-off of light. At 64 shadow rays the bands came out 0.0533, 0.0347, 0.0216 and
+0.0150 off: the order holds. The validation layer, 1.4.357, on the course's GPU (lavapipe: llvmpipe, a software GPU,
+Vulkan 1.4.318), reported no error in any run; the measuring program's messenger hears errors only.</p>
 <p>Another correct shader would draw other random numbers, so a check of a noisy picture is a range that must hold for
-any of them: the Deeper box below measures that on Part 1's shader, Step 6 on your two apps.</p>
-<details><summary>Deeper: Part 1&#x27;s values over 200 other streams, and rounding to 8 bits</summary><p>The same program measured how far ten values <span class="no-term">move</span>, each against a trial range a check of it could be given, when
-only the random numbers change: 100 other seeds of Lesson 139's PCG, 100 streams of another generator, and the
-reference's own picture with every pixel rounded down and then up to its 8 bits, since the specification lets a GPU
-return either of the two nearest values (every run is in <a href="renders/146/streams.out"><code>renders/streams.out</code></a>):</p><pre><code>  C. the reference's own numbers, each pixel rounded down, then up, to its 8 bits (the specification lets a GPU
+any of them. The Deeper box below measures that on Part 1's shader, Step 6 on your two apps.</p>
+<details><summary>Deeper: Part 1&#x27;s values over 200 other streams, and rounding to 8 bits</summary><p>The same program measured how far ten values <span class="no-term">move</span> when only the random numbers change, each against a trial range
+a check of it could be given:</p>
+<ul>
+<li>100 other seeds of Lesson 139's PCG;</li>
+<li>100 streams of another generator;</li>
+<li>the reference's own picture with every pixel rounded down and then up to its 8 bits, since the specification lets a
+  GPU return either of the two nearest values.</li>
+</ul>
+<p>Every run is in <a href="renders/146/streams.out"><code>renders/streams.out</code></a>:</p><pre><code>  C. the reference's own numbers, each pixel rounded down, then up, to its 8 bits (the specification lets a GPU
      return either of the two nearest values)
     to the nearest     0.2571 0.2573 0.2584 0.2062 0.1541 0.1180 0.2594 0.0965 0.4135 0.1497 | 0 failed
     down               0.2552 0.2554 0.2565 0.2063 0.1541 0.1180 0.2575 0.0964 0.4115 0.1478 | 0 failed
@@ -319,8 +328,9 @@ return either of the two nearest values (every run is in <a href="renders/146/st
     D spread  check 0.0850 to 0.1100: 0.0954 to 0.0991, mean 0.0970, sd 0.00062; the nearer bound 19.3 sd from the mean, 19.2 rounded; failed in 0
     box top   check 0.3950 to 0.4300: 0.4083 to 0.4169, mean 0.4120, sd 0.00169; the nearer bound 10.1 sd from the mean, 8.9 rounded; failed in 0
     shadow    check 0.1000 to 0.2000: 0.1310 to 0.1615, mean 0.1460, sd 0.00642; the nearer bound 7.2 sd from the mean, 6.9 rounded; failed in 0</code></pre><p>Each line of the second block is one value over the 200 streams: the range it allows, the range the streams' values
-covered, their mean and standard deviation, and how many standard deviations the nearer end of the range is from that
-mean, first as measured and then with the mean <span class="no-term">moved</span> as far as rounding every pixel down, or up, <span class="no-term">moved</span> it. Once
+covered, and their mean and standard deviation. Then comes how many standard deviations the nearer end of the range is
+from that mean. It is given first as measured, then with the mean <span class="no-term">moved</span> as far as rounding every pixel down, or
+up, <span class="no-term">moved</span> it. Once
 rounding is counted, every range's nearer end was more than 6.5 standard deviations away, in either set of 100 alone and
 in both. Band A's mean averaged 0.2540 over the 200 streams, below the exact 0.2586: a uniform sample counts 32 times
 one light, and the few pixels whose four samples average above 1 are stored as 1. Band C's mean <span class="no-term">moved</span> over the 200
@@ -404,14 +414,14 @@ streams with a standard deviation of 0.0010, and rounding alone <span class="no-
 <li><strong>Power not normalised</strong>: dividing by <code>I_k</code> instead of <code>I_k / 15.13</code>, the light's probability, leaves the band 15.13
   times too dark.</li>
 </ul>
-<details><summary>Deeper: why one render does not catch the weight added after the test</summary><p>Band C's spread, 0.1180, over the square root of 8,192 pixels is 0.0013; measured over 200 streams, band C's mean
-<span class="no-term">moved</span> with a standard deviation of 0.0010, and rounding to 8 bits alone may <span class="no-term">move</span> it by 0.002 (Step 3). Over 100
+<details><summary>Deeper: why one render does not catch the weight added after the test</summary><p>Band C's spread, 0.1180, over the square root of 8,192 pixels is 0.0013. Measured over 200 streams, band C's mean
+<span class="no-term">moved</span> with a standard deviation of 0.0010. Rounding to 8 bits alone may <span class="no-term">move</span> it by 0.002 (Step 3). Over 100
 streams of the reference's generator, band C's mean with the mistake came out 0.2608 to 0.2658, against 0.2561 to
 0.2614 without it (<a href="renders/146/streams.out"><code>renders/streams.out</code></a>). A range that allows for every correct stream and either rounding lets the
 mistake through; App A's run a08 shows it again (Step 7).</p>
 <p>The bias is not even across a band: in one window, band D's right 16 columns, rows 24 to 93, it is about 0.008. More
 samples would catch it there. In that window, at 256 samples a pixel, every correct render came out 0.2146 to 0.2193
-and every render with the mistake 0.2225 to 0.2271, whichever way the pixels were rounded; at 4 samples the two overlap
+and every render with the mistake 0.2225 to 0.2271, whichever way the pixels were rounded. At 4 samples the two overlap
 once either rounding is allowed, 0.2125 to 0.2226 against 0.2203 to 0.2318 (<a href="renders/146/windows.out"><code>renders/windows.out</code></a>). Lesson 145's
 engine test "Each candidate is kept in proportion to its weight" catches the mistake exactly, on the CPU; Lesson 149
 measures a bias like it over several renders.</p></details>
@@ -459,7 +469,7 @@ the <strong>right</strong> it goes to the one light a <strong>reservoir</strong>
 </svg></div>
 <p><strong>App B, a reservoir debug <span class="no-term">view</span>.</strong> A floor and three low blocks under 64 lamps, 40 lit at a time, seen from
 straight above. The left half <strong>stores</strong> one reservoir a pixel in a buffer, in the form of Lesson 145's <code>GpuReservoir</code>
-(<a href="145-reservoir-storage.html#step-11">Lesson 145</a>, Step 11), and lights the floor through it; the right half draws the same buffer as
+(<a href="145-reservoir-storage.html#step-11">Lesson 145</a>, Step 11), and lights the floor through it. The right half draws the same buffer as
 a heat-map. The lamps change every frame in a table of recycled slots (Step 16), and the app checks every stored
 reservoir on the CPU, with seven tiles for the verdicts (Step 18).</p>
 <div class="fig"><!-- diagram:l146-passes -->
@@ -502,8 +512,8 @@ reservoir on the CPU, with seven tiles for the verdicts (Step 18).</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Step 3 said a check of a noisy picture is a range. Both apps take a <code>--seed</code>, mixed into every pixel's random numbers.
 Each finished app was built once against the course's <span class="no-term">reference</span> framework and run as <code>RunApps</code> runs it, with the
-seeds 1 to 20 and with its default, 146; each region check is read as <code>RunApps</code> reads it, and every picture check is
-counted as stage 5 counts it (every run is in <a href="renders/146/seeds.out"><code>renders/seeds.out</code></a>, each value with its check's range):</p>
+seeds 1 to 20 and with its default, 146. Each region check is read as <code>RunApps</code> reads it, and every picture check
+is counted as stage 5 counts it. Every run is in <a href="renders/146/seeds.out"><code>renders/seeds.out</code></a>, each value with its check's range:</p>
 <pre><code>==== 146a
 seed 146  regions: spread 0.0932 [0, 0.14], spread 0.2245 [0.17, 1], mean 0.4009 [0.36, 0.45], mean 0.3473 [0.28, 0.42], mean 0.1246 [0.10, 0.16], mean 0.2829 [0, 0.40]
           stage 5: 6 of 6 passing</code></pre>
@@ -511,8 +521,11 @@ seed 146  regions: spread 0.0932 [0, 0.14], spread 0.2245 [0.17, 1], mean 0.4009
 seed 146  regions: mean 0.6035 [0.45, 0.8], mean 0.1667 [0.10, 0.25], mean 0.1775 [0.13, 0.24], mean 0.0211 [0, 0.08], mean 0.2672 [0.18, 0.36]
           stage 5: 13 of 13 passing</code></pre>
 <p>Over the 21 runs every check of each app passed, 6 of 6 and 13 of 13. The nearest any value came to an end of its
-range: App A's floor beyond the lights, 0.1218 against at least 0.10 (seed 12), and App B's floor lit through <code>W</code>,
-0.1752 against at least 0.13 (seed 4).</p>
+range:</p>
+<ul>
+<li>App A's floor beyond the lights, 0.1218 against at least 0.10 (seed 12);</li>
+<li>App B's floor lit through <code>W</code>, 0.1752 against at least 0.13 (seed 4).</li>
+</ul>
 <details><summary>Deeper: every region over the 21 seeds</summary><table>
 <thead>
 <tr>
@@ -621,9 +634,9 @@ right still averages 0.4009, the left 0.3473.</p>
 validation layer 1.4.357 on the course's GPU. Each mistake is a patch in <a href="renders/146/variants/"><code>renders/variants/</code></a>; <a href="renders/146/appvariants.out"><code>renders/appvariants.out</code></a>
 holds what each run printed: every region check's value, how many pixels differ from the reference's capture, and App
 B's log lines about its reservoirs. The framework's messenger logs what the layer reports and lets the call go on. A
-mistake stops <code>RunApps</code> at <strong>stage 3</strong> (the shader lacks an instruction the spec looks for), at <strong>stage 4</strong> (the app
-ends with an error, or the layer reported something), or fails some of <strong>stage 5</strong>'s checks of the picture: App A has
-6, App B 13 (five regions, one pixel and the seven tiles).</p>
+mistake stops <code>RunApps</code> at <strong>stage 3</strong> (the shader lacks an instruction the spec looks for) or at <strong>stage 4</strong> (the app
+ends with an error, or the layer reported something). Or it fails some of <strong>stage 5</strong>'s checks of the picture: App A
+has 6, App B 13 (five regions, one pixel and the seven tiles).</p>
 <p>One run, a01, App A with no reservoir on the right either:</p>
 <pre><code>==== a01-uniform-on-the-right
 Mistake: no reservoir on the right either: one light chosen uniformly a shadow ray
@@ -646,9 +659,9 @@ pixels that differ from the reference capture: 50462 of 131072</code></pre>
 <p>Four mistakes pass every check, each for a reason said where its code is written (Steps 12, 13 and 18). One of them,
 <code>W</code> without its guard, is caught only by App B's own checks of the buffer:</p>
 <figure class="render"><img src="images/146-b04-no-guard.png" width="512" height="256" alt="App B with the guard of FinalizeReservoir left out (run b04): the picture is the same as the reference&#x27;s but for tile 0, red (renders/b04-piccmp.out: 676 pixels differ, all in tile 0&#x27;s 26 by 26). 17,549 of the last frame&#x27;s reservoirs fail the checks, the first with a NaN, 0 / 0 where no lamp reaches."><figcaption>App B with the guard of <code>FinalizeReservoir</code> left out (run b04): the picture is the same as the reference's but for tile 0, red (<a href="renders/146/b04-piccmp.out"><code>renders/b04-piccmp.out</code></a>: 676 pixels differ, all in tile 0's 26 by 26). 17,549 of the last frame's reservoirs fail the checks, the first with a NaN, 0 / 0 where no lamp reaches.</figcaption></figure>
-<p>Vulkan 1.4.357 does not promise what a shader does with that NaN: without the execution mode
+<p>Vulkan 1.4.357 does not promise what a shader does with that NaN. Without the execution mode
 <code>SignedZeroInfNanPreserve</code>, which these shaders do not declare, a shader's arithmetic may be compiled as if no value
-were ever a NaN, so another GPU may draw something else.</p>
+were ever a NaN. So another GPU may draw something else.</p>
 <details><summary>Deeper: every run, by lesson</summary><p>The lesson is the one each mistake belongs to: this lesson's (146), or an older one the apps use. A run named a..
 changes App A, b.. App B. Four runs pass every check: a08, a09, a14 and b17. a15 stops at stage 3; b07, b08 and b16 at
 stage 4. In b04, b05 and b09 to b15 App B's checks of its reservoirs turn a tile red; every other run fails checks of
@@ -933,17 +946,24 @@ the picture's regions.</p>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its options, its checks, its shader's first lines,
-every constant and struct, App A's formula of its lights, App B's lamps and six reservoirs made wrong on purpose), and
-<code>expected.spec</code>, the checks. The README's numbers are the contract between the shader and its app.</p>
+<p>Given:</p>
+<ul>
+<li>each app's <code>README.md</code>, the whole assignment: what it draws, its options, its checks, its shader's first lines,
+  every constant and struct, App A's light formula, App B's lamps and six reservoirs made wrong on purpose;</li>
+<li><code>expected.spec</code>, the checks.</li>
+</ul>
+<p>The README's numbers are the contract between the shader and its app.</p>
 <p>Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's <code>FRG::Framework::App</code>
-(<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and submits
+(<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and submits
 one frame, and <code>main.cpp</code> is the one line that runs it. Both draw their random numbers with
 <a href="139-random-numbers-per-pixel.html">Lesson 139</a>'s PCG, ported to GLSL. App A also uses <a href="145-reservoir-storage.html">Lesson 145</a>'s reservoir and
 <a href="140-next-event-estimation.html">Lesson 140</a>'s next event estimation: a light's contribution, a shadow ray, and a sample divided by the
-chance of the light it chose. App B uses <a href="41-bindless-indexing.html">Lesson 41</a>'s slots in a table, handed out and taken back by
-<code>BindlessIndexAllocator</code>, and the checks of a reservoir that <a href="149-reservoir-validation.html">Lesson 149</a> will write into the engine as
-<code>ValidateReservoirs</code>, here written by hand in the app.</p>
+chance of the light it chose. App B uses:</p>
+<ul>
+<li><a href="41-bindless-indexing.html">Lesson 41</a>'s slots in a table, handed out and taken back by <code>BindlessIndexAllocator</code>;</li>
+<li>the checks of a reservoir that <a href="149-reservoir-validation.html">Lesson 149</a> will write into the engine as <code>ValidateReservoirs</code>, here
+  written by hand in the app.</li>
+</ul>
 <p><code>RunApps.bat 146</code> runs both apps, App A and then App B, each through the five stages of
 <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>, Step 6; <code>RunApps.bat 146a</code> runs only App A. Run <code>RunApps.bat 146a</code> before writing
 anything:</p>
@@ -961,8 +981,12 @@ anything:</p>
 <div class="bite" id="step-9" data-title="Step 9 · App A: the app, its options, and a device that can trace">
 <h3><span class="num">Step 9</span>App A: the app, its options, and a device that can trace</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App A's first form runs: three options of its own, a device that can build acceleration structures and ask ray
-queries, and a frame that clears the whole target to a dark grey until Step 11 draws:</p>
+<p>App A's first form runs:</p>
+<ul>
+<li>three options of its own;</li>
+<li>a device that can build acceleration structures and ask ray queries;</li>
+<li>a frame that clears the whole target to a dark grey until Step 11 draws.</li>
+</ul>
 <pre><code>VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                         // a dark grey, until Step 11 draws
 VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // level 0 and 1 level, layer 0 and 1 layer
 uint32_t samples = 4u, candidates = 32u, seed = 146u;                      // --samples, --candidates and --seed
@@ -970,20 +994,28 @@ uint32_t targets = samples * candidates;                                   // 12
 </code></pre>
 <p><strong>The contract.</strong> The constructor declares the options <code>samples</code> (4), <code>candidates</code> (32) and <code>seed</code> (146); <code>Setup</code> runs
 one step, <code>"device"</code>. Each frame clears <code>whole</code> of the target to <code>grey</code>, leaves it in <code>FinalLayout()</code>, and submits once.</p>
-<p>The options are the README's table: the samples are the shadow rays a pixel in each half; the candidates, the lights
-a reservoir weighs for each of those rays (Step 13); the seed is mixed into every pixel's random numbers. <code>AddOption</code>
-names an option without its dashes, gives it a line of help and the variable it is read into; the framework parses the
-command line after the constructor and before <code>Setup</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17).</p>
-<p>The device is the one Lesson 140's App A made (<a href="140-next-event-estimation.html#step-9">Lesson 140</a>, Step 9): a <code>DeviceFeatureSet</code> with
-<code>ComputeOperations()</code>; the extensions <code>VK_KHR_acceleration_structure</code>, <code>VK_KHR_ray_query</code> and
-<code>VK_KHR_deferred_host_operations</code>, which the first requires; the features <code>accelerationStructure</code>, <code>rayQuery</code> and Vulkan
-1.2's <code>bufferDeviceAddress</code>. Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw.
+<p>The options are the README's table:</p>
+<ul>
+<li>the samples, the shadow rays a pixel in each half;</li>
+<li>the candidates, the lights a reservoir weighs for each of those rays (Step 13);</li>
+<li>the seed, mixed into every pixel's random numbers.</li>
+</ul>
+<p><code>AddOption</code> names an option without its dashes, gives it a line of help and the variable it is read into. The
+framework parses the command line after the constructor and before <code>Setup</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17).</p>
+<p>The device is the one Lesson 140's App A made (<a href="140-next-event-estimation.html#step-9">Lesson 140</a>, Step 9):</p>
+<ul>
+<li>a <code>DeviceFeatureSet</code> with <code>ComputeOperations()</code>;</li>
+<li>the extensions <code>VK_KHR_acceleration_structure</code>, <code>VK_KHR_ray_query</code> and <code>VK_KHR_deferred_host_operations</code>, which the
+  first requires;</li>
+<li>the features <code>accelerationStructure</code>, <code>rayQuery</code> and Vulkan 1.2's <code>bufferDeviceAddress</code>.</li>
+</ul>
+<p>Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw.
 <code>RunSteps</code> (<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs the step; a device that cannot be made comes back from
 <code>Setup</code> as an error, and the run ends with code 1 (<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Step 21).</p>
-<p>The target is in <code>UNDEFINED</code> at the start of every frame: it is transitioned (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
+<p>The target is in <code>UNDEFINED</code> at the start of every frame. It is transitioned (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
 to <code>TRANSFER_DST_OPTIMAL</code>, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>), and
-after the clear to <code>FinalLayout()</code>, the layout the framework captures it from.</p>
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>).
+After the clear it goes to <code>FinalLayout()</code>, the layout the framework captures it from.</p>
 <p><strong>Also required.</strong> The class <code>Apps::ThousandLights</code>, final, in <code>Source/ThousandLights.hpp</code> and
 <code>Source/ThousandLights.cpp</code>, <code>main.cpp</code> only running it (the README's names; <code>RunApps</code> builds every <code>.cpp</code> of
 <code>Source/</code>). The checks run with the defaults. Lesson 126 measured a device without
@@ -1102,22 +1134,26 @@ glm::mat4 ball = glm::scale(glm::translate(glm::mat4{1.f}, glm::vec3{1.2f, 0.35f
 glm::vec4 top = ball * glm::vec4{0.f, 1.f, 0.f, 1.f};    // (1.2, 0.7, -0.5): the unit ball's top, scaled, then moved
 glm::vec4 foot = ball * glm::vec4{0.f, -1.f, 0.f, 1.f};  // (1.2, 0, -0.5): the ball stands on the floor
 </code></pre>
-<p>The lights hang on a sunflower spiral: light i is <code>3 sqrt((i + 0.5) / 1024)</code> from the middle, turned from the last by
-the golden angle, 2.39996 radians, so the square root spreads the 1,024 evenly over the disc of radius 3 and the golden
-angle never lines them up in rows. Each light's colour is the hue of its angle, so the lights in one direction share a
-colour and the floor under them takes it; its intensity is 0.06 times the colour, and its <strong>brightness</strong> the
-intensity's luminance, <code>0.2126 r + 0.7152 g + 0.0722 b</code>: Step 13's target weighs lights by it.</p>
+<p>The lights hang on a sunflower spiral. Light i is <code>3 sqrt((i + 0.5) / 1024)</code> from the middle, turned from the last by
+the golden angle, 2.39996 radians. So the square root spreads the 1,024 evenly over the disc of radius 3, and the
+golden angle never lines them up in rows. Each light's colour is the hue of its angle, so the lights in one direction
+share a colour and the floor under them takes it. A light's intensity is 0.06 times the colour, and its
+<strong>brightness</strong> the intensity's luminance, <code>0.2126 r + 0.7152 g + 0.0722 b</code>. Step 13's target weighs lights by it.</p>
 <p><strong>The contract.</strong> <code>"scene"</code> builds one top level: the floor, <code>Common::MakePlane(12, 1)</code>, custom index 0, and ball i of
 the README, <code>Common::MakeSphere(1, 48, 24)</code> scaled by its radius and <span class="no-term">moved</span> to its centre, custom index i, 1 to 4.
 <code>"buffers"</code> puts the 1,024 lights in a host buffer with storage usage, named <code>"lights"</code>, and logs
 <code>1024 lights, B brightness in all</code>.</p>
-<details><summary>Deeper: building the meshes, as Lesson 140 did</summary><p>Each mesh is built as Lesson 140's App A built its own (<a href="140-next-event-estimation.html#step-10">Lesson 140</a>, Step 10): its vertices and
-indices in two <code>HostBuffer</code>s with the build-input and device-address usages; a <code>TriangleMeshDesc</code> of their addresses
-and counts; <code>ValidateTriangles</code>; <code>DescribeTriangles</code>; <code>BuildBottomLevel</code>. <code>MakeInstance</code> makes each record from a
+<details><summary>Deeper: building the meshes, as Lesson 140 did</summary><p>Each mesh is built as Lesson 140's App A built its own (<a href="140-next-event-estimation.html#step-10">Lesson 140</a>, Step 10):</p>
+<ul>
+<li>its vertices and indices in two <code>HostBuffer</code>s with the build-input and device-address usages;</li>
+<li>a <code>TriangleMeshDesc</code> of their addresses and counts;</li>
+<li><code>ValidateTriangles</code>, <code>DescribeTriangles</code> and <code>BuildBottomLevel</code>.</li>
+</ul>
+<p><code>MakeInstance</code> makes each record from a
 transform, a custom index and a bottom level's address, and <code>BuildTopLevel</code> makes the scene. The custom index is how the
 shader learns what a ray met: 0 the floor, i ball i, whose centre the shader keeps to find the normal. The lights are
 points: not in the scene, so no camera ray meets one, and a shadow ray that reaches one meets nothing.</p></details>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Light 2: its hue, and its colour?</p><details><summary>The answer</summary><p>Hue 0.7639: its angle, 4.7999, as a share of a turn. The colour (0.5836, 0, 1), purple: 6 x 0.7639 = 4.5836, so red <code>|4.5836 - 3| - 1</code>, green <code>2 - |4.5836 - 2|</code> clamped to 0, blue <code>2 - |4.5836 - 4|</code> clamped to 1.</p></details></li><li><p>The scale and the translation swapped, <code>glm::translate(glm::scale(one, radius), centre)</code>. Where is ball 2's top?</p><details><summary>The answer</summary><p>(0.42, 0.4725, -0.175): the centre is scaled by 0.35 too. A product acts on a point from the right, so the scale must be the right-hand matrix. No run here measured it.</p></details></li><li><p>A <code>Light</code> of 28 bytes, the padding float left out?</p><details><summary>The answer</summary><p>In std430 a <code>vec3</code> starts on a multiple of 16 bytes, so the shader reads 32 bytes a light: it looks for light 1 at byte 32, 4 bytes past where its data starts at byte 28, and every light after it further off. A <code>static_assert</code> that a <code>Light</code> is 32 bytes stops the build first. No run here measured the picture.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Light 2: its hue, and its colour?</p><details><summary>The answer</summary><p>Hue 0.7639: its angle, 4.7999, as a share of a turn. The colour (0.5836, 0, 1), purple: 6 x 0.7639 = 4.5836, so red <code>|4.5836 - 3| - 1</code>, green <code>2 - |4.5836 - 2|</code> clamped to 0, blue <code>2 - |4.5836 - 4|</code> clamped to 1.</p></details></li><li><p>The scale and the translation swapped, <code>glm::translate(glm::scale(one, radius), centre)</code>. Where is ball 2's top?</p><details><summary>The answer</summary><p>(0.42, 0.4725, -0.175): the centre is scaled by 0.35 too. A product acts on a point from the right, so the scale must be the right-hand matrix. No run here measured it.</p></details></li><li><p>A <code>Light</code> of 28 bytes, the padding float left out?</p><details><summary>The answer</summary><p>In std430 a <code>vec3</code> starts on a multiple of 16 bytes, so the shader reads 32 bytes a light. It looks for light 1 at byte 32, 4 bytes past where its data starts at byte 28, and every light after it further off. A <code>static_assert</code> that a <code>Light</code> is 32 bytes stops the build first. No run here measured the picture.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>kLights</code> is 1,024. The four balls are the README's centres and radii, in its order; every region
 check reads the floor where they put things, and the shadow in front of the biggest ball. A mesh <code>ValidateTriangles</code>
 finds a problem in, or a record <code>MakeInstance</code> refuses, returns <code>InvalidArgument</code>; a failed build returns as it was. No
@@ -1372,32 +1408,36 @@ the angle of <span class="no-term">view</span>, along <code>right</code> and <co
 (<a href="55-compute-pipelines.html#step-11">Lesson 55</a>, Step 11) checks them against <code>QueryComputeLimits</code>, a problem returned as
 <code>NotSupported</code>.</p>
 <p><strong>The contract.</strong> <code>"buffers"</code> first refuses a width that is not twice the height, and 0 samples or candidates, with
-<code>InvalidArgument</code>, then makes the picture; a new step <code>"pipeline"</code> makes the set (the picture at binding 0, the top
+<code>InvalidArgument</code>, then makes the picture. A new step <code>"pipeline"</code> makes the set (the picture at binding 0, the top
 level at 1, the lights at 2), the groups, logged, and the pipeline from <code>Shaders/lights.comp</code> with the 16 bytes of
 <code>Push</code>. Each frame pushes its index, the seed, the samples and the candidates, dispatches, and blits the picture onto
 the target.</p>
 <p>The picture is the target's size, <code>R8G8B8A8_UNORM</code>, storage and transfer-source usage, written in <code>GENERAL</code>. A compute
-shader writes through a storage image, and with <code>--window</code> the target is a swapchain image, made with colour-attachment
-and transfer usage but no storage usage (<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16): so the shader writes a picture of
-the app's own and a blit,
-<code>VK_FILTER_NEAREST</code>, puts it on the target pixel for pixel. <code>Push</code> is the README's block: <code>frame</code>, <code>seed</code>, <code>samples</code>,
-<code>candidates</code>. The log line: <code>64 x 32 groups of 8 x 8; 4 shadow rays a pixel; 32 candidates for each on the right</code>.</p>
+shader writes through a storage image. With <code>--window</code> the target is a swapchain image, made with colour-attachment
+and transfer usage but no storage usage (<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16). So the shader writes a picture of
+the app's own, and a blit, <code>VK_FILTER_NEAREST</code>, puts it on the target pixel for pixel. <code>Push</code> is the README's block:
+<code>frame</code>, <code>seed</code>, <code>samples</code>, <code>candidates</code>. The log line:
+<code>64 x 32 groups of 8 x 8; 4 shadow rays a pixel; 32 candidates for each on the right</code>.</p>
 <p><code>lights.comp</code> starts with the README's first lines and constants. Its <code>Trace(o, d, tmax, out t)</code> is the one function
 every ray of the app uses: a query from <code>o</code> along <code>d</code>, opaque, cull mask 0xFF, tMin 0, walked with
-<code>rayQueryProceedEXT</code> until it returns false (<a href="126-ray-queries-from-a-compute-shader.html#step-11">Lesson 126</a>, Step 11); nothing committed gives -1 and
-<code>t</code> = <code>tmax</code>, else the committed custom index and distance. <code>main</code> traces each pixel's camera ray to 100: nothing met is
-<code>kSky</code>; else a <code>Surface</code> of the point, its normal (+y on the floor, from <code>kBalls[hit - 1]</code>'s centre on a ball) and its
-albedo (<code>kFloorAlbedo</code> or <code>kBallAlbedo</code>), stored flat for now, alpha 1.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Pixel (176, 200), in the left half?</p><details><summary>The answer</summary><p>The same ray: 176 mod 256 is 176, as 432 mod 256 is. Both halves show the same scene.</p></details></li><li><p><code>screen.y</code> added, not subtracted?</p><details><summary>The answer</summary><p>The ray of pixel (432, 200) leans up the picture: it reaches the floor's height only at (2.776, 0, -6.154), past the floor's far edge at z = -6, so the pixel shows the sky where it should show the floor at (1.1288, 0, 2.5025). The picture is upside down. No run here made the change.</p></details></li><li><p>The target 500 by 250: how many groups?</p><details><summary>The answer</summary><p>63 by 32: <code>DispatchFor</code> rounds 500 / 8 = 62.5 up. The last column's invocations fall outside the picture and return.</p></details></li><li><p>No <code>rayQueryProceedEXT</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "Every ray query is run to its end" (run a15).</p></details></li></ol></div>
+<code>rayQueryProceedEXT</code> until it returns false (<a href="126-ray-queries-from-a-compute-shader.html#step-11">Lesson 126</a>, Step 11). Nothing committed gives -1
+and <code>t</code> = <code>tmax</code>, else the committed custom index and distance. <code>main</code> traces each pixel's camera ray to 100. Nothing
+met is <code>kSky</code>; else a <code>Surface</code> of the point, its normal (+y on the floor, from <code>kBalls[hit - 1]</code>'s centre on a ball)
+and its albedo (<code>kFloorAlbedo</code> or <code>kBallAlbedo</code>), stored flat for now, alpha 1.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Pixel (176, 200), in the left half?</p><details><summary>The answer</summary><p>The same ray: 176 mod 256 is 176, as 432 mod 256 is. Both halves show the same scene.</p></details></li><li><p><code>screen.y</code> added, not subtracted?</p><details><summary>The answer</summary><p>The ray of pixel (432, 200) leans up the picture. It reaches the floor's height only at (2.776, 0, -6.154), past the floor's far edge at z = -6. So the pixel shows the sky where it should show the floor at (1.1288, 0, 2.5025). The picture is upside down. No run here made the change.</p></details></li><li><p>The target 500 by 250: how many groups?</p><details><summary>The answer</summary><p>63 by 32: <code>DispatchFor</code> rounds 500 / 8 = 62.5 up. The last column's invocations fall outside the picture and return.</p></details></li><li><p>No <code>rayQueryProceedEXT</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "Every ray query is run to its end" (run a15).</p></details></li></ol></div>
 <p><strong>Also required.</strong> A <code>static_assert</code> that <code>Push</code> is 16 bytes: the shader reads the block by those offsets. The set's
-three bindings as the README's shader declares them, and a push constant range that holds the block: each resource
+three bindings as the README's shader declares them, and a push constant range that holds the block. Each resource
 the shader declares must be in the pipeline's layout for its stage (<code>VUID-VkComputePipelineCreateInfo-layout-07988</code>)
-and with its descriptor type (<code>VUID-VkComputePipelineCreateInfo-layout-07990</code>), and the push constant block must lie
+and with its descriptor type (<code>VUID-VkComputePipelineCreateInfo-layout-07990</code>). The push constant block must lie
 inside the layout's range for the stage (<code>VUID-VkComputePipelineCreateInfo-layout-10069</code>). No run here left one out,
 so it is checked only by reading.</p>
-<p><strong>Write</strong> the step <code>"pipeline"</code>, <code>MakePipeline()</code>, the checks and the picture in <code>MakeBuffers()</code>, <code>Push</code>, <code>kGroup</code>,
-the members <code>picture_</code>, <code>setLayout_</code>, <code>sets_</code>, <code>set_</code>, <code>shade_</code> and <code>groups_</code>, the frame in place of Step 9's clear,
-and <code>lights.comp</code>: the README's first lines, <code>Trace</code>, the struct <code>Surface</code> of <code>p</code>, <code>n</code> and <code>albedo</code>, and <code>main</code>.</p>
+<p><strong>Write</strong>:</p>
+<ul>
+<li>the step <code>"pipeline"</code>, <code>MakePipeline()</code>, the checks and the picture in <code>MakeBuffers()</code>;</li>
+<li><code>Push</code>, <code>kGroup</code>, the members <code>picture_</code>, <code>setLayout_</code>, <code>sets_</code>, <code>set_</code>, <code>shade_</code> and <code>groups_</code>;</li>
+<li>the frame in place of Step 9's clear;</li>
+<li><code>lights.comp</code>: the README's first lines, <code>Trace</code>, the struct <code>Surface</code> of <code>p</code>, <code>n</code> and <code>albedo</code>, and <code>main</code>.</li>
+</ul>
 <details><summary>Need a reminder? glm::cross and glm::normalize</summary><p><code>glm::cross(a, b)</code> is a vector at right angles to both <code>a</code> and <code>b</code>; its length is <code>|a| |b|</code> times the sine of the angle
 between them. <code>glm::normalize(v)</code> is <code>v</code> over its own length: the same direction, length 1.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The picture is written by the shader and then read by the blit. Which layout does each need, and in which order?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which of <code>Trace</code>'s two answers tells <code>main</code> what it met, and which does it need to find the point?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/146a/Source/Shaders/lights.comp</code></p><pre><code>#version 460
@@ -1850,9 +1890,9 @@ it is seen, Step 1's <code>c_k x V_k</code>, with colour.</p>
   with the chance <code>p</code> = 1 / 1,024. A sample that divides its term by <code>p</code> averages the whole sum: each term comes up <code>p</code>
   of the time and counts <code>1 / p</code> times over. So a light that is seen counts 1,024 times.</li>
 <li>Whether it is seen: the shadow ray, <a href="129-traced-shadow-integration.html#step-10">Lesson 129</a>'s (Step 10 there), from
-  <code>OffsetRayOrigin(p, n)</code> (<a href="129-traced-shadow-integration.html#step-8">Lesson 129</a>, Step 8), the point <span class="no-term">moved</span> off its <span class="no-term">surface</span> so that the
-  ray does not meet what it starts on, along <code>toLight / d</code>, with <code>tmax</code> just short of the light, <code>d x (1 - 1e-4)</code>. If it
-  meets anything, the sample is 0.</li>
+  <code>OffsetRayOrigin(p, n)</code> (<a href="129-traced-shadow-integration.html#step-8">Lesson 129</a>, Step 8), the point <span class="no-term">moved</span> off its <span class="no-term">surface</span> so the ray
+  does not meet what it starts on. It goes along <code>toLight / d</code>, with <code>tmax</code> just short of the light, <code>d x (1 - 1e-4)</code>.
+  If it meets anything, the sample is 0.</li>
 <li>The pixel is the sum over <code>samples</code>, divided by <code>samples</code>, each channel at most 1.</li>
 <li>The numbers: Lesson 139's PCG as the README gives it in GLSL, <code>PixelRng(x, y, width, frame)</code>, one stream a pixel
   (<a href="139-random-numbers-per-pixel.html#step-10">Lesson 139</a>, Step 10), with the frame argument the frame's index plus 65,536 times the seed.</li>
@@ -1877,12 +1917,22 @@ gives 1; the <code>min</code> is a guard, so that a u of exactly 1 would still n
 <div class="practice frg-question" data-answer="7.965" data-tol="0.01"><div class="practice-q"><p><strong>One sample, counted.</strong> The trace's sample from light 799, divided by the uniform chance: its green?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>0.00778 over 1 / 1024.</p></div><div class="frg-full"><p>0.5 / pi x 0.06 x 0.9881 / 1.2131 = 0.00778, times 1024: 7.965. The light right above the point comes up 1 time in
 1,024 and counts this much; the far lights come up nearly every time and count little.</p></div></details></div>
 <div class="practice frg-question" data-answer="1.1013" data-tol="0.0001"><div class="practice-q"><p><strong>The shadow ray's reach.</strong> Its <code>tmax</code> for light 799?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>d x (1 - 1e-4)</code>, with <code>d</code> the square root of <code>d2</code>.</p></div><div class="frg-full"><p>1.1014 x 0.9999 = 1.1013: the ray stops 0.00011 short of the light.</p></div></details></div>
-<p><strong>Write</strong> in <code>lights.comp</code>: <code>PcgHash()</code>, <code>NextUint()</code>, <code>NextFloat()</code> and <code>PixelRng()</code> as the README gives them,
-<code>OffsetRayOrigin()</code> in GLSL, a fourth member of <code>Surface</code>, <code>origin</code>; <code>Unshadowed(s, k)</code>, light k's contribution;
-<code>Visible(s, k)</code>, its shadow ray; and in <code>main</code>, in place of the flat colour, the samples. Its edge cases: the <code>min</code> on
-the light's index; <code>cos(theta)</code> 0 or below gives nothing, and no shadow ray is traced for nothing; the shadow ray from
-the origin, not the point, and its <code>tmax</code> short of the light, not 100; every seen sample counted 1,024 times; the sum
-over <code>samples</code> clamped to at most 1.</p>
+<p><strong>Write</strong> in <code>lights.comp</code>:</p>
+<ul>
+<li><code>PcgHash()</code>, <code>NextUint()</code>, <code>NextFloat()</code> and <code>PixelRng()</code> as the README gives them;</li>
+<li><code>OffsetRayOrigin()</code> in GLSL, a fourth member of <code>Surface</code>, <code>origin</code>;</li>
+<li><code>Unshadowed(s, k)</code>, light k's contribution;</li>
+<li><code>Visible(s, k)</code>, its shadow ray;</li>
+<li>in <code>main</code>, in place of the flat colour, the samples.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>the <code>min</code> on the light's index;</li>
+<li><code>cos(theta)</code> 0 or below gives nothing, and no shadow ray is traced for nothing;</li>
+<li>the shadow ray from the origin, not the point, and its <code>tmax</code> short of the light, not 100;</li>
+<li>every seen sample counted 1,024 times;</li>
+<li>the sum over <code>samples</code> clamped to at most 1.</li>
+</ul>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>In the finished app, the left half's sample not divided by its chance, the 1,024 left out?</p><details><summary>The answer</summary><p>The left half black, its floor 0.0001: "A light chosen uniformly counts 1,024 times" fails, 4 of 6 (run a10).</p></details></li><li><p>The contribution without <code>cos(theta)</code>? With <code>d</code> where <code>d^2</code> belongs?</p><details><summary>The answer</summary><p>The floor beyond the lights 0.2912 (run a11, 3 of 6); 0.3725 (run a12, 2 of 6): "Light falls off with cos(theta) over d squared" fails each time.</p></details></li><li><p>No shadow ray?</p><details><summary>The answer</summary><p>The floor in front of the biggest ball 0.5560: "The balls cast shadows" fails, 5 of 6 (run a13).</p></details></li><li><p>The shadow ray run on past the light, to 100?</p><details><summary>The answer</summary><p>All five stages pass, the picture the same pixel for pixel (run a14): the lights are points and not in the scene, so a ray run on past one meets nothing more. Checked only by reading; Lesson 140's lamp was in the scene, and there a shadow ray run to 100 met it every time (its Step 13).</p></details></li><li><p>The trace's sample is one of a pixel's 4. If the other three see nothing, what is stored?</p><details><summary>The answer</summary><p>(1, 1, 0): the sum over 4 is (1.70, 1.99, 0), and each channel is clamped to 1. The light above 1 is lost: that is why the left floor averages less than the right (Step 6).</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>Unshadowed</code> and <code>Visible</code> both need the way to the light. Does it start from the point, or from the origin?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A light behind the <span class="no-term">surface</span> gives nothing. What should the loop skip then, besides adding?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/146a/Source/Shaders/lights.comp</code></p><pre><code>#version 460
 #extension GL_EXT_ray_query : require
@@ -2071,11 +2121,11 @@ stays Step 12's.</p>
 <li><code>candidates</code> times: a light drawn uniformly, as on the left, with the chance <code>p</code> = 1 / 1,024, offered with the weight
   <code>p_hat / p</code>, <code>target x 1024</code>.</li>
 <li>Each offer is Lesson 145's <code>UpdateReservoir</code> (<a href="145-reservoir-storage.html#step-8">Lesson 145</a>, Step 8): the weight added to
-  <code>weightSum</code> and 1 to <code>count</code> first; then the candidate kept, with its target, when <code>u x weightSum &lt; weight</code>, for a
+  <code>weightSum</code> and 1 to <code>count</code> first. Then the candidate is kept, with its target, when <code>u x weightSum &lt; weight</code>, for a
   number u of its own.</li>
 <li>Then <code>FinalizeReservoir</code> (<a href="145-reservoir-storage.html#step-9">Lesson 145</a>, Step 9): <code>W = weightSum / (count x target kept)</code>, and 0
   when the count is 0 or the target kept is 0 or below.</li>
-<li>One shadow ray, to the light kept. If it is seen, the sample is its contribution, Step 12's <code>Unshadowed</code>, times <code>W</code>:
+<li>One shadow ray, to the light kept. If it is seen, the sample is its contribution, Step 12's <code>Unshadowed</code>, times <code>W</code>.
   <code>c x V x W</code> estimates the light at the point without bias (Lesson 145, Step 2), and the same shadow rays as the left
   half leave far less grain.</li>
 </ul>
@@ -2101,14 +2151,25 @@ glm::vec3 sample = Unshadowed(p, res.sample) * res.contributionWeight;  // (1.81
 kept, <code>W</code> would be 5,397 and the luminance still 1.900. Only the colour, and the shadow ray, depend on the light kept.</p></div></details></div>
 <div class="practice frg-question" data-answer="1089" data-tol="1"><div class="practice-q"><p><strong>W without the count.</strong> The same reservoir, <code>W = weightSum / target kept</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The count is 4.</p></div><div class="frg-full"><p>47.74 / 0.04384 = 1,089, four times too large: every right-half sample 4 times too bright at 4 candidates, 32 times at
 the app's 32, clamped at 1 (run a05).</p></div></details></div>
-<p><strong>Write</strong> in <code>lights.comp</code>: the struct <code>Reservoir</code> of <code>kept</code>, <code>targetPdf</code>, <code>weightSum</code>, <code>count</code> and
-<code>contributionWeight</code> (GLSL keeps <code>sample</code> as a word of its own); <code>UpdateReservoir()</code>, given the reservoir <code>inout</code>, the
-candidate, its weight, its target and u, returning whether it kept it; <code>FinalizeReservoir()</code>; <code>Target(s, k)</code>; and in
-<code>main</code> <code>reservoir</code>, whether the pixel's x is at least half the width, and for it each shadow ray's light from a
-reservoir of zeros. Its edge cases: the weight added to the sum before the keep test; each candidate's number, then its
-keep test's number, drawn one after the other as the README says; <code>W</code> 0 when nothing was kept, and the shadow ray only
-for <code>W</code> above 0; the sample the kept light's contribution times <code>W</code>, not its target times <code>W</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Each candidate weighed by its target alone, the 1,024 left out?</p><details><summary>The answer</summary><p>Every weight, and <code>W</code>, 1,024 times too small: the right half black, 0.0000. "The reservoir's W weighs the light it kept" fails, 4 of 6 (run a06).</p></details></li><li><p>The keep test reversed, kept when <code>u x sum</code> is above the weight?</p><details><summary>The answer</summary><p>The right floor 0.5578, 3 of 6 (run a07).</p></details></li><li><p>The target the light's brightness alone, without <code>cos(theta) / d^2</code>?</p><details><summary>The answer</summary><p>Still unbiased before a pixel is clamped at 1, but blind to where the light is: the right floor's grain 0.1901 where the reservoir leaves 0.0932, and "A reservoir's shadow rays leave less grain" fails, 5 of 6 (run a03).</p></details></li><li><p>The sample the kept light's target times <code>W</code>?</p><details><summary>The answer</summary><p>Target times <code>W</code> is the mean weight, 11.93 in the trace: the right floor white, 1.0000, 3 of 6 (run a04).</p></details></li><li><p>The weight added to the sum after the keep test?</p><details><summary>The answer</summary><p>All five stages pass: the right floor 0.3969 against 0.4009, inside the 0.3946 to 0.4090 of the correct app's 21 seeds (Step 6), so one render does not show Step 4's bias (run a08). No check of App A catches it; Lesson 145's engine test "Each candidate is kept in proportion to its weight" does.</p></details></li><li><p><code>W</code> without its guard?</p><details><summary>The answer</summary><p>A reservoir that kept nothing divides 0 by 0, a NaN, which is not above 0: no shadow ray, and the picture the same, pixel for pixel (run a09; Step 7 says why another GPU may differ). No check of App A catches it; App B's checks do (Step 18).</p></details></li><li><p>The reservoir in the left half too?</p><details><summary>The answer</summary><p>The left floor's grain 0.0915: "Lights chosen uniformly leave more grain" fails, 5 of 6 (run a02).</p></details></li></ol></div>
+<p><strong>Write</strong> in <code>lights.comp</code>:</p>
+<ul>
+<li>the struct <code>Reservoir</code> of <code>kept</code>, <code>targetPdf</code>, <code>weightSum</code>, <code>count</code> and <code>contributionWeight</code> (GLSL keeps <code>sample</code>
+  as a word of its own);</li>
+<li><code>UpdateReservoir()</code>, given the reservoir <code>inout</code>, the candidate, its weight, its target and u, returning whether it
+  kept it;</li>
+<li><code>FinalizeReservoir()</code>;</li>
+<li><code>Target(s, k)</code>;</li>
+<li>in <code>main</code> <code>reservoir</code>, whether the pixel's x is at least half the width, and for it each shadow ray's light from a
+  reservoir of zeros.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>the weight added to the sum before the keep test;</li>
+<li>each candidate's number, then its keep test's number, drawn one after the other as the README says;</li>
+<li><code>W</code> 0 when nothing was kept, and the shadow ray only for <code>W</code> above 0;</li>
+<li>the sample the kept light's contribution times <code>W</code>, not its target times <code>W</code>.</li>
+</ul>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Each candidate weighed by its target alone, the 1,024 left out?</p><details><summary>The answer</summary><p>Every weight, and <code>W</code>, 1,024 times too small: the right half black, 0.0000. "The reservoir's W weighs the light it kept" fails, 4 of 6 (run a06).</p></details></li><li><p>The keep test reversed, kept when <code>u x sum</code> is above the weight?</p><details><summary>The answer</summary><p>The right floor 0.5578, 3 of 6 (run a07).</p></details></li><li><p>The target the light's brightness alone, without <code>cos(theta) / d^2</code>?</p><details><summary>The answer</summary><p>Still unbiased before a pixel is clamped at 1, but blind to where the light is. The right floor's grain is 0.1901 where the reservoir leaves 0.0932, and "A reservoir's shadow rays leave less grain" fails, 5 of 6 (run a03).</p></details></li><li><p>The sample the kept light's target times <code>W</code>?</p><details><summary>The answer</summary><p>Target times <code>W</code> is the mean weight, 11.93 in the trace: the right floor white, 1.0000, 3 of 6 (run a04).</p></details></li><li><p>The weight added to the sum after the keep test?</p><details><summary>The answer</summary><p>All five stages pass: the right floor 0.3969 against 0.4009, inside the 0.3946 to 0.4090 of the correct app's 21 seeds (Step 6), so one render does not show Step 4's bias (run a08). No check of App A catches it; Lesson 145's engine test "Each candidate is kept in proportion to its weight" does.</p></details></li><li><p><code>W</code> without its guard?</p><details><summary>The answer</summary><p>A reservoir that kept nothing divides 0 by 0, a NaN, which is not above 0. No shadow ray is traced, and the picture is the same, pixel for pixel (run a09; Step 7 says why another GPU may differ). No check of App A catches it; App B's checks do (Step 18).</p></details></li><li><p>The reservoir in the left half too?</p><details><summary>The answer</summary><p>The left floor's grain 0.0915: "Lights chosen uniformly leave more grain" fails, 5 of 6 (run a02).</p></details></li></ol></div>
 <details><summary>Need a reminder? inout in GLSL</summary><p>A GLSL parameter marked <code>inout</code> is copied in when the function is called and copied back when it returns, so the
 function's changes reach the caller's variable, as a C++ <span class="no-term">reference</span> would. A plain parameter is a copy, and its
 changes are lost.</p></details>
@@ -2452,23 +2513,28 @@ size_t bytes = reservoirs * sizeof(PathTracing::GpuReservoir);             // 10
 Descriptors::BindlessIndexAllocator slots{40u + 8u * 1u, 1u};              // 48 slots: 40 lit, 8 changed a frame, 1 in flight
 size_t tableBytes = slots.Capacity() * size_t(32u);                        // 1536: one 32-byte Lamp a slot
 </code></pre>
-<p>Each half sees x and z from -2 to 2 (<code>kHalfView</code>), a ray from height 5 straight down through the pixel's centre, so the
-checks' regions are places on the floor: the strips under rows 2 and 5 of lamps, and the floor round the bright lamp
-of fixture 45, which hangs over (0.75, 0.75) (Step 16). Every <span class="no-term">surface</span> seen faces up, the floor and the blocks' tops,
-so the normal is +y everywhere.</p>
+<p>Each half sees x and z from -2 to 2 (<code>kHalfView</code>), a ray from height 5 straight down through the pixel's centre. So
+the checks' regions are places on the floor: the strips under rows 2 and 5 of lamps, and the floor round the bright
+lamp of fixture 45, which hangs over (0.75, 0.75) (Step 16). Every <span class="no-term">surface</span> seen faces up, the floor and the
+blocks' tops, so the normal is +y everywhere.</p>
 <p><strong>The contract.</strong> <code>"scene"</code> builds the floor, <code>Common::MakePlane(8, 1)</code>, custom index 0, and the block,
 <code>Common::MakeCube(1)</code>, scaled by (0.3, 0.2, 0.3) at the README's three places, custom indices 1 to 3. <code>"buffers"</code> checks
 the size and the candidates as App A's, makes the picture as App A's, and three host buffers with storage usage, all
-zeros: the lamp table, <code>slots_.Capacity()</code> <code>Lamp</code>s; the list, one <code>LightList</code>; the reservoirs, one
-<code>PathTracing::GpuReservoir</code> a pixel of the left half, row by row. It logs <code>a lamp table of 48 slots; 65536 reservoirs
-of 16 bytes</code>. <code>"pipeline"</code> makes the set (the picture at 0, the scene at 1, the table, the list and the reservoirs at 2
-to 4), the groups, logged, and the pipeline from <code>Shaders/reservoirs.comp</code> with the 24 bytes of <code>Push</code>. Each frame
-pushes its index, the seed, a count of 0, the candidates, pass 0 and no tiles, dispatches, and blits.</p>
+zeros:</p>
+<ul>
+<li>the lamp table, <code>slots_.Capacity()</code> <code>Lamp</code>s;</li>
+<li>the list, one <code>LightList</code>;</li>
+<li>the reservoirs, one <code>PathTracing::GpuReservoir</code> a pixel of the left half, row by row.</li>
+</ul>
+<p>It logs <code>a lamp table of 48 slots; 65536 reservoirs of 16 bytes</code>. <code>"pipeline"</code> makes the set (the picture at 0, the
+scene at 1, the table, list and reservoirs at 2 to 4), the groups, logged, and the pipeline from
+<code>Shaders/reservoirs.comp</code> with the 24 bytes of <code>Push</code>. Each frame pushes its index, the seed, a count of 0, the
+candidates, pass 0 and no tiles, dispatches, and blits.</p>
 <p>The table holds a lamp a slot: 48 slots, the 40 lamps lit plus the 8 changed a frame times the 1 frame in flight, as
-<a href="41-bindless-indexing.html#step-5">Lesson 41</a> sizes a table (Step 5 there); <code>slots_</code>, the <code>BindlessIndexAllocator</code> member made with
+<a href="41-bindless-indexing.html#step-5">Lesson 41</a> sizes a table (Step 5 there). <code>slots_</code>, the <code>BindlessIndexAllocator</code> member made with
 those numbers, says the size. The list holds the slots of the lamps lit (Step 16). The reservoirs are Lesson 145's
 <code>GpuReservoir</code>, 16 bytes (<a href="145-reservoir-storage.html#step-11">Lesson 145</a>, Step 11): the same struct in C++, from the engine's header,
-and in GLSL as the README's <code>StoredReservoir</code>, so the CPU can read what the shader wrote (Step 18).</p>
+and in GLSL as the README's <code>StoredReservoir</code>. So the CPU can read what the shader wrote (Step 18).</p>
 <p><code>reservoirs.comp</code> starts with the README's first lines and constants and has App A's <code>Trace</code>. Its <code>main</code>: the pixel in
 its half, <code>at</code>, then a ray from (at.x, 5, at.y) straight down, <code>tmax</code> 10; the albedo of what it met, <code>kFloorAlbedo</code> or
 <code>kBlockAlbedo</code>, stored flat for now. The bottom levels and <span class="no-term">instances</span> are App A's Step 10, the picture, the set, the
@@ -2477,10 +2543,17 @@ pipeline and the blit its Step 11.</p>
 <p><strong>Also required.</strong> <code>static_assert</code>s that <code>Lamp</code> is 32 bytes, <code>LightList</code> 256, <code>Push</code> 24 and <code>GpuReservoir</code> 16, the
 sizes of the README's structs. The floor custom index 0 and the blocks 1 to 3 at the README's places, 0.2 high: the
 lamps hang from 0.4 up, above every block. Checked only by reading.</p>
-<p><strong>Write</strong> the steps <code>"scene"</code>, <code>"buffers"</code> and <code>"pipeline"</code>, <code>BuildScene()</code>, <code>MakeBuffers()</code> and <code>MakePipeline()</code>,
-<code>kFixtures</code>, <code>kLit</code> and <code>kChanged</code>, the structs <code>Lamp</code>, <code>LightList</code> and <code>Push</code> as the README gives them, <code>kGroup</code> and
-<code>kBlocks</code>, the members <code>floor_</code>, <code>block_</code>, <code>scene_</code>, <code>picture_</code>, <code>table_</code>, <code>list_</code>, <code>reservoirs_</code>, <code>slots_</code>,
-<code>setLayout_</code>, <code>sets_</code>, <code>set_</code>, <code>shade_</code> and <code>groups_</code>, the frame in place of Step 14's clear, and <code>reservoirs.comp</code>.</p>
+<p><strong>Write</strong>:</p>
+<ul>
+<li>the steps <code>"scene"</code>, <code>"buffers"</code> and <code>"pipeline"</code>;</li>
+<li><code>BuildScene()</code>, <code>MakeBuffers()</code> and <code>MakePipeline()</code>;</li>
+<li><code>kFixtures</code>, <code>kLit</code> and <code>kChanged</code>, the structs <code>Lamp</code>, <code>LightList</code> and <code>Push</code> as the README gives them, <code>kGroup</code>
+  and <code>kBlocks</code>;</li>
+<li>the members <code>floor_</code>, <code>block_</code>, <code>scene_</code>, <code>picture_</code>, <code>table_</code>, <code>list_</code>, <code>reservoirs_</code>, <code>slots_</code>, <code>setLayout_</code>,
+  <code>sets_</code>, <code>set_</code>, <code>shade_</code> and <code>groups_</code>;</li>
+<li>the frame in place of Step 14's clear;</li>
+<li><code>reservoirs.comp</code>.</li>
+</ul>
 <details><summary>Need a reminder? A std::vector of n values</summary><p><code>std::vector&lt;T&gt; v(n)</code> holds <code>n</code> elements, each value-initialised: every number of a plain struct of numbers is 0.
 <code>std::span&lt;const T&gt;(v)</code> then views them as one block of <code>v.size()</code> elements, without copying.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The ray goes straight down from <code>eye</code>. Given <code>t</code>, what is the point it met?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which of App A's Step 10 and Step 11 pieces carry over unchanged, and which need a binding or a size of their own?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/146b/Source/ReservoirDebug.cpp</code></p><pre><code>#include "ReservoirDebug.hpp"
@@ -2953,12 +3026,16 @@ Lesson 146b · ReSTIR for direct light: a reservoir debug view
 <h3><span class="num">Step 16</span>The lamps' table: slots handed out and taken back</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>The lamps, and the table the shader reads them from. <a href="41-bindless-indexing.html#step-1">Lesson 41</a>'s idea (Step 1 there): the shader
-reads a lamp by its <strong>slot</strong> in one table, bound once, and a list tells it which slots hold the lamps lit now; lamps
-come and go without a new set or a new pipeline. Lesson 41's <code>BindlessIndexAllocator</code> decides the slots: <code>Acquire</code>
-gives a free slot, or nothing when there is none; <code>Release</code> gives one back, and says false if it was not handed out;
-<code>EndFrame</code>, once a frame after its last <code>Release</code>, lets a slot given back be handed out again once the frames in flight
-have passed (<a href="41-bindless-indexing.html#step-2">Lesson 41</a>, Step 2; the three functions are its Steps 9 to 11). The first two frames,
-worked on the CPU:</p>
+reads a lamp by its <strong>slot</strong> in one table, bound once. A list tells it which slots hold the lamps lit now. Lamps come
+and go without a new set or a new pipeline. Lesson 41's <code>BindlessIndexAllocator</code> decides the slots
+(<a href="41-bindless-indexing.html#step-2">Lesson 41</a>, Step 2; the three functions are its Steps 9 to 11):</p>
+<ul>
+<li><code>Acquire</code> gives a free slot, or nothing when there is none;</li>
+<li><code>Release</code> gives one back, and says false if it was not handed out;</li>
+<li><code>EndFrame</code>, once a frame after its last <code>Release</code>, lets a slot given back be handed out again once the frames in
+  flight have passed.</li>
+</ul>
+<p>The first two frames, worked on the CPU:</p>
 <pre><code>Descriptors::BindlessIndexAllocator slots{48u, 1u};      // 48 slots; one given back waits 1 frame
 std::vector&lt;uint32_t&gt; held;
 for (uint32_t f = 0u; f &lt; 40u; ++f)
@@ -2971,11 +3048,11 @@ std::optional&lt;uint32_t&gt; next = slots.Acquire();          // 40: row 5's fi
 uint32_t waiting = slots.Pending();                      // 8: slots 0 to 7 wait until frame 1 ends
 Lamp bright = FixtureLamp(45u);                          // row 5, column 5: over (0.75, 0.75), (0.75, 0.6375, 0.45)
 </code></pre>
-<p>Your framework waits for every frame before the next (<a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19), so 1 frame in flight:
-a slot released in frame k is free again in frame k + 1: in frame 1, row 0's slots wait, and row 5 takes the 8 spare
-slots, 40 to 47. The schedule: frame 0 lights rows 0 to 4; every later
-frame k puts out row <code>(k - 1) mod 8</code>, then lights row <code>(k + 4) mod 8</code>. <code>FixtureLamp(f)</code> is the README's lamp of
-fixture f, row <code>f / 8</code> and column <code>f mod 8</code>: one in seven, f mod 7 = 3, is 0.75 times its colour, the rest 0.3.</p>
+<p>Your framework waits for every frame before the next (<a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19), so 1 frame in flight.
+A slot released in frame k is free again in frame k + 1. In frame 1, row 0's slots wait, and row 5 takes the 8 spare
+slots, 40 to 47. The schedule: frame 0 lights rows 0 to 4; every later frame k puts out row <code>(k - 1) mod 8</code>, then
+lights row <code>(k + 4) mod 8</code>. <code>FixtureLamp(f)</code> is the README's lamp of fixture f, row <code>f / 8</code> and column <code>f mod 8</code>:
+one in seven, f mod 7 = 3, is 0.75 times its colour, the rest 0.3.</p>
 <div class="fig"><!-- diagram:l146-slots -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l146-slots" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -3019,22 +3096,27 @@ fixture f, row <code>f / 8</code> and column <code>f mod 8</code>: one in seven,
   <text x="10" y="232" text-anchor="start" font-size="11" fill="#718096">A slot given back waits one frame (1 frame in flight), then is given out first. 48 slots: 40 lit + 8 changed x 1.</text>
 </svg></div>
 <p><strong>The contract.</strong> <code>LightRow(row)</code> gives each of the row's 8 lamps a slot and writes its <code>FixtureLamp</code> into the table
-there, keeping the slot beside the fixture; <code>DarkenRow(row)</code> gives each slot back and forgets it; <code>WriteList</code> writes
+there, keeping the slot beside the fixture. <code>DarkenRow(row)</code> gives each slot back and forgets it. <code>WriteList</code> writes
 every lit fixture's slot, in fixture order, flushes the table and the list, and returns the count. Each frame follows
 the schedule, writes the list, logs <code>frame K: 40 lamps lit, P slots waiting</code>, pushes the count, and after its <code>Submit</code>
 calls <code>EndFrame</code>.</p>
 <p>A lamp with no slot to take ends the frame with <code>OutOfMemory</code>, <code>the lamp table is full: no slot for lamp F</code>; a slot
 <code>Release</code> refuses, with <code>InvalidArgument</code>. The CPU writes the table and the list through their mappings, so it flushes
-them (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13). The list is made from the fixtures, not from slot numbers: after a few
+them (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13). The list is made from the fixtures, not from slot numbers. After a few
 frames the lit lamps' slots are not 0 to 39, and the slots of rows put out still hold their old lamps, since nothing
 clears them. <code>reservoirs.comp</code> reads the table and the list: a pixel within <code>kMarker</code> of a lit lamp's x and z shows the
 lamp's intensity over its largest channel.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Frame 2 puts out row 1 and lights row 6. Which slots does row 6 take?</p><details><summary>The answer</summary><p>0 to 7: row 0's, given back in frame 1 and free since frame 1's <code>EndFrame</code>. Frame 3's row 7 takes 8 to 15.</p></details></li><li><p>A table of 40 slots?</p><details><summary>The answer</summary><p>Frame 1 finds no slot for lamp 40, row 5's first: <code>OutOfMemory</code>, "the lamp table is full: no slot for lamp 40", and stage 4 stops (run b08).</p></details></li><li><p><code>EndFrame</code> never called?</p><details><summary>The answer</summary><p>No slot given back is handed out again: frame 1 takes 40 to 47, and frame 2 finds no slot for lamp 48, row 6's first (run b07).</p></details></li><li><p>The list taken as slots 0 to 39?</p><details><summary>The answer</summary><p>Row 5, in slots 40 to 47, is dark: the strip under it 0.0340, and "The lamps lit in fresh slots shine" fails. Row 2's old slots shine: the strip under row 2 0.2240, and "The lamps put out are out" fails; 9 of 13 (run b05).</p></details></li><li><p>A lamp put out keeps its slot, and stays in the list?</p><details><summary>The answer</summary><p>It is still in the table, and shines: the strip under row 2 0.2235, "The lamps put out are out" fails, 11 of 13 (run b06).</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>kNone</code>, <code>~0u</code>, for a fixture with no slot. The flush: this GPU's host memory is coherent
 (<a href="renders/146/memory.out"><code>renders/memory.out</code></a>), so nothing here shows a missing flush; checked only by reading.</p>
-<p><strong>Write</strong> <code>kNone</code>, <code>kRows</code>, <code>FixtureLamp()</code>, <code>LightRow()</code>, <code>DarkenRow()</code> and <code>WriteList()</code>, the member <code>slotOf_</code> (a
-<code>std::array</code> of <code>kFixtures</code> slots, filled with <code>kNone</code> in the constructor), the frame's schedule, the log line and the
-count in the push, <code>EndFrame()</code> after the submit, and in <code>reservoirs.comp</code> the lamps drawn.</p>
+<p><strong>Write</strong>:</p>
+<ul>
+<li><code>kNone</code>, <code>kRows</code>, <code>FixtureLamp()</code>, <code>LightRow()</code>, <code>DarkenRow()</code> and <code>WriteList()</code>;</li>
+<li>the member <code>slotOf_</code> (a <code>std::array</code> of <code>kFixtures</code> slots, filled with <code>kNone</code> in the constructor);</li>
+<li>the frame's schedule, the log line and the count in the push;</li>
+<li><code>EndFrame()</code> after the submit;</li>
+<li>in <code>reservoirs.comp</code>, the lamps drawn.</li>
+</ul>
 <details><summary>Need a reminder? std::optional</summary><p><code>std::optional&lt;uint32_t&gt;</code> holds a <code>uint32_t</code> or nothing. It converts to <code>true</code> when it holds one, and <code>*opt</code> reads the
 value; reading an empty one is undefined, so test it first.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A lamp's slot is whatever <code>Acquire</code> gave it. Where must the app keep it, so that the list and <code>DarkenRow</code> can find it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>EndFrame</code> lets the slots given back this frame start their wait. Before or after this frame's last <code>Release</code> must it
@@ -3614,19 +3696,19 @@ Lesson 146b · ReSTIR for direct light: a reservoir debug view
   falloff</code>. The <strong>falloff</strong> is <code>x^2</code>, with <code>x = clamp(1 - (d / range)^4, 0, 1)</code>: 1 near the lamp, smoothly 0 at its
   range, 0.8. The target is the same without <code>albedo / pi</code>, as a luminance: <code>brightness x max(cos(theta), 0) / d^2 x
   falloff</code>. A lamp out of reach has the target 0 and is never kept.</li>
-<li><strong>Pass 0</strong>, the left half: a reservoir of zeros; <code>candidates</code> times, while the list's count is above 0, an entry
-  drawn uniformly, <code>min(floor(u x count), count - 1)</code>, its slot, its target, offered with the weight <code>target x count</code>,
-  the chance being <code>1 / count</code>; finalized as App A's. Stored at the pixel's index, <code>row x 256 + column</code>, as the README's
-  <code>StoredReservoir</code>: (the slot kept, the sum, the count, <code>W</code>). The floor lit through it: if <code>W</code> is above 0 and the lamp
-  kept is seen, its light times <code>W</code>, else black; then the lamps' dots as before.</li>
+<li><strong>Pass 0</strong>, the left half: a reservoir of zeros. <code>candidates</code> times, while the list's count is above 0, an entry is
+  drawn uniformly, <code>min(floor(u x count), count - 1)</code>; its slot, its target, offered with the weight <code>target x count</code>,
+  the chance being <code>1 / count</code>. Finalized as App A's. Stored at the pixel's index, <code>row x 256 + column</code>, as the
+  README's <code>StoredReservoir</code>: (the slot kept, the sum, the count, <code>W</code>). The floor lit through it: if <code>W</code> is above 0
+  and the lamp kept is seen, its light times <code>W</code>, else black; then the lamps' dots as before.</li>
 <li>Where no lit lamp reaches, every target is 0, nothing is kept, and the guard makes <code>W</code> 0.</li>
 <li><strong>Pass 1</strong>, the right half: the reservoir at the same index, drawn as <code>Heat(weightSum / count / kHeatScale)</code> if its
   <code>W</code> is above 0, else <code>kEmpty</code>, dark blue. <code>weightSum / count</code> is the mean of the candidates' weights: the reservoir's
   own estimate of all the light that could reach the point, in the target's units. <code>Heat(v)</code> is the README's ramp,
   black, red, yellow, white, its brightness <code>v</code>; <code>kHeatScale</code>, 4, is the estimate shown as white.</li>
-<li>The app dispatches twice, pushing pass 0 and then pass 1, with a barrier between: pass 1 reads what pass 0 wrote,
-  <a href="26-images-and-layouts.html#step-25">Lesson 26</a>'s <code>RecordMemoryBarrier</code> (Step 25 there), from the compute shader's storage writes to
-  its storage reads and writes.</li>
+<li>The app dispatches twice, pushing pass 0 and then pass 1, with a barrier between. Pass 1 reads what pass 0 wrote.
+  The barrier is <a href="26-images-and-layouts.html#step-25">Lesson 26</a>'s <code>RecordMemoryBarrier</code> (Step 25 there), from the compute shader's
+  storage writes to its storage reads and writes.</li>
 </ul>
 <p>Lamp 45, the bright one, seen from Step 15's point under pixel (176, 176), with 40 lamps lit (<code>Lamp</code> and
 <code>FixtureLamp</code> as Step 16's):</p>
@@ -3647,15 +3729,27 @@ speckled white and dark, one pixel to the next. That speckle is what reuse smoot
 its neighbours' candidates.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.5" data-tol="0"><div class="practice-q"><p><strong>The ramp.</strong> <code>Heat(v)</code> for an estimate of 2, <code>kHeatScale</code> 4: the brightness?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>v</code> is 2 / 4; <code>Heat</code> is <code>clamp((3v, 3v - 1, 3v - 2), 0, 1)</code>.</p></div><div class="frg-full"><p><code>v</code> = 0.5: (1, 0.5, 0), orange, whose brightness, the mean of the three, is 0.5.</p></div></details></div>
 <p><strong>Write</strong> in <code>ReservoirDebug.cpp</code>: <code>Sync/Sync.hpp</code>, and after the first dispatch the barrier, the push's <code>pass</code> 1,
-pushed again, and the second dispatch. In <code>reservoirs.comp</code>: Lesson 139's four functions, <code>OffsetRayOrigin()</code>, the
-struct <code>Reservoir</code> with <code>UpdateReservoir()</code> and <code>FinalizeReservoir()</code> as App A's, <code>Falloff()</code>, <code>Unshadowed()</code> and
-<code>Target()</code> for a point facing up, <code>Visible()</code>, <code>Heat()</code> as the README gives it, and in <code>main</code> the two passes. Its edge
-cases: a pixel whose half is not this pass's returns at once; no candidate is drawn when the count is 0; every pixel of
-the left half stores its reservoir, an empty one too, every frame; the shadow ray only where the camera's ray met
-something and <code>W</code> is above 0; <code>kEmpty</code> where <code>W</code> is 0.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Each candidate weighed by its target alone, not times the count?</p><details><summary>The answer</summary><p>The heat-map round fixture 45 0.0267 and between the lamps 0.0070, the floor 0.0222, the strip under row 5 0.0407: four checks fail, 9 of 13 (run b02).</p></details></li><li><p>The target the lamp's brightness alone, without <code>cos(theta) / d^2</code> and the falloff?</p><details><summary>The answer</summary><p>Every lamp wanted everywhere: the heat-map white even where no lamp reaches. "A reservoir that kept nothing is drawn as nothing" and both heat-map checks fail, 8 of 13 (run b01).</p></details></li><li><p><code>W</code> without the count?</p><details><summary>The answer</summary><p>The floor 0.9045, and "The floor is lit through W" fails, 10 of 13 (run b03). The heat-map uses <code>W</code> only to ask whether it is above 0, so it stays right.</p></details></li><li><p><code>W</code> without its guard?</p><details><summary>The answer</summary><p>Where no lamp reaches <code>W</code> is 0 / 0, a NaN, not above 0: both halves drew what they drew with the guard, pixel for pixel but tile 0 of Step 18, 12 of 13 (run b04, pictured in Step 7).</p></details></li><li><p>No barrier between the passes?</p><details><summary>The answer</summary><p>The validation layer, 1.4.357, reports a <code>WRITE_AFTER_WRITE</code> hazard at the second dispatch, on the picture and on the reservoirs, every frame; the framework's messenger lets each dispatch go on, the picture is captured all the same, and stage 4 fails on the 8 errors counted at the end (run b16). The shader holds a store to both, whichever pass runs it, and the layer, with the setting <code>syncval_shader_accesses_heuristic</code> your framework turns on, goes by the stores a shader holds, not by the pixels a pass writes (<a href="68-barriers-stages-access-masks.html#step-4">Lesson 68</a>, Step 4).</p></details></li></ol></div>
-<p><strong>Also required.</strong> Every pixel of the left half writes its reservoir every frame: pass 1 and the CPU read the whole
-buffer, and a reservoir not written would be the last frame's, for lamps that may have gone out. Checked only by
+pushed again, and the second dispatch. In <code>reservoirs.comp</code>:</p>
+<ul>
+<li>Lesson 139's four functions;</li>
+<li><code>OffsetRayOrigin()</code>;</li>
+<li>the struct <code>Reservoir</code> with <code>UpdateReservoir()</code> and <code>FinalizeReservoir()</code> as App A's;</li>
+<li><code>Falloff()</code>, <code>Unshadowed()</code> and <code>Target()</code> for a point facing up;</li>
+<li><code>Visible()</code>;</li>
+<li><code>Heat()</code> as the README gives it;</li>
+<li>in <code>main</code> the two passes.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>a pixel whose half is not this pass's returns at once;</li>
+<li>no candidate is drawn when the count is 0;</li>
+<li>every pixel of the left half stores its reservoir, an empty one too, every frame;</li>
+<li>the shadow ray only where the camera's ray met something and <code>W</code> is above 0;</li>
+<li><code>kEmpty</code> where <code>W</code> is 0.</li>
+</ul>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Each candidate weighed by its target alone, not times the count?</p><details><summary>The answer</summary><p>The heat-map round fixture 45 0.0267 and between the lamps 0.0070, the floor 0.0222, the strip under row 5 0.0407: four checks fail, 9 of 13 (run b02).</p></details></li><li><p>The target the lamp's brightness alone, without <code>cos(theta) / d^2</code> and the falloff?</p><details><summary>The answer</summary><p>Every lamp wanted everywhere: the heat-map white even where no lamp reaches. "A reservoir that kept nothing is drawn as nothing" and both heat-map checks fail, 8 of 13 (run b01).</p></details></li><li><p><code>W</code> without the count?</p><details><summary>The answer</summary><p>The floor 0.9045, and "The floor is lit through W" fails, 10 of 13 (run b03). The heat-map uses <code>W</code> only to ask whether it is above 0, so it stays right.</p></details></li><li><p><code>W</code> without its guard?</p><details><summary>The answer</summary><p>Where no lamp reaches, <code>W</code> is 0 / 0, a NaN, not above 0. Both halves drew what they drew with the guard, pixel for pixel but tile 0 of Step 18, 12 of 13 (run b04, pictured in Step 7).</p></details></li><li><p>No barrier between the passes?</p><details><summary>The answer</summary><p>The validation layer, 1.4.357, reports a <code>WRITE_AFTER_WRITE</code> hazard at the second dispatch, on the picture and on the reservoirs, every frame. The framework's messenger lets each dispatch go on, and the picture is captured all the same. Stage 4 fails on the 8 errors counted at the end (run b16). The shader holds a store to both, whichever pass runs it. With the setting <code>syncval_shader_accesses_heuristic</code> your framework turns on, the layer goes by the stores a shader holds, not by the pixels a pass writes (<a href="68-barriers-stages-access-masks.html#step-4">Lesson 68</a>, Step 4).</p></details></li></ol></div>
+<p><strong>Also required.</strong> Every pixel of the left half writes its reservoir every frame, since pass 1 and the CPU read the
+whole buffer. A reservoir not written would be the last frame's, for lamps that may have gone out. Checked only by
 reading.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Pass 1 reads what pass 0 wrote for its pixel. Which number must both work out the same way, and from what?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Where no lamp reaches, what does each candidate's target come out, and what must <code>W</code> be?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/146b/Source/ReservoirDebug.cpp</code></p><pre><code>#include "ReservoirDebug.hpp"
 
@@ -4267,34 +4361,48 @@ bits |= 1u &lt;&lt; (2u * 0u);                               // tile 0 passed: b
 bits |= 2u &lt;&lt; (2u * 3u);                               // tile 3 failed: bits 6 and 7 hold 2
 uint32_t state = (bits &gt;&gt; (2u * 3u)) &amp; 3u;            // 2: what pass 1 reads for tile 3, and draws red
 </code></pre>
-<p><strong>The contract.</strong> <code>Problems(r, lit, cap)</code> gives a reservoir's problems, a bit each, as the README's table:
-<code>kNotFinite</code> when <code>W</code> or the sum is not finite; <code>kNegative</code> when either is below 0; <code>kLampNotLit</code> when <code>W</code> is above 0
-and its slot is past <code>lit</code>'s end or not lit; <code>kCountOverCap</code> when the count is above <code>cap</code>; <code>kWeightWithoutCount</code> when
-<code>W</code> is above 0 with a count of 0. <code>CheckReservoirs(frame)</code>, first thing in every frame, returns the tiles: 0 at frame 0;
-from frame 1 on, tiles 1 to 6 from the README's six reservoirs made on purpose, 1 when <code>Problems</code> gives exactly the
-problems listed and 2 otherwise, and tile 0 from the last frame's reservoirs, 1 when none has a problem. It logs
+<p><strong>The contract.</strong> <code>Problems(r, lit, cap)</code> gives a reservoir's problems, a bit each, as the README's table:</p>
+<ul>
+<li><code>kNotFinite</code> when <code>W</code> or the sum is not finite;</li>
+<li><code>kNegative</code> when either is below 0;</li>
+<li><code>kLampNotLit</code> when <code>W</code> is above 0 and its slot is past <code>lit</code>'s end or not lit;</li>
+<li><code>kCountOverCap</code> when the count is above <code>cap</code>;</li>
+<li><code>kWeightWithoutCount</code> when <code>W</code> is above 0 with a count of 0.</li>
+</ul>
+<p><code>CheckReservoirs(frame)</code>, first thing in every frame, returns the tiles, 0 at frame 0. From frame 1 on:</p>
+<ul>
+<li>tiles 1 to 6 from the README's six reservoirs made on purpose, 1 when <code>Problems</code> gives exactly the problems listed
+  and 2 otherwise;</li>
+<li>tile 0 from the last frame's reservoirs, 1 when none has a problem.</li>
+</ul>
+<p>It logs
 <code>frame K's 65536 reservoirs checked: B with a problem</code> and, when B is not 0, <code>the first, reservoir I, problems P</code>. The
 tiles go in the push; after the second dispatch, <code>RecordHostReadBarrier</code> from the compute shader's storage writes.
 Pass 1 draws the seven tiles along the bottom of the right half, as the README places them.</p>
 <p><strong>One rule made stricter.</strong> Lesson 149 asks whether the light is a light at all, its index below the count. Here a
 reservoir keeps a slot, and a slot can be in the table and hold a lamp put out: the check asks whether the slot held a
 lamp lit when the reservoir was made. So the reservoirs of frame k are checked at the start of frame k + 1, before its
-lamps change: the framework has waited for frame k's fence, and its lamps are still the lit ones. Frame 0 has no lamp
-lit and no reservoir yet: nothing is checked, and every tile stays grey.</p>
+lamps change. By then the framework has waited for frame k's fence, and its lamps are still the lit ones. Frame 0 has
+no lamp lit and no reservoir yet: nothing is checked, and every tile stays grey.</p>
 <p><strong>The checks, tried on wrong reservoirs.</strong> A check that tests nothing passes on a correct app too. So the checks are
-also tried on six reservoirs, five made wrong one way each and one empty and healthy, each built
-from the first lit slot or the first slot with no lit lamp (found with <code>std::find</code>); each must get exactly its own
+also tried on six reservoirs, five made wrong one way each and one empty and healthy. Each is built
+from the first lit slot or the first slot with no lit lamp (found with <code>std::find</code>). Each must get exactly its own
 problem, the empty one none.</p>
 <p><strong>The CPU reads what the GPU wrote.</strong> <a href="26-images-and-layouts.html#step-15">Lesson 26</a>'s <code>RecordHostReadBarrier</code> (Step 15 there) orders
-the shader's writes before the host's reads; the barrier, then the fence and the wait on it, make them visible to the
-host (<a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16</a>, Step 4); <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13) is needed besides
+the shader's writes before the host's reads. The barrier, then the fence and the wait on it, make them visible to the
+host (<a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16</a>, Step 4). <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13) is needed besides
 when the memory is not coherent. Then a <code>std::span</code> over <code>MappedData()</code>, 65,536
 <code>GpuReservoir</code>s, is read like an array.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The checks without <code>std::isfinite</code>, only the tests below 0?</p><details><summary>The answer</summary><p>Tile 1's NaN passes every test: tile 1 red, 12 of 13 (run b09).</p></details></li><li><p>Without the test below 0?</p><details><summary>The answer</summary><p>Tile 2 red (run b10).</p></details></li><li><p>The lamp tested even when <code>W</code> is 0?</p><details><summary>The answer</summary><p>The empty reservoir, whose slot holds no lit lamp, is called <code>kLampNotLit</code>: tile 6 red (run b11).</p></details></li><li><p>The lamp tested only as a slot of the table, <code>sample</code> below 48, as Lesson 149's rule?</p><details><summary>The answer</summary><p>A slot of a lamp put out gets through: tile 3 red (run b12).</p></details></li><li><p>Without the cap? Without the test of a <code>W</code> with no count?</p><details><summary>The answer</summary><p>Tile 4 red (run b13); tile 5 red (run b14).</p></details></li><li><p>The last frame's reservoirs checked after this frame's lamps change?</p><details><summary>The answer</summary><p>11,676 of frame 2's reservoirs fail, the first for a lamp gone out since, and tile 0 is red (run b15). Step 17's guard left out: 17,549 fail, the first a NaN (run b04); the list taken as slots 0 to 39: 11,822 (run b05).</p></details></li><li><p>The six tried in frame 0 too, one frame run?</p><details><summary>The answer</summary><p>Tiles 4 and 5 come out red in an app otherwise right (<a href="renders/146/frame0.out"><code>renders/frame0.out</code></a>): with no lamp lit, the first lit slot is past the table's end, so those two reservoirs are called <code>kLampNotLit</code> as well. <code>RunApps</code> captures frame 3, so none of its checks sees frame 0.</p></details></li><li><p>No host read barrier?</p><details><summary>The answer</summary><p>Every check passes, and layer 1.4.357 reports nothing (run b17): the course's GPU has one memory type, host-coherent (<a href="renders/146/memory.out"><code>renders/memory.out</code></a>), so no run here can show it missing. Checked only by reading.</p></details></li></ol></div>
-<p><strong>Write</strong> the enum <code>Problem</code> of the README's five bits, the public static <code>Problems()</code>, given a <code>GpuReservoir</code>, a
-<code>std::span</code> of <code>bool</code> and the cap; <code>kSlots</code>; <code>CheckReservoirs()</code>, returning a <code>Result</code> of a <code>uint32_t</code>; in
-<code>ExecuteIteration</code> the checks first and the tiles in the push, and the host read barrier; and in <code>reservoirs.comp</code>,
-pass 1, the tiles.</p>
+<p><strong>Write</strong>:</p>
+<ul>
+<li>the enum <code>Problem</code> of the README's five bits;</li>
+<li>the public static <code>Problems()</code>, given a <code>GpuReservoir</code>, a <code>std::span</code> of <code>bool</code> and the cap;</li>
+<li><code>kSlots</code>;</li>
+<li><code>CheckReservoirs()</code>, returning a <code>Result</code> of a <code>uint32_t</code>;</li>
+<li>in <code>ExecuteIteration</code> the checks first and the tiles in the push, and the host read barrier;</li>
+<li>in <code>reservoirs.comp</code>, pass 1, the tiles.</li>
+</ul>
 <details><summary>Need a reminder? std::find</summary><p><code>std::find(first, last, value)</code> returns an iterator to the first element equal to <code>value</code> between <code>first</code> and <code>last</code>,
 or <code>last</code> when there is none. Take <code>begin()</code> from it and you have its index; <code>last</code> gives the size.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A NaN compared with anything gives false. Which of your five tests let one through, and which one catches it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The reservoirs of frame k name the lamps lit in frame k. Must they be checked before or after this frame's
@@ -5055,8 +5163,8 @@ course's <span class="no-term">reference</span> framework in place of yours, on 
 <p>Then play: App A with <code>--samples 64</code> (Step 6 measured it) or <code>--candidates 4</code>; App B with <code>--candidates 4</code>, or with
 <code>--frames 9</code>, by which every row has been out once.</p>
 <div class="box"><span class="box-title">At work</span><p>This is the first half of ReSTIR, Bitterli et al., 2020: candidates resampled by their unshadowed contribution, one
-shadow ray for the one kept. The second half reuses reservoirs across neighbouring pixels and across frames, so each
-pixel's choice is in effect made over hundreds of candidates for the price of a few: that is why App B stores its
+shadow ray for the one kept. The second half reuses reservoirs across neighbouring pixels and across frames. So each
+pixel's choice is in effect made over hundreds of candidates for the price of a few. That is why App B stores its
 reservoirs, and why a renderer checks them. Lessons 147 and 148 build up to the reuse; Lesson 149 writes the checks
 into the engine.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-19">Mark this step done</button></div>

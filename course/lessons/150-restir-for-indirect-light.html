@@ -114,15 +114,15 @@ Lesson 150b · ReSTIR for indirect light: checked against a reference
 <p>ReSTIR for light that has bounced once. A reservoir now keeps a <strong>sample point</strong>, where a bounce landed, and the light
 leaving it; reusing a neighbour's point means seeing it from here, and the solid angle it covers changes, by the
 <strong>Jacobian</strong>. Measured first, with a program in plain Vulkan: a matte floor under a ceiling panel whose light is known,
-every pixel's exact value worked out on the CPU, four ways of reuse, twenty renders through Lesson 149's
+every pixel's exact value worked out on the CPU. It measures four ways of reuse, twenty renders through Lesson 149's
 <code>EstimateBias</code>, and four mistakes. Then two apps of yours on your framework, checked by <code>RunApps</code>. App A, <strong>the room</strong>:
-a red wall, a green wall and a box under one lamp, whose ceiling gets only light that bounced; three panels show the
-lamp alone (<a href="146-restir-for-direct-light.html">Lesson 146</a>'s reservoir of points on the lamp), one bounce with no reuse (its point's light
-found by <a href="141-multiple-importance-sampling.html">Lesson 141</a>'s MIS), and the same bounce reused from last frame and from neighbours. App B, <strong>the
-check</strong>: the same light in a room with a glass ball (<a href="143-refraction-and-caustics.html">Lesson 143</a>'s refraction), found by ReSTIR and by a
-slow reference, their difference block by block, and the reservoirs read back and checked by
+a red wall, a green wall and a box under one lamp, whose ceiling gets only light that bounced. Three panels show the
+lamp alone (<a href="146-restir-for-direct-light.html">Lesson 146</a>'s reservoir of points on the lamp) and one bounce with no reuse (its point's light
+found by <a href="141-multiple-importance-sampling.html">Lesson 141</a>'s MIS). The third, the same bounce reused from last frame and from neighbours.
+App B, <strong>the check</strong>: the same light in a room with a glass ball (<a href="143-refraction-and-caustics.html">Lesson 143</a>'s refraction), found by
+ReSTIR and by a slow reference, and their difference block by block. It reads the reservoirs back and checks them with
 <a href="149-reservoir-validation.html">Lesson 149</a>'s <code>ValidateReservoirs</code>.</p>
-<p><strong>Time:</strong> about four hours: ten minutes of warm-up, forty-five of reading with measurements, then thirteen steps over
+<p><strong>Time:</strong> about four hours. Ten minutes of warm-up, forty-five of reading with measurements, then thirteen steps over
 two apps, each run.</p>
 <div class="fig"><!-- diagram:l150-route -->
 <svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -162,8 +162,8 @@ two apps, each run.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Lessons 146 and 148 chose among lights, each a fixed point with a known power. Indirect light has no list: it comes
 from wherever a bounce lands. Here the floor, albedo 0.5, lies under a ceiling panel 0.3 above it, from -1.5 to 1.5 in
-x and z, whose leaving radiance is given: 0.16 where x &lt; 0, 0.48 where x &gt;= 0. Each pixel looks straight down from just
-under the panel, so the floor sees only the panel's light: one bounce.</p>
+x and z. The panel's leaving radiance is given: 0.16 where x &lt; 0, 0.48 where x &gt;= 0. Each pixel looks straight down
+from just under the panel, so the floor sees only the panel's light: one bounce.</p>
 <div class="fig"><!-- diagram:l150-bounce -->
 <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l150-bounce" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -195,7 +195,7 @@ under the panel, so the floor sees only the panel's light: one bounce.</p>
   <text x="10" y="314" text-anchor="start" font-size="12" fill="#2D3748">bytes. When it keeps a point, the pixel traces one visibility ray to it, from p.</text>
 </svg></div>
 <p>Each frame, each pixel traces one cosine-weighted bounce. A bounce that hits the panel is a candidate with weight
-<code>p_hat / pdf</code>, which comes to <code>albedo x L</code>, 0.08 or 0.24; a bounce that misses is a candidate too, with weight 0, so
+<code>p_hat / pdf</code>, which comes to <code>albedo x L</code>, 0.08 or 0.24. A bounce that misses is a candidate too, with weight 0. So
 the reservoir starts with a count of 1, the one bounce, before the bounce is traced. The reservoir keeps the point and
 its radiance in place of a light index, so it grows to 32 bytes. Part 1's shader (<a href="renders/150/shaders/shader.comp"><code>renders/shaders/shader.comp</code></a>) keeps
 this reservoir as a struct, <code>Res</code>, of five members in this order: <code>vec4 pointL</code> (the sample point and its radiance),
@@ -236,9 +236,9 @@ angle; seen from here the same point covers another one.</p>
   <text x="10" y="310" text-anchor="start" font-size="12" fill="#2D3748">The neighbour found s with its own bounce. From here, nearer, s covers a larger solid angle: J = 8.9 as drawn.</text>
 </svg></div>
 <p>The <strong>Jacobian</strong> <code>J</code> converts one into the other, and multiplies the neighbour's weight: <code>p_hat here x W x M x J</code>. In
-general <code>J</code> holds a ratio of cosines too; under a panel parallel to the floor the cosine ratio is <code>d_there / d_here</code>
-as well, so <code>J = (d_there / d_here)^3</code>, and a point nearer to this pixel than to the neighbour looks larger from here,
-<code>J &gt; 1</code>; a farther one smaller. Band D leaves <code>J</code> out on purpose, so that its effect can be measured.</p>
+general <code>J</code> holds a ratio of cosines too. Under a panel parallel to the floor the cosine ratio is <code>d_there / d_here</code>
+as well, so <code>J = (d_there / d_here)^3</code>. A point nearer to this pixel than to the neighbour looks larger from here,
+<code>J &gt; 1</code>; a farther one smaller. Band D leaves <code>J</code> out on purpose, so its effect can be measured.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the exact values, and four bands</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
@@ -297,12 +297,12 @@ frames on, each band's 20 means through <code>EstimateBias</code> against the ex
     layer: nothing</code></pre>
 <ul>
 <li>Band A: -0.8%, z -7.86, significant; against its 8-bit expectation, 0.14991, z -0.33. The bias is the image's.</li>
-<li>Band B: -0.1%, z -1.79; band C: +0.4%, z +0.88: no bias twenty renders can see.</li>
+<li>Band B -0.1%, z -1.79, and band C +0.4%, z +0.88: no bias twenty renders can see.</li>
 <li>Band D: -11.5%, z -109.</li>
 </ul>
-<p>The Jacobian is a trade. With it, spatial reuse is right on average and as noisy as no reuse at all; without it, it is
-quiet and 11.5% too dark. Temporal reuse, which reconnects nothing, is both right and quiet here. Without <code>J</code>, each
-neighbour's point is weighed as though this pixel saw it at the neighbour's solid angle: points nearer here are
+<p>The Jacobian is a trade. With it, spatial reuse is right on average and as noisy as no reuse; without it, it is
+quiet and 11.5% too dark. Temporal reuse, which reconnects nothing, is right and quiet here. Without <code>J</code>, each
+neighbour's point is weighed as though this pixel saw it at the neighbour's solid angle. Points nearer here are
 weighed too little, farther ones too much, and here the two did not cancel.</p>
 <p>Then Part 1's shader changed one way at a time:</p>
 <pre><code>3. band C without the Jacobian
@@ -349,8 +349,8 @@ weighed too little, farther ones too much, and here the two did not cancel.</p>
     pixels that differ from the shader as written, bands A to D: 0, 0, 7681, 6546
     layer: nothing</code></pre>
 <p>Bands A and B did not change: band B's count grows by 1 a frame, the one bounce, and after 8 frames it is at most 8.
-Bands C and D changed in 14,227 pixels: each spatial combine adds up to three neighbours' counts to the pixel's own,
-and the next frame's temporal combine takes that sum as last frame's count, so there the cap binds. A history whose
+Bands C and D changed in 14,227 pixels. Each spatial combine adds up to three neighbours' counts to the pixel's own,
+and the next frame's temporal combine takes that sum as last frame's count. So there the cap binds. A history whose
 count is that large outweighs this frame's one bounce almost entirely. Band C's mean <span class="no-term">moved</span> from 0.1497 to 0.1523 and
 its spread from 0.0847 to 0.0957; band D's mean from 0.1342 to 0.1307. App A, below, keeps the cap, and there leaving
 it out shows (Step 6).</p>
@@ -363,16 +363,16 @@ it out shows (Step 6).</p>
 <p>Steps 1 to 4 measured the technique on one floor, with a program in plain Vulkan. Now two apps of yours, on your
 framework, take it into a room, where bounced light is most of what there is to see, and then check it.</p>
 <p><strong>App A, the room.</strong> A small room, open at the front: a white floor, ceiling and back wall, a red wall on the left, a
-green one on the right, and a white box, lit by one square lamp hanging under the ceiling and facing down. The ceiling
-gets none of the lamp's light: all of its light has bounced once, off the floor and the walls, and so has the red and
+green one on the right, and a white box. One square lamp lights it from under the ceiling, facing down. The ceiling
+gets none of the lamp's light: all of its light has bounced once, off the floor and the walls. So has the red and
 green that the white walls pick up near the corners. Each pixel traces with ray queries from a compute shader, in two
 passes a frame, 16 frames. Three panels of the same <span class="no-term">view</span>, 768 by 256:</p>
 <ul>
 <li><strong>left, the lamp alone</strong>: 8 points on the lamp offered to a reservoir, one kept, one shadow ray, as
   <a href="146-restir-for-direct-light.html#step-13">Lesson 146</a>'s App A chose a light (Step 13 there);</li>
-<li><strong>middle, plus one bounce, no reuse</strong>: a cosine-weighted bounce, and the light leaving the point where it lands,
-  found two ways at once, a point on the lamp and a cosine-weighted direction, weighed by the balance heuristic, as
-  <a href="141-multiple-importance-sampling.html#step-14">Lesson 141</a>'s App A weighed them (Step 14 there);</li>
+<li><strong>middle, plus one bounce, no reuse</strong>: a cosine-weighted bounce, and the light leaving the point where it lands.
+  That light is found two ways at once, a point on the lamp and a cosine-weighted direction, weighed by the balance
+  heuristic, as <a href="141-multiple-importance-sampling.html#step-14">Lesson 141</a>'s App A weighed them (Step 14 there);</li>
 <li><strong>right, plus the same bounce, reused</strong>: the bounce's reservoir combined with this pixel's from last frame, then
   with 3 neighbours', each neighbour's weight times <code>J</code>.</li>
 </ul>
@@ -401,13 +401,13 @@ passes a frame, 16 frames. Three panels of the same <span class="no-term">view</
   <text x="10" y="200" text-anchor="start" font-size="12" fill="#2D3748">reused, and the ceiling is smooth. The lamp&#x27;s own light, with the box&#x27;s shadow, is in all three panels.</text>
 </svg></div>
 <p><strong>App B, the check.</strong> The same kind of room with no box, and a glass ball in front, through which the camera sees the
-room upside down: each camera ray is bent where it crosses the ball's <span class="no-term">surface</span>, by
+room upside down. Each camera ray is bent where it crosses the ball's <span class="no-term">surface</span>, by
 <a href="143-refraction-and-caustics.html#step-12">Lesson 143</a>'s law (Step 12 there). The picture is the bounced light alone, found two ways. On the
 left, ReSTIR, as App A's right panel. In the middle, a <strong>reference</strong>: 8 plain bounces a pixel a frame, no reuse,
-averaged over all 32 frames, 256 bounces a pixel in the end: slow, simple, and with nothing to get wrong in reuse. On
+averaged over all 32 frames, 256 bounces a pixel in the end. Slow, simple, and with nothing to get wrong in reuse. On
 the right, the <strong>difference</strong>, block by block: each 8 by 8 block shows ReSTIR's mean over the frames less the
-reference's, on grey. Where ReSTIR is right on average the panel is grey; where it is biased, it is not. And along the
-bottom, five tiles: at the start of each frame the app reads last frame's reservoirs back and runs
+reference's, on grey. Where ReSTIR is right on average the panel is grey; where it is biased, it is not. Along the
+bottom, five tiles. At the start of each frame the app reads last frame's reservoirs back and runs
 <a href="149-reservoir-validation.html#step-8">Lesson 149</a>'s <code>ValidateReservoirs</code> on them (Step 8 there), one tile for each of its five rules.</p>
 <div class="fig"><!-- diagram:l150-check -->
 <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -446,7 +446,7 @@ bottom, five tiles: at the start of each frame the app reads last frame's reserv
 <div class="bite" id="step-6" data-title="Step 6 · Measured: other seeds, and what each mistake looks like">
 <h3><span class="num">Step 6</span>Measured: other seeds, and what each mistake looks like</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A check of a noisy picture is a range, and a range must hold for any correct app, not only for one stream of random
+<p>A check of a noisy picture is a range, and a range must hold for any correct app, not only one stream of random
 numbers. Both apps take a <code>--seed</code>. Each finished app was built once against the course's <span class="no-term">reference</span> framework and
 run as <code>RunApps</code> runs it with the seeds 1 to 10, each region check read as <code>RunApps</code> reads it. Every run is in
 <a href="renders/150/seeds.out"><code>renders/seeds.out</code></a>, each value with its check's range:</p>
@@ -456,10 +456,10 @@ run as <code>RunApps</code> runs it with the seeds 1 to 10, each region check re
 150b --seed 2: 6 of 6 passing. regions: mean 0.4962 [0.486, 0.516], spread 0.0428 [0, 0.06], pixel (532, 236) 26 191 64, pixel (596, 236) 26 191 64, pixel (628, 236) 26 191 64, mean 0.4379 [0.40, 0.47]</code></pre>
 <p>Over the 10 seeds both apps passed every check, App A 8 of 8 and App B 6 of 6, each region inside its range. The
 narrowest margin of all is App B's: the middle of the difference panel ran from 0.4926 to 0.5046 in a range of 0.486 to
-0.516, since a bias the check must see is not much larger than one run's noise there.</p>
+0.516. It is narrow since a bias the check must see is not much larger than one run's noise there.</p>
 <details><summary>Deeper: each check&#x27;s values over the ten seeds</summary><p>App A: the right panel's ceiling spread from 0.0309 to 0.0361 (at most 0.045) and averaged 0.2418 to 0.2464 (0.235 to
-0.26); the middle panel's ceiling spread from 0.1637 to 0.1742 (at least 0.12) and averaged 0.1662 to 0.1738 (0.15 to
-0.19); the green wall 0.2779 to 0.2788 (0.27 to 0.29); the floor in the left panel 0.4420 to 0.4438 (0.42 to 0.47); left
+0.26). The middle panel's ceiling spread from 0.1637 to 0.1742 (at least 0.12) and averaged 0.1662 to 0.1738 (0.15 to
+0.19). The green wall 0.2779 to 0.2788 (0.27 to 0.29); the floor in the left panel 0.4420 to 0.4438 (0.42 to 0.47). Left
 of the box 0.0076 to 0.0100 (at most 0.03); the back wall 0.4276 to 0.4316 (0.41 to 0.45). App B: the reference's spread
 0.0426 to 0.0432 (at most 0.06); the ball's edge 0.4360 to 0.4387 (0.40 to 0.47); the three tiles green for every seed.</p></details>
 <p>Then each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's <span class="no-term">reference</span>
@@ -486,17 +486,23 @@ Lesson 150b · ReSTIR for indirect light: checked against a reference
   5 of 6 passing.   Add --verbose to see the checks that passed.
 exit: 1
 regions: mean 0.4800 [0.486, 0.516], spread 0.0431 [0, 0.06], pixel (532, 236) 26 191 64, pixel (596, 236) 26 191 64, pixel (628, 236) 26 191 64, mean 0.4379 [0.40, 0.47]</code></pre>
-<p>Every lesson's checks fail for its own mistakes: Lesson 150's for a01, a02, a04 to a08, a10, a11, a21, b01 to b07, and
-a20 and b18 at stage 4; Lesson 146's for a12 to a14; Lesson 141's for a16, a17 and a19; Lesson 149's for b08 to b12;
-Lesson 143's for b15 to b17. Six runs pass every check, and are wrong all the same: a03, a09, a15, a18, b13 and b14.
+<p>Every lesson's checks fail for its own mistakes:</p>
+<ul>
+<li>Lesson 150's for a01, a02, a04 to a08, a10, a11, a21, b01 to b07, and a20 and b18 at stage 4;</li>
+<li>Lesson 146's for a12 to a14;</li>
+<li>Lesson 141's for a16, a17 and a19;</li>
+<li>Lesson 149's for b08 to b12;</li>
+<li>Lesson 143's for b15 to b17.</li>
+</ul>
+<p>Six runs pass every check, and are wrong all the same: a03, a09, a15, a18, b13 and b14.
 Each is explained where its rule is, in a By-hand answer of Step 11, 12, 14 or 20. App A's checks cannot see a03 and
 a09, the Jacobian left out and neighbours on another <span class="no-term">surface</span> taken; App B's comparison sees both, as its runs b01
 and b05. The table at the end of this step lists every run.</p>
 <p><strong>The mean of a noisy picture bends.</strong> a16, both of the bounce point's samples counted in full, doubles the light
-leaving every bounce's point on average, yet the middle panel's ceiling <span class="no-term">moved</span> only from 0.1681 to 0.1742, while the
+leaving every bounce's point on average. Yet the middle panel's ceiling <span class="no-term">moved</span> only from 0.1681 to 0.1742, while the
 right panel's went from 0.2460 to 0.3430. The finished app's two panels are two estimates of the same light, by design,
-and their ceilings average 0.1681 and 0.2460. No run here measured the cause apart. The likely one is <code>Put</code>: it cuts a
-bright speck to white before the speck can raise the mean, and it writes each pixel raised to the power 1 / 2.2, and the
+and their ceilings average 0.1681 and 0.2460. No run here measured the cause apart. The likely one is <code>Put</code>. It cuts a
+bright speck to white before the speck can raise the mean. It writes each pixel raised to the power 1 / 2.2, and the
 mean of that power of noisy values is below the power of their mean (arithmetic). Reuse spreads the same light over many
 pixels, so less of it is lost. Each check's range was measured on its own panel.</p>
 <details><summary>Deeper: every run, by lesson</summary><p>The topic is the lesson each mistake belongs to: this lesson's (150), or an older one the apps use. A run named a..
@@ -818,20 +824,20 @@ in every run is in <a href="renders/150/appvariants.out"><code>renders/appvarian
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its room, its numbers, its options, its checks)
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its room, its numbers, its options, its checks),
 and <code>expected.spec</code> (the checks). Each README gives its shader's first lines: the set's bindings, the reservoirs as
 they are stored and the push constants are the contract between the shader and its app. Each README also gives the
 order in which every random number is drawn, since the checks were measured with those numbers.</p>
 <p>Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's <code>FRG::Framework::App</code>
-(<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and submits
+(<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and submits
 one frame, and <code>main.cpp</code> is the one line that runs it. Both trace with ray queries from a compute shader, in two
-passes a frame, as <a href="148-temporal-and-spatial-reuse.html">Lesson 148</a>'s App B did, and both port Lesson 145's reservoir to GLSL, now keeping a
-point and the light leaving it. Each app also uses older lessons, where it needs them:</p>
+passes a frame, as <a href="148-temporal-and-spatial-reuse.html">Lesson 148</a>'s App B did. Both port Lesson 145's reservoir to GLSL, now keeping a point
+and the light leaving it. Each app also uses older lessons, where it needs them:</p>
 <ul>
-<li>App A uses <a href="146-restir-for-direct-light.html">Lesson 146</a> (the lamp's light by resampled importance sampling: points on the lamp offered
-  to a reservoir, each weighed by its target over its pdf, one shadow ray for the one kept) and
-  <a href="141-multiple-importance-sampling.html">Lesson 141</a> (the light leaving a bounce's point, from a point on the lamp and a cosine-weighted
-  direction, each weighed by the balance heuristic).</li>
+<li>App A uses <a href="146-restir-for-direct-light.html">Lesson 146</a> for the lamp's light by resampled importance sampling: lamp points offered to
+  a reservoir, each weighed by its target over its pdf, one shadow ray for the one kept. It uses
+  <a href="141-multiple-importance-sampling.html">Lesson 141</a> for the light leaving a bounce's point, from a point on the lamp and a cosine-weighted
+  direction, each weighed by the balance heuristic.</li>
 <li>App B uses <a href="149-reservoir-validation.html">Lesson 149</a> (<code>ValidateReservoirs</code> on the reservoirs read back, its five rules drawn as five
   tiles) and <a href="143-refraction-and-caustics.html">Lesson 143</a> (Snell's law: the camera's rays bent through a glass ball).</li>
 </ul>
@@ -852,8 +858,8 @@ anything:</p>
 <div class="bite" id="step-8" data-title="Step 8 · App A: the app, its options, and a device that can trace">
 <h3><span class="num">Step 8</span>App A: the app, its options, and a device that can trace</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App A's first form runs: three options of its own, a device that can build acceleration structures and ask ray
-queries from a compute shader, and a frame that clears the whole target to a dark grey until Step 10 draws:</p>
+<p>App A's first form runs, with three options of its own and a device that can build acceleration structures and ask
+ray queries from a compute shader. Its frame clears the whole target to a dark grey until Step 10 draws:</p>
 <pre><code>VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 10 draws
 VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // level 0 and 1 level, layer 0 and 1 layer
 uint32_t seed = 150u, candidates = 8u, neighbours = 3u;                    // the three options' defaults
@@ -868,11 +874,11 @@ device is the one Lesson 148's App A made (<a href="148-temporal-and-spatial-reu
 features, made with <code>CreateDevice</code>. A GPU without one of the six is not chosen. Lesson 126 measured a device without
 <code>rayQuery</code>: the layer reports at the shader's module and stage 4 stops (<a href="126-ray-queries-from-a-compute-shader.html#step-6">Lesson 126</a>, Step 6, its run
 a19).</p>
-<p>The target is in <code>UNDEFINED</code> at the start of every frame: <code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
+<p>The target is in <code>UNDEFINED</code> at the start of every frame. <code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
 takes it to <code>TRANSFER_DST_OPTIMAL</code>, the layout a clear writes in ("imageLayout must be
 VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL",
-<code>VUID-vkCmdClearColorImage-imageLayout-01394</code>, registry 1.4.357), and after the clear to <code>FinalLayout()</code>, the layout the
-framework reads it from.</p>
+<code>VUID-vkCmdClearColorImage-imageLayout-01394</code>, registry 1.4.357). After the clear it takes it to <code>FinalLayout()</code>, the
+layout the framework reads it from.</p>
 <p><strong>Also required.</strong> The class <code>Apps::BounceRoom</code>, final, derived from <code>FRG::Framework::App</code>, in <code>Source/BounceRoom.hpp</code>
 and <code>Source/BounceRoom.cpp</code>, <code>main.cpp</code> only running it (the README's names; <code>RunApps</code> builds every <code>.cpp</code> of
 <code>Source/</code>). One <code>Submit</code> a frame. A step that fails ends <code>Setup</code> with its error, which <code>RunSteps</code> logs
@@ -1309,13 +1315,13 @@ long stored = std::lround(shown * 255.f);                                       
 </code></pre>
 <p><strong>The contract.</strong> <code>Setup</code> gains the picture and a step, <code>"pipeline"</code>: the README's set, the groups and the compute
 pipeline of <code>Shaders/room.comp</code>. Each frame is the README's: two dispatches with their barriers, then one blit.</p>
-<p><strong>Three panels, one <span class="no-term">view</span>.</strong> The picture is 768 by 256, three squares side by side, and every pixel of the left
-square is one invocation: it writes its own pixel and the two at <code>size</code> and <code>2 size</code> to the right. <code>DispatchFor</code>
-(<a href="55-compute-pipelines.html#step-9">Lesson 55</a>, Step 9) of the height by the height in groups of 8 by 8 gives the 32 by 32 groups,
-which <code>ValidateDispatch</code> (<a href="55-compute-pipelines.html#step-11">Lesson 55</a>, Step 11) checks against the device's limits from
+<p><strong>Three panels, one <span class="no-term">view</span>.</strong> The picture is 768 by 256, three squares side by side. Every pixel of the left square
+is one invocation: it writes its own pixel and the two at <code>size</code> and <code>2 size</code> to the right. <code>DispatchFor</code>
+(<a href="55-compute-pipelines.html#step-9">Lesson 55</a>, Step 9) of the height by the height in groups of 8 by 8 gives the 32 by 32 groups.
+<code>ValidateDispatch</code> (<a href="55-compute-pipelines.html#step-11">Lesson 55</a>, Step 11) checks them against the device's limits from
 <code>QueryComputeLimits</code>; a problem there is <code>NotSupported</code>.</p>
 <p><strong>A picture of the app's own.</strong> With <code>--window</code> the target is a swapchain's image, which has no storage usage
-(<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16), so the shader writes an image of the app's own with <code>imageStore</code>, in
+(<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16). So the shader writes an image of the app's own with <code>imageStore</code>, in
 <code>GENERAL</code>, and <code>vkCmdBlitImage</code> copies it onto the target, pixel for pixel. The blit reads the picture as a transfer
 source: without that usage, "srcImage must have been created with the VK_IMAGE_USAGE_TRANSFER_SRC_BIT usage flag set"
 (<code>VUID-vkCmdBlitImage-srcImage-00219</code>, registry 1.4.357).</p>
@@ -1325,9 +1331,9 @@ the frame, the seed, the candidates and the neighbours: five <code>uint</code>s,
 dispatch, and first in the frame, <code>RecordMemoryBarrier</code> (<a href="26-images-and-layouts.html#step-25">Lesson 26</a>, Step 25) from the compute
 shader's storage writes to its storage reads and writes.</p>
 <p><strong>What a ray met.</strong> <code>Trace</code> runs one ray query to its end and returns the custom index of what it met, or -1, how far,
-and the triangle (<code>rayQueryGetIntersectionPrimitiveIndexEXT</code>); <code>HitAt</code> turns that into a point, a normal and a colour
-from the tables. Pass 1 cannot trace the camera's ray again for every neighbour it reads, so pass 0 stores each pixel's
-point (w 1), its normal (w the custom index) and, for now, its colour; pass 0 shows that colour in the left and middle
+and the triangle (<code>rayQueryGetIntersectionPrimitiveIndexEXT</code>). <code>HitAt</code> turns that into a point, a normal and a colour
+from the tables. Pass 1 cannot trace the camera's ray again for every neighbour it reads. So pass 0 stores each pixel's
+point (w 1), its normal (w the custom index) and, for now, its colour. Pass 0 shows that colour in the left and middle
 panels, pass 1 in the right. The sky, black, and the lamp, its light <code>kLe</code>, the README's <code>Le</code>, store a <code>Surface</code> of
 zeros with that colour. <code>Put</code> writes a colour clamped to 0 to 1 and raised to the power 1 / 2.2.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Pixel (92, 163): what does its ray meet?</p><details><summary>The answer</summary><p>The box, custom index 5, in triangle 8: face 8 / 2 = 4, the +z face, at (-0.402, 0.598, -0.05). The box's centre is at z = -0.35 and it is 0.6 deep, so its front is at -0.05.</p></details></li><li><p>No barrier between the two passes?</p><details><summary>The answer</summary><p>Stage 4 stops: the layer reports <code>WRITE_AFTER_WRITE</code> hazards on the picture, the <span class="no-term">surfaces</span> and the reservoirs (Step 6, run a20). Every region of that run's picture has the finished app's value: only the layer can tell.</p></details></li><li><p>No barrier first in the frame?</p><details><summary>The answer</summary><p>Not measured in this app. Last frame's pass 1 wrote the part this frame reads; Lesson 148 measured its own app without it, and every check passed (<a href="148-temporal-and-spatial-reuse.html#step-6">Lesson 148</a>, Step 6, its run a15). Checked only by reading.</p></details></li><li><p>The dispatch sized by the picture, 768 by 256?</p><details><summary>The answer</summary><p>96 by 32 groups, three times the work: two of every three invocations are outside the <span class="no-term">view</span>, and must return before they write anything. Not measured; checked only by reading.</p></details></li></ol></div>
@@ -1820,7 +1826,7 @@ Lesson 150a · ReSTIR for indirect light: the room
 <h3><span class="num">Step 11</span>The lamp's light: a reservoir of points on it</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p><code>room.comp</code>: light. At each point the camera sees, 8 points on the lamp are offered to a reservoir, each weighed by
-its target over its pdf; one is kept, and one shadow ray towards it says whether its light arrives, weighed by <code>W</code>.
+its target over its pdf. One is kept, and one shadow ray towards it says whether its light arrives, weighed by <code>W</code>.
 This is Lesson 146's resampled importance sampling (<a href="146-restir-for-direct-light.html#step-13">Lesson 146</a>, Step 13 there), with points on
 a square in place of lights from a list. It is the left panel; for now the middle and right panels show it too. The
 first point offered at Step 10's pixel (<code>Luminance</code> and <code>kLe</code> are the README's, in C++):</p>
@@ -1924,7 +1930,7 @@ From Step 13 this frame's bounce is combined with last frame's: if both were the
 nothing new.</p>
 <p><strong>The target and the pdf.</strong> Every point of the lamp is as likely as any other, so a point's pdf is <code>1 / area</code>, 4, and
 its weight, the target over the pdf, is the target times the area. The target is the light the point would bring if
-nothing were in the way: cos at the pixel's point, cos' at the lamp, which faces down, each counted as 0 when it is not
+nothing were in the way: cos at the pixel's point, cos' at the lamp, which faces down. Each counts as 0 when it is not
 above 0. <code>W</code> is Lesson 145's (<a href="145-reservoir-storage.html#step-9">Lesson 145</a>, Step 9), and 0 when nothing was kept.</p>
 <p><strong>One shadow ray</strong>, from <code>OffsetRayOrigin(p, n)</code> (<a href="129-traced-shadow-integration.html#step-8">Lesson 129</a>, Step 8) towards the kept point, to <code>1
 - 1e-4</code> of its distance, since the point lies on the lamp. The box's shadow is where these rays meet the box. Pass 0
@@ -1932,10 +1938,16 @@ stores the light in the <code>Surface</code>, in place of Step 10's flat colour.
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Each point weighed by its target alone, not its target times 0.25?</p><details><summary>The answer</summary><p>Every weight is 4 times as large, and so are the sum and <code>W</code>: this pixel 0.8601. Over the floor in front 0.8341 where 0.4442 is right, and "The lamp's own light on the floor" fails (Step 6, run a12, 5 of 8).</p></details></li><li><p><code>W</code> as the sum over the target kept, without the count?</p><details><summary>The answer</summary><p>8 times as large: this pixel white. The floor 0.9884, and the same check fails (run a13, 5 of 8).</p></details></li><li><p>The keep test reversed, <code>u x sum &gt; weight</code>?</p><details><summary>The answer</summary><p>Every check passed: the floor 0.4427, the box's shadow 0.0115 (run a15). The eight targets above run from 3.06 to 3.43: on this floor every point of the lamp brings nearly the same light, so keeping the wrong one costs little. Checked only by reading.</p></details></li><li><p>No shadow ray for the kept point?</p><details><summary>The answer</summary><p>The box casts no shadow: 0.2044 left of the box where 0.0100 is right, and "The box casts its shadow" fails (run a14, 7 of 8).</p></details></li><li><p>A pixel on the ceiling: what is its <code>W</code>?</p><details><summary>The answer</summary><p>0. The lamp hangs at y = 1.98, below the ceiling, and faces down: cos' is 0 for every point, every target is 0, nothing is kept, and the pixel is black. The ceiling gets no light until Step 12.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The stream's four arguments and the README's order of the numbers: the checks' ranges were
 measured with them, and seeds 1 to 10 passed (Step 6). No run here changed them, so they are checked only by reading.</p>
-<p><strong>Write</strong> in <code>room.comp</code>: <code>Luminance</code>; <code>PcgHash</code>, <code>NextUint</code>, <code>NextFloat</code> and <code>PixelRng</code>, Lesson 139's in GLSL
-(<a href="139-random-numbers-per-pixel.html#step-9">Lesson 139</a>, Step 9); <code>OffsetRayOrigin</code>, Lesson 129's; <code>Visible</code>, <code>LampPoint</code> and <code>Geometry</code>, the
-<code>cos x cos' / d^2</code> of a point and a lamp point; the struct <code>LampPick</code> and <code>Direct</code>; and in <code>main</code> the stream, made once.
-GLSL keeps <code>sample</code> as a word of its own: call the kept point <code>y</code>.</p>
+<p><strong>Write</strong> in <code>room.comp</code>:</p>
+<ul>
+<li><code>Luminance</code>;</li>
+<li><code>PcgHash</code>, <code>NextUint</code>, <code>NextFloat</code> and <code>PixelRng</code>, Lesson 139's in GLSL (<a href="139-random-numbers-per-pixel.html#step-9">Lesson 139</a>, Step 9);</li>
+<li><code>OffsetRayOrigin</code>, Lesson 129's;</li>
+<li><code>Visible</code>, <code>LampPoint</code> and <code>Geometry</code>, the <code>cos x cos' / d^2</code> of a point and a lamp point;</li>
+<li>the struct <code>LampPick</code> and <code>Direct</code>;</li>
+<li>and in <code>main</code> the stream, made once.</li>
+</ul>
+<p>GLSL keeps <code>sample</code> as a word of its own: call the kept point <code>y</code>.</p>
 <details><summary>Need a reminder? inout in GLSL</summary><p>A GLSL function's parameter is a copy unless it is marked: <code>inout uint rng</code> copies the stream's state in, and copies
 it back when the function returns. <code>NextFloat</code> must take the stream so, or every call returns the same number.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A point's pdf is 1 over the lamp's area. What is its weight, the target over the pdf, in terms of the area?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>In the table, is <code>u</code> multiplied by the sum before the point's weight is added, or after?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/150a/Source/Shaders/room.comp</code></p><pre><code>#version 460
@@ -2193,8 +2205,8 @@ light <code>L</code> leaving <code>s</code> towards the pixel's point <code>p</c
 between its normal and the way to <code>s</code>. The bounce's direction is cosine-weighted
 (<a href="131-traced-ambient-occlusion.html#step-13">Lesson 131</a>, Step 13), pdf <code>cos / pi</code>, so its weight <code>p_hat / pdf</code> is <code>Luminance(L) x pi</code>.</p>
 <p>The bounce is one candidate, wherever it lands: the fresh reservoir counts 1 before the bounce is traced. A bounce that
-leaves through the open front, or meets the lamp, offers nothing, a weight of 0: the lamp's own light is the left
-panel's, and a bounce that brought it too would add it a second time (no run here does that: checked only by reading).
+leaves through the open front, or meets the lamp, offers nothing, a weight of 0, since the lamp's own light is the left
+panel's. A bounce that brought it too would add it a second time (no run here does that; checked only by reading).
 So <code>Offer</code> here only adds the weight and keeps the point when <code>u x sum &lt; weight</code>; the count is set where candidates are
 counted, unlike Lesson 145's <code>UpdateReservoir</code> (<a href="145-reservoir-storage.html#step-8">Lesson 145</a>, Step 8). <code>Finalize</code> gives <code>W = sum /
 (count x target kept)</code>, 0 when the count is 0 or the target kept is not above 0. The pixel's bounced light is <code>albedo /
@@ -2202,9 +2214,9 @@ pi x L x cos x W</code>.</p>
 <p>The light leaving <code>s</code> is found two ways at once, as <a href="141-multiple-importance-sampling.html#step-14">Lesson 141</a>'s App A found a plate's (Step 14
 there). A point on the lamp, with a shadow ray, is good where the lamp looks small; a cosine-weighted direction that
 happens to meet the lamp is good where it looks large, close by. The balance heuristic weighs each sample by its pdf
-over the sum of both, and both pdfs must be per solid angle, that is, per steradian, the unit of solid angle: the lamp
-point's is <code>d^2 / (cos' x area)</code> (<a href="141-multiple-importance-sampling.html#step-13">Lesson 141</a>, Step 13 there turns 1 / area into it), the
-direction's <code>cos / pi</code>. Each sample is <code>albedo / pi x kLe x cos / pdf</code>, times its share; the direction counts only when
+over the sum of both. Both pdfs must be per solid angle, per steradian, the unit of solid angle. The lamp point's is
+<code>d^2 / (cos' x area)</code> (<a href="141-multiple-importance-sampling.html#step-13">Lesson 141</a>, Step 13 there turns 1 / area into it), the direction's
+<code>cos / pi</code>. Each sample is <code>albedo / pi x kLe x cos / pdf</code>, times its share; the direction counts only when
 it meets the lamp from below, its y above 0, since the lamp sends light down only.</p>
 <p>Pass 1 combines, as Lesson 145's <code>CombineReservoirs</code> (<a href="145-reservoir-storage.html#step-10">Lesson 145</a>, Step 10): another
 reservoir's point is offered as one candidate with the weight <code>target here x W x M x J</code>, <code>M</code> its count, and then the
@@ -2244,15 +2256,26 @@ reference uses the same fact.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.4" data-tol="0.001"><div class="practice-q"><p><strong>A share.</strong> At a bounce's point the lamp point's pdf is 0.2 a steradian and the cosine-weighted pdf towards it is
 0.3. What is the lamp point's share?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Its own pdf over the sum of both.</p></div><div class="frg-full"><p><code>0.2 / (0.2 + 0.3) = 0.4</code>. Here the lamp looks large, and the direction's sample would get the larger share when it
 meets the lamp.</p></div></details></div>
-<p><strong>Write</strong> in <code>room.comp</code>: the README's <code>StoredReservoir</code> and its buffer, binding 2; <code>CosineDirection</code>, given a normal
-and the stream; <code>Bounced</code>, given the bounce's hit, its origin and the stream, the light leaving it; the struct
-<code>Reservoir</code>, with <code>Empty</code>, <code>Stored</code>, <code>Offer</code>, <code>Finalize</code>, <code>Combine</code>, <code>Target</code> and <code>Shade</code>; in pass 0, after <code>Direct</code>,
-the fresh reservoir, stored at part 0 at the pixel's index, and the middle panel, the lamp's light plus <code>Shade</code> of it;
-in pass 1 the pixel's part 0 reservoir combined into an empty one, finalised, and shaded in the right panel if its
-point is visible. Its edge cases: the fresh count is 1 whatever the bounce met; a bounce that meets nothing within
-10, or the lamp, offers nothing; the fresh offer's <code>u</code> is 0 and draws no number; a cosine not above 0 gives a target
-of 0, and a lamp point behind either <span class="no-term">surface</span> no sample; a stored <code>W</code> not above 0 gives a target of 0 in a combine,
-and <code>Shade</code> black; the sky and the lamp store an empty reservoir and show their own colour on the right.</p>
+<p><strong>Write</strong> in <code>room.comp</code>:</p>
+<ul>
+<li>the README's <code>StoredReservoir</code> and its buffer, binding 2;</li>
+<li><code>CosineDirection</code>, given a normal and the stream;</li>
+<li><code>Bounced</code>, given the bounce's hit, its origin and the stream, the light leaving it;</li>
+<li>the struct <code>Reservoir</code>, with <code>Empty</code>, <code>Stored</code>, <code>Offer</code>, <code>Finalize</code>, <code>Combine</code>, <code>Target</code> and <code>Shade</code>;</li>
+<li>in pass 0, after <code>Direct</code>, the fresh reservoir, stored at part 0 at the pixel's index, and the middle panel, the
+  lamp's light plus <code>Shade</code> of it;</li>
+<li>in pass 1 the pixel's part 0 reservoir combined into an empty one, finalised, and shaded in the right panel if its
+  point is visible.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>the fresh count is 1 whatever the bounce met;</li>
+<li>a bounce that meets nothing within 10, or the lamp, offers nothing;</li>
+<li>the fresh offer's <code>u</code> is 0 and draws no number;</li>
+<li>a cosine not above 0 gives a target of 0, and a lamp point behind either <span class="no-term">surface</span> no sample;</li>
+<li>a stored <code>W</code> not above 0 gives a target of 0 in a combine, and <code>Shade</code> black;</li>
+<li>the sky and the lamp store an empty reservoir and show their own colour on the right.</li>
+</ul>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A bounce that meets no wall not counted: the count set to 1 only on a hit?</p><details><summary>The answer</summary><p>Too bright. Measured on the finished app: the right panel's ceiling 0.3013 where 0.2460 is right, and "Reuse keeps the ceiling's brightness" fails (Step 6, run a06, 7 of 8).</p></details></li><li><p><code>Offer</code> adding 1 to the count, as <code>UpdateReservoir</code> does?</p><details><summary>The answer</summary><p>A bounce that lands counts 2, and its <code>W</code> is halved, 3.05 at pixel (128, 15): the ceiling 0.1238 on the right and 0.1227 in the middle (run a07, 4 of 8).</p></details></li><li><p>The candidate weighed by its target, not its target over its pdf?</p><details><summary>The answer</summary><p><code>W</code> comes out 1 for every bounce that lands, where <code>pi / cos</code> belongs, 6.10 above: the ceiling 0.1246 on the right, 0.0826 in the middle (run a08, 3 of 8).</p></details></li><li><p>The lamp's pdf at <code>s</code> left as 1 / area, 4?</p><details><summary>The answer</summary><p>At the <code>s</code> above 8.20 belongs, and the sample comes out about twice too large: the middle panel's ceiling 0.3064 where 0.1681 is right (run a17, 3 of 8).</p></details></li><li><p>Each sample weighed by the other's share?</p><details><summary>The answer</summary><p>The lamp point's sample above gets 0.031 where 0.969 belongs: the middle panel's ceiling 0.0362 (run a19, 5 of 8).</p></details></li><li><p>Both samples counted in full, no shares?</p><details><summary>The answer</summary><p>The green wall 0.3005 where 0.2788 is right, "The bounce point's light is counted once" fails, and the right panel's ceiling is 0.3430 (run a16, 4 of 8).</p></details></li><li><p>The direction's sample left out altogether?</p><details><summary>The answer</summary><p>Every check passed, the ceiling 0.2403 (run a18): nothing in the room is close enough to the lamp for it to look large, so next to the lamp point's sample the direction brings little. Checked only by reading.</p></details></li><li><p>The combine's count not summed?</p><details><summary>The answer</summary><p>Every combined reservoir counts 0, and <code>Finalize</code> gives a <code>W</code> of 0: the right panel's ceiling black, 0.0000 (run a05, 5 of 8).</p></details></li><li><p>The visibility ray to the point's full distance?</p><details><summary>The answer</summary><p>It meets the wall the point lies on, and many points count as hidden: the ceiling 0.2028, and "Reuse quiets the ceiling" fails with 0.0987 (run a21, 6 of 8).</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The fresh reservoir counts 1 whatever the bounce met. Which function must then leave the count alone?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Lesson 141's App A weighed two samples at a plate the same way. Which of its two pdfs was per area before it was
 converted?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/150a/Source/Shaders/room.comp</code></p><pre><code>#version 460
@@ -2635,11 +2658,11 @@ Lesson 150a · ReSTIR for indirect light: the room
 <div class="bite" id="step-13" data-title="Step 13 · Last frame&#x27;s reservoir, and the cap">
 <h3><span class="num">Step 13</span>Last frame's reservoir, and the cap</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>Temporal reuse. From frame 1 on, pass 0 combines the fresh reservoir with this pixel's result from last frame; pass 1
+<p>Temporal reuse. From frame 1 on, pass 0 combines the fresh reservoir with this pixel's result from last frame. Pass 1
 now stores its result, its count cut to at most 20, for the next frame to read.</p>
 <p><strong>The maths, whole.</strong> The reservoirs are in three parts. Frame f's results go to part <code>1 + f % 2</code>; frame f reads last
 frame's from part <code>1 + (f + 1) % 2</code>, which frame f - 1 wrote; part 0 holds this frame's reservoirs between the
-passes. A pixel's pass 1 reads other pixels' part 0 while it writes its own result: if the result went to part 0 too,
+passes. A pixel's pass 1 reads other pixels' part 0 while it writes its own result. If the result went to part 0 too,
 a neighbour could read it already combined, or not yet, by chance of who ran first. Lesson 148's apps took turns the
 same way (<a href="148-temporal-and-spatial-reuse.html#step-12">Lesson 148</a>, Step 12 there).</p>
 <div class="fig"><!-- diagram:l150-frame -->
@@ -2681,15 +2704,20 @@ point's target here; then <code>Finalize</code>. The camera never <span class="n
 this frame's <code>p</code>: no reprojection, and it covers the same solid angle, so <code>J</code> is 1. Each combine draws its <code>u</code> from
 the stream, in that order. Frame 0 has no last frame: nothing has been written to the result parts yet, and the
 combined reservoir is the fresh one.</p>
-<p>Each frame a reservoir takes in last frame's count and, from Step 14, three neighbours': its count can grow fourfold a
+<p>Each frame a reservoir takes in last frame's count and, from Step 14, three neighbours'. Its count can grow fourfold a
 frame, and so large a history outweighs this frame's one bounce (Step 4 measured it). So before a result is stored its
 count is cut to <code>kCap</code>, 20. <code>W</code> was worked out before the cut, so the reservoir's light is unchanged; only how much it
 weighs next time is.</p>
 <p>Pixel (128, 15) again, in frame 1. Its new bounce also lands on the green wall, lower down, with a target of 0.0505 and
 a <code>W</code> of 4.19; <code>fresh</code> is that reservoir, and <code>old</code> is Step 12's, as frame 0 stored it. The functions are Step 12's, in
-C++: <code>Empty()</code> is a reservoir that holds nothing; <code>Stored(r)</code> is <code>r</code> as the buffer keeps it; <code>Combine(into, other,
-target, J, u)</code> takes the stored reservoir <code>other</code> into <code>into</code> as one candidate, given its point's target here, the
-Jacobian and the random number of its keep test; <code>Finalize</code> works out <code>W</code>:</p>
+C++:</p>
+<ul>
+<li><code>Empty()</code> is a reservoir that holds nothing;</li>
+<li><code>Stored(r)</code> is <code>r</code> as the buffer keeps it;</li>
+<li><code>Combine(into, other, target, J, u)</code> takes the stored reservoir <code>other</code> into <code>into</code> as one candidate, given its
+  point's target here, the Jacobian and the random number of its keep test;</li>
+<li><code>Finalize</code> works out <code>W</code>.</li>
+</ul>
 <pre><code>Reservoir combined = Empty();
 Combine(combined, Stored(fresh), 0.0505f, 1.f, 0.247f);   // this frame's bounce first: 0.0505 x 4.19 x 1 = 0.211, kept
 Combine(combined, old, 0.0982f, 1.f, 0.281f);             // then last frame's: 0.0982 x 6.10 x 1 = 0.599; 0.281 x 0.811 &lt; 0.599, kept
@@ -2704,13 +2732,22 @@ combined.count = std::min(combined.count, 20u);           // 2: the cap does not
 neighbours it binds from the third frame.</p></div></details></div>
 <div class="practice frg-question" data-answer="2" data-tol="0.001"><div class="practice-q"><p><strong>W after a combine.</strong> A combined reservoir has a sum of 0.9 and a count of 3, and kept a point whose target here is
 0.15. What is its <code>W</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The sum over the count times the target kept.</p></div><div class="frg-full"><p><code>0.9 / (3 x 0.15) = 2</code>.</p></div></details></div>
-<p><strong>Write</strong> in <code>room.comp</code>: <code>kCap</code>; in <code>main</code>, <code>pixels</code>, the size squared, and where this frame's part and last
-frame's start; in pass 0, after <code>Finalize</code> of the fresh reservoir, the combined one, stored at part 0 in place of the
-fresh one; in pass 1, after the visibility ray, the cut and the store at this frame's part. Its edge cases: on frame 0
-the combined reservoir is the fresh one, and no <code>u</code> is drawn; last frame's <code>W</code> not above 0 gives a target of 0, and
-its count is still added; the middle panel still shades the fresh reservoir, not the combined one; the count is cut
-after <code>Finalize</code>, and before the store; the sky and the lamp store an empty reservoir at this frame's part too.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>No temporal reuse at all?</p><details><summary>The answer</summary><p>Measured on the finished app: the right panel's ceiling spreads by 0.1007 where 0.0334 is right, and averages 0.2251: "Reuse quiets the ceiling" and "Reuse keeps the ceiling's brightness" fail (Step 6, run a01, 6 of 8).</p></details></li><li><p>The middle panel shaded with the combined reservoir too?</p><details><summary>The answer</summary><p>It is smooth where the check wants grain, 0.0302, and averages 0.2466: "Without reuse the middle panel stays grainy" fails (run a11, 6 of 8).</p></details></li><li><p>The stored count not cut?</p><details><summary>The answer</summary><p>The back wall in the right panel 0.5220 where 0.4306 is right, and "A stored reservoir counts at most 20 candidates" fails (run a10, 6 of 8). App B reads the counts back and checks them against the same 20.</p></details></li><li><p>The count cut before <code>Finalize</code>?</p><details><summary>The answer</summary><p><code>W</code> would divide by 20 where the true count belongs: with a count of 84, 4.2 times too large. Not measured; checked only by reading.</p></details></li></ol></div>
+<p><strong>Write</strong> in <code>room.comp</code>:</p>
+<ul>
+<li><code>kCap</code>;</li>
+<li>in <code>main</code>, <code>pixels</code>, the size squared, and where this frame's part and last frame's start;</li>
+<li>in pass 0, after <code>Finalize</code> of the fresh reservoir, the combined one, stored at part 0 in place of the fresh one;</li>
+<li>in pass 1, after the visibility ray, the cut and the store at this frame's part.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>on frame 0 the combined reservoir is the fresh one, and no <code>u</code> is drawn;</li>
+<li>last frame's <code>W</code> not above 0 gives a target of 0, and its count is still added;</li>
+<li>the middle panel still shades the fresh reservoir, not the combined one;</li>
+<li>the count is cut after <code>Finalize</code>, and before the store;</li>
+<li>the sky and the lamp store an empty reservoir at this frame's part too.</li>
+</ul>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>No temporal reuse at all?</p><details><summary>The answer</summary><p>Measured on the finished app, the right panel's ceiling spreads by 0.1007 where 0.0334 is right, and averages 0.2251. "Reuse quiets the ceiling" and "Reuse keeps the ceiling's brightness" fail (Step 6, run a01, 6 of 8).</p></details></li><li><p>The middle panel shaded with the combined reservoir too?</p><details><summary>The answer</summary><p>It is smooth where the check wants grain, 0.0302, and averages 0.2466: "Without reuse the middle panel stays grainy" fails (run a11, 6 of 8).</p></details></li><li><p>The stored count not cut?</p><details><summary>The answer</summary><p>The back wall in the right panel 0.5220 where 0.4306 is right, and "A stored reservoir counts at most 20 candidates" fails (run a10, 6 of 8). App B reads the counts back and checks them against the same 20.</p></details></li><li><p>The count cut before <code>Finalize</code>?</p><details><summary>The answer</summary><p><code>W</code> would divide by 20 where the true count belongs: with a count of 84, 4.2 times too large. Not measured; checked only by reading.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Frame 0 has no last frame. What must the part that pass 1 reads hold then?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>After <code>Finalize</code>, which of a reservoir's numbers still uses the count?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/150a/Source/Shaders/room.comp</code></p><pre><code>#version 460
 #extension GL_EXT_ray_query : require
 
@@ -3108,7 +3145,7 @@ Lesson 150a · ReSTIR for indirect light: the room
 neighbours' from part 0.</p>
 <p><strong>The maths, whole.</strong> The combine is Step 12's; what is new is that the point was found from somewhere else. Seen
 from the neighbour's point on the room, nearer or farther, at another angle, the sample point covered one solid
-angle; seen from here it covers another, and the weight the neighbour gave it was in its own (Step 2). <code>J</code> is the
+angle. Seen from here it covers another, and the weight the neighbour gave it was in its own (Step 2). <code>J</code> is the
 ratio. With <code>a = here - s</code> and <code>b = there - s</code>, <code>s</code> the sample point and <code>ns</code> its normal (the figure's <code>d_here</code> is
 <code>|a|</code>, its <code>d_there</code> <code>|b|</code>):</p>
 <p><code>J = (cos at s towards here / cos at s towards there) x (|b|^2 / |a|^2)</code></p>
@@ -3144,12 +3181,12 @@ point.</p>
 </svg></div>
 <p>A neighbour is a random pixel within 10 in x and y: two numbers for its place, each giving <code>int(number x 21) - 10</code>, and
 a third for its combine. A neighbour outside the <span class="no-term">view</span>, or equal to the pixel, is skipped, and still uses its three
-numbers. One that saw the sky or the lamp is skipped too, and so is one on another <span class="no-term">surface</span>: its bounces left towards
-the directions above that <span class="no-term">surface</span>, not this one, and its candidates are not candidates here. The pixel takes a
-neighbour only when their normals' dot is at least 0.9 and the neighbour's point lies within 0.05 of the pixel's plane,
-as <a href="148-temporal-and-spatial-reuse.html#step-17">Lesson 148</a>'s App B kept to its own height (Step 17 there). Then <code>Finalize</code>, the visibility ray,
-the cut and the store, as Step 13: the result that next frame reads has taken in three neighbours this frame, which is
-what makes the cap bind.</p>
+numbers. One that saw the sky or the lamp is skipped too, and so is one on another <span class="no-term">surface</span>. Its bounces left towards
+the directions above that <span class="no-term">surface</span>, not this one: its candidates are not candidates here. The pixel takes a
+neighbour only when their normals' dot is at least 0.9 and the neighbour's point lies within 0.05 of the pixel's plane.
+<a href="148-temporal-and-spatial-reuse.html#step-17">Lesson 148</a>'s App B kept to its own height the same way (Step 17 there). Then <code>Finalize</code>, the
+visibility ray, the cut and the store, as Step 13: the result that next frame reads has taken in three neighbours this
+frame, which is what makes the cap bind.</p>
 <p>Pixel (128, 15) in frame 0. Its third neighbour is pixel (125, 11), a few pixels away on the ceiling, whose
 bounce landed on the red wall; its target seen from here is 0.0253, its <code>W</code> 7.24 and its count 1:</p>
 <pre><code>glm::vec3 here{0.0044f, 2.f, 0.6910f}, there{-0.0215f, 2.f, 0.7840f};   // pixel (128, 15)'s point, and neighbour (125, 11)'s
@@ -3177,11 +3214,15 @@ neighbour is left out. Its bounces left from 1.2 higher, and saw another room.</
 In frame 2, what is its count before the cut?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Pass 0 adds the fresh 1 to last frame's count; pass 1 adds three neighbours' part 0 counts, each the same.</p></div><div class="frg-full"><p>Pass 0: <code>20 + 1 = 21</code>. Pass 1: <code>4 x 21 = 84</code>, cut to 20. With no cap the counts would run 4, 20, 84, 340 and on, to
 5,726,623,060 after the 16th frame, more than a <code>uint</code> holds.</p></div></details></div>
 <p><strong>Write</strong> in <code>room.comp</code>: <code>kRadius</code>; <code>Jacobian</code>, given here, there, the sample point and its normal; and in pass 1,
-after the pixel's own <code>Combine</code>, the neighbours. Its edge cases: a neighbour outside the <span class="no-term">view</span> or equal to the
-pixel is skipped after its three numbers are drawn; a neighbour whose stored point has a w of 0 saw the sky or the
-lamp; the two tests of the <span class="no-term">surface</span>; a neighbour's <code>W</code> not above 0 gives a target of 0 and a <code>J</code> of 1, and its
-count is still added; <code>J</code> takes the neighbour's point on the room, from the <span class="no-term">surfaces</span>, not the pixel's.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Two of pixel (128, 15)'s three neighbours hold a <code>W</code> of 0: their bounces brought nothing. Are they left out?</p><details><summary>The answer</summary><p>No. Each is a candidate here of weight 0, and its count is added: the count is 4, the sum 0.599 + 0.185 = 0.784, and <code>W</code> = 0.784 / (4 x 0.0253) = 7.76, with the red wall's point kept.</p></details></li><li><p>No neighbour taken in?</p><details><summary>The answer</summary><p>The right panel's ceiling spreads by 0.0552, Step 13's value, and "Reuse quiets the ceiling" fails (Step 6, run a02, 7 of 8).</p></details></li><li><p>The Jacobian upside down, here and there swapped?</p><details><summary>The answer</summary><p>The right panel's ceiling 0.2702 where 0.2460 is right, and its spread 0.0511: both of its checks fail (run a04, 6 of 8). In App B the difference panel comes out 0.6385 where 0.5036 is right (run b02).</p></details></li><li><p>A neighbour's weight not multiplied by <code>J</code> at all?</p><details><summary>The answer</summary><p>App A's checks cannot see it: the ceiling 0.2508, inside one picture's noise (run a03, 8 of 8). App B's comparison can: its difference panel 0.4800, below the 0.4926 to 0.5046 that 10 seeds of the right app gave (run b01).</p></details></li><li><p>Neighbours on another <span class="no-term">surface</span> not left out?</p><details><summary>The answer</summary><p>App A passes again, the ceiling 0.2453 (run a09); App B's difference panel 0.4264, too dark (run b05).</p></details></li></ol></div>
+after the pixel's own <code>Combine</code>, the neighbours. Its edge cases:</p>
+<ul>
+<li>a neighbour outside the <span class="no-term">view</span> or equal to the pixel is skipped after its three numbers are drawn;</li>
+<li>a neighbour whose stored point has a w of 0 saw the sky or the lamp;</li>
+<li>the two tests of the <span class="no-term">surface</span>;</li>
+<li>a neighbour's <code>W</code> not above 0 gives a target of 0 and a <code>J</code> of 1, and its count is still added;</li>
+<li><code>J</code> takes the neighbour's point on the room, from the <span class="no-term">surfaces</span>, not the pixel's.</li>
+</ul>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Two of pixel (128, 15)'s three neighbours hold a <code>W</code> of 0: their bounces brought nothing. Are they left out?</p><details><summary>The answer</summary><p>No. Each is a candidate here of weight 0, and its count is added. The count is 4, the sum 0.599 + 0.185 = 0.784, and <code>W</code> = 0.784 / (4 x 0.0253) = 7.76, with the red wall's point kept.</p></details></li><li><p>No neighbour taken in?</p><details><summary>The answer</summary><p>The right panel's ceiling spreads by 0.0552, Step 13's value, and "Reuse quiets the ceiling" fails (Step 6, run a02, 7 of 8).</p></details></li><li><p>The Jacobian upside down, here and there swapped?</p><details><summary>The answer</summary><p>The right panel's ceiling 0.2702 where 0.2460 is right, and its spread 0.0511: both of its checks fail (run a04, 6 of 8). In App B the difference panel comes out 0.6385 where 0.5036 is right (run b02).</p></details></li><li><p>A neighbour's weight not multiplied by <code>J</code> at all?</p><details><summary>The answer</summary><p>App A's checks cannot see it: the ceiling 0.2508, inside one picture's noise (run a03, 8 of 8). App B's comparison can: its difference panel 0.4800, below the 0.4926 to 0.5046 that 10 seeds of the right app gave (run b01).</p></details></li><li><p>Neighbours on another <span class="no-term">surface</span> not left out?</p><details><summary>The answer</summary><p>App A passes again, the ceiling 0.2453 (run a09); App B's difference panel 0.4264, too dark (run b05).</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>J</code> takes four points and directions. Which of them comes from the <span class="no-term">surfaces</span>, and which from the reservoir?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>GLSL compares two <code>ivec2</code>s with <code>==</code>, and <code>continue</code> skips to the next neighbour. What must be drawn before the
 <code>continue</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/150a/Source/Shaders/room.comp</code></p><pre><code>#version 460
 #extension GL_EXT_ray_query : require
@@ -3737,8 +3778,8 @@ Lesson 150b · ReSTIR for indirect light: checked against a reference
 <h3><span class="num">Step 16</span>The room, the buffers, the pipeline, drawn flat</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>App B's room and everything its frames use, in one step, since App A has shown each piece: the scene, four buffers, the
-set of six bindings, the pipeline, the two passes, and <code>check.comp</code>, new, which draws the room flat in the left and
-middle panels and grey, 0.5, in the right. The sizes, for the 768 by 256 the checks run at:</p>
+set of six bindings, the pipeline, the two passes, and <code>check.comp</code>, new. It draws the room flat in the left and middle
+panels and grey, 0.5, in the right. The sizes, for the 768 by 256 the checks run at:</p>
 <pre><code>uint32_t pixels = 256u * 256u;                                                        // 65536
 uint32_t headerBytes = 3u * pixels * uint32_t(sizeof(PathTracing::GpuReservoir));     // 3145728: three parts of 16-byte headers
 uint32_t pointBytes = 3u * pixels * 48u;                                              // 9437184: the sample points beside them
@@ -3751,11 +3792,11 @@ long grey = std::lround(0.5f * 255.f);                                          
 six bindings and the pipeline of <code>Shaders/check.comp</code>. Each frame is App A's, and <code>check.comp</code> draws the room flat.</p>
 <p><strong>A header the CPU can read.</strong> Step 20 reads every reservoir back and gives it to Lesson 149's <code>ValidateReservoirs</code>,
 which takes a span of <code>GpuReservoir</code> (<a href="145-reservoir-storage.html#step-11">Lesson 145</a>, Step 11): the sample, the sum, the count and
-<code>W</code>. So the reservoir is split in two: that header, whose sample is now the side of the room the point lies on, 0 to
-4, in a buffer the CPU reads; and the point, its normal and its light beside it, in one only the GPU reads.
+<code>W</code>. So the reservoir is split in two. That header, whose sample is now the side of the room the point lies on, 0 to
+4, goes in a buffer the CPU reads. The point, its normal and its light go beside it, in one only the GPU reads.
 <code>MemoryUsage::HostCached</code> is the memory made for reading back.</p>
 <p><strong>Five sides, and the lamp after them.</strong> A sample point lies on the floor, the ceiling or a wall, never on the lamp. The
-lamp's custom index is the count of sides, <code>ReferenceCheck::kSurfaces</code>, 5, so that "a point on a side" is "an index
+lamp's custom index is the count of sides, <code>ReferenceCheck::kSurfaces</code>, 5, so "a point on a side" is "an index
 below 5", which is what <code>ValidateReservoirs</code> asks of a light index.</p>
 <p><strong>Whole groups.</strong> Each 8 by 8 group will be one block of the difference panel (Step 19), where every invocation of a
 group must reach the same <code>barrier()</code>: the height must be a multiple of 8.</p>
@@ -3769,10 +3810,15 @@ in <code>MakeBuffers()</code>: a width that is not three times the height, a hei
 each <code>InvalidArgument</code>. No run here changed them, so they are checked only by reading.</p>
 <p><strong>Write</strong> in <code>ReferenceCheck.hpp</code>: the struct <code>Push</code>; <code>kSurfaces</code>, a static <code>uint32_t</code> of 5; <code>BuildScene()</code>,
 <code>MakeBuffers()</code> and <code>MakePipeline()</code>; the members. In <code>ReferenceCheck.cpp</code>: those three, as App A's, and the frame. In
-<code>check.comp</code>: the README's first lines, without the reservoirs and the sums for now; its numbers as constants, <code>kShown</code>
-the 3 that <code>Put</code> multiplies by; <code>Trace</code>, <code>Hit</code> and <code>HitAt</code>; <code>Primary</code>, given the pixel, the size and a hit to fill,
-which returns the custom index the camera's ray met, or -1; <code>Put</code>; <code>main</code>. In pass 0 the sky and the lamp store a point
-of w 0, and every pixel the custom index in the normal's w, -1 for the sky.</p>
+<code>check.comp</code>:</p>
+<ul>
+<li>the README's first lines, without the reservoirs and the sums for now;</li>
+<li>its numbers as constants, <code>kShown</code> the 3 that <code>Put</code> multiplies by;</li>
+<li><code>Trace</code>, <code>Hit</code> and <code>HitAt</code>;</li>
+<li><code>Primary</code>, given the pixel, the size and a hit to fill, which returns the custom index the camera's ray met, or -1;</li>
+<li><code>Put</code>; <code>main</code>.</li>
+</ul>
+<p>In pass 0 the sky and the lamp store a point of w 0, and every pixel the custom index in the normal's w, -1 for the sky.</p>
 <details><summary>Need a reminder? Memory the CPU reads</summary><p><code>MemoryUsage::DeviceLocal</code> memory is the GPU's own: fast for the shader, and not mapped. <code>MemoryUsage::HostCached</code>
 is mapped and cached on the CPU's side, which makes reading thousands of values back fast; <code>MappedData()</code> is its
 address. Step 20 uses it.</p></details>
@@ -4298,16 +4344,16 @@ the room.</p>
 <p><strong>Snell's law.</strong> GLSL's <code>refract(d, n, eta)</code> bends d at a <span class="no-term">surface</span> whose normal n faces the ray, eta the index the
 ray leaves over the one it enters. When it returns <code>vec3(0.0)</code> the light cannot leave: total internal <span class="no-term">reflection</span>,
 and the ray is <code>reflect</code>ed.</p>
-<p><strong>Only camera rays.</strong> Bounces and shadow rays go through the scene alone, and the ball is not in it: by the README's
-design it casts no shadow, and bounces pass through it (no check reads either: checked only by reading). Both ways App B
+<p><strong>Only camera rays.</strong> Bounces and shadow rays go through the scene alone, and the ball is not in it. By the README's
+design it casts no shadow, and bounces pass through it (no check reads either; checked only by reading). Both ways App B
 finds the light use the same camera path, so the comparison is fair; a renderer that let bounces meet the glass would
 need Lesson 143's caustics too.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The ratio upside down, <code>1.5</code> going in?</p><details><summary>The answer</summary><p>The ray above ends on the green wall, at (1, 0.653, 0.593). Measured on the finished app: the ball's right edge in the reference 0.2410 where 0.4379 is right, and "The glass bends the camera's rays" fails (Step 6, run b15, 5 of 6).</p></details></li><li><p>The normal not turned to face the ray on the way out?</p><details><summary>The answer</summary><p><code>refract</code> is given a normal along the ray, and the ray never leaves: 8 crossings, then -1, drawn as sky. The edge 0.0000, and the same check fails (run b16).</p></details></li><li><p>The ray not bent at all?</p><details><summary>The answer</summary><p>The ball shows what lies behind it: the edge 0.3671, and the same check fails (run b17).</p></details></li><li><p>Can the <code>reflect</code> branch run for a camera ray?</p><details><summary>The answer</summary><p>Not for this ball. Light inside glass of index 1.5 cannot leave beyond 41.8 degrees from the normal; a ray that came in from outside is at most that far from the normal inside, and meets the far side at the same angle, 26.2 degrees both times above. The branch is there for a ray that starts inside. Checked only by reading.</p></details></li><li><p>The new ray started on the <span class="no-term">surface</span>, with no step of <code>1e-4</code>?</p><details><summary>The answer</summary><p>The next <code>Ball</code> could return the same crossing again, at a distance near 0 that rounding puts on either side of <code>1e-4</code>. Not measured; checked only by reading.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The ratio upside down, <code>1.5</code> going in?</p><details><summary>The answer</summary><p>The ray above ends on the green wall, at (1, 0.653, 0.593). Measured on the finished app: the ball's right edge in the reference 0.2410 where 0.4379 is right, and "The glass bends the camera's rays" fails (Step 6, run b15, 5 of 6).</p></details></li><li><p>The normal not turned to face the ray on the way out?</p><details><summary>The answer</summary><p><code>refract</code> is given a normal along the ray, and the ray never leaves: 8 crossings, then -1, drawn as sky. The edge 0.0000, and the same check fails (run b16).</p></details></li><li><p>The ray not bent at all?</p><details><summary>The answer</summary><p>The ball shows what lies behind it: the edge 0.3671, and the same check fails (run b17).</p></details></li><li><p>Can the <code>reflect</code> branch run for a camera ray?</p><details><summary>The answer</summary><p>Not for this ball. Light inside glass of index 1.5 cannot leave beyond 41.8 degrees from the normal. A ray that came in from outside is at most that far from the normal inside, and meets the far side at the same angle, 26.2 degrees both times above. The branch is there for a ray that starts inside. Checked only by reading.</p></details></li><li><p>The new ray started on the <span class="no-term">surface</span>, with no step of <code>1e-4</code>?</p><details><summary>The answer</summary><p>The next <code>Ball</code> could return the same crossing again, at a distance near 0 that rounding puts on either side of <code>1e-4</code>. Not measured; checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Up to 8 crossings, the README's number. No run here changed it, so it is checked only by reading.</p>
 <p><strong>Write</strong> in <code>check.comp</code>: <code>kBall</code>, a <code>vec4</code> of the centre and the radius, and <code>kEta</code>; <code>Ball</code>; and <code>Primary</code>, with
 its loop in place of the one straight ray.</p>
 <details><summary>Need a reminder? refract and reflect in GLSL</summary><p><code>refract(I, N, eta)</code> takes the incident direction <code>I</code> and a normal <code>N</code>, both of length 1, with <code>N</code> on the side <code>I</code>
-comes from, and <code>eta</code>, the index of the side <code>I</code> is in over the index of the side it enters. It returns the bent
+comes from. <code>eta</code> is the index of the side <code>I</code> is in over the index of the side it enters. It returns the bent
 direction, or a vector of zeros when there is none. <code>reflect(I, N)</code> mirrors <code>I</code> about <code>N</code>.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Inside the ball, which way does the sphere's normal point, compared with the ray? Which way must <code>refract</code>'s normal
 point?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>From a point a hair inside the ball, which of the two roots is the far side?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/150b/Source/Shaders/check.comp</code></p><pre><code>#version 460
@@ -4547,11 +4593,16 @@ is unbiased, and it is enough: MIS was App A's.</p>
 <p><strong>Also required.</strong> <code>Combine</code> reads the header and the sample point of the same index. The sky and the lamp store an
 empty reservoir, at part 0 in pass 0 and at this frame's part in pass 1. No run here changed them, so they are checked
 only by reading.</p>
-<p><strong>Write</strong> in <code>check.comp</code>: the README's <code>Header</code> and <code>SamplePoint</code> and their buffers, bindings 2 and 3; <code>kCap</code> and
-<code>kRadius</code>; App A's functions as they are, but <code>Bounced</code> as above, <code>Reservoir</code> with a <code>uint</code> <code>surface</code>, which <code>Offer</code>
-keeps too, and <code>Combine</code> given a header and a sample point; <code>Store</code>; <code>TargetOf</code>, a stored reservoir's target here, 0
-when its <code>W</code> is not above 0; and in <code>main</code> the two passes, with <code>Put</code> of the estimate in the left panel in place of the
-flat colour.</p>
+<p><strong>Write</strong> in <code>check.comp</code>:</p>
+<ul>
+<li>the README's <code>Header</code> and <code>SamplePoint</code> and their buffers, bindings 2 and 3;</li>
+<li><code>kCap</code> and <code>kRadius</code>;</li>
+<li>App A's functions as they are, but <code>Bounced</code> as above, <code>Reservoir</code> with a <code>uint</code> <code>surface</code>, which <code>Offer</code> keeps
+  too, and <code>Combine</code> given a header and a sample point;</li>
+<li><code>Store</code>;</li>
+<li><code>TargetOf</code>, a stored reservoir's target here, 0 when its <code>W</code> is not above 0;</li>
+<li>and in <code>main</code> the two passes, with <code>Put</code> of the estimate in the left panel in place of the flat colour.</li>
+</ul>
 <details><summary>Need a reminder? Two buffers, one index</summary><p>The header at index i and the sample point at index i are one reservoir. Part k of either buffer starts at
 <code>k x pixels</code>, so a pixel's reservoir in part k is at <code>k x pixels + y x size + x</code> in both.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which of <code>Reservoir</code>'s numbers go into the header, and which into the sample point? Where does the target kept go?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>A bounce's custom index is 0 to 4 when it lands on the room. What does pass 0 do with a bounce that meets the lamp,
@@ -5007,7 +5058,7 @@ difference is of the two means.</p>
 arrays of 64 shared by its group, waits at <code>barrier()</code>, then sums all 64: every pixel of the block shows the block's
 difference. A shared array and the <span class="no-term">barrier</span> that makes the group's writes visible to it are
 <a href="57-workgroups-and-shared-memory.html#step-3">Lesson 57</a>'s (Steps 1 and 3 there). GLSL allows a compute shader's <code>barrier()</code> only where every
-invocation of the group reaches it: pass 1's branches for the sky and for a point both fall through to it, and Step
+invocation of the group reaches it. Pass 1's branches for the sky and for a point both fall through to it, and Step
 16's test of the height keeps every group whole.</p>
 <p>Grey where they agree: the right panel shows <code>0.5 + kDiff x kShown x (ReSTIR's mean - the reference's)</code>, <code>kDiff</code> 4,
 each the block's sum over 64, clamped and written with <code>imageStore</code>. ReSTIR brighter shows lighter, darker shows
@@ -5027,14 +5078,22 @@ bounce add to the pixel's sum, in each channel?</p></div><details><summary>A hin
 <div class="practice frg-question" data-answer="0.00133" data-tol="0.00001"><div class="practice-q"><p><strong>What the check lets through.</strong> "ReSTIR agrees with the reference" passes from 0.486 to 0.516. How far above the
 reference's mean may ReSTIR's be, over the region, and still pass?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Take the grey from the upper end, and undo the 12.</p></div><div class="frg-full"><p><code>(0.516 - 0.5) / 12 = 0.00133</code>. Ten seeds of the right app
 stayed between 0.4926 and 0.5046 (Step 6), and without the Jacobian the panel came out 0.4800.</p></div></details></div>
-<p><strong>Write</strong> in <code>check.comp</code>: the README's <code>Sums</code> and its buffer, binding 5; two shared arrays of 64 <code>vec3</code>,
-<code>blockRestir</code> and <code>blockExact</code>; <code>kDiff</code>; in pass 0, after the store, the reference's bounces and its running sum; in
-pass 1, for a point, ReSTIR's running sum, the two means, and <code>Put</code> of the reference's in the middle panel; after
-both branches, the two arrays at <code>gl_LocalInvocationIndex</code>, <code>barrier()</code>, the two sums, and the right panel. Its edge
-cases: on frame 0 a running sum starts from nothing, since the buffer holds whatever was there; a bounce that meets
-the lamp or nothing adds no light and is still in the number; the sky's and the lamp's pixels are in the blocks too,
-with 0 for both means, and reach <code>barrier()</code>; the reference's bounces are drawn after the two <code>u</code>s of temporal reuse,
-in the README's order.</p>
+<p><strong>Write</strong> in <code>check.comp</code>:</p>
+<ul>
+<li>the README's <code>Sums</code> and its buffer, binding 5;</li>
+<li>two shared arrays of 64 <code>vec3</code>, <code>blockRestir</code> and <code>blockExact</code>;</li>
+<li><code>kDiff</code>;</li>
+<li>in pass 0, after the store, the reference's bounces and its running sum;</li>
+<li>in pass 1, for a point, ReSTIR's running sum, the two means, and <code>Put</code> of the reference's in the middle panel;</li>
+<li>after both branches, the two arrays at <code>gl_LocalInvocationIndex</code>, <code>barrier()</code>, the two sums, and the right panel.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>on frame 0 a running sum starts from nothing, since the buffer holds whatever was there;</li>
+<li>a bounce that meets the lamp or nothing adds no light and is still in the number;</li>
+<li>the sky's and the lamp's pixels are in the blocks too, with 0 for both means, and reach <code>barrier()</code>;</li>
+<li>the reference's bounces are drawn after the two <code>u</code>s of temporal reuse, in the README's order.</li>
+</ul>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The reference's bounces not multiplied by the albedo here?</p><details><summary>The answer</summary><p>On a white wall the reference comes out 1 / 0.72 = 1.39 times too bright, and ReSTIR looks too dark beside it. Measured: the difference panel 0.2468, and three checks fail (Step 6, run b07, 3 of 6).</p></details></li><li><p>The reference showing this frame's 8 bounces alone, not the running sum?</p><details><summary>The answer</summary><p>It spreads by 0.0800 where 0.0431 is right, and "The reference is smooth" fails (run b06, 5 of 6).</p></details></li><li><p>ReSTIR's estimates not summed over the frames, the difference taken from this frame's alone?</p><details><summary>The answer</summary><p>One frame's noise would hide a bias the check must see. Not measured; checked only by reading.</p></details></li><li><p>The sky's pixels returning before <code>barrier()</code>?</p><details><summary>The answer</summary><p>Not every invocation of their groups would reach it, which GLSL does not allow: what the other invocations then read is not defined. Not measured; checked only by reading.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Lesson 57's App A blurred a tile through shared memory: write, <code>barrier()</code>, read. Which invocations of a group must
 write before any reads?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which two numbers does a running sum need, so that its mean can be shown at any frame?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/150b/Source/Shaders/check.comp</code></p><pre><code>#version 460
@@ -5518,7 +5577,7 @@ Lesson 150b · ReSTIR for indirect light: checked against a reference
 <h3><span class="num">Step 20</span>The reservoirs read back, and Lesson 149's five rules</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p><code>ReferenceCheck.cpp</code> and <code>check.comp</code>. At the start of every frame from frame 1 on, the app reads back the headers
-that last frame stored, all 65,536, and gives them to Lesson 149's <code>ValidateReservoirs</code>
+that last frame stored, all 65,536. It gives them to Lesson 149's <code>ValidateReservoirs</code>
 (<a href="149-reservoir-validation.html#step-8">Lesson 149</a>, Step 8 there) with the five sides and the cap of 20. Five tiles along the bottom of
 the difference panel show its five rules. Four headers made by hand, two of them wrong; the part that the 32nd
 frame checks; and the tile that one of the checks' pixels lies in:</p>
@@ -5532,20 +5591,25 @@ int tile = (596 - 512 - 8) / 32;                             // 2: the check's p
 </code></pre>
 <p><strong>The contract.</strong> From frame 1 on, <code>CheckReservoirs</code> gives the headers that last frame stored to <code>ValidateReservoirs</code>
 and puts its five counts into the push's <code>problems</code>, with <code>checked</code> 1. <code>check.comp</code> shows count k as tile k.</p>
-<p><strong>The five rules, as the function counts them,</strong> in <code>ReservoirHealth</code>'s order: <code>notFinite</code>, <code>W</code> or the sum not finite;
-<code>negative</code>, either below 0; <code>lightOutOfRange</code>, <code>W</code> above 0 with a light index not below the count given, here a side not
-below 5; <code>countOverCap</code>, a count above the cap given; <code>weightWithoutCount</code>, <code>W</code> above 0 with a count of 0.</p>
+<p><strong>The five rules, as the function counts them,</strong> in <code>ReservoirHealth</code>'s order:</p>
+<ul>
+<li><code>notFinite</code>, <code>W</code> or the sum not finite;</li>
+<li><code>negative</code>, either below 0;</li>
+<li><code>lightOutOfRange</code>, <code>W</code> above 0 with a light index not below the count given, here a side not below 5;</li>
+<li><code>countOverCap</code>, a count above the cap given;</li>
+<li><code>weightWithoutCount</code>, <code>W</code> above 0 with a count of 0.</li>
+</ul>
 <p><strong>What the CPU may read, and when.</strong> The framework waited on last frame's fence before this frame began, so last frame's
-work is done. A fence makes the work complete, not its writes visible to the host: a barrier at the end of each frame,
+work is done. A fence makes the work complete, not its writes visible to the host. A barrier at the end of each frame,
 from the compute shader's storage writes to <code>VK_PIPELINE_STAGE_2_HOST_BIT</code> with <code>VK_ACCESS_2_HOST_READ_BIT</code>, does that
-(<a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16</a>, Step 4), and <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13) makes memory that is
+(<a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16</a>, Step 4). <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13) makes memory that is
 not coherent show the device's writes. The headers to check are the part <code>1 + (frame - 1) % 2</code> of the mapped buffer,
 from <code>MappedData()</code>.</p>
 <p><strong>Tiles the checks can read.</strong> A count is not in the picture; a tile is. Tile k is the README's 24 by 24 square at <code>(8 +
 32k, 224)</code> of the right panel, in place of the difference: grey while <code>checked</code> is 0, green when rule k's count is 0,
 red otherwise. The tiles show frame f - 1's reservoirs in frame f's picture, and the checks read one pixel at the middle
 of tiles 0, 2 and 3.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Part 0 checked, not the part last frame's results went to?</p><details><summary>The answer</summary><p>Part 0 holds pass 0's reservoirs, whose counts reach 21, a capped history and the fresh bounce: tile 3 red, and "Tile 3: no reservoir counts more than 20 candidates" fails (Step 6, run b12, 5 of 6).</p></details></li><li><p>The part this frame will write, <code>1 + frame % 2</code>?</p><details><summary>The answer</summary><p>It holds frame f - 2's results, which are as healthy as frame f - 1's: every tile green, 6 of 6 (run b13). The tiles check the wrong frame, and no picture can tell. Checked only by reading.</p></details></li><li><p><code>ValidateReservoirs</code> given 4, the last side's index?</p><details><summary>The answer</summary><p>Every point on the green wall, side 4, is "not a side": tile 2 red (run b10, 5 of 6).</p></details></li><li><p>A cap of 19?</p><details><summary>The answer</summary><p>Every stored count of 20 is above it: tile 3 red (run b11, 5 of 6).</p></details></li><li><p>No barrier from the shader's writes to the host's reads?</p><details><summary>The answer</summary><p>Every check passed, and the layer, 1.4.357 with the framework's settings, said nothing (run b14, 6 of 6). The framework waits on every frame's fence, so the work is done before the read. Why lavapipe shows the writes without the barrier was not measured; it is a CPU device whose memory is the host's own, the likely reason. The barrier is Vulkan's rule for a host read of a device's writes. Checked only by reading.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Part 0 checked, not the part last frame's results went to?</p><details><summary>The answer</summary><p>Part 0 holds pass 0's reservoirs, whose counts reach 21, a capped history and the fresh bounce. Tile 3 is red, and "Tile 3: no reservoir counts more than 20 candidates" fails (Step 6, run b12, 5 of 6).</p></details></li><li><p>The part this frame will write, <code>1 + frame % 2</code>?</p><details><summary>The answer</summary><p>It holds frame f - 2's results, which are as healthy as frame f - 1's: every tile green, 6 of 6 (run b13). The tiles check the wrong frame, and no picture can tell. Checked only by reading.</p></details></li><li><p><code>ValidateReservoirs</code> given 4, the last side's index?</p><details><summary>The answer</summary><p>Every point on the green wall, side 4, is "not a side": tile 2 red (run b10, 5 of 6).</p></details></li><li><p>A cap of 19?</p><details><summary>The answer</summary><p>Every stored count of 20 is above it: tile 3 red (run b11, 5 of 6).</p></details></li><li><p>No barrier from the shader's writes to the host's reads?</p><details><summary>The answer</summary><p>Every check passed, and the layer, 1.4.357 with the framework's settings, said nothing (run b14, 6 of 6). The framework waits on every frame's fence, so the work is done before the read. Why lavapipe shows the writes without the barrier was not measured; it is a CPU device whose memory is the host's own, the likely reason. The barrier is Vulkan's rule for a host read of a device's writes. Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>Invalidate</code> before the read, its failure returned. Nothing checked on frame 0, when nothing has been
 written. Each count goes into the push as a <code>uint32_t</code>, at most <code>UINT32_MAX</code>. The tiles' place, size and three colours,
 the README's: the checks read one pixel of each, against the green. No run here changed them, so they are checked only
@@ -6407,9 +6471,9 @@ range that held for 10 seeds (Step 6); another GPU's arithmetic should stay insi
 GPU.</p>
 <div class="box"><span class="box-title">At work</span><p>ReSTIR GI, the 2021 paper that brought reservoirs to indirect light, keeps exactly this: a sample point and the light
 leaving it, reused in time and in space, with the Jacobian for every reconnection. It goes further where this lesson
-stops: the points are anywhere in the scene and the paths may bounce again; neighbours are judged by depth and normal,
-as both apps' plane test does; and the combines are weighed so that they stay unbiased where a neighbour's point cannot
-be seen from here, which App B's room, empty but for the lamp, seldom asks. Checking against a reference, as App B
+stops. The points are anywhere in the scene, and the paths may bounce again. Neighbours are judged by depth and normal,
+as both apps' plane test does. The combines are weighed to stay unbiased where a neighbour's point cannot be seen from
+here, which App B's room, empty but for the lamp, seldom asks. Checking against a reference, as App B
 does, is how such a renderer is trusted: the picture can look right and still be biased. Lesson 151's denoiser takes
 over where reuse leaves noise.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-21">Mark this step done</button></div>

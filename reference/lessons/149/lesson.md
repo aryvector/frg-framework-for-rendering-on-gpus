@@ -16,13 +16,13 @@ frame two before it. Before you open a hint, say which part of the buffer frame 
 
 @outcome
 Two tools for the questions Lessons 145 to 148 kept asking by hand. **Is every reservoir sane?** `ValidateReservoirs`
-checks a buffer read back from the GPU against five rules. **Is the renderer biased?** One render cannot say;
+checks a buffer read back from the GPU against five rules. **Is the renderer biased?** One render cannot say.
 `EstimateBias` takes the means of several renders with different seeds and says how far their average is from the exact
-answer, counted in its own uncertainty, and `RendersToDetect` how many renders a bias of a given size needs to show.
+answer, counted in its own uncertainty. `RendersToDetect` says how many renders a bias of a given size needs to show.
 Measured first: Lesson 148's Part 1 renderer, six renders, through both tools, then four broken renderers. Then
 `ReservoirValidation.cpp`, in three steps.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -36,17 +36,17 @@ A ReSTIR renderer keeps a reservoir for every pixel and passes it on: to its nei
 in the next. That makes two kinds of failure.
 
 - **A bad reservoir spreads.** A NaN (not a number: what 0 / 0 gives) as `W`, combined into a neighbour's reservoir,
-  can make that neighbour's sum and `W` NaN (Step 5 says when), and the next frame carries it on. Step 5 puts one NaN
-  into one pixel of one frame: in five renders of six, eight frames later, hundreds more pixels are black.
+  can make that neighbour's sum and `W` NaN (Step 5 says when). The next frame carries it on. Step 5 puts one NaN into
+  one pixel of one frame: in five renders of six, eight frames later, hundreds more pixels are black.
 - **A biased renderer looks fine.** Each render is noisy, and a bias of a percent hides inside the noise. In Lesson 148,
   Step 3, one render put band D at 0.2617, 1.2% above the exact 0.2586; over six seeds every band averaged within 0.4%.
   Whether 1.2% was bias or noise, one render could not say.
 
 ## Step 2 · Five rules for a reservoir {background}
 
-A reservoir on the GPU is Lesson 145's `GpuReservoir`, 16 bytes: the light it kept (`sample`), the sum of the weights it
-saw (`weightSum`), how many candidates that was (`count`), and the contribution weight `W` (`contributionWeight`). Five
-rules say a reservoir is sane:
+A reservoir on the GPU is Lesson 145's `GpuReservoir`, 16 bytes. It holds the light it kept (`sample`), the sum of the
+weights it saw (`weightSum`), how many candidates that was (`count`), and the contribution weight `W`
+(`contributionWeight`). Five rules say a reservoir is sane:
 
 @figure rules
 
@@ -75,9 +75,9 @@ one time in 33 (Student's t with 5 degrees of freedom). Both are arithmetic, not
 
 ## Step 4 · Measured: Lesson 148's Part 1 renderer, six times {background}
 
-Lesson 148's Part 1 shader (Steps 1 to 4 there: a program in plain Vulkan on Lesson 146's floor, box and 32 lights),
-with a seed added to its push constants, `{pass, frame, seed}`, that shifts its random numbers. Six renders, seeds 0 to
-5, 8 frames of two passes each. Each band's six means went through `EstimateBias`, and its reservoirs, read back,
+Lesson 148's Part 1 shader (Steps 1 to 4 there: a program in plain Vulkan on Lesson 146's floor, box and 32 lights).
+Its push constants gain a seed, `{pass, frame, seed}`, that shifts its random numbers. Six renders, seeds 0 to 5, 8
+frames of two passes each. Each band's six means went through `EstimateBias`, and its reservoirs, read back,
 through `ValidateReservoirs`. The program, `renders/measure149.cpp`, is in your copy; its shader holds Lesson 148's
 answer and is not. What it printed, `renders/make.out`:
 
@@ -86,10 +86,10 @@ answer and is not. What it printed, `renders/make.out`:
 - **The means.** Seed 0 is Lesson 148's Step 3 render; the other five put band D between 0.2565 and 0.2593. Every
   band's z is between -0.61 and +1.21: no bias that six renders can see.
 - **The reservoirs.** 147,456 a band (3 parts x 8,192 pixels x 6 renders), and not one broke a rule. The cap, 672, is
-  the most a final reservoir can stand for: its own 8 candidates plus a history capped at 160 is 168, and it combines
+  the most a final reservoir can stand for. Its own 8 candidates plus a history capped at 160 is 168, and it combines
   three neighbours of up to 168 each, 4 x 168 in all.
 - **The renders a bias needs.** With a 1% bias, 0.0026, z reaches 3 on average after 3 to 8 renders; with a 0.1% bias,
-  after 257 to 724. "On average": z's noise is as likely to put it below 3 as above, so at that count a bias of that
+  after 257 to 724. "On average": z's noise is as likely to put it below 3 as above. So at that count, a bias of that
   size comes out significant about one time in two (arithmetic, for a spread known exactly).
 
 The program ran on the course's GPU, lavapipe (a software GPU), with the validation layer of the Vulkan SDK 1.4.357
@@ -98,13 +98,16 @@ lets every call go on, and heard none.
 
 ## Step 5 · Measured: four broken renderers {background}
 
-The same six renders, the shader changed one way at a time: the count after a combine not summed (Lesson 148, Step 4's
-first change: `into.count = before + other.count` left out, so each combine counts 1); `W` finalised with its sign
-turned round; the history's count no longer capped at 160 before it is combined.
+The same six renders, the shader changed one way at a time:
+
+- the count after a combine not summed (Lesson 148, Step 4's first change, which leaves out
+  `into.count = before + other.count`, so each combine counts 1);
+- `W` finalised with its sign turned round;
+- the history's count no longer capped at 160 before it is combined.
 
 @terminal renders/make.out 26-66
 
-And one NaN: the given shader, but frame 0's candidate reservoir at pixel (224, 64), in band D, given a NaN `W` before
+And one NaN. The given shader, but frame 0's candidate reservoir at pixel (224, 64), in band D, given a NaN `W` before
 it is stored:
 
 @terminal renders/make.out 67-85
@@ -128,16 +131,16 @@ it is stored:
 @details Deeper: how each broken renderer went wrong
 The shader combines and finalises as Lesson 145's `CombineReservoirs` and `FinalizeReservoir` do, line for line.
 
-**W's sign wrong**, band B: a negative `W` offered to a neighbour makes a negative sum, and a negative sum divided
-again with the wrong sign is positive, so band B is too dark but not black.
+**W's sign wrong**, band B: a negative `W` offered to a neighbour makes a negative sum. A negative sum divided again
+with the wrong sign is positive, so band B is too dark but not black.
 
 **The history cap left out.** In band C a reservoir gains 8 candidates a frame, 64 after 8 frames: the cap of 160 never
 comes into it, and band C did not change. In band D each frame also combines up to three neighbours, so the most a
 reservoir can stand for grows more than fourfold a frame: 8,272 in the first bad reservoir. The cap is there for scenes
 that change, so that a light which [[moved]] is not outvoted by hundreds of frames of history.
 
-**One NaN.** A NaN `W` offered to a reservoir that has already kept a light makes its sum NaN; nothing can be kept after
-that, since `u x NaN < weight` is false, and its `W`, the NaN sum over a real target, is NaN too. The pixel itself
+**One NaN.** A NaN `W` offered to a reservoir that has already kept a light makes its sum NaN. Nothing can be kept after
+that, since `u x NaN < weight` is false. Its `W`, the NaN sum over a real target, is NaN too. The pixel itself
 combines its own reservoir first, keeps nothing, and Lesson 145's rule leaves its `W` 0. So the NaN spreads only through
 a neighbour that draws that pixel in frame 0 having already kept a light. In render 0 no reservoir held a NaN at the
 end, and band D came out darker by 0.0001; renders 1 to 5, by 0.034 to 0.057, each by its own amount. `firstBad` is the
@@ -146,8 +149,11 @@ first bad reservoir in the buffer's order: render by render, then part by part, 
 
 ## Step 6 · What the framework decides {background}
 
-Steps 1 to 5 come down to three questions, each answered by one function of the framework: is every reservoir sane,
-how far is the average of several renders from the exact answer, and how many renders a bias of a given size needs.
+Steps 1 to 5 come down to three questions, each answered by one function of the framework:
+
+- Is every reservoir sane?
+- How far is the average of several renders from the exact answer?
+- How many renders does a bias of a given size need?
 
 # Part 2 · Where the code goes
 
@@ -189,8 +195,8 @@ ReservoirHealth h = ValidateReservoirs(rs, 32, 160);         // h: checked 4, no
 `rs[3]` broke three rules and counts once in `bad`. `rs[2]`'s NaN breaks only the first rule: the light is asked about
 only while `W` is above 0, and so is a count of 0; a NaN is not above 0. The cap is asked whatever `W` is.
 
-**The contract.** Each rule of Step 2's figure that a reservoir breaks adds 1 to that rule's count; a reservoir that
-broke any adds 1 to `bad` once, the first such sets `firstBad`, and every reservoir adds 1 to `checked`.
+**The contract.** Each rule of Step 2's figure that a reservoir breaks adds 1 to that rule's count. A reservoir that
+broke any adds 1 to `bad` once; the first such sets `firstBad`. Every reservoir adds 1 to `checked`.
 
 More cases, each a reservoir alone, against 32 lights and a cap of 160:
 
@@ -282,8 +288,8 @@ A: 1.4: the bias's crumb, 1.1e-16, over the standard error's, 7.9e-17. "One rend
 Q: A version decides `significant` by `z > threshold`. Is `f` significant?
 A: No: -14.142 is not above 3, and a renderer 14 standard errors too dark passes. "A biased renderer: renders agree with each other, not with the answer" fails ("bias: the sign of z kept").
 
-**Also required.** `mean` and `bias` are set for one render too: no test reads them then, and a version that sets them
-after the one-render return passed every test ("bias: no bias for one render (passes)"), so this is checked only by
+**Also required.** `mean` and `bias` are set for one render too. No test reads them then, and a version that sets them
+after the one-render return passed every test ("bias: no bias for one render (passes)"). So this is checked only by
 reading your code.
 
 **Write** `EstimateBias`.
@@ -343,14 +349,13 @@ A: 1. The same test expects 2 ("renders: at least 1").
 Q: A version leaves out the check for a bias of 0. What is `e`?
 A: `UINT32_MAX` all the same: 0.3 / 0 is infinity, and infinity is past the 32-bit check. The check is for a bias of 0 with a spread of 0; see Also required below.
 
-**Also required.** The 32-bit check comes before `needed` is made a `uint32_t`: converting a `double` that is negative,
-NaN, or 4,294,967,296 and up to a `uint32_t` is undefined behaviour (without the check, the test failed here: "renders:
-no 32-bit guard"). A bias of 0 with a spread of 0 makes
-`needed` 0 / 0, a NaN, which no comparison catches; only the check for a bias of 0 keeps it out. No test asks that, nor
-for two renders taken off the rounded-up count (taking at most one passed every test: "renders: if, not while
-(passes)"), so both are checked only by reading your code. The definition repeats the header's `noexcept`: without it
-cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::RendersToDetect': redefinition; different exception
-specifications".
+**Also required.** The 32-bit check comes before `needed` is made a `uint32_t`. Converting a `double` that is negative,
+NaN, or 4,294,967,296 and up to a `uint32_t` is undefined behaviour. Without the check, the test failed here:
+"renders: no 32-bit guard". A bias of 0 with a spread of 0 makes `needed` 0 / 0, a NaN, which no comparison catches;
+only the check for a bias of 0 keeps it out. No test asks that, nor for two renders taken off the rounded-up count
+(taking at most one passed every test: "renders: if, not while (passes)"), so both are checked only by reading your
+code. The definition repeats the header's `noexcept`: without it cl (MSVC 19.51) refuses it, "error C2382:
+'FRG::PathTracing::RendersToDetect': redefinition; different exception specifications".
 
 **Write** `RendersToDetect`.
 
@@ -402,7 +407,7 @@ course's GPU.
 @details Deeper: why the GPU test writes its NaN as bits
 Vulkan lets a shader that does not declare `SignedZeroInfNanPreserve` assume that no value is NaN or infinite, so a
 0 / 0 in a shader need not give a NaN. The test's shader writes the NaN and the infinity as their bits instead. Step
-5's one NaN is written as bits too, but the combine that spreads it may still assume there is none, so on another GPU
+5's one NaN is written as bits too. But the combine that spreads it may still assume there is none, so on another GPU
 it may spread otherwise (not measured: lavapipe is the only GPU here).
 @end
 

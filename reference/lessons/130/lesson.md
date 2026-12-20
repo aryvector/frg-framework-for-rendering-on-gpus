@@ -16,17 +16,17 @@ offset swallows a 0.1 contact shadow. Before you open a hint, say how far 256 fl
 # Before you start
 
 @outcome
-Two apps of yours on your framework, and `RunApps` checks both. App A, **mirror balls**: chrome, gold, copper and black
-glass balls over a polished checkerboard, drawn by a ray tracing [[pipeline]]. Every [[surface]] a ray meets sends a
-second ray in the mirror direction and shows what it meets, as much of it as **Schlick's Fresnel** says, and the balls
-show each other, up to four mirror rays deep. App B, **neon**: eight neon bars at night over a wet floor of four strips,
-from glassy to rough. Each floor pixel sends 64 rays into its strip's lobe, the shape of its BRDF
+Two apps of yours on your framework, and `RunApps` checks both. App A, **mirror balls**: chrome, gold, copper and
+black glass balls over a polished checkerboard, drawn by a ray tracing [[pipeline]]. Every [[surface]] a ray meets
+sends a second ray in the mirror direction and shows what it meets, as much of it as **Schlick's Fresnel** says. The
+balls show each other, up to four mirror rays deep. App B, **neon**: eight neon bars at night over a wet floor of four
+strips, from glassy to rough. Each floor pixel sends 64 rays into its strip's lobe, the shape of its BRDF
 ([Lesson 35](lesson:35#step-3), Step 3): here the directions round the mirror one that the strip's tiny facets send
 light into. The bars' [[reflections]] run down the floor, sharp on the glassy strip and smeared on the rough. Measured
-first, on the course's GPU, with a program in plain Vulkan: one [[reflection]] ray from a polished floor, and what each
-mistake in it does.
+first, on the course's GPU, with a program in plain Vulkan: one [[reflection]] ray from a polished floor, and what
+each mistake in it does.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then twelve steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then twelve steps over two
 apps, each run.
 
 @figure route
@@ -39,11 +39,11 @@ apps, each run.
 
 Lesson 129's second ray went towards a light and asked only whether anything was in the way. A [[reflection]] ray asks
 what is there. Part 1 measures one, with a program in plain Vulkan (`renders/measure130.cpp`) and one compute shader
-with ray queries (`renders/part1/shader.comp`): it traces the camera's ray from (0, -2.4, 0.6) towards (0, 0, -0.4), a
-60-degree [[view]], z up; where it meets the floor, custom index 0, it traces a second ray in the mirror direction and
-colours the floor by what that ray meets: the arrow's head or shaft, the sky, or, if it meets the floor, the floor's own
-dark grey, 0.1. Your two apps (Step 5) do the same with a ray tracing [[pipeline]], where a hit shader traces the second
-ray itself.
+with ray queries (`renders/part1/shader.comp`). It traces the camera's ray from (0, -2.4, 0.6) towards (0, 0, -0.4), a
+60-degree [[view]], z up. Where it meets the floor, custom index 0, it traces a second ray in the mirror direction. It
+colours the floor by what that ray meets: the arrow's head or shaft, the sky, or, if it meets the floor, the floor's
+own dark grey, 0.1. Your two apps (Step 5) do the same with a ray tracing [[pipeline]], where a hit shader traces the
+second ray itself.
 
 @figure mirror
 
@@ -64,21 +64,21 @@ floor's 0.1 grey blended toward what the [[reflection]] ray saw, by `F`.
 
 ## Step 3 · Measured: the frame as Part 1's shader writes it {background}
 
-The floor, a square 6 wide at z -0.6; Lesson 114's arrow, here two geometries, head and shaft, scaled by 2 and stood
-upright, its object y the world's z, its lowest point 0.1 above the floor, and stored first in the top level, so that
-its place there, 0, is not its custom index, 1 (case 6 of Step 4 shows what that order is for); 128 by 128. The
+The floor, a square 6 wide at z -0.6. Lesson 114's arrow, here two geometries, head and shaft, scaled by 2 and stood
+upright, its object y the world's z, its lowest point 0.1 above the floor. It is stored first in the top level, so its
+place there, 0, is not its custom index, 1 (case 6 of Step 4 shows what that order is for). The frame: 128 by 128. The
 program (`renders/measure130.cpp`, built with MSVC 19.51 by `renders/make.py`; everything it printed is in
 `renders/make.out`) listens to the validation layer, version 1.4.357, on lavapipe (llvmpipe, a software GPU), for
-errors only. Its messenger lets
-every call go on to the driver (`renders/make.out`, its last two lines). For the frame as written it printed:
+errors only. Its messenger lets every call go on to the driver (`renders/make.out`, its last two lines). For the frame
+as written it printed:
 
 @terminal renders/make.out 1-5
 
 @image 130-right.png The frame, twice as large: the arrow, and its [[reflection]] in the floor below it.
 
-At (54, 87) the floor shows the arrow's head at (89, 33, 33): the floor's 0.1, 26 of 255, and the head's red, 230 at
-(56, 52), mixed by an F of 0.31 looking down there, by arithmetic from those printed bytes: (89 - 26) / (230 - 26). At
-(70, 46), far off, the floor shows the sky at (68, 75, 95). No floor pixel saw the floor.
+At (54, 87) the floor shows the arrow's head at (89, 33, 33). It mixes the floor's 0.1, 26 of 255, and the head's red,
+230 at (56, 52), by an F of 0.31 looking down there. Arithmetic from those printed bytes gives F:
+(89 - 26) / (230 - 26). At (70, 46), far off, the floor shows the sky at (68, 75, 95). No floor pixel saw the floor.
 
 ## Step 4 · Measured: four mistakes, one of them a crash {background}
 
@@ -86,16 +86,16 @@ At (54, 87) the floor shows the arrow's head at (89, 33, 33): the floor's 0.1, 2
 
 @image 130-wrong.png,130-surface.png Left: reflect(-dir, n). Right: the [[reflection]] ray from the hit point, tmin 0.
 
-`reflect(-dir, n)` mirrors the way back to the camera instead of the way in: every [[reflection]] ray went down into the
-floor, and 9,890 floor pixels showed the floor's own grey. From the hit point with `tmin` 0, 4,409 floor pixels met the
-floor they started on, scattered over the whole floor, and the arrow's [[reflection]] broke up. A constant reflectance
-of 0.3 in place of Fresnel left the near floor nearly as it was, (87, 33, 33) at (54, 87), and dimmed the far floor
-from (68, 75, 95) to (52, 56, 68). The validation layer said nothing of any of them.
+`reflect(-dir, n)` mirrors the way back to the camera instead of the way in: every [[reflection]] ray went down into
+the floor, and 9,890 floor pixels showed the floor's own grey. From the hit point with `tmin` 0, 4,409 floor pixels
+met the floor they started on, scattered over the whole floor, and the arrow's [[reflection]] broke up. A constant
+reflectance of 0.3 in place of Fresnel left the near floor nearly as it was, (87, 33, 33) at (54, 87). It dimmed the
+far floor from (68, 75, 95) to (52, 56, 68). The validation layer said nothing of any of them.
 
 @image 130-flat.png A constant reflectance: the far floor darker.
 
 Reading a committed hit's distance, custom index and geometry index when there was none crashed the process in each of
-five runs: exception 0xC0000005, an access violation, which is Windows' name for a program touching memory it may not.
+five runs. The exception was 0xC0000005, an access violation: Windows' name for a program touching memory it may not.
 The layer said nothing, and no rule of the 1.4.357 registry (`validusage.json`) covers such a read;
 [Lesson 115](lesson:115) measured the same crash in an app (its run a21). Here it was a crash; no other GPU was run.
 
@@ -105,27 +105,29 @@ written:
 @terminal renders/make.out 24-59
 
 With the arrow stored first, its place in the top level is 0 and the floor's 1, the other way from their custom
-indices: a shader that reads the place draws them the wrong way round (case 6); stored floor first, the same shader
+indices. A shader that reads the place draws them the wrong way round (case 6). Stored floor first, the same shader
 would pass (case 7). Both queries ended at their first hit and drew the same frame, since this GPU found the closest
 hit first, in either order of the [[instances]]; another GPU may not. A start at the hit point with `tmin` 0.001 drew
-the same frame pixel for pixel: every coordinate of this floor is small, and 0.001 is many float steps there
-([Lesson 129](lesson:129) measured where it is not). And three parts of the shader change nothing here: the floor's
-own grey for a [[reflection]] that meets the floor, since none does; the sky's clamp, since a direction of length 1
-needs none; and the cosine kept at 0 or more, since the camera is above the floor.
+the same frame pixel for pixel: every coordinate of this floor is small, and 0.001 is many float steps there.
+[Lesson 129](lesson:129) measured where it is not. And three parts of the shader change nothing here:
+
+- the floor's own grey for a [[reflection]] that meets the floor, since none does;
+- the sky's clamp, since a direction of length 1 needs none;
+- the cosine kept at 0 or more, since the camera is above the floor.
 
 ## Step 5 · Two apps: mirror balls, and neon on a wet floor {background}
 
 Steps 1 to 4 traced one [[reflection]] ray with a query from a compute shader. Your two apps trace them with a ray
-tracing [[pipeline]], where the [[reflection]] ray is traced by the hit shader that needs it: the shader that runs when
-a ray hits a mirror sends the mirror ray itself, and what that ray meets runs a hit shader of its own, which may send
+tracing [[pipeline]], where the [[reflection]] ray is traced by the hit shader that needs it. The shader that runs
+when a ray hits a mirror sends the mirror ray itself. What that ray meets runs a hit shader of its own, which may send
 another. Both apps build their acceleration structures with [Lesson 118](lesson:118#step-10)'s `BuildBottomLevel` and
 `BuildTopLevel` (Step 10).
 
 **App A, mirror balls.** Four balls over a polished checkerboard: chrome, gold, copper and black glass. Every
-[[surface]] a ray meets sends a ray in the mirror direction and shows what it meets, as much of it as Schlick's Fresnel
-says: the floor with F0 = 0.04, as polished stone; the metals with F0 a colour, which tints what they reflect; the black
-glass with 0.04 and nothing of its own, so that it is black square on and bright at its edge. A mirror ray that meets a
-ball sends another, so the balls show each other, again and again, up to `--bounces`, 4.
+[[surface]] a ray meets sends a ray in the mirror direction and shows what it meets, as much of it as Schlick's
+Fresnel says. The floor has F0 = 0.04, as polished stone. The metals have F0 a colour, which tints what they reflect.
+The black glass has 0.04 and nothing of its own, so it is black square on and bright at its edge. A mirror ray that
+meets a ball sends another, so the balls show each other, again and again, up to `--bounces`, 4.
 
 @figure bounces
 
@@ -141,10 +143,10 @@ hit record, and the camera's rays and the 64 rays are two ray types, with record
 @image 130-reference-a.png,130-reference-b.png The two finished apps, as `RunApps` captures them, each 640 by 360.
 
 In App A, look at the chrome ball: the sky and the sun, the checkerboard curving round it, and the gold, copper and
-black glass balls, each a mirror too, with its own small [[reflections]]: rays three and four deep. And the floor fading
-into the sky far off, where it is seen at a grazing angle and Fresnel makes it nearly a mirror. In App B, look at the
-second strip from the right: each bar's [[reflection]] is a soft column, wider than the bar, and grainy, since 64 rays a
-pixel are a sample of the lobe, not all of it.
+black glass balls. Each is a mirror too, with its own small [[reflections]], rays three and four deep. And the floor
+fading into the sky far off, where it is seen at a grazing angle and Fresnel makes it nearly a mirror. In App B, look
+at the second strip from the right. Each bar's [[reflection]] is a soft column, wider than the bar, and grainy, since
+64 rays a pixel are a sample of the lobe, not all of it.
 
 ## Step 6 · Measured: how a mistake shows {background}
 
@@ -228,12 +230,12 @@ and b21 (Step 17).
 | `Apps/130a/Source/` (new) | `main.cpp`, `Mirrors.hpp`, `Mirrors.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/floor.rchit`, `Shaders/mirror.rchit` | 8 to 13 |
 | `Apps/130b/Source/` (new) | `main.cpp`, `Neon.hpp`, `Neon.cpp`, `Shaders/camera.rgen`, `Shaders/night.rmiss`, `Shaders/floor.rchit`, `Shaders/neon.rchit`, `Shaders/seen.rchit` | 14 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its option, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its option, its checks), and
 `expected.spec` (the checks). Both READMEs give the shaders' contract: the bindings, the push constants, the payloads
 and, in App B, the record's data, which a shader and its app must agree on.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. App A also uses [Lesson 38](lesson:38) and
 [Lesson 123](lesson:123), App B [Lesson 39](lesson:39) and [Lesson 124](lesson:124), each where a step needs it.
 
@@ -247,9 +249,9 @@ anything:
 
 ## Step 8 · App A: the app, a device that can trace, and how deep {think sim=8}
 
-App A's first form runs: it makes a device that can build acceleration structures and run a ray tracing [[pipeline]],
-checks that the GPU lets a ray go as deep as `--bounces` needs, and clears every frame to the horizon's colour until the
-rays draw (Step 11).
+App A's first form runs. It makes a device that can build acceleration structures and run a ray tracing [[pipeline]],
+and checks that the GPU lets a ray go as deep as `--bounces` needs. It clears every frame to the horizon's colour
+until the rays draw (Step 11).
 
 One thing from [Lesson 119](lesson:119#step-5) (Step 5): the recursion depth counts how deep rays are traced from
 inside shaders. The ray generation shader is at depth 0, a shader its ray runs at depth 1, and a shader run by a ray
@@ -314,9 +316,9 @@ The properties structure is filled only if Vulkan can find it. What does `VkPhys
 
 ## Step 9 · A floor and four balls: two numbers for each {think sim=9}
 
-A step of `Setup`, `"scene"`, builds what the rays meet: two bottom levels, the floor's square and a ball's sphere, and
-a top level of five [[instances]], the floor and the four balls of the README's table. The chrome ball's transform, and
-which hit record its rays run:
+A step of `Setup`, `"scene"`, builds what the rays meet: two bottom levels, the floor's square and a ball's sphere.
+And a top level of five [[instances]], the floor and the four balls of the README's table. The chrome ball's
+transform, and which hit record its rays run:
 
 ```
 glm::mat4 one(1.f);
@@ -335,14 +337,14 @@ offset alone picks the record: 0 the floor's, 1 the mirror's. Its **custom index
 4 black glass.
 
 **The contract.** `"scene"` builds a bottom level of `Common::MakePlane(1, 1)` and one of `Common::MakeSphere(1, 64,
-32)`, then a top level of five records: the floor scaled by 40, custom index 0, offset 0; ball k of the README's table,
-scaled by its radius and then [[moved]] to its centre, custom index k + 1, offset 1. It logs `the scene: a floor and 4
-mirror balls, a top level of 880 bytes`; a failed build, a mesh `ValidateTriangles` refuses or a record `MakeInstance`
-refuses ends `Setup`.
+32)`, then a top level of five records. The floor scaled by 40, custom index 0, offset 0. Ball k of the README's
+table, scaled by its radius, then [[moved]] to its centre, custom index k + 1, offset 1. It logs `the scene: a floor
+and 4 mirror balls, a top level of 880 bytes`; a failed build, a mesh `ValidateTriangles` refuses or a record
+`MakeInstance` refuses ends `Setup`.
 
 The tools are older lessons': a bottom level is [Lesson 118](lesson:118#step-10)'s `BuildBottomLevel` (Step 10) of
-[Lesson 114](lesson:114#step-8)'s `TriangleMeshDesc`, `ValidateTriangles` and `DescribeTriangles` (Step 8), which name
-the mesh by device addresses, so the mesh must be in `HostBuffer`s first; a record is
+[Lesson 114](lesson:114#step-8)'s `TriangleMeshDesc`, `ValidateTriangles` and `DescribeTriangles` (Step 8). These name
+the mesh by device addresses, so the mesh must be in `HostBuffer`s first. A record is
 [Lesson 114](lesson:114#step-9)'s `MakeInstance` (Step 9). The three structures are members: every frame traces them.
 
 @byhand
@@ -385,10 +387,11 @@ when the app first runs, at Step 12, and logged in `Output/RunApps/Mirrors.log`.
 
 ## Step 10 · Four shaders, a picture, and the pipeline {think sim=10}
 
-The [[pipeline]]'s half of the work, all but the table: the four shaders, `camera.rgen`, `sky.rmiss`, `floor.rchit` and
-`mirror.rchit`, the last two in a first form that traces nothing yet; the **picture**, an image of the app's own that
-the trace writes; the set the shaders share; and the ray tracing [[pipeline]]. The camera is [Lesson 120](lesson:120)'s
-(its Step 10), aimed with a look-at point. The bottom row's pixel 346, worked through the camera and onto the floor:
+The [[pipeline]]'s half of the work, all but the table. The four shaders, `camera.rgen`, `sky.rmiss`, `floor.rchit`
+and `mirror.rchit`, the last two in a first form that traces nothing yet. The **picture**, an image of the app's own
+that the trace writes. The set the shaders share, and the ray tracing [[pipeline]]. The camera is
+[Lesson 120](lesson:120)'s (its Step 10), aimed with a look-at point. The bottom row's pixel 346, worked through the
+camera and onto the floor:
 
 ```
 glm::vec3 eye{0.f, 1.35f, 5.4f}, look{0.f, 0.55f, 0.f};                           // the README's camera
@@ -402,18 +405,18 @@ glm::vec3 point = eye + dir * t;                                                
 int square = (int(std::floor(point.x)) + int(std::floor(point.z))) & 1;            // (0 + 3) & 1 = 1: a dark square
 ```
 
-The floor's first form colours a hit by its square, (0.85, 0.85, 0.82) for 0 and (0.10, 0.10, 0.12) for 1; the
-mirror's first form shows each ball's F0 as a flat colour, by `gl_InstanceCustomIndexEXT - 1`; the sky is the README's
+The floor's first form colours a hit by its square, (0.85, 0.85, 0.82) for 0 and (0.10, 0.10, 0.12) for 1. The
+mirror's first form shows each ball's F0 as a flat colour, by `gl_InstanceCustomIndexEXT - 1`. The sky is the README's
 blend from the horizon's colour up to the zenith's, and the sun. Each shader leaves its colour in the **payload**, the
 block of memory a trace hands to the shader that runs for its ray (Lesson 120, Step 10). Here the payload is a struct,
 `Ray`: the colour and a **depth**, how many mirror rays came before this one, 0 for the camera's. Every shader that
 traces or receives a ray declares the same `Ray`.
 
 **The contract.** `Setup` runs `"resources"` and `"ray tracing pipeline"` after `"scene"`. The [[pipeline]] holds the
-four shaders in four groups, in the order the table will name them: 0 the camera and 1 the sky, general groups; 2 the
-floor and 3 the mirror, triangle hit groups ([Lesson 119](lesson:119#step-9), Step 9). Its recursion depth is
-`bounces + 1` (Step 8), with the set's [[layout]] and 4 bytes of push constants for the closest-hit stage, which the hit
-shaders read `bounces` from from Step 12 on.
+four shaders in four groups, in the order the table will name them: 0 the camera and 1 the sky, general groups. Then 2
+the floor and 3 the mirror, triangle hit groups ([Lesson 119](lesson:119#step-9), Step 9). Its recursion depth is
+`bounces + 1` (Step 8), with the set's [[layout]] and 4 bytes of push constants for the closest-hit stage, which the
+hit shaders read `bounces` from from Step 12 on.
 
 What `"resources"` must make: the picture, the target's size, `R8G8B8A8_UNORM`, with storage and transfer-source usage.
 With a window the target is a swapchain's image, made without storage usage ([Lesson 37](lesson:37#step-16), Step 16),
@@ -425,7 +428,7 @@ generation.
 Q: The point (2.3, 0, -0.6): which square?
 A: `floor(2.3)` is 2 and `floor(-0.6)` is -1: (2 + -1) & 1 = 1, a dark square. `floor` rounds down, so -0.6 is in the row from -1 to 0.
 Q: `--bounces 4`: the recursion depth the [[pipeline]] is made with?
-A: 5, as the reference run logs: "bounces: 4, a recursion depth of 5 of the 31 this GPU allows" (`renders/appvariants.out`). Made with 1, the app crashes once the mirror shader traces: exit code -1073741819, which is 0xC0000005, an access violation; stage 4 (run a06). A trace "must not cause a shader call instruction to be executed from a shader invocation with a recursion depth greater than the value of maxPipelineRayRecursionDepth used to create the bound ray tracing pipeline" (`VUID-vkCmdTraceRaysKHR-maxPipelineRayRecursionDepth-03679`); the layer said nothing first.
+A: 5, as the reference run logs: "bounces: 4, a recursion depth of 5 of the 31 this GPU allows" (`renders/appvariants.out`). Made with 1, the app crashes once the mirror shader traces: exit code -1073741819, which is 0xC0000005, an access violation; stage 4 (run a06). A trace "must not cause a shader call instruction to be executed from a shader invocation with a recursion depth greater than the value of maxPipelineRayRecursionDepth used to create the bound ray tracing pipeline" (`VUID-vkCmdTraceRaysKHR-maxPipelineRayRecursionDepth-03679`). The layer said nothing first.
 Q: The groups added in another order, floor before sky?
 A: The table's numbers (Step 11) would name the wrong groups. Checked only by reading: no run builds the groups in another order.
 
@@ -475,13 +478,13 @@ address rounded up with [Lesson 114](lesson:114#step-10)'s `AlignUp` (Step 10).
 
 @figure table
 
-**The contract.** `"binding table"` runs after the [[pipeline]]'s step: one ray generation record (group 0), one miss
-record (group 1), two hit records (groups 2 and 3, in that order, so that offset 0 is the floor and 1 the mirror), in a
+**The contract.** `"binding table"` runs after the [[pipeline]]'s step. One ray generation record (group 0), one miss
+record (group 1), two hit records (groups 2 and 3, in that order, so offset 0 is the floor and 1 the mirror). All in a
 host-visible buffer with binding-table and device-address usage. It logs `the binding table: 128 bytes; the miss
 record at 32, hit records at 64, 32 bytes apart`; a table `ValidateSbt` or `FillSbt` refuses ends `Setup` with
 `InvalidArgument`. Each frame: the picture to `GENERAL`, the [[pipeline]] and the set bound at the ray tracing bind
-point, `bounces` pushed, one trace of the target's width by height by 1; the picture to `TRANSFER_SRC_OPTIMAL`, blitted
-onto the target in `TRANSFER_DST_OPTIMAL` pixel for pixel, in place of Step 8's clear.
+point, `bounces` pushed, one trace of the target's width by height by 1. Then the picture to `TRANSFER_SRC_OPTIMAL`,
+blitted onto the target in `TRANSFER_DST_OPTIMAL` pixel for pixel, in place of Step 8's clear.
 
 @byhand
 Q: A GPU whose handle is 64 bytes, the alignments 32 and 64: where do the hit records start, and how far apart?
@@ -498,8 +501,8 @@ Q: No `vkCmdPushConstants` (with Step 12's shaders)?
 A: The layer, 1.4.357, reports `VUID-vkCmdTraceRaysKHR-None-08601` at the trace: "If a a bound shader was created with a pipeline layout or specified push constant ranges and statically uses a push constant value, that value must have been set for the same pipeline bind point" (the doubled "a" is the layer's and the specification's). The framework's messenger lets the trace run; the run ends with exit code 1 on the count of errors, stage 4 (run a19).
 
 **Also required.** The picture in `GENERAL` while the shaders write it, then `TRANSFER_SRC_OPTIMAL` for the blit, and
-the target in `TRANSFER_DST_OPTIMAL`: a storage image is written in `GENERAL`, and a blit reads and writes in the
-transfer layouts. No run of this lesson changes a layout, so that is checked only by reading.
+the target in `TRANSFER_DST_OPTIMAL`. A storage image is written in `GENERAL`, and a blit reads and writes in the
+transfer layouts. No run here changes a layout, so that is checked only by reading.
 
 **Write** `MakeTable`, its step and the members `table_` and the four regions, and the frame's trace and blit in place
 of the clear.
@@ -530,9 +533,9 @@ shows what that ray meets, tinted by Schlick's Fresnel with the ball's F0.
 normal points from its centre to the point, and the centre is where the [[instance]] put the unit sphere's middle, the
 last column of its object-to-world matrix, `gl_ObjectToWorldEXT[3]`. The mirror direction is `reflect(dir, normal)`
 (Step 1), `dir` being the direction the ray arrived along, `gl_WorldRayDirectionEXT`. The mirror ray starts from the
-point [[moved]] 0.001 along the normal, with tmin 0: every coordinate in this scene is under 20, where a float step is
-under 0.000002, so 0.001 is hundreds of steps clear ([Lesson 129](lesson:129#step-8), Step 8, is what to use far from
-the origin).
+point [[moved]] 0.001 along the normal, with tmin 0. Every coordinate in this scene is under 20, where a float step is
+under 0.000002, so 0.001 is hundreds of steps clear. [Lesson 129](lesson:129#step-8), Step 8, is what to use far from
+the origin.
 
 How much shows is Schlick's Fresnel, `F = F0 + (1 - F0)(1 - c)^5`, c the cosine between the normal and the way back to
 the camera, `-dir`, kept at 0 or more ([Lesson 38](lesson:38#step-9), Step 9). For a mirror the facet that sends light
@@ -542,7 +545,7 @@ glass's is black: the colour is F times what the mirror ray saw.
 
 The mirror ray carries `depth + 1` in a second payload, at location 1: the incoming one, location 0, is still to be
 filled. A hit shader whose ray already has `depth` equal to `bounces` (pushed, Step 11) traces nothing and returns
-black: so a camera ray leads to `bounces` mirror rays at most, the depth the [[pipeline]] was made for. The chrome
+black. So a camera ray leads to `bounces` mirror rays at most, the depth the [[pipeline]] was made for. The chrome
 ball's top, worked on a true sphere:
 
 ```
@@ -575,8 +578,8 @@ the mirror direction's y?
 @hint
 `0.04 + 0.96 × (1 - 0.1)^5`.
 @worked
-0.9 to the fifth is 0.590, so F = 0.04 + 0.96 × 0.590 = 0.607: fifteen times its 0.04 square on: the
-black glass ball is black in its middle and bright at its rim.
+0.9 to the fifth is 0.590, so F = 0.04 + 0.96 × 0.590 = 0.607, fifteen times its 0.04 square on. The black glass ball
+is black in its middle and bright at its rim.
 @end
 
 @question 0.342 0.001
@@ -597,10 +600,15 @@ The camera ray's own hit shader reads a payload `depth` of 0; each mirror ray ad
 black. Five levels, the [[pipeline]]'s `bounces + 1`.
 @end
 
-**Write** `mirror.rchit` whole, as the README declares it. Its edge cases: `reflect` of the direction that arrived, not
-of the way back; the normal from the ball's centre, not the world's origin; the mirror ray from 0.001 off the point,
-along the normal, tmin 0; c kept at 0 or more; one F a channel; nothing traced, black, at depth `bounces` or more; the
-mirror ray's payload at location 1, its depth one more.
+**Write** `mirror.rchit` whole, as the README declares it. Its edge cases:
+
+- `reflect` of the direction that arrived, not of the way back;
+- the normal from the ball's centre, not the world's origin;
+- the mirror ray from 0.001 off the point, along the normal, tmin 0;
+- c kept at 0 or more;
+- one F a channel;
+- nothing traced, black, at depth `bounces` or more;
+- the mirror ray's payload at location 1, its depth one more.
 
 @byhand
 Q: `reflect(-dir, normal)`?
@@ -634,11 +642,11 @@ checks fail until Step 13: far off, close up, the gold ball's [[reflection]], an
 `floor.rchit`, whole: the floor keeps its squares and gains a polish. Where a ray meets the floor, a mirror ray goes up,
 and Fresnel with F0 = 0.04 says how much of what it sees covers the square.
 
-**The maths, whole.** The floor's normal is (0, 1, 0) everywhere; the mirror ray is the balls': `reflect(dir, normal)`,
-from 0.001 above the point, tmin 0, one level deeper. Glass and most plastics reflect about 4% square on, F0 = 0.04, the
-same for every colour (Lesson 38, Step 2): one F, a `float`. c is the cosine between the normal and `-dir`: `dir` points
-down into the floor, so `dot(dir, normal)` is negative for every ray that meets it. What the [[surface]] [[reflects]]
-does not also go in: F of the light is the [[reflection]] and 1 - F the square's own colour
+**The maths, whole.** The floor's normal is (0, 1, 0) everywhere; the mirror ray is the balls': `reflect(dir,
+normal)`, from 0.001 above the point, tmin 0, one level deeper. Glass and most plastics reflect about 4% square on, F0
+= 0.04, the same for every colour (Lesson 38, Step 2): one F, a `float`. Here c is the cosine between the normal and
+`-dir`: `dir` points down into the floor, so `dot(dir, normal)` is negative for every ray that meets it. What the
+[[surface]] [[reflects]] does not also go in: F of the light is the [[reflection]] and 1 - F the square's own colour
 ([Lesson 38](lesson:38#step-4), Step 4). `mix(square, seen, F)` is exactly `(1 - F) square + F seen`. At depth
 `bounces` or more the floor is its plain square. Step 10's pixel, at the bottom of the picture:
 
@@ -653,8 +661,8 @@ glm::vec3 colour = glm::mix(square, seen, F);             // (0.121, 0.129, 0.16
 ```
 
 That pixel is the spec's "Close up, the floor shows its own dark square": 31, 33, 42, within 4. Down the picture's
-middle the camera looks more and more flatly at the floor: 17.5 degrees at row 248, under the balls, where F is 0.20;
-towards the horizon F nears 1, and the dark squares show the sky as much as the light ones do.
+middle the camera looks more and more flatly at the floor: 17.5 degrees at row 248, under the balls, where F is 0.20.
+Towards the horizon F nears 1, and the dark squares show the sky as much as the light ones.
 
 @question 0.394 0.001
 **Far off.** The ray through pixel (620, 212) meets a dark square with `dir.y` = -0.1811. What is F there?
@@ -690,15 +698,19 @@ c is 0, so F = 0.04 + 0.96 = 1: the floor a perfect mirror everywhere, 4 of 8 (r
 floor shows the sky" fails, 4 of 8.
 @end
 
-**Write** `floor.rchit` whole, as the README declares it. Its edge cases: the normal (0, 1, 0); c with `-dir`, kept at
-0 or more; the square's colour alone, nothing traced, at depth `bounces` or more; the mirror ray as the balls', from
-0.001 above the point; `mix(square, seen, F)`, the square first.
+**Write** `floor.rchit` whole, as the README declares it. Its edge cases:
+
+- the normal (0, 1, 0);
+- c with `-dir`, kept at 0 or more;
+- the square's colour alone, nothing traced, at depth `bounces` or more;
+- the mirror ray as the balls', from 0.001 above the point;
+- `mix(square, seen, F)`, the square first.
 
 @byhand
 Q: `reflect(-dir, normal)`?
 A: Every floor ray goes down into the floor: the floor shows only its squares, 4 of 8 (run a02).
 Q: The mirror ray from the point itself, tmin 0?
-A: Some mirror rays meet the floor at once: a far dark square that should show the sky evenly turns to grain, and "The floor's mirror rays do not hit the floor they leave" fails, 7 of 8 (run a04). It passed since Step 12 only because the floor traced nothing.
+A: Some mirror rays meet the floor at once. A far dark square that should show the sky evenly turns to grain, and "The floor's mirror rays do not hit the floor they leave" fails, 7 of 8 (run a04). It passed since Step 12 only because the floor traced nothing.
 Q: No mirror ray from the floor?
 A: The floor plain, no [[reflections]], 4 of 8 (run a08).
 Q: `mix(seen, square, F)`, the other way round?
@@ -729,8 +741,8 @@ bool refused = rays == 0u;              // true: Setup ends at its first step, "
 frame clears the target to `kNight`, (0.06, 0.07, 0.12), leaves it in `FinalLayout()`, and submits once.
 
 **Also required.** The class `Apps::Neon`, final, in `Source/Neon.hpp` and `Source/Neon.cpp`; `main.cpp` only runs it.
-This app's rays go two levels deep, the camera's and the lobe's, always: it assumes the GPU allows 2 and does not
-read the limit as App A does (the course's GPU allows 31), so another GPU's limit is checked only by reading. `--rays 0`
+This app's rays go two levels deep, the camera's and the lobe's, always. It assumes the GPU allows 2 and does not read
+the limit as App A does (the course's GPU allows 31). So another GPU's limit is checked only by reading. `--rays 0`
 was run here: `Setup` failed at its step `"rays"` (`renders/kept.out`).
 
 **Write** `main.cpp`, `Neon.hpp` and `Neon.cpp`.
@@ -762,8 +774,8 @@ of one box, shaded one way: they share a key, so all eight use one block of 1 ×
 @figure records
 
 **The contract.** `"hit records"` runs after `"device"`: the floor's request first, 4 geometries and
-`RayTracing::kUniqueBlock`, then eight requests of 1 geometry and share key 1, in the top level's order; the plan for 2
-ray types, checked with `ValidateHitPlan` (Lesson 124, Step 9), whose first problem ends `Setup` with
+`RayTracing::kUniqueBlock`, then eight requests of 1 geometry and share key 1, in the top level's order. The plan for
+2 ray types, checked with `ValidateHitPlan` (Lesson 124, Step 9), whose first problem ends `Setup` with
 `InvalidArgument`. Both are members. It logs `hit records: 10 for 9 instances and 2 ray types; the floor's at 0, the
 bars' at 8`.
 
@@ -776,7 +788,7 @@ Q: The plan made for 1 ray type, the traces left at stride 2?
 A: The bars' block at 4, and the traces run records the plan did not mean: strips 0 and 1 dark, 2 and 3 a flat bright green, 3 of 7 (run b17).
 
 **Also required.** The floor first, then the bars: an [[instance]]'s offset is read by its place in the top level
-(Step 16). Changing the floor's request is not measured: no run changes it, so it is checked only by reading.
+(Step 16). No run changes the floor's request, so it is checked only by reading.
 
 **Write** `PlanRecords`, its step, and the members `requests_` and `plan_`.
 
@@ -814,10 +826,10 @@ but its own 6 indices, from 24 bytes times g on. [[Instance]] i's binding table 
 and its custom index is i: 0 the floor, 1 to 8 the bars, by which the shaders colour them.
 
 **The contract.** `"scene"` runs after `"hit records"`: the floor's bottom level of the four strips the README gives,
-strip g geometry g; the bar's of `Common::MakeCube(1)`; a top level of the floor, as it is, then bar k (0 to 7) scaled
-by (0.18, 2.4, 0.18) and [[moved]] to ((k + 0.5 - 4) × 1, 1.2, -2.5), each with the plan's offset and custom index its
-place. It logs `the scene: a floor of 4 strips and 8 bars, a top level of 1608 bytes`; a geometry `ValidateTriangles`
-refuses or a record `MakeInstance` refuses ends `Setup` with `InvalidArgument`.
+strip g geometry g, and the bar's of `Common::MakeCube(1)`. The top level holds the floor, as it is, then bar k (0 to
+7) scaled by (0.18, 2.4, 0.18) and [[moved]] to ((k + 0.5 - 4) × 1, 1.2, -2.5). Each has the plan's offset and custom
+index its place. It logs `the scene: a floor of 4 strips and 8 bars, a top level of 1608 bytes`; a geometry
+`ValidateTriangles` refuses or a record `MakeInstance` refuses ends `Setup` with `InvalidArgument`.
 
 @byhand
 Q: Strip 0's x range, and the byte its indices start at?
@@ -850,7 +862,7 @@ The custom index and the offset are two fields of the record. Which comes from t
 ## Step 17 · Five shaders, the picture, and the pipeline {think sim=17}
 
 The five shaders, `camera.rgen`, `night.rmiss`, `neon.rchit`, `seen.rchit` and `floor.rchit`, the last in a first form
-that is only the floor's own dark colour, (0.015, 0.015, 0.02); the picture and the set, as App A's; and the
+that is only the floor's own dark colour, (0.015, 0.015, 0.02). The picture and the set, as App A's; and the
 [[pipeline]]. What each ray runs, and the bar's colours:
 
 ```
@@ -862,13 +874,13 @@ glm::vec3 tube = glm::mix(pink, glm::vec3(1.f), across * across * across);   // 
 glm::vec3 glow = 4.f * pink;                                     // (4, 0.6, 2.4): what a lobe ray brings back from bar 0
 ```
 
-The camera's ray is ray type 0: record offset 0, record stride 2, the plan's ray types (Step 15). `neon.rchit` is a bar
-seen by the camera, white towards the middle of the face you see, worked out from the hit point in the box's own space,
-`gl_ObjectRayOriginEXT + gl_ObjectRayDirectionEXT × gl_HitTEXT`, where the box runs from -0.5 to 0.5. `seen.rchit` is
-anything a lobe ray meets: a bar's plain glow, 4 times its colour, since a neon tube is far brighter than a picture's
-white and its [[reflection]] must still shine after a dark floor's F takes its share; or, custom index 0, the floor's
-own colour. Both colour bar k, custom index k + 1, by `(gl_InstanceCustomIndexEXT - 1) % 4` of the README's four
-colours, so bar k takes colour k % 4.
+The camera's ray is ray type 0: record offset 0, record stride 2, the plan's ray types (Step 15). `neon.rchit` is a
+bar seen by the camera, white towards the middle of the face you see, worked out from the hit point in the box's own
+space, `gl_ObjectRayOriginEXT + gl_ObjectRayDirectionEXT × gl_HitTEXT`. The box runs from -0.5 to 0.5. `seen.rchit` is
+anything a lobe ray meets. A bar gives its plain glow, 4 times its colour, since a neon tube is far brighter than a
+picture's white and its [[reflection]] must still shine after a dark floor's F takes its share. Or, custom index 0,
+the floor's own colour. Both colour bar k, custom index k + 1, by `(gl_InstanceCustomIndexEXT - 1) % 4` of the
+README's four colours, so bar k takes colour k % 4.
 
 **The contract.** `Setup` runs `"resources"` and `"ray tracing pipeline"` after `"scene"`. Five groups, in the order the
 table will name them: 0 the camera and 1 the night, general; 2 the floor, 3 the neon and 4 the seen, triangle hit
@@ -905,9 +917,9 @@ A lobe ray and a camera ray can meet the same bar. Which of them sees the white 
 
 ## Step 18 · The table, each strip's roughness in its record, and the trace {think sim=18}
 
-`MakeTable`: the binding table of one ray generation record, one miss record and the plan's 10 hit records, each record
-a handle and then 8 bytes of the app's own data, a `StripRecord` of two floats, roughness and F0. Strip 1's data,
-with Step 11's `limits` and Step 15's `plan`:
+`MakeTable`: the binding table of one ray generation record, one miss record and the plan's 10 hit records. Each
+record a handle and then 8 bytes of the app's own data, a `StripRecord` of two floats, roughness and F0. Strip 1's
+data, with Step 11's `limits` and Step 15's `plan`:
 
 ```
 RayTracing::SbtLayout layout = RayTracing::PlanSbt(limits, 1u, 10u, 0u, 8u);   // 608 bytes: hit records at 128, 48 apart
@@ -916,14 +928,14 @@ VkDeviceSize at = layout.hit.offset + record * layout.hit.stride + limits.handle
 ```
 
 `PlanSbt`'s last argument is the bytes of data each record carries after its handle ([Lesson 123](lesson:123#step-9),
-Step 9): 32 + 8 is 40, rounded up to the handle alignment, 16: 48 bytes a record. A closest-hit shader reads the data of
-the record that ran it through a `shaderRecordEXT` buffer: the bytes after the handle. `HitGroupsFor`
+Step 9): 32 + 8 is 40, rounded up to the handle alignment, 16: 48 bytes a record. A closest-hit shader reads the data
+of the record that ran it through a `shaderRecordEXT` buffer: the bytes after the handle. `HitGroupsFor`
 ([Lesson 124](lesson:124#step-10), Step 10) gives the group of every record, in record order, from a function of the
-[[instance]], the geometry and the ray type: ray type 1, the seen group, whatever was hit; ray type 0, the floor's group
-for [[instance]] 0 and the neon group for the bars.
+[[instance]], the geometry and the ray type. Ray type 1: the seen group, whatever was hit. Ray type 0: the floor's
+group for [[instance]] 0 and the neon group for the bars.
 
 **The contract.** `"binding table"` runs after the [[pipeline]]'s step: the table as App A's, with the plan's records
-and 8 bytes of record data; the hit list from `HitGroupsFor`; then each strip's `StripRecord`, the README's four rows,
+and 8 bytes of record data. The hit list from `HitGroupsFor`. Then each strip's `StripRecord`, the README's four rows,
 copied after the handle of its camera-ray record, `RecordFor(plan_, 0, g, 0)`. It logs `the binding table: 608 bytes;
 10 hit records at 128, 48 bytes apart`. Each frame traces and blits as App A's, with `rays` pushed.
 
@@ -935,7 +947,7 @@ A: The camera-ray records' data are never written: strips 0 and 1 came out sharp
 Q: Written at the record's start, over its handle?
 A: The floor one flat colour with no [[reflections]], 1 of 7 (run b15). The five small patches came out 0.0837 in every run; the rough strip's wide one, which takes in the bars' feet, 0.0673 in one run and 0.0712 in another (`renders/appvariants.out`, `renders/kept.out`). A handle written over is not a handle: what the GPU runs for it is not defined.
 Q: The table planned with no bytes of record data, the copies as they are?
-A: The stride is 32, and each strip's 8 bytes go over the first 8 bytes of the next record's handle: records 1, 3, 5 and 7, the strips' lobe-ray records, which no ray runs (a lobe ray leaves 0.001 above the flat floor going up). Each strip's shader reads its 8 bytes past the end of its own 32-byte record, where they were written. Here the picture did not change, 0 pixels unlike App B's, 7 of 7 (run b16, `renders/kept.out`); that such a read works on another GPU is checked only by reading.
+A: The stride is 32, and each strip's 8 bytes go over the first 8 bytes of the next record's handle. The next records, 1, 3, 5 and 7, are the strips' lobe-ray records, which no ray runs (a lobe ray leaves 0.001 above the flat floor going up). Each strip's shader reads its 8 bytes past the end of its own 32-byte record, where they were written. Here the picture did not change, 0 pixels unlike App B's, 7 of 7 (run b16, `renders/kept.out`); that such a read works on another GPU is checked only by reading.
 
 **Also required.** The lobe-ray records' data are never written: `seen.rchit` reads none.
 
@@ -970,20 +982,20 @@ grow many. That is a **Monte Carlo estimate**; [Lesson 136](lesson:136) and [Les
 story.
 
 GGX's D says how densely the facets face each direction h (Lesson 39, Step 2). With two numbers u and v from 0 to 1,
-`cos h = sqrt((1 - u) / (1 + (a² - 1) u))` and the angle round the normal `2 pi v` draw h with chance D(h) times
-`n . h`; l is the camera's ray mirrored in h, `reflect(dir, h)`, and its chance is `D (n . h) / (4 (v . h))`. Lesson
-39's specular part is `f = D G F / (4 (n . l)(n . v))` ([Lesson 39](lesson:39#step-9), Step 9). Times `n . l`, over the
-chance, D and the 4 cancel: the weight is `G F (v . h) / ((n . v)(n . h))`. a is the roughness squared, k is
-`(roughness + 1)² / 8`, G is `G1(n . l) G1(n . v)` with `G1(c) = c / (c (1 - k) + k)`, and F is Schlick's of `v . h`,
+`cos h = sqrt((1 - u) / (1 + (a² - 1) u))` and the angle round the normal `2 pi v` draw h with chance D(h) times `n .
+h`. And l is the camera's ray mirrored in h, `reflect(dir, h)`, and its chance is `D (n . h) / (4 (v . h))`. Lesson
+39's specular part is `f = D G F / (4 (n . l)(n . v))` ([Lesson 39](lesson:39#step-9), Step 9). Times `n . l`, over
+the chance, D and the 4 cancel: the weight is `G F (v . h) / ((n . v)(n . h))`. Here a is the roughness squared, k is
+`(roughness + 1)² / 8`. G is `G1(n . l) G1(n . v)` with `G1(c) = c / (c (1 - k) + k)`, and F is Schlick's of `v . h`,
 the facet's own angle. Lesson 39 (Step 5) notes that Karis keeps this k for lights alone, and that on light from the
-surroundings "the results at glancing angles will be much too dark"; App B keeps it, so that its BRDF is Lesson 39's,
-term for term, and the checks' bands are measured with it.
+surroundings "the results at glancing angles will be much too dark". App B keeps it, so its BRDF is Lesson 39's, term
+for term, and the checks' bands are measured with it.
 
-A facet tilted far enough mirrors the ray into the floor: `n . l` is 0 or less, and that ray adds nothing, but still
-counts in the average, since its chance was part of the draw. u and v come from PCG's `Hash`, the README's, of the pixel
-and the ray's number: different for every pixel and every ray, and the same integers on every run and every GPU. The
-lobe rays are ray type 1, record offset 1 and stride 2, from 0.001 above the floor, tmin 0. Ray 0 of pixel (223, 243),
-on strip 1, roughness 0.12:
+A facet tilted far enough mirrors the ray into the floor: `n . l` is 0 or less. That ray adds nothing, but still
+counts in the average, since its chance was part of the draw. Both u and v come from PCG's `Hash`, the README's, of
+the pixel and the ray's number: different for every pixel and every ray, and the same integers on every run and every
+GPU. The lobe rays are ray type 1, record offset 1 and stride 2, from 0.001 above the floor, tmin 0. Ray 0 of pixel
+(223, 243), on strip 1, roughness 0.12:
 
 ```
 glm::vec3 dir{-0.2174f, -0.1861f, -0.9582f};                        // the camera's ray through pixel (223, 243)
@@ -1039,15 +1051,21 @@ Each ray's chance was part of the draw, whether or not it was traced.
 64, every ray drawn. Divided by the 54 that were traced, the rough strips come out too bright, 5 of 7 (run b03).
 @end
 
-**Write** `floor.rchit` whole, as the README declares it. Its edge cases: the seed from the pixel and the ray's number;
-`continue`, not `break`, for a ray into the floor, and the sum still over `rays`; a the roughness squared; G of both
-cosines; F of `v . h`; the lobe ray with record offset 1 and stride 2, from 0.001 above the point, tmin 0; the strip's
-roughness and F0 read from the `shaderRecordEXT` buffer; the floor's own colour plus the sum over `rays`.
+**Write** `floor.rchit` whole, as the README declares it. Its edge cases:
+
+- the seed from the pixel and the ray's number;
+- `continue`, not `break`, for a ray into the floor, and the sum still over `rays`;
+- a the roughness squared;
+- G of both cosines;
+- F of `v . h`;
+- the lobe ray with record offset 1 and stride 2, from 0.001 above the point, tmin 0;
+- the strip's roughness and F0 read from the `shaderRecordEXT` buffer;
+- the floor's own colour plus the sum over `rays`.
 
 @details Deeper: a hash value that rounds up to 1
 `float(Hash(seed)) / 4294967296.0` is from 0 to 1. A float holds 24 bits, so the top 128 hash values round up to 2 to
-the 32 (a trace's arithmetic on the CPU), and u is then 1: cos h is 0, a facet standing on its edge, its normal lying
-along the floor. l is then `dir` mirrored sideways, still pointing down, and the code skips it. No check can see it.
+the 32 (a trace's arithmetic on the CPU). Then u is 1: cos h is 0, a facet standing on its edge, its normal lying
+along the floor. Then l is `dir` mirrored sideways, still pointing down, and the code skips it. No check can see it.
 @end
 
 @byhand
@@ -1089,16 +1107,20 @@ RunApps.bat 130
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here, on Windows
 with lavapipe, with the course's [[reference]] framework in place of yours. These apps ran only on lavapipe: App B's
-patches are means over many pixels, so that a GPU whose sums round a little differently still lands inside them, but no
+patches are means over many pixels, so a GPU whose sums round a little differently still lands inside them, but no
 other GPU was run.
 
-Then play; each of these was run here (`renders/kept.out`). App A: `--bounces 0` (no mirror rays: the balls black, the
-floor plain squares; 1 of 8 checks pass), `--bounces 1` (a mirror ray's hit shader traces nothing, so a ball it meets is
-black: under the gold ball the floor shows (20, 20, 24) where the check wants the ball's (68, 57, 40); 7 of 8) and
-`--bounces 12` (hardly a change: 1,068 pixels, by at most 27 of 255; 8 of 8). App B: `--rays 1` (one lobe ray a pixel:
-63,250 pixels unlike the default's, and strip 2's and the rough strip's patches fall under their bands; 5 of 7) and
-`--rays 256` (59,671 pixels unlike the default's, by at most 72 of 255; 7 of 7). The checks are made for the defaults,
-so a run with another number may fail some of them.
+Then play; each of these was run here (`renders/kept.out`):
+
+- App A, `--bounces 0`: no mirror rays. The balls black, the floor plain squares; 1 of 8 checks pass.
+- `--bounces 1`: a mirror ray's hit shader traces nothing, so a ball it meets is black. Under the gold ball the floor
+  shows (20, 20, 24) where the check wants the ball's (68, 57, 40); 7 of 8.
+- `--bounces 12`: hardly a change, 1,068 pixels, by at most 27 of 255; 8 of 8.
+- App B, `--rays 1`: one lobe ray a pixel. 63,250 pixels unlike the default's, and strip 2's and the rough strip's
+  patches fall under their bands; 5 of 7.
+- `--rays 256`: 59,671 pixels unlike the default's, by at most 72 of 255; 7 of 7.
+
+The checks are made for the defaults, so a run with another number may fail some of them.
 
 @box At work
 Renderers trace [[reflections]] where a [[reflection]] drawn by rasterising cannot see: what is off screen, behind the

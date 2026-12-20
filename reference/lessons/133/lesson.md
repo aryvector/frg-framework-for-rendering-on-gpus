@@ -17,11 +17,11 @@ point below that vertex's tangent plane.
 
 @outcome
 A way to choose what a frame can afford to trace: a **cost** fitted to timings, what one **option** of an effect costs,
-and the **choice**, one option an effect, the most quality that fits a budget. Measured first, on the course's GPU:
-Lesson 131's occlusion at 1 to 16 rays a pixel and its edge-aware [[filter]], timed, fitted and chosen from, three times
-over. Then `TraceBudget.cpp`, in three steps.
+and the **choice**. It is one option an effect, the most quality that fits a budget. Measured first, on the course's
+GPU: Lesson 131's occlusion at 1 to 16 rays a pixel and its edge-aware [[filter]], timed, fitted and chosen from, three
+times over. Then `TraceBudget.cpp`, in three steps.
 
-**Time:** about an hour and a half: ten minutes of warm-up, twenty of reading with measurements, then three steps, each
+**Time:** about an hour and a half. Ten minutes of warm-up, twenty of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -49,16 +49,16 @@ the GPU, the scene and the driver; what carries from one GPU to another is the m
 
 ## Step 2 · Measured: Lesson 131's passes, timed {background}
 
-The two shaders Lesson 131, Step 3 measured, at 128 by 128 pixels. The trace pass shoots a camera ray a pixel, then 1,
-2, 4, 8 or 16 occlusion rays for each pixel whose camera ray hits the floor or the arrow: 12,100 of the 16,384
-(arithmetic, `renders/hits133.out`: the floor's outline seen from the eye). The other 4,284 see the sky and trace none.
+The two shaders Lesson 131, Step 3 measured, at 128 by 128 pixels. The trace pass shoots a camera ray a pixel. Then
+1, 2, 4, 8 or 16 occlusion rays for each pixel whose camera ray hits the floor or the arrow, 12,100 of the 16,384
+(arithmetic, `renders/hits133.out`, the floor's outline seen from the eye). The other 4,284 see the sky and trace none.
 Then the edge-aware [[filter]] of radius 4.
 
-A program (not in your copy: it is built from the answer's code and Lesson 131's shaders) timed each setting 15 times
-and kept the median ([Lesson 77](lesson:77#step-5): the middle one of the fifteen, sorted). It took the timings in
-turns, every setting once, then every setting again, so that a slow spell touches them all alike. Then it ran the
-course's answer to Steps 8 to 10 on those medians. The first of three runs, made on 18 December 2026 on lavapipe, the
-course's GPU (`llvmpipe (LLVM 21.1.7, 256 bits)`, a CPU doing a GPU's work):
+A program (not in your copy: built from the answer's code and Lesson 131's shaders) timed each setting 15 times and
+kept the median ([Lesson 77](lesson:77#step-5): the middle one of the fifteen, sorted). It took the timings in turns,
+every setting once, then every setting again, so a slow spell touches them all alike. Then it ran the course's answer
+to Steps 8 to 10 on those medians. The first of three runs, made on 18 December 2026 on lavapipe, the course's GPU
+(`llvmpipe (LLVM 21.1.7, 256 bits)`, a CPU doing a GPU's work):
 
 @terminal renders/make.out 1-7
 
@@ -85,10 +85,10 @@ line of 0.188 ms fixed, whatever the rays, and 4.07 ms for each million rays.
 
 @details Deeper: the timed dispatch is the second
 Each setting's commands were submitted twice, and only the second submission was timed. The first dispatch of a new
-pipeline took 65.343 ms (the line in brackets), about 250 times the one-ray trace (arithmetic):
-[Lesson 80](lesson:80#step-4), Step 4 found the same, time lavapipe spends once, at a pipeline's first dispatch. Timed,
-it swamps the rays: the program before the second submission was added, with budgets of 2 to 16 ms, got medians of 46
-to 65 ms whatever the rays, R² 0.0635 to 0.0881 and a negative slope (`renders/timing-nowarmup.out`).
+pipeline took 65.343 ms (the line in brackets), about 250 times the one-ray trace (arithmetic).
+[Lesson 80](lesson:80#step-4), Step 4 found the same: time lavapipe spends once, at a pipeline's first dispatch. Timed,
+it swamps the rays. Before the second submission was added, the program, with budgets of 2 to 16 ms, got medians of 46
+to 65 ms whatever the rays. Its R² was 0.0635 to 0.0881, its slope negative (`renders/timing-nowarmup.out`).
 @end
 
 ## Step 3 · Measured: three runs {background}
@@ -149,7 +149,7 @@ sixteen 1.9) and [Lesson 131](lesson:131#step-3), Step 3 (one ray 12.7, one ray 
 error, 12.7, so every quality lies between 0 and 1; any such scale would do (`TraceBudget.hpp` calls quality "the
 renderer's own scale").
 
-With two effects, each one that traces pays its own fixed part, a dispatch each: two cheap effects can cost more than
+With two effects, each that traces pays its own fixed part, a dispatch each: two cheap effects can cost more than
 one dear one.
 
 # Part 2 · Where the code goes
@@ -328,13 +328,13 @@ Q: A version returns the best list whether or not a combination fitted. What doe
 A: An empty list, `{}`: "nothing to run", where the answer is "nothing fits".
 
 **Also required.** Refuse an effect with no options before the loop: the loop reads option 0 of every effect. Without
-that check the test "An effect with no options, or no combination that fits, is refused" crashes, with doctest's words
-for an access violation (exception 0xC0000005), "SIGSEGV - Segmentation violation signal" (`renders/mutations.out`,
-"choose: empty effect allowed"). A counter whose carry never [[moves]] on to the next
-index never ends, and neither does the test run ("choose: the carry never [[moves]] on", stopped after 120 seconds). The
-sums are compared with a tolerance of 1e-9, since the same options summed in another order can differ in the last bit;
-every test's totals are exact, and with a tolerance of 0 every test still passes ("choose: no tolerance (passes)"), so
-it is checked only by reading your code.
+that check the test "An effect with no options, or no combination that fits, is refused" crashes. It prints doctest's
+words for an access violation (exception 0xC0000005), "SIGSEGV - Segmentation violation signal"
+(`renders/mutations.out`, "choose: empty effect allowed"). A counter whose carry never [[moves]] on to the next index
+never ends, and neither does the test run ("choose: the carry never [[moves]] on", stopped after 120 seconds). The sums
+are compared with a tolerance of 1e-9, since the same options summed in another order can differ in the last bit. Every
+test's totals are exact, and with a tolerance of 0 every test still passes ("choose: no tolerance (passes)"). So the
+tolerance is checked only by reading your code.
 
 **Write** `ChooseEffects`.
 

@@ -75,12 +75,12 @@ divided by a pdf too small by n / (n + 1).</p></details><details><summary>Answer
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 138 · Accumulation buffers
 
   11 of 11 passing.</code></pre></div>
-<p>A path tracer that keeps going: each frame folded into a <strong>running average</strong> that every later frame improves; the
-<strong>reset</strong> that throws the average away when the picture changes; and the <strong>cost</strong>, how many frames a target noise
-takes. Measured first on the course's GPU (lavapipe, a software GPU that runs on the CPU): Lesson 136's scene for 64
-frames, the sky doubled halfway, a true running average beside a <span class="no-term">moving</span> one; then 1,024 frames, and the average
-kept in 8 bits. Then <code>Accumulation.cpp</code>, in three steps.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.</p>
+<p>A path tracer that keeps going. Each frame is folded into a <strong>running average</strong> that every later frame improves. The
+<strong>reset</strong> throws the average away when the picture changes. The <strong>cost</strong> is how many frames a target noise takes.
+Measured first on the course's GPU (lavapipe, a software GPU that runs on the CPU): Lesson 136's scene for 64 frames,
+the sky doubled halfway, a true running average beside a <span class="no-term">moving</span> one. Then 1,024 frames, the average kept in 8
+bits. Then <code>Accumulation.cpp</code>, in three steps.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.</p>
 <div class="fig"><!-- diagram:l138-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l138-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -117,8 +117,8 @@ kept in 8 bits. Then <code>Accumulation.cpp</code>, in three steps.</p>
 <h3><span class="num">Step 1</span>A running average</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>What it is for.</strong> A path tracer that draws each frame from scratch is stuck at one frame's noise. Lesson 136's App A
-(<a href="136-monte-carlo-estimation.html#step-13">Step 13</a>) did better: it kept each pixel's <strong>running mean</strong>, the mean of its estimates so far, in a
-float image, and <span class="no-term">moved</span> it towards each new frame's estimate by a share of the gap:</p>
+(<a href="136-monte-carlo-estimation.html#step-13">Step 13</a>) did better. It kept each pixel's <strong>running mean</strong>, the mean of its estimates so far, in a
+float image. It <span class="no-term">moved</span> that mean towards each new frame's estimate by a share of the gap:</p>
 <pre><code>float mean = 0.75f;                      // frame 0: the mean is its estimate
 mean = mean + (0.5f - mean) / 2.f;       // frame 1 estimates 0.5: 0.625, the mean of the two
 mean = mean + (1.f - mean) / 3.f;        // frame 2 estimates 1: 0.75, the mean of the three
@@ -148,8 +148,8 @@ which is 1 / (alpha (2 - alpha)). The square root of alpha^2 / (alpha (2 - alpha
 <div class="bite" id="step-2" data-title="Step 2 · Measured: 64 frames">
 <h3><span class="num">Step 2</span>Measured: 64 frames</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p><a href="renders/138/shaders/accumulate.comp"><code>renders/shaders/accumulate.comp</code></a> draws Lesson 136's scene (its floor of albedo 0.5, 4 uniform samples a pixel each
-frame, the frame's index in the seed so every frame draws new numbers) into a 256 by 128 image, for 64 frames. The
+<p><a href="renders/138/shaders/accumulate.comp"><code>renders/shaders/accumulate.comp</code></a> draws Lesson 136's scene into a 256 by 128 image, for 64 frames: its floor of albedo
+0.5, 4 uniform samples a pixel each frame. The frame's index goes in the seed, so every frame draws new numbers. The
 left half folds each frame in with the weight the framework's <code>NextAccumulationFrame</code> gives; the right half is a
 <span class="no-term">moving</span> average, every weight at least 0.2. From frame 32 the sky is twice as bright, and the scene's version
 changes with it. The history is a 32-bit float image, read back after chosen frames (<a href="renders/138/measure138.cpp"><code>renders/measure138.cpp</code></a>;
@@ -271,10 +271,10 @@ held before: garbage, or the last scene's average.</p>
 </ul>
 <details><summary>Deeper: other old values, and what the specifications say</summary><p>Blending with weight 1 is the frame only while the old value is an ordinary number. An infinity becomes a NaN (infinity
 minus infinity), and a huge old value swallows the frame: in float, <code>1e30 + (0.5 - 1e30)</code> is 0. A Vulkan shader need
-not even keep a NaN or an infinity: unless it declares the SPIR-V execution mode <code>SignedZeroInfNanPreserve</code>, the GPU may
-assume none ever appears, and what it makes of one is undefined (Vulkan-Docs 1.4.357, the SPIR-V environment appendix;
-<code>accumulate.comp</code> declares no such mode). No specification says what a NaN written to 8 bits becomes: Vulkan's
-"Conversion From Floating-Point to Normalized Fixed-Point" clamps to 0 to 1 and does not mention a NaN, and the Khronos
+not even keep a NaN or an infinity. Unless it declares the SPIR-V execution mode <code>SignedZeroInfNanPreserve</code>, the GPU may
+assume none ever appears, and what it makes of one is undefined (Vulkan-Docs 1.4.357, the SPIR-V environment appendix).
+<code>accumulate.comp</code> declares no such mode. No specification says what a NaN written to 8 bits becomes. Vulkan's
+"Conversion From Floating-Point to Normalized Fixed-Point" clamps to 0 to 1 and does not mention a NaN. The Khronos
 Data Format Specification 1.4.0 leaves special values to the API. Another GPU may show it otherwise. The quotes are in
 <a href="renders/138/spec.txt"><code>renders/spec.txt</code></a>.</p></details>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Measured: why 32 bits</a><button type="button" data-step="step-4">Mark this step done</button></div>
@@ -409,8 +409,15 @@ frames.</p></details>
 <div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
 <h3><span class="num">Step 6</span>What the framework decides</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Steps 1 to 5 come down to six questions, each answered by one function of the framework: is the average still valid,
-the next frame's reset and weight, the update, the noise, the cost, and the <span class="no-term">moving</span> average's noise floor.</p>
+<p>Steps 1 to 5 come down to six questions, each answered by one function of the framework:</p>
+<ul>
+<li>is the average still valid;</li>
+<li>the next frame's reset and weight;</li>
+<li>the update;</li>
+<li>the noise;</li>
+<li>the cost;</li>
+<li>the <span class="no-term">moving</span> average's noise floor.</li>
+</ul>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -518,7 +525,7 @@ exactly only up to 2^24. No test counts more than 40 samples, and with the divis
 (<a href="renders/138/mutations.out"><code>renders/mutations.out</code></a>, "next: the weight in float"), so this is checked only by reading your code. So is the
 comparison of all 16 numbers of the matrix: the tests change only element 12, and comparing only that one passed them
 all ("valid: one number of the camera"). Every function of the header is declared <code>noexcept</code>, and a definition must
-say so too: without it cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::NextAccumulationFrame':
+say so too. Without it cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::NextAccumulationFrame':
 redefinition; different exception specifications" (<a href="renders/138/mutations.out"><code>renders/mutations.out</code></a> tried three of the six functions: each
 failed so).</p>
 <p><strong>Write</strong> <code>AccumulationStillValid</code> and <code>NextAccumulationFrame</code>, the first functions of the new <code>Accumulation.cpp</code>.</p>
@@ -721,8 +728,12 @@ with your weights.</p>
 <details><summary>Deeper: what the tests catch</summary><p>Of 31 small changes to the <span class="no-term">reference</span> code for this lesson (<a href="renders/138/mutations.py"><code>renders/mutations.py</code></a>, its output <a href="renders/138/mutations.out"><code>renders/mutations.out</code></a>),
 25 were caught by these tests (its counts of 15 tests are these 11 and 4 from <code>TestMain.cpp</code> and <code>TestCraft.cpp</code>).
 Three do not compile: <code>noexcept</code> left out of <code>NextAccumulationFrame</code>, <code>ExpectedNoise</code> and <code>FramesToReach</code> (error
-C2382, Step 8). Three pass, each said above to be checked only by reading: only one number of the camera's matrix
-compared, the weight divided in float, and at most one frame taken off the ceiling, not as many as it takes.</p></details>
+C2382, Step 8). Three pass, each said above to be checked only by reading:</p>
+<ul>
+<li>only one number of the camera's matrix compared;</li>
+<li>the weight divided in float;</li>
+<li>at most one frame taken off the ceiling, not as many as it takes.</li>
+</ul></details>
 <div class="box"><span class="box-title">At work</span><p>Offline and interactive path tracers keep exactly this running average while the <span class="no-term">view</span> is still, and reset it the
 moment anything changes. Real-time renderers, whose <span class="no-term">views</span> never stay still, use a <span class="no-term">moving</span> average with
 reprojection instead and accept its noise floor, then hand what is left to a denoiser. Lesson 147 reprojects; Lesson 151

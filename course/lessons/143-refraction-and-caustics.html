@@ -109,16 +109,16 @@ Lesson 143b · Total internal reflection: Snell's window
 
   All five stages passed for app 143b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
-<p>Glass in the path tracer: at every <span class="no-term">surface</span> a path <strong><span class="no-term">reflects</span></strong> or <strong>refracts</strong>, chosen at random with the
-<strong>Fresnel</strong> probability, and bends by <strong>Snell's law</strong>; inside the glass, past the critical angle, it always
-<span class="no-term">reflects</span>: <strong>total internal <span class="no-term">reflection</span></strong>. Measured first, with a program in plain Vulkan: a glass cube, twice:
-in a uniform sky, where correct glass is invisible and every pixel is exactly 0.6, and in a sky split at the horizon,
-where the cube flips the horizon into a bright chevron. Every pixel's exact value worked out on the CPU, and the GPU's
-image measured against it, with four mistakes. Then two apps of yours on your framework, checked by <code>RunApps</code>. App A
-hangs a glass ball over a tiled floor: the ball gathers the light into a <strong>caustic</strong> in its own shadow, every pixel
-path traced in a compute shader, the floor lit by multiple importance sampling. App B lies you on the floor of a pool,
-looking up: the sky comes through one circle of the <span class="no-term">surface</span>, <strong>Snell's window</strong>, and past its edge the <span class="no-term">surface</span>
-is a mirror, the pool and its balls found by an intersection shader and the paths ended by Russian roulette.</p>
+<p>Glass in the path tracer. At every <span class="no-term">surface</span> a path <strong><span class="no-term">reflects</span></strong> or <strong>refracts</strong>, chosen at random with the
+<strong>Fresnel</strong> probability, and bends by <strong>Snell's law</strong>. Inside the glass, past the critical angle, it always
+<span class="no-term">reflects</span>: <strong>total internal <span class="no-term">reflection</span></strong>. Measured first, with a program in plain Vulkan, on a glass cube,
+twice. In a uniform sky correct glass is invisible, and every pixel is exactly 0.6. In a sky split at the horizon, the
+cube flips the horizon into a bright chevron. Every pixel's exact value worked out on the CPU, and the GPU's image
+measured against it, with four mistakes. Then two apps of yours on your framework, checked by <code>RunApps</code>. App A hangs
+a glass ball over a tiled floor. The ball gathers the light into a <strong>caustic</strong> in its own shadow. Every pixel is path
+traced in a compute shader, the floor lit by multiple importance sampling. App B lies you on the floor of a pool,
+looking up. The sky comes through one circle of the <span class="no-term">surface</span>, <strong>Snell's window</strong>, and past its edge the
+<span class="no-term">surface</span> is a mirror. An intersection shader finds the pool and its balls, and Russian roulette ends the paths.</p>
 <p><strong>Time:</strong> about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.</p>
 <div class="fig"><!-- diagram:l143-route -->
@@ -153,7 +153,7 @@ each run.</p>
 <h3><span class="num">Step 1</span>Glass at one surface</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>What it is for.</strong> Glass, water, a diamond: whatever you can see through bends the light that passes through it, and
-mirrors a little of it as well. A renderer that does neither draws a glass ball as a grey ball.</p>
+mirrors a little of it. A renderer that does neither draws a glass ball as a grey ball.</p>
 <p><strong>Where it sits.</strong> All of it happens at the <span class="no-term">surface</span>, where a ray crosses from one <span class="no-term">material</span> into another. Each
 <span class="no-term">material</span> has an <strong>index of refraction</strong>: how many times slower light travels in it than in empty space. Air's is 1
 to three places, water's is 1.33, and the glass of this lesson's is 1.5.</p>
@@ -190,7 +190,7 @@ to three places, water's is 1.33, and the glass of this lesson's is 1.5.</p>
   <code>i</code> the ray arrived at: <code>sin(t) = eta x sin(i)</code>. <strong>eta</strong> is the index on the side the ray comes from over the index
   on the side it goes to: 1 / 1.5 going into the glass, 1.5 coming out. Here <code>sin(t) = 0.707 / 1.5 = 0.471</code>, so <code>t</code> is
   28.1 degrees: going in, a ray bends towards the normal.</li>
-<li><strong>The Fresnel <span class="no-term">reflectance</span></strong> <code>F</code> is the share of the light that is mirrored instead of going on. It follows from
+<li><strong>The Fresnel <span class="no-term">reflectance</span></strong> <code>F</code> is the share of the light mirrored instead of going on. It follows from
   <code>cos(i)</code>, <code>cos(t)</code> and <code>eta</code> alone, by the formula in the box at the end of this step. At 45 degrees going in, <code>F</code>
   is 0.050: one twentieth <span class="no-term">reflects</span>, the rest refracts.</li>
 <li><strong>The critical angle.</strong> Coming out of the glass, <code>eta</code> is 1.5, and <code>sin(t) = 1.5 sin(i)</code> reaches 1 where <code>i</code> is
@@ -199,8 +199,9 @@ to three places, water's is 1.33, and the glass of this lesson's is 1.5.</p>
   light <span class="no-term">reflects</span>, and <code>F</code> is 1.</li>
 </ul>
 <p>A shader never takes the angles. With <code>d</code> the ray's direction and <code>n</code> the normal on the side the ray comes from, both
-of length 1: <code>cos(i) = -d.n</code>; <code>sin^2(t) = eta^2 (1 - cos^2(i))</code>; where that is below 1, <code>cos(t) = sqrt(1 - sin^2(t))</code>
-and the refracted direction is <code>eta d + (eta cos(i) - cos(t)) n</code>; the mirrored direction is <code>d + 2 cos(i) n</code>.</p>
+of length 1, <code>cos(i) = -d.n</code> and <code>sin^2(t) = eta^2 (1 - cos^2(i))</code>. Where that is below 1,
+<code>cos(t) = sqrt(1 - sin^2(t))</code> and the refracted direction is <code>eta d + (eta cos(i) - cos(t)) n</code>. The mirrored direction
+is <code>d + 2 cos(i) n</code>.</p>
 <div class="fig"><!-- diagram:l143-curve -->
 <svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l143-curve" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -277,8 +278,8 @@ as the closed room of <a href="134-path-tracer-scaffolding.html#step-3">Lesson 1
 <span class="no-term">surface</span> shows up as a shape. A sky split at the horizon shows where the light goes instead: the cube bends
 directions, so it shows parts of the sky that are not behind it.</p>
 <p>Part 1's shader intersects the cube itself, a slab test against <code>[-0.5, 0.5]^3</code>, with no acceleration structure. That
-lets the CPU follow exactly the same rays: from every pixel, both branches at every <span class="no-term">surface</span>, each weighted by its
-share, to the pixel's exact expected value, and the spread one path's value has about it.</p>
+lets the CPU follow exactly the same rays, from every pixel, both branches at every <span class="no-term">surface</span>, each weighted by its
+share. It reaches the pixel's exact expected value, and the spread one path's value has about it.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the two halves</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
@@ -286,11 +287,11 @@ share, to the pixel's exact expected value, and the spread one path's value has 
 <h3><span class="num">Step 3</span>Measured: the two halves</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Part 1's shader, <a href="renders/143/shaders/shader.comp"><code>renders/shaders/shader.comp</code></a>, draws 256 by 128 pixels with 256 paths a pixel: the uniform sky on the
-left, the split sky on the right. <a href="renders/143/measure143.cpp"><code>renders/measure143.cpp</code></a> ran it and compared it with the CPU's exact values; all it
-printed is in <a href="renders/143/make.out"><code>renders/make.out</code></a>. Each half's mean and spread are taken as an app's region checks take them. Every
-pixel is held against its exact value in <strong>noise levels</strong>: <code>|GPU - exact| / (one path's spread / 16 + 0.5 / 255)</code>, the
-distance over the noise a 256-path average has (16 is the square root of 256; for Step 4's 16 paths the divisor is 4)
-plus half a step of 8-bit colour.</p>
+left, the split sky on the right. <a href="renders/143/measure143.cpp"><code>renders/measure143.cpp</code></a> ran it against the CPU's exact values; all it printed is
+in <a href="renders/143/make.out"><code>renders/make.out</code></a>. Each half's mean and spread are taken as an app's region checks take them. Every
+pixel is held against its exact value in <strong>noise levels</strong>: <code>|GPU - exact| / (one path's spread / 16 + 0.5 / 255)</code>.
+It is the distance over the noise a 256-path average has (16 is the square root of 256; for Step 4's 16 paths the
+divisor is 4) plus half a step of 8-bit colour.</p>
 <pre><code>Part 1's shader.comp; a glass cube, index 1.5, edge 1; 256 x 128, 256 paths a pixel
 left: a uniform sky of 0.6; right: 0.8 above the horizon, 0.1 below
 exact on the CPU, both branches at every surface; branches dropped weigh 2.9e-09
@@ -306,8 +307,8 @@ the uniform half's exact values: 0.600000000 to 0.600000000
 pixel of it: the cube is invisible. In the split half every one of 16,384 pixels was within four noise levels of its
 exact value, the worst at 3.2; the chevron's rectangle came out 0.7561 against 0.7563. All of it ran on lavapipe
 (llvmpipe, a software GPU; Vulkan 1.4.318) with validation layer 1.4.357 and the program's own messenger, which takes
-validation errors only and lets every call go on: it reported no error (each case of <a href="renders/143/make.out"><code>renders/make.out</code></a> ends with
-<code>layer: nothing</code>, and the file's last line gives the layer's version and the device).</p>
+validation errors only and lets every call go on. It reported no error: each case of <a href="renders/143/make.out"><code>renders/make.out</code></a> ends with
+<code>layer: nothing</code>, and the file's last line gives the layer's version and the device.</p>
 <p>These numbers come from one stream of random numbers, and your apps will draw others. Your apps' checks are ranges,
 and Step 6 measures how far other numbers, and a GPU that rounds another way, <span class="no-term">move</span> what they read.</p>
 <details><summary>Deeper: why 153, and what the CPU left out</summary><p>The shader's 256 float additions of 0.6, over 256, store 0.60000014, which is 153.00004 of 255: rounded to nearest,
@@ -354,11 +355,11 @@ additions in 32-bit floats with numpy; its output is <a href="renders/143/round1
   <text x="10" y="232" text-anchor="start" font-size="12" fill="#2D3748">and out. In the split sky the same ray as (43, 61)&#x27;s, pixel (171, 61), would leave going down, into 0.1.</text>
 </svg></div>
 <p>The camera sees two faces of the cube: the <strong>front</strong>, z = 0.5, and the side x = 0.5. The ray through pixel (193, 92),
-in the middle of the chevron, enters the front going down, meets the bottom from inside at 76.6 degrees, far past
-41.8, <span class="no-term">reflects</span> totally, and leaves through the <strong>back</strong>, z = -0.5, going up, into the bright sky: below the horizon
-the cube shows what is above it. Pixel (43, 61) does the same off the side x = -0.5, at 60.8 degrees, and leaves going
-down. Not every ray of the chevron's rectangle enters by the front: the one through (208, 95) enters by the side
-x = 0.5.</p>
+in the middle of the chevron, enters the front going down. It meets the bottom from inside at 76.6 degrees, far past
+41.8, and <span class="no-term">reflects</span> totally. It leaves through the <strong>back</strong>, z = -0.5, going up, into the bright sky: below the
+horizon the cube shows what is above it. Pixel (43, 61) does the same off the side x = -0.5, at 60.8 degrees, and
+leaves going down. Not every ray of the chevron's rectangle enters by the front: the one through (208, 95) enters by
+the side x = 0.5.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: four mistakes</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -434,11 +435,12 @@ x = 0.5.</p>
 </tbody>
 </table>
 <ul>
-<li><strong>Ended at total internal <span class="no-term">reflection</span></strong>: the light that goes round the inside of the cube never comes out: black
+<li><strong>Ended at total internal <span class="no-term">reflection</span></strong>: the light that goes round the inside of the cube never comes out. Black
   where it carries the pixel, and the chevron gone.</li>
-<li><strong>The weight multiplied by F as well</strong>: each branch counts <code>F^2</code> or <code>(1 - F)^2</code>, which add up to less than 1, so light
-  is lost at every <span class="no-term">surface</span> that both <span class="no-term">reflects</span> and refracts: at Step 1's 45 degrees, <code>1 - (0.950^2 + 0.050^2)</code>,
-  9.5% of it. A <span class="no-term">surface</span> that <span class="no-term">reflects</span> totally, <code>F</code> 1, loses nothing. The darkest pixel is 63 levels under 153.</li>
+<li><strong>The weight multiplied by F as well</strong>: each branch counts <code>F^2</code> or <code>(1 - F)^2</code>, which add up to less than 1. So
+  light is lost at every <span class="no-term">surface</span> that both <span class="no-term">reflects</span> and refracts. At Step 1's 45 degrees,
+  <code>1 - (0.950^2 + 0.050^2)</code>, 9.5% of it. A <span class="no-term">surface</span> that <span class="no-term">reflects</span> totally, <code>F</code> 1, loses nothing. The darkest
+  pixel is 63 levels under 153.</li>
 <li><strong>The index ratio upside down</strong>: going in with 1.5 and out with 1 / 1.5 turns which side <span class="no-term">reflects</span> totally round;
   every path still ends in the sky, so the uniform half cannot see it.</li>
 <li><strong>Fresnel ignored</strong>: every path refracts unless it must <span class="no-term">reflect</span>; no energy is lost, so the uniform half cannot
@@ -463,8 +465,8 @@ light up and to the left; above it all, a dim sky. Every pixel is path traced in
 <ul>
 <li><strong>The caustic.</strong> The ball is a lens: the light that passes through it is bent twice and gathered into a bright patch
   on the floor, in the middle of the ball's own shadow. That patch is the <strong>caustic</strong>.</li>
-<li><strong>The glass itself.</strong> Through the ball the floor behind it shows bent and upside down; on its top, the light,
-  <span class="no-term">reflected</span> with Schlick's F from <a href="38-energy-conservation-and-fresnel.html#step-2">Lesson 38</a> (Step 2 there); at its bottom, light that was
+<li><strong>The glass itself.</strong> Through the ball the floor behind it shows bent and upside down. On its top, the light,
+  <span class="no-term">reflected</span> with Schlick's F from <a href="38-energy-conservation-and-fresnel.html#step-2">Lesson 38</a> (Step 2 there). At its bottom, light that was
   <span class="no-term">reflected</span> inside it.</li>
 <li><strong>The floor</strong>, lit two ways and weighed by the balance heuristic, as <a href="141-multiple-importance-sampling.html#step-14">Lesson 141</a>'s App A did it
   (Step 14 there): a point chosen on the light, and the floor's own cosine-weighted direction. The glass stands in the
@@ -500,7 +502,7 @@ light up and to the left; above it all, a dim sky. Every pixel is path traced in
   <text x="592" y="228" text-anchor="start" font-size="12" fill="#2D3748">the light counts in full.</text>
 </svg></div>
 <p><strong>App B, Snell's window.</strong> You lie on the floor of a pool, 3 metres deep and 8 across, and look up. A ray from under
-the water leaves for the air only if it meets the <span class="no-term">surface</span> at less than <code>asin(1 / 1.33)</code> = 48.8 degrees, and bends
+the water leaves for the air only if it meets the <span class="no-term">surface</span> at less than <code>asin(1 / 1.33)</code> = 48.8 degrees. It bends
 away from the normal as it goes, to skim the water at 48.8: the whole sky is squeezed into one bright circle of the
 <span class="no-term">surface</span>. Past the circle's edge no refracted ray exists, and the <span class="no-term">surface</span> is a mirror that shows the pool and
 its balls upside down. 512 by 288, 128 paths a pixel, with a ray tracing pipeline:</p>
@@ -510,7 +512,7 @@ its balls upside down. 512 by 288, 128 paths a pixel, with a ray tracing pipelin
   one round each of four balls. One intersection shader finds the face a ray leaves the pool by, or the point it meets
   a ball at.</li>
 <li><strong>Russian roulette</strong>, from <a href="142-russian-roulette.html#step-13">Lesson 142</a> (Step 13 there): the pool is lit only by the sky through
-  the window, and that light goes round the tiles and the mirror many times before it reaches the eye.</li>
+  the window. That light goes round the tiles and the mirror many times before it reaches the eye.</li>
 <li>At the <span class="no-term">surface</span>, this lesson's exact Fresnel (Step 1), which rises fast towards the critical angle and darkens the
   window's rim.</li>
 </ul>
@@ -569,7 +571,7 @@ its balls upside down. 512 by 288, 128 paths a pixel, with a ray tracing pipelin
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Your shaders will draw other numbers than the finished apps' shaders did. Both apps take a <code>--seed</code>, mixed into every
 pixel's random numbers. Each finished app was built once against the <span class="no-term">reference</span> framework and run on lavapipe as
-<code>RunApps</code> runs it, with the seeds 1 to 8 and with its default, 143, each region check read as <code>RunApps</code> reads it. Then
+<code>RunApps</code> runs it. It used the seeds 1 to 8 and its default, 143, each region check read as <code>RunApps</code> reads it. Then
 it ran with its default seed and every value stored already rounded down to an 8-bit level, and rounded up. Vulkan
 1.4.357 lets a GPU store either of the two levels nearest a value, and says only "Implementations should round to
 nearest" (Fundamentals, "Conversion From Floating-Point to Normalized Fixed-Point"). Every run is in
@@ -591,8 +593,8 @@ B's white ball, 0.2462 to 0.2477 in a range of 0.243 to 0.255. Rounded down or u
 <h3><span class="num">Step 7</span>Measured: how a mistake shows</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's <span class="no-term">reference</span>
-framework, on lavapipe with validation layer 1.4.357 and FRG's messenger, which lets a reported call go on; stage 4
-fails on any error it reports. Each mistake is a patch in <a href="renders/143/variants/"><code>renders/variants/</code></a>; what each run printed is in
+framework. It ran on lavapipe with validation layer 1.4.357 and FRG's messenger, which lets a reported call go on.
+Stage 4 fails on any error it reports. Each mistake is a patch in <a href="renders/143/variants/"><code>renders/variants/</code></a>; what each run printed is in
 <a href="renders/143/appvariants.out"><code>renders/appvariants.out</code></a>, with every region check's value, passing or not. App A has five picture checks and no
 shader method check; App B has one shader method check and seven picture checks. A mistake here shows in one of two
 ways:</p>
@@ -624,18 +626,22 @@ exit: 1
 regions: mean 0.6745 [0.64, 0.71], mean 0.6116 [0.58, 0.64], mean 0.0090 [0.135, 0.19], mean 0.6730 [0.64, 0.71], mean 0.2286 [0.243, 0.255], mean 0.3284 [0.32, 0.38], mean 0.1120 [0.117, 0.15]</code></pre>
 <p>Two of them, as <code>RunApps</code> captured them:</p>
 <figure class="render"><div class="row"><img src="images/143-a16-glass-weighed.png" width="512" height="384" alt="Left: App A with a light met through the glass weighed as if met from the floor (run a16): the caustic dims. Right: App B with every path ended at total internal reflection (run b02): everything past the window&#x27;s edge is black, and the upper half of the walls with it, since it was the mirror."><img src="images/143-b02-tir-ends.png" width="512" height="288" alt="Left: App A with a light met through the glass weighed as if met from the floor (run a16): the caustic dims. Right: App B with every path ended at total internal reflection (run b02): everything past the window&#x27;s edge is black, and the upper half of the walls with it, since it was the mirror."></div><figcaption>Left: App A with a light met through the glass weighed as if met from the floor (run a16): the caustic dims. Right: App B with every path ended at total internal <span class="no-term">reflection</span> (run b02): everything past the window's edge is black, and the upper half of the walls with it, since it was the mirror.</figcaption></figure>
-<p>Five changes pass every check, each for a reason said where its code is written: a path ended at total internal
-<span class="no-term">reflection</span> in App A (a05), a refracted ray started on the near side of the glass (a06), Schlick's F taken at the
-glass side's angle (a09), Schlick's F in place of the exact one in App B (b06), and the roulette with no sure bounces
-(b19). The By-hand answers name the runs; the tables have all of them.</p>
+<p>Five changes pass every check, each for a reason said where its code is written:</p>
+<ul>
+<li>a path ended at total internal <span class="no-term">reflection</span> in App A (a05);</li>
+<li>a refracted ray started on the near side of the glass (a06);</li>
+<li>Schlick's F taken at the glass side's angle (a09);</li>
+<li>Schlick's F in place of the exact one in App B (b06);</li>
+<li>the roulette with no sure bounces (b19).</li>
+</ul>
+<p>The By-hand answers name the runs; the tables have all of them.</p>
 <details><summary>Deeper: every run, by lesson</summary><p>The lesson is the one that taught the method the mistake is made in: this lesson's (143), or an older one the apps
 use. So Fresnel ignored is under 38 for App A, whose F is Schlick's, and under 143 for App B, whose F is the exact
-one; a16 and a17 break Lesson 141's weighing, though Steps 11 and 12 here are where it is written. A run named a..
-changes App A, b.. App B. In App A, "the floor" is the lit tile of the first check, "the caustic" the second, "the
-<span class="no-term">reflection</span>" the light seen on top of the ball, the third, "the shadow" the fourth, "inside" the light <span class="no-term">reflected</span>
-inside the ball, the fifth. In App B, "the sky" is the first picture check, "the edge" the second, "the mirror" the
-third, "the sun" the fourth, "the ball" the white ball's lower half, the fifth, "the top" the white ball's top edge,
-the sixth, "the floor" the seventh.</p>
+one. Runs a16 and a17 break Lesson 141's weighing, though Steps 11 and 12 here are where it is written. A run named
+a.. changes App A, b.. App B. In App A, the checks in order: "the floor" (the lit tile), "the caustic", "the
+<span class="no-term">reflection</span>" (the light seen on top of the ball), "the shadow" and "inside" (the light <span class="no-term">reflected</span> inside the
+ball). In App B, the picture checks in order: "the sky", "the edge", "the mirror", "the sun", "the ball" (the white
+ball's lower half), "the top" (the white ball's top edge) and "the floor".</p>
 <table>
 <thead>
 <tr>
@@ -951,12 +957,12 @@ the sixth, "the floor" the seventh.</p>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its options, its checks) and
-<code>expected.spec</code> (the checks). Each README gives its shader's first lines and every constant: the set, the push
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its numbers, its options, its checks), and
+<code>expected.spec</code>, the checks. Each README gives its shader's first lines and every constant. The set, the push
 constants and the scene's numbers are the contract between the shaders and the app, and the numbers the checks read
 the picture by.</p>
 <p>Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's <code>FRG::Framework::App</code>
-(<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and submits
+(<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses, <code>ExecuteIteration</code> records and submits
 one frame, and <code>main.cpp</code> is the one line that runs it. App A uses <a href="38-energy-conservation-and-fresnel.html">Lesson 38</a>'s Schlick Fresnel and
 <a href="141-multiple-importance-sampling.html">Lesson 141</a>'s multiple importance sampling. App B uses <a href="122-intersection-shaders.html">Lesson 122</a>'s intersection shaders
 and <a href="142-russian-roulette.html">Lesson 142</a>'s Russian roulette. Both draw their random numbers with <a href="139-random-numbers-per-pixel.html">Lesson 139</a>'s PCG,
@@ -978,8 +984,8 @@ anything:</p>
 <div class="bite" id="step-9" data-title="Step 9 · App A: the app, its options, and a device that can dispatch">
 <h3><span class="num">Step 9</span>App A: the app, its options, and a device that can dispatch</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App A's first form runs: two options of its own, a device that can dispatch compute work, and a frame that clears the
-whole target to a dark grey until Step 10 draws:</p>
+<p>App A's first form runs. It has two options of its own, a device that can dispatch compute work, and a frame that
+clears the whole target to a dark grey until Step 10 draws:</p>
 <pre><code>VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 10 draws
 VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // level 0 and 1 level, layer 0 and 1 layer
 uint32_t samples = 1024u, seed = 143u;                                     // the two options' defaults
@@ -990,16 +996,16 @@ a <code>DeviceFeatureSet</code> with <code>ComputeOperations()</code>, made into
 of the target to <code>grey</code>, leaves it in <code>FinalLayout()</code>, and submits once.</p>
 <p><code>AddOption</code> names an option without its dashes, a line of help and the member it is read into; the framework parses
 the command line after the constructor and before <code>Setup</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17). The samples set
-the work of a frame. The seed is mixed into every pixel's random numbers, so that a run can be repeated exactly, or
-with other numbers (Step 6).</p>
-<p>The ball, the floor and the light are worked out in the shader, so the device needs nothing for ray tracing: a
+the work of a frame. The seed is mixed into every pixel's random numbers, so a run can be repeated exactly, or with
+other numbers (Step 6).</p>
+<p>The ball, the floor and the light are worked out in the shader, so the device needs nothing for ray tracing. It needs a
 <code>DeviceFeatureSet</code> (<a href="06-device-and-features.html#step-16">Lesson 06</a>, Step 16) that asks for compute as well as drawing, which is on by
 default. A device that cannot be made comes back from <code>Setup</code> as an error, which the framework logs before it ends the
 run with code 1 (<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Step 21).</p>
-<p>The target is in <code>UNDEFINED</code> at the start of every frame: it is transitioned (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
+<p>The target is in <code>UNDEFINED</code> at the start of every frame. It is transitioned (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
 to <code>TRANSFER_DST_OPTIMAL</code>, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>), and
-after the clear to <code>FinalLayout()</code>, the layout the framework captures it from.</p>
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>).
+After the clear it goes to <code>FinalLayout()</code>, the layout the framework captures it from.</p>
 <p><strong>Also required.</strong> The class <code>Apps::GlassBall</code>, final, in <code>Source/GlassBall.hpp</code> and <code>Source/GlassBall.cpp</code>,
 <code>main.cpp</code> only running it (the README's names; <code>RunApps</code> builds every <code>.cpp</code> of <code>Source/</code>). One <code>Submit</code> a frame.
 Checked only by reading.</p>
@@ -1137,12 +1143,12 @@ glm::vec3 p = glm::vec3{0.f, 2.4f, 4.4f} + floorT * d;                  // (-1.2
 glm::ivec2 cell = glm::ivec2(glm::floor(glm::vec2{p.x, p.z} / 0.5f));   // (-3, -3): an even sum, so kTileA
 </code></pre>
 <p>The camera stands at <code>kEye</code>, (0, 2.4, 4.4), and looks at <code>kLookAt</code>, (0, 0.55, 0). The screen runs from -1 to 1 across
-the picture and down it; <code>kTanHalf</code>, 0.4, is the tangent of half the angle of <span class="no-term">view</span> from top to bottom, and the width
+the picture and down it. <code>kTanHalf</code>, 0.4, is the tangent of half the angle of <span class="no-term">view</span> from top to bottom, and the width
 over the height keeps the pixels square. <code>screen.y</code> is taken away, since image rows count down from the top.</p>
 <p>The ball is met by a quadratic. With <code>oc</code> the ray's origin less the ball's centre and <code>d</code> of length 1, the ray is on
-the sphere where <code>t^2 + 2 (oc.d) t + (oc.oc - r^2) = 0</code>: with <code>b = oc.d</code>, the roots are <code>-b</code> less and plus the square
-root of <code>b^2 - (oc.oc - r^2)</code>, and none where that is negative (<a href="122-intersection-shaders.html#step-10">Lesson 122</a>, Step 10, has it with
-a direction of any length). Pixel (234, 112), which "The light, <span class="no-term">reflected</span> in the glass" reads, has the ray <code>b</code>,
+the sphere where <code>t^2 + 2 (oc.d) t + (oc.oc - r^2) = 0</code>. With <code>b = oc.d</code>, the roots are <code>-b</code> less and plus the square
+root of <code>b^2 - (oc.oc - r^2)</code>, and none where that is negative. <a href="122-intersection-shaders.html#step-10">Lesson 122</a>, Step 10, has it with
+a direction of any length. Pixel (234, 112), which "The light, <span class="no-term">reflected</span> in the glass" reads, has the ray <code>b</code>,
 (-0.044, -0.232, -0.972), by the same arithmetic (<code>Sphere</code> is this step's function, in C++, the <code>k</code> names the README's
 constants):</p>
 <pre><code>float t = Sphere(kEye, b, kBallAt, kBallRadius, false);                // 4.27: the nearer root, where the ray enters the ball
@@ -1161,8 +1167,8 @@ copying only (<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16): so
 pixel for pixel. One invocation a pixel: <code>DispatchFor</code> (<a href="55-compute-pipelines.html#step-9">Lesson 55</a>, Step 9) rounds the groups of 8
 by 8 up; <code>ValidateDispatch</code> (Step 11 there) checks them against the limits <code>QueryComputeLimits</code> (Step 10 there) reads
 from the physical device. The scene is three shapes, so the shader tests every ray against all of it, as Part 1's
-shader did its cube: the ball's nearer root, the floor at <code>-o.y / d.y</code> for a ray going down, the light's nearer root,
-and the nearest of them wins.</p>
+shader did its cube. It takes the ball's nearer root, the floor at <code>-o.y / d.y</code> for a ray going down, and the light's
+nearer root. The nearest of them wins.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>At this step "The floor in the light" reads 0.1752. Why that number?</p><details><summary>The answer</summary><p>Its region lies inside one <code>kTileA</code> tile, cell (-3, -3). A quarter of (0.80, 0.78, 0.74) is (0.2, 0.195, 0.185); <code>1 - exp(-x)</code> of each is (0.181, 0.177, 0.169), stored as the bytes 46, 45 and 43. A check reads a pixel's brightness as (r + g + b) / 3 / 255: 134 / 765 = 0.1752.</p></details></li><li><p>The two regions on the ball read 0.0941. Why?</p><details><summary>The answer</summary><p><code>1 - exp(-0.1)</code> is 0.0952, stored as the byte 24, and 24 / 255 is 0.0941.</p></details></li><li><p>A target of 500 by 380?</p><details><summary>The answer</summary><p>63 by 48 groups: 504 by 384 invocations, and the ones outside the picture must return before they store.</p></details></li><li><p>From inside the glass, which root does a ray need, and what else can it meet?</p><details><summary>The answer</summary><p>The farther one, 0.707 away in the trace: the nearer root is behind it. Nothing else: the floor and the light are outside the glass. No ray is inside at this step; Step 12's are.</p></details></li><li><p><code>--samples 0</code>?</p><details><summary>The answer</summary><p><code>Setup</code> fails at <code>"picture"</code> with <code>InvalidArgument</code>, and the run ends with code 1 before any frame: Step 11's shader divides by the samples. Checked only by reading.</p></details></li><li><p>The tile's colours swapped, <code>kTileB</code> where the sum is even?</p><details><summary>The answer</summary><p>The lit floor's region would read a <code>kTileB</code> tile, 0.1072 at this step; its range was measured on <code>kTileA</code>. Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>"picture"</code> returns <code>InvalidArgument</code> for 0 samples and names its image <code>"picture"</code>; <code>"pipeline"</code>
 returns <code>NotSupported</code> with the first problem <code>ValidateDispatch</code> finds; the blit is <code>VK_FILTER_NEAREST</code>, the whole
@@ -1170,10 +1176,14 @@ picture onto the whole target. The push block's 8 bytes, <code>samples</code> th
 <code>static_assert</code> holds the size, and the order is yours to keep. A floor only for a ray going down, <code>d.y</code> below 0.
 Checked only by reading.</p>
 <p><strong>Write</strong> the steps <code>"picture"</code> and <code>"pipeline"</code>, <code>MakePicture()</code>, <code>MakePipeline()</code>, the struct <code>Push</code>, the members
-they fill, the frame's dispatch and blit in place of Step 9's clear, and <code>Shaders/glass.comp</code>: <code>Sphere</code>, given an
-origin, a direction, a centre, a radius and whether the ray is inside; <code>Trace</code>, which returns what a ray meets and
-gives the distance through an <code>out</code> parameter; <code>Tile</code>, a point's colour; and <code>main</code>. <code>GlassBall.cpp</code> includes
-<code>Pipelines/GraphicsPipelineBuilder.hpp</code>, which declares <code>ComputePipelineBuilder</code>.</p>
+they fill, the frame's dispatch and blit in place of Step 9's clear, and <code>Shaders/glass.comp</code>:</p>
+<ul>
+<li><code>Sphere</code>, given an origin, a direction, a centre, a radius and whether the ray is inside;</li>
+<li><code>Trace</code>, which returns what a ray meets and gives the distance through an <code>out</code> parameter;</li>
+<li><code>Tile</code>, a point's colour;</li>
+<li><code>main</code>.</li>
+</ul>
+<p><code>GlassBall.cpp</code> includes <code>Pipelines/GraphicsPipelineBuilder.hpp</code>, which declares <code>ComputePipelineBuilder</code>.</p>
 <details><summary>Need a reminder? static_assert and sizeof</summary><p><code>static_assert(condition, "message")</code> is checked by the compiler: if the condition is false, the build stops with the
 message. <code>sizeof(T)</code> is the number of bytes a <code>T</code> takes, so <code>static_assert(sizeof(Push) == 8u, "...")</code> holds a struct
 to the size a shader expects.</p></details>
@@ -1514,12 +1524,12 @@ stores their average. The ball is black for now: a path that meets it ends.</p>
   <code>2 pi u'</code>, stood on the normal by Duff and others' basis, <code>AboutNormal</code>. Its pdf is <code>cos(theta) / pi</code>, so a matte
   floor's bounce comes to the throughput times the albedo.</li>
 <li><strong>A point on the light.</strong> <code>z = 1 - 2 u</code> and an angle <code>2 pi u'</code> give a point uniform over the light ball's area, with
-  the pdf <code>1 / (4 pi r^2)</code> over it; seen from the floor that is <code>d^2 / (cos(theta') 4 pi r^2)</code> a unit of solid angle,
-  <code>d</code> the distance and <code>theta'</code> the angle at the light between its normal and the way back
-  (<a href="140-next-event-estimation.html#step-2">Lesson 140</a>, Step 2).</li>
+  the pdf <code>1 / (4 pi r^2)</code> over it. Seen from the floor that is <code>d^2 / (cos(theta') 4 pi r^2)</code> a unit of solid angle
+  (<a href="140-next-event-estimation.html#step-2">Lesson 140</a>, Step 2). There <code>d</code> is the distance, and <code>theta'</code> the angle at the light between
+  its normal and the way back.</li>
 </ul>
 <p>At the floor the light is found both ways, and each is weighed by the balance heuristic
-(<a href="141-multiple-importance-sampling.html#step-2">Lesson 141</a>, Step 2): whichever way found a direction, what it brings is divided by the sum of
+(<a href="141-multiple-importance-sampling.html#step-2">Lesson 141</a>, Step 2). Whichever way found a direction, what it brings is divided by the sum of
 both ways' pdfs of that direction. Step 10's floor point, and the point of the light that faces it:</p>
 <pre><code>glm::vec3 p{-1.211f, 0.f, -1.194f}, n{0.f, 1.f, 0.f};      // Step 10's floor point, and the floor's normal
 glm::vec3 outward = glm::normalize(p - kLightAt);          // the light's normal at the point that faces p
@@ -1546,13 +1556,18 @@ normal there is the way from its centre to that point.</p>
 <p>The glass matters twice. A point on the light counts only if the ray towards it does not meet the glass ball first:
 that is the ball's shadow. And the light that does come through the glass can only be found by the floor's own
 directions (Step 5's figure): Step 12 makes it count.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The point on the light divided by its own pdf alone, not by the sum?</p><details><summary>The answer</summary><p>The lit floor reads 0.5819, and "The floor in the light, found two ways and weighed by MIS", whose range is 0.50 to 0.555, fails (run a12): the floor's own directions bring their share on top.</p></details></li><li><p>The floor's direction that meets the light counted in full?</p><details><summary>The answer</summary><p>0.7263 there (run a13). Both counted in full, 0.7580 (run a11): the light is counted twice.</p></details></li><li><p>The point on the light left out? The floor's direction that meets the light left out?</p><details><summary>The answer</summary><p>0.1642 (run a14) and 0.4604 (run a15): each way carries a share, and the point on the light carries the larger one, as <code>lightShare</code> says for this direction.</p></details></li><li><p>The glass ball not tested between the floor and the point on the light?</p><details><summary>The answer</summary><p>The shadow fills in: 0.2886, and "The ball casts a shadow round its caustic", at most 0.10, fails (run a17).</p></details></li><li><p>From the caustic's middle, the floor point (0.348, 0, 0.300), is the glass in the way of the light's centre?</p><details><summary>The answer</summary><p>Yes: the ray meets the ball 0.41 away, and the light's centre is 3.91 away. The point on the light brings nothing there.</p></details></li><li><p>A point drawn on the light's far side?</p><details><summary>The answer</summary><p><code>cos(theta')</code> is 0 or below: it brings nothing, and no other point is drawn in its place. The far half is part of the area the pdf is over, so the zero belongs in the average. Checked only by reading.</p></details></li><li><p>Why does a light met straight from the camera count in full?</p><details><summary>The answer</summary><p>No point on the light was chosen on the way to it: nothing else could have found it. No pixel of the checks sees the light straight on (it is above the picture), so no run tells: checked only by reading.</p></details></li><li><p>At this step the caustic's region reads 0.0344, and the two regions on the ball 0. Why?</p><details><summary>The answer</summary><p>The ball is black, so its regions are 0, and no light comes through it: the caustic's patch is plain shadow. 2 of 5 pass: the lit floor and the shadow.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The point on the light divided by its own pdf alone, not by the sum?</p><details><summary>The answer</summary><p>The lit floor reads 0.5819, and "The floor in the light, found two ways and weighed by MIS", whose range is 0.50 to 0.555, fails (run a12). The floor's own directions bring their share on top.</p></details></li><li><p>The floor's direction that meets the light counted in full?</p><details><summary>The answer</summary><p>0.7263 there (run a13). Both counted in full, 0.7580 (run a11): the light is counted twice.</p></details></li><li><p>The point on the light left out? The floor's direction that meets the light left out?</p><details><summary>The answer</summary><p>0.1642 (run a14) and 0.4604 (run a15): each way carries a share, and the point on the light carries the larger one, as <code>lightShare</code> says for this direction.</p></details></li><li><p>The glass ball not tested between the floor and the point on the light?</p><details><summary>The answer</summary><p>The shadow fills in: 0.2886, and "The ball casts a shadow round its caustic", at most 0.10, fails (run a17).</p></details></li><li><p>From the caustic's middle, the floor point (0.348, 0, 0.300), is the glass in the way of the light's centre?</p><details><summary>The answer</summary><p>Yes: the ray meets the ball 0.41 away, and the light's centre is 3.91 away. The point on the light brings nothing there.</p></details></li><li><p>A point drawn on the light's far side?</p><details><summary>The answer</summary><p><code>cos(theta')</code> is 0 or below: it brings nothing, and no other point is drawn in its place. The far half is part of the area the pdf is over, so the zero belongs in the average. Checked only by reading.</p></details></li><li><p>Why does a light met straight from the camera count in full?</p><details><summary>The answer</summary><p>No point on the light was chosen on the way to it: nothing else could have found it. No pixel of the checks sees the light straight on (it is above the picture), so no run tells: checked only by reading.</p></details></li><li><p>At this step the caustic's region reads 0.0344, and the two regions on the ball 0. Why?</p><details><summary>The answer</summary><p>The ball is black, so its regions are 0, and no light comes through it: the caustic's patch is plain shadow. 2 of 5 pass: the lit floor and the shadow.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>PdfLight</code> is 0 where <code>cos(theta')</code> is 0 or below, and a point with either cosine at 0 or below
 brings nothing. The glass test starts at the point plus <code>kNudge</code> along the normal, and compares the ball's distance
 with the point's. Any good stream passes the checks: 9 seeds did (Step 6).</p>
-<p><strong>Write</strong> in <code>glass.comp</code>: <code>kNudge</code> and <code>kMostSurfaces</code> as the README gives them; <code>PcgHash</code>, <code>NextUint</code>, <code>NextFloat</code>,
-<code>PixelRng</code> and <code>AboutNormal</code>; <code>PdfLight</code>, given a squared distance and the cosine at the light; <code>FromLight</code>, given the
-floor's point, its normal, its albedo and the stream; and in <code>main</code> the paths in place of Step 10's one ray.</p>
+<p><strong>Write</strong> in <code>glass.comp</code>:</p>
+<ul>
+<li><code>kNudge</code> and <code>kMostSurfaces</code> as the README gives them;</li>
+<li><code>PcgHash</code>, <code>NextUint</code>, <code>NextFloat</code>, <code>PixelRng</code> and <code>AboutNormal</code>;</li>
+<li><code>PdfLight</code>, given a squared distance and the cosine at the light;</li>
+<li><code>FromLight</code>, given the floor's point, its normal, its albedo and the stream;</li>
+<li>in <code>main</code>, the paths in place of Step 10's one ray.</li>
+</ul>
 <details><summary>Need a reminder? inout in GLSL</summary><p>A GLSL function's parameter is copied in. Marked <code>inout</code>, it is copied back out when the function returns, so the
 caller sees what the function did to it: a stream's state must be passed so, or every number drawn is the first.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>The floor's direction met the light. Which two numbers does <code>PdfLight</code> need, and where are they measured from?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>After a bounce off the floor, what must the path remember so that a light met next can be weighed?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/143a/Source/Shaders/glass.comp</code></p><pre><code>#version 460
@@ -1806,7 +1821,7 @@ the choice.</p>
 <p>A new ray starts a little off the <span class="no-term">surface</span>, on the side it goes to: a <span class="no-term">reflected</span> one at <code>p + kNudge n</code>, a
 refracted one at <code>p - kNudge n</code>.</p>
 <p>Last, a light met right after the glass counts in full. From the caustic, a point on the light is blocked by the glass
-(Step 11), so the floor's direction through the glass is the only way that light is found, and nothing is left to
+(Step 11). So the floor's direction through the glass is the only way that light is found, and nothing is left to
 share it with. Step 11's rule for the camera becomes: in full after the camera or the glass, weighed after the floor.</p>
 <p>Step 10's ray <code>b</code> through pixel (234, 112), from where it enters the ball at <code>q</code> to where it leaves:</p>
 <pre><code>glm::vec3 outward = (q - kBallAt) / kBallRadius;        // (-0.314, 0.852, 0.418): the normal, out of the ball
@@ -1835,10 +1850,14 @@ both ends. That angle is at most 41.8 (the second question), so a ray that enter
 <span class="no-term">reflects</span> totally, here or after any number of <span class="no-term">reflections</span> inside. The glass's rule still needs the test: App
 B's water meets it at every angle.</p></div></details></div>
 <p><strong>Write</strong> in <code>glass.comp</code>: <code>kGlass</code> as the README gives it, and in <code>main</code>, in place of the ball's stop, the normal on
-the ray's side, <code>cos(i)</code>, <code>eta</code>, <code>sin^2(t)</code> and the two branches. Its edge cases: <code>n</code> and <code>eta</code> both follow the flag,
-and the flag turns only when the path refracts; where <code>sin^2(t)</code> is 1 or more the path <span class="no-term">reflects</span> and no square root
-is taken; the refracted direction is made of length 1; each new ray starts on the side it goes to; after the glass, a
-light met counts in full.</p>
+the ray's side, <code>cos(i)</code>, <code>eta</code>, <code>sin^2(t)</code> and the two branches. Its edge cases:</p>
+<ul>
+<li><code>n</code> and <code>eta</code> both follow the flag, and the flag turns only when the path refracts;</li>
+<li>where <code>sin^2(t)</code> is 1 or more the path <span class="no-term">reflects</span> and no square root is taken;</li>
+<li>the refracted direction is made of length 1;</li>
+<li>each new ray starts on the side it goes to;</li>
+<li>after the glass, a light met counts in full.</li>
+</ul>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The index ratio upside down, 1.5 going in and 1 / 1.5 coming out?</p><details><summary>The answer</summary><p>Going in with 1.5, <code>sin^2(t)</code> reaches 1 at 41.8 degrees, so the ball's outer ring <span class="no-term">reflects</span> totally: the trace's ray, at 53.9 degrees, has <code>sin^2(t)</code> 1.47, and the light's <span class="no-term">reflection</span> reads 0.9905. Nearer the middle a ray bends away from the normal going in (30 degrees becomes 48.6), so the ball no longer gathers the light: the caustic reads 0.1444. Four checks fail (run a01). The two readings are the run's; the reasons are worked out from Step 1's formulas, not measured.</p></details></li><li><p>Inside the glass, the outward normal used as it is?</p><details><summary>The answer</summary><p><code>cos(i)</code> comes out negative at the far side, -0.843 for the trace's ray, and the directions worked out from it are wrong: the caustic 0.0849, inside 0.8185, three checks failing (run a02). Fixit 143a is this mistake, on a block of glass.</p></details></li><li><p>The refracted direction with <code>eta cos(i) + cos(t)</code>?</p><details><summary>The answer</summary><p>Every refracted ray bends the wrong way: the caustic 0.1077, inside 0.0167 (run a03).</p></details></li><li><p>A light met right after the glass weighed as if met from the floor?</p><details><summary>The answer</summary><p>It keeps only the share <code>pdfFloor / (pdfFloor + pdfLight)</code>; the rest belonged to the point on the light, which the glass blocks, so it is lost: the caustic dims to 0.6354 (run a16).</p></details></li><li><p>A path ended where <code>sin^2(t)</code> is 1 or more?</p><details><summary>The answer</summary><p>Every check passes, every value within 0.0001 (run a05): no path here meets total internal <span class="no-term">reflection</span>, as the last question worked out. In App A the rule is checked only by reading; App B's mirror checks it (Step 17, run b02).</p></details></li><li><p>The refracted ray started at <code>p + kNudge n</code>, on the near side?</p><details><summary>The answer</summary><p>Every check passes, every value within 0.0001 (run a06): the next ray, inside, asks for the farther root, and still finds the far side. Checked only by reading.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>cosi2</code> in the trace is positive. Which way did <code>n2</code> have to point for that?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The path <span class="no-term">reflected</span> at the far side, inside the glass. Is it inside or outside afterwards?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/143a/Source/Shaders/glass.comp</code></p><pre><code>#version 460
 
@@ -2101,8 +2120,8 @@ Lesson 143a · Refraction and caustics: a glass ball
 <p><strong>The maths, whole.</strong> App A takes <code>F</code> from Schlick's formula, <a href="38-energy-conservation-and-fresnel.html#step-2">Lesson 38</a>'s (Step 2 there):
 <code>F = F0 + (1 - F0)(1 - c)^5</code>, with <code>c</code> a cosine and <code>F0</code> the <span class="no-term">reflectance</span> square on, <code>((n - 1) / (n + 1))^2</code> for a
 <span class="no-term">material</span> of index <code>n</code> in air. Lesson 38 used it for light arriving from the air.</p>
-<p>Coming out of the glass, which cosine? The exact Fresnel of Step 1 is the same from both sides of one pair of angles:
-light inside at <code>i</code> <span class="no-term">reflects</span> as much as light outside at <code>t</code> (at <code>i</code> = 35 degrees, 0.0861 both ways:
+<p>Coming out of the glass, which cosine? The exact Fresnel of Step 1 is the same from both sides of one pair of angles.
+Light inside at <code>i</code> <span class="no-term">reflects</span> as much as light outside at <code>t</code> (at <code>i</code> = 35 degrees, 0.0861 both ways,
 <a href="renders/143/fresnel_sym.out"><code>renders/fresnel_sym.out</code></a>). Schlick's formula follows that curve as a function of the angle in the air. So <code>c</code> is the
 cosine on the air side: <code>cos(i)</code> going in, <code>cos(t)</code> coming out. Where Snell's law gives no refracted ray, <code>F</code> stays 1.</p>
 <p>Then the choice, Step 2's: a new number below <code>F</code> <span class="no-term">reflects</span>, any other refracts, and the throughput is left as it
@@ -2391,8 +2410,9 @@ Lesson 143a · Refraction and caustics: a glass ball
 <div class="bite" id="step-14" data-title="Step 14 · App B: the app, its options, and a device that can trace rays">
 <h3><span class="num">Step 14</span>App B: the app, its options, and a device that can trace rays</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App B's first form: App A's three files as they stood after Step 9, the class renamed <code>SnellsWindow</code>, its brief its
-own, 128 samples by default, and a device that can build acceleration structures and run a ray tracing pipeline.</p>
+<p>App B's first form is App A's three files as they stood after Step 9, the class renamed <code>SnellsWindow</code> and its brief
+its own. It takes 128 samples by default, and its device can build acceleration structures and run a ray tracing
+pipeline.</p>
 <p><strong>The contract.</strong> The constructor declares <code>--samples</code> (128) and <code>--seed</code> (143); <code>Setup</code> runs one step, <code>"device"</code>: a
 <code>DeviceFeatureSet</code> with <code>ComputeOperations()</code>, the extensions <code>VK_KHR_acceleration_structure</code>,
 <code>VK_KHR_deferred_host_operations</code> and <code>VK_KHR_ray_tracing_pipeline</code>, and the features <code>accelerationStructure</code>,
@@ -2501,10 +2521,10 @@ private:
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p><code>Setup</code> gains a step <code>"scene"</code>, which builds what the rays will meet: one bottom level of five boxes and one top level
 of one <span class="no-term">instance</span>. A bottom level of boxes, <code>VK_GEOMETRY_TYPE_AABBS_KHR</code>, holds nothing but where each box is
-(<a href="122-intersection-shaders.html#step-9">Lesson 122</a>, Step 9): the shape inside is the intersection shader's to find, and a ray that
-enters a box hands the shader the box's place in the list, its primitive index. The white ball, ball 3 of the README's
-table (<code>Ball</code> is the README's struct in C++: two <code>glm::vec4</code>, 32 bytes with no gap, which is how the README's <code>std430</code>
-buffer holds a ball; the colour's fourth float is not used):</p>
+(<a href="122-intersection-shaders.html#step-9">Lesson 122</a>, Step 9). The shape inside is the intersection shader's to find. A ray that enters a
+box hands the shader the box's place in the list, its primitive index. The white ball is ball 3 of the README's table.
+<code>Ball</code> is the README's struct in C++: two <code>glm::vec4</code>, 32 bytes with no gap, which is how the README's <code>std430</code>
+buffer holds a ball. The colour's fourth float is not used.</p>
 <pre><code>Ball white{{0.2f, -2.5f, -0.3f, 0.50f}, {0.90f, 0.90f, 0.88f, 0.f}};   // centre and radius, then colour and one unused float
 glm::vec3 c = glm::vec3(white.centreRadius);
 float r = white.centreRadius.w;
@@ -2516,7 +2536,7 @@ size_t boxBytes = 5u * sizeof(VkAabbPositionsKHR);     // 120: the pool's box an
 -4) to (4, 0, 4), and every ray starts inside it. A ray that starts inside a box still enters it, so the intersection
 shader runs for it, and there looks for the face the ray leaves by (Step 16).</p>
 <p><strong>The contract.</strong> <code>"scene"</code> puts the four balls into a buffer the shaders read, and the pool's box and then the balls'
-into a second that only the build reads; it builds one bottom level of the five boxes and one top level of one
+into a second that only the build reads. It builds one bottom level of the five boxes and one top level of one
 <span class="no-term">instance</span>. The README's "The device and the scene" has every usage and size, and the line the step logs.</p>
 <p><code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19) makes a host-visible buffer of exactly the data's size, holding
 the data. <code>BuildBottomLevel</code> and <code>BuildTopLevel</code> (<a href="118-as-memory-management.html#step-10">Lesson 118</a>, Step 10) each build one structure
@@ -2524,10 +2544,10 @@ and wait for it; the bottom level takes a <code>BlasGeometry</code> filled by ha
 <code>MakeInstance</code> (<a href="114-acceleration-structure-basics.html#step-9">Lesson 114</a>, Step 9) turns a description, here the identity's 16 floats and the
 bottom level's address, into the record a top level is built from. Primitive 0 is the pool; primitive k, from 1 to 4,
 is ball k, <code>balls[k - 1]</code> in the buffer.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The boxes 60% of the balls' size. What is the white ball's box, and what happens outside it?</p><details><summary>The answer</summary><p>(-0.1, -2.8, -0.6) to (0.5, -2.2, 0). A ray that passes the ball's rim misses the box, the intersection shader never runs for it, and the wall behind shows through: "The white ball's top edge, inside its box" reads 0.1413 where 0.3483 belongs (run b11).</p></details></li><li><p>Why is that check on the ball's edge, and not only on its lower half?</p><details><summary>The answer</summary><p>The lower half reads 0.2411 with the small boxes, just under its range of 0.243 to 0.255; stored rounded up, it reads 0.2431, inside. The top edge reads 0.1391 to 0.1434 over 9 seeds and both roundings, far from its 0.32 to 0.38 every time (<a href="renders/143/b11seeds.out"><code>renders/b11seeds.out</code></a>).</p></details></li><li><p>The pool's box put last, after the balls?</p><details><summary>The answer</summary><p>Primitive 0 would be the red ball, and the shader, which takes primitive 0 for the pool, would look for the pool in the red ball's box. Checked only by reading.</p></details></li><li><p>Why does the balls' buffer stay a member, and the boxes' buffer not?</p><details><summary>The answer</summary><p>The shaders read the balls every frame. The boxes are read by the build only, which has finished when <code>BuildBottomLevel</code> returns.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The boxes 60% of the balls' size. What is the white ball's box, and what happens outside it?</p><details><summary>The answer</summary><p>(-0.1, -2.8, -0.6) to (0.5, -2.2, 0). A ray that passes the ball's rim misses the box, and the intersection shader never runs for it. The wall behind shows through: "The white ball's top edge, inside its box" reads 0.1413 where 0.3483 belongs (run b11).</p></details></li><li><p>Why is that check on the ball's edge, and not only on its lower half?</p><details><summary>The answer</summary><p>The lower half reads 0.2411 with the small boxes, just under its range of 0.243 to 0.255; stored rounded up, it reads 0.2431, inside. The top edge reads 0.1391 to 0.1434 over 9 seeds and both roundings, far from its 0.32 to 0.38 every time (<a href="renders/143/b11seeds.out"><code>renders/b11seeds.out</code></a>).</p></details></li><li><p>The pool's box put last, after the balls?</p><details><summary>The answer</summary><p>Primitive 0 would be the red ball, and the shader, which takes primitive 0 for the pool, would look for the pool in the red ball's box. Checked only by reading.</p></details></li><li><p>Why does the balls' buffer stay a member, and the boxes' buffer not?</p><details><summary>The answer</summary><p>The shaders read the balls every frame. The boxes are read by the build only, which has finished when <code>BuildBottomLevel</code> returns.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>InvalidArgument</code> if <code>MakeInstance</code> refuses the description, and a failed buffer or build returned
-as it was; the balls' buffer named <code>"balls"</code>. The geometry opaque, so that no any-hit shader is asked; the
-<span class="no-term">instance</span>'s transform the identity, so that the shader's space is the world. Checked only by reading.</p>
+as it was; the balls' buffer named <code>"balls"</code>. The geometry opaque, so no any-hit shader is asked; the
+<span class="no-term">instance</span>'s transform the identity, so the shader's space is the world. Checked only by reading.</p>
 <p><strong>Write</strong> the step <code>"scene"</code>, a private <code>BuildScene()</code>, three members (the balls' buffer, the bottom level and the
 top level), and the pool's corners and the README's table as constants in the unnamed namespace. <code>SnellsWindow.hpp</code>
 includes <code>RayTracing/AsBuild.hpp</code> and <code>Resources/Buffer.hpp</code>; <code>SnellsWindow.cpp</code> includes <code>Common/Maths.hpp</code>.</p>
@@ -2722,7 +2742,7 @@ in three groups, the binding table and, each frame, the trace.</p>
 <p><strong>The pool, from inside.</strong> On each <span class="no-term">axis</span> a ray has two distances, one to each of the box's two planes; the larger is
 the plane it leaves by on that <span class="no-term">axis</span>. The smallest of the three is where it leaves the box. Pixel (260, 18), which
 "Snell's window: the sky, straight up" reads, has the ray <code>d</code>, (0.017, 0.840, -0.542), by Step 10's arithmetic with
-App B's camera (<code>kEyeB</code> is App B's <code>kEye</code>, (0, -2.6, 3); <code>kPoolMin</code> and <code>kPoolMax</code> are the pool's corners):</p>
+App B's camera. <code>kEyeB</code> is App B's <code>kEye</code>, (0, -2.6, 3), and <code>kPoolMin</code> and <code>kPoolMax</code> are the pool's corners:</p>
 <pre><code>glm::vec3 farT = glm::max((kPoolMin - kEyeB) / d, (kPoolMax - kEyeB) / d);   // (234.7, 3.09, 12.9): the plane it leaves by, on each axis
 float t = std::min(farT.x, std::min(farT.y, farT.z));                        // 3.09: y's is the nearest
 glm::vec3 p = kEyeB + t * d;                                                 // (0.053, 0, 1.324): on y = 0, going up: the surface
@@ -2741,7 +2761,7 @@ float wallT = std::min(poolFar.x, std::min(poolFar.y, poolFar.z));            //
 </code></pre>
 <p><strong>The guard.</strong> This ray is in two boxes, the pool's and the white ball's, and the intersection shader runs for both,
 in an order the GPU chooses. <code>reportIntersectionEXT</code> accepts a distance only inside the ray's range, from
-<code>gl_RayTminEXT</code> to <code>gl_RayTmaxEXT</code>, and an accepted distance becomes the new <code>gl_RayTmaxEXT</code>: GLSL's ray tracing
+<code>gl_RayTminEXT</code> to <code>gl_RayTmaxEXT</code>, and an accepted distance becomes the new <code>gl_RayTmaxEXT</code>. GLSL's ray tracing
 extension (GLSL_EXT_ray_tracing, revision 25) says a distance that "falls outside the current ray interval" is
 rejected. So if the ball's 2.83 is reported first, the wall's 7.00 is refused, and the closest-hit shader must read
 the ball's normal. Vulkan 1.4.357 says a reported candidate "includes the values stored in variables with the
@@ -2759,12 +2779,15 @@ VkDeviceSize missAt = raygenSize;                                          // 32
 VkDeviceSize hitAt = RayTracing::AlignUp(missAt + stride, base);           // 64
 VkDeviceSize bytes = hitAt + stride;                                       // 96: the buffer is one base alignment larger, 128
 </code></pre>
-<p><strong>The contract.</strong> <code>shapes.rint</code> reports where a ray leaves the pool or meets a ball, with its hit kind and normal;
-<code>shapes.rchit</code> and <code>nothing.rmiss</code> hand that back in the payload <code>Hit</code>; the app gains the picture, the set, the
+<p><strong>The contract.</strong> <code>shapes.rint</code> reports where a ray leaves the pool or meets a ball, with its hit kind and normal.
+<code>shapes.rchit</code> and <code>nothing.rmiss</code> hand that back in the payload <code>Hit</code>. The app gains the picture, the set, the
 pipeline and the binding table, and each frame traces and blits. For now <code>paths.rgen</code> sends one ray through each
 pixel's centre and stores the <span class="no-term">surface</span> as (0.7, 0.85, 1.0), a ball or a tile at half its colour, nothing as black.</p>
-<p>The README has every part: "The shaders" for the four shaders, the payload and each ray's flags and range, and "The
-picture, the set, the pipeline, the binding table and the frame" for the app's four new steps and its frame.</p>
+<p>The README has every part:</p>
+<ul>
+<li>"The shaders" for the four shaders, the payload and each ray's flags and range;</li>
+<li>"The picture, the set, the pipeline, the binding table and the frame" for the app's four new steps and its frame.</li>
+</ul>
 <p><code>RtPipelineBuilder</code>'s <code>AddShader</code> and its <code>Add...Group</code> calls return the index the stage or group was given
 (<a href="119-the-ray-tracing-pipeline-builder.html#step-8">Lesson 119</a>, Steps 8 and 9), so they do not chain; <code>SetMaxRecursionDepth</code> (Step 10 there) returns
 the builder. The ray generation shader does all the light's work itself, with the payload, so no shader traces from
@@ -2774,10 +2797,14 @@ colours, so binding 2 names both stages.</p>
 <p><strong>Also required.</strong> The miss and hit regions' stride is the record's, the ray generation region's stride is its size,
 and each region starts on the base alignment (the rules Lesson 122, Step 12 gives with their VUIDs). The payload <code>Hit</code>
 at location 0 in all three shaders that use it. Checked only by reading.</p>
-<p><strong>Write</strong> <code>shapes.rint</code>, <code>shapes.rchit</code>, <code>nothing.rmiss</code> and <code>paths.rgen</code> (the README's lines down to the tiles'
-constants, the payload, <code>Tiles</code>, and <code>main</code>); in the app, the four steps, <code>MakePicture()</code>, <code>MakeSet()</code>,
-<code>MakePipeline()</code> and <code>MakeTable()</code>, their members, the group numbers, <code>Push</code>, and the frame's trace and blit in place
-of the clear. <code>SnellsWindow.cpp</code> includes <code>RayTracing/RtPipelineBuilder.hpp</code>.</p>
+<p><strong>Write</strong>:</p>
+<ul>
+<li><code>shapes.rint</code>, <code>shapes.rchit</code>, <code>nothing.rmiss</code> and <code>paths.rgen</code> (the README's lines down to the tiles' constants,
+  the payload, <code>Tiles</code>, and <code>main</code>);</li>
+<li>in the app, the four steps, <code>MakePicture()</code>, <code>MakeSet()</code>, <code>MakePipeline()</code> and <code>MakeTable()</code>, their members, the
+  group numbers, <code>Push</code>, and the frame's trace and blit in place of the clear.</li>
+</ul>
+<p><code>SnellsWindow.cpp</code> includes <code>RayTracing/RtPipelineBuilder.hpp</code>.</p>
 <details><summary>Need a reminder? A lambda that uses the function&#x27;s locals</summary><p><code>auto put = [&amp;](VkDeviceSize offset, uint32_t group) { ... };</code> is a small function written inside another. <code>[&amp;]</code> lets
 its body use the enclosing function's variables by reference, so a helper called three times needs no long list
 of parameters.</p></details>
@@ -3354,12 +3381,24 @@ the window's edge?</p></div><details><summary>A hint, then the worked answer</su
 square on: 0.02 is the <code>F0</code> of App B's Schlick trial (run b06).</p></div></details></div>
 <div class="practice frg-question" data-answer="1.33" data-tol="0.01"><div class="practice-q"><p><strong>Past the edge.</strong> A ray meets the <span class="no-term">surface</span> at 60 degrees. <code>sin^2(t)</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>sin^2(60)</code> is 0.75.</p></div><div class="frg-full"><p><code>1.33^2 x 0.75 = 1.769 x 0.75 = 1.33</code>: above 1, the mirror.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.52" data-tol="0.005"><div class="practice-q"><p><strong>The water.</strong> How much of the red is left after 3 metres?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>exp(-kAbsorb t)</code>, with 0.22 a metre.</p></div><div class="frg-full"><p><code>exp(-0.66) = 0.52</code>. Of the blue, <code>exp(-0.12) = 0.89</code>.</p></div></details></div>
-<p><strong>Write</strong> in <code>paths.rgen</code>: <code>kPi</code>, the water's, the sky's and the path's constants of the README, with <code>kSureBounces</code>;
-Lesson 139's four functions and <code>AboutNormal</code>, as App A's; <code>Sky</code>; <code>Fresnel</code>, given <code>cos(i)</code>, <code>cos(t)</code> and <code>eta</code>; and
-in <code>main</code> the paths in place of Step 16's one ray. Its edge cases: a miss ends the path; the water's share is taken
-after every ray, before anything else; past the critical angle the path <span class="no-term">reflects</span> and goes on, and no square root
-is taken; a path that leaves ends, with the sky along the refracted direction of length 1; the throughput is never
-multiplied by <code>F</code>; every new ray starts at <code>p + kNudge n</code>; a path stops when its diffuse bounces reach <code>kSureBounces</code>.</p>
+<p><strong>Write</strong> in <code>paths.rgen</code>:</p>
+<ul>
+<li><code>kPi</code>, the README's constants for the water, the sky and the path, with <code>kSureBounces</code>;</li>
+<li>Lesson 139's four functions and <code>AboutNormal</code>, as App A's;</li>
+<li><code>Sky</code>;</li>
+<li><code>Fresnel</code>, given <code>cos(i)</code>, <code>cos(t)</code> and <code>eta</code>;</li>
+<li>in <code>main</code>, the paths in place of Step 16's one ray.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>a miss ends the path;</li>
+<li>the water's share is taken after every ray, before anything else;</li>
+<li>past the critical angle the path <span class="no-term">reflects</span> and goes on, and no square root is taken;</li>
+<li>a path that leaves ends, with the sky along the refracted direction of length 1;</li>
+<li>the throughput is never multiplied by <code>F</code>;</li>
+<li>every new ray starts at <code>p + kNudge n</code>;</li>
+<li>a path stops when its diffuse bounces reach <code>kSureBounces</code>.</li>
+</ul>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>eta</code> upside down, 1 / 1.33 from the water to the air?</p><details><summary>The answer</summary><p>Nothing <span class="no-term">reflects</span> totally, so the mirror is sky: 0.9539, and the bent directions are all wrong, 0 of 7 (run b01).</p></details></li><li><p>A path ended where <code>sin^2(t)</code> is 1 or more?</p><details><summary>The answer</summary><p>The mirror is black, 0.0090, and the pool it lit is darker: the white ball 0.2286, the floor 0.1120; three checks fail (run b02, Step 7's right-hand picture). This is the rule App A could not check.</p></details></li><li><p>Glass's index, 1.5?</p><details><summary>The answer</summary><p>The window shrinks to 41.8 degrees, and the region just inside its edge falls into the mirror: 0.2101, 0 of 7 (run b05).</p></details></li><li><p><code>F</code> left at 0 wherever a refracted ray exists?</p><details><summary>The answer</summary><p>The rim does not darken: the edge reads 0.6538, above its range of 0.58 to 0.64 (run b03).</p></details></li><li><p>The path weighted by <code>F</code> or <code>1 - F</code> as well as chosen with it?</p><details><summary>The answer</summary><p>The edge is too dark, 0.5479 (run b04).</p></details></li><li><p>Schlick's <code>F</code>, with <code>F0</code> 0.02 at the air side's angle?</p><details><summary>The answer</summary><p>Every check passes: the edge reads 0.6086 against 0.6117 (run b06). Schlick's curve is close to the exact one for water. The exact one is the README's rule, checked only by reading.</p></details></li><li><p>The sky looked up along the ray under water, not the refracted one?</p><details><summary>The answer</summary><p>The sky is not squeezed into the window: straight up reads 0.7423, and the sun is where it is not, 0.9537 (run b07).</p></details></li><li><p>The new ray started at <code>p - kNudge n</code>?</p><details><summary>The answer</summary><p><code>n</code> faces the ray, back into the water, so that start is outside the pool. Checked only by reading.</p></details></li></ol></div>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>A path refracts at the <span class="no-term">surface</span>. What is above the water for it to meet?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Which of <code>d</code> and the refracted direction points at the part of the sky the light came from?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/143b/Source/Shaders/paths.rgen</code></p><pre><code>#version 460
 #extension GL_EXT_ray_tracing : require
@@ -3565,9 +3604,9 @@ Lesson 143b · Total internal reflection: Snell's window
 <div class="bite" id="step-18" data-title="Step 18 · Russian roulette after three sure bounces">
 <h3><span class="num">Step 18</span>Russian roulette after three sure bounces</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p><code>paths.rgen</code> again: a path no longer stops at its third bounce. The pool is lit only through the window, and the
-light goes round the tiles, the balls and the mirror many times before it reaches the eye: three bounces leave much of
-it out (Step 17's numbers).</p>
+<p><code>paths.rgen</code> again: a path no longer stops at its third bounce. The pool is lit only through the window. The light
+goes round the tiles, the balls and the mirror many times before it reaches the eye: three bounces leave much of it
+out (Step 17's numbers).</p>
 <p>Russian roulette is <a href="142-russian-roulette.html#step-2">Lesson 142</a>'s (Step 2 there): a path goes on with a chance <code>p</code>, and one that
 goes on is divided by <code>p</code>. Whatever the rest of the path would bring, <code>X</code>, becomes 0 with chance <code>1 - p</code> and <code>X / p</code>
 with chance <code>p</code>: on average <code>X</code>. The chance is taken from the throughput, as Lesson 142's App A took it
@@ -3578,10 +3617,14 @@ float p = std::min(std::max(tp.r, std::max(tp.g, tp.b)), 0.95f);   // 0.536: its
 bool ends = 0.7f &gt;= p;                                             // true: a number of 0.7 ends the path
 glm::vec3 on = tp / p;                                             // (0.108, 0.666, 1): what a path that goes on carries
 </code></pre>
-<p><strong>The contract.</strong> From the third diffuse bounce on, after the throughput is multiplied by the colour: <code>p</code> is the
-throughput's largest channel, at most 0.95; a new number at or above <code>p</code> ends the path; otherwise the throughput is
-divided by <code>p</code>. Before the third bounce nothing changes. <code>kMostSurfaces</code>, 64, stays as a guard.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A path that goes on is not divided by <code>p</code>?</p><details><summary>The answer</summary><p>The deep light is too dim: the floor reads 0.0907 where 0.1339 belongs, and three checks fail (run b15).</p></details></li><li><p>Divided by <code>1 - p</code>, the chance of ending?</p><details><summary>The answer</summary><p>Bright paths, whose <code>1 - p</code> is small, are multiplied many times: the floor 0.8676, the white ball 0.9787 (run b16).</p></details></li><li><p>The path ended when the number is below <code>p</code>?</p><details><summary>The answer</summary><p>A path with a small chance almost always goes on, and is divided by that small chance: the floor 0.1658, the mirror 0.1995 (run b17).</p></details></li><li><p>No roulette, every path stopped after three bounces, as Step 17 had it?</p><details><summary>The answer</summary><p>The floor 0.0791, the mirror 0.1202: four checks fail (run b18).</p></details></li><li><p>The roulette from the first bounce, <code>kSureBounces</code> 1?</p><details><summary>The answer</summary><p>Every check passes, the floor at 0.1320 (run b19), inside the 0.1314 to 0.1340 that 9 seeds of the finished app gave (<a href="renders/143/seeds.out"><code>renders/seeds.out</code></a>). The roulette is right from any bounce: a path that goes on is divided by its chance, so the average stays where it was, and only the noise changes, which a region's mean does not show. That reason is this step's arithmetic, not a measurement. Three sure bounces is the README's rule, checked only by reading.</p></details></li><li><p>A throughput of (0.97, 0.99, 1.0)?</p><details><summary>The answer</summary><p><code>p</code> is 0.95, not 1: one path in twenty still ends, so no path can go on for ever between white <span class="no-term">surfaces</span>.</p></details></li></ol></div>
+<p><strong>The contract.</strong> From the third diffuse bounce on, after the throughput is multiplied by the colour:</p>
+<ul>
+<li><code>p</code> is the throughput's largest channel, at most 0.95;</li>
+<li>a new number at or above <code>p</code> ends the path;</li>
+<li>otherwise the throughput is divided by <code>p</code>.</li>
+</ul>
+<p>Before the third bounce nothing changes. <code>kMostSurfaces</code>, 64, stays as a guard.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A path that goes on is not divided by <code>p</code>?</p><details><summary>The answer</summary><p>The deep light is too dim: the floor reads 0.0907 where 0.1339 belongs, and three checks fail (run b15).</p></details></li><li><p>Divided by <code>1 - p</code>, the chance of ending?</p><details><summary>The answer</summary><p>Bright paths, whose <code>1 - p</code> is small, are multiplied many times: the floor 0.8676, the white ball 0.9787 (run b16).</p></details></li><li><p>The path ended when the number is below <code>p</code>?</p><details><summary>The answer</summary><p>A path with a small chance almost always goes on, and is divided by that small chance: the floor 0.1658, the mirror 0.1995 (run b17).</p></details></li><li><p>No roulette, every path stopped after three bounces, as Step 17 had it?</p><details><summary>The answer</summary><p>The floor 0.0791, the mirror 0.1202: four checks fail (run b18).</p></details></li><li><p>The roulette from the first bounce, <code>kSureBounces</code> 1?</p><details><summary>The answer</summary><p>Every check passes, the floor at 0.1320 (run b19), inside the 0.1314 to 0.1340 that 9 seeds of the finished app gave (<a href="renders/143/seeds.out"><code>renders/seeds.out</code></a>). The roulette is right from any bounce: a path that goes on is divided by its chance, so the average stays where it was. Only the noise changes, which a region's mean does not show. That reason is this step's arithmetic, not a measurement. Three sure bounces is the README's rule, checked only by reading.</p></details></li><li><p>A throughput of (0.97, 0.99, 1.0)?</p><details><summary>The answer</summary><p><code>p</code> is 0.95, not 1: one path in twenty still ends, so no path can go on for ever between white <span class="no-term">surfaces</span>.</p></details></li></ol></div>
 <p><strong>Write</strong> in <code>paths.rgen</code>, in <code>main</code>: the roulette, in place of Step 17's stop after the third bounce.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which comparison ends the path: the number below <code>p</code>, or at or above it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>On average, what does a path that plays the roulette bring, against one that always goes on?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/143b/Source/Shaders/paths.rgen</code></p><pre><code>#version 460
 #extension GL_EXT_ray_tracing : require
@@ -3789,16 +3832,16 @@ for a store rounded down or up (Step 6). No run here used another GPU. One kept 
 App B on an AMD Radeon RX 9070 XT, kept from 24 November 2026; the operating system it ran on is not recorded with it.
 App B's <code>expected.spec</code> says, at its fifth picture check, that it drew the shader that wrote the normal for every
 report; nothing kept with the picture records which shader drew it. It reads 0.2477 on the white ball and 0.3483 on
-its top edge, passes all 7 picture checks, and differs from the guarded shader's picture on lavapipe by 0.003 of an
-8-bit level on average, with 12 of 147,456 pixels more than 8 levels off (<a href="renders/143/attribute.out"><code>renders/attribute.out</code></a>). The guarded
+its top edge, and passes all 7 picture checks. It differs from the guarded shader's picture on lavapipe by 0.003 of
+an 8-bit level on average, with 12 of 147,456 pixels more than 8 levels off (<a href="renders/143/attribute.out"><code>renders/attribute.out</code></a>). The guarded
 shader has not been run there, and App A has not been run on a hardware GPU.</p>
-<p>Then play: App A with <code>--samples 16</code>, and watch the whole floor grow grainy and the caustic and the shadow round it
-fill with bright specks, since the paths that find the light through the glass are the rare ones. Run here
+<p>Then play: App A with <code>--samples 16</code>. Watch the whole floor grow grainy, and the caustic and the shadow round it fill
+with bright specks, since the paths that find the light through the glass are the rare ones. Run here
 (<a href="renders/143/samples16.out"><code>renders/samples16.out</code></a>): the step from one pixel to the next in the caustic's region grew from 0.0085 on average to
-0.1395, and three checks fall out of their ranges, the caustic at 0.8616 among them. App B with <code>--seed 7</code>: another
+0.1395. Three checks fall out of their ranges, the caustic at 0.8616 among them. App B with <code>--seed 7</code>: another
 set of numbers but the same pool, every region within 0.0012 of the default seed's (<a href="renders/143/seeds.out"><code>renders/seeds.out</code></a>).</p>
 <div class="box"><span class="box-title">At work</span><p>A caustic thrown onto a floor, as App A's, is hard for a path tracer: a path from the floor reaches the light through
-the glass only by chance, and App A's 1024 paths a pixel are there for it. That is what bidirectional methods and
+the glass only by chance. App A's 1024 paths a pixel are there for it. That is what bidirectional methods and
 photon mapping are for.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-19">Mark this step done</button></div>
 </div>

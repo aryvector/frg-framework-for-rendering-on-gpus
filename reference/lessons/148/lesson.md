@@ -15,15 +15,16 @@ Before you open a hint, say what `int(-0.8f)` is in C++.
 # Before you start
 
 @outcome
-The second half of ReSTIR: a pixel's reservoir **combined** with its **neighbours'** this frame and with **its own from
-last frame**, each combine [Lesson 145](lesson:145#step-10)'s, so that one shadow ray stands for many pixels' and
-frames' candidates. Measured first with a program in plain Vulkan on Lesson 146's floor, box and 32 lights: off the
-exact values, a pixel at a time, 0.168 with no reuse and 0.094 with both kinds, for the same one shadow ray a pixel a
-frame. Then two apps of yours on your framework, checked by `RunApps`: App A, the **carousel**, keeps every pixel's
-reservoir from frame to frame while its camera circles a floor under 1,024 lights; App B, **sixteen neighbours**, has
-every pixel take in 16 neighbours' reservoirs, chosen at random and by a scrambled Sobol set.
+The second half of ReSTIR: a pixel's reservoir **combined** with its **neighbours'** this frame and with **its own
+from last frame**. Each combine is [Lesson 145](lesson:145#step-10)'s, so one shadow ray stands for the
+candidates of many pixels and frames. Measured first with a program in plain Vulkan on Lesson 146's floor, box and 32
+lights. Off the exact values, a pixel at a time: 0.168 with no reuse and 0.094 with both kinds, for the same one
+shadow ray a pixel a frame. Then two apps of yours on your framework, checked by `RunApps`. App A, the **carousel**,
+keeps every pixel's reservoir from frame to frame while its camera circles a floor under 1,024 lights. App B,
+**sixteen neighbours**, has every pixel take in 16 neighbours' reservoirs, chosen at random and by a scrambled Sobol
+set.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then twelve steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then twelve steps over two
 apps, each run.
 
 @figure route
@@ -40,8 +41,8 @@ candidates of its own. Last frame, the same pixel made the same choice from othe
 all of them, for no shadow ray more.
 
 **The tool is Lesson 145's combine** ([Lesson 145](lesson:145#step-10), Step 10). A reservoir is what is left of a
-stream of candidates: the one light it kept, the sum of all the weights it was offered, the count of candidates, and
-`W`, the sum divided by the product of the count and the kept light's target. Lesson 145 writes the count `M` and the
+stream of candidates. It keeps one light, the sum of the weights offered, the count of candidates, and `W`,
+the sum divided by the product of the count and the kept light's target. Lesson 145 writes the count `M` and the
 target `p_hat`: `W` = sum / (`M` x `p_hat`). `CombineReservoirs(into, other, targetHere, u)` offers the other
 reservoir's kept light as one candidate that stands for all the other saw: its weight is the light's target **here**,
 times the other's `W`, times the other's count. Then the two counts are added. One combine, by numbers:
@@ -66,12 +67,12 @@ kept.
 
 @details Deeper: the measuring program's three parts
 Its buffer has three parts of 32,768 reservoirs. Part 0 holds this frame's candidates: pass 0 writes it, pass 1 reads
-it, at the pixel and at its neighbours. Parts 1 and 2 hold results, and take turns: frame f's pass 1 writes part
-1 + f % 2, and frame f's pass 0 reads last frame's result from the other, part 1 + (f + 1) % 2. In this shader the
-turns are more than it needs: a pixel reads back only its own last result, in pass 0, and writes its new one in pass 1,
-after a barrier, so one result part gives the same picture to the last pixel (measured in Step 4). Two parts are what a
-renderer needs when one dispatch reads other pixels' last results while writing its own, as App A's single dispatch
-does (Step 5), and what Lesson 145's `ReservoirPlan` counts by default (two buffers).
+it, at the pixel and at its neighbours. Parts 1 and 2 hold results, and take turns. In frame f, pass 1 writes part
+1 + f % 2, and pass 0 reads last frame's result from the other, part 1 + (f + 1) % 2. In this shader the turns are
+more than it needs. A pixel reads back only its own last result, in pass 0, and writes its new one in pass 1, after a
+barrier. So one result part gives the same picture to the last pixel (measured in Step 4). A renderer needs two parts
+when one dispatch reads other pixels' last results while writing its own, as App A's single dispatch does (Step 5).
+Lesson 145's `ReservoirPlan` counts them by default (two buffers).
 @end
 
 ## Step 2 · Combining across pixels and frames {background}
@@ -85,16 +86,16 @@ nothing, B reuses across pixels, C across frames, D both.
 kept over the frames is its **history**. In the measuring program it happens in pass 0: 8 fresh candidates, combined
 with the pixel's result from last frame.
 
-A history's count is **capped**: cut to 160, 20 frames' worth of 8 fresh candidates, before it is combined, so that old
+A history's count is **capped**: cut to 160, 20 frames' worth of 8 fresh candidates, before it is combined, so old
 light cannot outweigh new for ever. In these 8 frames only band D reaches the cap, since it also adds its neighbours'
-counts: by the figure's arithmetic, its result is up to 672 after frame 2, and from frame 3 on the history it reads is
+counts. By the figure's arithmetic, its result is up to 672 after frame 2, and from frame 3 on the history it reads is
 cut to 160. Step 4 measures the cap left out.
 
 **Spatial reuse** combines a pixel's reservoir with its neighbours' of the same frame. In the measuring program it
 happens in pass 1: 3 random neighbours within 8 pixels in the pixel's own band, a neighbour whose [[surface]] is at
 another height rejected.
 
-Either way the other reservoir's light is **weighed again here**: it enters with the weight `p_hat(here) x W x M`, its
+Either way the other reservoir's light is **weighed again here**. It enters with the weight `p_hat(here) x W x M`, its
 target evaluated at this pixel, as Lesson 145's test "Another pixel's reservoir is weighed by this pixel's target"
 demands, and the counts add. Then one shadow ray, to the light the combined reservoir kept.
 
@@ -112,14 +113,14 @@ against Lesson 146's exact values, worked out on the CPU; then six renders, the 
 Off the exact values: 0.1679 with no reuse, 0.1248 spatial, 0.1057 temporal, 0.0938 both, 1.8 times closer than no reuse
 with the same one shadow ray a pixel a frame. The single render's band D came out 0.2617, 1.2% above the exact 0.2586.
 Over six seeds every band's average came within 0.4% of it. One seed's band mean moves by 0.0014 to 0.0027 from seed to
-seed (the six means' spread), so an average of six moves by about that over the square root of 6, 0.0006 to 0.0011
-(arithmetic); every band's average is within 0.0011 of 0.2586: no bias shows.
+seed (the six means' spread). So an average of six moves by about that over the square root of 6, 0.0006 to 0.0011
+(arithmetic). Every band's average is within 0.0011 of 0.2586: no bias shows.
 
-None should show here. The combine used here, weighing a neighbour's light by this pixel's target and each reservoir by
-its count, is biased where a neighbour's target is zero for a light this pixel's target is not: the neighbour can never
-offer that light. In this scene every light, at a height of 1.2 to 2.5, is above every [[surface]], at 0 or 0.55 and
-facing up, so every pixel's target is positive for every light. App B builds a scene where that is not so, and measures
-what it does (Step 17).
+None should show here. The combine used here weighs a neighbour's light by this pixel's target and each reservoir by
+its count. It is biased where a neighbour's target is zero for a light this pixel's target is not: the neighbour can
+never offer that light. In this scene every light, at a height of 1.2 to 2.5, is above every [[surface]], at 0 or 0.55
+and facing up, so every pixel's target is positive for every light. App B builds a scene where that is not so, and
+measures what it does (Step 17).
 
 These runs were made on the course's GPU, lavapipe, with the validation layer of the Vulkan SDK 1.4.357 (make.out does
 not print the layer's version). The layer reported nothing to the program's messenger, which returns `VK_FALSE`
@@ -152,10 +153,10 @@ Each is compared with the picture as written:
 | the history's count not capped | C none, D 6,700 | in D, 0.0945 off, against 0.0938 |
 | no barrier after any dispatch, synchronization validation on | none | the layer said nothing, with the barriers or without |
 
-**Last frame's results from the part being written**: in frame f that part last held frame f - 2's results, so the
-temporal combine reuses a history two frames old, and in frame 1 a part nothing has written yet. The program fills
-the whole buffer with the 32-bit word 31 before frame 0, so that part holds reservoirs of 31 candidates and a weight
-of almost nothing: combined in, they count 31 candidates that bring no light, and every frame after builds on them.
+**Last frame's results from the part being written**: in frame f that part last held frame f - 2's results. So the
+temporal combine reuses a history two frames old, and in frame 1 a part nothing has written yet. The program fills the
+whole buffer with the 32-bit word 31 before frame 0. So that part holds reservoirs of 31 candidates and a weight of
+almost nothing. Combined in, they count 31 candidates that bring no light, and every frame after builds on them.
 
 **No barriers**: on this GPU the picture came out the same to the last pixel, and the layer, 1.4.357, with
 synchronization validation on, did not report the missing barriers to the program's messenger. That run did not set the
@@ -174,15 +175,17 @@ scene where neighbours do not see the same lights.
 **App A, the carousel.** A grey floor and four white balls under 1,024 coloured point lights, hung on a sunflower
 spiral, each light's colour the hue of its direction, as [Lesson 146](lesson:146#step-10)'s App A hung them (Step 10
 there). The camera circles the middle of the floor, 3 degrees a frame for 6 frames, then stands still; the 16th frame is
-captured. Each pixel traces with ray queries from a compute shader, and each panel spends **one shadow ray a pixel a
+captured. Each pixel traces with ray queries from a compute shader. Each panel spends **one shadow ray a pixel a
 frame** on the light a reservoir kept: 8 fresh candidates, drawn with [Lesson 139](lesson:139#step-10)'s `PixelRng`
-(Step 10 there), new in every pixel and every frame. Three panels of the same [[view]], 768 by 256: on the left the
-fresh reservoir alone; in the middle the same combined with **what the same [[surface]] kept last frame**; on the right
-the combined count `M`, how much history the pixel holds, dark blue for none, through magenta, to gold.
+(Step 10 there), new in every pixel and every frame. Three panels of the same [[view]], 768 by 256:
+
+- on the left the fresh reservoir alone;
+- in the middle the same combined with **what the same [[surface]] kept last frame**;
+- on the right the combined count `M`, how much history the pixel holds, dark blue for none, through magenta, to gold.
 
 The camera turns, so the same [[surface]] is not at the same pixel as last frame. [Lesson 147](lesson:147#step-11)'s
 reprojection finds it (Steps 11 to 13 there): last frame's [[view]]-projection matrix puts the point at last frame's
-pixel; a point last frame could not see there, off screen or behind a ball, gets no history. The reservoirs live in
+pixel. A point last frame could not see there, off screen or behind a ball, gets no history. The reservoirs live in
 two parts, as Lesson 145's `ReservoirPlan` counts them: frame f writes one and reads the other, in one dispatch.
 
 @figure carousel
@@ -193,10 +196,10 @@ pixel a reservoir of 8 fresh candidates and stores it, with the height of what t
 combines each pixel's own reservoir with **16 neighbours'**, within 16 pixels, each neighbour's lamp weighed by its
 target here, and a neighbour on another [[surface]] left out. The neighbours are chosen two ways: two random numbers
 each, and the first 16 points of [Lesson 144](lesson:144#step-10)'s scrambled Sobol set (Step 10 there), each pixel
-scrambling with seeds of its own. Four panels: no reuse, the random neighbours, the Sobol neighbours, and a poster:
-where one pixel's neighbours fall, both ways, and the Sobol neighbours of 16 pixels at once; and two bars, the share of
-the neighbours taken, each pixel's count summed a subgroup at a time and added by one invocation of the subgroup, as
-[Lesson 62](lesson:62#step-19)'s App B counted (Step 19 there).
+scrambling with seeds of its own. Four panels: no reuse, the random neighbours, the Sobol neighbours, and a poster.
+The poster shows where one pixel's neighbours fall, both ways, the Sobol neighbours of 16 pixels at once, and two
+bars: the share of the neighbours taken. Each pixel's count is summed a subgroup at a time and added by one invocation
+of the subgroup, as [Lesson 62](lesson:62#step-19)'s App B counted (Step 19 there).
 
 @figure neighbours
 
@@ -207,7 +210,7 @@ the neighbours taken, each pixel's count summed a subgroup at a time and added b
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]]
 framework and the validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`; what
 each run printed is in `renders/appvariants.out`, with every region check's value, passing or not. Each app has seven
-checks of its picture: App A's are read in its middle and right panels and in the left panel's grain, App B's in its
+checks of its picture. App A's are read in its middle and right panels and in the left panel's grain; App B's in its
 second panel, beside its middle block, and on the poster. Of the 29 runs, a mistake shows in one of two ways:
 
 - **Stage 5** fails some of the seven checks, and names them (23 runs).
@@ -217,8 +220,10 @@ One run, a07: App A with no reprojection, last frame's reservoir read at the sam
 
 @terminal renders/appvariants.out 128-143
 
-Four runs pass every check: a05, the cap left out, and a15, no barrier at the start of the frame (Step 12 says why); b05
-and b06, the pixel itself taken as a neighbour or its own reservoir left out (Step 17).
+Four runs pass every check:
+
+- a05, the cap left out, and a15, no barrier at the start of the frame (Step 12 says why);
+- b05 and b06, the pixel itself taken as a neighbour or its own reservoir left out (Step 17).
 
 **Run a06 is a race.** Its dispatch reads the part it is writing, at other pixels: whether a pixel reads another
 pixel's result of this frame or of two frames ago depends on which invocation ran first. Its values differ from run to
@@ -279,12 +284,19 @@ changes App A, b.. App B.
 | b13 | 148 | no barrier between the fresh reservoirs and their reuse | stage 4 | `WRITE_AFTER_WRITE` hazards on the picture, the heights and the reservoirs |
 | b14 | 62 | no barrier between the counts and the poster | stage 4 | the same three hazards |
 
-Over the seeds 1 to 10 (`renders/seeds.out`). App A: the middle panel's near floor's grain from 0.0645 to 0.0713 (at
-most 0.10), and 0.0670 to 0.0723 (at most 0.09); the left panel's from 0.1129 to 0.1198 (at least 0.10); the middle
-floor from 0.2333 to 0.2356 (0.21 to 0.29). App B: the second panel's grain from 0.0858 to 0.0943 (at most 0.12), its
-floor from 0.2002 to 0.2055 (0.16 to 0.26); the floor beside the block from 0.2091 to 0.2530 (0.195 to 0.30), the
-widest, since there the reuse makes neighbouring pixels alike and a few lamps' choices [[move]] the whole region; the
-16 pixels' dots from 0.1345 to 0.1398 (0.12 to 0.155).
+Over the seeds 1 to 10 (`renders/seeds.out`), App A:
+
+- the grain of the middle panel's near floor from 0.0645 to 0.0713 (at most 0.10), and 0.0670 to 0.0723 (at most
+  0.09);
+- the left panel's grain from 0.1129 to 0.1198 (at least 0.10);
+- the middle floor from 0.2333 to 0.2356 (0.21 to 0.29).
+
+App B:
+
+- the second panel's grain from 0.0858 to 0.0943 (at most 0.12), its floor from 0.2002 to 0.2055 (0.16 to 0.26);
+- the floor beside the block from 0.2091 to 0.2530 (0.195 to 0.30), the widest, since there the reuse makes
+  neighbouring pixels alike and a few lamps' choices [[move]] the whole region;
+- the 16 pixels' dots from 0.1345 to 0.1398 (0.12 to 0.155).
 @end
 
 # Part 2 · Where the code goes
@@ -296,20 +308,20 @@ widest, since there the reuse makes neighbouring pixels alike and a few lamps' c
 | `Apps/148a/Source/` (new) | `main.cpp`, `Carousel.hpp`, `Carousel.cpp`, `Shaders/carousel.comp` | 8 to 13 |
 | `Apps/148b/Source/` (new) | `main.cpp`, `Neighbours.hpp`, `Neighbours.cpp`, `Shaders/neighbours.comp` | 14 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its scene and camera, its numbers, its options, its
-checks) and `expected.spec` (the checks). Each README gives its shader's first lines: the set, the camera's uniform
-block (App A) or the push constants (App B), and the 16-byte reservoir, Lesson 145's `GpuReservoir` written as a GLSL
-struct, are the contract between the shader and its app. Each README also gives the order in which every random number
-is drawn, since the checks were measured with those numbers.
+Given: each app's `README.md`, the whole assignment (what it draws, its scene and camera, its numbers, its options,
+its checks), and `expected.spec` (the checks). Each README gives its shader's first lines. They are the contract
+between the shader and its app: the set, the camera's uniform block (App A) or the push constants (App B), and the
+16-byte reservoir, Lesson 145's `GpuReservoir` as a GLSL struct. Each README also gives the order in which
+every random number is drawn, since the checks were measured with those numbers.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Both trace with ray queries from a compute shader, as
 [Lesson 146](lesson:146)'s apps did, and both port Lesson 145's reservoir to GLSL, with `CombineReservoirs` now. The
 older lessons each app also uses are named in Step 5.
 
 The page works every step's numbers on the CPU, in C++ with the course's engine, before you write the shader that
-works them on the GPU: the pixel a step follows is the same one from step to step, (40, 210) of App A's [[view]] and
+works them on the GPU. The pixel a step follows is the same one from step to step: (40, 210) of App A's [[view]] and
 (128, 128) of App B's.
 
 `RunApps.bat 148` runs both apps, App A and then App B, each through the five stages of [Lesson 56](lesson:56#step-6),
@@ -322,8 +334,8 @@ compiler it builds with, cl of MSVC 19.51:
 
 ## Step 8 · App A: the app, its options, and a device that can trace {quick sim=8}
 
-App A's first form runs: four options of its own, a device that can build acceleration structures and ask ray queries,
-and a frame that clears the whole target to a dark grey until Step 10 draws:
+App A's first form runs. It has four options of its own, a device that can build acceleration structures and ask ray
+queries, and a frame that clears the whole target to a dark grey until Step 10 draws:
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 10 draws
@@ -334,8 +346,8 @@ float stops = step * static_cast<float>(turns);                            // 18
 double seen = Seen(glm::vec3{grey.float32[0], grey.float32[1], grey.float32[2]});  // 0.1020: each byte 26 of 255
 ```
 
-`Seen(colour)` is this page's own helper, used from here to the last step: a colour as a region check reads it back
-from the 8-bit picture, each channel rounded to its byte, the mean of the three bytes over 255.
+`Seen(colour)` is this page's own helper, from here to the last step. It gives a colour as a region check reads
+it back from the 8-bit picture: each channel rounded to its byte, the mean of the three bytes over 255.
 
 **The contract.** The constructor declares `--step` (3), `--turns` (6), `--candidates` (8) and `--seed` (148); `Setup`
 runs `"device"`, Lesson 146's device. Each frame clears `whole` to `grey` and leaves the target in `FinalLayout()`.
@@ -344,21 +356,24 @@ runs `"device"`, Lesson 146's device. Each frame clears `whole` to `grey` and le
 command line after the constructor and before `Setup` ([Lesson 37](lesson:37#step-17), Step 17). The step is a `float`:
 degrees need not be whole.
 
-The device is the one Lesson 146's App A made with `CreateDevice` ([Lesson 146](lesson:146#step-9), Step 9): a
-`DeviceFeatureSet` with `ComputeOperations()`; the extensions `VK_KHR_acceleration_structure` for the structures,
-`VK_KHR_ray_query` for the queries, and `VK_KHR_deferred_host_operations`, which the first requires; the features
-`accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by address.
+The device is the one Lesson 146's App A made with `CreateDevice` ([Lesson 146](lesson:146#step-9), Step 9):
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+- a `DeviceFeatureSet` with `ComputeOperations()`;
+- the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the queries, and
+  `VK_KHR_deferred_host_operations`, which the first requires;
+- the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its
+  inputs by address.
+
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in, and after the clear to `FinalLayout()`, the layout the
 framework captures it from.
 
 @details Deeper: what the options decide, a device that cannot be made, and the clear's rule
-The step and the turns decide where the camera is in every frame, so how far every point [[moves]] on the picture; the
-candidates are the fresh lights a pixel weighs each frame; the seed is mixed into every pixel's random numbers, so that
-a run can be repeated exactly, or with other numbers (Step 6).
+The step and the turns decide where the camera is in every frame, so how far every point [[moves]] on the picture. The
+candidates are the fresh lights a pixel weighs each frame. The seed is mixed into every pixel's random numbers, so
+that a run can be repeated exactly, or with other numbers (Step 6).
 
-A GPU without one of the extensions or features is not chosen; a device that cannot be made comes back from `Setup` as
+A GPU without one of the extensions or features is not chosen. A device that cannot be made comes back from `Setup` as
 an error, which the framework logs before it ends the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21). Lesson
 126 measured a device without `rayQuery`: the layer reports at the shader's module and stage 4 stops
 ([Lesson 126](lesson:126#step-6), Step 6, its run a19).
@@ -400,16 +415,20 @@ glm::vec4 foot = ball * glm::vec4{0.f, -1.f, 0.f, 1.f};  // (-1.3, 0, 0.3): the 
 ```
 
 The lights hang on a sunflower spiral: light i is `3 sqrt((i + 0.5) / 1024)` from the middle, turned from the last by
-the golden angle, 2.39996 radians, so the 1,024 cover the disc of radius 3 evenly, at heights of 1 to 1.6. Each light's
-colour is the hue of its angle, so the floor becomes a wheel of colour; its intensity is 0.035 times the colour. Its
-**brightness** is the mean of the intensity's red, green and blue: Step 11's target weighs lights by it.
+the golden angle, 2.39996 radians. So the 1,024 cover the disc of radius 3 evenly, at heights of 1 to 1.6. Each
+light's colour is the hue of its angle, so the floor becomes a wheel of colour; its intensity is 0.035 times the
+colour. Its **brightness** is the mean of the intensity's red, green and blue: Step 11's target weighs lights by it.
 
 **The contract.** `"scene"` builds one top level: the floor, `Common::MakePlane(12, 1)`, custom index 0, and ball i,
 `Common::MakeSphere(1, 48, 24)` scaled and [[moved]], custom index i. `"buffers"` puts the lights in a storage buffer.
 
-Each mesh is built as Lesson 146's App A built its own ([Lesson 146](lesson:146#step-10), Step 10): its vertices and
-indices in two `HostBuffer`s with the build-input and device-address usages; a `TriangleMeshDesc` of their addresses and
-counts; `ValidateTriangles`; `DescribeTriangles`; `BuildBottomLevel`. `MakeInstance` makes each record from a transform,
+Each mesh is built as Lesson 146's App A built its own ([Lesson 146](lesson:146#step-10), Step 10):
+
+- its vertices and indices in two `HostBuffer`s with the build-input and device-address usages;
+- a `TriangleMeshDesc` of their addresses and counts;
+- `ValidateTriangles`; `DescribeTriangles`; `BuildBottomLevel`.
+
+`MakeInstance` makes each record from a transform,
 a custom index and a bottom level's address, and `BuildTopLevel` makes the scene.
 
 @details Deeper: the custom index, the lights, and a light's 32 bytes
@@ -466,19 +485,19 @@ double flat = Seen(glm::vec3{0.5f});                                       // 0.
 of what each pixel's ray met in all three panels; each frame writes the camera, dispatches, and blits onto the target.
 
 `"buffers"` first refuses a target whose width is not three times its height, and `--candidates 0`, with
-`InvalidArgument`; then it makes the picture, `R8G8B8A8_UNORM`, the target's size, with storage and transfer-source
+`InvalidArgument`. Then it makes the picture, `R8G8B8A8_UNORM`, the target's size, with storage and transfer-source
 usage, and the camera's uniform buffer of one `Carousel::Camera`.
 
 **Three panels, one [[view]].** The picture is 768 by 256, three squares side by side. Every pixel of the left square
 is one invocation: it writes its own pixel in all three panels, at x, x + 256 and x + 512. So the dispatch covers the
-height by the height: `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) gives 32 by 32 groups of 8 by 8, and
+height by the height: `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) gives 32 by 32 groups of 8 by 8.
 `ValidateDispatch` checks them against the device's limits, a problem returned as `NotSupported`.
 
-**The camera and the ray** are Lesson 147's ([Lesson 147](lesson:147#step-9), Step 9 there): the [[view]]-projection
-matrix, its inverse and the eye in a uniform buffer, the README's block of 224 bytes, written and flushed before the
-frame's command buffer is submitted; the ray goes from the eye to the pixel's centre on the far plane, found through the
-inverse matrix and divided by its w. The shader's `Trace` runs one ray query to its end, as Lesson 146's App A did, and
-returns the custom index of what the ray met, or -1, and how far.
+**The camera and the ray** are Lesson 147's ([Lesson 147](lesson:147#step-9), Step 9 there). The [[view]]-projection
+matrix, its inverse and the eye are in a uniform buffer, the README's block of 224 bytes, written and flushed before
+the frame's command buffer is submitted. The ray goes from the eye to the pixel's centre on the far plane, found
+through the inverse matrix and divided by its w. The shader's `Trace` runs one ray query to its end, as Lesson 146's
+App A did, and returns the custom index of what the ray met, or -1, and how far.
 
 @details Deeper: why a picture of the app's own, and why one camera buffer is enough
 With `--window` the target is a swapchain's image, which has no storage usage ([Lesson 37](lesson:37#step-16), Step 16),
@@ -529,8 +548,8 @@ block: `frame`, `seed` and `candidates`.
   and 1 to the count, and keeps the candidate when `u` times the new sum is below the weight. `FinalizeReservoir` sets
   `W` to sum / (count x the kept target), or to 0 when nothing was kept.
 - **Resampling**, as Lesson 146's App A did it ([Lesson 146](lesson:146#step-13), Step 13): each candidate is one of
-  the 1,024 lights, drawn with the same chance, 1 / 1024, and offered with the weight `target x 1024`, its target over
-  its chance. The target of a light at a point is `brightness x max(cos(theta), 0) / d^2`.
+  the 1,024 lights, drawn with the same chance, 1 / 1024. It is offered with the weight `target x 1024`, its target
+  over its chance. The target of a light at a point is `brightness x max(cos(theta), 0) / d^2`.
 
 Step 10's pixel. `See(frame, x, y)` is this page's helper for Step 10's ray: the point a pixel shows in a frame, with
 its normal and albedo. `Target(s, k)` is light k's target at it:
@@ -557,11 +576,11 @@ float brought = 0.5f / glm::pi<float>() * reservoir.targetPdf * reservoir.contri
 ```
 
 **The contract.** Each pixel that meets a [[surface]] fills a reservoir of zeros with `candidates` lights and finalizes
-it; the left and middle panels store the kept light's contribution times `W`, black if its shadow ray is stopped.
+it. The left and middle panels store the kept light's contribution times `W`, black if its shadow ray is stopped.
 
-**The shadow ray** starts at `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8), the point [[moved]] off
-its [[surface]] so that the ray does not meet what it starts on, and stops just short of the light, at
-`|d| x (1 - 1e-4)`.
+**The shadow ray** starts at `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8): the point [[moved]]
+off its [[surface]] so the ray does not meet what it starts on. It stops just short of the light, at `|d| x (1 -
+1e-4)`.
 
 @details Deeper: why the checks see only the reservoir's grain, and a shadow ray a panel
 **The target is the brightness the checks read.** A region check takes the mean of red, green and blue of every pixel.
@@ -576,7 +595,7 @@ Each panel spends a shadow ray of its own, so that the panels compare reuse and 
 Q: The first candidate's keep test draws `u` = 0.99. Is it kept?
 A: Yes. The sum is its own weight, and `u` times the sum is below the weight for every `u` below 1.
 Q: The frame left out of the seed. What does this step's picture show, and what does the finished app's?
-A: This step's picture looks right: one frame's candidates are as good as another's. In the finished app every frame draws the same candidates, and the history adds nothing new to them: the near floor's grain in the middle panel is 0.1094, and "Every frame draws new candidates" fails (run a13, 6 of 7).
+A: This step's picture looks right: one frame's candidates are as good as another's. In the finished app every frame draws the same candidates, and the history adds nothing new to them. The near floor's grain in the middle panel is 0.1094, and "Every frame draws new candidates" fails (run a13, 6 of 7).
 Q: One stream for every pixel, the pixel left out of the seed?
 A: Every pixel keeps the same light: no grain at all. The left panel's grain is 0.0093, and "Without reuse the left panel stays grainy" fails (run a14, 5 of 7).
 
@@ -585,9 +604,12 @@ checks' ranges were measured with it. The right panel is `kNoHistory`, a dark bl
 1,024 in the shader too. GLSL keeps `sample` as a word of its own, so the shader's reservoir needs another name for the
 light it kept.
 
-**Write** the three numbers in `ExecuteIteration`, and in `carousel.comp`: Lesson 139's four functions, Lesson 129's
-`OffsetRayOrigin`, the struct `Reservoir` with `UpdateReservoir` and `FinalizeReservoir`, `Target`, the unshadowed
-contribution of a light, the shadow ray, `Shade`, and in `main` the fresh reservoir and the three panels.
+**Write** the three numbers in `ExecuteIteration`, and in `carousel.comp`:
+
+- Lesson 139's four functions and Lesson 129's `OffsetRayOrigin`;
+- the struct `Reservoir` with `UpdateReservoir` and `FinalizeReservoir`;
+- `Target`, the unshadowed contribution of a light, the shadow ray, `Shade`;
+- in `main`, the fresh reservoir and the three panels.
 
 @nudge
 `UpdateReservoir` needs a number of its own for every candidate. In which order does the README draw the two?
@@ -611,7 +633,7 @@ worked out **at this frame's point**. Each combine has a number of its own, the 
 used. Then `FinalizeReservoir`.
 
 What is stored is the 16 bytes of Lesson 145's `GpuReservoir`: the light, the sum, the count and `W`. The target is
-left behind, and worked out again where it is needed. The middle panel shades the result; the right panel shows its
+left behind, and worked out again where it is needed. The middle panel shades the result. The right panel shows its
 count over the cap, 0 to 1, on a ramp: `kNoHistory` to magenta, (0.7, 0.15, 0.55), over the first half, magenta to
 gold, (1, 0.85, 0.35), over the second.
 
@@ -695,20 +717,29 @@ from the compute shader's storage writes to its storage reads and writes, `Recor
 ([Lesson 26](lesson:26#step-25), Step 25): last frame's dispatch wrote the part this frame reads.
 
 @details Deeper: why two parts, and why a barrier after the fence
-Two parts, because one dispatch will read other pixels' results of last frame while it writes this frame's (Step 13):
-with one part, a pixel could read another pixel's result of this frame or of last frame, by chance of who ran first (run
-a06, Step 6). The framework waits on last frame's fence, but by the specification a fence makes work visible to the
-host, not to the next frame's commands; no run here shows the difference (the By-hand question on the barrier, below).
+Two parts, because one dispatch will read other pixels' results of last frame while it writes this frame's (Step 13).
+With one part, a pixel could read another pixel's result of this frame or of last frame, by chance of who ran first
+(run a06, Step 6). The framework waits on last frame's fence, but by the specification a fence makes work visible to
+the host, not to the next frame's commands. No run here shows the difference (the By-hand question on the barrier,
+below).
 @end
 
 **Write** in the app: the reservoirs, `totalBytes` of the plan, and the depths, both device-local storage buffers, at
 bindings 4 and 5; the log line `2 parts of 65536 reservoirs, 2097152 bytes`; the barrier, first in every frame's
-command buffer. In `carousel.comp`: the README's `StoredReservoir` and the two buffers; `CombineReservoirs`; and in
-`main` the two combines, the store, and the three panels: the fresh reservoir on the left, the result in the middle, the
-ramp on the right. Its edge cases: `UpdateReservoir` adds 1 to the count, and the combine must leave the two counts
-added; frame 0 has no history, and still draws the history's number; the count is cut before the combine, not after;
-a pixel of the sky stores an empty reservoir and a depth of 0; the depth stored is the w of the [[view]]-projection
-matrix times the point.
+command buffer. In `carousel.comp`:
+
+- the README's `StoredReservoir` and the two buffers;
+- `CombineReservoirs`;
+- in `main`, the two combines, the store, and the three panels: the fresh reservoir on the left, the result in the
+  middle, the ramp on the right.
+
+Its edge cases:
+
+- `UpdateReservoir` adds 1 to the count, and the combine must leave the two counts added;
+- frame 0 has no history, and still draws the history's number;
+- the count is cut before the combine, not after;
+- a pixel of the sky stores an empty reservoir and a depth of 0;
+- the depth stored is the w of the [[view]]-projection matrix times the point.
 
 @byhand
 Q: The combine leaves the count as `UpdateReservoir` left it, 1 more, not the other's count more. Frame 1's `W` at this pixel?
@@ -815,9 +846,12 @@ what earlier turns did: its check reads 0.5143, between 0.4654 and 0.6261.
 
 **Write** in the app: a member that keeps the frame's matrix after the command buffer ends; `previousViewProjection`,
 this frame's own on frame 0; `hasHistory`, 0 on frame 0 and 1 after. In `carousel.comp`, in place of Step 12's same
-pixel: `last`, `from`, the three tests, and the history read at `from` in last frame's part. Its edge cases: the
-history's number is drawn before the tests, whether or not it is used; the off-screen test comes before any read; the
-depth compared with is `last.w`, not this frame's depth; the 1% is of `last.w`.
+pixel: `last`, `from`, the three tests, and the history read at `from` in last frame's part. Its edge cases:
+
+- the history's number is drawn before the tests, whether or not it is used;
+- the off-screen test comes before any read;
+- the depth compared with is `last.w`, not this frame's depth;
+- the 1% is of `last.w`.
 
 @byhand
 Q: No reprojection: the history read at the pixel itself, the tests kept. What happens at (40, 210) in frame 6?
@@ -865,10 +899,14 @@ bool compute = (stages & VK_SHADER_STAGE_COMPUTE_BIT) != 0u;          // no: Not
 **The contract.** `Setup` runs `"device"`, App A's (Step 8), then `"subgroups"`: `NotSupported` unless compute has
 subgroups with basic and arithmetic operations, else the log `subgroups: N lanes`. Each frame clears to App A's grey.
 
-The question is asked as [Lesson 62](lesson:62#step-10)'s App A asked it (Step 10 there): a
-`VkPhysicalDeviceSubgroupProperties` chained behind a `VkPhysicalDeviceProperties2` with `LinkExtensionStructs`
-([Lesson 06](lesson:6#step-14), Step 14), one call of `vkGetPhysicalDeviceProperties2`, then its `supportedStages` and
-its `supportedOperations`, the second through `SubgroupOps::FromMask`. `N` is its `subgroupSize`. Asked in `Setup`,
+The question is asked as [Lesson 62](lesson:62#step-10)'s App A asked it (Step 10 there):
+
+- a `VkPhysicalDeviceSubgroupProperties` chained behind a `VkPhysicalDeviceProperties2` with `LinkExtensionStructs`
+  ([Lesson 06](lesson:6#step-14), Step 14);
+- one call of `vkGetPhysicalDeviceProperties2`;
+- then its `supportedStages` and its `supportedOperations`, the second through `SubgroupOps::FromMask`.
+
+`N` is its `subgroupSize`. Asked in `Setup`,
 before anything is built, a device without the two operations stops the run with a message that says why, where the
 shader would otherwise fail to build or run.
 
@@ -886,7 +924,7 @@ in the compute stage, so no run here took either `NotSupported` path: they are c
 
 `Setup` gains `"scene"` and `"buffers"`: a 4 by 4 floor and three blocks 0.5 high, 64 lamps, and one reservoir and one
 height for every pixel. `MakeLamp(i)` is the README's formula: an 8 by 8 grid of lamps over the floor, each nudged off
-its grid point, at a height of 0.15 to 0.65; a lamp that would stand inside a block is lifted 0.6, over it.
+its grid point, at a height of 0.15 to 0.65. A lamp that would stand inside a block is lifted 0.6, over it.
 
 ```
 Light low = MakeLamp(0u);       // at (-1.9, 0.15, -1.9), the lowest; intensity (0.15, 0, 0), brightness 0.05
@@ -958,7 +996,7 @@ double poster = Seen(glm::vec3{0.08f, 0.08f, 0.1f});   // 0.0863: the poster's b
 three dispatches with their own push constants and a barrier before passes 1 and 2, then App A's blit.
 
 **Why three dispatches.** Pass 1 reads what pass 0 wrote at other pixels. A dispatch has no order between its groups,
-so the two cannot be one dispatch, and a barrier between them, from the compute shader's storage writes to its storage
+so the two cannot be one dispatch. A barrier between them, from the compute shader's storage writes to its storage
 reads and writes, makes pass 0's writes visible to pass 1.
 
 **Straight down.** Every pixel sees its point from above, so a ray from height 10 straight down finds it, and every
@@ -973,20 +1011,23 @@ one shadow ray.
 Q: The barrier before pass 1 left out. What does `RunApps` show?
 A: Stage 4 fails. The layer, 1.4.357, reports six errors, three in each of the two frames: "vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkBuffer 0x1d000000001d[reservoirs], which was previously written by another vkCmdDispatch command.", and the same for the heights and for the picture's view. The framework's messenger lets the calls go on, so the app runs to its end; then "The validation layer reported 6 error(s)" and code 1 (run b13).
 Q: Pass 1 stores nothing to the reservoirs. Why does the layer say it writes them?
-A: The layer, with the framework's settings, judges a dispatch by the instructions its shader contains, not by the ones a pass reaches: one shader that can store to the reservoirs, the heights and the picture is a store to each in every dispatch. The barrier before pass 2 left out gives the same three hazards (run b14).
+A: The layer, with the framework's settings, judges a dispatch by the instructions its shader contains, not by the ones a pass reaches. One shader that can store to the reservoirs, the heights and the picture is a store to each in every dispatch. The barrier before pass 2 left out gives the same three hazards (run b14).
 Q: Pass 1 seeded as pass 0?
 A: It would draw pass 0's numbers again: the offsets of Step 17 would be tied to the candidates. No run here measured it: checked only by reading.
 
 **Also required.** The push-constant range is the README's 16 bytes. The set: 0 the picture, 1 the scene, 2 the lamps, 3
 the reservoirs, 4 the heights; the groups of the [[view]]. Each frame starts with a barrier and the picture to
 `GENERAL`, and the shader's `main` calls one function a pass. The barrier at the start is there because last frame's
-passes read what this frame's write again; App A's run a15 showed nothing without its own (Step 12), and no run here
+passes read what this frame's write again. App A's run a15 showed nothing without its own (Step 12), and no run here
 left out App B's, so it is checked only by reading. The albedo is 0.6, and the poster's background (0.08, 0.08, 0.1).
 The app logs `32 x 32 groups of 8 x 8, three passes; 8 fresh candidates a pixel; 16 neighbours`.
 
-**Write** the struct `Push`, `MakePipeline()` and its step, the frame, and `neighbours.comp`: the README's first lines
-without the subgroup extensions and the counts, Lesson 139's stream, `OffsetRayOrigin`, the reservoir, `PointAt`, the
-target, the contribution and the shadow ray with the normal +y, a function for each pass, and `main`.
+**Write** the struct `Push`, `MakePipeline()` and its step, the frame, and `neighbours.comp`:
+
+- the README's first lines without the subgroup extensions and the counts;
+- Lesson 139's stream, `OffsetRayOrigin`, the reservoir, `PointAt`;
+- the target, the contribution and the shadow ray with the normal +y;
+- a function for each pass, and `main`.
 
 @nudge
 Pass 0 and pass 1 are the same pipeline and the same set. What is the only thing that differs between the two
@@ -1048,12 +1089,12 @@ Reused any = Reuse({200, 140}, true, false);       // the same with the 8 on the
 float darker = any.byRandom.contributionWeight;    // W 14.91: the same lamp, a quarter less light
 ```
 
-The eight neighbours on the block's top bring 64 to the count and only 45.15 to the sum: 0.71 for each candidate they
-stand for, where the pixel's own reservoir and the eight on the floor, 72 candidates, bring 1.53. A top sees only the
-lamps above it: at a point of the top, 38 of the 64 lamps have a target of 0. A top's reservoir counts 8 candidates, but
-none of them could have been one of those 38, and they are the lamps that light the floor most. The floor's `W` divides
-by a count that is too large, and the floor beside every block comes out darker: Step 3's bias. The height test keeps
-each pixel to neighbours that saw the lamps it sees.
+The eight neighbours on the block's top bring 64 to the count and only 45.15 to the sum. That is 0.71 for each
+candidate they stand for, where the pixel's own reservoir and the eight on the floor, 72 candidates, bring 1.53. A top
+sees only the lamps above it: at a point of the top, 38 of the 64 lamps have a target of 0. A top's reservoir counts 8
+candidates, but none of them could have been one of those 38, and they are the lamps that light the floor most. The
+floor's `W` divides by a count too large, and the floor beside every block comes out darker: Step 3's bias.
+The height test keeps each pixel to neighbours that saw the lamps it sees.
 
 @question -5 0
 **An offset.** The two numbers are 0.35 and 0.2. The offset's x?
@@ -1089,11 +1130,21 @@ target here is 0.07661. `W`?
 quarter less light.
 @end
 
-**Write** in `neighbours.comp`: `CombineReservoirs`, as App A's; the stream of pass 1; the offset of a point of the
-unit square; the three tests; and in pass 1 the 16 offsets, the own combine, the 16 neighbours, `FinalizeReservoir`,
-and the second panel. Its edge cases: a neighbour outside the [[view]] is refused before its height is read, since
-its index is another row's or outside the buffer; the pixel itself is not a neighbour; a neighbour's number is drawn
-even when it is refused; the README's order of numbers, where the number after the own combine belongs to Step 18.
+**Write** in `neighbours.comp`:
+
+- `CombineReservoirs`, as App A's;
+- the stream of pass 1;
+- the offset of a point of the unit square;
+- the three tests;
+- in pass 1, the 16 offsets, the own combine, the 16 neighbours, `FinalizeReservoir`, and the second panel.
+
+Its edge cases:
+
+- a neighbour outside the [[view]] is refused before its height is read, since its index is another row's or outside
+  the buffer;
+- the pixel itself is not a neighbour;
+- a neighbour's number is drawn even when it is refused;
+- the README's order of numbers, where the number after the own combine belongs to Step 18.
 
 @byhand
 Q: The neighbours counted but never combined?
@@ -1126,7 +1177,7 @@ Random points clump. Cut the 32 by 32 window of offsets into 4 by 4 squares of 8
 squares empty and put two or three in others ([Lesson 144](lesson:144#step-1), Step 1). The first 16 points of the
 Sobol set put exactly one in every square, whatever the scramble: every part of the window round the pixel gets a
 neighbour. Lesson 144's three functions give them: `SobolDimension0(k)` and `SobolDimension1(k)` are point k's two
-coordinates as 32 bits each, and `OwenScramble(bits, seed)` shuffles a coordinate so that points that shared a square
+coordinates as 32 bits each. `OwenScramble(bits, seed)` shuffles a coordinate so points that shared a square
 still do ([Lesson 144](lesson:144#step-10), Step 10). Each coordinate becomes a float by `ToUnitFloat`, then an offset
 as Step 17's.
 
@@ -1152,7 +1203,8 @@ double dots = DotsSeen(true, &slots);                 // 0.1367: 16 pixels' 256 
 ```
 
 **The contract.** Pass 1 makes a second result as Step 17's with the pixel's 16 Sobol offsets, shaded into the third
-panel; its seeds are `PcgHash` of pass 1's stream's start, and `PcgHash` of that. Pass 2 draws three poster cells.
+panel. Its seeds are `PcgHash` of the start of pass 1's stream, and `PcgHash` of that. Pass 2 draws three poster
+cells.
 
 **The poster draws what pass 1 used.** Pass 2 makes the offsets of the pixel (128, 128) again, from the same stream
 and the same seeds. An offset plus 16 is a slot of 4 by 4 pixels in a cell of 128 by 128. Each square of 8 by 8 slots
@@ -1169,7 +1221,7 @@ pixels scramble alike.
 Q: The second dimension made the same as the first?
 A: Both coordinates then choose their square from the same bits: the 16 fall in 4 of the 16 squares, four in each. The top right cell reads 0.2230 where 0.2695 belongs, and "Sobol neighbours fill every square once" fails (run b07, 6 of 7).
 Q: The points not scrambled?
-A: Every pixel takes the same 16 offsets, so the 16 pixels' 256 dots fall on 16 slots, not 226: the bottom left cell reads 0.0898 where 0.1367 belongs, and "Each pixel scrambles its own points" fails; the Sobol bar of Step 19 reads 0.5643 (run b08, 5 of 7).
+A: Every pixel takes the same 16 offsets, so the 16 pixels' 256 dots fall on 16 slots, not 226. The bottom left cell reads 0.0898 where 0.1367 belongs, and "Each pixel scrambles its own points" fails. The Sobol bar of Step 19 reads 0.5643 (run b08, 5 of 7).
 Q: The scramble without its two bit reversals?
 A: The top right cell reads 0.3053 where 0.2695 belongs: brighter, since some squares now hold two or more, amber, and "Sobol neighbours fill every square once" fails (run b09, 6 of 7).
 Q: One dot more or less in the bottom left cell. By how much does its check change?
@@ -1178,9 +1230,13 @@ A: By 0.000223: 4 white pixels of 16,384, each 0.9137 above the background's 0.0
 **Also required.** The number of each Sobol neighbour's combine is drawn after all the random neighbours' numbers
 (the README's order). The poster's colours are the README's. Only the picture checks them.
 
-**Write** in `neighbours.comp`: Lesson 144's three functions in GLSL (`bitfieldReverse` reverses the bits of a
-`uint`); the Sobol offset of a point k for two seeds; the second result in pass 1 and the third panel; the colour of
-one pixel of a cell for 16 offsets; and the three cells in pass 2.
+**Write** in `neighbours.comp`:
+
+- Lesson 144's three functions in GLSL (`bitfieldReverse` reverses the bits of a `uint`);
+- the Sobol offset of a point k for two seeds;
+- the second result in pass 1 and the third panel;
+- the colour of one pixel of a cell for 16 offsets;
+- the three cells in pass 2.
 
 @nudge
 The poster's cell and pass 1 must agree on every offset. What two things must pass 2 make exactly as pass 1 made them?
@@ -1199,7 +1255,7 @@ It is a sum over the whole picture: 65,536 pixels, each taking up to 16 neighbou
 
 An `atomicAdd` from every invocation would be 65,536 adds to one word. Lesson 62's App B counted another way
 ([Lesson 62](lesson:62#step-19), Step 19 there): `subgroupAdd(x)` gives every invocation of a subgroup the sum of `x`
-over the subgroup, in one operation, and `subgroupElect()` is true in exactly one of them, which then does the one
+over the subgroup, in one operation. `subgroupElect()` is true in exactly one of them, which then does the one
 `atomicAdd`. The lanes of one subgroup, then the whole picture, each pixel worked as pass 1 works it. `Lit(share)` is
 how many of a bar's 112 pixels a share lights, and `BarSeen(lit, colour)` the bar as its check reads it:
 
@@ -1224,15 +1280,14 @@ uint32_t adds = 256u * 256u / 8u;                              // 8192 atomic ad
 ```
 
 **The contract.** Pass 1 sums each invocation's neighbours taken, random and Sobol, over the subgroup, and the elected
-invocation adds the sums to two counters at binding 5; pass 2 draws each bar, 112 pixels for a share of 1.
+invocation adds the sums to two counters at binding 5. Pass 2 draws each bar, 112 pixels for a share of 1.
 
 **The counters start from 0 every frame.** Device memory keeps what the last frame left: `vkCmdFillBuffer` writes 0
 into both. The checks run 2 frames for this: without the fill, the second frame's bars hold both frames' counts. Two
 barriers go round the fill. The frame's first barrier now also orders last frame's pass 2, which read the counters,
-before the fill: from the compute shader's storage writes to the transfer stage's writes and the compute shader's
-storage reads and writes. A second, from the transfer's write to the compute shader's storage reads and writes, orders
-the fill before pass 1's adds.
-
+before the fill. It goes from the compute shader's storage writes to the transfer stage's writes and the compute
+shader's storage reads and writes. A second, from the transfer's write to the compute shader's storage reads and
+writes, orders the fill before pass 1's adds.
 @byhand
 Q: Every invocation adds its subgroup's sum?
 A: The lanes above add 8 x 112 = 896, not 112: every count 8 times too large, and both bars full, 0.5830 and 0.6484 where 0.5351 and 0.5923 belong. "Each subgroup's count is added once" fails (run b10, 5 of 7).
@@ -1276,15 +1331,19 @@ RunApps.bat 148
 
 **Done when** both apps pass all five stages, 7 of 7 each. Each step's What you see now comes from `RunApps` run here,
 on lavapipe, with the course's [[reference]] framework in place of yours. Every picture check is a range that held for
-the seeds 1 to 10 (Step 6); another GPU's arithmetic should stay inside them, but no run here used another GPU, and no
-run here opened a window.
+the seeds 1 to 10 (Step 6). Another GPU's arithmetic should stay inside them, but no run here used another GPU or
+opened a window.
 
 @box At work
-ReSTIR's renderers do exactly this, with more care in the combine where it matters: the history reprojected with Lesson
-147's tests, as App A's; neighbours rejected by depth and normal, as App B's height test does for [[surfaces]] that all
-face up; neighbour patterns from a low-discrepancy set, as App B's Sobol set; and combines weighed so that they stay
-unbiased where neighbours see other lights, which App B's height test only keeps away. Lesson 149 checks the
-reservoirs themselves for the values that break it.
+ReSTIR's renderers do exactly this, with more care in the combine where it matters:
+
+- the history reprojected with Lesson 147's tests, as App A's;
+- neighbours rejected by depth and normal, as App B's height test does for [[surfaces]] that all face up;
+- neighbour patterns from a low-discrepancy set, as App B's Sobol set;
+- combines weighed so they stay unbiased where neighbours see other lights, which App B's height test only keeps
+  away.
+
+Lesson 149 checks the reservoirs themselves for the values that break it.
 @end
 
 # Where this shows up next

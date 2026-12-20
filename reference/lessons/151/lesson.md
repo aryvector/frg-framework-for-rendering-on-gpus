@@ -20,7 +20,7 @@ A **denoiser**: each pixel averaged with its neighbours, so that the noise goes 
 passes that stop at the edge of a [[surface]]. Measured first: Lesson 146's scene, filtered on the GPU four ways, then
 five mistakes. Then `Denoiser.cpp`, in four steps.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each tested.
 
 @figure route
 
@@ -74,7 +74,7 @@ The distance between two neighbouring taps is the **gap**, and it doubles each p
 
 @figure gaps
 
-Each pass averages pixels that the passes before have already averaged, so five passes of 25 taps act like one wide,
+Each pass averages pixels the passes before have already averaged, so five passes of 25 taps act like one wide,
 smooth kernel.
 
 ## Step 3 · Guides: where the blur must stop {background}
@@ -104,9 +104,9 @@ lesson's answer, so its build script is not in your copy. Everything it printed 
   [[filters]] the image, each band of 64 columns on its own: A not filtered, B 5 passes unguided, C 5 passes guided by
   depth, D 2 passes guided. Every pixel sees a flat surface facing up, so the normal weight is 1, the gradient 0, and
   depth does the work.
-- **Printed for each band**: its mean and spread; its **error**, the square root of the mean squared difference from
-  Lesson 146's exact values, over the band and within 3 pixels of the box's edge; and two strips beside the box's left
-  edge.
+- **Printed for each band**: its mean and spread, its **error** and two strips beside the box's left edge. The error
+  is the square root of the mean squared difference from Lesson 146's exact values, over the band and within 3 pixels
+  of the box's edge.
 - **On the CPU**: this lesson's `ATrousIteration` over the same noisy image and depths, compared with the GPU's result.
 
 @terminal renders/make.out 1-17
@@ -117,16 +117,16 @@ lesson's answer, so its build script is not in your copy. Everything it printed 
   0.077. Just inside the box's edge it gave 0.291 where the exact value is 0.416, and outside 0.297 where it is 0.207:
   the box bled onto the floor.
 - **Guided**, band C, kept the edge: 0.414 inside, 0.224 outside; error 0.026, and 0.039 by the edge.
-- **Two guided passes**, band D, did better: 0.017, and 0.024 by the edge. Depth stops the blur at the box, but
-  the box's shadow on the floor has the floor's depth on both sides, and five wide passes blur it away: in the left
+- **Two guided passes**, band D, did better: 0.017, and 0.024 by the edge. Depth stops the blur at the box. But
+  the box's shadow on the floor has the floor's depth on both sides, and five wide passes blur it away. In the left
   picture, band C has lost the shadow that band D keeps.
 - **The CPU and the GPU agree to the last bit** on the course's GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU
-  in software on the CPU): every float of the GPU's result, and every pixel of the 8-bit frame.
+  in software on the CPU). Every float of the GPU's result matches, and every pixel of the 8-bit frame.
 
 The line `layer: nothing` says the validation layer, 1.4.357, reported no error while that case ran. The program's
 own messenger, the object the layer reports each message to ([Lesson 10](lesson:10#step-9), Step 9), hears errors
 only and lets every call go on. Synchronization validation, the layer's check for reads and writes that nothing
-orders ([Lesson 26](lesson:26#step-2), Step 2), is off by default, and it was not turned on.
+orders ([Lesson 26](lesson:26#step-2), Step 2), is off by default and was not turned on.
 
 @details Deeper: another GPU may differ in the last bits
 Another GPU's `exp` and `pow` need not be correctly rounded. The precision table of the Vulkan specification, 1.4.357
@@ -166,9 +166,12 @@ The same program, the shader changed one way at a time:
 
 ## Step 6 · What the framework decides {background}
 
-Given in the header: the B3-spline taps, `kB3Spline`. Written in Steps 8 to 11: a tap outside the image skipped, not
-[[moved]] to the edge; the depth floor, with the centre pixel's gradient; at most 8 passes; and the images' sizes,
-counted in 64 bits.
+Given in the header: the B3-spline taps, `kB3Spline`. Written in Steps 8 to 11:
+
+- a tap outside the image skipped, not [[moved]] to the edge;
+- the depth floor, with the centre pixel's gradient;
+- at most 8 passes;
+- the images' sizes, counted in 64 bits.
 
 # Part 2 · Where the code goes
 
@@ -312,13 +315,13 @@ ATrousIteration(ramp, out, 8u, 1u, 0u, nullptr);   // out: 0.545 1.133 2 3 4 5 5
 ```
 
 Pixel 0's taps at -2 and -1 lie outside the image, so they are skipped. The taps at 0, 1 and 2 give 0 x 3/8, 1 x 1/4
-and 2 x 1/16, 0.375 in all, and that is divided by the weights used, 3/8 + 1/4 + 1/16 = 11/16: 6/11, 0.545. In the
+and 2 x 1/16, 0.375 in all. That is divided by the weights used, 3/8 + 1/4 + 1/16 = 11/16: 6/11, 0.545. In the
 middle all five taps are inside, and a ramp averages to its own value.
 
 `DenoiserGuides`, in the header, holds the guides: three spans of one entry per pixel, `depth`, `normal` and
 `depthGradient`, then `sigmaDepth` and `sigmaNormal`. A step, 16 by 8 pixels: value 0 at depth 1 on the left half,
-value 1 at depth 2 on the right, gradient 0 and normals up everywhere, in the vectors `v`, `depth`, `gradient` and
-`normal`. One pass at gap 2, without guides and with them:
+value 1 at depth 2 on the right, gradient 0 and normals up everywhere. The vectors `v`, `depth`, `gradient` and
+`normal` hold it. One pass at gap 2, without guides and with them:
 
 ```
 DenoiserGuides guides{depth, normal, gradient, 1.0f, 128.0f};   // guides: the image's depths, normals, gradients; sigmas 1 and 128
@@ -357,7 +360,7 @@ A: Only the GPU test, whose image has a slope, a jump and tilted normals ("pass:
 Q: A version's outside test reads `qx > width` and `qy > height`, one too far. What does the NaN-padded flat image, 20 by 12, give in pass 0?
 A: NaN in the bottom two rows and in the last two pixels of the row above: a tap that lands one past the image's last row reads the NaN after it. "A flat image passes through unchanged, to the border" fails ("pass: bounds off by one").
 
-**Also required.** The outside test comes before the tap is used as an index: with no test at all, only the
+**Also required.** The outside test comes before the tap is used as an index. With no outside test, only the
 NaN-padded test caught the reads outside the [[buffer]], in the run kept here ("pass: no outside check"). Nothing is
 written to `in`, a span of `const float`: cl refuses the write with "error C3892: 'in': assignment to const-qualified
 variable of type 'std::span<const float,18446744073709551615>'". `noexcept`, as the header declares it.
@@ -404,8 +407,12 @@ uint32_t capped = PlanDenoiser({1920u, 1080u}, 12u).iterations;   // capped: 8
 uint64_t huge = PlanDenoiser({65536u, 65536u}, 5u).totalBytes;    // huge: 180388626432, 4,294,967,296 pixels x 42
 ```
 
-A format's name gives its bytes a pixel ([Lesson 49](lesson:49#step-1), Step 1): RGBA16F is four channels of 16 bits,
-4 x 2 = 8 bytes; RG32F two of 32 bits, 8; R16_UINT one of 16, 2; R32F 4 and RG16 4, 8 together.
+A format's name gives its bytes a pixel ([Lesson 49](lesson:49#step-1), Step 1):
+
+- RGBA16F is four channels of 16 bits, 4 x 2 = 8 bytes;
+- RG32F two of 32 bits, 8;
+- R16_UINT one of 16, 2;
+- R32F 4 and RG16 4, 8 together.
 
 @figure plan
 
@@ -476,9 +483,9 @@ out, were caught only by the GPU test.
 @end
 
 @box At work
-SVGF, the [[filter]] real-time path tracers have used since 2017, is these a-trous passes guided by depth and normal,
-with one more guide: each pixel's own noise, tracked over frames, so that the blur also stops where brightness changes
-by more than the noise explains. That is Lesson 152. Learned denoisers, neural networks trained on
+SVGF, the [[filter]] real-time path tracers have used since 2017, is these a-trous passes guided by depth and normal.
+It adds one more guide, each pixel's own noise tracked over frames, so that the blur also stops where brightness
+changes by more than the noise explains. That is Lesson 152. Learned denoisers, neural networks trained on
 pictures, take guides of the same kind.
 @end
 

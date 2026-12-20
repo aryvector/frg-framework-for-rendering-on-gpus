@@ -25,7 +25,7 @@ path**. Each app asks the GPU, takes the path it can, says which, and draws the 
 checks judge both. The course's GPU (lavapipe, a software GPU) has no cooperative matrices, so here the emulated
 paths run (Step 4).
 
-**Time:** about three hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about three hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -36,23 +36,23 @@ apps, each run.
 
 ## Step 1 · A grade and a network, each a matrix product {background}
 
-A colour grade turns each pixel's colour into another. Many grades can be written as a weighted sum: take a handful of
-numbers made from the colour, its **terms** (red, green, blue, 1, and the same times the pixel's light L, its square
-and its cube; L is `0.2126 r + 0.7152 g + 0.0722 b`, how bright the colour looks), and give each output channel
-its own weight for each term. Sixteen terms, and four looks of four
-channels each, sixteen outputs: one pixel's grade is a row of 16 numbers times a 16 x 16 matrix of weights. Stack every
-pixel's row into a matrix A and the whole picture's grade, every look at once, is one matrix product:
+A colour grade turns each pixel's colour into another. Many grades can be written as a weighted sum. Take a handful of
+numbers made from the colour, its **terms**: red, green, blue, 1, and the same times the pixel's light L, its square
+and its cube. L is `0.2126 r + 0.7152 g + 0.0722 b`, how bright the colour looks. Give each output channel its own
+weight for each term. Sixteen terms, and four looks of four channels each, sixteen outputs: one pixel's grade is a
+row of 16 numbers times a 16 x 16 matrix of weights. Stack every pixel's row into a matrix A and the whole picture's
+grade, every look at once, is one matrix product:
 
 @figure product
 
 One pixel, by numbers: App A's pixel (20, 20) is sky, (0.074, 0.107, 0.318), and its light is 0.115. The first look,
-as shot, has a weight of 1 on the terms red, green and blue and 0 on the rest, so its three outputs are the colour as
+as shot, has a weight of 1 on the terms red, green and blue and 0 on the rest. So its three outputs are the colour as
 it went in: the bytes 19, 27 and 81.
 
 A small neural network is the same thing twice. App B's takes a low-resolution pixel's 4 x 4 neighbourhood, 16 numbers,
 and multiplies them by a 16 x 16 matrix of learned weights: 16 hidden numbers. Every negative one is cut to 0, the
-**ReLU**, and the 16 that remain times a second 16 x 16 matrix give 16 outputs: the pixel's own 4 x 4 block at four
-times the size. Sixty-four pixels' rows stacked, each [[layer]] is a product of 64 x 16 by 16 x 16.
+**ReLU**. The 16 that remain times a second 16 x 16 matrix give 16 outputs: the pixel's own 4 x 4 block at four times
+the size. Sixty-four pixels' rows stacked, each [[layer]] is a product of 64 x 16 by 16 x 16.
 
 Networks such as learned upscalers are made of such products, many and large. Some GPUs have matrix hardware for
 them: one instruction multiplies a small tile, 16 x 16 by 16 x 16 for example, all 4,096 multiply-adds of it. How
@@ -70,8 +70,8 @@ result has its type.
 
 @figure tile
 
-A cooperative matrix's type says five things: its element type, its scope (here `gl_ScopeSubgroup`: the subgroup holds
-it), its rows, its columns, and which operand it is. A's tile is
+A cooperative matrix's type says five things: its element type, its scope (here `gl_ScopeSubgroup`, held by the
+subgroup), its rows, its columns, and which operand it is. A's tile is
 `coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>`, B is the same with `gl_MatrixUseB`, and the result is
 `coopmat<float, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>`. `gl_ScopeSubgroup` needs a second [[extension]],
 `GL_KHR_memory_scope_semantics`, and halves need two more, `GL_EXT_shader_explicit_arithmetic_types_float16` (the type
@@ -79,7 +79,7 @@ it), its rows, its columns, and which operand it is. A's tile is
 
 A load names where the matrix's first element is, counted in elements of the array, how far apart its rows are, also
 in elements, and their order: row-major is a row after a row. It says nothing about which lane holds what. That is the
-GPU's choice, and the shader never needs to know it.
+GPU's choice, and the shader need never know it.
 
 The inputs are **halves**, fp16: a float in 16 bits, 1 sign bit, 5 exponent bits with a bias of 15, and 10 fraction
 bits.
@@ -92,7 +92,7 @@ half.
 
 @details Deeper: why the two paths should agree
 Each product of two halves is exact in fp32: 11 significant bits times 11 is at most 22, and fp32 has 24. So the only
-rounding left is in the sums, and both of this lesson's paths are expected to agree to far below one level of 255: they
+rounding left is in the sums. Both of this lesson's paths are expected to agree to far below one level of 255: they
 multiply the same halves, and should differ at most in the order of the 16 adds. It is an expectation, not a
 measurement: the real paths have not run (Step 4), and Vulkan does not say how exactly the matrix hardware must
 multiply and add. The checks allow 2 or 3 levels.
@@ -100,18 +100,18 @@ multiply and add. The checks allow 2 or 3 levels.
 
 ## Step 3 · Asking the device first {background}
 
-Nothing about cooperative matrices is promised. A GPU may not have the extension at all, and one that has it lists the
-shapes it does, and only those may be used. Of the five things below, the first three decide the path in both apps,
-the fourth in App B (App A ends its run on it), and the fifth decides nothing: the shaders rely on it.
+Nothing about cooperative matrices is promised. A GPU may lack the extension, and one that has it lists the
+shapes it does, and only those may be used. Of the five things below, the first three decide the path in both apps.
+The fourth does in App B; App A ends its run on it. The fifth decides nothing: the shaders rely on it.
 
 @figure device
 
 - **The extension and the features.** Each app asks for `VK_KHR_cooperative_matrix` and the features the real path's
   shader needs as optional ([Lesson 06](lesson:6#step-16), Step 16): a GPU without them is still chosen. The app's
   `Features()` (`Framework/App.hpp`) is then the set as `CreateDevice` applied it, and its `IsEnabled` and
-  `IsExtensionEnabled` ([Lesson 10](lesson:10#step-37), Step 37) say what was enabled. Which features the shader needs
-  is in its SPIR-V: compiled, App A's `grade_coop.comp` declares the capabilities `Float16`, `VulkanMemoryModel` and
-  `CooperativeMatrixKHR` (Step 4's output), and each is allowed only with its feature: `shaderFloat16`,
+  `IsExtensionEnabled` ([Lesson 10](lesson:10#step-37), Step 37) say what was enabled. A shader's SPIR-V says which
+  features it needs. Compiled, App A's `grade_coop.comp` declares the capabilities `Float16`, `VulkanMemoryModel` and
+  `CooperativeMatrixKHR` (Step 4's output). Each is allowed only with its feature: `shaderFloat16`,
   `vulkanMemoryModel` and `cooperativeMatrix`.
 - **The shapes.** `vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR` lists them, asked twice, the count and then the
   list, each element's `sType` set. It is an extension's function, which the Vulkan loader need not export: the app
@@ -123,7 +123,7 @@ the fourth in App B (App A ends its run on it), and the fifth decides nothing: t
 - **The group's size.** With subgroup scope, the group's x size must be a multiple of the subgroup's size. Subgroup
   sizes are powers of two, so a group of 64 is a multiple of every size up to 64. On a GPU whose `maxSubgroupSize` is
   larger, App A ends its run with a sentence (Step 10) and App B takes the emulated path (Step 17). A group of 64 may
-  then hold one subgroup or several, and the shader cannot know which in advance: so **each subgroup takes its own
+  then hold one subgroup or several, and the shader cannot know which in advance. So **each subgroup takes its own
   tile**, numbered from the group's number, the subgroups a group, `gl_NumSubgroups`, and its own, `gl_SubgroupID`
   ([Lesson 62](lesson:62#step-2), Steps 2 and 3). Two subgroups that took the same tile would both write it: a data
   race, which no application may have.
@@ -133,13 +133,13 @@ the fourth in App B (App A ends its run on it), and the fifth decides nothing: t
   of SPIR-V 1.6 or later has full subgroups without the flag. Your framework compiles for Vulkan 1.3
   ([Lesson 21](lesson:21#step-9), Step 9), and for that target its compiler writes SPIR-V 1.6 (measured:
   `renders/spirv16.cpp` asks the compiler the same way, and `renders/spirv16.out` says
-  `shaderc, target Vulkan 1.3: SPIR-V 1.6`). App A sets the flag all the same: its emulated path depends on full
+  `shaderc, target Vulkan 1.3: SPIR-V 1.6`). App A sets the flag anyway: its emulated path depends on full
   subgroups (Step 10), and the flag says so in the app itself, whatever version a shader is compiled to.
 
 An app takes the real path only when `--emulated` is not given (Step 8), the first three hold, and, in App B, the
 subgroups are at most 64 wide. Otherwise it takes the emulated one and logs the first reason, in its README's order.
 On a GPU whose subgroups may be wider than 64, App A takes neither: it ends its run (Step 10). Full subgroups are no
-test: App A's pipeline asks for them, and App B's real path's shader, SPIR-V 1.6, has them without asking.
+test: App A's pipeline asks for them, and the shader of App B's real path, SPIR-V 1.6, has them without asking.
 
 @details Deeper: each rule in the specification's words
 The capabilities: "If pCode is a pointer to SPIR-V code, and pCode declares any of the capabilities listed in the
@@ -148,8 +148,8 @@ SPIR-V Environment appendix, one of the corresponding requirements must be satis
 
 The shapes. The rule begins: "For OpTypeCooperativeMatrixKHR, if the cooperativeMatrixFlexibleDimensions feature is
 not enabled, the component type, scope, number of rows, and number of columns must match one of the matrices in any of
-the supported VkCooperativeMatrixPropertiesKHR", and goes on to say which sizes and type each of A, B and the
-accumulator must match (`VUID-RuntimeSpirv-OpTypeCooperativeMatrixKHR-10163`); and the multiply-add's operands must
+the supported VkCooperativeMatrixPropertiesKHR". It goes on to say which sizes and type each of A, B and the
+accumulator must match (`VUID-RuntimeSpirv-OpTypeCooperativeMatrixKHR-10163`). The multiply-add's operands must also
 match one listed shape as a whole (`VUID-RuntimeSpirv-OpCooperativeMatrixMulAddKHR-10060`).
 
 The stage: "OpTypeCooperativeMatrixKHR and OpCooperativeMatrix* instructions must not be used in shader stages not
@@ -165,7 +165,7 @@ instructions must be created with the VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FU
 module must be version 1.6 or greater" (`VUID-RuntimeSpirv-OpTypeCooperativeMatrixKHR-10770`). SPIR-V 1.6 brings the
 full subgroups themselves as well. The specification (Vulkan-Docs 1.4.357, "Full Subgroups"): "Full subgroups are
 required when the X dimension of the workgroup size is a multiple of the reported value of the SubgroupSize built-in,
-and one of the following is true", and the list that follows has both "The shader was created from SPIR-V with version
+and one of the following is true". The list that follows has both "The shader was created from SPIR-V with version
 number of 1.6 or higher" and the flag. The flag's own rule: "If flags has the
 VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT flag set, the computeFullSubgroups feature must be enabled"
 (`VUID-VkPipelineShaderStageCreateInfo-flags-02785`).
@@ -190,12 +190,11 @@ The course's GPU, checked first, and the [[reference]] apps' six shaders compile
 
 @image 153b-step-17.png App B on the course's GPU, the emulated path: the input drawn 4 x 4, the network's, the truth, and each row's error, amber for the nearest pixel, cyan for the network, with the whole picture's below.
 
-- **The real paths were not run here**, and these two apps have not run on any GPU with cooperative matrices:
-  what to expect on one is in Step 18, and the apps do not assume it: they ask. The
-  course's own checker of the extension, `tools\verify\coopmat\VerifyCoopMat.bat` (test 21 of `VerifyWindows.bat`),
-  did run a cooperative shader of the same shape on an AMD Radeon RX 9070 XT: `docs\STATUS.md` records
-  `ALL PASSED, cooperative path included` for 8 November, and for 10 November that it passed again, its cooperative
-  path included. That was another program, not these apps.
+- **The real paths were not run here**, and these two apps have not run on any GPU with cooperative matrices. Step 18
+  says what to expect on one. The apps do not assume it: they ask. The course's own checker of the extension,
+  `tools\verify\coopmat\VerifyCoopMat.bat` (test 21 of `VerifyWindows.bat`), did run a cooperative shader of the same
+  shape on an AMD Radeon RX 9070 XT. `docs\STATUS.md` records `ALL PASSED, cooperative path included` for 8 November,
+  and for 10 November a second pass, its cooperative path included. That was another program, not these apps.
 
 ## Step 5 · Measured: how a mistake shows {background}
 
@@ -206,8 +205,8 @@ framework and the validation layer 1.4.357 on the course's GPU, so on the emulat
 
 - **Stage 3** stops: the shader the spec names does not compile (run a19), or lacks an instruction the spec looks for
   (runs a17, a18, a22 and b03).
-- **Stage 4** stops. Either the layer reports a validation error or a hazard (runs a05, a09, a12, a16, b13 and b14):
-  the framework's own messenger lets the reported call go on to the driver, so the app runs to its end and the run
+- **Stage 4** stops. Either the layer reports a validation error or a hazard (runs a05, a09, a12, a16, b13 and b14).
+  The framework's own messenger lets the reported call go on to the driver. So the app runs to its end, and the run
   finishes as failed on the count of errors. Or a step of `Setup` returns an error before any frame (runs a21 and b15).
 - **Stage 5** fails some of the checks of the picture (6 for App A, 5 for App B), and names them.
 
@@ -219,13 +218,18 @@ The last two lines are the app's own, from its log: the path it took, and the su
 
 Two changes pass every check, each for a reason said where its code is written: the pipeline without its full-subgroups
 flag (a06), and `grade_coop.comp` loading B column-major (a20). A third sometimes does: App B without the `barrier()`
-after its inputs (b01) has no defined result, and of four runs kept here it passed three (`renders/barriers.out`, three
+after its inputs (b01) has no defined result. Of four runs kept here it passed three (`renders/barriers.out`, three
 rounds of the four mistakes that leave out or misplace one `barrier()`) and failed one (`renders/appvariants.out`). The
 By-hand answers name the runs; the tables have all of them.
 
 @details Deeper: every run, by lesson
-The lesson is the one each mistake belongs to: this lesson's (153); the older ones the apps use (19 and 49 for App A,
-57 and 58 for App B); and Lesson 26 for the barrier between two passes. A run named a.. changes App A, b.. App B.
+The lesson is the one each mistake belongs to:
+
+- this lesson's (153);
+- the older ones the apps use (19 and 49 for App A, 57 and 58 for App B);
+- Lesson 26, for the barrier between two passes.
+
+A run named a.. changes App A, b.. App B.
 
 | Run | Lesson | The mistake | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
@@ -271,7 +275,7 @@ The lesson is the one each mistake belongs to: this lesson's (153); the older on
 | b15 | 153 | `upscale_coop.comp` without `GL_KHR_memory_scope_semantics` | stage 4 | the compiler's error, in `Setup`'s step `"path"` |
 
 Every check of both apps fails for at least one mistake aimed at it. What only the real paths do (the stage, shape and
-width tests, and the cooperative shaders' tiles) is checked here only by reading it and by stage 3: only a GPU with
+width tests, and the cooperative shaders' tiles) is checked here only by reading it and by stage 3. Only a GPU with
 cooperative matrices runs it.
 @end
 
@@ -284,21 +288,22 @@ cooperative matrices runs it.
 | `Apps/153a/Source/` (new) | `main.cpp`, `Grade.hpp`, `Grade.cpp`, `Shaders/grade_coop.comp`, `Shaders/grade.comp`, `Shaders/show.comp` | 7 to 11 |
 | `Apps/153b/Source/` (new) | `main.cpp`, `Upscaler.hpp`, `Upscaler.cpp`, `Weights.hpp`, `Shaders/upscale.comp`, `Shaders/show.comp`, `Shaders/upscale_coop.comp` | 12 to 17 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, the shaders' sets and sizes, its
-option, its log lines, its checks, and the code to copy that this lesson is not about: App A's scene, App B's truth and
-the network's trained weights) and `expected.spec` (the checks).
+Given: each app's `README.md`, the whole assignment, and `expected.spec` (the checks). The README gives:
+
+- what the app draws, its numbers, the shaders' sets and sizes, its option, its log lines and its checks;
+- the code to copy this lesson is not about: App A's scene, App B's truth and the network's trained weights.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Each app also uses two older lessons, where it needs them:
 
-- App A uses [Lesson 19](lesson:19) (the subgroup as the unit of work: its size read from `gl_SubgroupSize`, never
-  written in, and every subgroup full, so that its size is the number of lanes really there) and
-  [Lesson 49](lesson:49) (halves, made on the CPU as Step 2 says and read in the shader as `float16_t`).
-- App B uses [Lesson 57](lesson:57) (the row's inputs, its hidden [[layer]] and its outputs in shared memory, each
-  read by invocations that did not write it, a `barrier()` between) and [Lesson 58](lesson:58) (each row's error added
-  up by a tree in shared memory, a `barrier()` after every step, and the rows' sums added up again for the whole
-  picture).
+- App A uses [Lesson 19](lesson:19), the subgroup as the unit of work. Its size is read from `gl_SubgroupSize`, never
+  written in, and every subgroup is full, so its size is the number of lanes really there. It also uses
+  [Lesson 49](lesson:49): halves, made on the CPU as Step 2 says and read in the shader as `float16_t`.
+- App B uses [Lesson 57](lesson:57): the row's inputs, its hidden [[layer]] and its outputs in shared memory, each read
+  by invocations that did not write it, a `barrier()` between. It also uses [Lesson 58](lesson:58): each row's error
+  added up by a tree in shared memory, a `barrier()` after every step, and the rows' sums added up again for the whole
+  picture.
 
 `RunApps.bat 153` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 153a` runs only App A. Run `RunApps.bat 153a` before writing
@@ -344,7 +349,7 @@ from `Setup` as an error, which the framework logs before it ends the run with c
 The target is in `UNDEFINED` at the start of every frame. `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14)
 takes it to `TRANSFER_DST_OPTIMAL`, a layout a clear may write in ("imageLayout must be
 VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL",
-`VUID-vkCmdClearColorImage-imageLayout-01394`), `vkCmdClearColorImage` fills it, and it goes on to `FinalLayout()`, the
+`VUID-vkCmdClearColorImage-imageLayout-01394`). `vkCmdClearColorImage` fills it, and it goes on to `FinalLayout()`, the
 layout the framework captures it from.
 
 @byhand
@@ -355,7 +360,7 @@ A: Stage 4, one error at the pipeline: "vkCreateComputePipelines(): pCreateInfos
 Q: The extension required, not optional?
 A: On the course's GPU no device is made: "NoSuitableDevice: no GPU has everything this app needs:" and under it "llvmpipe (LLVM 21.1.7, 256 bits): lacks extension VK_KHR_cooperative_matrix". `Setup` returns the error and stage 4 stops (run a21).
 Q: Two `Submit`s in a frame, or none?
-A: The header says (`Framework/App.hpp`, `Frame::Submit`): a second is refused by `Submit` itself, `InvalidArgument`, "Frame::Submit called twice in frame N: a frame submits once"; none is reported after `ExecuteIteration` returns, "ExecuteIteration must Submit exactly once; frame N submitted 0 times". No run here made either mistake: checked only by reading.
+A: The header says (`Framework/App.hpp`, `Frame::Submit`): a second is refused by `Submit` itself, `InvalidArgument`, "Frame::Submit called twice in frame N: a frame submits once". None is reported after `ExecuteIteration` returns, "ExecuteIteration must Submit exactly once; frame N submitted 0 times". No run here made either mistake: checked only by reading.
 
 **Also required.** The class `Apps::Grade`, final, in `Source/Grade.hpp` and `Source/Grade.cpp`, `main.cpp` only
 running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). Step 11 replaces the clear and its two
@@ -391,21 +396,21 @@ and decides between the paths. An option, `--emulated`, takes the emulated path 
 both on yours. And `Shaders/grade_coop.comp`, new, grades one tile of 16 pixels a subgroup with cooperative matrices.
 
 **The contract.** `ChoosePath()` returns the compiler's error if `grade_coop.comp` does not compile. Else it logs
-`grade_coop.comp compiled: N words`, sets `real_` true only when every test of the README's list holds, logs each shape
-the GPU lists as `offered: ...` and then `path: real, ...` or `path: emulated, ` and the first reason that failed, in
-the README's order, and returns success on either path.
+`grade_coop.comp compiled: N words` and sets `real_` true only when every test of the README's list holds. It logs each
+shape the GPU lists as `offered: ...`, then `path: real, ...`, or `path: emulated, ` and the first reason that failed,
+in the README's order, and returns success on either path.
 
 `LoadShaderCode` ([Lesson 21](lesson:21#step-10), Step 10; in `Shaders/ShaderModule.hpp`) compiles a GLSL file to
-SPIR-V words, or returns the compiler's error, and `ShaderPath` ([Lesson 37](lesson:37#step-13), Step 13) gives the
-path of one of the app's own shader files. Done before anything is decided, the compile makes the real path's shader a
+SPIR-V words, or returns the compiler's error. `ShaderPath` ([Lesson 37](lesson:37#step-13), Step 13) gives the path of
+one of the app's own shader files. Done before anything is decided, the compile makes the real path's shader
 part of every run: a mistake in it stops the run on the course's GPU too, which never runs it. The words are only
 counted.
 
 `AddOption` ([Lesson 37](lesson:37#step-17), Step 17), in the constructor, with a `bool` member, declares a flag: false
 unless given. It comes first among the reasons for the emulated path. Then `Features().IsExtensionEnabled` and
 `Features().IsEnabled` ([Lesson 10](lesson:10#step-37), Step 37) say whether the extension and each optional feature
-made it into the device. Only then are the stage and the shapes asked, as Step 3 has them: the extension's properties
-structure chained behind a `VkPhysicalDeviceProperties2`, and the shapes' function found by name with
+made it into the device. Only then are the stage and the shapes asked, as Step 3 has them. The extension's properties
+structure is chained behind a `VkPhysicalDeviceProperties2`. The shapes' function is found by name with
 `vkGetInstanceProcAddr`, given the `Handle()` of the framework's `Instance()`.
 
 **The maths, whole.** A group of 64 holds `64 / S` subgroups, S whatever size the GPU gave them. The shader reads
@@ -466,12 +471,22 @@ of groups 2,048 and up find a tile of 4,096 or more, and return.
 @end
 
 **Write** the option `--emulated`, the step `"path"`, a private `ChoosePath()`, the members `real_` and `emulated_`,
-and `Shaders/grade_coop.comp`: version 460; the [[extensions]] `GL_KHR_cooperative_matrix`,
-`GL_KHR_memory_scope_semantics`, `GL_EXT_shader_explicit_arithmetic_types_float16`, `GL_EXT_shader_16bit_storage` and
-`GL_KHR_shader_subgroup_basic`, each required; local size 64; set 0's bindings 0, 1 and 2 as the README gives them. Its
-edge cases: a subgroup whose tile is past the last, all of whose lanes must leave together, since a cooperative
-matrix is held by a whole subgroup; what the accumulator holds before the product; where B starts for each subgroup;
-and a load, a multiply-add and a store, each of which stage 3 looks for.
+and `Shaders/grade_coop.comp`:
+
+- version 460;
+- the [[extensions]] `GL_KHR_cooperative_matrix`, `GL_KHR_memory_scope_semantics`,
+  `GL_EXT_shader_explicit_arithmetic_types_float16`, `GL_EXT_shader_16bit_storage` and `GL_KHR_shader_subgroup_basic`,
+  each required;
+- local size 64;
+- set 0's bindings 0, 1 and 2 as the README gives them.
+
+Its edge cases:
+
+- a subgroup whose tile is past the last: all its lanes must leave together, since a cooperative matrix is held by a
+  whole subgroup;
+- what the accumulator holds before the product;
+- where B starts for each subgroup;
+- a load, a multiply-add and a store, each of which stage 3 looks for.
 
 @byhand
 Q: `grade_coop.comp` without `GL_KHR_memory_scope_semantics`?
@@ -479,7 +494,7 @@ A: Stage 3 stops on the compiler's words: "ERROR: Source\[[Shaders]]\grade_coop.
 Q: The real path taken without asking: `real_` true on the course's GPU?
 A: Stage 4, in the finished app. At the shader's module the layer (1.4.357) reports two errors: "vkCreateShaderModule(): SPIR-V Capability CooperativeMatrixKHR was declared, but one of the following requirements is required (VkPhysicalDeviceCooperativeMatrixFeaturesKHR::cooperativeMatrix)." and "vkCreateShaderModule(): SPIR-V Extension SPV_KHR_cooperative_matrix was declared, but one of the following requirements is required (VK_KHR_cooperative_matrix)." (run a12). The framework's messenger lets the call go on; lavapipe then prints lines of its own, "Unsupported intrinsic: @cmat_copy (%27, %9)" and one for `@cmat_store`, and the run ends as failed on the count of errors.
 Q: The shader without its store, without its multiply-add, or with both tiles made from a constant and never loaded?
-A: Stage 3, 2 of 3 each time. "OpCooperativeMatrixStoreKHR does not appear in the compiled shader" under "The graded tile is stored by the whole subgroup" (run a17); the same of `OpCooperativeMatrixMulAddKHR` under "Each tile is graded by one multiply-add" (run a18); and of `OpCooperativeMatrixLoadKHR` under "The tiles are loaded by the whole subgroup" (run a22).
+A: Stage 3, 2 of 3 each time. "OpCooperativeMatrixStoreKHR does not appear in the compiled shader" under "The graded tile is stored by the whole subgroup" (run a17). The same for `OpCooperativeMatrixMulAddKHR` under "Each tile is graded by one multiply-add" (run a18), and for `OpCooperativeMatrixLoadKHR` under "The tiles are loaded by the whole subgroup" (run a22).
 Q: B loaded column-major?
 A: That is B transposed. Every check here still passes, 6 of 6 (run a20), because the course's GPU never runs this shader. On a GPU that does, every look should come out wrong, as the emulated path's own B transposed does (run a10, Step 10): expected, not measured.
 Q: With 64 lanes, which tile does group 4,095 take?
@@ -514,8 +529,8 @@ The offsets of `coopMatLoad` and `coopMatStore` count elements. How many element
 
 ## Step 9 · App A: the scene, as halves {think sim=9}
 
-`Setup` gains a step `"matrices"`. It makes the scene on the CPU with the README's code, turns every pixel into its 16
-terms, the rows of A, and the four looks into B, both as halves in buffers the shaders can read; and it makes C's
+`Setup` gains a step `"matrices"`. It makes the scene on the CPU with the README's code. It turns every pixel into its
+16 terms, the rows of A, and the four looks into B, both as halves in buffers the shaders can read. It also makes C's
 buffer, which the product will fill. The pixel (20, 20), and one of B's weights:
 
 ```
@@ -535,8 +550,8 @@ light's, not the channel's. `FloatToSmallFloat` (Step 2; in `Formats/Formats.hpp
 `orange[2] - teal[2]`, -0.30.
 
 **The contract.** `"matrices"` makes A, 65,536 rows of 16 halves, row `y * 256 + x` the pixel's terms, and B, 256
-halves, every element 0 but the README's table, each in a host-visible storage buffer; and C, 65,536 rows of 16 floats,
-a storage buffer with no data. A buffer that cannot be made comes back as its error.
+halves, every element 0 but the README's table, both in host-visible storage buffers. C, 65,536 rows of 16 floats, is a
+storage buffer with no data. A buffer that cannot be made comes back as its error.
 
 `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a host-visible buffer holding the data given: A, 2 MiB,
 and B, 512 bytes. C, 4 MiB, is written and read only by the GPU: a `BufferBuilder` with a size and a usage, built with
@@ -554,14 +569,14 @@ A: All six picture checks fail (run a07): five of the pixels they read are white
 Q: The terms channel by channel, `4 k + p`?
 A: All six fail (run a13): the looks' weights are given for the order `4 p + k`.
 Q: The powers of L never raised, every term the plain colour?
-A: 2 of 6 (run a14): the four checks of the three looks that use L fail; "As shot" and "Every subgroup grades its own tile, every lane its share" read look 0, which uses no L, and pass.
+A: 2 of 6 (run a14): the four checks of the three looks that use L fail. "As shot" and "Every subgroup grades its own tile, every lane its share" read look 0, which uses no L, and pass.
 Q: B's columns numbered `4 * channel + look`?
 A: All six fail (run a15). Look 1's blue, for one, lands in column 9, which the shaders read as look 2's green.
 
 **Also required.** The scene exactly as the README's code: the checks read its pixels. C's size: the product writes
 every element and `show.comp` reads them. No run here changed either: checked only by reading.
 
-**Write** the step `"matrices"`, a private `MakeMatrices()`, the three buffers as members, and in the unnamed namespace
+**Write** the step `"matrices"`, a private `MakeMatrices()` and the three buffers as members. In the unnamed namespace:
 the README's `Rgb`, `Mix`, `Sky` and `Scene`, a function that returns B's 256 floats, and one that makes a half.
 
 @details Need a reminder? std::span
@@ -582,7 +597,7 @@ In B, which index is the row: the term, or the look's channel?
 ## Step 10 · App A: the emulated path, a subgroup a tile {think sim=10}
 
 `Setup` gains two steps. `"subgroups"` asks the GPU about its subgroups and works out how many groups the product
-needs; `"multiply"` makes the product's set and its pipeline, from `grade_coop.comp` on the real path and `grade.comp`
+needs. `"multiply"` makes the product's set and its pipeline, from `grade_coop.comp` on the real path and `grade.comp`
 on the emulated one. Each frame then dispatches the product. `Shaders/grade.comp`, new, does what `grade_coop.comp`
 does, a tile a subgroup, with no cooperative matrices: the subgroup's lanes share the tile's 256 elements out.
 
@@ -600,13 +615,13 @@ The subgroups are asked as Lesson 62's App A asked ([Lesson 62](lesson:62#step-1
 second the smallest and largest size the GPU may give them. A group of 64 holds at least `64 / maxSubgroupSize`
 subgroups, a tile each: that fewest decides the groups. The set comes from a `DescriptorSetLayoutBuilder`, a
 `DescriptorAllocatorBuilder` sized for 2 sets of 3 storage buffers and 1 storage image (Step 11's set too) and a
-`DescriptorWriter`, all in `Descriptors/DescriptorSetLayout.hpp`; the pipeline from a `ComputePipelineBuilder`, in
-`Pipelines/GraphicsPipelineBuilder.hpp`, whose `AddStageFlags` ([Lesson 55](lesson:55#step-12), Step 12) takes the
+`DescriptorWriter`, all in `Descriptors/DescriptorSetLayout.hpp`. The pipeline comes from a `ComputePipelineBuilder`,
+in `Pipelines/GraphicsPipelineBuilder.hpp`, whose `AddStageFlags` ([Lesson 55](lesson:55#step-12), Step 12) takes the
 flag.
 
 **The maths, whole.** With full subgroups, every subgroup has `gl_SubgroupSize` lanes, S of them, numbered 0 to S - 1
 by `gl_SubgroupInvocationID` ([Lesson 62](lesson:62#step-2), Step 2). Lane i takes the tile's elements i, i + S,
-i + 2S and so on below 256: every element once, whatever S is, as long as S is read from the GPU and all S lanes are
+i + 2S and so on below 256: every element once, whatever S is. That needs S read from the GPU and all S lanes
 there. Element e is row `16 tile + e / 16` and column `e % 16` of C:
 
 `C(row, column) = the sum over k of float(A(row, k)) x float(B(k, column))`
@@ -668,13 +683,16 @@ cold grey" reads, in 145, 153, 166.
 **Write** the steps `"subgroups"` and `"multiply"`, `AskSubgroups()` and `MakeMultiply()`, the members they fill, the
 frame's dispatch, and `Shaders/grade.comp`: version 460; `GL_EXT_shader_explicit_arithmetic_types_float16`,
 `GL_EXT_shader_16bit_storage` and `GL_KHR_shader_subgroup_basic`, required; the group size and the buffers of
-`grade_coop.comp`. Its edge cases: the tile and its return as `grade_coop.comp`'s; the loop starts at the lane's own
-number and steps by the size the GPU gave, neither written in; A and B are `float16_t`, each element converted to
-`float` before it is multiplied; the sum is a `float` that starts from 0.
+`grade_coop.comp`. Its edge cases:
+
+- the tile and its return as `grade_coop.comp`'s;
+- the loop starts at the lane's own number and steps by the size the GPU gave, neither written in;
+- A and B are `float16_t`, each element converted to `float` before it is multiplied;
+- the sum is a `float` that starts from 0.
 
 @byhand
 Q: With the step of 32 written in, which of the six checks still pass on the course's GPU?
-A: Three (run a01). "As shot" reads the scene's (20, 20), row 5,140 of C, row 4 of its tile and look 0; both teal and orange checks read look 1 in rows 36,016 and 28,822, rows 0 and 6 of their tiles. The other three read rgb(0, 0, 0): the scene's (113, 200) is row 1 of its tile, odd, and faded film and noir are looks 2 and 3.
+A: Three (run a01). "As shot" reads the scene's (20, 20), row 5,140 of C, row 4 of its tile and look 0. Both teal and orange checks read look 1 in rows 36,016 and 28,822, rows 0 and 6 of their tiles. The other three read rgb(0, 0, 0): the scene's (113, 200) is row 1 of its tile, odd, and faded film and noir are looks 2 and 3.
 Q: The tile numbered by the group alone, `gl_WorkGroupID.x`?
 A: Every subgroup of a group grades the same tile, and the 512 groups reach only tiles 0 to 511: the scene's rows 0 to 31. 1 of 6: all but "As shot" fail (run a02).
 Q: The lanes numbered by `gl_LocalInvocationIndex`?
@@ -684,7 +702,7 @@ A: 64 groups of 8 subgroups reach tiles 0 to 511, as in run a02: 1 of 6 (run a04
 Q: B read transposed, `k` and `column` swapped? A tile's first row taken as `tile`, not `16 tile`? A and B declared `float`?
 A: All six fail, each time (runs a10, a11 and a08). With `float`, 32 bits are read where 16 were written, and every pixel read is black.
 Q: The pipeline made without `REQUIRE_FULL_SUBGROUPS`?
-A: All six pass (run a06), and by rule, not by luck: this shader is SPIR-V 1.6, for which Vulkan requires full subgroups when the group's x size is a multiple of the subgroup size, flag or no flag (Step 3). The flag says it in the app, and is what would hold it for a shader compiled as an older SPIR-V. So the flag is checked only by reading.
+A: All six pass (run a06), and by rule, not by luck. This shader is SPIR-V 1.6, for which Vulkan requires full subgroups when the group's x size is a multiple of the subgroup size, flag or no flag (Step 3). The flag says it in the app, and is what would hold it for a shader compiled as an older SPIR-V. So the flag is checked only by reading.
 Q: A GPU whose `maxSubgroupSize` is 128?
 A: `"subgroups"` fails with `NotSupported`, and the run ends with code 1 before any frame: 64 is not a multiple of 128. No run here: this GPU has 8 lanes. Checked only by reading.
 
@@ -714,17 +732,28 @@ uint32_t row = (y % 256u) * 256u + x % 256u;  // 36016: the scene's pixel (176, 
 uint32_t first = row * 16u + look * 4u;       // 576260: C's element with that look's red; green, blue, alpha follow
 ```
 
-**The contract.** `"picture"` makes a 512 x 512 `R8G8B8A8_UNORM` image, usage storage and transfer source; a set of C
-at binding 0 and the picture's view at binding 1, in `GENERAL`, from Step 10's allocator; and a pipeline from
-`Shaders/show.comp`. Each frame, after the product: a barrier from the compute stage's storage writes to its storage
-reads; the picture from `UNDEFINED` to `GENERAL`; `show.comp`, 32 by 32 groups; the picture to `TRANSFER_SRC_OPTIMAL`;
-the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`; a `VK_FILTER_NEAREST` blit of the whole picture onto the whole
-target; the target to `FinalLayout()`; one `Submit`. `show.comp` stores, for each pixel, C's four floats from `first`,
-each clamped to 0 to 1.
+**The contract.** `"picture"` makes:
 
-A compute shader writes through a storage image, and with `--window` the target is a swapchain image, made for
-colour attachment and transfers, not storage ([Lesson 37](lesson:37#step-16), Step 16): so the shader writes a
-picture of the app's own and a blit copies it. The product writes C and `show.comp` reads it, in one command buffer.
+- a 512 x 512 `R8G8B8A8_UNORM` image, usage storage and transfer source;
+- a set of C at binding 0 and the picture's view at binding 1, in `GENERAL`, from Step 10's allocator;
+- a pipeline from `Shaders/show.comp`.
+
+Each frame, after the product:
+
+- a barrier from the compute stage's storage writes to its storage reads;
+- the picture from `UNDEFINED` to `GENERAL`;
+- `show.comp`, 32 by 32 groups;
+- the picture to `TRANSFER_SRC_OPTIMAL`;
+- the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`;
+- a `VK_FILTER_NEAREST` blit of the whole picture onto the whole target;
+- the target to `FinalLayout()`;
+- one `Submit`.
+
+`show.comp` stores, for each pixel, C's four floats from `first`, each clamped to 0 to 1.
+
+A compute shader writes through a storage image. With `--window` the target is a swapchain image, made for colour
+attachment and transfers, not storage ([Lesson 37](lesson:37#step-16), Step 16). So the shader writes a picture of the
+app's own, and a blit copies it. The product writes C and `show.comp` reads it, in one command buffer.
 `RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25; in `Sync/Sync.hpp`) makes the reads wait for the
 writes: from `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` with `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to the same stage
 with `VK_ACCESS_2_SHADER_STORAGE_READ_BIT`. Lesson 57's App A needed a barrier between its two passes for the same
@@ -767,7 +796,7 @@ once.
 [[layer]] as `float16_t` values in shared memory, the memory a group's invocations share
 ([Lesson 57](lesson:57#step-1), Step 1). That is more than halves in a buffer: a `float16_t` variable outside a buffer
 makes the shader declare the capability `Float16` (Step 4's output, for `upscale.comp`). App B sets no full-subgroups
-flag, so it does not ask for `computeFullSubgroups`: its emulated path shares the work out by invocation, not by lane
+flag. So it does not ask for `computeFullSubgroups`: its emulated path shares the work out by invocation, not by lane
 (Step 14), and its real path's shader is SPIR-V 1.6 (Step 3).
 
 @byhand
@@ -804,10 +833,15 @@ The input is what a camera four times coarser would see: pixel (x, y) of the 64 
 4 x 4 block from (4x, 4y). So every truth pixel adds a sixteenth of itself to the input's pixel (x / 4, y / 4), in
 whole-number division. This block straddles the ring's edge, and its mean is neither side's value.
 
-**The contract.** `"data"` makes the truth, 65,536 floats, and the input, 4,096; and six host-visible storage buffers:
-the input, the truth, [[layer]] 1 and [[layer]] 2 (256 halves each, straight from `kLayer1` and `kLayer2`), the
-upscaled picture (4,096 rows of 16 floats, zeros) and the errors (64 pairs of floats, zeros). The first buffer that
-cannot be made stops the rest and comes back as its error.
+**The contract.** `"data"` makes the truth, 65,536 floats, and the input, 4,096. It also makes six host-visible storage
+buffers:
+
+- the input and the truth;
+- [[layer]] 1 and [[layer]] 2, 256 halves each, straight from `kLayer1` and `kLayer2`;
+- the upscaled picture, 4,096 rows of 16 floats, zeros;
+- the errors, 64 pairs of floats, zeros.
+
+The first buffer that cannot be made stops the rest and comes back as its error.
 
 The weights are given: 256 halves a [[layer]], row-major, row the input (or the hidden unit), column the hidden unit
 (or the output). A maintainer's program learned them from random shapes like the truth's (`renders/train153.py`; what
@@ -851,9 +885,10 @@ Six buffers, and the first that fails should stop the rest. Which operator of `R
 a row of the input. `Shaders/upscale.comp`, new: in each group the shader gathers the row's 64 neighbourhoods, runs
 both [[layers]], and writes each pixel's 4 x 4 block to the upscaled picture. Nothing draws it yet.
 
-**The contract.** `"upscale"` makes a set of six storage buffers at bindings 0 to 5 (the input, the truth, [[layer]] 1,
-[[layer]] 2, the upscaled picture, the errors), from an allocator sized for 2 sets of 6 storage buffers and 1 storage
-image, and a pipeline from `Shaders/upscale.comp`. Each frame binds both and dispatches 64, 1, 1, before the clear.
+**The contract.** `"upscale"` makes a set of six storage buffers at bindings 0 to 5: the input, the truth, [[layer]] 1,
+[[layer]] 2, the upscaled picture, the errors. The set comes from an allocator sized for 2 sets of 6 storage buffers
+and 1 storage image, the pipeline from `Shaders/upscale.comp`. Each frame binds both and dispatches 64, 1, 1, before
+the clear.
 
 **The maths, whole.** Local size 64: one group a row of the input, `gl_WorkGroupID.x`, and one invocation a pixel of
 it, `gl_LocalInvocationID.x`. For the row, each [[layer]] is a product of 64 x 16 by 16 x 16, kept in shared arrays of
@@ -868,10 +903,10 @@ it, `gl_LocalInvocationID.x`. For the row, each [[layer]] is a product of 64 x 1
   `(row * 64 + i) * 16 + s`.
 
 The two products are shared out by hand, as a cooperative matrix's elements are spread over lanes that did not load
-them: invocation i computes elements i, i + 64, ..., i + 960 of each product, element e being row `e / 16`, column
-`e % 16`. Those are rows of 16 different pixels, whose inputs other invocations gathered, and that is why the products
-need shared memory at all, and a `barrier()` ([Lesson 57](lesson:57#step-3), Step 3) between each write and the
-reads of it: no invocation goes on until all 64 have reached it, so every invocation must reach each one.
+them. Invocation i computes elements i, i + 64, ..., i + 960 of each product, element e being row `e / 16`, column
+`e % 16`. Those are rows of 16 different pixels, whose inputs other invocations gathered. That is why the products
+need shared memory, and a `barrier()` ([Lesson 57](lesson:57#step-3), Step 3) between each write and the reads of it.
+No invocation passes one until all 64 have reached it, so every invocation must reach each one.
 
 @figure network
 
@@ -920,12 +955,21 @@ Its elements are 64 apart, and a row is 16 elements.
 `64 / 16 = 4`: Step 17's real path shares the four out by subgroup.
 @end
 
-**Write** the step `"upscale"`, `MakeUpscale()`, its members, the frame's dispatch, and `Shaders/upscale.comp`: version
-460; `GL_EXT_shader_explicit_arithmetic_types_float16` and `GL_EXT_shader_16bit_storage`, required; local size 64; the
-input (binding 0, `float`), the [[layers]] (2 and 3, `float16_t`), the upscaled picture (4, `float`, `writeonly`); the
-shared `inputs` and `hidden` (`float16_t`) and `outputs` (`float`). Its edge cases: the inputs at the picture's
-edges; a negative sum, and the half it is rounded to; `hidden[e]` and `outputs[e]`, written at e but read at
-`r * 16 + k`, other invocations' elements, and so the `barrier()`s.
+**Write** the step `"upscale"`, `MakeUpscale()`, its members, the frame's dispatch, and `Shaders/upscale.comp`:
+
+- version 460;
+- `GL_EXT_shader_explicit_arithmetic_types_float16` and `GL_EXT_shader_16bit_storage`, required;
+- local size 64;
+- the input (binding 0, `float`), the [[layers]] (2 and 3, `float16_t`), the upscaled picture (4, `float`,
+  `writeonly`);
+- the shared `inputs` and `hidden` (`float16_t`) and `outputs` (`float`).
+
+Its edge cases:
+
+- the inputs at the picture's edges;
+- a negative sum, and the half it is rounded to;
+- `hidden[e]` and `outputs[e]`, written at e but read at `r * 16 + k`, other invocations' elements, and so the
+  `barrier()`s.
 
 @byhand
 Q: What does the network put at the truth's pixel (26, 80)?
@@ -937,7 +981,7 @@ A: The ring's edge and the stripes fail, 26 and 225 where 221 and 84 belong (run
 Q: No `barrier()` at all?
 A: Stage 3 stops: "OpControlBarrier does not appear in the compiled shader", under "The rows in shared memory are whole before anyone reads them" (run b03).
 Q: Only one `barrier()` left out: the one after the inputs, or the one after the hidden [[layer]]?
-A: A read may then come before the write it needs, and the result is not defined. Of four runs kept here, the first passed three times, 5 of 5, and failed once, 4 of 5 (run b01); the second failed every time, 3 of 5, the ring's edge white (run b02; `renders/barriers.out` has three of the four runs, `renders/appvariants.out` the other). Stage 3 sees only that some `barrier()` is there: each one alone is checked only by reading.
+A: A read may then come before the write it needs, and the result is not defined. Of four runs kept here, the first passed three times, 5 of 5, and failed once, 4 of 5 (run b01). The second failed every time, 3 of 5, the ring's edge white (run b02; `renders/barriers.out` has three of the four runs, `renders/appvariants.out` the other). Stage 3 sees only that some `barrier()` is there: each one alone is checked only by reading.
 
 **Also required.** [[Layer]] 1's element (k, j) at `k * 16 + j` and [[layer]] 2's (j, s) at `j * 16 + s`: row-major, as
 given (runs b06 and b07, Step 13).
@@ -971,12 +1015,21 @@ uint32_t pixel = (qy / 4u) * 64u + qx / 4u;                 // 1286: the input's
 uint32_t element = pixel * 16u + (qy % 4u) * 4u + qx % 4u;  // 20578: output 2 of that pixel's block
 ```
 
-**The contract.** `"picture"` makes the picture as App A's; a set of the input, the truth, the upscaled picture and the
-errors at bindings 0 to 3 and the picture's view at binding 4, in `GENERAL`, from Step 14's allocator; and a pipeline
-from `Shaders/show.comp`. Each frame, after the network: Step 11's barrier, `show.comp` in 32 by 32 groups, and the
-blit, with the same layouts. `show.comp` stores a grey for each pixel, alpha 1, with q the pixel within its panel: top
-left, the input's pixel `(q.x / 4, q.y / 4)`; top right, the upscaled picture's `element`; bottom left, the truth at q;
-bottom right, the background, (0.06, 0.07, 0.1).
+**The contract.** `"picture"` makes:
+
+- the picture, as App A's;
+- a set of the input, the truth, the upscaled picture and the errors at bindings 0 to 3 and the picture's view at
+  binding 4, in `GENERAL`, from Step 14's allocator;
+- a pipeline from `Shaders/show.comp`.
+
+Each frame, after the network: Step 11's barrier, `show.comp` in 32 by 32
+groups, and the blit, with the same layouts. `show.comp` stores a grey for each pixel, alpha 1, with q the pixel within
+its panel:
+
+- top left, the input's pixel `(q.x / 4, q.y / 4)`;
+- top right, the upscaled picture's `element`;
+- bottom left, the truth at q;
+- bottom right, the background, (0.06, 0.07, 0.1).
 
 @byhand
 Q: Pixel (303, 190)?
@@ -1017,30 +1070,29 @@ float bar = 1000.f * std::sqrt(4.8428f / 1024.f);  // 68.8: row 8's network bar 
 
 A tree ([Lesson 58](lesson:58#step-2), Step 2) adds 64 numbers in six steps. The stride halves from 32 to 1, and at
 each step the invocations below the stride each add the element a stride above their own into their own. In the trace
-the array is `sums` and the inner loop stands for those invocations; in the shader the array is the shared `tree`
-and they all run at once, so a `barrier()` follows every step
-([Lesson 58](lesson:58#step-3), Step 3). A bar is lit from its
-panel's left edge while x is below 1,000 times the square root of the sum over its pixels: the root-mean-square error,
-1,000 pixels a unit. Row 8's sum for the network is 4.8428 over its 1,024 pixels.
+the array is `sums` and the inner loop stands for those invocations. In the shader the array is the shared `tree` and
+they all run at once, so a `barrier()` follows every step ([Lesson 58](lesson:58#step-3), Step 3). A bar is lit from
+its panel's left edge while x is below 1,000 times the square root of the sum over its pixels: the root-mean-square
+error, 1,000 pixels a unit. Row 8's sum for the network is 4.8428 over its 1,024 pixels.
 
 @figure tree
 
 **The contract.** In `upscale.comp`, in place of the copy: output s of invocation i is copied as before and compared
-with the truth's pixel `(4 i + s % 4, 4 row + s / 4)`; the pair (the output less it, squared; the input's pixel less
-it, squared) is summed over the 16 into `tree[i]`; after a `barrier()` the tree adds the 64, and invocation 0 writes
+with the truth's pixel `(4 i + s % 4, 4 row + s / 4)`. The pair (the output less it, squared; the input's pixel less
+it, squared) is summed over the 16 into `tree[i]`. After a `barrier()` the tree adds the 64, and invocation 0 writes
 `tree[0]` to the errors' element `row`. In `show.comp`, the bottom right panel: above line 192, row `q.y / 3`, whose
-line `3 r` is the nearest pixel's bar, amber, `3 r + 1` the network's, cyan, and `3 r + 2` the background; from line
-192 the 64 rows' pairs are added, lines 200 to 223 the nearest pixel's bar over 65,536 pixels and 230 to 253 the
+line `3 r` is the nearest pixel's bar, amber, `3 r + 1` the network's, cyan, and `3 r + 2` the background. From line
+192 the 64 rows' pairs are added: lines 200 to 223 the nearest pixel's bar over 65,536 pixels, and 230 to 253 the
 network's.
 
-The second level of the sum ([Lesson 58](lesson:58#step-6), Step 6) is in `show.comp`: every invocation that draws
+The second level of the sum ([Lesson 58](lesson:58#step-6), Step 6) is in `show.comp`. Every invocation that draws
 the panel's last 64 lines adds the 64 rows' pairs for itself, 64 reads for each of 16,384 pixels.
 
 @byhand
 Q: Which truth pixel does invocation 6 of group 20 compare its output 6 with?
 A: (26, 81): `4 x 6 + 6 % 4` and `4 x 20 + 6 / 4`, the truth's element `81 x 256 + 26`.
 Q: The tree started at a stride of 16?
-A: Half the pairs are never added: on the trace's numbers `sums[0]` ends as 528, 1 + 2 + ... + 32. In the app row 8's network bar is its left half's only, 45 pixels where 69 belong, so the pixel the check reads, 60, is dark: row 8 and both whole-picture bars fail (run b08, 2 of 5).
+A: Half the pairs are never added: on the trace's numbers `sums[0]` ends as 528, 1 + 2 + ... + 32. In the app row 8's network bar is its left half's only, 45 pixels where 69 belong. So the pixel the check reads, 60, is dark: row 8 and both whole-picture bars fail (run b08, 2 of 5).
 Q: No `barrier()` between the tree's steps?
 A: An invocation may add an element its neighbour has not finished: not defined. In all four runs kept here, row 8 and both whole-picture bars failed (run b09, 2 of 5; `renders/barriers.out`).
 Q: The `barrier()` inside the `if`?
@@ -1048,7 +1100,7 @@ A: Only the adding invocations reach it, and "behavior is undefined unless all i
 Q: Invocation 0 writes its own pair, not `tree[0]`?
 A: Row 8's bar is less than one pixel long: the same three fail (run b10).
 Q: The whole picture's sums over 32 rows, not 64?
-A: By the arithmetic the network's bar then ends at x = 37.7 and the nearest pixel's at 60.9, short of the pixels the checks read, 60 and 105: both whole-picture bars fail (run b11, 3 of 5). Over all 64 rows the arithmetic gives the network an error of 0.0642, lit where x is 0 to 64, and the nearest pixel 0.1109, lit where x is 0 to 110.
+A: By the arithmetic the network's bar then ends at x = 37.7 and the nearest pixel's at 60.9. That is short of the pixels the checks read, 60 and 105: both whole-picture bars fail (run b11, 3 of 5). Over all 64 rows the arithmetic gives the network an error of 0.0642, lit where x is 0 to 64, and the nearest pixel 0.1109, lit where x is 0 to 110.
 
 **Also required.** The bars' colours and lines as the README gives them: amber (1.0, 0.6, 0.15), cyan (0.2, 0.85,
 1.0). The checks read row 8's network bar at the panel's pixel (60, 25), and the whole picture's two at (60, 240) and
@@ -1056,7 +1108,8 @@ A: By the arithmetic the network's bar then ends at x = 37.7 and the nearest pix
 
 **Write** in `upscale.comp`: bindings 1, the truth, and 5, the errors (`vec2`, `writeonly`); the shared `tree`; the
 comparison, the tree and invocation 0's write. In `show.comp`: binding 3; the two colours; a function of x, a sum, a
-count and a colour that gives the colour where the bar is lit and the background elsewhere; and the bottom right panel.
+count and a colour; and the bottom right panel. The function gives the colour where the bar is lit and the background
+elsewhere.
 
 @nudge
 The `if (i < stride)` guards the add. Does it guard the `barrier()` too?
@@ -1075,9 +1128,13 @@ The option `--emulated` again, and `"upscale"` then builds its pipeline from the
 `Shaders/upscale_coop.comp`, new, is `upscale.comp` with its two products done by cooperative matrices, a tile a
 subgroup, from shared memory to shared memory.
 
-**The contract.** `ChoosePath()` is App A's with these changes: the shader is `upscale_coop.comp`, logged as
-`upscale_coop.comp compiled: N words`; the optional features are `cooperativeMatrix` and `vulkanMemoryModel`; no
-`offered: ...` lines; and after the shape, a `maxSubgroupSize` over 64 is one more reason, the README's last.
+**The contract.** `ChoosePath()` is App A's with these changes:
+
+- the shader is `upscale_coop.comp`, logged as `upscale_coop.comp compiled: N words`;
+- the optional features are `cooperativeMatrix` and `vulkanMemoryModel`;
+- no `offered: ...` lines;
+- after the shape, a `maxSubgroupSize` over 64 is one more reason, the README's last.
+
 `"upscale"` takes `Shaders/upscale_coop.comp` when `real_` is true, else `Shaders/upscale.comp`.
 
 `maxSubgroupSize` is read from a `VkPhysicalDeviceSubgroupSizeControlProperties` chained behind the stage's structure:
@@ -1089,13 +1146,13 @@ subgroup takes tile `gl_SubgroupID`, then steps by `gl_NumSubgroups` while below
 four, two of 32 take two each, four of 16 one each. The loop's count is the same for every lane of a subgroup, so each
 matrix is held by a whole subgroup.
 
-Tile t of a product is rows `16 t` to `16 t + 15`, 256 elements from element `256 t`, 16 a row, row-major: of
-`inputs` for [[layer]] 1 or `hidden` for [[layer]] 2, times all of that [[layer]]'s weights, `w1` or `w2`, into the
-same rows of `outputs`, as floats. A cooperative matrix is loaded from shared memory and stored to it as from and to a
-buffer.
+Tile t of a product is rows `16 t` to `16 t + 15`, 256 elements from element `256 t`, 16 a row, row-major. Its rows
+are of `inputs` for [[layer]] 1 or `hidden` for [[layer]] 2, times all of that [[layer]]'s weights, `w1` or `w2`, into
+the same rows of `outputs`, as floats. A cooperative matrix is loaded from shared memory and stored to it as from and
+to a buffer.
 
-[[Layer]] 1's result reaches [[layer]] 2 through the ReLU: each element of `outputs`, negatives cut to 0, becomes a
-half in `hidden`, elements e = i, i + 64, ... for invocation i, as in Step 14. Step 16's comparison and tree follow
+[[Layer]] 1's result reaches [[layer]] 2 through the ReLU. Each element of `outputs`, negatives cut to 0, becomes a
+half in `hidden`: elements e = i, i + 64, ... for invocation i, as in Step 14. Step 16's comparison and tree follow
 as they are. Since the ReLU and the change to halves are done on what the subgroups stored, the only shape the GPU
 must offer is the one App A uses.
 
@@ -1187,11 +1244,14 @@ its spec (`renders/window.out`):
 @terminal renders/window.out 1-18
 
 **On your GPU**, run `RunApps.bat 153`, then open each app's log,
-`Apps\153a\Output\RunApps\Grade.log` and `Apps\153b\Output\RunApps\Upscaler.log`. What to expect there, not run: App
-A's lines `offered: ...`, one for each shape the driver lists, among them, if it offers the shape both apps need,
-`offered: 16 x 16 x 16, A fp16, B fp16, C fp32, result fp32, subgroup scope`; then
-`path: real, cooperative matrices 16 x 16 x 16, fp16 x fp16 -> fp32, subgroup scope` in both logs; and in App A's a
-`subgroups:` line with your GPU's sizes. Then every check should pass as it does here: the checks were written for
+`Apps\153a\Output\RunApps\Grade.log` and `Apps\153b\Output\RunApps\Upscaler.log`. What to expect there, not run:
+
+- App A's lines `offered: ...`, one for each shape the driver lists, among them, if it offers the shape both apps need,
+  `offered: 16 x 16 x 16, A fp16, B fp16, C fp32, result fp32, subgroup scope`;
+- then `path: real, cooperative matrices 16 x 16 x 16, fp16 x fp16 -> fp32, subgroup scope` in both logs;
+- in App A's, a `subgroups:` line with your GPU's sizes.
+
+Then every check should pass as it does here: the checks were written for
 both paths (Step 2). If a log says `path: emulated`, the reason after it says which test failed. If a check fails on
 the real path only, run that app again with `--emulated` and compare the two pictures: the difference is the real
 path's. `RunApps` passes no options of yours, so run the program it built, `Apps\153a\Build\app.exe --emulated`, from

@@ -16,13 +16,13 @@ normal points for a ray inside the glass.
 # Before you start
 
 @outcome
-Points that cover the square more evenly than chance: the **Sobol sequence**, whose first 2^k points put exactly one
-point in every cell of every grid of 2^k cells, and **Owen scrambling**, which gives every pixel its own such set
-without losing that. Measured first: the error of the quarter disc's area from 16 to 4,096 points, random against
-scrambled Sobol; then, on the course's GPU, the framework's functions in GLSL, in four bands, every pixel predicted on
-the CPU, and four mistakes. Then `LowDiscrepancy.cpp`, in four steps.
+Points that cover the square more evenly than chance. The first 2^k points of the **Sobol sequence** put exactly one
+point in every cell of every grid of 2^k cells. **Owen scrambling** gives every pixel its own such set without losing
+that. Measured first: the error of the quarter disc's area from 16 to 4,096 points, random against scrambled Sobol.
+Then, on the course's GPU, the framework's functions in GLSL, in four bands, every pixel predicted on the CPU, and four
+mistakes. Then `LowDiscrepancy.cpp`, in four steps.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each tested.
 
 @figure route
 
@@ -75,7 +75,7 @@ The first four points:
 | 3 | 11 | 0xC0000000 | 0x40000000: 0x80000000 ^ 0xC0000000 | (3/4, 1/4) |
 
 The four put one point in each quarter of the square, and one in each column of the 4 x 1 grid and each row of the
-1 x 4: each new point lands in a cell the ones before it left empty. The middle square of Step 1's figure is the first
+1 x 4. Each new point lands in a cell the ones before it left empty. The middle square of Step 1's figure is the first
 16.
 
 ## Step 3 · Measured: the error, by the number of points {background}
@@ -109,11 +109,11 @@ pixel, where the answer is 0.7854: the last column of Step 3's rows. There is no
 has become a pattern, the same in every pixel. Each pixel needs its own points, still stratified.
 
 **Owen scrambling** gives it them. Picture a fraction's bits as a tree: the top bit chooses a half, the next a quarter
-within it, and so on, so each half, quarter or eighth is a node whose two branches are its own two halves. Owen's
+within it, and so on. So each half, quarter or eighth is a node whose two branches are its own two halves. Owen's
 scramble flips, at random, whether each node's two branches are swapped. Every point under a node [[moves]] alike, so a
 set with one point in every half, quarter and eighth still has one. Burley, "Practical Hash-based Owen Scrambling"
 (Journal of Computer Graphics Techniques 9(4), 2020), makes those random choices with a hash, a function that mixes
-bits as Lesson 139's `PcgHash` does, in four parts (Step 10 says why each is there):
+bits as Lesson 139's `PcgHash` does. The hash has four parts (Step 10 says why each is there):
 
 @figure scramble
 
@@ -122,12 +122,17 @@ The **seed** chooses the scramble: a different one for every pixel and dimension
 
 ## Step 5 · Measured on the GPU: four bands, four mistakes {background}
 
-The same program runs a compute shader, `sobol.comp`: the framework's functions written out in GLSL, with GLSL's
-`bitfieldReverse` for `ReverseBits` (not in your copy either: it holds the answer). Each pixel of a 256 by 128 image
-estimates the quarter disc from its points, in four bands of 64 columns: A, 16 random points; B, the first 16 Sobol
-points, unscrambled; C, 16 scrambled; D, 64 random. Each band's mean and spread are those of
-[Lesson 136](lesson:136#step-1), Step 1. The GPU is lavapipe, a GPU in software on the CPU; the program's last two
-lines name it and the validation layer it ran with:
+The same program runs a compute shader, `sobol.comp`: the framework's functions written in GLSL, with GLSL's
+`bitfieldReverse` for `ReverseBits`. The shader is not in your copy either, because it holds the answer. Each pixel of
+a 256 by 128 image estimates the quarter disc from its points, in four bands of 64 columns:
+
+- A: 16 random points.
+- B: the first 16 Sobol points, unscrambled.
+- C: 16 scrambled.
+- D: 64 random.
+
+Each band's mean and spread are those of [Lesson 136](lesson:136#step-1), Step 1. The GPU is lavapipe, a GPU in
+software on the CPU; the program's last two lines name it and the validation layer it ran with:
 
 @terminal renders/make.out 43-44
 
@@ -144,9 +149,9 @@ about 50 (arithmetic: 16 times (0.1028 / 0.0579) squared).
 The points are integer arithmetic and one exact conversion to float. The inside test, `x * x + y * y < 1`, is in float,
 and the CPU does it the same way: two products and a sum, each rounded on its own, no fused multiply-add. The 8-bit
 store, which Vulkan lets round to either of the two nearest steps, rounds to the nearest here. On a GPU that fused the
-inside test, rounded one of its two products or its sum the other way (Vulkan 1.4.357's SPIR-V appendix leaves the
-rounding direction to the implementation unless the shader declares `RoundingModeRTE`, and `sobol.comp` does not), or
-rounded the store the other way, a pixel could move by one step. No other GPU was run here.
+inside test, rounded one of its two products or its sum the other way, or rounded the store the other way, a pixel
+could move by one step. Vulkan 1.4.357's SPIR-V appendix leaves the rounding direction to the implementation unless the
+shader declares `RoundingModeRTE`, and `sobol.comp` does not. No other GPU was run here.
 @end
 
 The same image, the shader changed one way at a time:
@@ -169,27 +174,31 @@ pixels each change [[moved]], of 32,768. Bands A and D do not use the changed fu
 8,192 pixels of band C. Case 2 [[moved]] 4,696 of them; the others already had the value the shared seeds give, 207.
 Case 4 [[moved]] all 8,192 of band B, to 191 where 207 was predicted, and 7,213 of band C.
 - **No first reversal**: 16 points differ only in their top 4 bits; below those all 16 are 0. Adding the seed and the
-  four mixes change a bit only by the bits below it (Step 10, "Why the reversals"), so the low 28 bits come out the same
+  four mixes change a bit only by the bits below it (Step 10, "Why the reversals"). So the low 28 bits come out the same
   for all 16, whatever the seed. The reversal at the end makes those 28 shared bits the fraction's top 28: all 16 land
   on one point, inside the quarter disc or not. Band C came out 0 or 1 a pixel.
 - **`v >>= 1`**: each direction number is then a single bit, and dimension 1 is the bit reversal again, the same as
   dimension 0. Unscrambled, every point is on the diagonal: band B 191 of 255. Scrambled, x and y get different seeds
-  and differ, but the two dimensions are stratified alike: the 4 points in one quarter of x are the 4 in one quarter of
-  y, so the 16 points crowd 4 to a cell in 4 of the 16 cells of the 4 x 4 grid (`renders/bandc_v1.out`, three pixels'
+  and differ, but the two dimensions are stratified alike. The 4 points in one quarter of x are the 4 in one quarter of
+  y. So the 16 points crowd 4 to a cell in 4 of the 16 cells of the 4 x 4 grid (`renders/bandc_v1.out`, three pixels'
   points worked out on the CPU).
-- **An odd constant**: bit 0 of `x * odd` is bit 0 of `x`, so `x ^ (x * odd)` always has bit 0 clear, and every
-  result is shared by at least two values, `x` and `x + 2^31`: 0 and 2^31 both give 0. Of all 2^32 inputs only
-  158,987,689 different results came out (`renders/odd.c`, `renders/odd.out`, every input tried on the CPU). The even
-  mixes after it keep bit 0 clear, and the reversal at the end makes bit 0 the fraction's top bit: every coordinate is
-  below one half, so `x^2 + y^2` is below one half too, inside the quarter disc: 1 in every pixel.
+- **An odd constant**: bit 0 of `x * odd` is bit 0 of `x`, so `x ^ (x * odd)` always has bit 0 clear. Every result is
+  also shared by at least two values, `x` and `x + 2^31`: both 0 and 2^31 give 0. Of all 2^32 inputs only 158,987,689
+  different results came out (`renders/odd.c`, `renders/odd.out`, every input tried on the CPU). The even mixes after
+  it keep bit 0 clear, and the reversal at the end makes bit 0 the fraction's top bit. Every coordinate is then below
+  one half, so `x^2 + y^2` is below one half too, inside the quarter disc: 1 in every pixel.
 @end
 
 ## Step 6 · What the framework decides {background}
 
-Each decision is in the contract of the step that writes it: the bits reversed and dimension 0 in Step 8; dimension 1,
-with direction number 0 `1u << 31`, in Step 9; the scramble's four constants, their order, and `ToUnitFloat` for a
-point's floats in Step 10; the grids a stratified set fills in Step 11. All of it is `uint32_t` arithmetic, wrapping in
-32 bits, except the floats.
+Each decision is in the contract of the step that writes it:
+
+- Step 8: the bits reversed and dimension 0.
+- Step 9: dimension 1, with direction number 0 `1u << 31`.
+- Step 10: the scramble's four constants, their order, and `ToUnitFloat` for a point's floats.
+- Step 11: the grids a stratified set fills.
+
+All of it is `uint32_t` arithmetic, wrapping in 32 bits, except the floats.
 
 # Part 2 · Where the code goes
 
@@ -328,7 +337,7 @@ Point2 p = ScrambledSobol(1u, 11u, 22u);        // p: {0.23003531, 0.79984844}
 seed, they still agree there, in 0x72: they [[move]] together. That is what keeps a stratified set stratified.
 
 **Why the reversals.** The four constants are Burley's, and every one is even. Adding carries only upwards, and so does
-multiplying by an even number: in `x * c`, each bit comes only from the bits of `x` below it, and an even `c` puts
+multiplying by an even number. In `x * c`, each bit comes only from the bits of `x` below it, and an even `c` puts
 nothing of a bit into that same bit. So after adding the seed and the four mixes, whether a bit flipped depends only on
 the seed and the bits below it. In a fraction that is the wrong way round: the strata are its top bits. `ReverseBits`
 first makes the top bit bit 0, so "below" is "above"; `ReverseBits` again at the end turns the fraction back.
@@ -346,10 +355,10 @@ Q: A version never adds the seed. What are `a` and `c`?
 A: Both 0xEB8E6301, the scramble with seed 0: every seed gives the same set, and every pixel the same points again. The strata test, which wants seeds 11, 22 and 33, 44 to give different sets, and the GPU test fail ("scramble: the seed not added").
 
 **Also required.** Both are `noexcept`, as the header declares them, the same rule as Step 8's. The order matters, and
-only the GPU test checks it: two constants swapped, or the seed XORed in after the mixes instead of added first, fails
+only the GPU test checks it. Two constants swapped, or the seed XORed in after the mixes instead of added first, fails
 that test alone ("scramble: two constants swapped", "scramble: the seed XORed after"). On a machine with no Vulkan
 device, where it is skipped, the order is checked only by reading your code. The whole scramble worked in `uint64_t`
-and cut back to 32 bits at the end passes every test, as it should: carries only go up, so the low 32 bits are the
+and cut back to 32 bits at the end passes every test, as it should. Carries only go up, so the low 32 bits are the
 same ("scramble: in 64 bits (passes)").
 
 **Write** `OwenScramble` and `ScrambledSobol`.
@@ -401,8 +410,8 @@ number of columns rounded down, and its row, y times the number of rows rounded 
 each exactly when no two share a cell.
 
 **The contract.** `IsStratified` returns `true` when the count is 2^k and, for every `a` from 0 to k, the grid of 2^a
-columns by 2^(k - a) rows has exactly one point in each cell; otherwise `false`, for no points too. It reads the points
-and leaves them as they were.
+columns by 2^(k - a) rows has exactly one point in each cell. Otherwise `false`, for no points too. It reads
+the points and leaves them as they were.
 
 More cases, each one the test's:
 
@@ -419,9 +428,9 @@ A: `true`: 0 & (0 - 1) is 0 as well, and with no points every grid uses as many 
 Q: A version's loop runs while `a < k`. Which row of the table above goes wrong?
 A: The last: the set with one point [[moved]] passes every grid but the 16 x 1, which is the one left out, so it comes out `true` ("stratified: the last grid skipped").
 Q: A version keys a cell as `column << 32 | row` with `column` a `uint32_t`. What happens?
-A: Shifting a 32-bit value by 32 or more is undefined in C++, and cl (MSVC 19.51) warns: "warning C4293: '<<': shift count negative or too big, undefined behavior". TestEngine does not print it; it is in `frg/build/build.log`. What the code then does is not defined. With the count in a variable, at no optimisation, the x64 shift takes the count modulo 32 and shifts by 0: the 16 cells of a 4 x 4 grid gave 4 keys, not 16 (`renders/shift32.out`), so `b` would be `false`. The answer's column is a `uint64_t` before it is shifted.
+A: Shifting a 32-bit value by 32 or more is undefined in C++, and cl (MSVC 19.51) warns: "warning C4293: '<<': shift count negative or too big, undefined behavior". TestEngine does not print it; it is in `frg/build/build.log`. What the code then does is not defined. With the count in a variable, at no optimisation, the x64 shift takes the count modulo 32 and shifts by 0. The 16 cells of a 4 x 4 grid gave 4 keys, not 16 (`renders/shift32.out`), so `b` would be `false`. The answer's column is a `uint64_t` before it is shifted.
 Q: A version rounds a point's column and row to the nearest whole number instead of down. What is `b`?
-A: `false`. Rounded to the nearest, column c holds the x from (c - 0.5) / 16 to (c + 0.5) / 16 in the 16 x 1 grid: every cell is shifted by half a cell, and a 17th column, 16, appears at the right edge. Two points one cell apart can land in one shifted cell. Three tests fail ("stratified: cells rounded, not floored").
+A: `false`. Rounded to the nearest, column c holds the x from (c - 0.5) / 16 to (c + 0.5) / 16 in the 16 x 1 grid. Every cell is shifted by half a cell, and a 17th column, 16, appears at the right edge. Two points one cell apart can land in one shifted cell. Three tests fail ("stratified: cells rounded, not floored").
 
 **Also required.** `IsStratified` is not `noexcept`, as the header declares it: the set of cells takes memory, which can
 run out. With `noexcept` added, cl refuses the definition with error C2382, as in Step 8 ("stratified: noexcept added

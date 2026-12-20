@@ -15,14 +15,19 @@ hint, say which occlusion option has the most quality a millisecond, and what th
 # Before you start
 
 @outcome
-The part of a path tracer that every later lesson keeps: the **camera ray** through a point of each pixel; the **bounce
-loop**, what a path brings back from what each of its steps found; the **furnace**, a closed room whose answer is known
-exactly, so a random algorithm can be checked against a number, to within a step of rounding; and the **plan** of a
-frame, its rays, memory and workgroups. Measured first, on the course's GPU, lavapipe (Mesa's Vulkan on the CPU, a
-software GPU): a first path-traced frame, half furnace and half a lit box, then the same frame at 0 and 1 bounces, and
-with six mistakes, one at a time. Then `PathTracer.cpp`, in three steps.
+The part of a path tracer that every later lesson keeps:
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+- the **camera ray** through a point of each pixel;
+- the **bounce loop**, what a path brings back from what each of its steps found;
+- the **furnace**, a closed room whose answer is known exactly, so a random algorithm can be checked against a number,
+  to within a step of rounding;
+- the **plan** of a frame, its rays, memory and workgroups.
+
+Measured first, on the course's GPU, lavapipe (Mesa's Vulkan on the CPU, a software GPU): a first path-traced frame,
+half furnace and half a lit box. Then the same frame at 0 and 1 bounces, and with six mistakes, one at a time. Then
+`PathTracer.cpp`, in three steps.
+
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -58,7 +63,7 @@ it brings back is weighted; none of them changes this loop.
 **What it is for.** Each path starts with a camera ray: it decides which part of the scene a pixel shows.
 
 **Where it sits.** A pinhole camera: every ray starts at the camera's position. The image is a rectangle one unit in
-front of it, and each pixel's ray goes through a point of its own square: through its centre, or, with a **jitter** of
+front of it. Each pixel's ray goes through a point of its own square: through its centre, or, with a **jitter** of
 (0.25, 0.75), a quarter across and three quarters down.
 
 @figure camera
@@ -70,13 +75,13 @@ is the top, as images are stored, and column 0 the left.
 The caller gives a `forward` and an `up`, and `up` is the world's: when the camera looks down at a floor, it is not at
 right angles to `forward`. So the two [[axes]] across the image are built from them, with the **cross product**. The
 cross product of two vectors is a third at right angles to both; swapping the two turns it round. Of (a0, a1, a2) and
-(b0, b1, b2) it is (a1 b2 - a2 b1, a2 b0 - a0 b2, a0 b1 - a1 b0): forward (0, 0, -1) and up (0, 1, 0) give (1, 0, 0).
+(b0, b1, b2) it is (a1 b2 - a2 b1, a2 b0 - a0 b2, a0 b1 - a1 b0). Forward (0, 0, -1) and up (0, 1, 0) give (1, 0, 0).
 That is `right`, made unit length. The true up is then the cross product of right and forward, at right angles to
 both.
 
 **One pixel, by numbers.** Two numbers place a point on the image: `u` across, -1 at the left edge and 1 at the right,
 and `v` down, 1 at the top edge and -1 at the bottom. Pixel (2, 0) of the figure's 4 by 2 image, through its centre:
-u = 2 × (2 + 0.5) / 4 - 1 = 0.25 and v = 1 - 2 × (0 + 0.5) / 2 = 0.5. At a field of 90 degrees the top edge is
+u = 2 × (2 + 0.5) / 4 - 1 = 0.25. Its v = 1 - 2 × (0 + 0.5) / 2 = 0.5. At a field of 90 degrees the top edge is
 tan(45 degrees) = 1 above the centre, and across, u is also multiplied by the width over the height, 2. So the ray goes
 along forward + 0.5 × right + 0.5 × up = (0.5, 0.5, -1), made unit length (0.408, 0.408, -0.816).
 
@@ -84,12 +89,12 @@ along forward + 0.5 × right + 0.5 × up = (0.5, 0.5, -1), made unit length (0.4
 
 Each path goes its own random way, so a path tracer's pixel differs from run to run, and no single pixel can be checked
 against a number. Except in a **furnace**: a closed room whose every wall emits the same E and [[reflects]] the same a.
-Every step of every path then finds a wall like that, whichever way it went, so every path brings back
-E + aE + a²E + ..., the same sum, at every pixel, with no noise at all.
+Every step of every path then finds a wall like that, whichever way it went. So every path brings back
+E + aE + a²E + ..., the same sum at every pixel, with no noise.
 
 @figure furnace
 
-For n bounces the sum is E (1 - a^(n + 1)) / (1 - a), each channel on its own: Step 1's path, E 1 and a 0.5 at 2
+For n bounces the sum is E (1 - a^(n + 1)) / (1 - a), each channel on its own. Step 1's path, E 1 and a 0.5 at 2
 bounces, is 1 × (1 - 0.125) / 0.5 = 1.75. A bounce loop whose image matches it everywhere has its arithmetic right: the
 order of adding and multiplying, the number of steps, the throughput carried from one step to the next. Where a is 1 the
 formula divides 0 by 0; the sum is then E (n + 1).
@@ -123,7 +128,7 @@ framework's `FurnaceRadiance` (`renders/measure134.cpp`, built with cl, MSVC 19.
 
 Each "layer: nothing" is the validation layer's verdict on that case: it reported no error. The layer is the SDK's,
 1.4.357, the version vulkaninfo gives on this machine (`renders/mutations.out`, first line). The program's own
-**messenger**, the callback the layer reports through ([Lesson 10](lesson:10#step-9)), hears errors only, and returns
+**messenger**, the callback the layer reports through ([Lesson 10](lesson:10#step-9)), hears errors only. It returns
 VK_FALSE, so a report would not have stopped the call: it would have been printed in place of "nothing". The program
 turns on the layer's core checks only, not its synchronization validation, the part that reports two accesses nothing
 orders ([Lesson 26](lesson:26#step-2)), so it says nothing about hazards.
@@ -131,9 +136,9 @@ orders ([Lesson 26](lesson:26#step-2)), so it says nothing about hazards.
 @image 134-frame.png,134-reference.png Left: 64 samples a pixel, as given. Right: 1,024 samples a pixel, the frame the others are measured against.
 
 All 16,384 furnace pixels came out (171, 99, 64), `FurnaceRadiance` to the last of 255 steps, though their paths went
-every which way. The lit half at 64 samples has the right brightness, a mean of 0.248 against 0.249 at 1,024,
-and is noisy: 23.0 steps of 255 from the [[reference]], as a root mean square: each pixel's difference in each
-channel squared, the squares averaged, then the square root of the average.
+every which way. The lit half at 64 samples has the right brightness, a mean of 0.248 against 0.249 at 1,024. It is
+noisy, 23.0 steps of 255 from the [[reference]] as a root mean square: each pixel's difference in each channel squared,
+the squares averaged, then the square root of the average.
 
 The rays traced were exactly `PlanPathTracer`'s most, 10,485,760: in a closed box every path ran to its last bounce.
 Even a path that found the panel kept bouncing, with a throughput of 0, tracing rays that could add nothing; Lesson 142,
@@ -142,7 +147,7 @@ Russian roulette, ends paths before their last bounce.
 @details Deeper: the one path of 33.6 million that left the box
 At 1,024 samples, 3 rays fewer than the plan: one path, of pixel (209, 33) in the lit half, left the closed box at its
 second step. That step started at (0.398, 1, -0.99998), just off the back wall by Lesson 129's offset, where its first
-step had hit that wall; but at y = 1 exactly, on the ceiling's plane, and its new direction went up. The offset
+step had hit that wall. But it was at y = 1 exactly, on the ceiling's plane, and its new direction went up. The offset
 [[moves]] a point off the wall it hit, not off a second wall that meets it at an edge.
 @end
 
@@ -166,10 +171,10 @@ nearest:
 
 Summed 64 times, 0.3 comes back as 0.29999998, 76.49999 steps, under the half; `FurnaceRadiance`'s 0.30000001 is just
 over it. The GPU's 76 agrees with that, but Vulkan does not promise the GPU the same sum. The shader declares no
-rounding mode (no `RoundingModeRTE`, the execution mode that asks for round to nearest, ties to even), so each add is
-rounded to a float but not promised to the nearest ([Lesson 129](lesson:129#step-1), its Deeper box); the GPU may add
-in another order; the division by the samples may be off by 2.5 units in the last place (Vulkan-Docs 1.4.357,
-appendices/spirvenv.adoc, the table "Precision of Core SPIR-V Instructions", OpFDiv); and the store to 8 bits may give
+rounding mode (no `RoundingModeRTE`, the execution mode that asks for round to nearest, ties to even). So each add is
+rounded to a float but not promised to the nearest ([Lesson 129](lesson:129#step-1), its Deeper box). The GPU may add
+in another order. The division by the samples may be off by 2.5 units in the last place (Vulkan-Docs 1.4.357,
+appendices/spirvenv.adoc, the table "Precision of Core SPIR-V Instructions", OpFDiv). The store to 8 bits may give
 either of the two nearest steps: "Implementations should: round to nearest" (fundamentals.adoc, convertFloatToUint).
 So on another GPU a check against the furnace should allow one step at any pixel, not only where the exact answer sits
 on a half. On lavapipe the furnace needed that step only at 1 bounce, where 76.5 sits on the half, and at the one
@@ -191,17 +196,20 @@ pixel whose path left the box (case 8, below).
 | the lit half traced with the furnace's mask | all exact | black: the panel is not in it |
 
 The furnace caught every mistake in the loop's arithmetic, the first three, and none of the others. Turned the other
-way, each bounce ray starts just off the wall it hit, on the box's side, and is aimed back at it, so it meets that
-same wall again at once (one path of 2.1 million slipped out at an edge instead, case 7): in the furnace every wall is
-the same, so the answer is too; in the lit box no light arrived after the first wall. Uniform directions change how
+way, each bounce ray starts just off the wall it hit, on the box's side, and is aimed back at it. So it meets that
+same wall again at once (one path of 2.1 million slipped out at an edge instead, case 7). In the furnace every wall is
+the same, so the answer is too. In the lit box no light arrived after the first wall. Uniform directions change how
 often each direction is taken, and the furnace's walls look the same from every direction. Its one pixel off by one,
 (102, 106), is the pixel of a path that left the box at an edge, as in Step 4. The furnace checks how a path's steps
 are added up; where the rays go is for the camera's tests, and for the lessons that follow.
 
 ## Step 6 · What the framework decides {background}
 
-Four decisions, each the contract of a step of Part 3: the camera ray of Step 2 (Step 8); the bounce loop of Step 1
-and the furnace's sum of Step 3 (Step 9); the plan of a frame, its rays, memory and workgroups (Step 10).
+Four decisions, each the contract of a step of Part 3:
+
+- the camera ray of Step 2 (Step 8);
+- the bounce loop of Step 1 and the furnace's sum of Step 3 (Step 9);
+- the plan of a frame, its rays, memory and workgroups (Step 10).
 
 # Part 2 · Where the code goes
 
@@ -212,7 +220,7 @@ and the furnace's sum of Step 3 (Step 9); the plan of a frame, its rays, memory 
 | `frg/src/PathTracing/PathTracer.cpp` (new) | the camera ray; the bounce loop and the furnace; the plan | 8 to 10 |
 
 The file starts with the module's `Pch.hpp`, then `PathTracing/PathTracer.hpp`, and its functions go in the namespace
-`FRG::PathTracing`. It uses two other modules: `FRG::RayTracing` for `Vec3` (Lesson 129's: three floats in a
+`FRG::PathTracing`. It uses two other modules: `FRG::RayTracing` for `Vec3` (Lesson 129's, three floats in a
 `std::array`, with no arithmetic of its own) and `FRG::Pipelines` for Step 10's `DispatchSize`. `PathTracer.hpp` is
 given, with `PathCamera`, `Ray`, `Bounce` and `PathTracerPlan`. Run `TestEngine.bat 134` before writing anything. All
 16 tests wait, for four functions:
@@ -240,8 +248,8 @@ Ray c = CameraRay(camera, 3u, 0u, {4u, 2u}, 1.0f, 1.0f);   // c: along (0.894, 0
 ```
 
 **The contract.** The ray starts at `position` and goes, made unit length, through forward + u × tan(fov / 2) ×
-width / height × right + v × tan(fov / 2) × trueUp at the point (`x` + `jitterX`, `y` + `jitterY`),
-right and trueUp built as in Step 2.
+width / height × right + v × tan(fov / 2) × trueUp at the point (`x` + `jitterX`, `y` + `jitterY`). Right and
+trueUp are built as in Step 2.
 
 More cases, each one test's:
 
@@ -259,7 +267,7 @@ A: `b` along (0, -0.707, -0.707), down; `c` along (-0.894, 0, -0.447), left. Swa
 Q: A version takes the tangent of the whole field, degrees × pi / 180, not half of it. At a field of 50, how far above forward is the top edge?
 A: 50 degrees, where the test "The top edge is half the field of [[view]] above the centre" expects 25. Four tests fail, the GPU test among them ("camera: tan of the whole field").
 Q: `extent.width / extent.height` with no floats, for 1920 by 1080?
-A: 1: integer division drops the 0.78. A 16:9 image would then see no further to the sides than up and down. Every test whose answer depends on the width over the height uses a square image or one exactly 2:1, where the integer answer is right, so every test passes ("camera: aspect in integers (passes)"): this is checked only by reading your code.
+A: 1: integer division drops the 0.78. A 16:9 image would then see no further to the sides than up and down. Every test whose answer depends on the width over the height uses a square image or one exactly 2:1, where the integer answer is right. So every test passes ("camera: aspect in integers (passes)"): this is checked only by reading your code.
 Q: A version takes `Cross(forward, up)` as right and never makes it unit length. Looking 45 degrees down with up (0, 1, 0), how long is that right, and what is the y of pixel (0, 1) of 2 by 2, jitter (0, 0), at a field of 60?
 A: Step 2's formula gives (0.707, 0, 0): 0.707 long, where 1 is needed, so the image is narrowed to 0.707 of its width. The left edge's ray then leans further down, y -0.655, where the table's row expects -0.612: "An up vector that leans still gives a square basis" fails, alone (`renders/mutations.out`, "camera: right not normalised").
 
@@ -303,8 +311,8 @@ Vec3 f = FurnaceRadiance({0.2f, 0.2f, 0.2f}, {0.8f, 0.5f, 0.2f}, 4u);   // f: (0
 Vec3 g = FurnaceRadiance({0.5f, 0.5f, 0.5f}, {1.0f, 1.0f, 0.5f}, 3u);   // g: (2, 2, 0.9375): albedo 1, E (n + 1)
 ```
 
-**The contract.** `PathRadiance` starts with throughput (1, 1, 1) and radiance (0, 0, 0) and reads at most the smaller
-of `steps.size()` and maxBounces + 1 steps, in order: a miss adds throughput × sky and ends the path; a hit adds
+**The contract.** `PathRadiance` starts with throughput (1, 1, 1) and radiance (0, 0, 0). It reads at most the smaller
+of `steps.size()` and maxBounces + 1 steps, in order. A miss adds throughput × sky and ends the path. A hit adds
 throughput × emission, then multiplies the throughput by the albedo, channel by channel. `FurnaceRadiance` is
 E (1 - a^(n + 1)) / (1 - a) a channel, n being `maxBounces`, and E (n + 1) where that channel's albedo is exactly 1.
 
@@ -323,7 +331,7 @@ More cases, each one test's:
 Q: A version adds the emission after it multiplies the throughput by the albedo. What is the trace's `b`?
 A: (0.5, 0.5, 0.5): the wall's own light dimmed by the wall itself. In Step 5's frame that mistake gave the furnace (137, 49, 13); four tests fail (`renders/mutations.out`, "path: emission after the albedo").
 Q: A version counts maxBounces + 1 steps and never asks how many steps were given. What happens to the path of no steps?
-A: It reads `steps[0]` of an empty span, through a null pointer. Measured here, the test "A miss brings back the sky, times what survived" is reported `CRASHED` with `SIGSEGV - Segmentation violation signal` (doctest's name for Windows' access violation, 0xC0000005), and the run stops there: `6 of 20 passing.   13 not run: the run stopped at the crash.` (`renders/no-size-check.out`; the runner also builds the four craft tests, so it counts 20). Reading through a null pointer is undefined behaviour, so another build may fail another way.
+A: It reads `steps[0]` of an empty span, through a null pointer. Measured here, the test "A miss brings back the sky, times what survived" is reported `CRASHED` with `SIGSEGV - Segmentation violation signal` (doctest's name for Windows' access violation, 0xC0000005). The run stops there: `6 of 20 passing.   13 not run: the run stopped at the crash.` (`renders/no-size-check.out`; the runner also builds the four craft tests, so it counts 20). Reading through a null pointer is undefined behaviour, so another build may fail another way.
 Q: A version has no case for an albedo of exactly 1. What is the trace's `g`?
 A: (NaN, NaN, 0.9375): (1 - 1⁴) / (1 - 1) is 0 / 0. The test "A furnace that [[reflects]] everything still has an answer" fails, and so does the loop-and-furnace test ("furnace: no albedo 1 case").
 Q: `size_t(maxBounces + 1u)` for the count: what does the trace's `path` bring back at 4,294,967,295 bounces?
@@ -366,9 +374,9 @@ PathTracerPlan big = PlanPathTracer({7680u, 4320u}, 64u, 8u, {8u, 8u, 1u});
 // big.maxRaysPerFrame 19,110,297,600: more than four times 2^32
 ```
 
-**The contract.** The plan keeps `extent`, `samplesPerPixel` and `maxBounces`; its rays are width × height × samples ×
-(maxBounces + 1) and its bytes width × height × 16, both counted in 64 bits; its groups are `DispatchFor({width, height,
-1}, local)`.
+**The contract.** The plan keeps `extent`, `samplesPerPixel` and `maxBounces`. Its rays are width × height × samples ×
+(maxBounces + 1) and its bytes width × height × 16, both counted in 64 bits. Its groups are
+`DispatchFor({width, height, 1}, local)`.
 
 Each sample of each pixel is one path, of at most maxBounces + 1 rays: Step 4's closed box traced exactly `p`'s
 10,485,760. The 16 bytes are one RGBA32F texel a pixel, four 32-bit floats for the running sums. The tests also expect
@@ -383,7 +391,7 @@ A: 0, where 64 bits give 4,294,967,296, 4 GiB. The tests' largest is 530,841,600
 Q: The rays widened, but the bracket written `uint64_t(maxBounces + 1u)`. What are the rays of a 2 by 1 image, one sample a pixel, at 4,294,967,295 bounces?
 A: 0, where the answer is 8,589,934,592: the bracket is worked out on its own, in 32 bits, before the product sees it. No test asks for that many bounces ("plan: bounces + 1 in 32 bits (passes)"): checked only by reading your code.
 
-**Also required.** The three inputs copied into the plan, so a plan read later says which frame it describes: no test
+**Also required.** The three inputs copied into the plan, so a plan read later says which frame it describes. No test
 reads them back ("plan: inputs not copied (passes)"), so this is checked only by reading your code. `noexcept`, as the
 header declares it (cl: error C2382, "plan: noexcept left out").
 
@@ -452,7 +460,7 @@ only by reading.
 @box At work
 Renderer developers call a check like Step 3's a white furnace test: an object under light that is the same from every
 direction, which, if it [[reflects]] everything, vanishes into its background. A missing factor of 2 or of pi, or a
-[[material]] that gains or loses light, shows at once, before any picture is judged by eye; in a noisy picture it can
+[[material]] that gains or loses light, shows at once, before any picture is judged by eye. In a noisy picture it can
 hide for a long time.
 @end
 

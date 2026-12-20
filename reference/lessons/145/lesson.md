@@ -15,16 +15,18 @@ their y are right. Before you open a hint, say what `ReverseBits(1)` must be.
 # Before you start
 
 @outcome
-The structure ReSTIR is built on: a **reservoir**, which watches a stream of candidates and keeps one, each in
-proportion to its weight, in four numbers of memory (three to choose, and the kept candidate's target, which
-Step 2 adds); **resampled importance sampling** (RIS), which uses it to pick one
-sample of many cheap ones and shade only that; and **combining** two reservoirs as if one had seen all their
-candidates. Measured first: RIS on the CPU, from 1 candidate to 32; then, on the course's GPU, the framework's
-reservoir in GLSL, in four bands, every pixel predicted on the CPU, and four mistakes. Then `Reservoir.cpp`, in four
-steps.
+The structure ReSTIR is built on:
 
-**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
-tested.
+- a **reservoir**, which watches a stream of candidates and keeps one, each in proportion to its weight, in four
+  numbers of memory (three to choose, and the kept candidate's target, which Step 2 adds);
+- **resampled importance sampling** (RIS), which uses it to pick one sample of many cheap ones and shade only that;
+- **combining** two reservoirs as if one had seen all their candidates.
+
+Measured first: RIS on the CPU, from 1 candidate to 32; then, on the course's GPU, the framework's reservoir in GLSL,
+in four bands, every pixel predicted on the CPU, and four mistakes. Then `Reservoir.cpp`, in four steps.
+
+**Time:** about two and a half hours. Ten minutes of warm-up, forty of reading with measurements, then four steps,
+each tested.
 
 @figure route
 
@@ -35,7 +37,7 @@ tested.
 ## Step 1 · One of many, in three numbers {background}
 
 **What it is for.** A renderer often has to choose one thing of many by weight: one light of a thousand, in proportion
-to its power, so that the one shadow ray it can afford goes where most light is. The plain way stores every weight,
+to its power. So the one shadow ray it can afford goes where most light is. The plain way stores every weight,
 adds them up, and searches the running total. A **reservoir** chooses in one pass and in constant memory: it sees each
 **candidate** once and then forgets it.
 
@@ -59,7 +61,7 @@ seen. Step 2 adds a fourth.
 **What it is for.** An **estimate** ([Lesson 136](lesson:136#step-1), Step 1) averages random samples of a function `f`.
 It is **unbiased** when its mean, what it comes to on average, is the integral of `f`; its **spread** is how far one
 sample strays from that mean. [Lesson 137](lesson:137#step-2), Step 2, drew its samples from a **pdf**, a function that
-says how likely each value is to be drawn, and divided each sample by it: a pdf shaped like `f` gives a small spread.
+says how likely each value is to be drawn, and divided each sample by it. A pdf shaped like `f` gives a small spread.
 Often no such pdf can be drawn from. A light's contribution, with its shadow, is known only once a ray has been traced.
 
 **Where it sits.** RIS needs a cheap **target**, written `p_hat`: a guess that follows `f` roughly and can be
@@ -129,11 +131,16 @@ Measured on the CPU (the last line of Step 3's output), two reservoirs of 4, com
 
 The same program runs a compute shader, `reservoir.comp`: the framework's reservoir written out in GLSL, for this
 measurement only. It holds this lesson's answer in GLSL, so it is not in your copy. Each pixel of a 256 by 128 image
-draws its numbers with [Lesson 139](lesson:139#step-10)'s `PixelRng`, in the same order as the C++, in four bands of
-64 columns: A, one of four candidates of weights 1, 2, 3 and 4, shown as `(kept + 0.5) / 4`; B, Step 2's RIS with 8
-candidates; C, one plain sample; D, two reservoirs of 4 combined. The GPU is lavapipe,
-`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software on the CPU, under validation layer 1.4.357, the one installed
-here (`renders/mutations.out` names it on its first line).
+draws its numbers with [Lesson 139](lesson:139#step-10)'s `PixelRng`, in the same order as the C++. Four bands of 64
+columns:
+
+- A, one of four candidates of weights 1, 2, 3 and 4, shown as `(kept + 0.5) / 4`;
+- B, Step 2's RIS with 8 candidates;
+- C, one plain sample;
+- D, two reservoirs of 4 combined.
+
+The GPU is lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software on the CPU, under validation layer
+1.4.357, the one installed here (`renders/mutations.out` names it on its first line).
 
 @terminal renders/make.out 9-21
 
@@ -146,7 +153,7 @@ that one was a single step off.
 @details Deeper: the one pixel a step off
 Pixel (137, 124), in band C, is one plain sample `x` squared. Its value times 255 is 254.500008 on the CPU, worked out
 in double: just past the middle between 254 and 255, so the CPU predicts 255. The shader's store to the 8-bit image
-multiplies by 255 in float, where the same value gives exactly 254.5, a tie, and Vulkan lets that conversion return
+multiplies by 255 in float, where the same value gives exactly 254.5, a tie. Vulkan lets that conversion return
 either neighbour (Vulkan-Docs 1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point"). The product `x`
 times `x` may also round either way (Step 6's Deeper box). Both are allowed. The shader's float was not read back, so
 which one gave 254 was not measured. No pixel came out further.
@@ -171,8 +178,8 @@ Synchronization validation was not turned on.
 - **The weight after the test**: the newcomer meets a sum without itself. Candidate 0 meets a sum of 0 and is always
   kept; candidate 1 meets 1 and is kept whenever `u x 1 < 2`, which is always; so is candidate 2, `u x 3 < 3`. Only
   candidate 3 is a real choice, `u x 6 < 4`: two times in three.
-- **`W` without `M`**: `W` is the sum over `M x p_hat`, and without the `M` the estimate is `M` times too large: band B,
-  8 times. In band D each reservoir of 4 is four times too heavy when combined, and the combined one is finalised
+- **`W` without `M`**: `W` is the sum over `M x p_hat`, and without the `M` the estimate is `M` times too large, in band
+  B 8 times. In band D each reservoir of 4 is four times too heavy when combined, and the combined one is finalised
   without its 8: 32 times.
 - **The other's `M` left out**: each reservoir offered weighs a quarter of the weights it saw, so the combined sum is a
   quarter of what it should be, and `W` with it.
@@ -312,7 +319,7 @@ A: The second: NaN, where 0 was due ("finalize: no count guard").
 
 **Also required.** `noexcept`, as in Step 8: one comparison and one guarded division cannot throw. A finalise that also
 clears the sum fails only the GPU test, which compares your sum after finalising with the GPU's ("finalize: the sum
-cleared as well"); on a machine with no Vulkan device, where that test is skipped, this is checked only by reading.
+cleared as well"). On a machine with no Vulkan device, where that test is skipped, this is checked only by reading.
 
 **Write** `FinalizeReservoir`.
 
@@ -475,8 +482,12 @@ the combine (Step 10), checked only by reading.
 
 @box At work
 ReSTIR, in the 2020 paper and in the renderers built on it since, keeps a reservoir like this one for every pixel:
-candidates from the lights, resampled with a target that leaves out the shadow ray, combined across neighbours and
-frames, and one shadow ray for the sample that survives. Lesson 146 builds the first part of it.
+
+- candidates from the lights, resampled with a target that leaves out the shadow ray;
+- combined across neighbours and frames;
+- one shadow ray for the sample that survives.
+
+Lesson 146 builds the first part of it.
 @end
 
 # Where this shows up next

@@ -19,13 +19,13 @@ its points can land.
 Two ways to draw a direction, each good where the other is bad: from the BRDF's lobe, as in Lesson 137, and from the
 light, as in Lesson 140. **Multiple importance sampling** (MIS) draws one direction each way and weighs both with the
 **balance heuristic**: each sample over the sum of both pdfs at its own direction. Measured first, on the course's GPU
-(lavapipe, a software GPU), with a program in plain Vulkan: a glossy floor under a small sun and under a large light,
-where each single strategy fails once and MIS never does. Then two apps of yours on your framework, checked by
+(lavapipe, a software GPU), with a program in plain Vulkan: a glossy floor under a small sun and under a large light.
+Each single strategy fails once there, and MIS never does. Then two apps of yours on your framework, checked by
 `RunApps`. App A follows Eric Veach's test scene: four metal plates, sharp to rough, under four round lights, small to
 large, seen three times side by side, by BRDF sampling, by light sampling, and by MIS. App B takes MIS apart: a white
 ball under a sunset sky, its estimate on the left, and beside it, from the same numbers, what each strategy brought.
 
-**Time:** about four hours: ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -49,19 +49,19 @@ region's spread, the standard deviation of its pixels' brightness, is all noise.
   from the lobe lands in the sun 1.9% of the time, and then brings back about 24: `f x L_e x cos(theta) / pdf` is
   `0.5 x 6 / 5 x 40 x cos(theta)` for the lobe's directions.
 - **Bottom**: a 60-degree light, `L_e` 1, over a sharp lobe, `n` 256: exact 0.5. The BRDF is the sharp part. A direction
-  from the light is uniform over a cone of 60 degrees, and brings back `64.5 x cos(theta)^257`: above 1 only within 10.3
-  degrees of the normal, for 3.2% of the light's directions, and up to 64.5 there.
+  from the light is uniform over a cone of 60 degrees. It brings back `64.5 x cos(theta)^257`: above 1 only within
+  10.3 degrees of the normal, for 3.2% of the light's directions, and up to 64.5 there.
 
-The numbers Steps 1 to 4 and their figures work out by hand (1.9%, 10.3 degrees, the pdfs and shares of Step 2, 54.3%,
-12.2%, 263) are worked out again by `renders/worked.py`; its output is `renders/worked.out`.
+Steps 1 to 4 and their figures work some numbers out by hand: 1.9%, 10.3 degrees, the pdfs and shares of Step 2,
+54.3%, 12.2% and 263. `renders/worked.py` works them out again; its output is `renders/worked.out`.
 
-Each strategy is right on average in both rows: [Lesson 135](lesson:135#step-3) measured two pdfs, uniform and
-cosine-weighted, that both were (Step 3 there), and so is any pdf that is above 0 wherever the light can arrive. But
-each is quiet only where its own pdf follows the sharp part.
+Each strategy is right on average in both rows. [Lesson 135](lesson:135#step-3) measured two pdfs, uniform and
+cosine-weighted, that both were (Step 3 there), and so is any pdf above 0 wherever the light can arrive. But each is
+quiet only where its own pdf follows the sharp part.
 
 ## Step 2 · Both at once: the balance heuristic {background}
 
-Draw one direction from the lobe and one from the light, and divide each sample's `g = f x L_i x cos(theta)` not by the
+Draw one direction from the lobe and one from the light. Divide each sample's `g = f x L_i x cos(theta)` not by the
 pdf it came from but by the sum of both pdfs, each taken at that sample's own direction:
 
 ```
@@ -76,17 +76,17 @@ together average the integral of `g`. That needs only that one pdf or the other 
 
 Why it is quiet: where one pdf is far larger than the other, that strategy gets nearly all the weight, and a sample the
 other strategy drew there counts for little. In the top row the light's pdf inside the sun is 41.8, the lobe's at most
-0.80: the light's share is 0.98, and a lobe direction that hits the sun brings back 0.440 to 0.448, not 24 (worked out
-at the end of `renders/make.out`, shown in Step 4). In the bottom row the lobe's pdf at the top of the lobe is
-40.9, the light's 0.318:
+0.80. The light's share is 0.98. A lobe direction that hits the sun brings back 0.440 to 0.448, not 24 (worked out at
+the end of `renders/make.out`, shown in Step 4). In the bottom row the lobe's pdf at the top of the lobe is 40.9, the
+light's 0.318:
 
 @figure weights
 
 ## Step 3 · Measured: the six cells {background}
 
-Part 1's shader, `renders/shaders/shader.comp`, 384 by 256, 16 pairs a pixel, 32 rays, then 64 pairs; each cell's mean
-and spread taken as `RunApps`' checks take a region's, its pixels at white and at black, and its root mean square off
-the exact value (`renders/measure141.cpp`; everything it printed is in `renders/make.out`):
+Part 1's shader, `renders/shaders/shader.comp`, at 384 by 256, 16 pairs a pixel, 32 rays, then 64 pairs. Each cell
+gives its mean and spread, taken as `RunApps`' checks take a region's, its pixels at white and at black, and its root
+mean square off the exact value. Everything `renders/measure141.cpp` printed is in `renders/make.out`:
 
 @terminal renders/make.out 1-24
 
@@ -132,12 +132,12 @@ and Step 6 measures how far other numbers, and a GPU that rounds another way, mo
   integrating them over the cone (`renders/measure141.cpp`; shown below the list).
 - **The other pdf at the other direction**: at a direction the two weights no longer add up to 1: wrong on top, 0.4556,
   and more than twice as noisy below, 0.0550 against 0.0234.
-- **The light's pdf over the hemisphere**: 263 times too small, `1 / (1 - cos 5 degrees)`: the top row white in both
-  columns that use it.
+- **The light's pdf over the hemisphere**: 263 times too small, `1 / (1 - cos 5 degrees)`. The top row is white in
+  both columns that use it.
 - **The lobe's pdf with n**: 257 / 256 too large in the bottom row, 0.5020 where 0.5 belongs, less than one step of
   8-bit colour. In the top row, where n is 4, every BRDF sample is 5 / 4 too large: that cell's spread grew from 0.4137
-  to 0.4752. At Lesson 137's exponent, 64, it is 65 / 64, 1.6%, a single step of 8-bit colour: there a range of 0.240 to
-  0.249 sees it on a GPU that rounds a stored colour to the nearest step or up, and not on one that rounds down
+  to 0.4752. At Lesson 137's exponent, 64, it is 65 / 64, 1.6%, a single step of 8-bit colour. There a range of 0.240
+  to 0.249 sees it on a GPU that rounds a stored colour to the nearest step or up, not on one that rounds down
   ([Lesson 137](lesson:137#step-4), Step 4).
 
 The shares, worked out, with the bottom row's: there the lobe's sample alone adds the light's 0.0187, 0.5 + 0.0187 =
@@ -148,15 +148,15 @@ The shares, worked out, with the bottom row's: there the lobe's sample alone add
 ## Step 5 · Two apps: Veach's plates, and the weights seen {background}
 
 Steps 1 to 4 measured one floor under one light, with a program in plain Vulkan. Now two apps of yours, on your
-framework, take MIS to a whole scene and then take it apart.
+framework, take MIS to a whole scene, then take it apart.
 
-**App A, Veach's plates.** After the scene Eric Veach and Leonidas Guibas drew in 1995 to show MIS: glossy plates, one
-behind the other, from sharp to rough, and above and behind them round lights in a row, from small to large. Here
-there are four of each; the plates are metal, sharp at the back and rough at the front, and the four lights send out
-the same power, so the small ones are bright and the large ones dim. Each plate shows each light's image: on the sharp
-plates a small light is a bright dot and a large one a disc; on the rough plates each light is a broad glow. The plates
-are [Lesson 39](lesson:39#step-9)'s microfacet model (Step 9 there), metal, with no diffuse part. Three panels of the
-same camera, 768 by 256, 32 pairs of directions a pixel, each pair two rays:
+**App A, Veach's plates.** After the scene Eric Veach and Leonidas Guibas drew in 1995 to show MIS. It has glossy
+plates, one behind the other, from sharp to rough. Above and behind them is a row of round lights, from small to
+large. Here there are four of each. The plates are metal, sharp at the back and rough at the front. The four lights
+send out the same power, so the small ones are bright and the large ones dim. Each plate shows each light's image: on
+the sharp plates a small light is a bright dot and a large one a disc; on the rough plates each light is a broad glow.
+The plates are [Lesson 39](lesson:39#step-9)'s microfacet model (Step 9 there), metal, with no diffuse part. Three
+panels of the same camera, 768 by 256, 32 pairs of directions a pixel, each pair two rays:
 
 - On the **left**, **BRDF sampling**: both directions of a pair drawn from the plate's GGX lobe, as
   [Lesson 137](lesson:137#step-12)'s App A drew them (Step 12 there).
@@ -165,22 +165,25 @@ same camera, 768 by 256, 32 pairs of directions a pixel, each pair two rays:
 - On the **right**, **MIS**: one direction of each kind, each over the sum of both pdfs at its own direction.
 
 Which strategy carries a highlight depends on the plate and the light. At the centre of each light's image in each
-plate, the lobe's pdf and the light strategy's pdf of the direction to the light, and the lobe's share (worked out from
-the scene's numbers by the figure itself, `diagrams.py`):
+plate: the lobe's pdf and the light strategy's pdf of the direction to the light, and the lobe's share. The figure
+itself works them out from the scene's numbers (`diagrams.py`):
 
 @figure plates
 
-So the left panel is right on the sharp plates and speckled on the rough ones, where the small lights' images are
-found by one lobe direction in thousands; the middle panel is the other way round; the right panel is right on all
-four.
+So the left panel is right on the sharp plates and speckled on the rough ones, where one lobe direction in thousands
+finds the small lights' images. The middle panel is the other way round. The right panel is right on all four.
 
 **App B, the weights seen.** [Lesson 137](lesson:137#step-5)'s App B (Step 5 there): a white ball under a sunset sky
-held in a map of 256 by 128 texels, a small sun 12 degrees above the horizon holding 0.367 of the map's light. That
+held in a map of 256 by 128 texels. A small sun 12 degrees above the horizon holds 0.367 of the map's light. That
 lesson estimated the ball once with cosine-weighted directions and once with directions drawn from the map's light,
 and found each better on one side. Here each pixel draws a pair, one of each, weighed by the balance heuristic. The
-picture shows three panels of the same ball, from the same random numbers, pixel for pixel: the estimate on the left;
-in the middle only what the cosine-weighted directions brought, each times its weight; on the right only what the
-map's directions brought. The middle and the right add up to the left.
+picture shows three panels of the same ball, from the same random numbers, pixel for pixel:
+
+- on the left, the estimate;
+- in the middle, only what the cosine-weighted directions brought, each times its weight;
+- on the right, only what the map's directions brought.
+
+The middle and the right add up to the left.
 
 @figure shares
 
@@ -189,11 +192,11 @@ map's directions brought. The middle and the right add up to the left.
 ## Step 6 · Measured: other seeds {background}
 
 Step 3 said a check of a noisy picture is a range. Both apps take a `--seed`, mixed into every pixel's random numbers.
-Each finished app was built once against the course's [[reference]] framework and run as `RunApps` runs it with the
-seeds 1 to 20 and with its default, 141, each region check read as `RunApps` reads it; then with its default seed and
-every pixel stored already rounded down to an 8-bit level, and rounded up, since the specification (Vulkan-Docs
-1.4.357) says a GPU "should round to nearest", not that it must. Every run, each value with its check's range, is in
-`renders/seeds.out`:
+Each finished app was built once against the course's [[reference]] framework. It ran as `RunApps` runs it with the
+seeds 1 to 20 and with its default, 141, each region check read as `RunApps` reads it. The specification
+(Vulkan-Docs 1.4.357) says a GPU "should round to nearest", not that it must. So each app then ran with its default
+seed and every pixel stored already rounded down to an 8-bit level, and rounded up. Every run, each value with its
+check's range, is in `renders/seeds.out`:
 
 @terminal renders/seeds.out 1-3
 
@@ -201,16 +204,28 @@ every pixel stored already rounded down to an 8-bit level, and rounded up, since
 
 @terminal renders/seeds.out 47-48
 
-Over the 21 runs of App A every region stayed inside its range: in the sharpest plate under the largest light, the
-left panel from 0.4797 to 0.4801 (0.46 to 0.5), the middle panel's spread from 0.1228 to 0.1993 (at least 0.06), the
-right panel from 0.4792 to 0.4807 (0.46 to 0.5) and its spread from 0.0072 to 0.0084 (at most 0.03); in the roughest
-plate under the smallest light, the left panel's spread from 0.0782 to 0.1562 (at least 0.045), the middle panel from
-0.0662 to 0.0694 and the right from 0.0664 to 0.0704 (0.06 to 0.08), the right's spread from 0.0317 to 0.0372 (at
-most 0.06). App B's too: the sunlit side from 0.5774 to 0.5862 (0.55 to 0.62) and its spread from 0.0780 to 0.0840
-(0.06 to 0.12); the side in shadow from 0.2388 to 0.2416 (0.22 to 0.26); the cosine share from 0.1842 to 0.1860 (0.16
-to 0.21); the map's share on the sunlit side from 0.3928 to 0.4022 (0.36 to 0.44) and on the side in shadow from 0.0573
-to 0.0591 (0.04 to 0.08). Rounded down or up, every mean [[moved]] by at most 0.0021, about half a step of 8-bit colour,
-and every spread by at most 0.0005; every check passed.
+Over the 21 runs of App A every region stayed inside its range. In the sharpest plate under the largest light:
+
+- the left panel from 0.4797 to 0.4801 (0.46 to 0.5);
+- the middle panel's spread from 0.1228 to 0.1993 (at least 0.06);
+- the right panel from 0.4792 to 0.4807 (0.46 to 0.5) and its spread from 0.0072 to 0.0084 (at most 0.03).
+
+In the roughest plate under the smallest light:
+
+- the left panel's spread from 0.0782 to 0.1562 (at least 0.045);
+- the middle panel from 0.0662 to 0.0694 and the right from 0.0664 to 0.0704 (0.06 to 0.08);
+- the right's spread from 0.0317 to 0.0372 (at most 0.06).
+
+App B's regions too:
+
+- the sunlit side from 0.5774 to 0.5862 (0.55 to 0.62) and its spread from 0.0780 to 0.0840 (0.06 to 0.12);
+- the side in shadow from 0.2388 to 0.2416 (0.22 to 0.26);
+- the cosine share from 0.1842 to 0.1860 (0.16 to 0.21);
+- the map's share on the sunlit side from 0.3928 to 0.4022 (0.36 to 0.44) and on the side in shadow from 0.0573 to
+  0.0591 (0.04 to 0.08).
+
+Rounded down or up, every mean [[moved]] by at most 0.0021, about half a step of 8-bit colour, and every spread by at
+most 0.0005; every check passed.
 
 The ranges that read a speckled panel are wide, because specks come and go with the numbers: the left panel's spread
 in the roughest plate went from 0.0782 to 0.1562 over the 21 seeds. Each such range ends where the right strategy's
@@ -235,9 +250,14 @@ Two of them, as `RunApps` captured them:
 
 @image 141-a06-mis-left-out.png,141-b05-weights-swapped.png Left: App A with MIS left out, one sample of each averaged, each over its own pdf (run a06): the right panel speckled where either single strategy is. Right: App B with the weights swapped (run b05): the cosine directions now carry the sun, in specks.
 
-Four changes pass every check, each for a reason said where its code is written: the power heuristic (a07), no shadow
-ray (a14), the map's pdf without `sin(theta)` (b08), and each pixel's stream taken from its place in the whole picture
-(b15). The By-hand answers name the runs; the tables have all of them.
+Four changes pass every check, each for a reason said where its code is written:
+
+- the power heuristic (a07);
+- no shadow ray (a14);
+- the map's pdf without `sin(theta)` (b08);
+- each pixel's stream taken from its place in the whole picture (b15).
+
+The By-hand answers name the runs; the tables have all of them.
 
 @details Deeper: every run, by lesson
 The lesson is the one each mistake belongs to: this lesson's (141), or an older one the apps use. A run named a..
@@ -294,13 +314,13 @@ changes App A, b.. App B.
 | `Apps/141a/Source/` (new) | `main.cpp`, `VeachScene.hpp`, `VeachScene.cpp`, `Shaders/plates.comp` | 9 to 14 |
 | `Apps/141b/Source/` (new) | `main.cpp`, `SkyWeights.hpp`, `SkyWeights.cpp`, `Shaders/weights.comp` | 15 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each README gives its shader's first lines and every constant: the set, the push
-constants and the scene's numbers are the contract between the shader and its app, and the numbers the checks read the
-picture by.
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. Each README gives its shader's first lines and every constant. The set, the push
+constants and the scene's numbers are the contract between the shader and its app, and the numbers the checks read
+the picture by.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. App A uses [Lesson 140](lesson:140)'s light sampling and
 [Lesson 39](lesson:39)'s microfacet BRDF, whose lobe it draws from as [Lesson 137](lesson:137) did. App B uses
 [Lesson 137](lesson:137)'s directions drawn from a map's light and [Lesson 139](lesson:139)'s streams of random
@@ -316,8 +336,11 @@ anything:
 
 ## Step 9 · App A: the app, its options, and a device that can trace {quick sim=9}
 
-App A's first form runs: two options of its own, a device that can build acceleration structures and ask ray queries,
-and a frame that clears the whole target to a dark grey until Step 11 draws:
+App A's first form runs:
+
+- two options of its own;
+- a device that can build acceleration structures and ask ray queries;
+- a frame that clears the whole target to a dark grey until Step 11 draws.
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                           // the stand-in until Step 11 draws
@@ -335,20 +358,24 @@ the command line after the constructor and before `Setup` ([Lesson 37](lesson:37
 the work of a frame. The seed is mixed into every pixel's random numbers, so that a run can be repeated exactly, or
 with other numbers (Step 6).
 
-The device is the one Lesson 140's App A made ([Lesson 140](lesson:140#step-9), Step 9): a `DeviceFeatureSet` with
-`ComputeOperations()`; the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the
-queries, and `VK_KHR_deferred_host_operations`, which the first requires; the features `accelerationStructure`,
-`rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by address. Drawing, on by default,
-stays asked for: Step 11's blit needs a queue that can draw (`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A GPU
-without one of them is not chosen; a device that cannot be made comes back from `Setup` as an error, which the
-framework logs before it ends the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured a
-device without `rayQuery`: the layer reports at the shader's module and stage 4 stops
-([Lesson 126](lesson:126#step-6), Step 6, its run a19).
+The device is the one Lesson 140's App A made ([Lesson 140](lesson:140#step-9), Step 9):
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+- a `DeviceFeatureSet` with `ComputeOperations()`;
+- the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the queries, and
+  `VK_KHR_deferred_host_operations`, which the first requires;
+- the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its
+  inputs by address.
+
+Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw
+(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A GPU without one of them is not chosen. A device that cannot be made
+comes back from `Setup` as an error, which the framework logs before it ends the run with code 1
+([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured a device without `rayQuery`: the layer reports at the
+shader's module and stage 4 stops ([Lesson 126](lesson:126#step-6), Step 6, its run a19).
+
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`).
+After the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::VeachScene`, final, in `Source/VeachScene.hpp` and `Source/VeachScene.cpp`,
 `main.cpp` only running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). One `Submit` a frame. No
@@ -369,9 +396,9 @@ call its setters, then move it into the function that keeps it.
 ## Step 10 · The plates and the lights: eight instances {think sim=10}
 
 `Setup` gains a step `"scene"`, which builds what the rays will meet: two bottom levels, a square and a ball, and one
-top level of eight [[instances]]: the four plates, custom indices 0 to 3, far to near, and the four lights, 4 to 7,
-small to large, as the README's table gives them. The far plate and the largest light, as their transforms take the
-square and the ball:
+top level of eight [[instances]]. These are the four plates, custom indices 0 to 3, far to near, and the four lights,
+4 to 7, small to large, as the README's table gives them. The far plate and the largest light, as their transforms
+take the square and the ball:
 
 ```
 const glm::mat4 one{1.f};
@@ -385,24 +412,31 @@ glm::vec4 top = light * glm::vec4{0.f, 1.f, 0.f, 1.f};     // (3, 5.9, -3.5): th
 
 A matrix product acts on a point from the right: the square is scaled to 6.4 by 1.2 first, turned next, and [[moved]]
 to its centre last. A turn about x by a positive angle takes +y towards +z, the camera's side, so a plate's normal is
-(0, cos, sin) of its turn; each turn makes its plate face half-way between the camera and the row of lights, so that
+(0, cos, sin) of its turn. Each turn makes its plate face half-way between the camera and the row of lights, so that
 every light's image lands across the middle of every plate. `glm::mat4` keeps its 16 floats column by column, and
 `AsInstanceDesc` takes them in that order: `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) packs them into
 the record's rows.
 
 **The contract.** `"scene"` builds one bottom level of `Common::MakePlane(2, 1)`, the square, one of
-`Common::MakeSphere(1, 64, 32)`, the ball, and one top level of eight records: plate i the square with its transform
-and custom index i, light i the ball scaled by its radius, [[moved]] to its centre, with custom index 4 + i. It keeps
-the three structures as members, logs `the scene: 8 instances, 4 plates and 4 lights, a top level of N bytes`, and
-returns `InvalidArgument` for a mesh `ValidateTriangles` finds a problem in or a record `MakeInstance` refuses, and a
-failed build as it was.
+`Common::MakeSphere(1, 64, 32)`, the ball, and one top level of eight records:
 
-Each mesh is built as Lesson 140's App A built its square and ball ([Lesson 140](lesson:140#step-10), Step 10): its
-vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address; a
-`TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
-`ValidateTriangles`; `DescribeTriangles`; and `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10). The
-shader learns what a ray met from the custom index: below 4 a plate, 4 or more a light. The lights are in the scene, so
-a direction from a plate's lobe finds a light by meeting it, and the camera sees them.
+- plate i, the square with its transform and custom index i;
+- light i, the ball scaled by its radius, [[moved]] to its centre, with custom index 4 + i.
+
+It keeps the three structures as members, logs `the scene: 8 instances, 4 plates and 4 lights, a top level of N
+bytes`, and returns `InvalidArgument` for a mesh `ValidateTriangles` finds a problem in or a record `MakeInstance`
+refuses, and a failed build as it was.
+
+Each mesh is built as Lesson 140's App A built its square and ball ([Lesson 140](lesson:140#step-10), Step 10):
+
+- its vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address;
+- a `TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
+- `ValidateTriangles`;
+- `DescribeTriangles`;
+- `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10).
+
+The shader learns what a ray met from the custom index: below 4 a plate, 4 or more a light. The lights are in the
+scene, so a direction from a plate's lobe finds a light by meeting it, and the camera sees them.
 
 @byhand
 Q: The far plate's other corner, the square's (-1, 0, -1)?
@@ -447,28 +481,34 @@ glm::vec2 screen = (glm::vec2{192.f, 109.f} + 0.5f) / glm::vec2{256.f, 256.f} * 
 glm::vec3 view = glm::normalize(forward + screen.x * 0.25f * glm::vec3{1.f, 0.f, 0.f} - screen.y * 0.25f * up);  // (0.125, -0.248, -0.961)
 ```
 
-A panel is a third of the width, 256 pixels; a pixel's x less its panel's start gives the three panels the same
+A panel is a third of the width, 256 pixels. A pixel's x less its panel's start gives the three panels the same
 [[view]], from `kEye` (0, 7, 18) towards `kTarget` (0, 1.9, 0.8), above the plates and looking down at them. The
-camera's right is +x and its up the cross product of right and forward; the screen runs from -1 to 1 across the panel,
-times `kTanHalf`, 0.25, and its y is turned, since image rows count down from the top.
+camera's right is +x and its up the cross product of right and forward. The screen runs from -1 to 1 across the
+panel, times `kTanHalf`, 0.25. Its y is turned, since image rows count down from the top.
 
 **The contract.** `"picture"` returns `InvalidArgument` if the width is not three times the height, or for 0 samples;
 else makes an image of the target's size, `R8G8B8A8_UNORM`, storage and transfer-source usage, named `"picture"`.
-`"pipeline"` makes the set (the picture at binding 0 in `GENERAL`, the top level at binding 1), the groups, checked by
-`ValidateDispatch` (`NotSupported` with its first problem), logs `X x Y groups of 8 x 8; N pairs of directions a
-pixel`, and the compute pipeline from `Shaders/plates.comp` with 8 bytes of push constants. Each frame: the picture
-from `UNDEFINED` to `GENERAL`; the pipeline, the set, the push constants `{samples, seed}`, the dispatch; the picture to
-`TRANSFER_SRC_OPTIMAL`; the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`; a `VK_FILTER_NEAREST` blit of the whole
-picture onto the whole target; the target to `FinalLayout()`; one `Submit`. `plates.comp` starts with the README's
-first lines and constants, and stores for each pixel what its ray meets: a light its `kLightLight`, a plate `kF0` times
-0.25, nothing black, each channel at most 1.
+`"pipeline"` makes the set (the picture at binding 0 in `GENERAL`, the top level at binding 1) and the groups, checked
+by `ValidateDispatch` (`NotSupported` with its first problem). It logs `X x Y groups of 8 x 8; N pairs of directions a
+pixel` and makes the compute pipeline from `Shaders/plates.comp` with 8 bytes of push constants. Each frame:
+
+- the picture from `UNDEFINED` to `GENERAL`;
+- the pipeline, the set, the push constants `{samples, seed}`, the dispatch;
+- the picture to `TRANSFER_SRC_OPTIMAL`;
+- the target from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`;
+- a `VK_FILTER_NEAREST` blit of the whole picture onto the whole target;
+- the target to `FinalLayout()`;
+- one `Submit`.
+
+`plates.comp` starts with the README's first lines and constants, and stores for each pixel what its ray meets: a
+light its `kLightLight`, a plate `kF0` times 0.25, nothing black, each channel at most 1.
 
 A compute shader writes through a storage image. With `--window` the target is a swapchain image, made for drawing and
 copying only ([Lesson 37](lesson:37#step-16), Step 16): so the shader writes a picture of its own and a blit copies it,
 pixel for pixel. One invocation a pixel: `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) rounds the groups of 8
 by 8 up; `ValidateDispatch` (Step 11 there) checks them against the limits `QueryComputeLimits` (Step 10 there) reads
 from the physical device. What a ray meets is found as Lesson 140's App A found it: a query walked with
-`rayQueryProceedEXT` until it returns false ([Lesson 126](lesson:126#step-11), Step 11); nothing committed is -1, else
+`rayQueryProceedEXT` until it returns false ([Lesson 126](lesson:126#step-11), Step 11). Nothing committed is -1, else
 the committed [[instance]]'s custom index, with the distance.
 
 @byhand
@@ -477,7 +517,7 @@ A: The right panel, 2, at x 704 - 512 = 192 within it: the same `screen` and the
 Q: Where does that ray meet the scene?
 A: The far plate, at distance 20.2, at (2.52, 2.00, -1.40): 2.52 to the right of its centre, below the largest light at x = 3. Step 12 follows it on.
 Q: At this step every region the checks read comes out 0.2078. Why that number?
-A: `kF0` times 0.25 is (0.2125, 0.2125, 0.2), stored as the bytes 54, 54 and 51; a check reads a pixel's brightness as (r + g + b) / 3 / 255, 159 / 765 = 0.2078. Two checks pass by accident: a spread of at most 0.03 and one of at most 0.06 hold for a flat grey (`renders/stepregions.out`).
+A: `kF0` times 0.25 is (0.2125, 0.2125, 0.2), stored as the bytes 54, 54 and 51. A check reads a pixel's brightness as (r + g + b) / 3 / 255, 159 / 765 = 0.2078. Two checks pass by accident: a spread of at most 0.03 and one of at most 0.06 hold for a flat grey (`renders/stepregions.out`).
 Q: No `rayQueryProceedEXT`?
 A: Stage 3 stops: "Every ray query is walked through the scene" (run a20). A query commits nothing until it is walked.
 Q: `--samples 0`, or `--width 512 --height 256`?
@@ -512,23 +552,32 @@ What do you take away from a pixel's x to get its x within its panel?
 
 `plates.comp` again: every plate pixel's light, estimated by BRDF sampling, in all three panels for now.
 
-**The maths, whole.** Every number a pixel needs comes from its own stream: Lesson 139's PCG ported to GLSL as the
-README gives it (`PcgHash`, and a stream's `NextUint` and `NextFloat`, [Lesson 139](lesson:139#step-9), Step 9), the
-stream `PixelRng(x, y, width, push.seed)` of one pixel ([Lesson 139](lesson:139#step-10), Step 10), made once, every
-number drawn from it in order, the state passed `inout`.
+**The maths, whole.** Every number a pixel needs comes from its own stream:
 
-Every ray from a plate starts at `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8): the point [[moved]]
-off its plate by a number of float steps, so that the ray does not meet the plate it starts on. Lesson 132's apps port
-it to GLSL ([Lesson 132](lesson:132#step-12), Step 12).
+- Lesson 139's PCG ported to GLSL as the README gives it (`PcgHash`, and a stream's `NextUint` and `NextFloat`,
+  [Lesson 139](lesson:139#step-9), Step 9);
+- the stream `PixelRng(x, y, width, push.seed)` of one pixel ([Lesson 139](lesson:139#step-10), Step 10), made once;
+- every number drawn from it in order, the state passed `inout`.
 
-The plate's BRDF is [Lesson 39](lesson:39#step-9)'s specular model (Step 9 there), a metal with no diffuse part:
-`a` is the roughness squared; GGX's `D(n.h) = a^2 / (pi ((n.h)^2 (a^2 - 1) + 1)^2)`; Smith's `G`, one factor
-`c / (c (1 - k) + k)` for the light and one for the eye, with `k = (roughness + 1)^2 / 8`; Schlick's `F` of `h . v`;
-`f = D G F / max(0.001, 4 (n.l)(n.v))`.
+Every ray from a plate starts at `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8). It is the point
+[[moved]] off its plate by a number of float steps, so that the ray does not meet the plate it starts on. Lesson 132's
+apps port it to GLSL ([Lesson 132](lesson:132#step-12), Step 12).
 
-A direction from the lobe, as [Lesson 137](lesson:137#step-12)'s App A drew it (Step 12 there): from the next number
-`u`, a facet normal `h` at `cos(theta_h) = sqrt((1 - u) / (1 + (a^2 - 1) u))` from the normal, at a whole turn times the
-next number about it; then `l = reflect(-v, h)`, the way from the eye mirrored about `h`. Facet normals come with the
+[Lesson 39](lesson:39#step-9)'s specular model (Step 9 there) is the plate's BRDF, a metal with no diffuse part:
+
+- `a` is the roughness squared;
+- GGX's `D(n.h) = a^2 / (pi ((n.h)^2 (a^2 - 1) + 1)^2)`;
+- Smith's `G`, one factor `c / (c (1 - k) + k)` for the light and one for the eye, with `k = (roughness + 1)^2 / 8`;
+- Schlick's `F` of `h . v`;
+- `f = D G F / max(0.001, 4 (n.l)(n.v))`.
+
+A direction from the lobe, as [Lesson 137](lesson:137#step-12)'s App A drew it (Step 12 there):
+
+- from the next number `u`, a facet normal `h` at `cos(theta_h) = sqrt((1 - u) / (1 + (a^2 - 1) u))` from the normal,
+  at a whole turn times the next number about it;
+- then `l = reflect(-v, h)`, the way from the eye mirrored about `h`.
+
+Facet normals come with the
 density `D cos(theta_h)`, and the pdf of `l` is that over `4 (v . h)`: `D(n.h) (n.h) / (4 (v . h))`. Measured from
 `v`, an `h` at the angle `alpha` puts `l` at `2 alpha`, about the same axis. So a small patch of `h`,
 `sin(alpha) d(alpha) d(phi)`, becomes `sin(2 alpha) 2 d(alpha) d(phi)`, which is `4 cos(alpha)` times as large, and
@@ -557,8 +606,8 @@ In `float` the peak is not worked exactly: the bracket `(n.h)^2 (a^2 - 1) + 1` t
 float just below it, not 24561, and the pdf is off 10858 with it. `Brdf` takes the same `n.h` the same way, so the
 error cancels in what the sample brings back.
 
-From the plate's point that direction meets the largest light near its centre, and one sample brings back a
-brightness of 0.481: the 0.4800 that "BRDF sampling finds the large light in the sharpest plate" reads in the finished
+From the plate's point that direction meets the largest light near its centre. One sample brings back a brightness of
+0.481: the 0.4800 that "BRDF sampling finds the large light in the sharpest plate" reads in the finished
 app.
 
 @question 24561 1
@@ -596,17 +645,30 @@ a pdf without `D`, can.
 `(0.4 + 1)^2 / 8 = 1.96 / 8 = 0.245`.
 @end
 
-**Write** in `plates.comp`: `kPi`, `kPlateTilt` and `kRoughness` as the README gives them; `PcgHash`, `NextUint`,
-`NextFloat` and `PixelRng`; `OffsetRayOrigin`; `AboutNormal`, Lesson 140's, and `Around`, given a cosine, an angle and
-the normal; `D`, `G1`, `Brdf` and `PdfLobe`; a struct `Sample` of `g` and `pdfLobe`; `FromLobe`, one sample;
-`Over(g, pdf)`; and in `main`, for a plate met, the pairs in place of the flat grey. Its edge cases: a direction with
-`n.l` at or below 0 brings nothing and still counts; a ray that meets nothing, or a plate, brings nothing; a pdf of 0
-adds nothing; `h . v` is kept from 0 by at least `1e-8`; every cosine in `Brdf` at least 0; the stream is made once a
-pixel, before the pairs.
+**Write** in `plates.comp`:
+
+- `kPi`, `kPlateTilt` and `kRoughness` as the README gives them;
+- `PcgHash`, `NextUint`, `NextFloat` and `PixelRng`;
+- `OffsetRayOrigin`;
+- `AboutNormal`, Lesson 140's, and `Around`, given a cosine, an angle and the normal;
+- `D`, `G1`, `Brdf` and `PdfLobe`;
+- a struct `Sample` of `g` and `pdfLobe`;
+- `FromLobe`, one sample;
+- `Over(g, pdf)`;
+- in `main`, for a plate met, the pairs in place of the flat grey.
+
+Its edge cases:
+
+- a direction with `n.l` at or below 0 brings nothing and still counts;
+- a ray that meets nothing, or a plate, brings nothing;
+- a pdf of 0 adds nothing;
+- `h . v` is kept from 0 by at least `1e-8`;
+- every cosine in `Brdf` at least 0;
+- the stream is made once a pixel, before the pairs.
 
 @byhand
 Q: `a` taken as the roughness, not its square?
-A: The sharp plates' lobes spread far wider: the left panel's sharpest plate 0.3247, and "BRDF sampling finds the large light in the sharpest plate", whose range is 0.46 to 0.5, fails (run a15, 3 of 8).
+A: The sharp plates' lobes spread far wider. The left panel's sharpest plate reads 0.3247. "BRDF sampling finds the large light in the sharpest plate", whose range is 0.46 to 0.5, fails (run a15, 3 of 8).
 Q: `G` with the eye's factor only?
 A: Too bright: 0.5319 there, and 0.0886 in the middle panel's roughest plate against 0.068 (run a16).
 Q: No division by `4 (n.l)(n.v)`?
@@ -643,8 +705,9 @@ the area, with the pdf `1 / (4 pi r^2)` over it. The unit vector of `z` and the 
 light's centre plus its radius times `outward`, which is also the sphere's normal there.
 
 Then into solid angle ([Lesson 140](lesson:140#step-2), Step 2, and maths day [M21](maths:21)): a pdf over area becomes
-one over directions times `d^2 / cos(theta')`, `d` the distance and `theta'` the angle at the light between its normal
-and the way back to the plate. So the strategy's pdf of its direction is `1 / 4 x d^2 / (cos(theta') 4 pi r^2)`.
+one over directions times `d^2 / cos(theta')`. `d` is the distance and `theta'` the angle at the light between its
+normal and the way back to the plate. So the strategy's pdf of its direction is
+`1 / 4 x d^2 / (cos(theta') 4 pi r^2)`.
 
 A point on the far half of the sphere faces away from the plate: `cos(theta')` is 0 or below, and the sample brings
 nothing, but it still counts. So does a point the plate faces away from, `cos(theta)` 0 or below. Last, the shadow ray
@@ -699,16 +762,26 @@ The area is `4 pi r^2`, with `r` 0.03.
 Each light sends out the same, which is why each is chosen with the same chance.
 @end
 
-**Write** in `plates.comp`: `kLightAt` and `kLightRadius` as the README gives them; `PdfLight(j, d2, cosLight)`;
-a third member of `Sample`, `pdfLight`, 0 in `FromLobe` for now; `FromLight`, with `FromLobe`'s parameters; and in
-`main`, the middle panel's pairs from two `FromLight` samples, each over its `pdfLight`, halved, while the other panels
-keep Step 12's. Its edge cases: `PdfLight` is 0 where `cos(theta')` is 0 or below; a sample with either cosine at or
-below 0 brings nothing and still counts; `cos(theta')` takes `outward` against minus `w`; the shadow ray starts at the
-offset origin and stops at `d x (1 - 1e-4)`, and any hit before that leaves the sample at nothing.
+**Write** in `plates.comp`:
+
+- `kLightAt` and `kLightRadius` as the README gives them;
+- `PdfLight(j, d2, cosLight)`;
+- a third member of `Sample`, `pdfLight`, 0 in `FromLobe` for now;
+- `FromLight`, with `FromLobe`'s parameters;
+- in `main`, the middle panel's pairs from two `FromLight` samples, each over its `pdfLight`, halved, while the other
+  panels keep Step 12's.
+
+Its edge cases:
+
+- `PdfLight` is 0 where `cos(theta')` is 0 or below;
+- a sample with either cosine at or below 0 brings nothing and still counts;
+- `cos(theta')` takes `outward` against minus `w`;
+- the shadow ray starts at the offset origin and stops at `d x (1 - 1e-4)`, and any hit before that leaves the sample
+  at nothing.
 
 @byhand
 Q: The light's area left out of its pdf?
-A: The middle panel's roughest plate comes out 0.9765, nearly white, and "Light sampling weighs each point on a light by its distance, its cosine and the light's area", whose range is 0.06 to 0.08, fails (run a10).
+A: The middle panel's roughest plate comes out 0.9765, nearly white. "Light sampling weighs each point on a light by its distance, its cosine and the light's area", whose range is 0.06 to 0.08, fails (run a10).
 Q: `d` where `d^2` belongs?
 A: 0.5703 there (run a11).
 Q: The cosine at the light left out?
@@ -740,7 +813,7 @@ Where must the shadow ray stop, and why not at `d` itself?
 divided by `p_lobe(w) + p_light(w)`, both taken at that sample's own direction `w`; the two are added.
 
 So each sample now carries the other strategy's pdf of its own direction too. A lobe direction that meets light j at
-the distance `t` met the light's [[surface]] at a point whose normal is the way from the light's centre to it: the
+the distance `t` met the light's [[surface]] at a point whose normal is the way from the light's centre to it. The
 light strategy's pdf of that direction is `PdfLight` of `t^2` and that cosine, the same formula as for its own
 samples. A lobe direction that meets no light has a light pdf of 0, and brings nothing anyway. A light direction `w`
 has the lobe's pdf `PdfLobe(n, v, w)`.
@@ -759,8 +832,8 @@ float pLightNear = 2055.f, pLobeNear = 0.224f;                    // Step 13: th
 float lightShare = pLightNear / (pLightNear + pLobeNear);         // 0.99989: the light strategy carries it
 ```
 
-The figure in Step 5 gives the lobe's share at the centre of each light's image: on the far plate the lobe carries
-every light, 97% of even the smallest; on the near plate the light strategy carries the two smallest lights and 72%
+The figure in Step 5 gives the lobe's share at the centre of each light's image. On the far plate the lobe carries
+every light, 97% of even the smallest. On the near plate the light strategy carries the two smallest lights and 72%
 of the third, and the lobe still 80% of the largest.
 
 @question 0.75 0
@@ -788,11 +861,20 @@ Over the sum of both pdfs.
 `9 / 10 = 0.9`, where the balance heuristic gives 0.75: it favours the larger pdf more.
 @end
 
-**Write** in `plates.comp`: in `FromLobe`, where the direction met light j, its `pdfLight` from the point met; in
-`FromLight`, its `pdfLobe` in place of 0; in `main`, the left panel two `FromLobe` samples as before, the middle as
-Step 13, and the right one of each, each over both its pdfs, the two added. Its edge cases: each denominator holds the
-two pdfs of its own sample, never the other sample's; the light's pdf of a lobe direction takes `t^2` and the cosine at
-the point met, `normalize(q - kLightAt[j])` against minus `l`; a sum of 0 adds nothing; MIS's pair is not halved.
+**Write** in `plates.comp`:
+
+- in `FromLobe`, where the direction met light j, its `pdfLight` from the point met;
+- in `FromLight`, its `pdfLobe` in place of 0;
+- in `main`, the left panel two `FromLobe` samples as before, the middle as Step 13, and the right one of each, each
+  over both its pdfs, the two added.
+
+Its edge cases:
+
+- each denominator holds the two pdfs of its own sample, never the other sample's;
+- the light's pdf of a lobe direction takes `t^2` and the cosine at the point met, `normalize(q - kLightAt[j])`
+  against minus `l`;
+- a sum of 0 adds nothing;
+- MIS's pair is not halved.
 
 @byhand
 Q: Both samples added, each over its own pdf?
@@ -811,7 +893,7 @@ Q: The power heuristic in place of the balance heuristic?
 A: Every check passes, the right panel's spreads 0.0069 and 0.0335 against the balance heuristic's 0.0078 and 0.0334 (run a07): it is right on average too. The README asks for the balance heuristic, which Step 2 explains and App B shows.
 
 **Also required.** The light here is a mesh of 64 by 32 faces, while the light strategy's points lie on the true
-sphere: the two pdfs of one direction differ a little, and the checks' ranges were measured with that.
+sphere. So the two pdfs of one direction differ a little, and the checks' ranges were measured with that.
 
 @nudge
 Which two pdfs go under `a.g`, and at whose direction is each taken?
@@ -862,42 +944,49 @@ glm::vec3 point = eye + (-b - std::sqrt(b * b - c)) * ray;   // (0, 0, 1): 3 alo
 ```
 
 `Sky` is the README's sky in C++: the ground below the horizon, a mix from the horizon's orange to the zenith's blue,
-and the sun, 5 degrees in radius (`kSunCos`, 0.9962, is the cosine of 5.0 degrees; `renders/mapsums.out` counts its
-42 texels). A texel's weight is its brightness, by the weights of Rec. 709 (the HD video colour standard),
+and the sun, 5 degrees in radius. `kSunCos`, 0.9962, is the cosine of 5.0 degrees; `renders/mapsums.out` counts the
+sun's 42 texels. A texel's weight is its brightness, by the weights of Rec. 709 (the HD video colour standard),
 `0.2126 r + 0.7152 g + 0.0722 b`, times `sin(theta)`:
 texels near a pole cover less of the sphere, in proportion to `sin(theta)`, so their chance must be smaller.
 
-Then two running sums, each over its own total so that it ends at 1: along each row, the running sum of its weights,
-which draws a column; and down the rows, the running sum of the rows' totals, the **marginal**, which draws a row.
+Then two running sums, each over its own total so that it ends at 1:
+
+- along each row, the running sum of its weights, which draws a column;
+- down the rows, the running sum of the rows' totals, the **marginal**, which draws a row.
+
 [Lesson 137](lesson:137#step-15) (Step 15 there) made them on the GPU with prefix sums; here 128 rows of 256 are a loop
 on the CPU, run once. Kept in `double` and stored as `float`, the marginal's last entry is exactly 1: the total over
 itself, in the same order (`renders/mapsums.out`).
 
-**The contract.** `"map"` makes 256 by 128 texels, each a `glm::vec4` of its light and its weight; 256 by 128 floats,
-each row's running sum over that row's total; and a `Marginal` of 128 floats, the rows' running sum over the map's
-total, then the total. It puts them in three host buffers of storage usage, `"map"`, `"rows"` and `"marginal"`, and
+**The contract.** `"map"` makes:
+
+- 256 by 128 texels, each a `glm::vec4` of its light and its weight;
+- 256 by 128 floats, each row's running sum over that row's total;
+- a `Marginal` of 128 floats, the rows' running sum over the map's total, then the total.
+
+It puts them in three host buffers of storage usage, `"map"`, `"rows"` and `"marginal"`, and
 logs `a map of 256 x 128 texels, total weight W`. `"picture"` and `"pipeline"` are App A's, with bindings 1, 2 and 3
 storage buffers, each written whole, and the pipeline from `Shaders/weights.comp`. `weights.comp` starts with the
-README's first lines; it looks the map up by a direction (`TexelOf`, `Lookup`); behind the ball the left panel shows
-the map along the ray and the other two black; on the ball every panel shows `kAlbedo` times the map along its normal,
+README's first lines. It looks the map up by a direction (`TexelOf`, `Lookup`). Behind the ball the left panel shows
+the map along the ray and the other two black. On the ball every panel shows `kAlbedo` times the map along its normal,
 at most 1, for now.
 
 @byhand
 Q: A row of four texels with the weights 1, 3, 0 and 4: its running sums over its total?
 A: 0.125, 0.5, 0.5 and 1. The texel of weight 0 adds nothing: its entry is the one before it, so no number draws it.
 Q: The rows' sums not divided by their totals?
-A: The first entries run from 0.0021 to 0.6280, and in the sun's rows the running sum passes 1 by column 2, while the sun is at columns 111 to 118 (`renders/mapsums.out`): the map's share on the sunlit side 0.0010, 1 of 6 (run b10).
+A: The first entries run from 0.0021 to 0.6280. In the sun's rows the running sum passes 1 by column 2, while the sun is at columns 111 to 118 (`renders/mapsums.out`). The map's share on the sunlit side is 0.0010, 1 of 6 (run b10).
 Q: The marginal not divided by the map's total?
-A: Its entries are 0.6296, 2.5195, ..., up to 8786.2, so a number from 0 to 1 draws row 0 or 1, at the zenith: the map's share on the sunlit side 0.0627, 4 of 6 (run b11).
+A: Its entries are 0.6296, 2.5195, ..., up to 8786.2, so a number from 0 to 1 draws row 0 or 1, at the zenith. The map's share on the sunlit side is 0.0627, 4 of 6 (run b11).
 Q: The weight without `sin(theta)`?
 A: More draws go to the poles, and the estimate stays right on average, since the pdf the shader divides by is the texel's own chance. Lesson 137 measured it pass ([Lesson 137](lesson:137#step-7), Step 7, run b05). No run here: checked only by reading.
 Q: Pixel (64, 120) of a panel: where does its ray meet the ball?
 A: At (-0.498, 0.059, 0.865), which is also the normal there: on the ball's left, the side facing the sun, whose direction has x -0.93.
 
 **Also required.** `TexelOf` uses the same angles as the CPU's texel centres, row 0 at the zenith: `theta` from +y by
-`acos`, `phi` by `atan(z, x)` plus a whole turn when below 0, each index at most the last. Else a direction's light and
-its chance belong to different texels. `static_assert`s hold `Push` to 8 bytes and `Marginal` to 129 floats. Checked
-only by reading.
+`acos`, `phi` by `atan(z, x)` plus a whole turn when below 0. Each index is at most the last. Else a direction's light
+and its chance belong to different texels. `static_assert`s hold `Push` to 8 bytes and `Marginal` to 129 floats.
+Checked only by reading.
 
 **Write** the steps `"map"`, `"picture"` and `"pipeline"`, `MakeMap()`, `MakePicture()`, `MakePipeline()`, the structs
 `Push` and `Marginal`, `kMapWidth` and `kMapHeight`, the members they fill, App A's frame with this pipeline, and
@@ -934,9 +1023,9 @@ glm::vec3 l2 = CosineDirection(n, middle);                  // (0.573, 0.577, 0.
 float pdf = std::max(glm::dot(n, l1), 0.f) / kPi;          // 0.080: its cosine, 0.253, over pi
 ```
 
-**The contract.** Each pixel makes its stream once, `PixelRng(x, y, panelWidth, push.seed)` with `x` within its panel;
+**The contract.** Each pixel makes its stream once, `PixelRng(x, y, panelWidth, push.seed)` with `x` within its panel.
 `samples` times it draws a cosine-weighted direction `l1`, whose `g1` is `kAlbedo / pi x` the map's light along it `x
-max(n.l1, 0)`, and adds `g1` over `PdfCosine(n, l1)`; every panel stores the sum over `samples`, at most 1.
+max(n.l1, 0)`, and adds `g1` over `PdfCosine(n, l1)`. Every panel stores the sum over `samples`, at most 1.
 
 The direction is [Lesson 136](lesson:136#step-12)'s (Step 12 there): from the next two numbers `r` and a whole turn
 times the next, the point `(cos(phi) sqrt(r), sin(phi) sqrt(r), sqrt(1 - r))` about +z, stood on the normal by
@@ -948,7 +1037,7 @@ light along it. The sun is 10 degrees across: at most about one cosine direction
 Q: What does one cosine sample bring, `g1` over its pdf, for the light `L` along it?
 A: `(0.8 / pi x L x cos) / (cos / pi) = 0.8 x L`: the albedo times the light.
 Q: The stream started again for every pair?
-A: Every pair draws the same numbers, so 32 pairs are one pair: the sunlit side's spread 0.3275, and "The sum: little grain, and every pixel its own", whose range is 0.06 to 0.12, fails (run b12).
+A: Every pair draws the same numbers, so 32 pairs are one pair. The sunlit side's spread is 0.3275, and "The sum: little grain, and every pixel its own", whose range is 0.06 to 0.12, fails (run b12).
 Q: `NextFloat` given the state by value, not `inout`?
 A: The state never advances, and every number is the same: a spread of 0.3652 (run b13).
 Q: Every pixel the same stream?
@@ -978,24 +1067,27 @@ Each `NextFloat` advances the state. What must the parameter's qualifier be, so 
 `weights.comp` again: each pair now also draws a direction from the map's light. For now each strategy alone, each
 sample over its own pdf: the middle panel the cosine estimate, the right panel the map's, the left their average.
 
-**The maths, whole.** As [Lesson 137](lesson:137#step-17)'s App B drew them (Step 17 there): a row, the first whose
-marginal entry is above the next number; in that row a column, the first whose entry is above the next; then a point
-inside the texel from two more, `theta = pi (row + u) / 128` and `phi = 2 pi (column + u') / 256`. The chance of a
-texel is its weight over the map's total.
+**The maths, whole.** As [Lesson 137](lesson:137#step-17)'s App B drew them (Step 17 there):
+
+- a row, the first whose marginal entry is above the next number;
+- in that row a column, the first whose entry is above the next;
+- then a point inside the texel from two more, `theta = pi (row + u) / 128` and `phi = 2 pi (column + u') / 256`.
+
+The chance of a texel is its weight over the map's total.
 
 The search for the first entry above `u` goes by halves: start at 0 and try steps of 64, 32, ... 1; at each, if the
 entry at the start plus the step, less one, is not above `u`, every entry up to it is not either, and the start
 [[moves]] on by the step. After the seven steps the start is the first entry above `u`: 64 + 32 + ... + 1 is 127, the
 last row, whose entry is 1 and above every `u`. Columns take eight steps, from 128. Lesson 137 wrote the search with a
-low and a high end meeting; on the course's GPU, in this shader, that form ended the run at stage 4 with exit code
--1073741819, 0xC0000005, an access violation, with `uint` ends, with `int` ends and with the loop kept from unrolling
-(`renders/searchcrash.out`); why was not found. The form by halves ran. Read on paper, both find the same entry;
-only the form by halves ran here.
+low and a high end meeting. On the course's GPU, in this shader, that form ended the run at stage 4 with exit code
+-1073741819, 0xC0000005, an access violation. It crashed with `uint` ends, with `int` ends and with the loop kept from
+unrolling (`renders/searchcrash.out`); why was not found. Read on paper, both find the same entry; only the form by
+halves ran here.
 
-The pdf of a direction, over directions (per steradian, the unit of solid angle: the whole sphere is `4 pi`): the
-texel's chance spread over its area of the map, `1 / (256 x 128)` of it,
-is the chance times 256 x 128 per unit of the map; a piece `d(phi) d(theta)` of the map is `sin(theta) d(phi)
-d(theta)` of directions, and the map is `2 pi` by `pi`. So the pdf is the chance times 256 x 128 over
+The pdf of a direction is over directions, per steradian (the unit of solid angle; the whole sphere is `4 pi`). The
+texel's chance spread over its area of the map, `1 / (256 x 128)` of it, is the chance times 256 x 128 per unit of the
+map. A piece `d(phi) d(theta)` of the map is `sin(theta) d(phi) d(theta)` of directions, and the map is `2 pi` by
+`pi`. So the pdf is the chance times 256 x 128 over
 `2 pi^2 sin(theta)` ([Lesson 137](lesson:137#step-5), Step 5), with `sin(theta)` of the direction itself, and 0 where
 that sine is 0.
 
@@ -1043,13 +1135,19 @@ A texel's chance is its weight over the total.
 64, 32, 16, 8, 4, 2, 1: seven.
 @end
 
-**Write** in `weights.comp`: `FindRow(u)`, `FindColumn(row, u)`, `MapDirection(rng)` and `PdfMap(l)`; and in `main`,
-in place of Step 17's loop, two sums, `cosineAlone` and `mapAlone`, each sample over its own pdf, each over `samples`;
-the left panel stores half the two added, the middle `cosineAlone`, the right `mapAlone`, at most 1. Its edge cases: a
-number is always below 1, so the last row's entry, 1, is always above it; a row's last entry may be one float step
-below 1 (row 53 ends 0.99999994, `renders/mapsums.out`), and the search by halves never looks past the last column, so
-that does no harm; `PdfMap` takes `sin(theta)` of the direction itself, not of its texel's centre, and is 0 where it is
-0.
+**Write** in `weights.comp`:
+
+- `FindRow(u)`, `FindColumn(row, u)`, `MapDirection(rng)` and `PdfMap(l)`;
+- in `main`, in place of Step 17's loop, two sums, `cosineAlone` and `mapAlone`, each sample over its own pdf, each
+  over `samples`;
+- the left panel stores half the two added, the middle `cosineAlone`, the right `mapAlone`, at most 1.
+
+Its edge cases:
+
+- a number is always below 1, so the last row's entry, 1, is always above it;
+- a row's last entry may be one float step below 1 (row 53 ends 0.99999994, `renders/mapsums.out`), and the search by
+  halves never looks past the last column, so that does no harm;
+- `PdfMap` takes `sin(theta)` of the direction itself, not of its texel's centre, and is 0 where it is 0.
 
 @byhand
 Q: The pdf without its 256 x 128?
@@ -1078,10 +1176,10 @@ sky.
 share; the map direction's by `p_cos(l2) + p_map(l2)` and goes into the map share; each share over `samples`. The two
 weights of any one direction add up to 1, so the sum of the shares is right. The left panel stores the sum, the middle
 the cosine share, the right the map share. They are made of the same samples, the same pixel's stream in each panel
-(Step 17): before each panel clips its channels at 1 and rounds them to 8 bits, the middle and the right add up to the
+(Step 17). Before each panel clips its channels at 1 and rounds them to 8 bits, the middle and the right add up to the
 left.
 
-Who carries what: towards the sun the map's pdf is far larger than the cosine's, so a cosine direction that finds the
+Who carries what: towards the sun the map's pdf is far larger than the cosine's. So a cosine direction that finds the
 sun counts for almost nothing, and the sun's light comes from the map's directions. Towards the dim sky the map's pdf
 is small and the cosine's carries the light. At pixel (64, 120) on the sunlit side:
 
@@ -1105,8 +1203,8 @@ on the sunlit side.
 @hint
 The left is the two shares added.
 @worked
-0.5843. It reads 0.5840: each panel clips its own pixels at 1 and rounds them to 8 bits before the check reads them,
-and where the sum passes 1 in a channel only the left panel loses the excess.
+0.5843. It reads 0.5840: each panel clips its own pixels at 1 and rounds them to 8 bits before the check reads them.
+Where the sum passes 1 in a channel, only the left panel loses the excess.
 @end
 
 @question 1 0
@@ -1126,8 +1224,8 @@ The same two pdfs over the same sum.
 @end
 
 **Write** in `weights.comp`, in place of Step 18's two sums: `cosineShare` and `mapShare`, each sample over the sum of
-both pdfs at its own direction, each over `samples`; the left panel stores the two added, the middle `cosineShare`, the
-right `mapShare`, at most 1. Its edge cases: both pdfs of a sample at its own direction; the left panel adds the
+both pdfs at its own direction, each over `samples`. The left panel stores the two added, the middle `cosineShare`,
+the right `mapShare`, at most 1. Its edge cases: both pdfs of a sample at its own direction; the left panel adds the
 shares, it does not average them; a sum of pdfs of 0 adds nothing.
 
 @byhand
@@ -1140,7 +1238,7 @@ A: The map's share on the side in shadow 0.2374 (run b03).
 Q: The other pdf taken at the other sample's direction?
 A: The side in shadow 0.1771 (run b04).
 Q: Each sample weighed by the other strategy's share?
-A: The weights still add up to 1, so before each pixel is stored the estimate is right on average, but now the cosine directions carry the sun, a few of them, hugely: the middle panel is all specks, the cosine share 0.2200 and the map's 0.1855 (run b05, pictured in Step 7). A speck clips at 1 pixel by pixel (Step 3), so the sunlit side reads 0.3737, not 0.5840: clipping is the reason the sums give, and no run measured it unclipped.
+A: The weights still add up to 1, so before each pixel is stored the estimate is right on average. But now the cosine directions carry the sun, a few of them, hugely. The middle panel is all specks, the cosine share 0.2200 and the map's 0.1855 (run b05, pictured in Step 7). A speck clips at 1 pixel by pixel (Step 3), so the sunlit side reads 0.3737, not 0.5840: clipping is the reason the sums give, and no run measured it unclipped.
 Q: The pair halved?
 A: The sunlit side 0.2921, 0 of 6 (run b06).
 Q: The power heuristic?
@@ -1175,9 +1273,9 @@ shares.
 @box At work
 A path tracer can combine BRDF sampling and light sampling at every bounce with MIS. The scheme is Eric Veach and
 Leonidas Guibas's, from 1995, with both the balance heuristic and the power heuristic, which squares the pdfs and
-favours the larger one more; App A is drawn after the test scene they showed it with. A renderer that did
-only one of the two would be noisy wherever lights are large and [[surfaces]] glossy, or lights small and [[surfaces]]
-rough; one that samples an environment map, as App B does, weighs the map's directions against the BRDF's the same way.
+favours the larger one more. App A is drawn after the test scene they showed it with. A renderer that did only one of
+the two would be noisy wherever lights are large and [[surfaces]] glossy, or lights small and [[surfaces]] rough. A
+renderer that samples an environment map, as App B does, weighs the map's directions against the BRDF's the same way.
 @end
 
 # Where this shows up next
