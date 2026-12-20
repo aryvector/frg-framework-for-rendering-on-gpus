@@ -15,13 +15,13 @@ Before you open a hint, work out how many tiles down level 1 of a 600-texel-high
 # Before you start
 
 @outcome
-The decisions a streamer makes each frame, before it frees or loads anything: whether a load fits in a memory budget,
-what to evict for it, whether it can ever fit, and which mip level is worth loading at all; and the budget the device
-itself reports. Measured first: the course's GPU's own budget as memory is allocated and written; a model, run on the
-CPU, of a camera swinging along a row of textures; and the bytes of each level of a texture. Your FRG gains seven
+What a streamer decides each frame, before freeing or loading anything: whether a load fits in a memory budget, what
+to evict for it, whether it can ever fit, which mip level is worth loading. And the budget the device itself
+reports. Measured first: the budget the course's GPU reports as memory is allocated and written. Then a model, run on
+the CPU, of a camera swinging along a row of textures, and the bytes of each level of a texture. Your FRG gains seven
 functions, in `Streaming.cpp`; 13 tests, one of which needs a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
 checked.
 
 @figure route
@@ -48,10 +48,10 @@ that does not needs room: something resident must go, an
 
 @figure budget
 
-Item 4 was used by this frame, which the GPU is about to draw or still drawing: it is *in flight*, its memory still
-to be read, so it cannot go (Step 4 counts that, and says why the oldest goes first). A load of 301 cannot fit
-with all three others evicted, and a load of 401 never fits: either is refused before anything is evicted for it, or
-the evictions were for nothing (Step 3 counts them). And the level a texture is loaded at decides what the load costs in
+Item 4 was used by this frame, which the GPU is about to draw or still drawing. It is *in flight*, its memory still to
+be read, so it cannot go (Step 4 counts that, and says why the oldest goes first). A load of 301 cannot fit with all
+three others evicted, and a load of 401 never fits. Either is refused before anything is evicted for it, or the
+evictions were for nothing (Step 3 counts them). And the level a texture is loaded at decides what the load costs in
 the first place (Step 5).
 
 ## Step 2 · Measured: the device's own budget {background}
@@ -61,19 +61,19 @@ A device can report a budget too. Memory on a GPU comes in
 (Lesson 10, Step 27).
 The extension `VK_EXT_memory_budget` gives two numbers for each heap. The specification (Vulkan-Docs 1.4.357) calls the
 budget "a rough estimate of how much memory the process can allocate from that heap before allocations may fail or
-cause performance degradation", and the usage "an estimate of how much memory the process is currently using in that
+cause performance degradation". The usage is "an estimate of how much memory the process is currently using in that
 heap".
 
-A program asks on the course's GPU, with validation layer 1.4.357 on: first on a device made without the
-extension, then on one made with it, while it allocates 64 MiB and then 256 MiB, writes each, and frees both. Beside
+A program asks on the course's GPU, with validation layer 1.4.357 on. First it asks a device made without the
+extension, then one made with it, while it allocates 64 MiB and then 256 MiB, writes each, and frees both. Beside
 each answer it reads the machine's memory just before and just after the query: `total`, Windows' physical memory, and
 `available`, what of it is free for programs now. The numbers change on every run, so the program prints only how they
 compare (all it printed is in `renders/make.out`):
 
 @terminal renders/make.out 1-21
 
-The course's GPU is lavapipe (llvmpipe, a GPU in software that runs on the CPU, Vulkan 1.4.318), and its one heap is
-the machine's memory: its size is `total`, and its budget is that size at every point. Its usage is `total` minus
+The course's GPU is lavapipe (llvmpipe, a GPU in software that runs on the CPU, Vulkan 1.4.318). Its one heap is the
+machine's memory: its size is `total`, and its budget is that size at every point. Its usage is `total` minus
 `available`: what every program on the machine is using, not this process alone. So this budget is no guide to what a
 streamer should spend. The rest of the lesson works with a budget the streamer chooses itself.
 
@@ -140,10 +140,10 @@ of the distance from the camera, in textures; the priority is that size.
 ## Step 4 · In flight, counted in frames {background}
 
 Lesson 36's frame loop kept two *frame slots* (Step 4 there): two command buffers and two fences, used in turn. A
-fence is the flag the GPU sets when a submission has finished (Lesson 15, Step 4). With two frames in flight the GPU draws frame k while the CPU
-records frame k + 1, and frame k + 2, which takes frame k's slot again, first waits for frame k's fence. Lesson 41,
-Step 4 drew the rule from that: a slot last read by frame k may be handed out again from frame k + 2, because a frame's
-`Acquire` comes after that frame's fence wait.
+fence is the flag the GPU sets when a submission has finished (Lesson 15, Step 4). With two frames in flight the GPU
+draws frame k while the CPU records frame k + 1, and frame k + 2, which takes frame k's slot again, first waits for
+frame k's fence. Lesson 41, Step 4 drew the rule from that. A slot last read by frame k may be handed out again from
+frame k + 2, because a frame's `Acquire` comes after that frame's fence wait.
 
 An item is the same. At frame 1000, with 2 frames in flight:
 
@@ -155,7 +155,7 @@ An item is the same. At frame 1000, with 2 frames in flight:
 
 So an item is in flight while its last-used frame plus the frames in flight is above this frame's number:
 `lastUsedFrame + framesInFlight > currentFrame`. With 0 frames in flight, nothing is. The framework's own loop keeps one
-frame in flight by default ([Lesson 37](lesson:37#step-19), Step 19: each frame waits for the one before), so an app on
+frame in flight by default ([Lesson 37](lesson:37#step-19), Step 19: each frame waits for the one before). So an app on
 it passes 1; a loop with two frames in flight passes 2. The number is the caller's, which is why every function here
 takes it.
 
@@ -271,7 +271,7 @@ EvictionPlan over = ChooseEvictions(resident, 300u, 50u, 1000u, 2u);   // over: 
 
 **The contract.** The room is the budget minus `ResidentBytes`, or 0 when that is more; with room enough, the load fits
 with nothing evicted. Otherwise, when `CanEverFit` says no or `EvictableBytes` is below what is short, it does not fit
-and nothing is evicted; else Step 4's order is taken, among the items not in flight, until what is short is freed.
+and nothing is evicted. Else, Step 4's order is taken among the items not in flight, until what is short is freed.
 
 Further cases, all from the tests:
 
@@ -304,7 +304,7 @@ Q: A version that takes candidates until the bytes freed reach `neededBytes`, no
 A: evict {3, 1}: 200 freed where 100 was short, one item too many. "Enough items are taken to make the room, and no more" fails.
 
 **Also required.** Only the items not in flight are candidates. An in-flight item left among them sorts after every
-item not in flight, and the refusal before has made sure those are enough, so no test sees it: checked only by reading
+item not in flight, and the refusal before has made sure those are enough. So no test sees it: checked only by reading
 (`renders/mutations.out`, "candidates: in flight too (passes)").
 
 **Write** `ChooseEvictions`.
@@ -323,7 +323,7 @@ length, then alphabetically: `[](const std::string& a, const std::string& b) { i
 
 @details Deeper: an upgrade asks for the difference
 How a caller uses `ChooseEvictions`, not code in it. A texture already resident at a coarser level and wanted sharper
-costs only the new level's bytes minus the old: the caller passes that as `neededBytes`, and leaves the texture in
+costs only the new level's bytes minus the old. The caller passes that as `neededBytes`, and leaves the texture in
 `resident` with this frame as its `lastUsedFrame`. It is on screen, so that is true; with at least 1 frame in flight it
 is then in flight, and never chosen to make room for itself (the header's comment on `ChooseEvictions` says so). Step
 3's model does the same.
@@ -433,7 +433,7 @@ A: 2, one past the last heap. The test expects as many as `vkGetPhysicalDeviceMe
 Q: The usage put in the budget's place. What does the test say?
 A: It passes: on this GPU the usage is above 0 and below the heap's size, and the test asks only that a budget be above 0 and at most the heap's size. The budget is checked only by reading.
 
-**Also required.** `FeatureUnsupported` when the extension is missing: the course's GPU has it, so no test here reaches
+**Also required.** `FeatureUnsupported` when the extension is missing. The course's GPU has it, so no test here reaches
 that branch, and a version without the check passes: checked only by reading. A check that wrongly answers
 "unsupported" is caught, because the test looks for the extension itself and runs whenever it is there. Asked on every
 call, nothing kept: the test asks once, so checked only by reading too (`renders/mutations.out`).
@@ -487,19 +487,26 @@ here to measure a budget that changes.
 31 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 7 to 10,
 were run through `TestEngine.bat 74` (`renders/mutations.py`, `renders/mutations.out`). 26 fail at least one of the 13
 tests, and none crashed the run. The 5 marked "(passes)" pass all 13, and each breaks a rule the steps call "checked
-only by reading": in-flight items left among the candidates (Step 8); no early return for 0 levels (Step 9); and three
-of Step 10: no check for the extension, the usage reported as the budget, and an answer kept from the first call. Two
-runs are kept whole: `renders/keep_chain.txt` (the budget structure not chained) and `renders/keep_floor.txt` (no floor
-of 1). Their INFO lines name `Reference.cpp`, the file the reference engine's code was in; a log line names the file
-and line that wrote it (Lesson 05's `LogInfo`), so in your own run they name your own files.
+only by reading":
+
+- in-flight items left among the candidates (Step 8);
+- no early return for 0 levels (Step 9);
+- three of Step 10: no check for the extension, the usage reported as the budget, and an answer kept from the first
+  call.
+
+Two runs are kept whole: `renders/keep_chain.txt` (the budget structure not chained) and `renders/keep_floor.txt` (no
+floor of 1). Their INFO lines name `Reference.cpp`, the file the reference engine's code was in. A log line names the
+file and line that wrote it (Lesson 05's `LogInfo`), so in your own run they name your own files.
 @end
 
 @box At work
 This is the course's own summary of how a streamer in an engine decides; it was not checked against any engine's
-source or documentation. A budget the engine sets, below what the device reports, so the driver and other programs
-keep room; requests sorted by what the frame needs most; evictions decided as a whole, oldest first, never anything a
-frame in flight uses; and the level chosen from the size on screen, so that most textures in a frame are loaded far
-from level 0.
+source or documentation.
+
+- A budget the engine sets, below what the device reports, so the driver and other programs keep room.
+- Requests sorted by what the frame needs most.
+- Evictions decided as a whole, oldest first, never anything a frame in flight uses.
+- The level chosen from the size on screen, so that most textures in a frame are loaded far from level 0.
 @end
 
 # Where this shows up next

@@ -21,7 +21,7 @@ then one atomic add a subgroup, so that thousands of values find their places wi
 fountain of falling sparks, packed into a list with no gaps every frame and drawn as round glowing points. App B sorts
 256 coloured bars by height, draws every pass as a band, and checks the result against the CPU's own sort.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then twelve steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then twelve steps over two
 apps, each run.
 
 @figure route
@@ -68,9 +68,10 @@ stable.
 
 Four groups of 64 keys, each key `(place * 11 + group * 5) % 7`, places as [Lesson 62](lesson:62#step-2), Step 2
 defines them. Each group sorted on the GPU, then compared with `std::stable_sort` of the same keys on the CPU: how many
-of the 256 sorted keys differ, and how many of the places they came from (`renders/make.out`, printed by a plain Vulkan
-program of the maintainer's, built with MSVC 19.51 and not in your copy, since its shader is close to Step 18's answer;
-its last line counts what validation layer 1.4.357 reported to the program's own messenger, on lavapipe):
+of the 256 sorted keys differ, and how many of the places they came from. A plain Vulkan program of the maintainer's,
+built with MSVC 19.51, printed the counts (`renders/make.out`). It is not in your copy, since its shader is close to
+Step 18's answer. The last line counts what validation layer 1.4.357 reported to the program's own messenger, on
+lavapipe:
 
 @terminal renders/make.out 1-8
 
@@ -91,7 +92,7 @@ One pass of the split, as each invocation does it:
 
 @figure one_pass
 
-A pass reads every key at its place, then writes it to a new place, which is another invocation's. So every read must
+A pass reads every key at its place, then writes it to a new place, another invocation's. So every read must
 be done before any write, and every write before the next pass reads. A workgroup barrier, `barrier()`, does that: no
 invocation of the group passes it until all have reached it ([Lesson 57](lesson:57#step-3), Step 3).
 
@@ -135,8 +136,8 @@ One invocation adds the total, once: the add returns 10, the subgroup's base, an
 subgroup's. That is at most one add a subgroup, 520 a frame in subgroups of 8 (App A logs it). Step 11's trace works the
 same subgroup.
 
-Two more subgroup operations hand the add to one invocation and its result to all. The first, in the words of the GLSL
-extension `GL_KHR_shader_subgroup`, revision 8 (`renders/glsl-subgroup-r8.txt`): `subgroupElect()` "returns true for
+Two more subgroup operations hand the add to one invocation and its result to all. The first is `subgroupElect()`. The
+GLSL extension `GL_KHR_shader_subgroup`, revision 8 (`renders/glsl-subgroup-r8.txt`), says it "returns true for
 exactly one invocation out of the set of active invocations", and "The invocation chosen is the active invocation with
 the lowest `gl_SubgroupInvocationID`". In the table, with all eight active, that is invocation 0.
 
@@ -147,7 +148,7 @@ made the add. So all eight learn the base, 10, and every kept spark writes itsel
 @figure dispatch
 
 The list keeps no order. The subgroups' runs lie in the order their adds happened, and Vulkan promises no order between
-subgroups: every kept spark is there once, with no gaps, but which spark is in which slot is the GPU's to decide. So
+subgroups. Every kept spark is there once, with no gaps, but which spark is in which slot is the GPU's to decide. So
 nothing App A draws depends on a slot: the sparks are added onto the target (the builder's `Additive` blending,
 [Lesson 21](lesson:21#step-15), Step 15), and a sum is the same in any order.
 
@@ -188,18 +189,18 @@ Every check of both apps fails for at least one mistake aimed at it. Nine runs p
 is a mistake all the same: three are caught by something else (stage 3, or a second subgroup size), six only by reading.
 Four mistakes crashed the program at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. Each
 run ended with a Windows exit code that names a crash, not a failed check (the box below lists them). Read in the
-shader, the places a pass works out there can run past the end of a shared array (Step 18 says how), and lavapipe runs
+shader, the places a pass works out there can run past the end of a shared array (Step 18 says how). And lavapipe runs
 the shader on the CPU, in the program's own memory. That is the page's guess at the cause; no run here shows it.
 
 Both apps also passed every check at a second subgroup size. llvmpipe with 128-bit vectors
-(`LP_NATIVE_VECTOR_WIDTH=128`) has subgroups of 4; each app logs the size, App A twice as many subgroups and so at most
+(`LP_NATIVE_VECTOR_WIDTH=128`) has subgroups of 4. Each app logs the size, App A twice as many subgroups and so at most
 twice as many [[atomic]] adds a frame:
 
 @terminal renders/appvariants.out 21-42
 
 @details Deeper: all 38 mistakes
-App A has 6 checks of the picture, App B 6. Their short names: in App A, "slot 0", "no gaps", "nothing past the count",
-"this frame's sparks", "5 pixels across" and "round"; in App B, "the first pass", "never steps down", "place 128", the
+App A has 6 checks of the picture, App B 6. Their short names in App A: "slot 0", "no gaps", "nothing past the count",
+"this frame's sparks", "5 pixels across" and "round". In App B: "the first pass", "never steps down", "place 128", the
 two 171s and "the verdict". The Lesson column is the lesson whose idea each mistake gets wrong.
 
 | Run | Lesson | The change | Where `RunApps` stops | The checks that fail |
@@ -252,9 +253,9 @@ stopped at stage 3 on the second (the run named a05-atomic-per-spark-picture). I
 hazard 10 times and then stopped: it reports one message at most 10 times, so whether every frame had it, the run
 cannot say. Runs a03, b05, b06, b08, b09 and b19, picture race, or read shared memory that no invocation wrote: what
 they show depends on how this GPU's invocations fell and what that memory held. Each was run three times
-(`renders/appvariants.out`, the table's run, and `renders/races.out`, two more). a03 failed "no gaps" in all three and
-the two checks of the spark in the first; b05 failed the same five checks in all three; the other four crashed in all
-three. Another GPU may differ.
+(`renders/appvariants.out`, the table's run, and `renders/races.out`, two more). Run a03 failed "no gaps" in all three,
+and the two checks of the spark in the first. Run b05 failed the same five checks in all three. The other four crashed
+in all three. Another GPU may differ.
 
 The crashes' exit codes, as Windows names them. Nine of the twelve runs ended with -1073741819, which is 0xC0000005, an
 access violation: the program touched memory it does not own (the code does not say whether it read or wrote). Two
@@ -277,10 +278,10 @@ Checked only by reading:
   [Lesson 23](lesson:23#step-7), Step 7 found for a point of size 4; another GPU need not.
 - **b12**: the local index and the place agree on this GPU, at subgroups of 8 and of 4 (the run named
   b12-place-from-local-index-at-subgroups-of-4), which Vulkan does not promise (Lesson 62, Step 2).
-- **b15**: with a right sort, comparing the keys alone finds nothing wrong; it would miss a sort that put the right keys
+- **b15**: with a right sort, comparing the keys alone finds nothing wrong. It would miss a sort that put the right keys
   in place with the wrong bars, which no run here made (b18's reversal broke the keys as well).
-- **b16**: the course's GPU's memory is coherent ([Lesson 53](lesson:53#step-2), Step 2), so the CPU sees the GPU's
-  writes without `Invalidate`; on a GPU whose memory is not coherent, it may not ([Lesson 16](lesson:16#step-13), Step
+- **b16**: the memory of the course's GPU is coherent ([Lesson 53](lesson:53#step-2), Step 2), so the CPU sees the GPU's
+  writes without `Invalidate`. On a GPU whose memory is not coherent, it may not ([Lesson 16](lesson:16#step-13), Step
   13).
 - **b17**: the layer does not see a host's read, and here the fence wait came between the writes and the read, so
   nothing showed.
@@ -295,9 +296,9 @@ Checked only by reading:
 | `Apps/64a/Source/` (new) | `main.cpp`, `Sparks.hpp`, `Sparks.cpp`, `Shaders/sparks.comp`, `Shaders/sparks.vert`, `Shaders/sparks.frag` | 9 to 14 |
 | `Apps/64b/Source/` (new) | `main.cpp`, `Bars.hpp`, `Bars.cpp`, `Shaders/bars.comp` | 15 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as Lesson 63's two are: `Setup` makes what every frame
+`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as Lesson 63's two are. `Setup` makes what every frame
 uses, `ExecuteIteration` records and submits one frame, and `main.cpp` runs the class. App A also uses
 [Lesson 23](lesson:23)'s points and [Lesson 37](lesson:37)'s ring; App B uses [Lesson 63](lesson:63)'s ballot and
 [Lesson 53](lesson:53)'s exact check of results.
@@ -335,10 +336,11 @@ queue family that can dispatch compute work, as the compaction will (Step 11), a
 subgroups lack basic or ballot operations with `NotSupported`, and logs the subgroup size. Each frame is one rendering
 that clears the target to `0B0E1A`, leaves it in `FinalLayout()`, and submits once.
 
-The frame is a rendering, so that Steps 13 and 14 can draw into it. It is Lesson 63's App B frame
-(its Step 15): the target from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL` ([Lesson 26](lesson:26#step-14), Step 14),
-`vkCmdBeginRendering` over the target's `Area()` with its `View()` cleared at the start and stored at the end, then
-`vkCmdEndRendering` and the move to `FinalLayout()`.
+The frame is a rendering, so that Steps 13 and 14 can draw into it. It is Lesson 63's App B frame (its Step 15):
+
+- the target from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL` ([Lesson 26](lesson:26#step-14), Step 14);
+- `vkCmdBeginRendering` over the target's `Area()`, with its `View()` cleared at the start and stored at the end;
+- then `vkCmdEndRendering` and the move to `FinalLayout()`.
 
 @byhand
 Q: A GPU's subgroups take basic and vote operations, not ballots. What does `Setup` do?
@@ -433,9 +435,8 @@ Lesson 56's `Life` made two sets of one layout. What did it write into each with
 
 `Source/Shaders/sparks.comp`: one invocation for each slot of the list read, then one for each of the frame's 32 new
 sparks. Each [[moves]] its spark, or makes a new one, and decides whether it is kept; then its subgroup compacts. New
-spark 0 of frame 0, at seed 64, and Step 5's subgroup of 8, worked on the CPU (`Hash` is the
-README's lowbias32 in C++; `std::popcount` counts a mask's set bits, as a ballot's bit count does; `fetch_add` is the
-CPU's `atomicAdd`):
+spark 0 of frame 0, at seed 64, and Step 5's subgroup of 8, worked on the CPU. `Hash` is the README's lowbias32 in C++.
+`std::popcount` counts a mask's set bits, as a ballot's bit count does. `fetch_add` is the CPU's `atomicAdd`.
 
 ```
 uint32_t h = Hash(0u ^ (64u * 0x9e3779b9u));            // 3921818817: new spark 0 of frame 0, at seed 64
@@ -459,8 +460,8 @@ covers all 4096 slots, then the 32 new sparks (`DispatchFor`, [Lesson 55](lesson
 frame f is number 32 f + k: the same sparks every run.
 
 **The contract.** Invocation i below the smaller of the read count and 4096 [[moves]] spark i (age + 1, velocity's y +
-4, position + velocity) and keeps it while age < life and y < 480 × 16; invocation 4096 + k spawns new spark 32 frame +
-k, kept. Every kept spark is written at its subgroup's base, one `atomicAdd` of the subgroup's total, plus its exclusive
+4, position + velocity), kept while age < life and y < 480 × 16. Invocation 4096 + k spawns new spark 32 frame + k,
+kept. Every kept spark is written at its subgroup's base, one `atomicAdd` of the subgroup's total, plus its exclusive
 bit count.
 
 @details Need a reminder? std::popcount and std::atomic
@@ -493,8 +494,8 @@ A: Nothing but take the ballot: it is past 4096 + 32 = 4128, so it neither [[mov
   Step 20).
 - The push block: `frame`, then `seed`, two `uint`s, the C++ `Step`.
 - A spark written only at a slot below 4096. No frame has more than 32 × 111 = 3552: checked only by reading.
-- Stage 3 looks for `OpGroupNonUniformBallot`, `OpGroupNonUniformBallotBitCount` and `OpAtomicIAdd`: with an add of 1
-  for each kept spark it stops on both ballot checks (run a05); with no atomic, each subgroup writing from its first
+- Stage 3 looks for `OpGroupNonUniformBallot`, `OpGroupNonUniformBallotBitCount` and `OpAtomicIAdd`. With an add of 1
+  for each kept spark it stops on both ballot checks (run a05). With no atomic, each subgroup writing from its first
   invocation's index, on the third (run a07).
 
 **Write** `sparks.comp`, the struct `Step`, the subgroup size kept from Step 9, and the step `"compute pipeline"`.
@@ -548,8 +549,8 @@ A: Nothing: every check passes (run a12). The framework waits for each frame's f
 Q: How many sparks live after frame 0, frame 1, frame 119?
 A: 32, 64 and 2577: at first nothing dies, and by frame 119 the deaths balance the births. The most, 2591, live after frame 114.
 
-**Also required.** The option `--seed`, default 64 (the README's; the checks run with it); the set bound at the compute
-bind point; `frame.Index()` cast to `uint32_t` for the push block; the first barrier from the frame before's compute
+**Also required.** The option `--seed`, default 64 (the README's; the checks run with it). The set bound at the compute
+bind point. `frame.Index()` cast to `uint32_t` for the push block. The first barrier from the frame before's compute
 and vertex shaders, which both used the lists, to this frame's fill and compute shader.
 
 **Write** the option and the frame's compaction.
@@ -584,7 +585,7 @@ float back = (cx + 1.0f) / 2.0f * W;                     // 16.5: the viewport p
 A point of size 1 at a pixel's middle covers that pixel alone. A vertex with nothing to show is put at (-2, -2),
 outside the clip volume: it draws nothing.
 
-**The contract.** Vertex 4096 + t is a point of size 1 at slot t's pixel: white if slot t's `life` is not 0 and t is
+**The contract.** Vertex 4096 + t is a point of size 1 at slot t's pixel. White if slot t's `life` is not 0 and t is
 below the count, red if its `life` is not 0 at or past the count, nothing if `life` is 0. Vertices below 4096 draw
 nothing yet.
 
@@ -606,8 +607,8 @@ A: Stage 4: a `READ_AFTER_WRITE` hazard at `vkCmdDraw`, reported 10 times (run a
 Q: The draw binds the next frame's set. What is drawn?
 A: Its binding 1 is the list the frame read: the picture is a frame late, and three checks fail (run a11).
 
-**Also required.** `sparks.vert` reads binding 1 `readonly`; white added to the sky is white, each channel stopping at
-255; the set bound again at the graphics bind point, since the compute bind point's set does not carry over.
+**Also required.** `sparks.vert` reads binding 1 `readonly`. White added to the sky is white, each channel stopping at
+255. The set bound again at the graphics bind point, since the compute bind point's set does not carry over.
 
 **Write** `sparks.vert`, `sparks.frag`, the step `"draw pipeline"`, and the frame's barrier and draw.
 
@@ -637,13 +638,13 @@ float d = std::sqrt((u - 0.5f) * (u - 0.5f) * 2.0f);     // 0.566: more than 0.5
 
 A point covers the pixels whose middles are inside its square. An odd size at a pixel's middle puts the square's edges
 halfway between pixels: 5 by 5 pixels, with no middle on an edge. `gl_PointCoord` says where in its square a fragment
-is, 0 to 1 each way ([Lesson 23](lesson:23#step-2), Step 2); discarding where it is more than 0.5 from (0.5, 0.5)
+is, 0 to 1 each way ([Lesson 23](lesson:23#step-2), Step 2). Discarding where it is more than 0.5 from (0.5, 0.5)
 leaves a disc, the 25 pixels less the four corners:
 
 @figure disc
 
 **The contract.** Vertex i below the smaller of the count and 4096 is a point of size 5 at its position shifted right
-by 4, coloured entry `min(age × 8 / life, 7)` of the README's eight over 255; the fragment shader discards a spark's
+by 4, coloured entry `min(age × 8 / life, 7)` of the README's eight over 255. The fragment shader discards a spark's
 fragment more than 0.5 from the middle. Other vertices below 4096 draw nothing; the strip's points stay whole.
 
 The vertex shader tells the fragment shader which points are discs with a `flat` output, so the rule is the sparks'
@@ -726,7 +727,7 @@ VkDeviceSize sorted = 256u * 2u * sizeof(uint32_t);      // 2048 bytes: a key an
 ```
 
 `QueryComputeLimits` and `ValidateDispatch` are [Lesson 55](lesson:55#step-11)'s (Steps 10 and 11). The picture is an
-image of the app's own: the shader stores to it and a blit puts it on the target, as Lesson 63's mosaic (its Step 14),
+image of the app's own. The shader stores to it and a blit puts it on the target, as Lesson 63's mosaic (its Step 14),
 because the target with `--window` has no storage usage ([Lesson 56](lesson:56#step-3), Step 3).
 
 **The contract.** `"resources"` refuses a target smaller than 512 × 468 with `InvalidArgument`, then makes the keys'
@@ -735,7 +736,7 @@ transfer source. `"pipeline"` refuses a problem from `ValidateDispatch` with `No
 compute pipeline of `bars.comp`.
 
 The set: binding 0 the keys, binding 1 the sorted buffer, binding 2 the picture's view in `GENERAL`, the layout a
-storage image is written in, all for the compute stage; one set from an allocator of two buffers and one image. The
+storage image is written in, all for the compute stage. One set from an allocator of two buffers and one image. The
 keys go up once ([Lesson 15](lesson:15#step-19), Step 19); the sorted buffer is for the CPU to read, as
 [Lesson 53](lesson:53#step-2), Step 2 reads back.
 
@@ -764,7 +765,7 @@ App A's `MakeSets` (Step 10) made a layout, an allocator and a written set. What
 
 ## Step 17 · The bars as given, on the target {think sim=17}
 
-`Source/Shaders/bars.comp`, in a first form: one invocation a place, which puts its key and its place in shared memory,
+`Source/Shaders/bars.comp`, in a first form: one invocation a place. Each puts its key and its place in shared memory,
 paints its bar as given into band 0 of the picture, and writes it, unsorted, to the sorted buffer. The bar at place
 `place` = 0, key `key` = 123, the first of the bars as given:
 
@@ -854,7 +855,7 @@ A: Not at subgroups of 8, where a group of 256 has 32: every check passes (run b
 Q: Either `barrier()` left out. What do the runs show?
 A: Without the second, five checks fail (run b05). Without the first, the counts are read before they are written, and the program crashed (run b06). Both are races. In three runs here b05 failed the same five checks each time, and b06 crashed each time, though not always with the same exit code (Step 7); another GPU may differ. With both left out, stage 3 stops: its check looks for `OpControlBarrier` (run b19).
 
-**Also required.** `subgroupBallot(zero)` taken by every invocation, before any `if`; stage 3's "Each pass counts with a
+**Also required.** `subgroupBallot(zero)` taken by every invocation, before any `if`. Stage 3's "Each pass counts with a
 ballot" looks for `OpGroupNonUniformBallot`, and stops a count made with `subgroupExclusiveAdd` and `subgroupAdd`
 (run b10), which is right but not this lesson's tool. Both `barrier()`s outside any `if`.
 
@@ -919,9 +920,9 @@ The two 3s keep their order: place 0's before place 2's. Places are compared as 
 every key right and carry the wrong bar with it, which only the places show.
 
 **The contract.** `MakeKeys` also keeps `expected_`, each place's key and where it came from, by `std::stable_sort`.
-Frame 1 first reads the 256 pairs frame 0 sorted, after `Invalidate`, counts the keys and places that differ, logs both,
-and clears the frame to green `2E9E5B` for none, red `D62828` for any; each frame records a host-read barrier after the
-dispatch.
+Frame 1 first reads the 256 pairs frame 0 sorted, after `Invalidate`, counts the keys and places that differ, logs
+both, and clears the frame to green `2E9E5B` for none, red `D62828` for any. Each frame records a host-read barrier
+after the dispatch.
 
 When the check reads:
 
@@ -944,10 +945,10 @@ A: The GPU is right, but the verdict is red: 0 of 256 keys and 95 of 256 places 
 Q: The check made in frame 0, before any sort. What does it read?
 A: Nothing of the sort: 256 of 256 keys differ, and the verdict is red (run b14).
 Q: `Invalidate` left out, or the host-read barrier. What does a run here show?
-A: Every check passes (runs b16, b17): the course's GPU's memory is coherent, and the layer does not see host reads. Checked only by reading.
+A: Every check passes (runs b16, b17): the memory of the course's GPU is coherent, and the layer does not see host reads. Checked only by reading.
 
 **Also required.** An `enum class` of your own for the verdict (not checked, match, mismatch), the frame's colour
-chosen from it; keys at the even entries and places at the odd ones, all 256, compared exactly; `std::memcpy` of 512
+chosen from it. Keys at the even entries and places at the odd ones, all 256, compared exactly. `std::memcpy` of 512
 `uint32_t`s from `MappedData()`.
 
 **Write** the [[reference]], `Check`, and the verdict's colour.
@@ -971,7 +972,7 @@ RunApps.bat 64
 ```
 
 **Done when** both apps pass all five stages. `RunApps` was run on this machine with lavapipe, whose subgroups are 8
-wide, and the course's [[reference]] framework in place of yours (What you see now, at each step); both apps also passed
+wide, and the course's [[reference]] framework in place of yours (What you see now, at each step). Both apps also passed
 at subgroups of 4 (Step 7). No run here used a hardware GPU, whose subgroups may be 16 to 128 wide.
 
 Then play: App A takes `--frames 300` (the fountain long after it filled), or another `--seed`; App B another `--seed`,
@@ -979,10 +980,10 @@ for which the picture's checks were not worked out, but the verdict is.
 
 @box At work
 A ballot's compaction across a dispatch is how a GPU makes a list it cannot size in advance: the objects that survive
-culling, the particles still alive, the triangles that face the camera, written with no gaps for a later pass to read,
-with one [[atomic]] add a subgroup. A GPU radix sort in real code has this lesson's shape, scaled up: more bits a pass,
-so a pass counts 16 or 256 digits rather than two, and many groups, which then need a count over the whole dispatch
-between passes. Its tests check stability on its own, with a payload such as App B's places.
+culling, the particles still alive, the triangles that face the camera. It writes them with no gaps for a later pass
+to read, with one [[atomic]] add a subgroup. A GPU radix sort in real code has this lesson's shape, scaled up: more
+bits a pass, so a pass counts 16 or 256 digits rather than two. Its many groups then need a count over the whole
+dispatch between passes. Its tests check stability on its own, with a payload such as App B's places.
 @end
 
 # Where this shows up next

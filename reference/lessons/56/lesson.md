@@ -7,7 +7,7 @@ time: about three hours: ten minutes of warm-up, thirty of reading with measurem
 
 # Warm-up
 
-One fixit from Lesson 55, about ten minutes. A colleague's brighten pass leaves the edge of a picture as it was: before
+One fixit from Lesson 55, about ten minutes. A colleague's brighten pass leaves the edge of a picture as it was. Before
 you open a hint, work out how many groups of 8 a picture 100 pixels wide needs, and how many its code asks for.
 
 @fixit 55a
@@ -17,10 +17,10 @@ you open a hint, work out how many groups of 8 a picture 100 pixels wide needs, 
 @outcome
 Your first two applications on your framework, each running a compute shader of yours, both checked by the course's
 `RunApps`. App A paints a postcard of the Mandelbrot set, one invocation a pixel, and lays it on a table. App B plays
-the Game of Life on a board whose edges join, one invocation a cell and one generation a frame, and checks the GPU's
-board against a run of its own on the CPU: the green frame is that check passing.
+the Game of Life on a board whose edges join, one invocation a cell and one generation a frame. It checks the GPU's
+board against its own run on the CPU: the green frame is that check passing.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
 apps, each run.
 
 @figure route
@@ -36,10 +36,10 @@ pixel is its own. [Lesson 55](lesson:55#step-2), Step 2 drew the grid it lives i
 workgroup, and `vkCmdDispatch` says how many workgroups run. An invocation reads its place from built-ins, the
 variables the GPU fills in for every run of a shader, as it filled `gl_FragCoord` in [Lesson 02](lesson:2#step-3).
 
-A shader that writes its built-ins into a buffer, one record per invocation, dispatched as 3 by 2 groups of 4 by 2
-invocations (`renders/measure56.cpp`, a plain Vulkan program; `renders/make.py` builds it with cl and runs it on
-lavapipe, the course's GPU, with the validation layer 1.4.357, both named in its first two lines; seven of the 48
-records):
+A shader, dispatched as 3 by 2 groups of 4 by 2 invocations, writes its built-ins into a buffer, one record per
+invocation (`renders/measure56.cpp`, a plain Vulkan program). `renders/make.py` builds it with cl and runs it on
+lavapipe, the course's GPU, with the validation layer 1.4.357, both named in its first two lines. Seven of the 48
+records:
 
 @terminal renders/make.out 1-12
 
@@ -61,8 +61,8 @@ The program's own messenger counted every error the layer reported: none (line 1
 Both apps lay the grid over the thing being computed, so that an invocation's global x and y are the place it works on.
 
 - **App A, the postcard.** The card is an image of 481 by 321 pixels. Invocation (x, y) works out the colour of pixel
-  (x, y) and stores it: a point of the Mandelbrot set's plane in the top 297 rows, the palette in the 24 rows below
-  (the README's split).
+  (x, y) and stores it. Each pixel of the top 297 rows is a point of the Mandelbrot set's plane. The 24 rows below
+  hold the palette (the README's split).
 - **App B, life on a torus.** The board is 121 by 121 cells. Invocation (x, y) counts the live neighbours of cell
   (x, y), stores the cell's age in the next generation, and paints the cell's colour.
 
@@ -90,20 +90,20 @@ The framework's target could take the stores only offscreen: there, as `RunApps`
 `R8G8B8A8_UNORM` with storage usage. With a window it is a swapchain image, `B8G8R8A8_UNORM`, made with the colour
 attachment usage and the two transfer usages only ([Lesson 37](lesson:37#step-16), Step 16), and a storage image's view
 must have storage usage (`VUID-VkWriteDescriptorSet-descriptorType-00339`). So each app writes an image of its own and
-puts it on the target with `vkCmdBlitImage`, a copy from one image to another made by the GPU, which may change the
-size as it goes ([Lesson 29](lesson:29#step-1), Step 1) and here also converts between the two formats. Both finished
-apps, built with GLFW and run with `--window` as `RunApps.bat 56a window` runs them, each in a window that opened here,
-each capture checked against its `expected.spec`:
+puts it on the target with `vkCmdBlitImage`. It copies one image to another on the GPU, and may change the size as it
+goes ([Lesson 29](lesson:29#step-1), Step 1). Here it also converts between the two formats. Both finished apps, built
+with GLFW and run with `--window` as `RunApps.bat 56a window` runs them, each in a window that opened here, each
+capture checked against its `expected.spec`:
 
 @terminal renders/window.out 1-12
 
-Neither `_SRGB` format may be a storage image on this GPU, so App A's card is `UNORM`: it stores the numbers it is
-given, and its shader applies the sRGB curve itself ([Lesson 46](lesson:46#step-2), Step 2).
+Neither `_SRGB` format may be a storage image on this GPU, so App A's card is `UNORM`. It stores the numbers it is
+given, and the shader applies the sRGB curve itself ([Lesson 46](lesson:46#step-2), Step 2).
 
 ## Step 4 · The edge, and a write past it {background}
 
-481 is not a multiple of 8. By arithmetic: 60 groups reach column 479, so a row of the card needs 61, and they cover
-488 columns: in the last group of every row, seven invocations have no pixel. 321 rows need 41 groups. So 488 by 328
+481 is not a multiple of 8. By arithmetic, 60 groups reach column 479, so a row of the card needs 61, and they cover
+488 columns. In the last group of every row, seven invocations have no pixel. 321 rows need 41 groups. So 488 by 328
 invocations run for 481 by 321 pixels, 5663 of them with nothing to write. App B's 121 cells a side need 16 groups each
 way: 128 by 128 invocations for 14641 cells, 1743 with no cell.
 
@@ -116,23 +116,23 @@ every check (run a04):
 @terminal renders/appvariants.out 76-85
 
 For a buffer it is not so: [Lesson 55](lesson:55#step-3), Step 3 measured 24 words written past the end of the problem.
-And App B's invocations also read: one with no cell would read past the board's edge, which Vulkan does not allow
+App B's invocations also read. One with no cell would read past the board's edge. Vulkan does not allow that
 without a robustness feature turned on (the specification's "Shader Out-of-Bounds Memory Access", where the same
 chapter's "Image Reads" sends a read past the edge). So both shaders keep the bounds check, and no check can tell
 whether it is there.
 
 ## Step 5 · Measured: what each mistake looks like {background}
 
-Each finished app was changed one way at a time and run as `RunApps` runs it: 27 mistakes, each `renders/variants/`
-patch one of them, and `renders/appvariants.out` what `RunApps` said to each, with the reference framework, on
+Each finished app was changed one way at a time and run as `RunApps` runs it: 27 mistakes. Each `renders/variants/`
+patch is one of them. `renders/appvariants.out` is what `RunApps` said to each, with the reference framework, on
 lavapipe, with the validation layer 1.4.357. The steps that write the code name the mistakes that belong to them.
 
 Every check of both apps fails for at least one mistake aimed at it. Two mistakes pass every check: a missing bounds
 check (a04, Step 4) and a missing barrier between App B's frames (b09, Step 19). A layout, a barrier, a buffer's usage
 or a view's type done wrong (a09 to a13, b08) stops at stage 4, so stage 5 never judges its picture: the validation
-layer reports each of them.
+layer reports each.
 
-The layer reports to FRG's messenger, which lets each reported call go on: the run goes to its end, captures its
+The layer reports to FRG's messenger, which lets each reported call go on. The run goes to its end, captures its
 frame, and then fails, exit code 1, on its count of errors ("The validation layer reported 1 error(s)"). `RunApps`
 stops at stage 4 on that exit code, or on a hazard.
 
@@ -188,8 +188,8 @@ A validation error or a synchronisation hazard fails stage 4 even when the pictu
 | `Apps/56a/Source/` (new) | `main.cpp`, `Postcard.hpp`, `Postcard.cpp`, `Shaders/postcard.comp` | 8 to 13 |
 | `Apps/56b/Source/` (new) | `main.cpp`, `Life.hpp`, `Life.cpp`, `Shaders/life.comp` | 14 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
+Given: each app's `README.md`, which is the whole assignment (what it draws, its numbers, its options, its checks),
+and `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
 `FRG::Framework::App` ([Lesson 37](lesson:37#step-13), Steps 13 to 21). The framework owns the command line, the log,
 the device, the target and the frame loop. The app says what it makes, in `Setup`, called once, and what one frame
 does, in `ExecuteIteration`, called once a frame. `main.cpp` is one line that runs it. Each app also uses older lessons:
@@ -267,12 +267,12 @@ must it be in when you submit?
 
 ## Step 9 · The card, and what the shader will read {think sim=9}
 
-The shader will need two things from the app: an image to write, the card, and a block of numbers to read, the
-[[view]]: where the picture is centred, how large a pixel is, how long a point may iterate, and the five stops of the
-palette. Both are made once, in `Setup`. The shader lays its block out by std430, GLSL's rule for a storage buffer's
-block: a `float` or a `uint` takes 4 bytes, a `vec2` 8 and starts on a multiple of 8, a `vec4` 16 and starts on a
-multiple of 16. A `vec3` takes 12 but also starts on a multiple of 16, so in an array its elements are 16 bytes apart.
-The block is a struct of yours, `View`, public in `Postcard`, laid out as the shader's block is:
+From the app, the shader will need an image to write, the card, and a block of numbers to read, the [[view]]. The
+block holds where the picture is centred, how large a pixel is, how long a point may iterate, and the five stops of
+the palette. Both are made once, in `Setup`. The shader lays its block out by std430, GLSL's rule for a storage
+buffer's block. A `float` or a `uint` takes 4 bytes. A `vec2` takes 8 and starts on a multiple of 8, a `vec4` 16 and
+starts on a multiple of 16. A `vec3` takes 12 but also starts on a multiple of 16, so in an array its elements are 16
+bytes apart. The block is a struct of yours, `View`, public in `Postcard`, laid out as the shader's block is:
 
 ```
 size_t bytes = sizeof(Postcard::View);                  // 96: the shader's block, byte for byte
@@ -290,7 +290,7 @@ because the shader will mix them as light ([Lesson 46](lesson:46#step-4), Step 4
 transfer source, and a storage buffer holding one filled `View`.
 
 The four options, `--centre_x`, `--centre_y`, `--zoom` and `--iterations`, are members tied to the command line by
-`AddOption` in the constructor (`Framework/App.hpp`); the framework writes the parsed values in before `Setup`, so a
+`AddOption` in the constructor (`Framework/App.hpp`). The framework writes the parsed values in before `Setup`, so a
 member's starting value is its default. At `--zoom 2` the scale is 0.00333.
 
 @byhand
@@ -383,7 +383,7 @@ dispatches the shader yet (Step 12).
 ## Step 11 · The set and the pipeline {quick sim=11}
 
 Two more steps of `Setup`: a set that hands the shader its card and its `View`, and the pipeline with its group count.
-The count, and its check against `limits`, the device's (here lavapipe's, from [Lesson 55](lesson:55#step-5), Step 5):
+The count, and its check against the device's `limits` (here lavapipe's, from [Lesson 55](lesson:55#step-5), Step 5):
 
 ```
 DispatchSize groups = DispatchFor({481, 321, 1}, {8, 8, 1});                  // groups: 61 x 41 x 1
@@ -394,7 +394,7 @@ std::vector<std::string> problems = ValidateDispatch(groups, {8, 8, 1}, limits);
 `View` buffer, a storage buffer. `"pipeline"`: 61 by 41 groups, and `Shaders/postcard.comp`'s pipeline.
 
 Rounded down instead, 60 by 40, column 480 and row 320 stay black: "The last column is covered" and "The last row is
-covered" fail (run a01); rounded down on y alone, only the last row's check (run a02).
+covered" fail (run a01). Rounded down on y alone, only the last row's check fails (run a02).
 
 **Also required.** `"pipeline"` logs the count, refuses a dispatch past a limit with `NotSupported` and the limit's
 sentence, and builds the pipeline with the set's layout.
@@ -429,14 +429,14 @@ the next user wait for the last, so the card's [[move]] out of `GENERAL` waits f
 the blit both write the target with no layout change between them, so that order needs a barrier of its own
 ([Lesson 26](lesson:26#step-25), Step 25).
 
-**The contract.** Each frame one dispatch of 61 by 41 groups writes the card in `GENERAL`; after the clear and a
+**The contract.** Each frame one dispatch of 61 by 41 groups writes the card in `GENERAL`. After the clear and a
 barrier, the card is blitted from `TRANSFER_SRC_OPTIMAL` onto the middle of the target, at its own size.
 
 @byhand
 Q: The card is never [[moved]] to `GENERAL`. Where does `RunApps` stop, and on what?
 A: Stage 4: the layer 1.4.357 reports that the submission expects the card in `GENERAL` and finds it in `UNDEFINED` (run a10).
 Q: The card is blitted while it is still in `GENERAL`. What does the layer report?
-A: Two errors: the blit's source is not in the layout the blit names, and a hazard, "vkCmdBlitImage(): READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[card], which was previously written by vkCmdDispatch.": nothing made the blit wait for the shader (run a11).
+A: Two errors: the blit's source is not in the layout the blit names, and a hazard, "vkCmdBlitImage(): READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[card], which was previously written by vkCmdDispatch.". Nothing made the blit wait for the shader (run a11).
 Q: No barrier between the clear and the blit?
 A: A hazard: "vkCmdBlitImage(): WRITE_AFTER_WRITE hazard detected. vkCmdBlitImage writes to VkImage 0x50000000005[Postcard target], which was previously written by vkCmdClearColorImage." (run a13).
 Q: Why may the card's old layout be `UNDEFINED` every frame?
@@ -462,7 +462,7 @@ two checks of the set fail until Step 13.
 ## Step 13 · The set {think sim=13}
 
 `postcard.comp` again: the stand-in above the strip becomes the Mandelbrot set. Each pixel of the top 297 rows is a
-point c of the plane, with the picture's middle pixel, (240, 148), at the [[view]]'s centre and y growing up:
+point c of the plane. The picture's middle pixel, (240, 148), is at the [[view]]'s centre, and y grows up:
 c = centre + (x − 240, 148 − y) × scale. The two pixels the checks read, at the default [[view]]:
 
 ```
@@ -471,7 +471,7 @@ float inside = -0.6f + (300.0f - 240.0f) * scale;   // -0.2: card pixel (300, 14
 float needle = -0.6f + (45.0f - 240.0f) * scale;    // -1.9: card pixel (45, 148), on the needle
 ```
 
-Row 148 is the real axis, so both points have y = 0. z starts at 0 and becomes z² + c, (x² − y², 2xy) + c, until it
+Row 148 is the real axis, so both points have y = 0. Starting at 0, z becomes z² + c, (x² − y², 2xy) + c, until it
 escapes, |z|² past 256², or `iterations` steps are done. Neither point escapes: both are black, and "Inside the set
 is black" and "The needle points left" read 0, 0, 0 with no tolerance. A point that escapes after n steps is coloured
 by the palette at t = 1 − exp(−s / 24), where s = n + 1 − log2(log2(|z|)) is the count made smooth.
@@ -616,7 +616,7 @@ A: Generation k is in layer k % 2 (Step 19), and the check reads layer 0 (Step 2
 **Also required.** The rule: an alive cell with 2 or 3 live neighbours is one older, else 0; a dead cell with exactly
 3 is 1. Generation 0 from `--seed` and `--density`, as above; an odd `--generations` refused, `InvalidArgument`. The
 copy into layer 0, level 0, one [[layer]] (`MakeBufferImageCopy`, [Lesson 48](lesson:48#step-11),
-Step 11), with the [[moves]] around it, in one `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16): it waits, so
+Step 11), with the [[moves]] around it, in one `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16). It waits, so
 the upload buffer may go when the function returns. `TransitionImage` [[moves]] every [[layer]], so both end in
 `GENERAL`.
 
@@ -658,8 +658,8 @@ specification, its operators).
 **The contract.** Past the board's edge an invocation returns. Otherwise it stores the cell's age in generation k + 1,
 by Step 16's rule, into `next`, and the colour of its age in generation k, alpha 1, into `picture`.
 
-Frame k shows generation k: frame 64 shows generation 64, the one checked. The README's six colours are by age; the
-checks read three of them, purple (106, 76, 147) for 32 generations or more, red (215, 38, 61) for 8 to 31, orange
+Frame k shows generation k: frame 64 shows generation 64, the one checked. The README's six colours are by age. The
+checks read three of them: purple (106, 76, 147) for 32 generations or more, red (215, 38, 61) for 8 to 31, orange
 (240, 138, 75) for 3 to 7.
 
 @byhand
@@ -815,14 +815,16 @@ RunApps.bat 56
 Windows with lavapipe, with the course's reference framework in place of yours. No run here used a hardware GPU.
 
 Then play. `RunApps.bat 56a window` and `RunApps.bat 56b window` show each app in a window. Each built app is
-`Apps\56a\Build\app.exe` (and `56b`): run it with options of your own, such as App A's valley between the cardioid and
-the bulb on its left, `--centre_x -0.75 --centre_y 0.1 --zoom 12`, or App B with another `--seed`, `--density` or
-`--generations`, and `--frames` one more than the generations to see the verdict.
+`Apps\56a\Build\app.exe` (and `56b`). Run it with options of your own, such as:
+
+- App A's valley between the cardioid and the bulb on its left, `--centre_x -0.75 --centre_y 0.1 --zoom 12`;
+- App B with another `--seed`, `--density` or `--generations`, and `--frames` one more than the generations to see the
+  verdict.
 
 @box At work
-A test app for a driver often has App B's shape: a computation whose right answer can be worked out another way, run on
-the GPU, read back and compared exactly, with the verdict made visible. When a driver gets something wrong, the frame
-turns red, and the log counts the cells that differ.
+A test app for a driver often has App B's shape. A computation whose right answer can be worked out another way runs
+on the GPU, is read back and compared exactly, with its verdict made visible. When a driver gets something wrong,
+the frame turns red, and the log counts the cells that differ.
 @end
 
 # Where this shows up next

@@ -21,7 +21,7 @@ barriers: the validation layer sees three of them, and only the picture sees the
 lanterns, each lantern a lane that reads its neighbour's value 200 times and counts every wrong read. Its `--mistake`
 leaves a `barrier()` out of the shader, and the race lights up the lanterns where the GPU's subgroups meet.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
 apps, each run both ways.
 
 @figure route
@@ -79,15 +79,16 @@ The same race, every value the lane's number alone, the same in every trial:
 
 A cell keeps the same value from trial to trial, so a read made too early still finds the right number. Only a read
 before the cell's very first write can be wrong. Here that showed in 16 of 100 runs, 7 wrong reads in each group that
-counted. Case 9 (lines 18 to 79) is the same program run again, lane by lane: 14 of 100 runs counted, every device's
-first run in all 8 groups, always the same 7 lanes once each; 86 runs counted nothing. What fits: in a later run,
-shared memory mostly still held the lane numbers an earlier run had left there, and unstamped, those are the right
-values ([Lesson 57](lesson:57#step-5), Step 5 measured shared memory holding an earlier dispatch's values).
+counted. Case 9 (lines 18 to 79) is the same program run again, lane by lane. 14 of 100 runs counted: every device's
+first run, in all 8 groups, always the same 7 lanes once each. 86 runs counted nothing. What fits: in a later run,
+shared memory mostly still held the lane numbers an earlier run left there. Unstamped, those are the right values
+([Lesson 57](lesson:57#step-5), Step 5 measured shared memory holding an earlier dispatch's values).
 
 ## Step 4 · Measured: the detector's own mistakes {background}
 
-A plain increment in place of `atomicAdd`; the detector's barrier at the end of a trial left out, against the subject
-right; and a race whose wrong reads come eight at once (each lane reading the cell 8 lanes on), counted both ways:
+- A plain increment in place of `atomicAdd`.
+- The detector's barrier at the end of a trial left out, against the subject right.
+- A race whose wrong reads come eight at once (each lane reading the cell 8 lanes on), counted both ways:
 
 @terminal renders/make.out 8-15
 
@@ -122,11 +123,15 @@ On the course's GPU a dispatch read what the one before it wrote even with no ba
 68](lesson:68#step-3), Step 3 measured it), so the picture stays right. The layer checks what the specification allows,
 not what this GPU happens to do.
 
-**Reading a report.** Four parts, which together name the missing barrier: where it was found, `vkCmdDispatch()`, the
-command that reads; what kind, `READ_AFTER_WRITE`; what was touched and by whom, the image at descriptor binding 0
-(App A's hdr image) and the pipeline `[meter]`, by the names App A gives them; and the two accesses, a storage read
-after a storage write, both at `COMPUTE_SHADER`. Those last two are the barrier's four masks, read off ([Lesson
-68](lesson:68#step-1), Step 1).
+**Reading a report.** Its four parts together name the missing barrier:
+
+- where it was found, `vkCmdDispatch()`, the command that reads;
+- what kind, `READ_AFTER_WRITE`;
+- what was touched and by whom, the image at descriptor binding 0 (App A's hdr image) and the pipeline `[meter]`, by
+  the names App A gives them;
+- the two accesses, a storage read after a storage write, both at `COMPUTE_SHADER`.
+
+Those last two are the barrier's four masks, read off ([Lesson 68](lesson:68#step-1), Step 1).
 
 The other two barriers between dispatches, left out:
 
@@ -135,8 +140,8 @@ The other two barriers between dispatches, left out:
 @terminal renders/repeat.out 58-76
 
 Without "tiles", two `WRITE_AFTER_WRITE` at the meter's second level, on the tiles and on the mean. Without "mean", two
-`READ_AFTER_WRITE` at the exposure. The meter is one shader for both levels, and its code stores to both buffers; the
-layer reads the instructions, not the push constant that picks a level, so it counts every meter dispatch as writing
+`READ_AFTER_WRITE` at the exposure. The meter is one shader for both levels, and its code stores to both buffers. The
+layer reads the instructions, not the push constant that picks a level. So it counts every meter dispatch as writing
 both ([Lesson 68](lesson:68#step-4), Step 4). The pictures again passed every check.
 
 The fourth, the barrier at the end of each round of the meter's tree, is inside a group:
@@ -151,8 +156,8 @@ wrong, and the same every run:
 
 @figure tree_race
 
-Worked out again from App A's README in numpy, both ways: the whole tree, and the 48 entries the figure leaves lane 0
-(`renders/tree_model.py`):
+Worked out again from App A's README in numpy, both ways (the whole tree, and the 48 entries the figure leaves lane
+0), in `renders/tree_model.py`:
 
 @terminal renders/tree_model.out
 
@@ -161,11 +166,11 @@ four races, and each was seen here by the layer or by the picture, never by both
 
 ## Step 6 · Measured: what each mistake looks like {background}
 
-App B is Step 1's detector, drawn: four rings of 64 lanterns, one ring a group and one lantern a lane, green when its
-lane read nothing wrong in 200 trials and red when it did. Rings 0 to 2 run the subject. Ring 3 is a **control**: its
-subject publishes a wrong value on purpose, so every read it makes is wrong on any GPU, and the detector must count
-all 12800. App B's `--mistake` leaves out one `barrier()`: the subject's, the detector's own, or the one before the
-count is read:
+App B is Step 1's detector, drawn: four rings of 64 lanterns, one ring a group and one lantern a lane. Green means the
+lane read nothing wrong in 200 trials, red that it did. Rings 0 to 2 run the subject. Ring 3 is a **control**: its
+subject publishes a wrong value on purpose, so every read it makes is wrong on any GPU, and the detector must count all
+12800. App B's `--mistake` leaves out one `barrier()`: the subject's, the detector's own, or the one before the count
+is read.
 
 @image 71b-reference.png,71b-mistake-subject.png,71b-mistake-detector.png,71b-mistake-total.png Every barrier in place; without the subject's barrier; without the detector's own; without the barrier before the count is read. The middle of each ring is its count: green for none, red for some; gold in the control when it counted all 12800 reads, purple when not.
 
@@ -193,7 +198,7 @@ apps fails for at least one mistake aimed at it. Nine mistakes pass every stage,
 - **True here, not promised:** b23 and b30, because this GPU has every subgroup operation, and memory the CPU sees as
   soon as it is written ([Lesson 16](lesson:16#step-5), Step 5).
 - **A detector that cannot see:** a01 is the injection broken, b01 and b02 the detector. With every barrier in place
-  they pass, as a working app does. Only the run with the race put in can tell them apart: there a01 and b01 still
+  they pass, as a working app does. Only the run with the race put in can tell them apart. There a01 and b01 still
   pass, and b02 counted 7 wrong reads a ring in this run where App B counts 1400 (Step 3's blindness; undefined
   behaviour, so another run may differ).
 
@@ -257,9 +262,9 @@ is, pass every stage and make the other two of the 41.
 | `Apps/71a/Source/` (new) | `main.cpp`, `LightMeter.hpp`, `LightMeter.cpp`, `Shaders/meter.comp`, `Shaders/scene.comp`, `Shaders/expose.comp` | 8 to 13 |
 | `Apps/71b/Source/` (new) | `main.cpp`, `Lanterns.hpp`, `Lanterns.cpp`, `Shaders/detector.comp`, `Shaders/rings.comp` | 14 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its option, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its option, its checks), and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as in [Lesson 56](lesson:56#step-8)'s two apps: `Setup`
+`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). As in [Lesson 56](lesson:56#step-8)'s two apps, `Setup`
 makes what every frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` runs the class. App A
 also uses [Lesson 68](lesson:68) (a barrier between dispatches, each of its four masks right) and [Lesson 58](lesson:58)
 (a tree in shared memory). App B also uses [Lesson 57](lesson:57) (shared memory and `barrier()`) and [Lesson
@@ -368,11 +373,11 @@ these objects (Step 5); checked only by reading.
 
 ## Step 10 · The meter's shader, and its pipeline {think sim=10}
 
-`meter.comp` is the light meter: it sums the logarithm of each pixel's luminance (light weighed by the eye: `0.2126 r +
+`meter.comp` is the light meter. It sums the logarithm of each pixel's luminance (light weighed by the eye, `0.2126 r +
 0.7152 g + 0.0722 b`) over the whole picture. A plain mean would be the sun's: one pixel of 40 outweighs a thousand of
 0.01, which add up to 10. The mean of the logarithms, once `exp` is taken, is the geometric mean, which weighs each
-pixel by how many times brighter it is. The 0.0001 keeps the logarithm of black finite. One group's
-`barrier()` holds that group only, so the sum has two levels ([Lesson 58](lesson:58#step-6), Step 6). Level 0: 256
+pixel by how many times brighter it is. The 0.0001 keeps the logarithm of black finite. One group's `barrier()` holds
+that group only, so the sum has two levels ([Lesson 58](lesson:58#step-6), Step 6). Level 0: 256
 groups, one a tile, each invocation 2 by 2 pixels. Level 1: one group, one invocation a tile. A push constant, `level`,
 says which. Each group sums in a tree ([Lesson 58](lesson:58#step-2), Steps 2 and 3): each round, the invocations below
 the stride add the entry a stride on to their own, then all wait at a `barrier()`. One invocation of level 0, and a
@@ -394,12 +399,12 @@ float sum = part[0];                             // 256: entry 0 holds the sum o
 @figure levels
 
 **The contract.** At level 0, group g's invocation i sums the 2 by 2 pixels from `32 × (g % 16, g / 16) + 2 × (i % 16,
-i / 16)` and the tree writes the group's sum to `tiles.sum[g]`; at level 1, invocation i reads `tiles.sum[i]` and the
+i / 16)`, and the tree writes the group's sum to `tiles.sum[g]`. At level 1, invocation i reads `tiles.sum[i]`, and the
 tree's sum, over 512 × 512, goes to `mean.logMean`. A `barrier()` follows the values into shared memory, and one ends
 every round, outside the `if`, inside `#ifndef DROP_TREE_BARRIER`. The `Setup` step `"pipelines"` builds the meter's
 pipeline with that define only for `--mistake tree`.
 
-`SetShader` takes defines with the file ([Lesson 21](lesson:21#step-25), Step 25), each a macro of the compiler: so the
+`SetShader` takes defines with the file ([Lesson 21](lesson:21#step-25), Step 25), each a macro of the compiler. So the
 shader as written always has its barrier, which stage 3 checks, and the app compiles it without that one barrier only
 when asked. The pipeline declares the push constant's range with `AddPushConstantRange` ([Lesson 21](lesson:21#step-20),
 Step 20): compute stage, offset 0, 4 bytes.
@@ -418,10 +423,16 @@ A: Undefined behaviour ([Lesson 57](lesson:57#step-3), Step 3), and every stage 
 Q: The C++ asks for `DROP_TREE_BARRIERS`?
 A: The shader tests another name and keeps its barrier: `--mistake tree` then passes every check (run a01). The race was never put in.
 
-**Also required.** `meter.comp` as the README gives it: version 450, local size 256, binding 0 an `rgba16f readonly
-image2D`, bindings 1 and 2 std430 buffers `Tiles { float sum[]; }` and `Mean { float logMean; }`, the push constant
-block of one `uint`, a shared array of 256 floats. Stage 3's "The meter's tree waits at its barriers" looks for
-`OpControlBarrier`; the picture checks the rest. After the pipeline, a line at Info when `--mistake` is not `none`.
+**Also required.** `meter.comp` as the README gives it:
+
+- version 450, local size 256;
+- binding 0 an `rgba16f readonly image2D`;
+- bindings 1 and 2 std430 buffers `Tiles { float sum[]; }` and `Mean { float logMean; }`;
+- the push constant block of one `uint`;
+- a shared array of 256 floats.
+
+At stage 3, "The meter's tree waits at its barriers" looks for `OpControlBarrier`; the picture checks the rest. After
+the pipeline, a line at Info when `--mistake` is not `none`.
 
 **Write** `meter.comp`, `MakePipelines` with the meter's pipeline, and the step `"pipelines"`.
 
@@ -493,21 +504,25 @@ The curve has two parts. Which GLSL function picks between two values for each c
 ## Step 12 · The frame: the scene, a barrier, the exposure, the picture on the target {think sim=12}
 
 The frame that uses the two shaders: both images to `GENERAL`, the scene's dispatch, the barrier "scene", the exposure's
-dispatch, and the picture blitted over the whole target in place of the clear:
+dispatch, and the picture blitted over the whole target in place of the clear.
 
 ```
 uint32_t groups = 512 / 16;                      // 32: groups each way, of 16 x 16 invocations
 uint32_t invocations = groups * groups * 16 * 16;   // 262144: one a pixel of 512 x 512
 ```
 
-**The contract.** hdr and the picture [[move]] from `UNDEFINED` to `GENERAL`; the scene dispatches 32 by 32 groups; the
-barrier "scene", compute storage write to compute storage read, unless `--mistake scene`; the exposure dispatches 32 by
-32; the picture [[moves]] to `TRANSFER_SRC_OPTIMAL`; the blit puts its 512 by 512 over the whole target,
-`VK_FILTER_LINEAR`.
+**The contract.**
 
-The exposure reads what the scene wrote, in another dispatch: a barrier of the command buffer between them,
-`RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25) with the scene's storage writes as the source side and
-the next dispatch's storage reads as the destination side, both at the compute stage ([Lesson 68](lesson:68#step-1),
+- hdr and the picture [[move]] from `UNDEFINED` to `GENERAL`;
+- the scene dispatches 32 by 32 groups;
+- the barrier "scene", compute storage write to compute storage read, unless `--mistake scene`;
+- the exposure dispatches 32 by 32;
+- the picture [[moves]] to `TRANSFER_SRC_OPTIMAL`;
+- the blit puts its 512 by 512 over the whole target, `VK_FILTER_LINEAR`.
+
+The exposure reads what the scene wrote, in another dispatch: a barrier of the command buffer between them. It is
+`RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25) with the scene's storage writes as the source and the
+next dispatch's storage reads as the destination. Both are at the compute stage ([Lesson 68](lesson:68#step-1),
 Step 1). Both images start every frame in `UNDEFINED`: the scene writes every pixel of hdr, and the exposure every
 pixel of the picture.
 
@@ -515,7 +530,7 @@ pixel of the picture.
 Q: The barrier "scene" waiting at `FRAGMENT_SHADER`?
 A: Stage 4 stops on the same `READ_AFTER_WRITE` (validation layer 1.4.357), whose last line is now "The current synchronization allows VK_ACCESS_2_SHADER_STORAGE_READ_BIT accesses at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, but to prevent this hazard, it must allow these accesses at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT." (run a10): no dispatch runs at that stage.
 Q: The picture blitted from `GENERAL`, with no move to `TRANSFER_SRC_OPTIMAL`?
-A: Stage 4, two errors at the blit. The first: "vkCmdBlitImage(): srcImage Cannot use VkImage [...][picture] (layer 0, mip 0) with specific layout VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL that doesn't match the previous known layout VK_IMAGE_LAYOUT_GENERAL."; the second a `READ_AFTER_WRITE`, since nothing made the blit wait for the exposure (run a13).
+A: Stage 4, two errors at the blit. The first: "vkCmdBlitImage(): srcImage Cannot use VkImage [...][picture] (layer 0, mip 0) with specific layout VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL that doesn't match the previous known layout VK_IMAGE_LAYOUT_GENERAL." The second is a `READ_AFTER_WRITE`, since nothing made the blit wait for the exposure (run a13).
 Q: The test of `--mistake` turned round, `== Mistake::Scene`?
 A: The barrier is left out unless asked for, so `RunApps`' own run stops at stage 4 (run a02).
 
@@ -534,10 +549,10 @@ fails.
 
 ## Step 13 · The meter in the frame: two more barriers {think sim=13}
 
-The meter's two dispatches go between the barrier "scene" and the exposure, and `expose.comp` takes its last form: the
-exposure brings the picture's geometric mean to 0.18, a photographer's mid-grey, and an inset in the bottom right shows
-the meter's 256 tiles, 16 by 16 squares of 6 pixels, each the grey of its tile's own mean, `exp(sum / 1024)`. The mean
-for App A's scene is the numpy run's (`renders/tree_model.out`):
+The meter's two dispatches go between the barrier "scene" and the exposure, and `expose.comp` takes its last form. The
+exposure brings the picture's geometric mean to 0.18, a photographer's mid-grey. An inset in the bottom right shows the
+meter's 256 tiles, 16 by 16 squares of 6 pixels, each the grey of its tile's own mean, `exp(sum / 1024)`. The mean for
+App A's scene is the numpy run's (`renders/tree_model.out`):
 
 ```
 float logMean = -2.4737f;                        // the meter's mean of log luminance for App A's scene
@@ -547,10 +562,15 @@ int tx = qx / 6, ty = qy / 6;                    // 8, 6: its square, one tile
 int entry = ty * 16 + tx;                        // 104: the entry of the tiles it shows
 ```
 
-**The contract.** After the barrier "scene": the meter bound, push constant 0, 256 groups; the barrier "tiles", compute
-storage write to compute storage read and write, unless `--mistake tiles`; push constant 1, one group; the barrier
-"mean", compute storage write to compute storage read, unless `--mistake mean`. The exposure is `0.18 / exp(logMean)`;
-inside 2 pixels around the inset at (400, 400) the light is black, and inside it square (x, y) shows tile `y × 16 + x`.
+**The contract.** After the barrier "scene":
+
+- the meter bound, push constant 0, 256 groups;
+- the barrier "tiles", compute storage write to compute storage read and write, unless `--mistake tiles`;
+- push constant 1, one group;
+- the barrier "mean", compute storage write to compute storage read, unless `--mistake mean`.
+
+The exposure is `0.18 / exp(logMean)`; inside 2 pixels around the inset at (400, 400) the light is black, and inside it
+square (x, y) shows tile `y × 16 + x`.
 
 A dispatch reads the push constants recorded before it (`vkCmdPushConstants`, for the compute stage, offset 0, 4
 bytes), so level 1 needs its own 1 recorded before its dispatch. The barrier "tiles" also makes the writes visible to
@@ -591,10 +611,16 @@ Which of the meter's two dispatches needs a barrier that makes writes visible to
 
 ## Step 14 · App B: the app, its option, and the subgroups asked {think sim=14}
 
-App B starts as App A did: one line of `main`, a class `Apps::Lanterns`, an option `--mistake` (`none`, `subject`,
-`detector`, `total`), `Setup` as named steps with the device first, and a frame that clears the target to the night,
-`141A2E`. One more step: the detector will sum with `subgroupAdd` and choose a lane with `subgroupElect`, and arithmetic
-is an optional kind of subgroup operation ([Lesson 62](lesson:62#step-1), Step 1), so the app asks first:
+App B starts as App A did:
+
+- one line of `main`;
+- a class `Apps::Lanterns`;
+- an option `--mistake` (`none`, `subject`, `detector`, `total`);
+- `Setup` as named steps with the device first;
+- a frame that clears the target to the night, `141A2E`.
+
+App B has one more step. The detector will sum with `subgroupAdd` and choose a lane with `subgroupElect`, and
+arithmetic is an optional kind of subgroup operation ([Lesson 62](lesson:62#step-1), Step 1), so the app asks first:
 
 ```
 uint32_t supported = 0x6FF;                      // lavapipe's supportedOperations: basic, arithmetic and eight more
@@ -654,8 +680,8 @@ uint32_t last = (63 + 1) % 64;                   // 0: lane 63's neighbour is la
 @figure detector_b
 
 **The contract.** In each of 200 trials every lane publishes lane + trial (+ 1000 in the control, group 3) into its
-cell of a `shared uint cell[64]`, reads cell `other = (lane + 1) % 64`, and counts a wrong read when it is not
-`other + trial`. The subject's `barrier()` sits inside `#ifndef DROP_SUBJECT_BARRIER` and the detector's own inside
+cell of a `shared uint cell[64]`. Each lane reads cell `other = (lane + 1) % 64`, and counts a wrong read when it is
+not `other + trial`. The subject's `barrier()` sits inside `#ifndef DROP_SUBJECT_BARRIER` and the detector's own inside
 `#ifndef DROP_DETECTOR_BARRIER`. Then each lane writes its count to `record.wrong` and `gl_SubgroupID` to
 `record.subgroup`, both at group × 64 + lane.
 
@@ -701,8 +727,8 @@ size_t bytes = sizeof(Record);                   // 2064: 516 uints, 4 bytes eac
 size_t totalAt = offsetof(Record, total);        // 2048: where the shader's total[0] is, in std430 too
 ```
 
-**The contract.** `"resources"` makes the record, a storage buffer of `sizeof(Record)` named `"record"`; `"set"` makes
-binding 0, a storage buffer for the compute stage, and writes the record into it; `"pipelines"` builds `"detector"`
+**The contract.** `"resources"` makes the record, a storage buffer of `sizeof(Record)` named `"record"`. `"set"` makes
+binding 0, a storage buffer for the compute stage, and writes the record into it. `"pipelines"` builds `"detector"`
 from `detector.comp` with the define `--mistake` names (`DROP_SUBJECT_BARRIER`, `DROP_DETECTOR_BARRIER` or
 `DROP_TOTAL_BARRIER`), logging its name. Each frame dispatches 4 groups.
 
@@ -751,7 +777,7 @@ for (uint32_t sg = 0; sg < 8; ++sg)              // 8 subgroups of 8 lanes on th
 
 **The contract.** The group's count is a `shared uint total`, set to 0 by lane 0 before any lane adds. After the trials
 each subgroup sums its lanes' counts with `subgroupAdd`, and the one lane `subgroupElect()` chooses adds that sum with
-`atomicAdd`; once every subgroup has added (a `barrier()` inside `#ifndef DROP_TOTAL_BARRIER`), lane 0 writes the total
+`atomicAdd`. Once every subgroup has added (a `barrier()` inside `#ifndef DROP_TOTAL_BARRIER`), lane 0 writes the total
 to `record.total[group]`.
 
 Shared memory starts with whatever was there ([Lesson 57](lesson:57#step-5), Step 5), hence the 0 and the barrier
@@ -836,9 +862,12 @@ App B's frame ends as App A's does (Step 12), with the rings where App A has the
 barrier "scene" before them. No run here leaves that barrier out, so what stage 4 would say of it is checked only by
 reading.
 
-**The contract.** After the detector's dispatch, a barrier from compute storage writes to compute storage reads; then
-the picture from `UNDEFINED` to `GENERAL`, the rings' 32 by 32 groups, the picture to `TRANSFER_SRC_OPTIMAL`, and the
-blit of its 512 by 512 over the whole target, `VK_FILTER_LINEAR`.
+**The contract.** After the detector's dispatch, a barrier from compute storage writes to compute storage reads. Then:
+
+- the picture from `UNDEFINED` to `GENERAL`;
+- the rings' 32 by 32 groups;
+- the picture to `TRANSFER_SRC_OPTIMAL`;
+- the blit of its 512 by 512 over the whole target, `VK_FILTER_LINEAR`.
 
 **Write** the rest of the frame.
 
@@ -849,7 +878,7 @@ blit of its 512 by 512 over the whole target, `VK_FILTER_LINEAR`.
 ## Step 20 · The report {think sim=20}
 
 After the last frame, App B reads the record on the CPU and logs one line a ring: its total, how many lanes read wrong,
-and their numbers when there are 1 to 16 of them. Step 6's numbers came from this report:
+and their numbers when 1 to 16 did. Step 6's numbers came from this report:
 
 ```
 uint32_t readers = 7;                            // ring 0 with the subject's race: lanes 7, 15, ..., 55
@@ -858,15 +887,19 @@ uint32_t control = 64;                           // the control: every lane read
 bool namedToo = control > 0 && control <= 16;    // false: 64 lanes are counted, not named
 ```
 
-**The contract.** The record is in `HostCached` memory; each frame ends with `RecordHostReadBarrier` from the compute
-stage's storage writes; `Cleanup` returns at once if there is no mapped record, else calls `Invalidate()` and logs
+**The contract.** The record is in `HostCached` memory. Each frame ends with `RecordHostReadBarrier` from the compute
+stage's storage writes. `Cleanup` returns at once if no record is mapped, else calls `Invalidate()` and logs
 "ring G, the subject: T wrong reads, by N lanes: ..." (or "the control" for ring 3; "lane" for one).
 
 `SetMemory(HostCached)` ([Lesson 11](lesson:11#step-5), Step 5) gives memory the CPU reads back well, mapped once when
-it is made. A read-back is a chain ([Lesson 16](lesson:16#step-4), Step 4): a barrier from the GPU's writes to the
-host's reads (`RecordHostReadBarrier`, [Lesson 26](lesson:26#step-15), Step 15), the wait for the frame's fence, which
-the framework makes, then `Invalidate`, for memory that is not coherent. `Cleanup` runs once after the last frame, with
-the device idle (`Framework/App.hpp`).
+it is made. A read-back is a chain ([Lesson 16](lesson:16#step-4), Step 4):
+
+- a barrier from the GPU's writes to the host's reads (`RecordHostReadBarrier`, [Lesson 26](lesson:26#step-15), Step
+  15);
+- the wait for the frame's fence, which the framework makes;
+- then `Invalidate`, for memory that is not coherent.
+
+`Cleanup` runs once after the last frame, with the device idle (`Framework/App.hpp`).
 
 @byhand
 Q: No host-read barrier?
@@ -920,11 +953,11 @@ here, three frames each, and each capture was checked against its spec (`renders
 @terminal renders/window.out 1-15
 
 On your GPU, with the same layer and the setting your framework turns on ([Lesson 37](lesson:37#step-14), Step 14), App
-A's first three runs should give the same reports: the layer reads the command buffer, not the GPU. The last four depend
-on the GPU. Without a `barrier()`, a lane's write and another lane's read are a data race, which "Applications must
-ensure" never happens (the specification's memory model, Vulkan 1.4.357), and what such a read finds is up to the GPU.
-Here each race showed the same way in every run, which fits subgroups of 8 run one after another. With the course's
-GPU's subgroups made 4 wide, by its own setting `LP_NATIVE_VECTOR_WIDTH=128` ([Lesson 62](lesson:62#step-6), Step 6;
+A's first three runs should give the same reports. That is because the layer reads the command buffer, not the GPU.
+The last four depend on the GPU. Without a `barrier()`, a lane's write and another lane's read are a data race, which
+"Applications must ensure" never happens (the specification's memory model, Vulkan 1.4.357). What such a read finds is
+up to the GPU. Here each race showed the same way in every run, which fits subgroups of 8 run one after another. With
+the subgroups of the course's GPU made 4 wide, by its own setting `LP_NATIVE_VECTOR_WIDTH=128` ([Lesson 62](lesson:62#step-6), Step 6;
 `set LP_NATIVE_VECTOR_WIDTH=128` in the command window before the runs), the same runs gave (`renders/width4.out`):
 
 @terminal renders/width4.out 1-30
@@ -932,21 +965,21 @@ GPU's subgroups made 4 wide, by its own setting `LP_NATIVE_VECTOR_WIDTH=128` ([L
 Every check still passes with every barrier in place. The races [[moved]] with the subgroups: App B's subject race at
 15 lanes, 3, 7 and on to 59, 3000 wrong reads a ring; App A's tree race failed all four checks. A GPU that runs the
 group another way may let the write come first every time. If a race does not show on yours, App B's control still
-shows that the counting works; but a detector that reads its own cell passes both runs there (runs b01), so read that
+shows the counting works. But a detector that reads its own cell passes both runs there (runs b01). So read that
 line yourself against Step 15's rule: the neighbour is the next lane.
 
 None of these runs was made on a hardware GPU: `RunApps` and the `--mistake` runs here used the course's GPU (lavapipe)
-and the course's reference framework in place of yours.
+and reference framework in place of yours.
 
 @box At work
 Stress tests are detectors of this kind: the same work run many times, with values that say which run wrote them, and
 a count kept by something that cannot race with itself. Every such tool is checked both ways before it is trusted: it
-must find a race put in on purpose, and must find none where there is none. A switch that puts a known race in, as
-`--mistake` does, is how a team checks its detectors still see: the layer's synchronization checks for the races
-between commands, a stress test for the races inside a shader, each blind where the other sees.
+must find a race put in on purpose, and find none where there is none. A switch that puts a known race in, as
+`--mistake` does, is how a team checks its detectors still see. The layer's synchronization checks are for the races
+between commands, a stress test for the races inside a shader: each is blind where the other sees.
 @end
 
 # Where this shows up next
 
-- [Lesson 72](lesson:72) is testing: stress and hazards: tests that run GPU work many times, at the edges of its
+- [Lesson 72](lesson:72) is testing: stress and hazards. Its tests run GPU work many times, at the edges of its
   sizes, and with the validation layer's synchronization checks on.

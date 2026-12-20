@@ -108,14 +108,13 @@ which is why Lesson 71 checks a detector both ways: against a subject with its r
 
   PASS: your tests pass where they should, skip where they should, and catch every
   planted bug.</code></pre></div>
-<p>Tests with many counts, many runs and the validation layer: every count around a group's edge, many runs of one
-object, and the layer's synchronization checks (they report two reads or writes that nothing orders), once and with
-the work recorded twice in one command buffer. You write four
-tests of <code>PrefixSum</code>, a small piece of GPU code given to you that works out running totals in two compute passes.
-First, measured on the course's GPU: what six planted bugs do to the sums, run after run, and what the layer says about
-each. Then the judge runs your tests on the correct code, with the validation layer and without it, and on eleven
-planted bugs.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
+<p>Tests with many counts, many runs and the validation layer: every count around a group's edge and many runs of one
+object. And the layer's synchronization checks (they report two reads or writes that nothing orders), once and with
+the work recorded twice in one command buffer. You write four tests of <code>PrefixSum</code>, a small piece of GPU code given to
+you that works out running totals in two compute passes. First, measured on the course's GPU: what six planted bugs do
+to the sums, run after run, and what the layer says about each. Then the judge runs your tests on the correct code,
+with the validation layer and without it, and on eleven planted bugs.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
 judged.</p>
 <div class="fig"><!-- diagram:l72-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -179,9 +178,9 @@ value with the sum of it and every value before it:</p>
 <p>A GPU uses it to find where each of many results goes in one array: at the sum of the counts before it.</p>
 <p><strong>Where it sits.</strong> <code>PrefixSum</code> works it out in two compute passes, because no group of one dispatch can wait for
 another (<a href="58-reductions.html#step-6">Lesson 58</a>, Step 6). Pass 1: each group of 64 values works out its own running totals in
-shared memory (memory one group's invocations share, <a href="57-workgroups-and-shared-memory.html#step-1">Lesson 57</a>, Step 1), writes them to the
-output, and writes the group's total to a small buffer, <code>totals</code>. Pass 2: each group adds the totals of the groups
-before it.</p>
+shared memory (memory one group's invocations share, <a href="57-workgroups-and-shared-memory.html#step-1">Lesson 57</a>, Step 1). It writes them to the
+output, and the group's total to a small buffer, <code>totals</code>. Pass 2: each group adds the totals of the groups before
+it.</p>
 <div class="fig"><!-- diagram:l72-passes -->
 <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l72-passes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -231,10 +230,10 @@ running totals, 1 to 64, 1 to 64, and 1, 2, and writes each group's total, 64, 6
 the last, at 129, is 2 + 128 = 130.</p>
 <p>The sums are 32-bit unsigned numbers that wrap past 2^32 - 1, as <code>uint32_t</code> does on the CPU. So the right answer is
 exact and quick to work out on the CPU, and a test can check every sum.</p>
-<p>Between the passes sits a barrier (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2): a command between two others that makes the
-second wait for the first: which stages must finish, whose writes are made visible, and which stages wait. Read
-<code>subject\PrefixSum.hpp</code>: it says which barriers <code>Record</code> puts between the passes and after them, and that it can be
-recorded more than once into one command buffer.</p>
+<p>Between the passes sits a barrier (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2), a command between two others that makes the
+second wait for the first. It says which stages must finish, whose writes are made visible, and which stages wait.
+Read <code>subject\PrefixSum.hpp</code>: it says which barriers <code>Record</code> puts between the passes and after them, and that it can
+be recorded more than once into one command buffer.</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Measured: each bug, fifty runs</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
@@ -461,13 +460,13 @@ say it was skipped.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The four tests of this lesson, and what each is there to catch:</p>
 <ul>
-<li>every count from 1 to 193, then 4096, each on a new <code>PrefixSum</code>: the counts around a group's edge, 63, 64 and 65,
-  128 and 129, and the capacity, 64 full groups;</li>
-<li>one <code>PrefixSum</code>, 100 runs, two lists of values in turn: whatever a run leaves behind for the next, and a race that
-  shows in some runs and not others (<a href="71-finding-a-race-on-purpose.html#step-1">Lesson 71</a>'s detector ran 200 trials in each group for the
-  same reason);</li>
-<li>the layer's synchronization checks on, one run: the barriers between the passes;</li>
-<li>the layer on, the work recorded twice in one command buffer: the barrier at the end, which one recording never needs.</li>
+<li>Every count from 1 to 193, then 4096, each on a new <code>PrefixSum</code>: the counts around a group's edge, 63, 64 and 65,
+  128 and 129, and the capacity, 64 full groups.</li>
+<li>One <code>PrefixSum</code>, 100 runs, two lists of values in turn: whatever a run leaves behind for the next, and a race that
+  shows in some runs and not others. <a href="71-finding-a-race-on-purpose.html#step-1">Lesson 71</a>'s detector ran 200 trials in each group for the
+  same reason.</li>
+<li>The layer's synchronization checks on, one run: the barriers between the passes.</li>
+<li>The layer on, the work recorded twice in one command buffer: the barrier at the end, which one recording never needs.</li>
 </ul>
 <p>Five more planted bugs break what one run with the right count does not touch, each the promise of one test (their
 code is in <code>planted\</code>, to read after the judge has named them). Bug 07 keeps the larger of the old and the new value
@@ -1051,10 +1050,14 @@ this GPU, without the validation layer:
 <h3><span class="num">Step 11</span>Recorded twice</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>"Recorded twice in one command buffer, no hazard and the sums right" tests the promise of Step 4. <code>Run</code> makes a command
-buffer of its own for each call, so two recordings in one need its parts: <code>Write</code> copies the values into the input
-buffer, <code>Record</code> records both passes and their barriers and returns a <code>Result&lt;void&gt;</code>, and <code>Read</code> gives the sums once the
-submission's fence has signalled. <code>FRG::Test::Run</code> (<a href="54-testing-sweeps-and-edge-cases.html#step-11">Lesson 54</a>, Step 11) hands a function of yours a
-command buffer, then submits it and waits for its fence:</p>
+buffer of its own for each call, so two recordings in one need its parts:</p>
+<ul>
+<li><code>Write</code> copies the values into the input buffer.</li>
+<li><code>Record</code> records both passes and their barriers and returns a <code>Result&lt;void&gt;</code>.</li>
+<li><code>Read</code> gives the sums once the submission's fence has signalled.</li>
+</ul>
+<p><code>FRG::Test::Run</code> (<a href="54-testing-sweeps-and-edge-cases.html#step-11">Lesson 54</a>, Step 11) hands a function of yours a command buffer, then submits it
+and waits for its fence:</p>
 <pre><code>Result&lt;PrefixSum&gt; prefix = PrefixSum::Create(*kit, 1000u);
 std::vector&lt;uint32_t&gt; values = {3u, 1u, 4u};
 prefix-&gt;Write(values);                                          // the input buffer starts 3, 1, 4
@@ -1069,7 +1072,7 @@ FRG::Test::Run(*kit, [&amp;](VkCommandBuffer cb) {
 });
 </code></pre>
 <p><strong>The contract.</strong> On a kit with synchronization validation, skipped as in Step 10 where the layer is not installed:
-1000 random values written once, <code>Record</code> twice into one command buffer, one submission; the test fails unless both
+1000 random values written once, <code>Record</code> twice into one command buffer, one submission. The test fails unless both
 recordings succeed, the sums read after it are right, and no validation error is reported. Then <code>Record</code> of a count of
 0, and of 1001 on a capacity of 1000, must each give <code>InvalidArgument</code>.</p>
 <p>Further cases, 1000 values of 1 and a count of 1000, under the tests' messenger:</p>
@@ -1183,10 +1186,14 @@ this GPU, without the validation layer:
 Step 6's table has every test each bug fails.</p>
 <p><strong>Done when</strong> the judge says PASS. That a GPU which overlaps the passes gets the sums of bugs 01, 02 and 06 wrong was
 not measured: lavapipe is the only GPU here.</p>
-<div class="box"><span class="box-title">At work</span><p>Stress tests in real code have these four shapes: many runs of one object, to catch state carried between runs; inputs
-at the edges of every size the code divides by; the validation layer with its synchronization checks, in the test
-suite and not only on a developer's machine; and the work recorded the ways the code promises it can be, back to back
-and twice over. Here three of them each caught bugs no other test did: the edge counts bugs 08 and 09,
+<div class="box"><span class="box-title">At work</span><p>Stress tests in real code have these four shapes:</p>
+<ul>
+<li>many runs of one object, to catch state carried between runs;</li>
+<li>inputs at the edges of every size the code divides by;</li>
+<li>the validation layer with its synchronization checks, in the test suite and not only on a developer's machine;</li>
+<li>the work recorded the ways the code promises it can be, back to back and twice over.</li>
+</ul>
+<p>Here three of them each caught bugs no other test did: the edge counts bugs 08 and 09,
 many runs bug 07, two recordings in one command buffer bugs 06, 10 and 11 (<a href="renders/72/matrix.out"><code>renders/matrix.out</code></a>).</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>

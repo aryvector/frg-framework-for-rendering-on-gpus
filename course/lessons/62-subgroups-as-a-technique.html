@@ -127,10 +127,10 @@ Lesson 62b · Subgroups as a technique: a heat map of occupancy
   All five stages passed for app 62b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
 <p>Two apps that use subgroups the way real code does: a subgroup's part of the work in one operation, then one value
-passed on for each subgroup. App A is a night sky in tiles: in each tile the lanes find the brightest star, and it
-sparkles; the subgroup that held it votes and is underlined in gold, so you see your GPU's subgroups; Lesson 58's tree
-finds the same star as a check. App B is a heat map: each subgroup counts its full cells in one operation, one of its
-lanes adds that count to its tile's with one atomic, and the 56 counts are drawn as smooth diamonds in a ramp mixed in
+passed on for each subgroup. App A is a night sky in tiles. In each tile the lanes find the brightest star, and it
+sparkles. The subgroup that held it votes and is underlined in gold, so you see your GPU's subgroups. Lesson 58's tree
+finds the same star as a check. App B is a heat map. Each subgroup counts its full cells in one operation. One of its
+lanes adds that count to its tile's with one atomic. The 56 counts are drawn as smooth diamonds in a ramp mixed in
 light.</p>
 <p><strong>Time:</strong> about three and a half hours: ten minutes of warm-up, thirty of reading with measurements, then fourteen
 steps over two apps, each run.</p>
@@ -250,13 +250,13 @@ The measurement gives four groups of 64 the values 1, 2 and 3 in turn; the first
   the two levels, subgroups counted as 32 wide     sums 31, 32, 33, 31</code></pre>
 <p><code>subgroupAdd</code> alone gave 15: one subgroup's 8 values, 1, 2, 3, 1, 2, 3, 1, 2. The group's sum takes a second level. One
 lane of each subgroup, the one <code>subgroupElect()</code> picks, writes its subgroup's sum into a shared array at
-<code>gl_SubgroupID</code>; one <span class="no-term">barrier</span>; then every lane adds the first <code>gl_NumSubgroups</code> entries, the number of subgroups in
-the group. Read as if the subgroups were 32 wide, 64 / 32 = 2 entries, the sum is 31: right on a GPU of 32-wide
+<code>gl_SubgroupID</code>. After one <span class="no-term">barrier</span>, every lane adds the first <code>gl_NumSubgroups</code> entries, the number of subgroups
+in the group. Read as if the subgroups were 32 wide, 64 / 32 = 2 entries, the sum is 31: right on a GPU of 32-wide
 subgroups, wrong here.</p>
 <p><code>subgroupElect()</code> is true in one lane of the subgroup and false in all the others: "Only the invocation with the lowest
 id in the group will return true" (the specification, 1.4.357, "Basic Group Operations"). With every lane running, that
 is lane 0. Every lane holds the same sum, so every lane writing it would write the same number to one place. That is
-still a data race (<a href="58-reductions.html#step-6">Lesson 58</a>, Step 6): "A write whose value is the same as what was already in
+still a data race (<a href="58-reductions.html#step-6">Lesson 58</a>, Step 6). "A write whose value is the same as what was already in
 those memory <span class="no-term">locations</span> is still considered to be a write and has all the same effects" (the specification, 1.4.357,
 the memory model appendix). <code>subgroupElect</code> makes it one write.</p>
 <p>A subgroup operation works on the lanes that reach it. Called inside an <code>if</code> on <code>subgroupElect()</code>, it sees one lane:
@@ -526,7 +526,7 @@ one subgroup:</p>
   <text x="20" y="288" text-anchor="start" font-size="12" fill="#2D3748">Another GPU: other widths. 32 lanes: 2 subgroups of 4 rows each. The tile&#x27;s brightest is the same.</text>
 </svg></div>
 <p><strong>App B, one atomic a subgroup.</strong> A tile of the field is 64 by 64 cells. Each lane holds 1 for a full cell and 0 for an
-empty one; <code>subgroupAdd</code> gives the subgroup's count; the elected lane adds it to the tile's count with <code>atomicAdd</code>, an
+empty one. <code>subgroupAdd</code> gives the subgroup's count. The elected lane adds it to the tile's count with <code>atomicAdd</code>, an
 add no other lane's can split (<a href="57-workgroups-and-shared-memory.html#step-8">Lesson 57</a>, Step 8). One add for each subgroup instead of one for each
 cell: 28672 adds for the field here, not 229376. Every lane adding would count each full cell 8 times.</p>
 <div class="fig"><!-- diagram:l62-aggregate -->
@@ -556,7 +556,7 @@ cell: 28672 adds for the field here, not 229376. Every lane adding would count e
 <details><summary>Deeper: the same answers at another width</summary><p>Neither answer depends on the order of its parts: the largest of 64 numbers, and a count. So the brightest stars and
 the counts do not depend on how wide the subgroups are; only the subgroups that compute them differ. The picture can
 still differ from GPU to GPU where samples are placed or resolved differently (Step 22). App B's cells are full or
-empty by whole-number rules (its README), so <a href="renders/62/counts.py"><code>renders/counts.py</code></a> counts them again on the CPU, in Python, and compares
+empty by whole-number rules (its README). So <a href="renders/62/counts.py"><code>renders/counts.py</code></a> counts them again on the CPU, in Python. It compares
 each diamond of the finished app's picture with the ramp's colour at the CPU's count:</p><pre><code>the CPU's counts, seed 62, tile row by tile row:
    709 1703 1500  471  221 1388 1599  379
   2181 3439 3262 1698  784 3204 3473 1248
@@ -573,17 +573,17 @@ operations: BASIC VOTE ARITHMETIC BALLOT SHUFFLE SHUFFLE_RELATIVE CLUSTERED QUAD
 a group of 64: gl_SubgroupSize 4, gl_NumSubgroups 16</code></pre><p>Both finished apps, run that way through <code>RunApps</code>' five stages (<a href="renders/62/appvariants.out"><code>renders/appvariants.out</code></a>, the runs
 <code>reference-a-4-wide</code> and <code>reference-b-4-wide</code>), pass every check, and App A's log says
 <code>subgroups: 4 lanes, between 4 and 4</code>. So the checks do not depend on the width. A count of subgroups written in as 8,
-the course's GPU's, passes at 8 lanes and fails at 4, where a tile has 16 subgroups (run a10, Step 12).</p></details>
+right on the course's GPU, passes at 8 lanes and fails at 4, where a tile has 16 subgroups (run a10, Step 12).</p></details>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Measured: what each mistake looks like</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-7" data-title="Step 7 · Measured: what each mistake looks like">
 <h3><span class="num">Step 7</span>Measured: what each mistake looks like</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's reference framework, on
-Windows 11 with lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) and validation layer 1.4.357 with its
-synchronisation checks on (the mistakes are <code>renders/variants/*.patch</code>; every line the runs printed, less the Why and
-Hint paragraphs, is in <a href="renders/62/appvariants.out"><code>renders/appvariants.out</code></a>). The framework's messenger logs each error the layer reports and lets
+<p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it. The runs used the course's reference
+framework, Windows 11, lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) and validation layer 1.4.357 with its
+synchronisation checks on. The mistakes are <code>renders/variants/*.patch</code>. Every line the runs printed, less the Why and
+Hint paragraphs, is in <a href="renders/62/appvariants.out"><code>renders/appvariants.out</code></a>. The framework's messenger logs each error the layer reports and lets
 the call go on; the app then fails at its end, so <code>RunApps</code> stops at stage 4. Each build step's By-hand answers name
 these runs.</p>
 <p>Four runs pass every stage and are still mistakes: a08, a10, r04 and g05. The step each belongs to says why, and what is
@@ -893,7 +893,7 @@ fails for at least one mistake aimed at it.</p></details>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its options, its checks) and
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its numbers, its options, its checks), and
 <code>expected.spec</code> (the checks). Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
 <code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21), as in <a href="56-the-dispatch-model.html">Lesson 56</a>'s two apps. App A also
 uses <a href="06-device-and-features.html">Lesson 06</a> (the device asked, through a pNext chain, what its subgroups can do) and
@@ -1016,12 +1016,15 @@ public:
 <div class="bite" id="step-10" data-title="Step 10 · Asking the device about its subgroups">
 <h3><span class="num">Step 10</span>Asking the device about its subgroups</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>A second step of <code>Setup</code>, <code>"subgroups"</code>, asks the device two things in one call: what its subgroups can do
-(<code>VkPhysicalDeviceSubgroupProperties</code>: <code>subgroupSize</code>, <code>supportedStages</code>, <code>supportedOperations</code>) and how wide they may
-be (<code>VkPhysicalDeviceSubgroupSizeControlProperties</code>: <code>minSubgroupSize</code>, <code>maxSubgroupSize</code>). Both ride the pNext chain of
-a <code>VkPhysicalDeviceProperties2</code>, which <code>vkGetPhysicalDeviceProperties2</code> fills (<a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5);
-<code>LinkExtensionStructs</code> (<a href="06-device-and-features.html#step-14">Lesson 06</a>, Step 14) links them. The answers on the course's GPU, and what
-the app keeps:</p>
+<p>A second step of <code>Setup</code>, <code>"subgroups"</code>, asks the device two things in one call:</p>
+<ul>
+<li>what its subgroups can do, in <code>VkPhysicalDeviceSubgroupProperties</code> (<code>subgroupSize</code>, <code>supportedStages</code>,
+  <code>supportedOperations</code>);</li>
+<li>how wide they may be, in <code>VkPhysicalDeviceSubgroupSizeControlProperties</code> (<code>minSubgroupSize</code>, <code>maxSubgroupSize</code>).</li>
+</ul>
+<p>Both ride the pNext chain of a <code>VkPhysicalDeviceProperties2</code>, which <code>vkGetPhysicalDeviceProperties2</code> fills
+(<a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5); <code>LinkExtensionStructs</code> (<a href="06-device-and-features.html#step-14">Lesson 06</a>, Step 14) links them.
+The answers on the course's GPU, and what the app keeps:</p>
 <pre><code>VkPhysicalDeviceSubgroupSizeControlProperties range{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
                                                    // range.minSubgroupSize 0, maxSubgroupSize 0: not filled yet
 uint32_t supported = 0x6FF;                        // lavapipe's supportedOperations: 10 bits, basic to rotate clustered
@@ -1036,7 +1039,7 @@ asks "is every one asked for there?". More is fine.</p>
 GPU with no compute stage in <code>supportedStages</code>, operations that do not contain basic, vote and arithmetic, or a
 <code>maxSubgroupSize</code> above 64. Otherwise it keeps <code>{minSubgroupSize, maxSubgroupSize, seed_}</code> in <code>lanes_</code> and logs
 <code>subgroups: 8 lanes, between 8 and 8</code> (here). The constructor adds the option <code>--seed</code>, 62 by default.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>VkPhysicalDeviceSubgroupSizeControlProperties</code> is left out of the chain. What does the app keep, and what shows?</p><details><summary>The answer</summary><p>Both sizes stay 0: the log says "between 0 and 0", and the legend (Step 13) is red; "The shader's subgroups are a size the device said it may use" fails, 6 of 7 (run d01).</p></details></li><li><p><code>VkPhysicalDeviceSubgroupProperties</code> is left out instead?</p><details><summary>The answer</summary><p><code>supportedStages</code> stays 0, so <code>Setup</code> refuses the GPU at its first test: "Setup failed at step 2 of 5, subgroups: NotSupported: this GPU has no subgroup operations in compute shaders", and <code>RunApps</code> stops at stage 4 (run d02).</p></details></li><li><p>The operations compared with <code>==</code>?</p><details><summary>The answer</summary><p>The course's GPU, which has all ten, is refused: "this GPU's compute shaders lack the subgroup operations basic, vote and arithmetic" (run d03).</p></details></li><li><p>Why must <code>maxSubgroupSize</code> be at most 64?</p><details><summary>The answer</summary><p>A tile is one group of 64 lanes, and Step 2's place holds only for full subgroups: 64 must be a multiple of every size the device may use.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>VkPhysicalDeviceSubgroupSizeControlProperties</code> is left out of the chain. What does the app keep, and what shows?</p><details><summary>The answer</summary><p>Both sizes stay 0. The log says "between 0 and 0", and the legend (Step 13) is red. "The shader's subgroups are a size the device said it may use" fails, 6 of 7 (run d01).</p></details></li><li><p><code>VkPhysicalDeviceSubgroupProperties</code> is left out instead?</p><details><summary>The answer</summary><p><code>supportedStages</code> stays 0, so <code>Setup</code> refuses the GPU at its first test: "Setup failed at step 2 of 5, subgroups: NotSupported: this GPU has no subgroup operations in compute shaders". <code>RunApps</code> stops at stage 4 (run d02).</p></details></li><li><p>The operations compared with <code>==</code>?</p><details><summary>The answer</summary><p>The course's GPU, which has all ten, is refused: "this GPU's compute shaders lack the subgroup operations basic, vote and arithmetic" (run d03).</p></details></li><li><p>Why must <code>maxSubgroupSize</code> be at most 64?</p><details><summary>The answer</summary><p>A tile is one group of 64 lanes, and Step 2's place holds only for full subgroups: 64 must be a multiple of every size the device may use.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>Lanes</code> is three <code>uint32_t</code> in the order <code>fewest</code>, <code>most</code>, <code>seed</code>: the shader's push-constant block
 reads them in that order (Step 12). The refusals for a missing compute stage and for a size above 64 never run here.
 Each checked only by reading.</p>
@@ -1376,7 +1379,7 @@ private:
 <h3><span class="num">Step 12</span>The shader: the tiles, and their subgroups</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p><code>Source/Shaders/sparkle.comp</code>: one group a tile, one lane a cell. Each lane works out its place and its cell, its star's
-brightness <code>b</code>, the tile's brightest (Step 6), whether its own star is that one, and its subgroup's vote; then it paints
+brightness <code>b</code>, the tile's brightest (Step 6), whether its own star is that one, and its subgroup's vote. Then it paints
 its cell's 8 by 8 pixels. Here is tile (3, 2), which the checks read, worked on the CPU. <code>Hash</code> is the README's hash,
 and <code>maxima</code> holds the 8 values <code>subgroupMax</code> gives here, one row of cells each:</p>
 <pre><code>uint32_t place = 5 * 8 + 7;                        // 47: subgroup 5's lane 7, on this GPU
@@ -1389,9 +1392,14 @@ float brightest = *std::max_element(maxima, maxima + 8);   // 0.803: subgroup 5'
 float red = 0.02f + 0.10f * brightest * brightest; // 0.085: the glow's red, stored as 22 of 255
 </code></pre>
 <p>The lane whose <code>b</code> equals the brightest, 47, sparkles. Subgroup 5's vote is yes, so its 8 cells get a gold last row.</p>
-<p><strong>The contract.</strong> Each lane of a tile: its place (Step 2), its cell, <code>b</code>, the tile's brightest by Step 6's two levels
-(a shared array of 64), the vote, then its cell's pixels in the README's order, the tile's edge red for now. The eighth
-row of groups, the legend's, returns at once.</p>
+<p><strong>The contract.</strong> Each lane of a tile:</p>
+<ul>
+<li>its place (Step 2), its cell, <code>b</code>;</li>
+<li>the tile's brightest by Step 6's two levels (a shared array of 64);</li>
+<li>the vote;</li>
+<li>then its cell's pixels in the README's order, the tile's edge red for now.</li>
+</ul>
+<p>The eighth row of groups, the legend's, returns at once.</p>
 <p>The shader's header is the README's ("The app"): version 450, local size 64, the <span class="no-term">extensions</span> arithmetic (for
 <code>subgroupMax</code>) and vote (for <code>subgroupAny</code>), <code>require</code>, which bring basic (Step 1). <code>subgroupElect</code> is a basic
 function (<a href="19-subgroups.html#step-2">Lesson 19</a>, Step 2's table). Then the sky at set 0, binding 0, and the three push
@@ -1548,9 +1556,12 @@ bool green = fewest &lt;= size &amp;&amp; size &lt;= most;       // true: the la
 int slot = 300 / 8, inSlot = 300 % 8;              // 37 and 4: slot 37 of the ruler's 64, past the first 8
 long g = std::lround(0.24f * 255);                 // 61: the lamp's green, 0.06, 0.24, 0.10, stored as 15, 61, 26
 </code></pre>
-<p><strong>The contract.</strong> Each lane of the legend's groups paints its column x of rows 448 to 511: the lamp, green when
-<code>fewest</code> ≤ <code>gl_SubgroupSize</code> ≤ <code>most</code>, else red; the ruler's gold and grey slots; the two white marks, as the README
-places them.</p>
+<p><strong>The contract.</strong> Each lane of the legend's groups paints its column x of rows 448 to 511:</p>
+<ul>
+<li>the lamp, green when <code>fewest</code> ≤ <code>gl_SubgroupSize</code> ≤ <code>most</code>, else red;</li>
+<li>the ruler's gold and grey slots;</li>
+<li>the two white marks, as the README places them.</li>
+</ul>
 <p>The lamp compares the device's answer with the shader's: with SPIR-V 1.6 the size may be any the device allows
 ("Varying subgroups are allowed if ... The shader was created from SPIR-V with version number of 1.6 or higher", the
 specification, 1.4.357, "Varying Subgroup Size"), so it compares with the range.</p>
@@ -2158,7 +2169,7 @@ auto chosen = ChooseSampleCount(gpu, formats, VK_SAMPLE_COUNT_4_BIT);   // VK_SA
 </code></pre>
 <p><code>ChooseSampleCount</code> (<a href="45-multisampling-and-resolve.html#step-13">Lesson 45</a>, Step 13) asks what the format allows as a colour attachment and
 returns the highest count up to the one wanted. The picture reaches the target by <code>vkCmdCopyImage</code>, which copies bytes
-as they are; a copy needs formats of the same size (<code>VUID-vkCmdCopyImage-srcImage-01548</code>), and the twin keeps the byte
+as they are. A copy needs formats of the same size (<code>VUID-vkCmdCopyImage-srcImage-01548</code>). The twin keeps the byte
 order too: <code>R8G8B8A8_SRGB</code> onto a <code>B8G8R8A8_UNORM</code> window's image would swap red and blue, <code>B8G8R8A8_SRGB</code> does not.
 No run here copies between the two byte orders: checked only by reading.</p>
 <div class="fig"><!-- diagram:l62-samples -->
@@ -2553,7 +2564,7 @@ uint32_t adds = 64 * 64 / 8;                       // 512: subgroups of 8 in a t
 uint32_t count0 = CountTile(0);                    // 709: tile 0's full cells, counted here on the CPU
 </code></pre>
 <p><strong>The contract.</strong> Each lane of <code>occupancy.comp</code> (its header as the README gives it): <code>full</code>, 1 or 0, then
-<code>subgroupAdd</code> of it; the elected lane <code>atomicAdd</code>s that sum to tile (y / 64) × 8 + x / 64. <code>"counting"</code> builds its
+<code>subgroupAdd</code> of it. The elected lane <code>atomicAdd</code>s that sum to tile (y / 64) × 8 + x / 64. <code>"counting"</code> builds its
 pipeline with the counts' set layout and 4 bytes of push constants.</p>
 <p>A group of 8 by 8 never spans two tiles (64 is a multiple of 8), so each subgroup's cells are all in one tile.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>subgroupInclusiveAdd</code> in place of <code>subgroupAdd</code>?</p><details><summary>The answer</summary><p>The elected lane, the first, holds only its own value: every count is about an eighth, and both counts' checks fail with the edge's (run b01).</p></details></li><li><p>The counts never set to 0?</p><details><summary>The answer</summary><p>Frame 2's counts include frame 1's, about twice: both counts and the edge fail (run b02; <code>RunApps</code> runs 2 frames).</p></details></li><li><p>Every lane adds its subgroup's count?</p><details><summary>The answer</summary><p>Stage 3 stops: "One lane of each subgroup adds its subgroup's count" looks for <code>OpGroupNonUniformElect</code> (run b03).</p></details></li><li><p><code>+=</code>, not <code>atomicAdd</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "The counts are added to atomically" looks for <code>OpAtomicIAdd</code> (run b04).</p></details></li></ol></div>
@@ -2862,9 +2873,13 @@ Lesson 62b · Subgroups as a technique: a heat map of occupancy
 <p><code>ExecuteIteration</code>: the counting before anything else. The groups:</p>
 <pre><code>uint32_t groupsX = 512 / 8, groupsY = 448 / 8;     // 64 and 56: the field, exactly, in groups of 8 x 8
 </code></pre>
-<p><strong>The contract.</strong> First in the frame: the counts filled with 0; a barrier from the fill to the compute shader's storage
-reads and writes; the counting bound and <code>vkCmdDispatch(64, 56, 1)</code>; a barrier from its storage writes to the vertex
-shader's storage reads.</p>
+<p><strong>The contract.</strong> First in the frame:</p>
+<ul>
+<li>the counts filled with 0;</li>
+<li>a barrier from the fill to the compute shader's storage reads and writes;</li>
+<li>the counting bound and <code>vkCmdDispatch(64, 56, 1)</code>;</li>
+<li>a barrier from its storage writes to the vertex shader's storage reads.</li>
+</ul>
 <p>A fill is a clear command: its stage is <code>VK_PIPELINE_STAGE_2_CLEAR_BIT</code>, its access a transfer write
 (<code>RecordMemoryBarrier</code>, <a href="26-images-and-layouts.html#step-25">Lesson 26</a>, Step 25).</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>No barrier between the fill and the dispatch?</p><details><summary>The answer</summary><p>Stage 4: layer 1.4.357 reports "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer [...][counts], which was previously written by vkCmdFillBuffer." (run b06).</p></details></li><li><p>No barrier between the dispatch and the draw?</p><details><summary>The answer</summary><p>Stage 4: "vkCmdDraw(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_VERTEX_BIT reads VkBuffer [...][counts], which was previously written by vkCmdFillBuffer." The layer names the fill, whose write the first barrier made visible to the compute stage only; either way the vertex shader needs this barrier (run b07).</p></details></li></ol></div>
@@ -3428,9 +3443,9 @@ Lesson 62b · Subgroups as a technique: a heat map of occupancy
 <div class="bite" id="step-22" data-title="Step 22 · A frame: the heat map, resolved and copied">
 <h3><span class="num">Step 22</span>A frame: the heat map, resolved and copied</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p><code>ExecuteIteration</code>, all of it now. After the counting: one rendering draws the 57 <span class="no-term">instances</span> into the 4-sample image
-and resolves it into the 1-sample image as it ends; then the resolved image is copied onto the target, in place of Step
-16's clear. The clear colour, and pixel (46, 18) on tile 0's edge (the figure of Step 17):</p>
+<p><code>ExecuteIteration</code>, all of it now. After the counting, one rendering draws the 57 <span class="no-term">instances</span> into the 4-sample image
+and resolves it into the 1-sample image as it ends. Then the resolved image is copied onto the target, in place of
+Step 16's clear. The clear colour, and pixel (46, 18) on tile 0's edge (the figure of Step 17):</p>
 <pre><code>float bg = SrgbToLinear(14.0f / 255.0f);           // 0.0044: the background's red as light, the clear value
 float back = LinearToSrgb(bg) * 255.0f;            // 14: what the _SRGB image stores for it
 float diamond = SrgbToLinear(80.0f / 255.0f);      // 0.080: tile 0's red as light, 80 stored
@@ -3438,9 +3453,9 @@ float edge = LinearToSrgb((diamond + bg) / 2) * 255.0f;   // 58: 2 samples of ea
 </code></pre>
 <p>The edge's check reads 53, 28, 75 within 8: it accepts this GPU's 58, 29, 82, and 47, 27, 68 from a GPU that averages
 the stored numbers instead (run g05, in By hand).</p>
-<p><strong>The contract.</strong> Both images to <code>COLOR_ATTACHMENT_OPTIMAL</code>; one rendering whose attachment is
+<p><strong>The contract.</strong> Both images to <code>COLOR_ATTACHMENT_OPTIMAL</code>. One rendering whose attachment is
 <code>MakeResolvingColorAttachment</code> of the two views (<a href="45-multisampling-and-resolve.html#step-15">Lesson 45</a>, Step 15), cleared to the background
-as light, drawing <code>vkCmdDraw(6, 57, 0, 0)</code> with the ramp pushed; then the resolved image copied onto the target.</p>
+as light, drawing <code>vkCmdDraw(6, 57, 0, 0)</code> with the ramp pushed. Then the resolved image copied onto the target.</p>
 <p>A copy <span class="no-term">moves</span> bytes as they are, so the target receives the encoded bytes. A blit would decode the <code>_SRGB</code> source to
 light and store light in the <code>UNORM</code> target: too dark (<a href="46-gamma-and-colour.html#step-5">Lesson 46</a>, Step 5 measured 188 coming out
 128).</p>
@@ -3722,7 +3737,7 @@ validation errors and hazards: 0
 <p>Then play: both apps take <code>--seed</code>, a new sky and a new field. And look at App A's gold rows on your own GPU: they are
 its subgroups.</p>
 <div class="box"><span class="box-title">At work</span><p>Reductions in real shaders are written this way: the subgroup's part in one operation, then one value a subgroup
-through shared memory or one atomic a subgroup, and the count of subgroups read, never written in. A vote,
+through shared memory or one atomic a subgroup. The count of subgroups is read, never written in. A vote,
 <code>subgroupAny</code> or <code>subgroupAll</code>, lets a whole subgroup take one branch or skip work together. Testing such code needs a
 GPU whose subgroups differ from the one it was written on, or a device that can be asked for another width, as llvmpipe
 was here.</p></div>

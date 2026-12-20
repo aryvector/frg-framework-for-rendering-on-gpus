@@ -22,7 +22,7 @@ and with each likely mistake. Then you derive its dependencies, check a descript
 four tools that use a render pass. Your FRG gains `RenderPass.cpp` and additions to three of your files; 22 tests, 6
 of which need a GPU.
 
-**Time:** about three hours: ten minutes of warm-up, forty of reading with measurements, then nine steps, each
+**Time:** about three hours. Ten minutes of warm-up, forty of reading with measurements, then nine steps, each
 checked.
 
 @figure route
@@ -37,9 +37,9 @@ Since Lesson 21 the course has used dynamic rendering: `vkCmdBeginRendering` ([L
 the attachments when it is recorded. A **render pass** object says everything about a rendering in advance. It is
 drawn in one or more **subpasses**: phases of drawing, begun in order inside it. It lists:
 
-- its **attachments**: each image's format; its load at the start (`CLEAR`, `LOAD` or `DONT_CARE`); its store at the
-  end (`STORE` keeps the contents, `DONT_CARE` does not, `NONE` leaves them untouched if the render pass wrote
-  nothing); the layout it arrives in and the one it leaves in;
+- its **attachments**: each image's format, its load at the start (`CLEAR`, `LOAD` or `DONT_CARE`), its store at the
+  end, and the layouts it arrives and leaves in. `STORE` keeps the contents, `DONT_CARE` does not, `NONE` leaves
+  them untouched if the render pass wrote nothing;
 - its subpasses: for each, the attachments it writes as colour, its depth attachment, and the ones it reads as
   **input attachments**;
 - its **dependencies**: which subpass's work must finish before another's starts, with stages and accesses, as in a
@@ -72,8 +72,8 @@ through. Case 1 has a dependency from subpass 0 to 1 and one from subpass 1 to t
 With the dependency, B is A swapped and the layer says nothing. Without it, layer 1.4.357 reports three hazards
 ([Lesson 26](lesson:26#step-2)'s synchronization validation). Each name gives the later access first:
 `READ-AFTER-WRITE` is a read of what an earlier write wrote, with nothing ordering the two well enough, and
-`WRITE-AFTER-WRITE` the same for two writes. `RACING` in place of `AFTER` means no dependency joins the two subpasses
-at all, so the layer counts them as able to run at the same time. Two hazards are against subpass 0's write of A:
+`WRITE-AFTER-WRITE` the same for two writes. `RACING` in place of `AFTER` means no dependency joins the two
+subpasses, so the layer counts them as able to run at the same time. Two hazards are against subpass 0's write of A:
 subpass 1's change of A's layout at `vkCmdNextSubpass2`, and A's store at `vkCmdEndRenderPass2`. The third is subpass
 1's read of A in the fragment shader. The picture was right anyway; nothing here shows whether subpass 0 had finished
 before subpass 1 read A. Another GPU may read A before it is drawn. So a picture cannot show that a dependency is
@@ -282,8 +282,8 @@ std::vector<DependencyDesc> deps = DeriveDependencies(d, Usage::TransferSource);
     //          COLOR_ATTACHMENT_WRITE. Destination: COPY, TRANSFER_READ
 ```
 
-`deps[0]`'s destination holds A's store, since subpass 1 is A's last use. `deps[1]` is A's and B's dependencies to
-the copy, merged: B's last use is subpass 1 too.
+`deps[0]`'s destination holds A's store, since subpass 1 is A's last use. `deps[1]` merges the dependencies of A and B
+to the copy: B's last use is subpass 1 too.
 
 **The contract.** Step 5's dependencies: between conflicting uses by region, and from a stored attachment's last use
 to `VK_SUBPASS_EXTERNAL` with `StageAccessFor(after)`. One for each pair of subpasses, sorted by `src`, then `dst`.
@@ -348,9 +348,9 @@ order:
 1. Each colour, input and depth index against the number of attachments; then the format against the use: a depth
    reference needs a format with a depth aspect, a colour reference one without. An input may be either.
 2. An attachment both colour and input in one subpass: a feedback loop, which this engine does not support.
-3. Each dependency: backwards (VUID 03084), or an access its stages cannot do: 03088 for the source, 03089 for the
-   destination. An input read needs `FRAGMENT_SHADER`, a colour access `COLOR_ATTACHMENT_OUTPUT`, a depth access a
-   fragment test stage; `ALL_GRAPHICS` or `ALL_COMMANDS` can do all of them.
+3. Each dependency that runs backwards (VUID 03084), or has an access its stages cannot do (03088 for the source,
+   03089 for the destination). An input read needs `FRAGMENT_SHADER`, a colour access `COLOR_ATTACHMENT_OUTPUT`, a
+   depth access a fragment test stage; `ALL_GRAPHICS` or `ALL_COMMANDS` can do all of them.
 4. Each input read and its writer, the latest earlier subpass that draws the attachment as colour or depth. Some
    dependency from the writer to the reader must have `FRAGMENT_SHADER` (or `ALL_GRAPHICS`, `ALL_COMMANDS`) in its
    destination stage and `INPUT_ATTACHMENT_READ` (or `MEMORY_READ`) in its destination access.
@@ -395,8 +395,8 @@ A: "subpass 2 reads attachment 0, which subpass 0 wrote: A dependency between su
 not specified". The answer gives none: 1 is the writer, and 1 to 2 covers it. No test has two writers before a read:
 checked only by reading (`renders/mutations.out`, "09 the first writer, not the latest (passes)").
 
-**Also required.** The order of the four kinds: the tests look for each message anywhere in the list, never at its
-place, so the order is checked only by reading ("09 feedback loops reported after the dependencies (passes)").
+**Also required.** The order of the four kinds. The tests look for each message anywhere in the list, never at its
+place. So the order is checked only by reading ("09 feedback loops reported after the dependencies (passes)").
 
 **Write** `ValidateRenderPass`.
 
@@ -418,12 +418,12 @@ dependency from it to this subpass whose destination covers the read.
 
 ## Step 10 · The create info {think sim=10} `VkRenderPassCreateInfo2 MakeRenderPassCreateInfo(const RenderPassDesc& desc, RenderPassStorage& storage);`
 
-The `VkRenderPassCreateInfo2` that `vkCreateRenderPass2` takes is arrays of structures that point into more arrays:
-a subpass description points at its attachment references, and a dependency at a `VkMemoryBarrier2` in its `pNext`
-that holds its four 64-bit masks. Everything lives in the caller's `storage`, five vectors, emptied first. Each
-reference's layout follows from its use: `COLOR_ATTACHMENT_OPTIMAL` for colour, `SHADER_READ_ONLY_OPTIMAL` for input,
-`DEPTH_STENCIL_ATTACHMENT_OPTIMAL` for depth. Its aspect is `AspectFromFormat` of its attachment's format. `d` is Step
-8's description with its derived dependencies:
+The `VkRenderPassCreateInfo2` that `vkCreateRenderPass2` takes is arrays of structures that point into more arrays.
+A subpass description points at its attachment references. A dependency's `pNext` points at a `VkMemoryBarrier2`
+that holds its four 64-bit masks. Everything lives in the caller's `storage`, five vectors, emptied first.
+Each reference's layout follows from its use: `COLOR_ATTACHMENT_OPTIMAL` for colour, `SHADER_READ_ONLY_OPTIMAL` for
+input, `DEPTH_STENCIL_ATTACHMENT_OPTIMAL` for depth. Its aspect is `AspectFromFormat` of its attachment's format. `d`
+is Step 8's description with its derived dependencies:
 
 ```
 RenderPassStorage out;
@@ -530,10 +530,14 @@ the GPU, with nothing from the layer.
 ## Step 12 · Beginning, moving on, ending {quick sim=12} `void BeginRenderPass(VkCommandBuffer commandBuffer, const RenderPass& pass, const Framebuffer& framebuffer, VkRect2D area, std::span<const VkClearValue> clears, VkSubpassContents contents = VK_SUBPASS_CONTENTS_INLINE);   void NextSubpass(VkCommandBuffer commandBuffer, VkSubpassContents contents = VK_SUBPASS_CONTENTS_INLINE);   void EndRenderPass(VkCommandBuffer commandBuffer);`
 
 Three functions, each recording one command: `vkCmdBeginRenderPass2`, `vkCmdNextSubpass2`, `vkCmdEndRenderPass2`.
-Each takes its parameters in structures: `VkRenderPassBeginInfo` (pass, framebuffer, area, clear values),
-`VkSubpassBeginInfo` (how the next subpass's commands come: `INLINE` in this buffer, or in secondaries, Step 14), and
-`VkSubpassEndInfo`, which says nothing more than its type. A clear value is read by attachment index. With `pass`,
-`framebuffer`, `a` and `b` of Step 11, and `cb` a primary buffer being recorded:
+Each takes its parameters in structures:
+
+- `VkRenderPassBeginInfo`: pass, framebuffer, area, clear values;
+- `VkSubpassBeginInfo`: how the next subpass's commands come, `INLINE` in this buffer or in secondaries (Step 14);
+- `VkSubpassEndInfo`, which says nothing more than its type.
+
+A clear value is read by attachment index. With `pass`, `framebuffer`, `a` and `b` of Step 11, and `cb` a primary
+buffer being recorded:
 
 ```
 VkClearValue clears[2]{};
@@ -580,7 +584,7 @@ Lesson 21's pipelines are made for dynamic rendering: a `VkPipelineRenderingCrea
 `pNext` says the formats, and the app's own structures follow it. A pipeline that draws inside a render pass is made
 for one subpass of it instead (Step 4, case 6), and the render pass says the formats. `SetRenderPass` records the pass
 and subpass in the description; your `AssembleGraphicsPipeline` ([Lesson 21](lesson:21#step-13)) puts them in the
-create info and leaves the rendering structure out. No GPU here: the handle is made up, and nothing reaches Vulkan:
+create info and leaves the rendering structure out. No GPU here. The handle is made up, and nothing reaches Vulkan:
 
 ```
 const VkRenderPass pass = reinterpret_cast<VkRenderPass>(uintptr_t{0x50});   // made up: nothing reaches Vulkan

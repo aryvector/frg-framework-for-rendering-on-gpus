@@ -124,12 +124,12 @@ of 48 halves to 24, 12, 6, 3 and 1, and leaves entry 2 out: 48 where 96 belongs)
 
   37 of 37 passing.</code></pre></div>
 <p>Which queue family does which work, and what a submission is made of. A command buffer's life as the specification
-draws it, kept by the framework because Vulkan never reports it; timeline semaphores, a counter the GPU and the CPU
-both raise and wait on; submissions built from three lists; and a second queue, for compute, where the GPU has a
-family for it. Measured first, on the course's GPU: its one queue family, and what the validation layer and the driver
-do with steps a command buffer may not take. 46 new functions in four files, and a change to a fifth; 37 tests, 10 of
+draws it, kept by the framework because Vulkan never reports it. Timeline semaphores, a counter the GPU and the CPU
+both raise and wait on. Submissions built from three lists. A second queue, for compute, where the GPU has a family
+for it. Measured first, on the course's GPU: its one queue family, and what the validation layer and the driver do
+with steps a command buffer may not take. 46 new functions in four files, and a change to a fifth; 37 tests, 10 of
 which need a GPU.</p>
-<p><strong>Time:</strong> about three hours: ten minutes of warm-up, forty of reading with measurements, then ten steps, each checked.</p>
+<p><strong>Time:</strong> about three hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps, each checked.</p>
 <div class="fig"><!-- diagram:l59-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l59-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -230,8 +230,8 @@ frame is drawn. Uploads want a family that only transfers, so copies stay off th
 </svg></div>
 <p>Each choice has a fallback. Compute may live only in the graphics family. And "All commands that are allowed on a
 queue that supports transfer operations are also allowed on a queue that supports either graphics or compute
-operations", so "reporting the VK_QUEUE_TRANSFER_BIT capability separately for that queue family is optional": a search
-for that bit alone can miss a family that copies perfectly well. A device need not have compute at all.</p>
+operations". So "reporting the VK_QUEUE_TRANSFER_BIT capability separately for that queue family is optional". A
+search for that bit alone can miss a family that copies perfectly well. A device need not have compute.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · A resource that moves between families</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
@@ -302,8 +302,8 @@ A buffer begun with <code>SIMULTANEOUS_USE</code> may be submitted again while p
 <h3><span class="num">Step 5</span>Measured: the steps that are not allowed</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each case in a new device. A buffer is kept pending for certain by a submission that waits for a value of a timeline
-semaphore (Step 7: a semaphore that holds a number; the host can raise it, and a submission can wait for a value),
-a value the host raises only after the step measured:</p>
+semaphore. Such a semaphore holds a number (Step 7); the host can raise it, and a submission can wait for a value.
+The host raises it only after the step measured:</p>
 <pre><code>vkBeginCommandBuffer on a buffer that is recording:
     the layer: VUID-vkBeginCommandBuffer-commandBuffer-00049
     vkBeginCommandBuffer: VK_SUCCESS
@@ -444,10 +444,14 @@ nothing may ever signal.</p>
 <div class="bite" id="step-9" data-title="Step 9 · A submission&#x27;s three lists">
 <h3><span class="num">Step 9</span>A submission's three lists</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p><code>vkQueueSubmit2</code> takes a <code>VkSubmitInfo2</code>: the semaphores to wait for, each with the pipeline stages it holds back (the
-parts of the GPU's work a barrier names, <a href="26-images-and-layouts.html#step-2">Lesson 26</a>: a compute shader, the colour output) and a
-value for a timeline; the command buffers, in order; the semaphores to signal, each with the stages it follows. And a
-fence, for the CPU.</p>
+<p><code>vkQueueSubmit2</code> takes a <code>VkSubmitInfo2</code>:</p>
+<ul>
+<li>the semaphores to wait for. Each has the pipeline stages it holds back (the parts of the GPU's work a barrier
+  names, <a href="26-images-and-layouts.html#step-2">Lesson 26</a>: a compute shader, the colour output) and a value for a timeline;</li>
+<li>the command buffers, in order;</li>
+<li>the semaphores to signal, each with the stages it follows.</li>
+</ul>
+<p>And a fence, for the CPU.</p>
 <div class="fig"><!-- diagram:l59-submission -->
 <svg viewBox="0 0 760 200" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l59-submission" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -702,8 +706,8 @@ std::optional&lt;uint32_t&gt; FindTransferFamily(const std::vector&lt;QueueFamil
 <p>Five functions that each fill one Vulkan structure from what they are given, as <a href="15-buffers-and-staging.html#step-10">Lesson 15</a>'s
 <code>MakeBufferCreateInfo</code> did: three in <code>Command.cpp</code>, two in <code>Sync.cpp</code>. No device, no Vulkan call, so the handle below
 is made up. A <em>timeline</em> semaphore is one whose create-info chains a <code>VkSemaphoreTypeCreateInfo</code> saying
-<code>VK_SEMAPHORE_TYPE_TIMELINE</code> and the starting value; the caller hands that structure in as <code>typeStorage</code>, because the
-create-info only points at it, and it must live until <code>vkCreateSemaphore</code> has read it (the trap of
+<code>VK_SEMAPHORE_TYPE_TIMELINE</code> and the starting value. The caller hands that structure in as <code>typeStorage</code>, because the
+create-info only points at it and it must live until <code>vkCreateSemaphore</code> has read it (the trap of
 <a href="11-memory-allocator.html#step-6">Lesson 11</a>, Step 6).</p>
 <div class="fig"><!-- diagram:l59-type-chain -->
 <svg viewBox="0 0 760 228" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -858,7 +862,7 @@ VkSemaphoreCreateInfo MakeSemaphoreCreateInfo(const SemaphoreDesc&amp; desc, VkS
 <h3><span class="num">Step 13</span>Lessons 15 and 36 use them</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;CommandPool&gt; CommandPool::Create(const Devices::Device&amp; device, const CommandPoolDesc&amp; desc);   Core::Result&lt;Fence&gt; Fence::Create(const Devices::Device&amp; device, const FenceDesc&amp; desc = {});   Core::Result&lt;Semaphore&gt; Semaphore::Create(const Devices::Device&amp; device, const SemaphoreDesc&amp; desc);</code></div>
 <p><a href="15-buffers-and-staging.html#step-12">Lesson 15</a> (Steps 12 and 13) filled the fence's and the pool's structures in place, and said this
-lesson would move them; <a href="36-the-swapchain.html#step-14">Lesson 36</a> (Step 14) filled the semaphore's, and left the test of a
+lesson would move them. <a href="36-the-swapchain.html#step-14">Lesson 36</a> (Step 14) filled the semaphore's, and left the test of a
 timeline to this lesson. <code>CommandPool::Create</code> and <code>AllocateBuffers</code> (the helper in
 <code>Command.cpp</code>'s unnamed namespace behind the three <code>Allocate</code> functions), <code>Fence::Create</code> and <code>Semaphore::Create</code> now
 take theirs from Step 12. On a device made with timeline semaphores on:</p>
@@ -951,8 +955,9 @@ Result&lt;Semaphore&gt; Semaphore::Create(const Device&amp; device, const Semaph
 <h3><span class="num">Step 14</span>The command pool builder</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>CommandPoolBuilder&amp; SetQueueFamily(uint32_t index);   CommandPoolBuilder&amp; SetResettable(bool resettable);   CommandPoolBuilder&amp; SetTransient(bool transient);   CommandPoolBuilder&amp; SetProtected(bool isProtected);   CommandPoolBuilder&amp; AddFlags(VkCommandPoolCreateFlags flags);   CommandPoolBuilder&amp; AddExtensionStruct(void* structure);   CommandPoolBuilder&amp; SetDebugName(std::string name);   Core::Result&lt;CommandPool&gt; Build(const Devices::Device&amp; device) const;</code></div>
 <p><code>CommandPoolBuilder</code> (given, in <code>Command.hpp</code>) holds a <code>CommandPoolDesc</code> and fills it setting by setting, each setter
-returning the builder. Three switches each turn one flag on or off: <code>SetResettable</code> (<code>RESET_COMMAND_BUFFER</code>, on by
-default, because <code>CommandBuffer::Reset</code> needs it: Step 6), <code>SetTransient</code>, <code>SetProtected</code>. <code>Build</code> makes the pool.</p>
+returning the builder. Three switches each turn one flag on or off: <code>SetResettable</code>, <code>SetTransient</code>, <code>SetProtected</code>.
+The first sets <code>RESET_COMMAND_BUFFER</code>, on by default because <code>CommandBuffer::Reset</code> needs it (Step 6). <code>Build</code> makes
+the pool.</p>
 <pre><code>CommandPoolBuilder b;                                // flags RESET_COMMAND_BUFFER, the default
 b.SetQueueFamily(3u).SetTransient(true).SetResettable(false);   // flags TRANSIENT: the default bit cleared
 b.SetProtected(true);                                // TRANSIENT | PROTECTED
@@ -1165,8 +1170,8 @@ nothing defined. cl (MSVC 19.51) does not warn when every enumerator has its cas
 <code>Initial</code>. It does not own the handle: the pool frees it, as <code>Command.hpp</code> says of <code>CommandBuffer</code>. <code>Begin</code>,
 <code>End</code> and <code>Reset</code> call Vulkan only when the lifecycle allows the step. A submission and a completion happen outside it,
 so <code>MarkSubmitted</code> and <code>MarkComplete</code> tell it. Below, <code>pool</code> is a command pool of the graphics family, <code>word</code> a
-host-visible buffer of one 32-bit word at 0, <code>fence</code> an unsignalled fence, and <code>submit</code> a <code>VkSubmitInfo2</code> for this one
-buffer, filled by hand (Step 18 builds them).</p>
+host-visible buffer of one 32-bit word at 0. <code>fence</code> is an unsignalled fence, and <code>submit</code> a <code>VkSubmitInfo2</code> for this
+one buffer, filled by hand (Step 18 builds them).</p>
 <pre><code>CommandBuffer cb(pool.AllocatePrimary().Value());   // State(): Initial
 Result&lt;void&gt; early = cb.End();   // InvalidArgument: &quot;End on a initial command buffer: only a recording one can end&quot;
 Result&lt;void&gt; begun = cb.Begin();                    // Recording, its usage ONE_TIME_SUBMIT (the default)
@@ -1516,7 +1521,8 @@ Result&lt;void&gt; sent = SubmitBuilder().Submit(device.GraphicsQueue(), done.Ha
 <p><code>MakeSubmitInfo</code> also carries the flags and your structures, as <code>AddFlags</code> and <code>AddExtensionStruct</code> (with
 <code>AppendExtensionStruct</code>) left them. The layer's own report is an Error record too, but in the category "Validation"
 (the trace above counts it). Further cases on the GPU, from the tests: a fill submitted to wait for 10 on a timeline
-at 0 and signal 11 has not run after 50 ms; <code>Signal(10u)</code>, and <code>WaitFor(11u)</code> succeeds, with the fill's word written.</p>
+at 0 and signal 11 has not run after 50 ms. After <code>Signal(10u)</code>, <code>WaitFor(11u)</code> succeeds, with the fill's word
+written.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>An <code>AddSignal</code> that drops the value. What is <code>b.Desc().signals[0].value</code>?</p><details><summary>The answer</summary><p>0, where the caller asked for 18.</p></details></li><li><p>An <code>AddWait</code> that adds every wait. The fourth line?</p><details><summary>The answer</summary><p>No assertion, and three waits: two waits on one semaphore in one submission.</p></details></li><li><p>A <code>MakeSubmitInfo</code> that never sets <code>waitSemaphoreInfoCount</code>. What is it in <code>info</code>?</p><details><summary>The answer</summary><p>0, from the zeroed structure: the two waits in the vector are never read, and the GPU waits for nothing.</p></details></li><li><p>An <code>AddCommandBuffer</code> that adds nothing. The GPU further case?</p><details><summary>The answer</summary><p>The submission succeeds with no command buffer: the timeline reaches 11, but the word stays 0.</p></details></li></ol></div>
 <p><strong>Write</strong> the seven functions, in <code>Sync.cpp</code>.</p>
 <details><summary>Need a reminder? AssertionFailed</summary><p><code>FRG_ASSERT(condition, message)</code> calls <code>AssertionFailed(conditionText, message)</code> (<a href="05-instance.html#step-18">Lesson 05</a>,
@@ -1734,9 +1740,9 @@ family, and ends its Info line <code>, compute queue family N</code>. <code>Comp
 <p>The list <code>Create</code> builds from Vulkan's report sets <code>supportsPresent</code> to false: no choice made from it needs presenting.
 A GPU with no other family is not an error.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A <code>HasAsyncComputeQueue</code> that always says yes. What is <code>own</code>?</p><details><summary>The answer</summary><p>true, for a device that never asked: an app would hand resources between "two" families that are one.</p></details></li><li><p>A <code>ComputeQueue</code> that returns its own member, whatever it holds. What is <code>compute</code>?</p><details><summary>The answer</summary><p><code>VK_NULL_HANDLE</code>: there is no compute queue of its own here.</p></details></li><li><p>An <code>ApplyTo</code> that forgets <code>SetAsyncCompute</code>. The last line?</p><details><summary>The answer</summary><p><code>builder.Desc().asyncCompute</code> stays false: the app asked, and the device never hears it.</p></details></li></ol></div>
-<p><strong>Also required.</strong> On this GPU no family is found either way, so the second create-info, the fetch of its queue and
-<code>Create</code>'s choice of family run only on a GPU with another family: the tests check them there, and here they are
-checked only by reading. A <code>Create</code> that never looks, or looks without being asked, passes every test here.</p>
+<p><strong>Also required.</strong> On this GPU no family is found either way. So the second create-info, the fetch of its queue and
+<code>Create</code>'s choice of family run only on a GPU with another family. The tests check them there; here they are checked
+only by reading. A <code>Create</code> that never looks, or looks without being asked, passes every test here.</p>
 <p><strong>Write</strong> the changes to <code>Create</code> and <code>ApplyTo</code>, and the two accessors.</p>
 <details><summary>Need a reminder? A vector&#x27;s data for Vulkan</summary><p>Vulkan takes an array as a count and a pointer: a <code>std::vector</code>'s <code>size()</code>, cast to <code>uint32_t</code>, and its <code>data()</code>.
 Keep the vector in a local: it must live until <code>vkCreateDevice</code> returns.</p></details>
@@ -2048,15 +2054,24 @@ were run through <code>TestEngine.bat 59</code> (<a href="renders/59/mutations.p
 37 tests. One of them, a timeline that does not keep its device, ends the whole run: the loader prints
 <code>vkGetSemaphoreCounterValue: Invalid device</code>, and the test program stops with exit code -1073740791 (0xC0000409)
 before any summary (<a href="renders/59/mut_17_timeline_device_not_kept.txt"><code>renders/mut_17_timeline_device_not_kept.txt</code></a>). 8 pass all 37, and the steps say so where they
-belong: a fence's failed <code>Create</code> not logged (Step 13), a <code>Build</code> with a default description (Step 14), a lost
-device returned as <code>VulkanCallFailed</code> (Step 17), and five changes to <code>Create</code>'s second queue, which a GPU with one
-family never reaches (Step 20).</p></details>
+belong:</p>
+<ul>
+<li>a fence's failed <code>Create</code> not logged (Step 13);</li>
+<li>a <code>Build</code> with a default description (Step 14);</li>
+<li>a lost device returned as <code>VulkanCallFailed</code> (Step 17);</li>
+<li>five changes to <code>Create</code>'s second queue, which a GPU with one family never reaches (Step 20).</li>
+</ul></details>
 <div class="box"><span class="box-title">At work</span><p>A renderer that uses several queues is easiest to get right when it decides the families once, at start-up, and writes
 down for each resource which family uses it when. Timelines carry the order between queues; a frame's number is the
-value. The bugs are the ones measured here and the one that could not be: a submission that was invalid but ran, a
-reset of a buffer still in flight, and an exclusive resource used on a second family without its hand-over, which shows
-only on a device whose families really are different hardware. Test the choices with made-up devices, as these tests
-do, and run on a device with more than one family before trusting the hand-overs.</p></div>
+value. The bugs are the ones measured here and the one that could not be:</p>
+<ul>
+<li>a submission that was invalid but ran;</li>
+<li>a reset of a buffer still in flight;</li>
+<li>an exclusive resource used on a second family without its hand-over, which shows only on a device whose families
+  really are different hardware.</li>
+</ul>
+<p>Test the choices with made-up devices, as these tests do, and run on a device with more than one family before
+trusting the hand-overs.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-21">Mark this step done</button></div>
 </div>
 

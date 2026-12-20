@@ -16,15 +16,15 @@ each comes out of step. Before you open a hint, say how many bytes a `vec3` of a
 
 @outcome
 Two apps that stream what they draw, on your framework, and `RunApps` checks both. App A surveys a world map far larger
-than the memory it is given: one sparse image whose tiles get memory only near a moving camera, within a budget, the
-least recently used given up first; its shader asks, pixel by pixel, whether the texel has memory, and draws an
+than the memory it is given. It is one sparse image whose tiles get memory only near a moving camera, within a budget,
+the least recently used given up first. Its shader asks, pixel by pixel, whether the texel has memory, and draws an
 unexplored chart where it has none. App B lays a stained-glass floor whose texture arrives from the smallest levels up;
 its shader works out the level each pixel wants and never reads below the finest level that has arrived. Measured
 first, with a sparse image like Lesson 73's: what a level with no memory reads as, a clamp on the level of detail, and
 the residency code a shader can ask for.
 
-Every run of this lesson was made on an AMD Radeon RX 9070 XT (driver 26.10.1), not on lavapipe as the other lessons'
-are: lavapipe has no sparse binding, so neither app can run on it.
+Every run of this lesson was made on an AMD Radeon RX 9070 XT (driver 26.10.1), not on lavapipe as in the other
+lessons. Lavapipe has no sparse binding, so neither app can run on it.
 
 **Time:** about three hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
@@ -39,11 +39,11 @@ apps, each run.
 
 **What it is for.** A game's textures do not all fit in the graphics card's memory, and loading one takes time. So a
 *streamer* loads them while the game runs. [Lesson 74](lesson:74#step-5) chose the level a texture is worth at its size
-on screen; Step 5 there found that a texture loaded from level 4 down is a 256th of its bytes from level 0 down. So a
+on screen. Step 5 there found a texture loaded from level 4 down is a 256th of its bytes from level 0 down. So a
 streamer loads the small levels first: they cost little, and the texture can be drawn at once, blurred, while its
 sharper levels come.
 
-**Where it sits.** [Lesson 73](lesson:73#step-1) made a *sparse image*: an image made with no memory at all, whose
+**Where it sits.** [Lesson 73](lesson:73#step-1) made a *sparse image*: an image made with no memory, whose
 pieces get memory later, one bind at a time. The streamer makes the texture that way, whole from the start, and binds
 each level as it arrives:
 
@@ -68,12 +68,12 @@ and run with the validation layer 1.4.357; it printed:
 @terminal renders/make.out 1-23
 
 Each level of detail is read two ways. `textureLod`, the read [Lesson 29](lesson:29#step-7) used, gives the colour.
-`sparseTextureLodARB` gives the same colour and, besides, the *residency code* that [Lesson 73](lesson:73#step-4),
+`sparseTextureLodARB` gives the same colour and the *residency code* that [Lesson 73](lesson:73#step-4),
 Step 4 introduced: `sparseTexelsResidentARB` reads it as resident or not. It comes from the same GLSL extension,
 `GL_ARB_sparse_texture2`, and asking for it needs the same device feature, `shaderResourceResidency`.
 
 Case 1's first line: on this GPU a tile of this format is 128 by 128 texels, a page 64 KiB, and the tail starts at
-level 2: levels 2 to 8 are one tail, bound with one bind of 64 KiB.
+level 2. Levels 2 to 8 are one tail, bound with one bind of 64 KiB.
 
 Levels 0 and 1 read as `rgba(0, 0, 0, 0)`: black, and transparent. On this GPU that is a rule, not luck: its
 `residencyNonResidentStrict` is 1 (the first line). [Lesson 73](lesson:73#step-4), Step 4 quotes what that promises:
@@ -133,8 +133,9 @@ waits for its upload, dark blue elsewhere. Frame 87, the picture the checks read
 
 @figure tiles
 
-The app logs counts, not tiles. The tiles' histories come from a run of the [[reference]] app with one more log line a
-frame, the tiles wanted, loaded and evicted (`renders/trace.out`; its first lines are the app's own log of the map):
+The app logs counts, not tiles. The tiles' histories come from `renders/trace.out`, a run of the [[reference]]
+app with one more log line a frame: the tiles wanted, loaded and evicted. Its first lines are the app's own log of the
+map:
 
 @terminal renders/trace.out 1-16
 
@@ -142,35 +143,38 @@ frame, the tiles wanted, loaded and evicted (`renders/trace.out`; its first line
 levels, stored as `R5G6B5_UNORM_PACK16`: two bytes a texel, half of what RGBA8 would have to stream
 ([Lesson 49](lesson:49#step-13), Step 13's table). The levels are made on the CPU, each the mean of four texels of the
 one before ([Lesson 29](lesson:29#step-1), Step 1). One level is due a frame, the coarsest first, each with memory
-of its own; the mip tail (on this GPU levels 3 to 10) arrives whole at frame 0, when its first level is due. So by
-frame 8, levels 2 to 10 have arrived, and levels 0 and 1 have no memory.
-The floor's shader works out the level each pixel wants from how fast
-its texel position changes ([Lesson 29](lesson:29#step-7), Step 7), and reads the texture at the larger of that and the
-finest level that has arrived: Step 3's clamp, the shader's own. It never asks the residency code: the app knows which
-levels it has bound, and hands the shader the number. A bar of 11 cells in the sky shows which levels have memory.
+of its own. The mip tail (on this GPU levels 3 to 10) arrives whole at frame 0, when its first level is due. So by
+frame 8, levels 2 to 10 have arrived, and levels 0 and 1 have no memory. The floor's shader works out the level each
+pixel wants from how fast its texel position changes ([Lesson 29](lesson:29#step-7), Step 7). It reads the texture at
+the larger of that and the finest level that has arrived: Step 3's clamp, the shader's own. It never asks the residency
+code: the app knows which levels it has bound, and hands the shader the number. A bar of 11 cells in the sky shows
+which levels have memory.
 
 @figure clamp
 
-`FloorUv` stands here for the README's floor coordinate as one function of a pixel's middle: p = uv × 2 - 1,
-depth = 1 / max(p.y + 0.6, 0.02), and the coordinate (p.x × depth, depth) × 0.4. The figure is worked out from it,
-down the middle column, not measured. There, from row 264 down, the floor
-wants a level finer than 2 (Step 16 works row 264); across a whole row the change down grows towards the edges, and
-every pixel of a row wants less than 2 only from row 294 down. At frame 8 all of those pixels are drawn from level 2:
-blurred, never black. Two frames later level 0 has arrived, and the brightness of rows 400 to 511 scatters
-more, 0.0828 against 0.0733 at frame 8 (`renders/trace.out`, the last lines of its two runs of App B). The run measures
-the spread, not what makes it.
+`FloorUv` stands here for the README's floor coordinate as one function of a pixel's middle:
+
+- p = uv × 2 - 1
+- depth = 1 / max(p.y + 0.6, 0.02)
+- the coordinate (p.x × depth, depth) × 0.4.
+
+The figure is worked out from it, down the middle column, not measured. There, from row 264 down, the floor wants a
+level finer than 2 (Step 16 works row 264). Across a whole row the change down grows towards the edges, and every pixel
+of a row wants less than 2 only from row 294 down. At frame 8 all those pixels are drawn from level 2: blurred, never
+black. Two frames later level 0 has arrived, and the brightness of rows 400 to 511 scatters more, 0.0828 against 0.0733
+at frame 8 (`renders/trace.out`, the last lines of its two runs of App B). The run measures the spread, not what makes
+it.
 
 ## Step 6 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]] framework,
 on Windows 11 with the RX 9070 XT and the validation layer 1.4.357. The mistakes are `renders/variants/*.patch`; what
 each run printed, less the Why and Hint paragraphs, is in `renders/appvariants.out`. The framework's messenger logs
-each report and lets the call go on (`VK_FALSE`), so most runs the layer reported on run to their end and
-capture their frame; stage 4 then fails them on the count ("The validation layer reported 1 error(s)", run a04). Run
-a18 stops at its first frame: `Submit` returns the failure (Step 11). The layer reports one message 10 times at most,
-so a count of 10 may be capped. No run crashed. Three runs stop because the app itself returns an error: a check of
-its own (runs a08 and a11) or `Setup` (run a05). Each build step's By-hand answers name
-these runs.
+each report and lets the call go on (`VK_FALSE`). So most runs the layer reported on run to their end and capture their
+frame. Stage 4 then fails them on the count ("The validation layer reported 1 error(s)", run a04). Run a18 stops at its
+first frame: `Submit` returns the failure (Step 11). The layer reports one message 10 times at most, so a count of 10
+may be capped. No run crashed. Three runs stop because the app itself returns an error: a check of its own (runs a08
+and a11) or `Setup` (run a05). Each build step's By-hand answers name these runs.
 
 Three of the 35 runs pass every stage: a09, a17 and b13. Each is a mistake all the same; Steps 11, 12 and 16 say why
 each passes here, and that it is checked only by reading.
@@ -228,14 +232,14 @@ buffer's part and the tile's place; in App B "R5G6B5" is "The glass is stored as
 | `Apps/76a/Source/` (new) | `main.cpp`, `Explorer.hpp`, `Explorer.cpp`, `Shaders/map.vert`, `Shaders/map.frag` | 8 to 12 |
 | `Apps/76b/Source/` (new) | `main.cpp`, `Glass.hpp`, `Glass.cpp`, `Shaders/floor.vert`, `Shaders/floor.frag` | 13 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks, and a block
-of code to copy, the world for App A and the glass's first level for App B, which the checks depend on to the texel and
-which this lesson is not about) and `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`,
-derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every
-frame uses, `ExecuteIteration` records and submits one frame, `Cleanup` gives back what the app made itself, and
-`main.cpp` runs the class. App A also uses [Lesson 74](lesson:74) (`ChooseEvictions`) and Lesson 15 (a staging buffer).
-App B uses Lesson 29 (the levels, and the level a pixel wants) and [Lesson 49](lesson:49) (`R5G6B5_UNORM_PACK16`, and
-`EncodeTexel`).
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what it draws, its
+numbers, its options, its checks, and a block of code to copy (the world for App A, the glass's first level for App B).
+The checks depend on that code to the texel; this lesson is not about it. Each app is a class of yours in
+`namespace Apps`, derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21).
+`Setup` makes what every frame uses, `ExecuteIteration` records and submits one frame, and `Cleanup` gives back what
+the app made itself. `main.cpp` runs the class. App A also uses [Lesson 74](lesson:74) (`ChooseEvictions`) and
+Lesson 15 (a staging buffer). App B uses Lesson 29 (the levels, and the level a pixel wants) and
+[Lesson 49](lesson:49) (`R5G6B5_UNORM_PACK16`, and `EncodeTexel`).
 
 `RunApps.bat 76` runs both apps, App A then App B, each through the five stages of [Lesson 56](lesson:56#step-6), Step
 6; `RunApps.bat 76a` runs App A alone. Stage 3 checks the shader the spec's `shader` line names: App A's `map.frag`,
@@ -292,8 +296,8 @@ and finds that member in the structure it chains for the device. `std::move(feat
 
 ## Step 9 · The map: a sparse image with no memory {think sim=9}
 
-`Setup`'s second step, `"map"`, makes the image that holds the whole world, with no memory at all, asks the device how
-it is cut into tiles and pages, logs that, and makes a view of it for the shader. The map's numbers, as
+`Setup`'s second step, `"map"`, makes the image that holds the whole world, with no memory. It asks the device how the
+image is cut into tiles and pages, logs that, and makes a view of it for the shader. The map's numbers, as
 `QuerySparseLayout` gave them here (2048 by 2048, one level):
 
 ```
@@ -304,12 +308,12 @@ uint64_t count = GpuMemory::TileCount(map);    // 256 tiles: 16 MiB if each had 
 ```
 
 **The contract.** `"map"` makes a 2048 by 2048 `R8G8B8A8_UNORM` image of one level, usage sampled and transfer
-destination, flags `SPARSE_BINDING` and `SPARSE_RESIDENCY`, with `vkCreateImage`; keeps its [[layout]] of tiles and the
-tiles across; logs one line; and makes a view of it. `Cleanup` destroys the view, then the image. An image the device
-will not make is `VulkanCallFailed`; no sparse layout is `QuerySparseLayout`'s `FeatureUnsupported`.
+destination, flags `SPARSE_BINDING` and `SPARSE_RESIDENCY`, with `vkCreateImage`. It keeps its [[layout]] of tiles and
+the tiles across, logs one line, and makes a view of it. `Cleanup` destroys the view, then the image. An image the
+device will not make is `VulkanCallFailed`; no sparse layout is `QuerySparseLayout`'s `FeatureUnsupported`.
 
 Not `ImageBuilder`: its `Build` ([Lesson 26](lesson:26#step-19), Step 19) allocates memory for the whole image and binds
-it, 16 MiB, the very thing this app must not spend. A sparse image is made with no memory and bound a tile at a time
+it, 16 MiB, the thing this app must not spend. A sparse image is made with no memory and bound a tile at a time
 ([Lesson 73](lesson:73#step-1), Step 1). Its description is made the usual way, from an `ImageDesc`
 ([Lesson 26](lesson:26#step-16), Step 16).
 
@@ -387,15 +391,19 @@ frame one draw of 3 vertices with the map in `SHADER_READ_ONLY_OPTIMAL`.
 Step 2 found the code right whenever a read touched one level. `fwidth(uv.x)` is one pixel in map coordinates: it keeps
 the grid, the track and the circle one pixel thin at any target size.
 
-The C++ side: `SamplerBuilder` ([Lesson 26](lesson:26#step-24), Step 24) with linear filtering, clamped to the edge; a
-set [[layout]] of one combined image sampler for the fragment stage ([Lesson 30](lesson:30#step-11), Step 11), an
-allocator of one set ([Lesson 30](lesson:30#step-17), Step 17), and `DescriptorWriter` writing the map's view and the
-sampler with the layout `SHADER_READ_ONLY_OPTIMAL` ([Lesson 31](lesson:31#step-11), Step 11);
-`GraphicsPipelineBuilder` ([Lesson 21](lesson:21#step-14), Step 14) with both shaders, the target's format, the set's
-[[layout]] and a push constant range of the fragment stage, `sizeof(View)` bytes. Each frame is one rendering,
-its target [[moved]] to `COLOR_ATTACHMENT_OPTIMAL` before it and to `FinalLayout()` after, as in
-[Lesson 64](lesson:64#step-9), Step 9; inside it, this app adds the pipeline, viewport and scissor, the set, the push
-of `View{camera / 2048, 176 / 2048, tiles across, frame}` and `vkCmdDraw` of 3 vertices.
+The C++ side:
+
+- `SamplerBuilder` ([Lesson 26](lesson:26#step-24), Step 24) with linear filtering, clamped to the edge;
+- a set [[layout]] of one combined image sampler for the fragment stage ([Lesson 30](lesson:30#step-11), Step 11);
+- an allocator of one set ([Lesson 30](lesson:30#step-17), Step 17);
+- `DescriptorWriter` writing the map's view and the sampler with the layout `SHADER_READ_ONLY_OPTIMAL`
+  ([Lesson 31](lesson:31#step-11), Step 11);
+- `GraphicsPipelineBuilder` ([Lesson 21](lesson:21#step-14), Step 14) with both shaders, the target's format, the
+  set's [[layout]] and a push constant range of the fragment stage, `sizeof(View)` bytes.
+
+Each frame is one rendering, its target [[moved]] to `COLOR_ATTACHMENT_OPTIMAL` before it and to `FinalLayout()`
+after, as in [Lesson 64](lesson:64#step-9), Step 9. Inside it, this app adds the pipeline, viewport and scissor, the
+set, the push of `View{camera / 2048, 176 / 2048, tiles across, frame}` and `vkCmdDraw` of 3 vertices.
 
 The map must be in `SHADER_READ_ONLY_OPTIMAL`, the layout the set names, when it is drawn. Until Step 12 uploads into
 it, nothing has [[moved]] it there: [[move]] it once from `UNDEFINED`, and remember in a member the layout it is in.
@@ -410,10 +418,16 @@ A: 3 of 6 (run a01): every tile without memory is black, the 0 this GPU's rule g
 Q: The map read with `textureLod`, no code?
 A: Stage 3 stops (run a06): both checks look for `OpImageSparseTexelsResident` and `OpImageSparseSampleExplicitLod`, which only the two sparse calls compile to.
 
-**Also required.** Both shaders: version 450. `map.frag`: the extension `GL_ARB_sparse_texture2` required; the map a
-`sampler2D` at set 0, binding 0; the push block `View` of the README (`vec2 camera`, `float radius`, `float tiles`,
-`float frame`, in the C++ struct's order); the README's five colours, its `CameraAt` over 2048, the track as the least
-distance to each frame's segment up to this frame, and the circle. Stage 3 reads only the two sparse instructions; the
+**Also required.** Both shaders: version 450. `map.frag`:
+
+- the extension `GL_ARB_sparse_texture2` required;
+- the map a `sampler2D` at set 0, binding 0;
+- the push block `View` of the README (`vec2 camera`, `float radius`, `float tiles`, `float frame`, in the C++
+  struct's order);
+- the README's five colours, its `CameraAt` over 2048, the track as the least distance to each frame's segment up to
+  this frame, and the circle.
+
+Stage 3 reads only the two sparse instructions; the
 picture checks read the chart (23, 28, 42) and the waiting colour (107, 76, 23) away from the grid, the track and the
 circle. The block's order, the track and the circle are checked only by reading.
 
@@ -443,16 +457,22 @@ std::vector<GpuMemory::Streamable> resident{{20u, 65536u, 0.f, 60u}, {21u, 65536
 GpuMemory::EvictionPlan room = GpuMemory::ChooseEvictions(resident, 2u * 65536u, 65536u, 87u, 1u);   // fits: evict 20
 ```
 
-**The contract.** `"pages"` allocates `budget × pageBytes` bytes, page k at `k × pageBytes`. `Stream(frame, camera)`
-works out the wanted tiles, nearest first; stamps every resident wanted tile with the frame; loads at most `--uploads`
-missing ones, each after `ChooseEvictions` makes room, unbinding what it evicts; checks the frame's binds with
-`ValidateTileBindings`; makes them in one `BindSparse`; logs the frame; and returns the [[ids]] it loaded. A budget or
-uploads of 0 is `InvalidArgument`, a bind the check refuses `InvalidArgument` with its sentence, a failed bind its
-error.
+**The contract.** `"pages"` allocates `budget × pageBytes` bytes, page k at `k × pageBytes`. `Stream(frame, camera)`:
 
-**Wanted.** Every tile whose point nearest the camera is within 176 texels, in order of the distance from the camera
-to the tile's middle, then the lower [[id]], so that the same frame always loads the same tiles. `WantedTiles` is
-const: it changes nothing.
+- works out the wanted tiles, nearest first;
+- stamps every resident wanted tile with the frame;
+- loads at most `--uploads` missing ones, each after `ChooseEvictions` makes room, unbinding what it evicts;
+- checks the frame's binds with `ValidateTileBindings`;
+- makes them in one `BindSparse`;
+- logs the frame;
+- returns the [[ids]] it loaded.
+
+A budget or uploads of 0 is `InvalidArgument`, a bind the check refuses `InvalidArgument` with its sentence, a failed
+bind its error.
+
+**Wanted.** Every tile whose point nearest the camera is within 176 texels, ordered by the distance from the camera to
+the tile's middle, then the lower [[id]]. So the same frame always loads the same tiles. `WantedTiles` is const: it
+changes nothing.
 
 **Used.** `Streamable` ([Lesson 74](lesson:74#step-7)) is one item: its [[id]], its bytes, a priority and
 `lastUsedFrame`. Every resident tile the camera wants gets this frame's number there. That stamp makes "least recently
@@ -478,7 +498,7 @@ A: `fits` is false: both are in flight. The frame loads no more.
 Q: The budget given as 48, read as bytes?
 A: A page of 65536 bytes never fits: nothing ever loads, and the three checks of the map fail (run a10).
 Q: The stamp never made: each tile keeps the frame it was loaded?
-A: At frame 82 a tile the camera still wanted was the oldest loaded, so it was evicted and loaded again in one batch: "InvalidArgument: tile (5, 6) of level 0: listed more than once, and one batch must not bind a range more than once (vkQueueBindSparse)", and the app stops, exit code 1 (run a08).
+A: At frame 82 a tile the camera still wanted was the oldest loaded, so it was evicted and loaded again in one batch: "InvalidArgument: tile (5, 6) of level 0: listed more than once, and one batch must not bind a range more than once (vkQueueBindSparse)". The app stops, exit code 1 (run a08).
 Q: An evicted tile left in the resident list?
 A: `ChooseEvictions` chooses it again later, and the batch lists its tile twice: `ValidateTileBindings` refuses it at frame 33 (run a11).
 Q: An evicted tile not unbound?
@@ -529,9 +549,9 @@ VkDeviceSize second = 1u * 128u * 128u * 4u;   // 65536: where a frame's second 
 ```
 
 **The contract.** `Upload(loaded, cb)` does nothing for no loads. Otherwise it paints tile i of the loads into texels
-`i × 128 × 128` on, makes one host-visible staging buffer of them, usage transfer source, kept as a member until the
-next frame, and records: the map from the layout it is in to `TRANSFER_DST_OPTIMAL`, one copy of every region, the map
-to `SHADER_READ_ONLY_OPTIMAL`. A buffer that cannot be made comes back as its error.
+`i × 128 × 128` on. It makes one host-visible staging buffer of them, usage transfer source, kept as a member until the
+next frame. It records: the map from the layout it is in to `TRANSFER_DST_OPTIMAL`, one copy of every region, the
+map to `SHADER_READ_ONLY_OPTIMAL`. A buffer that cannot be made comes back as its error.
 
 `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a host-visible buffer and copies the data into it when it
 makes it. The copy command runs when the frame runs, after `ExecuteIteration` returns ([Lesson 15](lesson:15#step-6),
@@ -543,7 +563,7 @@ uploaded before.
 Q: Frame 74 loads (9, 8), then (10, 9). Where does (10, 9)'s region start in the buffer, and where in the map?
 A: At 65536 bytes, one tile in; at (1280, 1152).
 Q: Every region from the buffer's start?
-A: Each tile of a frame shows the frame's first tile: tile (10, 9) shows (9, 8)'s texels, and two checks fail, the staging buffer's and the kept tile's: 4 of 6 (run a12).
+A: Each tile of a frame shows the frame's first tile: tile (10, 9) shows (9, 8)'s texels. Two checks fail, the staging buffer's and the kept tile's, 4 of 6 (run a12).
 Q: x and y swapped in `imageOffset`?
 A: Tile (7, 8) goes to (1024, 896), tile (8, 7)'s place, and its own place keeps what its page held: 3 of 6 (run a13).
 Q: The staging buffer a local of `Upload`?
@@ -618,14 +638,14 @@ uint16_t word = 22u << 11 | 8u << 5 | 6u;      // red 22 of 31 on top, green 8 o
 ```
 
 **The contract.** `"levels"` keeps eleven byte arrays: level k is `1024 >> k` texels on a side, level 0 `PaintGlass` of
-the seed, each other texel the mean of the four texels of the level before that it covers, channel by channel; every
-texel encoded by `EncodeTexel` as `VK_FORMAT_R5G6B5_UNORM_PACK16`, alpha 1. One log line with the total size. A texel
-the encoder refuses comes back as its error.
+the seed. Each other texel the mean of the four texels of the level before that it covers, channel by channel.
+Every texel encoded by `EncodeTexel` as `VK_FORMAT_R5G6B5_UNORM_PACK16`, alpha 1. One log line with the total size.
+A texel the encoder refuses comes back as its error.
 
-Level k's texel (x, y) covers level k - 1's texels (2x, 2y), (2x + 1, 2y), (2x, 2y + 1) and (2x + 1, 2y + 1); their mean
+Level k's texel (x, y) covers level k - 1's texels (2x, 2y), (2x + 1, 2y), (2x, 2y + 1) and (2x + 1, 2y + 1). Their mean
 is what a pixel that covers all four should see. That is the chain Lesson 29, Step 1 builds, here on the CPU, down to
 level 10, 1 by 1. `R5G6B5_UNORM_PACK16` is one 16-bit word a texel: red in its top 5 bits, green in the middle 6, blue
-in the low 5 (Lesson 49, Step 2), each a normalized number of its bits ([Lesson 49](lesson:49#step-3), Step 3).
+in the low 5 (Lesson 49, Step 2). Each is a normalized number of its bits ([Lesson 49](lesson:49#step-3), Step 3).
 `EncodeTexel` ([Lesson 49](lesson:49#step-13), Step 13) does all of that for one texel and returns its bytes, low byte
 first.
 
@@ -672,8 +692,8 @@ uint64_t tiles = GpuMemory::TileCount(glass);  // 42: 32 + 8 + 2, the tail bound
 ```
 
 **The contract.** `"texture"` makes a 1024 by 1024 `R5G6B5_UNORM_PACK16` image of 11 levels, usage sampled and transfer
-destination, the two sparse flags, with `vkCreateImage`; keeps its [[layout]]; sets the finest level with memory,
-`firstResident_`, to 11, one past the last: none; logs one line; and makes a view of all eleven levels.
+destination, the two sparse flags, with `vkCreateImage`. It keeps its [[layout]] and sets the finest level with memory,
+`firstResident_`, to 11, one past the last: none. It logs one line and makes a view of all eleven levels.
 
 A tile of this 16-bit format is 256 by 128 texels, 64 KiB. Levels 0 to 2 are tiled; on this GPU levels 3 to 10, each
 smaller than a tile, are the mip tail, bound as one range through the image's opaque memory (Lesson 73, Step 3). The
@@ -689,7 +709,7 @@ A: 2 by 4 tiles, 512 KiB.
 Q: A GPU with no tail: how many tiles?
 A: 50: every level from 3 to 10 has one tile of its own.
 Q: The image made `R8G8B8A8_UNORM`, its bytes still R5G6B5?
-A: Stage 4 (run b12): each texel of the image now takes 4 bytes where the buffer holds 2, so every copy runs past the buffer's end: "vkCmdCopyBufferToImage(): pRegions[0] is trying to copy 16384 bytes to/from the (VkBuffer ...[staging]) which exceeds the VkBuffer total size of 10922 bytes." (`VUID-vkCmdCopyBufferToImage-pRegions-00171`), 9 errors in all.
+A: Stage 4 (run b12). Each texel of the image now takes 4 bytes where the buffer holds 2, so every copy runs past the buffer's end: "vkCmdCopyBufferToImage(): pRegions[0] is trying to copy 16384 bytes to/from the (VkBuffer ...[staging]) which exceeds the VkBuffer total size of 10922 bytes." (`VUID-vkCmdCopyBufferToImage-pRegions-00171`), 9 errors in all.
 
 **Also required.** The view of all eleven levels: a view's levels start at its range's first level
 ([Lesson 48](lesson:48#step-5), Step 5), so a view from level 2 would read every level two coarser than asked. Checked
@@ -705,7 +725,7 @@ only by reading.
 ## Step 16 · The floor's shader, its set, its pipeline, and the draw {think sim=16}
 
 `floor.vert` and `floor.frag`, and `"set"`, `"pipeline"` and a frame that draws. The fragment shader draws a floor going
-away to the horizon. For each pixel of the floor it works out the level of detail the floor wants there, and reads the
+away to the horizon. For each pixel of the floor it works out the level of detail wanted there. It reads the
 texture at the larger of that and the finest level with memory, which the app pushes. Pixel (256, 264), worked on the
 CPU with `FloorUv`, the README's floor coordinate as one function (Step 5):
 
@@ -721,9 +741,14 @@ That is Lesson 29, Steps 2 and 7: ρ is the larger change of the texel position 
 the level is log2 ρ. In the shader the changes are `dFdx` and `dFdy` of the texel position, the floor
 coordinate times `textureSize(glass, 0)`.
 
-**The contract.** `floor.frag`: below the horizon, the glass read with `textureLod` at the larger of the level wanted
-and `firstResident`, faded by the fog; above it, the sky; in the bar's rows, cell k lit when k is at least
-`firstResident`. The C++ side: Step 10's set, pipeline and draw, with a linear sampler that also blends two levels and
+**The contract.** `floor.frag`:
+
+- below the horizon, the glass read with `textureLod` at the larger of the level wanted and `firstResident`, faded by
+  the fog;
+- above it, the sky;
+- in the bar's rows, cell k lit when k is at least `firstResident`.
+
+The C++ side: Step 10's set, pipeline and draw, with a linear sampler that also blends two levels and
 repeats, and the push constant `Residency`, two floats, `firstResident_` and 11, pushed every frame.
 
 Every pixel needs a floor coordinate, the sky too: derivatives are taken across a quad of four pixels
@@ -753,9 +778,14 @@ A: Stage 3 stops on the one left out (runs b16 and b17).
 Q: The sampler on the nearest level, not a blend of two?
 A: Every check passes (run b13): the far floor's spread stays within the check's range. The run shows only that; the mistake is checked only by reading.
 
-**Also required.** `floor.vert`: `map.vert` as it is. `floor.frag`: version 450; the glass a `sampler2D` at set 0,
-binding 0; the push block `Residency` (`float firstResident`, `float levels`, 8 bytes, the C++ struct's order); the
-README's floor coordinate, fog, sky and bar, and its four colours. The checks read the bar's two cells and the floor's
+**Also required.** `floor.vert`: `map.vert` as it is. `floor.frag`:
+
+- version 450;
+- the glass a `sampler2D` at set 0, binding 0;
+- the push block `Residency` (`float firstResident`, `float levels`, 8 bytes, the C++ struct's order);
+- the README's floor coordinate, fog, sky and bar, and its four colours.
+
+The checks read the bar's two cells and the floor's
 colours; the block's order is checked only by reading.
 
 **Write** `floor.vert`, `floor.frag`, `"set"`, `"pipeline"`, the struct `Residency`, and the frame's draw.
@@ -784,8 +814,8 @@ firstResident = glass.mipTailFirstLevel;       // 3
 ```
 
 **The contract.** By frame f, the last `(f + 1) × levelsPerFrame` levels are due, at most 11. While `firstResident_`
-is above 11 minus that, the next finer level arrives: a level outside the tail gets a memory object of its own, one page
-a tile, every tile bound, checked and bound in one batch; the tail, the first time any level in it is due, gets one
+is above 11 minus that, the next finer level arrives. A level outside the tail gets a memory object of its own, one page
+a tile, every tile bound, checked and bound in one batch. The tail, the first time any level in it is due, gets one
 memory object of `mipTailBytes`, bound whole. `firstResident_` follows, each arrival logs one line, and `Cleanup` frees
 every level's memory after the image. A `--levels_per_frame` of 0 is `InvalidArgument`, a failed allocation
 `VulkanCallFailed`.
@@ -813,14 +843,13 @@ A: Level 2 (1 by 2 tiles, 128 KiB), then level 1, then level 0 (4 by 8 tiles, 20
 Q: `--levels_per_frame 3`?
 A: Frame 0 brings the tail (3 levels due, all of them in it), frame 1 nothing, frame 2 level 2, frame 3 levels 1 and 0.
 Q: Every level at the first frame?
-A: Every level has memory by frame 8 (its log: "levels 0 to 10 resident"), so the bar's cell for level 1 is lit: that check fails, 4 of 5 (run b02).
+A: Every level has memory by frame 8 (its log: "levels 0 to 10 resident"), so the bar's cell for level 1 is lit. That check fails, 4 of 5 (run b02).
 Q: Each level a frame late, `f × levelsPerFrame` due?
 A: Level 2 has not arrived at frame 8: its cell is dark, 4 of 5 (run b14).
 
 **Also required.** The coarsest missing level first: if a level came out of order and left a hole, the clamp at the
-first bound level would still let the far floor read the hole (fixit 76a, Lesson 77's warm-up, is that mistake); no
-run here brought the levels in another order.
-Each level's memory freed after the image. Both checked only by reading.
+first bound level would still let the far floor read the hole. Fixit 76a, Lesson 77's warm-up, is that mistake; no run
+here brought the levels in another order. Each level's memory freed after the image. Both checked only by reading.
 
 **Write** `StreamLevel`, `StreamTail`, the option `--levels_per_frame`, the member `levelMemory_`, and the arrivals in
 the frame, before the draw.
@@ -857,8 +886,8 @@ staging buffers.
 
 `MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), Step 11) makes a level's region from the image's description,
 the level, its layers and where its bytes start in the buffer. A frame may bring more than one upload (the tail, or
-`--levels_per_frame` above 1), so the frame keeps a list of staging buffers, emptied at the start of the next frame,
-after the framework has waited for this one's fence.
+`--levels_per_frame` above 1), so the frame keeps a list of staging buffers. The list is emptied at the start of the
+next frame, after the framework has waited for this one's fence.
 
 @byhand
 Q: The staging buffer dropped when `Upload` returns?
@@ -890,9 +919,9 @@ Then play: App A's README suggests `--frames 160`, `--budget 128` and `--uploads
 `--levels_per_frame 3`.
 
 @box At work
-Virtual texturing runs both apps' loops at once: a texture far too large for memory, cut into tiles at every level; the
-shaders draw with the tiles that are there, clamped by a small table of the finest resident level of each part of the
-texture, and write which tiles and levels they wanted into a feedback buffer, often at a lower resolution than the
+Virtual texturing runs both apps' loops at once. A texture far too large for memory is cut into tiles at every level.
+The shaders draw with the tiles that are there, clamped by a small table of the finest resident level of each part of
+the texture. They write which tiles and levels they wanted into a feedback buffer, often at a lower resolution than the
 screen. The streamer reads it a frame or two later, loads and binds what was asked for most, evicts what has not been
 used for longest, and lowers the clamp.
 @end

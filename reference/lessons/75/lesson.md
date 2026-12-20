@@ -17,13 +17,13 @@ Before you open a hint, say which number `ChooseEvictions` reads to decide that 
 @outcome
 Shaders with no descriptor for their data: each is handed 64-bit numbers, the addresses of buffers, and reaches
 everything it reads by following them. First, four measurements on the course's GPU: a pointer followed, an address
-placed where the shader does not read it, an array of `vec3` in two layouts, and what the validation layer checks of an
+placed where the shader does not read it, a `vec3` array in two layouts, and what the validation layer checks of an
 address. Then two apps of yours, which `RunApps` checks, neither with a descriptor set. App A is an orrery: five bodies,
 each orbiting the one before, kept as a linked list in one buffer and walked by address in the shaders. App B is a
 particle soup: 4096 particles moved by a compute shader and drawn as round points, all read through addresses into one
 buffer.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then ten steps over two apps,
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then ten steps over two apps,
 each run.
 
 @figure route
@@ -45,9 +45,8 @@ a 64-bit number that names the buffer's first byte as the GPU sees it. Three thi
 
 @figure two_ways
 
-On the shader's side, GLSL's extension `GL_EXT_buffer_reference` adds the second new word, a **[[reference]]**: a block
-declared `buffer_reference` is a type, and a 64-bit number cast to that type is something to follow, as a pointer is
-in C.
+GLSL's extension `GL_EXT_buffer_reference` adds the second new word, a **[[reference]]**. A block declared
+`buffer_reference` is a type, and a 64-bit number cast to that type is something to follow, as a pointer is in C.
 
 **One address, by numbers.** A buffer at address 4096 holds four `vec4` colours of 16 bytes each: colour 2 is at
 4096 + 2 × 16 = 4128. An address is a number, so a buffer can hold the addresses of other buffers. What a descriptor
@@ -79,9 +78,9 @@ one, and `objects.o[i].material.colour` follows two addresses, the table's and t
 blocks, and `GL_EXT_shader_explicit_arithmetic_types_int64` the type `uint64_t`.
 
 `std430` is GLSL's rule for where each member of a buffer block sits; [Lesson 88](lesson:88#step-7), Step 7, teaches
-it whole. One fact of it is needed here: a member starts at a multiple of its alignment, 4 bytes for a `uint` or a
-`float`, 8 for an address, 16 for a `vec3` or a `vec4`, and the elements of an array step by the element's size
-rounded up to that alignment. So an `Object` is 16 bytes.
+it whole. One fact of it is needed here. A member starts at a multiple of its alignment, 4 bytes for a `uint` or a
+`float`, 8 for an address, 16 for a `vec3` or a `vec4`. The elements of an array step by the element's size rounded up
+to that alignment. So an `Object` is 16 bytes.
 
 The program's messenger prints each report of validation layer 1.4.357 at once and returns `VK_FALSE`, which lets the
 call go on to the driver; "the layer: nothing" means it printed none:
@@ -117,12 +116,12 @@ Four points of 3 floats, 12 bytes a point, as a C++ `struct { float x, y, z; }` 
 In `std430` an array of `vec3` has a stride of 16 bytes: point 1 began at the 5th float, and every point after the
 first read wrong. With `scalar` a `vec3` takes 12 bytes, as on the CPU, and all four are right. Nothing reported the
 first: the layer cannot know what the bytes at an address were meant to be. So the [[layout]] the shader declares and
-the one the CPU writes must be made to agree: a `vec4` where the CPU writes 16 bytes, or `scalar` where it writes 12.
+the one the CPU writes must agree: a `vec4` where the CPU writes 16 bytes, or `scalar` where it writes 12.
 
 ## Step 4 · Measured: what the validation layer checks {background}
 
-Each way of making an address wrong, each in a new device, and then an address kept after its buffer was destroyed
-(the same layer and messenger as Step 2, so each call went on to the driver):
+Each way of making an address wrong, each in a new device, and then an address kept after its buffer was destroyed.
+The layer and messenger are Step 2's, so each call went on to the driver:
 
 @terminal renders/make.out 23-36
 
@@ -149,8 +148,8 @@ and on), so the only way along the chain is to follow the addresses:
 
 @figure pool
 
-The vertex shaders are pushed one address, the sun's node, and walk from there: one [[instance]] a body, and for each
-of the four that orbit a trail of where it was in the 720 frames before, fading into the sky. The fragment shader reads
+The vertex shaders are pushed one address, the sun's node, and walk from there: one [[instance]] a body. Each of the
+four that orbit has a trail of where it was in the 720 frames before, fading into the sky. The fragment shader reads
 the body's colour through its node's address. Each body is a disc of 48 triangles, drawn with four samples a pixel.
 `RunApps` captures frame 59. The bodies' centres there, worked out on the CPU (`renders/modela.py`), and the colour the
 capture has at each; the last line is the box the trails' check reads:
@@ -160,7 +159,7 @@ capture has at each; the last line is the box the trails' check reads:
 **App B, particle soup.** 64 strands of 64 particles. Each strand's head swims a looping path round the bowl, worked
 out from the time; every other particle goes half way, each frame, from where it was towards where the particle ahead
 of it was. All of it is in one buffer: two arrays of positions and one array of colours. Each frame a compute shader
-reads the positions of the frame before through one address and writes the new ones through another; the vertex shader
+reads the positions of the frame before through one address and writes the new ones through another. The vertex shader
 then reads the new positions and the colours through two more. Each particle is a round point, a head 9 pixels across
 and the rest 4. `RunApps` captures frame 149, the positions of time 150. The whole picture, worked out on the CPU
 (`renders/modelb.py`), against the capture:
@@ -170,18 +169,18 @@ and the rest 4. `RunApps` captures frame 149, the positions of time 150. The who
 @details Deeper: the one pixel that differs
 (128, 426) is at the rim of particle 223 (strand 3, j = 31): its middle is 0.0005 of a pixel inside the point in the
 model's arithmetic, and the GPU left it out. The likely reason, which no run here shows: the GPU snaps a point's place
-to its own grid of 2 to the power `subPixelPrecisionBits` steps a pixel, 256 on the course's GPU (the last line), so a
-middle that close to the rim may fall either way. Every pixel a check reads is more than a pixel from the rim of
-the points that decide its colour, so no check depends on such a choice.
+to its own grid. The grid has 2 to the power `subPixelPrecisionBits` steps a pixel, 256 on the course's GPU (the last
+line). So a middle that close to the rim may fall either way. Every pixel a check reads is more than a pixel from the
+rim of the points that decide its colour, so no check depends on such a choice.
 @end
 
 ## Step 6 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]] framework,
-on Windows 11 with lavapipe and validation layer 1.4.357 (the mistakes are `renders/variants/*.patch`; what each run
-printed, less the Why and Hint paragraphs, is in `renders/appvariants.out`; each rule the layer named, with how many
-times, in `renders/vuids.out`). The framework's messenger logs each report and lets the call go on (`VK_FALSE`), so
-every run the layer reported on ran to its end and captured its frame; stage 4 then failed it on the count ("The
+on Windows 11 with lavapipe and validation layer 1.4.357. The mistakes are `renders/variants/*.patch`. What each run
+printed, less the Why and Hint paragraphs, is in `renders/appvariants.out`. Each rule the layer named, with how many
+times, is in `renders/vuids.out`. The framework's messenger logs each report and lets the call go on (`VK_FALSE`), so
+every run the layer reported on ran to its end and captured its frame. Stage 4 then failed it on the count ("The
 validation layer reported 5 error(s)", run a08). The layer reports one message 10 times at most, so a count of 10 may
 be capped. Two runs crashed: a02 and a10, exit code -1073741819, which is 0xC0000005, an access violation, as in Step
 2; the layer said nothing first. Each build step's By-hand answers name these runs.
@@ -234,13 +233,13 @@ Six runs of the mistakes pass every stage: b09, b13, a23, a24, b16 and b17. Each
 | b16 | 75 | the soup at the buffer's own address, not rounded up to a multiple of 16 | passes, 7 of 7 | none: Step 15 |
 | b17 | 75 | the soup written from the buffer's byte 0, the addresses counted from the rounded one | passes, 7 of 7 | none: Step 15 |
 
-The lessons are those each mistake belongs to: this one (75), the older ones the apps use (21 and 45 in App A, 23 and
-37 in App B), and [Lesson 26](lesson:26#step-25)'s barrier inside a frame (b09). Runs a22, b14 and b15 belong to no
-lesson's topic: they are aimed at the checks of the sky, the bowl and a head's place, so that every check is measured
-to fail for a mistake made at it. In App A "the rim" is "Edges are smoothed" and "the trails" is "The trails show where
-the bodies were"; in App B "the head's place", "9 pixels", "round", "the colour", "follows" and "this frame's" are, in
-order, the six checks after the bowl's. Runs b06 and b07 were each run twice (`b06-in-place-again`,
-`b07-ring-of-one-again`), with the same result both times.
+The lessons are those each mistake belongs to: this one (75), and the older ones the apps use (21 and 45 in App A, 23
+and 37 in App B). Run b09 belongs to [Lesson 26](lesson:26#step-25)'s barrier inside a frame. Runs a22, b14 and b15
+belong to no lesson's topic. They are aimed at the checks of the sky, the bowl and a head's place, so that every check
+is measured to fail for a mistake made at it. In App A "the rim" is "Edges are smoothed" and "the trails" is "The
+trails show where the bodies were". In App B "the head's place", "9 pixels", "round", "the colour", "follows" and
+"this frame's" are, in order, the six checks after the bowl's. Runs b06 and b07 were each run twice
+(`b06-in-place-again`, `b07-ring-of-one-again`), with the same result both times.
 
 Run a17's black is this GPU's: a target nothing wrote has contents Vulkan leaves undefined. Run b14's corner (203, 86)
 was the head's colour because the target, never cleared, kept what earlier frames drew there; another GPU need not
@@ -256,9 +255,9 @@ keep it.
 | `Apps/75a/Source/` (new) | `main.cpp`, `Orrery.hpp`, `Orrery.cpp`, `Shaders/orrery.vert`, `Shaders/trail.vert`, `Shaders/orrery.frag` | 8 to 13 |
 | `Apps/75b/Source/` (new) | `main.cpp`, `Soup.hpp`, `Soup.cpp`, `Shaders/soup.comp`, `Shaders/soup.vert`, `Shaders/soup.frag` | 14 to 17 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
+`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses,
 `ExecuteIteration` records and submits one frame, and `main.cpp` runs the class. App A also uses
 [Lesson 21](lesson:21#step-20) (a pipeline's push-constant range) and [Lesson 45](lesson:45) (four samples a pixel,
 resolved). App B uses [Lesson 23](lesson:23) (points) and [Lesson 37](lesson:37#step-8) (a ring of two).
@@ -289,11 +288,16 @@ Every address needs `bufferDeviceAddress`, a member of `VkPhysicalDeviceVulkan12
 address as a `uint64_t`, a 64-bit integer, which needs `shaderInt64`, a member of `VkPhysicalDeviceFeatures`. A
 `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) asks for each with `Require`, given the member; your
 framework then chooses only a GPU that has them. The frame is one rendering, as Lesson 64's App A draws
-([Lesson 64](lesson:64#step-9), Step 9): the target from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL` with
-`TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14), `vkCmdBeginRendering` with its `View()` cleared when the
-rendering begins and stored when it ends, over its `Area()`; `vkCmdEndRendering`; the target to `FinalLayout()`. Step
-13 changes where it draws, not this shape. `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) runs named steps in
-order and stops at the first that fails.
+([Lesson 64](lesson:64#step-9), Step 9):
+
+- the target from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL` with `TransitionImage` ([Lesson 26](lesson:26#step-14),
+  Step 14);
+- `vkCmdBeginRendering` with its `View()` cleared when the rendering begins and stored when it ends, over its `Area()`;
+- `vkCmdEndRendering`;
+- the target to `FinalLayout()`.
+
+Step 13 changes where it draws, not this shape. `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) runs named steps
+in order and stops at the first that fails.
 
 @byhand
 Q: The device made without `bufferDeviceAddress`. Where does `RunApps` stop, once the later steps ask for an address?
@@ -320,7 +324,8 @@ finds that member in the structure it chains for the device. `std::move(features
 ## Step 9 · The chain: a pool of nodes that point into it {think sim=9}
 
 `Setup`'s second step, `"chain"`, makes the pool: one host-visible buffer for 8 nodes of 32 bytes, with the five bodies
-written into their slots, and keeps the head, the sun's node's address. A node, as the shaders will read it (`std430`):
+written into their slots, and keeps the head, the address of the sun's node. A node, as the shaders will read it
+(`std430`):
 
 | Bytes | Member | What it holds |
 |---|---|---|
@@ -330,7 +335,7 @@ written into their slots, and keeps the head, the sun's node's address. A node, 
 | 28 to 31 | `unused` | a `uint32_t` |
 
 A C++ struct of a `VkDeviceAddress`, four `float`s and two `uint32_t`s has these bytes, with no padding. One pool, by
-numbers, for a buffer at 4100 (another GPU's address: in the runs here every one was a multiple of 16):
+numbers, for a buffer at 4100 (another GPU's address; in the runs here every one was a multiple of 16):
 
 ```
 VkDeviceAddress first = 4100;                  // the buffer's address, say: 4 past a multiple of 16
@@ -343,8 +348,8 @@ uint32_t colour = 0xFF4AC9FF;                  // the sun's FFC94A as its node h
 ```
 
 **The contract.** `"chain"` makes a buffer of 8 × 32 + 15 bytes, usages `STORAGE_BUFFER` and `SHADER_DEVICE_ADDRESS`,
-host-visible; writes the README's five bodies into their slots of the pool, at the buffer's first multiple of 16, each
-`next` the next body's node's address and the last 0; and keeps the head. A failure comes back as its error.
+host-visible. It writes the README's five bodies into their slots of the pool, at the buffer's first multiple of 16,
+each `next` the address of the next body's node and the last 0. It keeps the head. A failure comes back as its error.
 
 The list points into its own buffer, and a buffer has an address only once it exists: build it with `BufferBuilder`
 ([Lesson 15](lesson:15#step-10), Step 10), ask `DeviceAddress()`, and only then fill the nodes. `Write`
@@ -353,20 +358,20 @@ buffer's.
 
 @figure pad
 
-Why the rounding. The shaders' [[references]] declare `buffer_reference_align = 16`, and the SDK's compiler (glslang
+Why the rounding. The shaders' [[references]] declare `buffer_reference_align = 16`. The SDK's compiler (glslang
 16.4.0) marks the load of `phase` (byte 16 of a node) `Aligned 16` and the loads of `next` and `orbit` `Aligned 8`
-(`renders/aligned.out`): its word to the driver that the address is a multiple of that. The specification makes that
-the app's job: "If the `PhysicalStorageBuffer64` addressing model is enabled the pointer value of a memory access
-instruction must be at least as aligned as specified by the `Aligned` memory access operand"
+(`renders/aligned.out`). Each mark tells the driver that the address is a multiple of that. The specification
+makes that the app's job: "If the `PhysicalStorageBuffer64` addressing model is enabled the pointer value of a memory
+access instruction must be at least as aligned as specified by the `Aligned` memory access operand"
 (`VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315`). Vulkan does not promise that a buffer's own address is a
 multiple of 16 (the README); every one the runs here printed was (`renders/make.out`, `renders/offset.out`), but
-another GPU need not do the same. So the app makes its own multiple of 16, at most 15 bytes in.
+another GPU need not. So the app makes its own multiple of 16, at most 15 bytes in.
 
 @byhand
 Q: The buffer's address is 4096. Where does the pool start?
 A: At 4096, 0 bytes in: 4096 is a multiple of 16 already. In every run here the buffer's own address was one too, so the rounding skipped 0 bytes.
-Q: With the pool at 4112, what does the moon's node's `next` hold (the moon's moon is in slot 0), and the last body's (slot 3)?
-A: 4112, and 0: the last body ends the chain. The moon's moon's `next` holds 4208.
+Q: With the pool at 4112, what does the moon's `next` hold (the moon's moon is in slot 0), and the last body's (slot 3)?
+A: 4112, and 0: the last body ends the chain. The `next` of the moon's moon holds 4208.
 Q: The planet's `4FA3FF`, as its node holds it?
 A: `0xFFFFA34F`: 4F, the red, is the lowest byte, then A3, FF and 255.
 Q: Each colour written as `0xRRGGBB` as it is?
@@ -379,16 +384,16 @@ Q: The pool made without the address usage?
 A: `Setup` stops at its step 2, chain: "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address" (run a07).
 
 **Also required.** A `static_assert` that the C++ `Node` is 32 bytes: a member in another place would compile and read
-wrong, unreported (Step 3). The pool rounded up and the nodes written there: in the runs here every buffer started on
-a multiple of 16, so runs a23 (not rounded) and a24 (written at byte 0) pass 8 of 8 (the Deeper box below); checked
+wrong, unreported (Step 3). The pool rounded up and the nodes written there. In the runs here every buffer started on
+a multiple of 16, so runs a23 (not rounded) and a24 (written at byte 0) pass 8 of 8 (the Deeper box below). Checked
 only by reading. One log line at Info, where the chain starts (`LogInfo()` and `LogCategory()`, `Core/Log.hpp`).
 
 @details Deeper: the address forced off a multiple of 16
-With the address the app is told forced 4 bytes past a multiple of 16 (`renders/offset.out`), the finished app passes 8
-of 8, a24 crashes, and a23 still passes: the course's GPU read the nodes right there. The layer's GPU-assisted
-validation, which `RunApps` does not switch on, sees a23: "The OpLoad at buffer device address 0x...c is not aligned to
-the instruction Aligned operand of 8", 10 times, the most it reports of one message (`renders/gpuav.out`). Step 15's
-soup does the same with runs b16 and b17.
+The address the app is told was forced 4 bytes past a multiple of 16 (`renders/offset.out`). Then the finished app
+passes 8 of 8, a24 crashes, and a23 still passes: the course's GPU read the nodes right there. The layer's GPU-assisted
+validation, which `RunApps` does not switch on, sees a23. It prints "The OpLoad at buffer device address 0x...c is not
+aligned to the instruction Aligned operand of 8" 10 times, the most it reports of one message (`renders/gpuav.out`).
+Step 15's soup does the same with runs b16 and b17.
 @end
 
 **Write** the step `"chain"`: the struct `Node` in `Orrery.hpp`, `MakeChain`, and the members `pool_` and `head_`.
@@ -410,7 +415,7 @@ Node k of the pool is at the pool's address plus what? And where is the pool, co
 
 ## Step 10 · The shaders: a walk, and a colour by address {think sim=10}
 
-`orrery.vert` and `orrery.frag`, in `Source/Shaders/`. The vertex shader draws body k for [[instance]] k: it casts the
+`orrery.vert` and `orrery.frag`, in `Source/Shaders/`. The vertex shader draws body k for [[instance]] k. It casts the
 pushed head to a `Node` [[reference]], follows `next` k times, adding each body's orbit to the centre on the way, and
 puts vertex v on the body's disc. The fragment shader is handed the body's node as a number and reads the colour
 through it. The walk to the planet at time 59, a corner of the sun's disc, and the hand-off, worked on the CPU:
@@ -430,15 +435,15 @@ uint32_t high = uint32_t(node >> 32);          // 0: and in .y; packUint2x32 joi
 @figure handoff
 
 **The contract.** `orrery.vert`: [[instance]] k walks from the pushed head to body k, stopping at a `next` of 0 or after
-8 nodes; vertex v is corner v % 3 of triangle v / 3 of the body's disc, and an [[instance]] past the chain's end is put
+8 nodes. Vertex v is corner v % 3 of triangle v / 3 of the body's disc. An [[instance]] past the chain's end is put
 outside the clip volume. It hands on the node's address as a `flat uvec2` and a fade of 0. `orrery.frag` makes that a
 `Node` again and writes its colour mixed with the sky by the fade.
 
-The GLSL is Step 2's shader's. `Node` is a block declared as its `Material` is (`buffer_reference`, `std430`,
+The GLSL is Step 2's. `Node` is a block declared as its `Material` is (`buffer_reference`, `std430`,
 `buffer_reference_align = 16`, `readonly`), its members Step 9's bytes, in order. A cast written like a constructor,
 `Node(number)`, makes a `uint64_t` a [[reference]], as `Objects(p.objects)` did there: SPIR-V's `OpConvertUToPtr`, the
 moment a number becomes something to follow. `uint64_t(node)` is the way back (`OpConvertPtrToU`). Corner 0 of a
-triangle is the centre; corners 1 and 2 are on the rim, at the angles 2π × (v / 3) / 48 and 2π × (v / 3 + 1) / 48,
+triangle is the centre. Corners 1 and 2 are on the rim, at the angles 2π × (v / 3) / 48 and 2π × (v / 3 + 1) / 48,
 `size` pixels out. A pixel becomes clip space as pixel / size × 2 − 1. An integer output must be `flat`: there is
 nothing between two addresses to interpolate.
 
@@ -580,7 +585,7 @@ What is the only difference between this walk and Step 10's?
 
 At one sample a pixel, a pixel on a disc's rim is all body or all sky: a staircase. At four, each sample is covered or
 not on its own, and the resolve averages them ([Lesson 45](lesson:45#step-1), Steps 1 and 5). Pixel (222, 250), on
-the sun's rim, with its four samples where Vulkan's standard pattern puts them (the course's GPU uses it: vulkaninfo's
+the sun's rim, with its four samples where Vulkan's standard pattern puts them (the course's GPU uses it; vulkaninfo's
 `standardSampleLocations` is true, `renders/models.out`):
 
 ```
@@ -629,7 +634,7 @@ The rendering now draws into one image and resolves into another. Which one does
 
 ## Step 14 · App B: the app, a device for points and addresses, and the bowl {quick sim=14}
 
-App B's first form, as App A's began (Step 8): the class `Apps::Soup`, `main`, a `"device"` step and a frame that
+App B's first form, as App A's began (Step 8), is the class `Apps::Soup`, `main`, a `"device"` step and a frame that
 clears the target, to the bowl's colour:
 
 ```
@@ -675,8 +680,8 @@ float r = yellow.r * dim;                      // 0.744: stored as 190
 @figure soup
 
 **The contract.** `"soup"` makes a buffer of 131072 + 15 bytes, usages `STORAGE_BUFFER` and `SHADER_DEVICE_ADDRESS`,
-host-visible; writes the positions of time 0 (each strand's particles all at its head) at the soup's offset and the
-colours at that offset plus 65536; and keeps the three addresses. A failure comes back as its error.
+host-visible. It writes the positions of time 0 (each strand's particles all at its head) at the soup's offset and the
+colours at that offset plus 65536, and keeps the three addresses. A failure comes back as its error.
 
 `std430` gives an array of `vec2` a stride of 8 and an array of `vec4` 16, as C++ `float`s written 2 and 4 at a time
 lay them out (Step 3: here the two agree). The head's place at time 0 is the README's formula; the colours are
@@ -694,7 +699,7 @@ A: `Setup` stops at its step 2, soup (run b05).
 
 **Also required.** The soup rounded up to a multiple of 16 and written there, Step 9's rule: runs b16 (not rounded)
 and b17 (written from byte 0) pass here, 7 of 7; checked only by reading. Forced 4 bytes off, as in Step 9's Deeper
-box, the app passes, b17 fails 2 of 7, and b16 still passes, but GPU-assisted validation reports b16's stores and loads
+box, the app passes, b17 fails 2 of 7, and b16 still passes. But GPU-assisted validation reports b16's stores and loads
 not aligned to the `Aligned 8` they carry (`renders/offset.out`, `renders/gpuav.out`). One log line at Info, the soup's
 [[layout]].
 
@@ -729,11 +734,11 @@ float y = 256 + 170 * std::sin(a + 0.021f * 150) + 50 * std::sin(3 * a - 0.053f 
 
 @figure ring
 
-**The contract.** `soup.comp`: invocation i casts the two pushed numbers to [[references]] to an array of `vec2`; a head
+**The contract.** `soup.comp`: invocation i casts the two pushed numbers to [[references]] to an array of `vec2`. A head
 (i % 64 is 0) goes to its strand's path at the pushed time, any other particle `mix` of its old place and particle
 i − 1's old place, by the follow. `"move"` refuses a follow not above 0 and at most 1 (`InvalidArgument`) and builds the
-pipeline with a compute range of 24 bytes; frame f pushes `SlotFor(f)`'s address, `SlotFor(f + 1)`'s, f + 1 and the
-follow, and dispatches.
+pipeline with a compute range of 24 bytes. Frame f pushes the address of `SlotFor(f)`, that of `SlotFor(f + 1)`, f + 1
+and the follow, and dispatches.
 
 Why two arrays: particle i reads particle i − 1. If a frame wrote the array it reads, particle i might read i − 1's new
 place or its old one, as the invocations happen to run, and Vulkan promises no order. That is Lesson 37's ring:
@@ -755,8 +760,8 @@ Q: `--follow 2`, or `--follow 0`?
 A: `Setup` stops at its step 3, move: "InvalidArgument: --follow must be above 0 and at most 1" (`renders/options.out`).
 
 **Also required.** The C++ `Move`, 24 bytes (`read` at 0, `written` at 8, `time` at 16, `follow` at 20), with its
-`static_assert`, and the range for the compute stage: no run here changed either (App A's a10 and a12 to a14 show what
-such mistakes do). An invocation past the last particle returns: 4096 is a multiple of 64, so no run reaches it. Both
+`static_assert`, and the range for the compute stage. No run here changed either. App A's a10 and a12 to a14 show what
+such mistakes do. An invocation past the last particle returns: 4096 is a multiple of 64, so no run reaches it. Both
 checked only by reading.
 
 **Write** `soup.comp`, `MakeMove`, `Move`, the option `--follow`, and the frame's dispatch.
@@ -788,13 +793,13 @@ i = (v % 64) * 64 + j;                         // 4032: strand 63's head
 float corner = std::hypot(0.05f - 0.5f, 0.05f - 0.5f);   // 0.636: gl_PointCoord (0.05, 0.05), a corner: discarded
 ```
 
-**The contract.** `soup.vert`: vertex v draws particle (v % 64) × 64 + 63 − v / 64 at its place in the pushed array, 9
-pixels across for a head and 4 for the rest, in its colour from the colours' address; `soup.frag` discards outside the
+**The contract.** `soup.vert`: vertex v draws particle (v % 64) × 64 + 63 − v / 64 at its place in the pushed array. A
+head is 9 pixels across and the rest 4, each in its colour from the colours' address. `soup.frag` discards outside the
 disc. `"draw"` builds a point-list pipeline with a vertex range of 24 bytes, and the device requires `largePoints`;
 each frame records the barrier after the dispatch and draws 4096 vertices.
 
 A point list draws each vertex as a square `gl_PointSize` pixels across, a pixel covered when its middle is inside
-([Lesson 23](lesson:23#step-1), Step 1); the vertex shader must write the size, and a size other than 1 needs the
+([Lesson 23](lesson:23#step-1), Step 1). The vertex shader must write the size, and a size other than 1 needs the
 `largePoints` feature. `gl_PointCoord` is where in its square a fragment is, 0 to 1 each way
 ([Lesson 23](lesson:23#step-2), Step 2): discarding where it is more than 0.5 from (0.5, 0.5) leaves a disc. The compute
 shader writes the positions and the vertex shader reads them: `RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25),
@@ -814,7 +819,7 @@ A: A frame late: 2 of 7 (run b08).
 
 **Also required.** The heads drawn last: no run drew another order. The barrier: left out, the layer said nothing,
 synchronization validation on, and every check passed (run b09); without it Vulkan lets the vertex shader read before
-the compute shader has written. `largePoints`: without it every check passes and the layer says nothing (run b13): this
+the compute shader has written. `largePoints`: without it every check passes and the layer says nothing (run b13). This
 GPU draws points 9 across anyway, as [Lesson 23](lesson:23#step-7), Step 7 found for a point of size 4. All three
 checked only by reading.
 
@@ -822,7 +827,7 @@ checked only by reading.
 Synchronization validation was on, with the setting `syncval_shader_accesses_heuristic` that the framework turns on
 ([Lesson 37](lesson:37#step-14), Step 14), without which layer 1.4.357 judges no shader's reads and writes at all. Why
 the picture was right, this run does not show; a likely reason is that the course's GPU finished the dispatch before
-the draw read the positions. Why the layer was silent, it does not show either; a likely reason is that synchronization
+the draw read the positions. Why the layer was silent, it does not show either. A likely reason is that synchronization
 validation follows the accesses it can tie to a buffer (one bound in a descriptor, or named by a command), and these
 positions are reached by address. No run here made the same mistake with the positions read through a descriptor.
 @end
@@ -854,9 +859,9 @@ machine with the course's [[reference]] framework in place of yours. In a window
 
 @terminal renders/window.out 1-15
 
-The runs here cannot show what a wrong address does on a GPU with memory of its own (the crashes of Steps 2 and 6): a
-lost device, a wrong picture, or by luck the right one. Nor can they show whether your GPU reads the nodes and the soup
-right when they are not on a multiple of 16 (Steps 9 and 15). Run both apps on your GPU too.
+The runs here cannot show what a wrong address does on a GPU with memory of its own (the crashes of Steps 2 and 6). It
+can be a lost device, a wrong picture, or by luck the right one. Nor can they show whether your GPU reads the nodes and
+the soup right when they are not on a multiple of 16 (Steps 9 and 15). Run both apps on your GPU too.
 
 Then play: App A takes `--frames 400`, or `--trail 2000` for longer loops; App B `--follow 0.2` for long strands, or
 `--frames 600`. Each ran here with no validation error (`renders/options.out`). The checks were worked out for the

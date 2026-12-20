@@ -112,12 +112,12 @@ splits are what keep each lower digit's order inside the higher one's.</p></deta
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 65 · The render graph, part one
 
   16 of 16 passing.</code></pre></div>
-<p>A frame described as passes, each saying which resources it reads and which it writes, and what the framework can work
-out from that alone: which pass must wait for which, an order that keeps every wait, which passes the frame does not
-need, how long each resource lives, and which resources can share one block of memory. Measured first, on the course's
-GPU: two images bound to one block of memory, used one after the other, at the same time, and in one pass. Your FRG
-gains six functions, in <code>RenderGraph.cpp</code>; 16 tests, none of which needs a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each checked.</p>
+<p>A frame described as passes, each saying which resources it reads and which it writes. From that alone, the framework
+can work out which pass must wait for which and an order that keeps every wait. It also finds which passes the
+frame does not need, how long each resource lives, and which resources can share one block of memory. Measured first,
+on the course's GPU: two images bound to one block of memory, used one after the other, at the same time, and in one
+pass. Your FRG gains six functions, in <code>RenderGraph.cpp</code>; 16 tests, none of which needs a GPU.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty of reading with measurements, then five steps, each checked.</p>
 <div class="fig"><!-- diagram:l65-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l65-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -357,8 +357,8 @@ that demanded one order would fail a right answer.</p>
 <details><summary>Deeper: why Kahn&#x27;s algorithm, when the order as declared works</summary><p>The order as declared is always valid here (Step 2), so a <code>TopologicalOrder</code> that returned 0, 1, 2 ... would pass every
 test too (<a href="renders/65/mutations.out"><code>renders/mutations.out</code></a>, "9 order: the order as declared (passes)"). Kahn's algorithm is written to learn
 the general way to order a graph, the one an engine needs once its passes are not declared in an order that already
-works. Later, only fixit 65a (Lesson 66's warm-up) calls <code>TopologicalOrder</code>, and the course's Part 3 catalogue
-(<code>catalogues/part-3.html</code>, "What your engine can do after Part 3") shows it in an example; no later lesson's framework
+works. Later, only fixit 65a (Lesson 66's warm-up) calls <code>TopologicalOrder</code>. The course's Part 3 catalogue
+(<code>catalogues/part-3.html</code>, "What your engine can do after Part 3") shows it in an example. No later lesson's framework
 code calls it.</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Passes the frame does not need</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
@@ -429,9 +429,9 @@ being told. A <code>ReadWrite</code> (Step 1) reads the earlier value, so the pa
 turns in the same bytes.</p>
 <p><strong>Where it sits.</strong> Lives are measured along an order (Step 3), over the needed passes (Step 4). The memory plan comes
 from the lives.</p>
-<p>Over an order, a resource <em>lives</em> from the first position in the order at which a pass touches it to the last:
-positions in the order (0 for the first pass the order names), not the passes' numbers. Over the needed passes of
-Step 4, in the order declared, the answer's <code>ResourceLifetimes</code> and <code>AssignMemorySlots</code> give:</p>
+<p>Over an order, a resource <em>lives</em> from the first position at which a pass touches it to the last. These are positions
+in the order (0 for the first pass the order names), not the passes' numbers. Over the needed passes of Step 4, in the
+order declared, the answer's <code>ResourceLifetimes</code> and <code>AssignMemorySlots</code> give:</p>
 <pre><code>over the needed passes, in declared order, each resource's life and slot:
     shadow map  positions 0 to 3   slot 0
     albedo      positions 1 to 3   slot 1
@@ -498,13 +498,13 @@ these rules: <a href="98-multi-pass-orchestration.html#step-3">Lesson 98</a> mea
 <h3><span class="num">Step 6</span>Measured: two images in one block of memory</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>What sharing one block of memory does, in plain Vulkan (<a href="renders/65/measure65.cpp"><code>renders/measure65.cpp</code></a>). A and B are two images of 16 × 16
-pixels, four bytes each, both bound at offset 0 of one block of memory: binding says which bytes are an image's
+pixels, four bytes each, both bound at offset 0 of one block of memory. Binding says which bytes are an image's
 (<a href="11-memory-allocator.html#step-1">Lesson 11</a>, Step 1, binds a buffer), so A's bytes are B's. The commands are clears
-(<code>vkCmdClearColorImage</code>, every pixel set to one colour), copies, and barriers: a <em>barrier</em> is a command between two
+(<code>vkCmdClearColorImage</code>, every pixel set to one colour), copies, and barriers. A <em>barrier</em> is a command between two
 others that makes the second wait for the first, and <span class="no-term">moves</span> an image to its next layout
 (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2).</p>
-<p>The program turns on <em>synchronization validation</em> (Lesson 26, Step 2): the part of the validation layer, off unless
-asked for, that tracks the reads and writes of the GPU's commands and reports two that nothing orders. It hears the
+<p>The program turns on <em>synchronization validation</em> (Lesson 26, Step 2). This part of the validation layer, off unless
+asked for, tracks the reads and writes of the GPU's commands and reports two that nothing orders. It hears the
 layer through its own messenger, which takes errors only and answers <code>VK_FALSE</code>, so a reported call still goes on. Run
 on the course's GPU, lavapipe (llvmpipe, a GPU in software), with validation layer 1.4.357:</p>
 <pre><code>two 16 x 16 RGBA8 images, A and B, bound at offset 0 of one memory block:
@@ -556,19 +556,19 @@ the synchronization check at work: A cleared, then copied out, with no barrier:
 <li><strong>In turn</strong> ("A's life, then B's"): right. A read red at the end of its life, B blue at the end of its own. A read
   again after B was written gives blue: A's bytes are B's now, and A, past its last use, has no value of its own.
   Between A's last use, a copy out of it, and B's first, a barrier <span class="no-term">moved</span> B from the layout <code>UNDEFINED</code> (its old
-  contents do not matter) with every transfer as its source stage, so B's clear could start only after that copy. That
-  follows from the barrier's stages, checked only by reading: no run here leaves this barrier out. Which barrier each
-  edge needs is <a href="66-the-render-graph-part-two.html">Lesson 66</a>'s subject.</li>
-<li><strong>At once</strong> ("alive at once"): A, cleared red, read blue: B's clear, which ran after A's, wrote over the same bytes.
-  The layer said nothing, its synchronization checks included. Two resources alive at once in one slot give a wrong
-  picture and no error.</li>
+  contents do not matter). The barrier's source stage was every transfer, so B's clear could start only after that
+  copy. That follows from the barrier's stages, checked only by reading: no run here leaves this barrier out. Which
+  barrier each edge needs is <a href="66-the-render-graph-part-two.html">Lesson 66</a>'s subject.</li>
+<li><strong>At once</strong> ("alive at once"): A, cleared red, read blue, because B's clear, which ran after A's, wrote over the
+  same bytes. The layer said nothing, its synchronization checks included. Two resources alive at once in one slot
+  give a wrong picture and no error.</li>
 <li><strong>In one pass</strong> ("one pass"): one copy reading A and writing B, B being A <span class="no-term">moved</span> down one row. The three rows read
-  were right, and the layer said nothing. The specification forbids it, in the words layer 1.4.357 carries for
+  were right, and the layer said nothing. The specification forbids it. Layer 1.4.357 quotes the specification for
   VUID-vkCmdCopyImage-pRegions-00124: "The union of all source regions, and the union of all destination regions,
   specified by the elements of pRegions, must not overlap in memory". This driver's copy coped; nothing promises that
   another's will. That is why <code>CanAlias</code> counts two lives that meet at one pass as an overlap.</li>
 <li><strong>The checks at work</strong> ("the synchronization check"): A cleared, then copied out with no barrier between, on one
-  image: the layer reports <code>SYNC-HAZARD-READ-AFTER-WRITE</code> (its whole message is in <a href="renders/65/words.out"><code>renders/words.out</code></a>). So the
+  image. The layer reports <code>SYNC-HAZARD-READ-AFTER-WRITE</code> (its whole message is in <a href="renders/65/words.out"><code>renders/words.out</code></a>). So the
   checks were on in every case; they reported nothing when the two uses were of two images sharing their bytes.</li>
 </ul>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
@@ -743,7 +743,7 @@ std::vector&lt;uint32_t&gt; DependenciesOf(const std::vector&lt;PassDescription&
 <div class="bite" id="step-9" data-title="Step 9 · An order, and checking one">
 <h3><span class="num">Step 9</span>An order, and checking one</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>std::vector&lt;uint32_t&gt; TopologicalOrder(const std::vector&lt;PassDescription&gt;&amp; passes);   bool OrderIsValid(const std::vector&lt;PassDescription&gt;&amp; passes, const std::vector&lt;uint32_t&gt;&amp; order);</code></div>
-<p><code>TopologicalOrder</code> is Step 3's Kahn's algorithm over the edges <code>DependenciesOf</code> gives. <code>OrderIsValid</code> says whether a
+<p><code>TopologicalOrder</code> is Kahn's algorithm (Step 3) over the edges <code>DependenciesOf</code> gives. <code>OrderIsValid</code> says whether a
 list is an order at all; the tests check the first with the second, so they share a step. <code>passes</code> is Step 8's
 three-pass frame:</p>
 <pre><code>std::vector&lt;uint32_t&gt; order = TopologicalOrder(passes);   // {1, 0, 2} with my code: any valid order will do
@@ -789,7 +789,7 @@ the order names every pass exactly once and puts each pass's dependencies before
 three-pass frame and on Step 8's third further case, where it gives <code>{0, 1, 2}</code> and <code>{0, 1}</code>, both valid. They ask
 only for a valid order of the right size (<code>frg/tests/Test65Graph.cpp</code>), so they pass it.</p></details></li><li><p>An <code>OrderIsValid</code> that never checks the length. What does it say for <code>{0, 2}</code>?</p><details><summary>The answer</summary><p>true. <code>gbuffer</code>, never placed, keeps the position it started with, 0, which is before <code>lighting</code>'s. The test fails.</p></details></li><li><p>An <code>OrderIsValid</code> that never checks for a pass named twice. <code>{1, 1, 2}</code>?</p><details><summary>The answer</summary><p>true: <code>shadow</code> is never placed and keeps position 0, before <code>lighting</code> at 2. The test fails.</p></details></li><li><p>An <code>OrderIsValid</code> that skips an entry that is no pass, rather than refusing the order. <code>{0, 1, 7}</code>?</p><details><summary>The answer</summary><p>false anyway: <code>lighting</code>, never placed, stays at position 0, not after its dependencies. So no test can see this
 mistake.</p></details></li></ol></div>
-<p><strong>Also required.</strong> An entry is checked to be below the number of passes before it is used as an index: without that,
+<p><strong>Also required.</strong> An entry is checked to be below the number of passes before it is used as an index. Without that,
 <code>{0, 1, 7}</code> reaches past the end of a vector, undefined behaviour no test can be trusted to catch. Checked only by
 reading.</p>
 <p><strong>Write</strong> <code>TopologicalOrder</code> and <code>OrderIsValid</code>.</p>
@@ -1085,11 +1085,19 @@ TestEngine.bat 65 upto
 were run through <code>TestEngine.bat 65</code> (<a href="renders/65/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/65/mutations.out"><code>renders/mutations.out</code></a>). The <span class="no-term">reference</span> engine's own
 <code>TopologicalOrder</code> is written another way, so the script first puts this page's in its place. 32 fail at least one of
 the 16 tests. The 8 marked "(passes)" pass all 16. Four of them break a rule no test reaches, which the steps call
-"checked only by reading": <code>ReadWrite</code> not counted as a write, and write after write not counted as an edge (both
-Step 8); no entry at all when no pass uses a resource (Step 11); <code>std::sort</code> for <code>std::stable_sort</code> (Step 12). The
-other four are no mistake the tests could see: <code>&gt;</code> for <code>&gt;=</code> in <code>OrderIsValid</code>, since a pass is never its own
-dependency; an entry out of range skipped (Step 9); a slot checked against its last resource only, since resources
-taken by first use end in turn in their slot; and <code>TopologicalOrder</code> returning the order as declared (Step 3).</p></details>
+"checked only by reading":</p>
+<ul>
+<li><code>ReadWrite</code> not counted as a write, and write after write not counted as an edge (both Step 8);</li>
+<li>no entry at all when no pass uses a resource (Step 11);</li>
+<li><code>std::sort</code> for <code>std::stable_sort</code> (Step 12).</li>
+</ul>
+<p>The other four are no mistake the tests could see:</p>
+<ul>
+<li><code>&gt;</code> for <code>&gt;=</code> in <code>OrderIsValid</code>, since a pass is never its own dependency;</li>
+<li>an entry out of range skipped (Step 9);</li>
+<li>a slot checked against its last resource only, since resources taken by first use end in turn in their slot;</li>
+<li><code>TopologicalOrder</code> returning the order as declared (Step 3).</li>
+</ul></details>
 <div class="box"><span class="box-title">At work</span><p>An engine that builds each frame from passes this way calls the result a frame graph or a render graph. Each pass
 declares what it reads and writes, and from that the engine orders the passes, drops what nothing uses, and lets
 short-lived targets share memory. Step 6 showed that two images sharing memory, alive at once, gave no validation

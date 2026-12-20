@@ -116,12 +116,12 @@ Lesson 75b · Buffer device address: particle soup
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
 <p>Shaders with no descriptor for their data: each is handed 64-bit numbers, the addresses of buffers, and reaches
 everything it reads by following them. First, four measurements on the course's GPU: a pointer followed, an address
-placed where the shader does not read it, an array of <code>vec3</code> in two layouts, and what the validation layer checks of an
+placed where the shader does not read it, a <code>vec3</code> array in two layouts, and what the validation layer checks of an
 address. Then two apps of yours, which <code>RunApps</code> checks, neither with a descriptor set. App A is an orrery: five bodies,
 each orbiting the one before, kept as a linked list in one buffer and walked by address in the shaders. App B is a
 particle soup: 4096 particles moved by a compute shader and drawn as round points, all read through addresses into one
 buffer.</p>
-<p><strong>Time:</strong> about three hours: ten minutes of warm-up, thirty of reading with measurements, then ten steps over two apps,
+<p><strong>Time:</strong> about three hours. Ten minutes of warm-up, thirty of reading with measurements, then ten steps over two apps,
 each run.</p>
 <div class="fig"><!-- diagram:l75-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -186,9 +186,8 @@ a 64-bit number that names the buffer's first byte as the GPU sees it. Three thi
   <text x="580" y="138" text-anchor="start" font-size="12" fill="#718096">nothing else known</text>
   <text x="20" y="192" text-anchor="start" font-size="12" fill="#2D3748">a number can be stored in a buffer: a buffer can point at another, and the shader follows it</text>
 </svg></div>
-<p>On the shader's side, GLSL's extension <code>GL_EXT_buffer_reference</code> adds the second new word, a <strong><span class="no-term">reference</span></strong>: a block
-declared <code>buffer_reference</code> is a type, and a 64-bit number cast to that type is something to follow, as a pointer is
-in C.</p>
+<p>GLSL's extension <code>GL_EXT_buffer_reference</code> adds the second new word, a <strong><span class="no-term">reference</span></strong>. A block declared
+<code>buffer_reference</code> is a type, and a 64-bit number cast to that type is something to follow, as a pointer is in C.</p>
 <p><strong>One address, by numbers.</strong> A buffer at address 4096 holds four <code>vec4</code> colours of 16 bytes each: colour 2 is at
 4096 + 2 × 16 = 4128. An address is a number, so a buffer can hold the addresses of other buffers. What a descriptor
 carried stays behind: its size, and the type <a href="31-descriptor-writes.html#step-1">Lesson 31</a> checked a write against. The shader's
@@ -218,9 +217,9 @@ one, and <code>objects.o[i].material.colour</code> follows two addresses, the ta
 <code>writeonly</code> say the shader only reads, or only writes, through it. The extension <code>GL_EXT_buffer_reference</code> gives these
 blocks, and <code>GL_EXT_shader_explicit_arithmetic_types_int64</code> the type <code>uint64_t</code>.</p>
 <p><code>std430</code> is GLSL's rule for where each member of a buffer block sits; <a href="88-the-gpu-scene-representation.html#step-7">Lesson 88</a>, Step 7, teaches
-it whole. One fact of it is needed here: a member starts at a multiple of its alignment, 4 bytes for a <code>uint</code> or a
-<code>float</code>, 8 for an address, 16 for a <code>vec3</code> or a <code>vec4</code>, and the elements of an array step by the element's size
-rounded up to that alignment. So an <code>Object</code> is 16 bytes.</p>
+it whole. One fact of it is needed here. A member starts at a multiple of its alignment, 4 bytes for a <code>uint</code> or a
+<code>float</code>, 8 for an address, 16 for a <code>vec3</code> or a <code>vec4</code>. The elements of an array step by the element's size rounded up
+to that alignment. So an <code>Object</code> is 16 bytes.</p>
 <p>The program's messenger prints each report of validation layer 1.4.357 at once and returns <code>VK_FALSE</code>, which lets the
 call go on to the driver; "the layer: nothing" means it printed none:</p>
 <pre><code>1. objects pointing at materials, followed by a shader:
@@ -355,15 +354,15 @@ with memory of its own it may be a lost device, or a write into something else: 
 <p>In <code>std430</code> an array of <code>vec3</code> has a stride of 16 bytes: point 1 began at the 5th float, and every point after the
 first read wrong. With <code>scalar</code> a <code>vec3</code> takes 12 bytes, as on the CPU, and all four are right. Nothing reported the
 first: the layer cannot know what the bytes at an address were meant to be. So the <span class="no-term">layout</span> the shader declares and
-the one the CPU writes must be made to agree: a <code>vec4</code> where the CPU writes 16 bytes, or <code>scalar</code> where it writes 12.</p>
+the one the CPU writes must agree: a <code>vec4</code> where the CPU writes 16 bytes, or <code>scalar</code> where it writes 12.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: what the validation layer checks</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-4" data-title="Step 4 · Measured: what the validation layer checks">
 <h3><span class="num">Step 4</span>Measured: what the validation layer checks</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Each way of making an address wrong, each in a new device, and then an address kept after its buffer was destroyed
-(the same layer and messenger as Step 2, so each call went on to the driver):</p>
+<p>Each way of making an address wrong, each in a new device, and then an address kept after its buffer was destroyed.
+The layer and messenger are Step 2's, so each call went on to the driver:</p>
 <pre><code>6. a buffer made without SHADER_DEVICE_ADDRESS usage:
     the layer: VUID-VkBufferDeviceAddressInfo-buffer-02601
     vkGetBufferDeviceAddress returned an address
@@ -486,8 +485,8 @@ and on), so the only way along the chain is to follow the addresses:</p>
   <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">each arrow is a node&#x27;s first 8 bytes, next: the address of the next body&#x27;s node, out of the pool&#x27;s</text>
   <text x="20" y="240" text-anchor="start" font-size="12" fill="#2D3748">order; the last body&#x27;s next is 0, the end of the chain</text>
 </svg></div>
-<p>The vertex shaders are pushed one address, the sun's node, and walk from there: one <span class="no-term">instance</span> a body, and for each
-of the four that orbit a trail of where it was in the 720 frames before, fading into the sky. The fragment shader reads
+<p>The vertex shaders are pushed one address, the sun's node, and walk from there: one <span class="no-term">instance</span> a body. Each of the
+four that orbit has a trail of where it was in the 720 frames before, fading into the sky. The fragment shader reads
 the body's colour through its node's address. Each body is a disc of 48 triangles, drawn with four samples a pixel.
 <code>RunApps</code> captures frame 59. The bodies' centres there, worked out on the CPU (<a href="renders/75/modela.py"><code>renders/modela.py</code></a>), and the colour the
 capture has at each; the last line is the box the trails' check reads:</p>
@@ -501,7 +500,7 @@ capture has at each; the last line is the box the trails' check reads:</p>
 <p><strong>App B, particle soup.</strong> 64 strands of 64 particles. Each strand's head swims a looping path round the bowl, worked
 out from the time; every other particle goes half way, each frame, from where it was towards where the particle ahead
 of it was. All of it is in one buffer: two arrays of positions and one array of colours. Each frame a compute shader
-reads the positions of the frame before through one address and writes the new ones through another; the vertex shader
+reads the positions of the frame before through one address and writes the new ones through another. The vertex shader
 then reads the new positions and the colours through two more. Each particle is a round point, a head 9 pixels across
 and the rest 4. <code>RunApps</code> captures frame 149, the positions of time 150. The whole picture, worked out on the CPU
 (<a href="renders/75/modelb.py"><code>renders/modelb.py</code></a>), against the capture:</p>
@@ -512,9 +511,9 @@ and the rest 4. <code>RunApps</code> captures frame 149, the positions of time 1
 the course's GPU: subPixelPrecisionBits = 8</code></pre>
 <details><summary>Deeper: the one pixel that differs</summary><p>(128, 426) is at the rim of particle 223 (strand 3, j = 31): its middle is 0.0005 of a pixel inside the point in the
 model's arithmetic, and the GPU left it out. The likely reason, which no run here shows: the GPU snaps a point's place
-to its own grid of 2 to the power <code>subPixelPrecisionBits</code> steps a pixel, 256 on the course's GPU (the last line), so a
-middle that close to the rim may fall either way. Every pixel a check reads is more than a pixel from the rim of
-the points that decide its colour, so no check depends on such a choice.</p></details>
+to its own grid. The grid has 2 to the power <code>subPixelPrecisionBits</code> steps a pixel, 256 on the course's GPU (the last
+line). So a middle that close to the rim may fall either way. Every pixel a check reads is more than a pixel from the
+rim of the points that decide its colour, so no check depends on such a choice.</p></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · Measured: how a mistake shows</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -522,10 +521,10 @@ the points that decide its colour, so no check depends on such a choice.</p></de
 <h3><span class="num">Step 6</span>Measured: how a mistake shows</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's <span class="no-term">reference</span> framework,
-on Windows 11 with lavapipe and validation layer 1.4.357 (the mistakes are <code>renders/variants/*.patch</code>; what each run
-printed, less the Why and Hint paragraphs, is in <a href="renders/75/appvariants.out"><code>renders/appvariants.out</code></a>; each rule the layer named, with how many
-times, in <a href="renders/75/vuids.out"><code>renders/vuids.out</code></a>). The framework's messenger logs each report and lets the call go on (<code>VK_FALSE</code>), so
-every run the layer reported on ran to its end and captured its frame; stage 4 then failed it on the count ("The
+on Windows 11 with lavapipe and validation layer 1.4.357. The mistakes are <code>renders/variants/*.patch</code>. What each run
+printed, less the Why and Hint paragraphs, is in <a href="renders/75/appvariants.out"><code>renders/appvariants.out</code></a>. Each rule the layer named, with how many
+times, is in <a href="renders/75/vuids.out"><code>renders/vuids.out</code></a>. The framework's messenger logs each report and lets the call go on (<code>VK_FALSE</code>), so
+every run the layer reported on ran to its end and captured its frame. Stage 4 then failed it on the count ("The
 validation layer reported 5 error(s)", run a08). The layer reports one message 10 times at most, so a count of 10 may
 be capped. Two runs crashed: a02 and a10, exit code -1073741819, which is 0xC0000005, an access violation, as in Step
 2; the layer said nothing first. Each build step's By-hand answers name these runs.</p>
@@ -831,13 +830,13 @@ be capped. Two runs crashed: a02 and a10, exit code -1073741819, which is 0xC000
 </tr>
 </tbody>
 </table>
-<p>The lessons are those each mistake belongs to: this one (75), the older ones the apps use (21 and 45 in App A, 23 and
-37 in App B), and <a href="26-images-and-layouts.html#step-25">Lesson 26</a>'s barrier inside a frame (b09). Runs a22, b14 and b15 belong to no
-lesson's topic: they are aimed at the checks of the sky, the bowl and a head's place, so that every check is measured
-to fail for a mistake made at it. In App A "the rim" is "Edges are smoothed" and "the trails" is "The trails show where
-the bodies were"; in App B "the head's place", "9 pixels", "round", "the colour", "follows" and "this frame's" are, in
-order, the six checks after the bowl's. Runs b06 and b07 were each run twice (<code>b06-in-place-again</code>,
-<code>b07-ring-of-one-again</code>), with the same result both times.</p>
+<p>The lessons are those each mistake belongs to: this one (75), and the older ones the apps use (21 and 45 in App A, 23
+and 37 in App B). Run b09 belongs to <a href="26-images-and-layouts.html#step-25">Lesson 26</a>'s barrier inside a frame. Runs a22, b14 and b15
+belong to no lesson's topic. They are aimed at the checks of the sky, the bowl and a head's place, so that every check
+is measured to fail for a mistake made at it. In App A "the rim" is "Edges are smoothed" and "the trails" is "The
+trails show where the bodies were". In App B "the head's place", "9 pixels", "round", "the colour", "follows" and
+"this frame's" are, in order, the six checks after the bowl's. Runs b06 and b07 were each run twice
+(<code>b06-in-place-again</code>, <code>b07-ring-of-one-again</code>), with the same result both times.</p>
 <p>Run a17's black is this GPU's: a target nothing wrote has contents Vulkan leaves undefined. Run b14's corner (203, 86)
 was the head's colour because the target, never cleared, kept what earlier frames drew there; another GPU need not
 keep it.</p></details>
@@ -871,9 +870,9 @@ keep it.</p></details>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its options, its checks) and
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its numbers, its options, its checks), and
 <code>expected.spec</code> (the checks). Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
-<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses,
+<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses,
 <code>ExecuteIteration</code> records and submits one frame, and <code>main.cpp</code> runs the class. App A also uses
 <a href="21-pipeline-builder.html#step-20">Lesson 21</a> (a pipeline's push-constant range) and <a href="45-multisampling-and-resolve.html">Lesson 45</a> (four samples a pixel,
 resolved). App B uses <a href="23-lines-points-and-polygon-mode.html">Lesson 23</a> (points) and <a href="37-frame-pacing.html#step-8">Lesson 37</a> (a ring of two).</p>
@@ -906,11 +905,16 @@ VkClearColorValue clear = sky.AsClearColor();  // clear.float32: 0.039, 0.055, 0
 address as a <code>uint64_t</code>, a 64-bit integer, which needs <code>shaderInt64</code>, a member of <code>VkPhysicalDeviceFeatures</code>. A
 <code>DeviceFeatureSet</code> (<a href="06-device-and-features.html#step-16">Lesson 06</a>, Step 16) asks for each with <code>Require</code>, given the member; your
 framework then chooses only a GPU that has them. The frame is one rendering, as Lesson 64's App A draws
-(<a href="64-wave-level-algorithms.html#step-9">Lesson 64</a>, Step 9): the target from <code>UNDEFINED</code> to <code>COLOR_ATTACHMENT_OPTIMAL</code> with
-<code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14), <code>vkCmdBeginRendering</code> with its <code>View()</code> cleared when the
-rendering begins and stored when it ends, over its <code>Area()</code>; <code>vkCmdEndRendering</code>; the target to <code>FinalLayout()</code>. Step
-13 changes where it draws, not this shape. <code>RunSteps</code> (<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs named steps in
-order and stops at the first that fails.</p>
+(<a href="64-wave-level-algorithms.html#step-9">Lesson 64</a>, Step 9):</p>
+<ul>
+<li>the target from <code>UNDEFINED</code> to <code>COLOR_ATTACHMENT_OPTIMAL</code> with <code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>,
+  Step 14);</li>
+<li><code>vkCmdBeginRendering</code> with its <code>View()</code> cleared when the rendering begins and stored when it ends, over its <code>Area()</code>;</li>
+<li><code>vkCmdEndRendering</code>;</li>
+<li>the target to <code>FinalLayout()</code>.</li>
+</ul>
+<p>Step 13 changes where it draws, not this shape. <code>RunSteps</code> (<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs named steps
+in order and stops at the first that fails.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The device made without <code>bufferDeviceAddress</code>. Where does <code>RunApps</code> stop, once the later steps ask for an address?</p><details><summary>The answer</summary><p>Stage 4 (run a08). The layer reports "vkGetBufferDeviceAddress(): The bufferDeviceAddress feature must be enabled." (<code>VUID-vkGetBufferDeviceAddress-bufferDeviceAddress-03324</code>), then <code>VUID-VkShaderModuleCreateInfo-pCode-08740</code> at each of the 4 shader modules the two pipelines make: their SPIR-V declares the <code>PhysicalStorageBufferAddresses</code> capability. The app runs to its end and fails on the count, 5.</p></details></li><li><p>Without <code>shaderInt64</code>?</p><details><summary>The answer</summary><p>Stage 4 (run a09): at each of the 4 modules, "SPIR-V Capability Int64 was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::shaderInt64)." (<code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The class <code>Apps::Orrery</code> in <code>Source/Orrery.hpp</code> and <code>Source/Orrery.cpp</code>; <code>main.cpp</code> only runs it
 (the README's names). One <code>Submit</code> a frame (<code>Framework/App.hpp</code>: "ExecuteIteration must Submit exactly once"). Both
@@ -1019,7 +1023,8 @@ public:
 <h3><span class="num">Step 9</span>The chain: a pool of nodes that point into it</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p><code>Setup</code>'s second step, <code>"chain"</code>, makes the pool: one host-visible buffer for 8 nodes of 32 bytes, with the five bodies
-written into their slots, and keeps the head, the sun's node's address. A node, as the shaders will read it (<code>std430</code>):</p>
+written into their slots, and keeps the head, the address of the sun's node. A node, as the shaders will read it
+(<code>std430</code>):</p>
 <table>
 <thead>
 <tr>
@@ -1052,7 +1057,7 @@ written into their slots, and keeps the head, the sun's node's address. A node, 
 </tbody>
 </table>
 <p>A C++ struct of a <code>VkDeviceAddress</code>, four <code>float</code>s and two <code>uint32_t</code>s has these bytes, with no padding. One pool, by
-numbers, for a buffer at 4100 (another GPU's address: in the runs here every one was a multiple of 16):</p>
+numbers, for a buffer at 4100 (another GPU's address; in the runs here every one was a multiple of 16):</p>
 <pre><code>VkDeviceAddress first = 4100;                  // the buffer's address, say: 4 past a multiple of 16
 VkDeviceAddress pool = (first + 15) / 16 * 16; // 4112: the first multiple of 16 from first on
 VkDeviceSize at = pool - first;                // 12: the nodes are written 12 bytes into the buffer
@@ -1062,8 +1067,8 @@ VkDeviceAddress moon = pool + 7 * 32;          // 4336: slot 7, what the planet'
 uint32_t colour = 0xFF4AC9FF;                  // the sun's FFC94A as its node holds it: bytes FF C9 4A FF
 </code></pre>
 <p><strong>The contract.</strong> <code>"chain"</code> makes a buffer of 8 × 32 + 15 bytes, usages <code>STORAGE_BUFFER</code> and <code>SHADER_DEVICE_ADDRESS</code>,
-host-visible; writes the README's five bodies into their slots of the pool, at the buffer's first multiple of 16, each
-<code>next</code> the next body's node's address and the last 0; and keeps the head. A failure comes back as its error.</p>
+host-visible. It writes the README's five bodies into their slots of the pool, at the buffer's first multiple of 16,
+each <code>next</code> the address of the next body's node and the last 0. It keeps the head. A failure comes back as its error.</p>
 <p>The list points into its own buffer, and a buffer has an address only once it exists: build it with <code>BufferBuilder</code>
 (<a href="15-buffers-and-staging.html#step-10">Lesson 15</a>, Step 10), ask <code>DeviceAddress()</code>, and only then fill the nodes. <code>Write</code>
 (<a href="15-buffers-and-staging.html#step-15">Lesson 15</a>, Step 15) takes the bytes and an offset in the buffer: the pool's address less the
@@ -1089,24 +1094,24 @@ buffer's.</p>
   <text x="740" y="206" text-anchor="end" font-size="11" fill="#718096">15 bytes spare</text>
   <text x="20" y="236" text-anchor="start" font-size="12" fill="#2D3748">the rounding moves the start at most 15 bytes, so 256 + 15 bytes always hold the nodes</text>
 </svg></div>
-<p>Why the rounding. The shaders' <span class="no-term">references</span> declare <code>buffer_reference_align = 16</code>, and the SDK's compiler (glslang
+<p>Why the rounding. The shaders' <span class="no-term">references</span> declare <code>buffer_reference_align = 16</code>. The SDK's compiler (glslang
 16.4.0) marks the load of <code>phase</code> (byte 16 of a node) <code>Aligned 16</code> and the loads of <code>next</code> and <code>orbit</code> <code>Aligned 8</code>
-(<a href="renders/75/aligned.out"><code>renders/aligned.out</code></a>): its word to the driver that the address is a multiple of that. The specification makes that
-the app's job: "If the <code>PhysicalStorageBuffer64</code> addressing model is enabled the pointer value of a memory access
-instruction must be at least as aligned as specified by the <code>Aligned</code> memory access operand"
+(<a href="renders/75/aligned.out"><code>renders/aligned.out</code></a>). Each mark tells the driver that the address is a multiple of that. The specification
+makes that the app's job: "If the <code>PhysicalStorageBuffer64</code> addressing model is enabled the pointer value of a memory
+access instruction must be at least as aligned as specified by the <code>Aligned</code> memory access operand"
 (<code>VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315</code>). Vulkan does not promise that a buffer's own address is a
 multiple of 16 (the README); every one the runs here printed was (<a href="renders/75/make.out"><code>renders/make.out</code></a>, <a href="renders/75/offset.out"><code>renders/offset.out</code></a>), but
-another GPU need not do the same. So the app makes its own multiple of 16, at most 15 bytes in.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The buffer's address is 4096. Where does the pool start?</p><details><summary>The answer</summary><p>At 4096, 0 bytes in: 4096 is a multiple of 16 already. In every run here the buffer's own address was one too, so the rounding skipped 0 bytes.</p></details></li><li><p>With the pool at 4112, what does the moon's node's <code>next</code> hold (the moon's moon is in slot 0), and the last body's (slot 3)?</p><details><summary>The answer</summary><p>4112, and 0: the last body ends the chain. The moon's moon's <code>next</code> holds 4208.</p></details></li><li><p>The planet's <code>4FA3FF</code>, as its node holds it?</p><details><summary>The answer</summary><p><code>0xFFFFA34F</code>: 4F, the red, is the lowest byte, then A3, FF and 255.</p></details></li><li><p>Each colour written as <code>0xRRGGBB</code> as it is?</p><details><summary>The answer</summary><p>The lowest byte, read as red, is the blue: every body's red and blue change places, 2 of 8 (run a06).</p></details></li><li><p>Each <code>next</code> written as the next body's slot number, not its address?</p><details><summary>The answer</summary><p>The shaders follow the number 2 as an address: the app crashes, exit code -1073741819, with no message from the layer first (run a02).</p></details></li><li><p>The head pushed as the pool's own address, slot 0?</p><details><summary>The answer</summary><p>The walk begins at the moon's moon: only the sky's check passes, 1 of 8 (run a03).</p></details></li><li><p>The pool made without the address usage?</p><details><summary>The answer</summary><p><code>Setup</code> stops at its step 2, chain: "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address" (run a07).</p></details></li></ol></div>
+another GPU need not. So the app makes its own multiple of 16, at most 15 bytes in.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The buffer's address is 4096. Where does the pool start?</p><details><summary>The answer</summary><p>At 4096, 0 bytes in: 4096 is a multiple of 16 already. In every run here the buffer's own address was one too, so the rounding skipped 0 bytes.</p></details></li><li><p>With the pool at 4112, what does the moon's <code>next</code> hold (the moon's moon is in slot 0), and the last body's (slot 3)?</p><details><summary>The answer</summary><p>4112, and 0: the last body ends the chain. The <code>next</code> of the moon's moon holds 4208.</p></details></li><li><p>The planet's <code>4FA3FF</code>, as its node holds it?</p><details><summary>The answer</summary><p><code>0xFFFFA34F</code>: 4F, the red, is the lowest byte, then A3, FF and 255.</p></details></li><li><p>Each colour written as <code>0xRRGGBB</code> as it is?</p><details><summary>The answer</summary><p>The lowest byte, read as red, is the blue: every body's red and blue change places, 2 of 8 (run a06).</p></details></li><li><p>Each <code>next</code> written as the next body's slot number, not its address?</p><details><summary>The answer</summary><p>The shaders follow the number 2 as an address: the app crashes, exit code -1073741819, with no message from the layer first (run a02).</p></details></li><li><p>The head pushed as the pool's own address, slot 0?</p><details><summary>The answer</summary><p>The walk begins at the moon's moon: only the sky's check passes, 1 of 8 (run a03).</p></details></li><li><p>The pool made without the address usage?</p><details><summary>The answer</summary><p><code>Setup</code> stops at its step 2, chain: "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address" (run a07).</p></details></li></ol></div>
 <p><strong>Also required.</strong> A <code>static_assert</code> that the C++ <code>Node</code> is 32 bytes: a member in another place would compile and read
-wrong, unreported (Step 3). The pool rounded up and the nodes written there: in the runs here every buffer started on
-a multiple of 16, so runs a23 (not rounded) and a24 (written at byte 0) pass 8 of 8 (the Deeper box below); checked
+wrong, unreported (Step 3). The pool rounded up and the nodes written there. In the runs here every buffer started on
+a multiple of 16, so runs a23 (not rounded) and a24 (written at byte 0) pass 8 of 8 (the Deeper box below). Checked
 only by reading. One log line at Info, where the chain starts (<code>LogInfo()</code> and <code>LogCategory()</code>, <code>Core/Log.hpp</code>).</p>
-<details><summary>Deeper: the address forced off a multiple of 16</summary><p>With the address the app is told forced 4 bytes past a multiple of 16 (<a href="renders/75/offset.out"><code>renders/offset.out</code></a>), the finished app passes 8
-of 8, a24 crashes, and a23 still passes: the course's GPU read the nodes right there. The layer's GPU-assisted
-validation, which <code>RunApps</code> does not switch on, sees a23: "The OpLoad at buffer device address 0x...c is not aligned to
-the instruction Aligned operand of 8", 10 times, the most it reports of one message (<a href="renders/75/gpuav.out"><code>renders/gpuav.out</code></a>). Step 15's
-soup does the same with runs b16 and b17.</p></details>
+<details><summary>Deeper: the address forced off a multiple of 16</summary><p>The address the app is told was forced 4 bytes past a multiple of 16 (<a href="renders/75/offset.out"><code>renders/offset.out</code></a>). Then the finished app
+passes 8 of 8, a24 crashes, and a23 still passes: the course's GPU read the nodes right there. The layer's GPU-assisted
+validation, which <code>RunApps</code> does not switch on, sees a23. It prints "The OpLoad at buffer device address 0x...c is not
+aligned to the instruction Aligned operand of 8" 10 times, the most it reports of one message (<a href="renders/75/gpuav.out"><code>renders/gpuav.out</code></a>).
+Step 15's soup does the same with runs b16 and b17.</p></details>
 <p><strong>Write</strong> the step <code>"chain"</code>: the struct <code>Node</code> in <code>Orrery.hpp</code>, <code>MakeChain</code>, and the members <code>pool_</code> and <code>head_</code>.</p>
 <details><summary>Need a reminder? An array&#x27;s bytes</summary><p><code>std::span&lt;T&gt;</code> is a view of contiguous <code>T</code>s, an array's or a vector's, that copies none of them. <code>std::byte</code> is one
 byte of raw memory, with no arithmetic of its own; any object's memory may be looked at as <code>std::byte</code>s.</p></details>
@@ -1281,7 +1286,7 @@ private:
 <div class="bite" id="step-10" data-title="Step 10 · The shaders: a walk, and a colour by address">
 <h3><span class="num">Step 10</span>The shaders: a walk, and a colour by address</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p><code>orrery.vert</code> and <code>orrery.frag</code>, in <code>Source/Shaders/</code>. The vertex shader draws body k for <span class="no-term">instance</span> k: it casts the
+<p><code>orrery.vert</code> and <code>orrery.frag</code>, in <code>Source/Shaders/</code>. The vertex shader draws body k for <span class="no-term">instance</span> k. It casts the
 pushed head to a <code>Node</code> <span class="no-term">reference</span>, follows <code>next</code> k times, adding each body's orbit to the centre on the way, and
 puts vertex v on the body's disc. The fragment shader is handed the body's node as a number and reads the colour
 through it. The walk to the planet at time 59, a corner of the sun's disc, and the hand-off, worked on the CPU:</p>
@@ -1328,14 +1333,14 @@ uint32_t high = uint32_t(node &gt;&gt; 32);          // 0: and in .y; packUint2x
   <line x1="362" y1="171" x2="398" y2="171" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l75-handoff)"/>
 </svg></div>
 <p><strong>The contract.</strong> <code>orrery.vert</code>: <span class="no-term">instance</span> k walks from the pushed head to body k, stopping at a <code>next</code> of 0 or after
-8 nodes; vertex v is corner v % 3 of triangle v / 3 of the body's disc, and an <span class="no-term">instance</span> past the chain's end is put
+8 nodes. Vertex v is corner v % 3 of triangle v / 3 of the body's disc. An <span class="no-term">instance</span> past the chain's end is put
 outside the clip volume. It hands on the node's address as a <code>flat uvec2</code> and a fade of 0. <code>orrery.frag</code> makes that a
 <code>Node</code> again and writes its colour mixed with the sky by the fade.</p>
-<p>The GLSL is Step 2's shader's. <code>Node</code> is a block declared as its <code>Material</code> is (<code>buffer_reference</code>, <code>std430</code>,
+<p>The GLSL is Step 2's. <code>Node</code> is a block declared as its <code>Material</code> is (<code>buffer_reference</code>, <code>std430</code>,
 <code>buffer_reference_align = 16</code>, <code>readonly</code>), its members Step 9's bytes, in order. A cast written like a constructor,
 <code>Node(number)</code>, makes a <code>uint64_t</code> a <span class="no-term">reference</span>, as <code>Objects(p.objects)</code> did there: SPIR-V's <code>OpConvertUToPtr</code>, the
 moment a number becomes something to follow. <code>uint64_t(node)</code> is the way back (<code>OpConvertPtrToU</code>). Corner 0 of a
-triangle is the centre; corners 1 and 2 are on the rim, at the angles 2π × (v / 3) / 48 and 2π × (v / 3 + 1) / 48,
+triangle is the centre. Corners 1 and 2 are on the rim, at the angles 2π × (v / 3) / 48 and 2π × (v / 3 + 1) / 48,
 <code>size</code> pixels out. A pixel becomes clip space as pixel / size × 2 − 1. An integer output must be <code>flat</code>: there is
 nothing between two addresses to interpolate.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The moon, the moon's moon and the last body at time 59?</p><details><summary>The answer</summary><p>(372.28, 345.54), (387.27, 326.79) and (377.15, 331.10): each adds its orbit at its angle to the one before. <a href="renders/75/models.out"><code>renders/models.out</code></a> has the same centres, and the colour the capture has at each.</p></details></li><li><p>Vertex 7 of the sun, in pixels and in clip space?</p><details><summary>The answer</summary><p>(288.84, 264.80), and (0.128, 0.034).</p></details></li><li><p>Vertex 0 of any <span class="no-term">instance</span>?</p><details><summary>The answer</summary><p>Triangle 0, corner 0: the body's centre.</p></details></li><li><p>An address of 2^32 + 4272, handed on?</p><details><summary>The answer</summary><p><code>uvec2(4272, 1)</code>: the low half in <code>.x</code>.</p></details></li><li><p>The walk takes the next node of the pool, the address plus 32, instead of <code>next</code>?</p><details><summary>The answer</summary><p>The four orbiting bodies and the trails are not where the checks look: 3 of 8 (run a01).</p></details></li><li><p>The colour handed down from the vertex shader, and no address read in <code>orrery.frag</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "The fragment shader makes the body's address a <span class="no-term">reference</span> again" looks for <code>OpConvertUToPtr</code> (run a04).</p></details></li><li><p>The <span class="no-term">reference</span> in <code>orrery.frag</code> declared <code>const</code>? Its input <code>body</code> not <code>flat</code>?</p><details><summary>The answer</summary><p>glslang refuses each, and stage 3 stops: "variables with <span class="no-term">reference</span> type can't have qualifier 'const'" (run a05); "must be qualified as flat in" (run a21).</p></details></li></ol></div>
@@ -2029,7 +2034,7 @@ Lesson 75a · Buffer device address: an orrery
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>At one sample a pixel, a pixel on a disc's rim is all body or all sky: a staircase. At four, each sample is covered or
 not on its own, and the resolve averages them (<a href="45-multisampling-and-resolve.html#step-1">Lesson 45</a>, Steps 1 and 5). Pixel (222, 250), on
-the sun's rim, with its four samples where Vulkan's standard pattern puts them (the course's GPU uses it: vulkaninfo's
+the sun's rim, with its four samples where Vulkan's standard pattern puts them (the course's GPU uses it; vulkaninfo's
 <code>standardSampleLocations</code> is true, <a href="renders/75/models.out"><code>renders/models.out</code></a>):</p>
 <pre><code>float r = (2 * 255 + 2 * 10) / 4.0f;           // 132.5: two of the pixel's samples in the sun, two in the sky
 float g = (2 * 201 + 2 * 14) / 4.0f;           // 107.5
@@ -2306,7 +2311,7 @@ Lesson 75a · Buffer device address: an orrery
 <div class="bite" id="step-14" data-title="Step 14 · App B: the app, a device for points and addresses, and the bowl">
 <h3><span class="num">Step 14</span>App B: the app, a device for points and addresses, and the bowl</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App B's first form, as App A's began (Step 8): the class <code>Apps::Soup</code>, <code>main</code>, a <code>"device"</code> step and a frame that
+<p>App B's first form, as App A's began (Step 8), is the class <code>Apps::Soup</code>, <code>main</code>, a <code>"device"</code> step and a frame that
 clears the target, to the bowl's colour:</p>
 <pre><code>Colour bowl = Colour::FromHex(0x10242A);       // bowl: r 0.063, g 0.141, b 0.165: stored as 16, 36, 42
 </code></pre>
@@ -2461,15 +2466,15 @@ float r = yellow.r * dim;                      // 0.744: stored as 190
   <text x="20" y="182" text-anchor="start" font-size="12" fill="#2D3748">three addresses, each where an array starts: an array of vec2, another, an array of vec4</text>
 </svg></div>
 <p><strong>The contract.</strong> <code>"soup"</code> makes a buffer of 131072 + 15 bytes, usages <code>STORAGE_BUFFER</code> and <code>SHADER_DEVICE_ADDRESS</code>,
-host-visible; writes the positions of time 0 (each strand's particles all at its head) at the soup's offset and the
-colours at that offset plus 65536; and keeps the three addresses. A failure comes back as its error.</p>
+host-visible. It writes the positions of time 0 (each strand's particles all at its head) at the soup's offset and the
+colours at that offset plus 65536, and keeps the three addresses. A failure comes back as its error.</p>
 <p><code>std430</code> gives an array of <code>vec2</code> a stride of 8 and an array of <code>vec4</code> 16, as C++ <code>float</code>s written 2 and 4 at a time
 lay them out (Step 3: here the two agree). The head's place at time 0 is the README's formula; the colours are
 <code>Colour::FromHex</code> values, each byte over 255, times 1 − 0.75 j / 63. The GPU writes positions 1, in frame 0.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Particle 148's green and blue, as the target stores them?</p><details><summary>The answer</summary><p>189 and 86: (190, 189, 86) is what "Each particle's colour comes through the colours' address" reads at (144, 396).</p></details></li><li><p>The colours written as 3 floats each, 12 bytes, and read as <code>vec4</code>s?</p><details><summary>The answer</summary><p>Colour 1 is read from floats 4 to 7: colour 1's green and blue, and colour 2's red and green. Every colour but the first is wrong: 2 of 7 (run b02).</p></details></li><li><p>The colours' address the soup's own, without the 65536?</p><details><summary>The answer</summary><p>The shader reads positions as colours, numbers far above 1: every particle the checks read is white, 2 of 7 (run b01).</p></details></li><li><p>The soup made without the address usage?</p><details><summary>The answer</summary><p><code>Setup</code> stops at its step 2, soup (run b05).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The soup rounded up to a multiple of 16 and written there, Step 9's rule: runs b16 (not rounded)
 and b17 (written from byte 0) pass here, 7 of 7; checked only by reading. Forced 4 bytes off, as in Step 9's Deeper
-box, the app passes, b17 fails 2 of 7, and b16 still passes, but GPU-assisted validation reports b16's stores and loads
+box, the app passes, b17 fails 2 of 7, and b16 still passes. But GPU-assisted validation reports b16's stores and loads
 not aligned to the <code>Aligned 8</code> they carry (<a href="renders/75/offset.out"><code>renders/offset.out</code></a>, <a href="renders/75/gpuav.out"><code>renders/gpuav.out</code></a>). One log line at Info, the soup's
 <span class="no-term">layout</span>.</p>
 <p><strong>Write</strong> <code>MakeSoup</code> and the members <code>soup_</code>, <code>positions_</code> and <code>colours_</code>.</p>
@@ -2695,19 +2700,19 @@ float y = 256 + 170 * std::sin(a + 0.021f * 150) + 50 * std::sin(3 * a - 0.053f 
   <line x1="252" y1="163" x2="298" y2="163" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l75-ring)"/>
   <line x1="452" y1="163" x2="498" y2="163" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l75-ring)"/>
 </svg></div>
-<p><strong>The contract.</strong> <code>soup.comp</code>: invocation i casts the two pushed numbers to <span class="no-term">references</span> to an array of <code>vec2</code>; a head
+<p><strong>The contract.</strong> <code>soup.comp</code>: invocation i casts the two pushed numbers to <span class="no-term">references</span> to an array of <code>vec2</code>. A head
 (i % 64 is 0) goes to its strand's path at the pushed time, any other particle <code>mix</code> of its old place and particle
 i − 1's old place, by the follow. <code>"move"</code> refuses a follow not above 0 and at most 1 (<code>InvalidArgument</code>) and builds the
-pipeline with a compute range of 24 bytes; frame f pushes <code>SlotFor(f)</code>'s address, <code>SlotFor(f + 1)</code>'s, f + 1 and the
-follow, and dispatches.</p>
+pipeline with a compute range of 24 bytes. Frame f pushes the address of <code>SlotFor(f)</code>, that of <code>SlotFor(f + 1)</code>, f + 1
+and the follow, and dispatches.</p>
 <p>Why two arrays: particle i reads particle i − 1. If a frame wrote the array it reads, particle i might read i − 1's new
 place or its old one, as the invocations happen to run, and Vulkan promises no order. That is Lesson 37's ring:
 <code>FrameRing</code> of 2 (<a href="37-frame-pacing.html#step-8">Lesson 37</a>, Step 8). With addresses the ring picks a number to push, not a set to
 bind. <code>DispatchFor</code> (<a href="55-compute-pipelines.html#step-9">Lesson 55</a>, Step 9) rounds the problem up into groups of the local size.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Frame 0: which array does it read, who wrote it, and which does it write?</p><details><summary>The answer</summary><p>Positions 0, which <code>"soup"</code> wrote (Step 15); it writes positions 1, the positions of time 1.</p></details></li><li><p>Strand 16's head at time 0? At time 149?</p><details><summary>The answer</summary><p>(256, 376) at time 0; (203.91, 88.16) at time 149.</p></details></li><li><p>The time pushed as the frame's index, not the index plus 1?</p><details><summary>The answer</summary><p>Every head is a frame behind, at time 149: 2 of 7 (run b04).</p></details></li><li><p>The frame writing the array it reads? A ring of 1?</p><details><summary>The answer</summary><p>5 of 7 (run b06); 4 of 7 (run b07). Each gave the same pixels in a second run: two runs found no difference, which says nothing of another GPU.</p></details></li><li><p>The push block holding two <code>Positions</code> <span class="no-term">references</span>, so no cast?</p><details><summary>The answer</summary><p>The shader is right, but stage 3 stops: "The positions' addresses are numbers, made <span class="no-term">references</span>" finds no <code>OpConvertUToPtr</code> (run b03).</p></details></li><li><p><code>--follow 2</code>, or <code>--follow 0</code>?</p><details><summary>The answer</summary><p><code>Setup</code> stops at its step 3, move: "InvalidArgument: --follow must be above 0 and at most 1" (<a href="renders/75/options.out"><code>renders/options.out</code></a>).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The C++ <code>Move</code>, 24 bytes (<code>read</code> at 0, <code>written</code> at 8, <code>time</code> at 16, <code>follow</code> at 20), with its
-<code>static_assert</code>, and the range for the compute stage: no run here changed either (App A's a10 and a12 to a14 show what
-such mistakes do). An invocation past the last particle returns: 4096 is a multiple of 64, so no run reaches it. Both
+<code>static_assert</code>, and the range for the compute stage. No run here changed either. App A's a10 and a12 to a14 show what
+such mistakes do. An invocation past the last particle returns: 4096 is a multiple of 64, so no run reaches it. Both
 checked only by reading.</p>
 <p><strong>Write</strong> <code>soup.comp</code>, <code>MakeMove</code>, <code>Move</code>, the option <code>--follow</code>, and the frame's dispatch.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which slot does frame f + 1 read? So which must frame f write?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>mix(a, b, t)</code> is a + (b − a) t. Which of the two is particle i − 1's place, and which array is it read from?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/75b/Source/Shaders/soup.comp</code></p><pre><code>#version 450
@@ -3002,12 +3007,12 @@ j = 63 - v / 64;                               // 0: a head
 i = (v % 64) * 64 + j;                         // 4032: strand 63's head
 float corner = std::hypot(0.05f - 0.5f, 0.05f - 0.5f);   // 0.636: gl_PointCoord (0.05, 0.05), a corner: discarded
 </code></pre>
-<p><strong>The contract.</strong> <code>soup.vert</code>: vertex v draws particle (v % 64) × 64 + 63 − v / 64 at its place in the pushed array, 9
-pixels across for a head and 4 for the rest, in its colour from the colours' address; <code>soup.frag</code> discards outside the
+<p><strong>The contract.</strong> <code>soup.vert</code>: vertex v draws particle (v % 64) × 64 + 63 − v / 64 at its place in the pushed array. A
+head is 9 pixels across and the rest 4, each in its colour from the colours' address. <code>soup.frag</code> discards outside the
 disc. <code>"draw"</code> builds a point-list pipeline with a vertex range of 24 bytes, and the device requires <code>largePoints</code>;
 each frame records the barrier after the dispatch and draws 4096 vertices.</p>
 <p>A point list draws each vertex as a square <code>gl_PointSize</code> pixels across, a pixel covered when its middle is inside
-(<a href="23-lines-points-and-polygon-mode.html#step-1">Lesson 23</a>, Step 1); the vertex shader must write the size, and a size other than 1 needs the
+(<a href="23-lines-points-and-polygon-mode.html#step-1">Lesson 23</a>, Step 1). The vertex shader must write the size, and a size other than 1 needs the
 <code>largePoints</code> feature. <code>gl_PointCoord</code> is where in its square a fragment is, 0 to 1 each way
 (<a href="23-lines-points-and-polygon-mode.html#step-2">Lesson 23</a>, Step 2): discarding where it is more than 0.5 from (0.5, 0.5) leaves a disc. The compute
 shader writes the positions and the vertex shader reads them: <code>RecordMemoryBarrier</code> (<a href="26-images-and-layouts.html#step-25">Lesson 26</a>,
@@ -3015,13 +3020,13 @@ Step 25) from the compute stage's storage writes to the vertex stage's storage r
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Vertex 64?</p><details><summary>The answer</summary><p>j = 62, strand 0: particle 62. The 64 heads are vertices 4032 to 4095, the last drawn, so no body covers a head.</p></details></li><li><p>Every point 4 pixels across, the heads too?</p><details><summary>The answer</summary><p>"A head is 9 pixels across" reads (328, 377), whose middle is 3.35 pixels from strand 45's head at (331.85, 377.58): inside a point 9 across, outside one 4 across. 5 of 7 (run b11).</p></details></li><li><p><code>gl_PointSize</code> never written?</p><details><summary>The answer</summary><p>Stage 4: <code>VUID-VkGraphicsPipelineCreateInfo-topology-08773</code> (run b10).</p></details></li><li><p>No <code>discard</code>?</p><details><summary>The answer</summary><p>(203, 86), inside the square of strand 16's head but outside its disc, is the head's colour: 6 of 7 (run b12).</p></details></li><li><p>The points drawn from the array the frame read?</p><details><summary>The answer</summary><p>A frame late: 2 of 7 (run b08).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The heads drawn last: no run drew another order. The barrier: left out, the layer said nothing,
 synchronization validation on, and every check passed (run b09); without it Vulkan lets the vertex shader read before
-the compute shader has written. <code>largePoints</code>: without it every check passes and the layer says nothing (run b13): this
+the compute shader has written. <code>largePoints</code>: without it every check passes and the layer says nothing (run b13). This
 GPU draws points 9 across anyway, as <a href="23-lines-points-and-polygon-mode.html#step-7">Lesson 23</a>, Step 7 found for a point of size 4. All three
 checked only by reading.</p>
 <details><summary>Deeper: why run b09 passed</summary><p>Synchronization validation was on, with the setting <code>syncval_shader_accesses_heuristic</code> that the framework turns on
 (<a href="37-frame-pacing.html#step-14">Lesson 37</a>, Step 14), without which layer 1.4.357 judges no shader's reads and writes at all. Why
 the picture was right, this run does not show; a likely reason is that the course's GPU finished the dispatch before
-the draw read the positions. Why the layer was silent, it does not show either; a likely reason is that synchronization
+the draw read the positions. Why the layer was silent, it does not show either. A likely reason is that synchronization
 validation follows the accesses it can tie to a buffer (one bound in a descriptor, or named by a command), and these
 positions are reached by address. No run here made the same mistake with the positions read through a descriptor.</p></details>
 <p><strong>Write</strong> <code>soup.vert</code>, <code>soup.frag</code>, <code>MakeDraw</code>, <code>Draw</code>, <code>largePoints</code> in the device step, the barrier and the draw.</p>
@@ -3346,9 +3351,9 @@ Soup runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, window
 the soup: positions at +0 and +32768, colours at +65536, 131072 bytes
 validation errors and hazards: 0
   7 of 7 passing.</code></pre>
-<p>The runs here cannot show what a wrong address does on a GPU with memory of its own (the crashes of Steps 2 and 6): a
-lost device, a wrong picture, or by luck the right one. Nor can they show whether your GPU reads the nodes and the soup
-right when they are not on a multiple of 16 (Steps 9 and 15). Run both apps on your GPU too.</p>
+<p>The runs here cannot show what a wrong address does on a GPU with memory of its own (the crashes of Steps 2 and 6). It
+can be a lost device, a wrong picture, or by luck the right one. Nor can they show whether your GPU reads the nodes and
+the soup right when they are not on a multiple of 16 (Steps 9 and 15). Run both apps on your GPU too.</p>
 <p>Then play: App A takes <code>--frames 400</code>, or <code>--trail 2000</code> for longer loops; App B <code>--follow 0.2</code> for long strands, or
 <code>--frames 600</code>. Each ran here with no validation error (<a href="renders/75/options.out"><code>renders/options.out</code></a>). The checks were worked out for the
 defaults only.</p>

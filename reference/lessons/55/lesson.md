@@ -20,7 +20,7 @@ of groups, what the device allows a dispatch and a group, and who tells you when
 `Compute.hpp`'s four functions (the rounding, the device's limits and two checks) and the rest of Lesson 21's
 `ComputePipelineBuilder`: nineteen functions, and 22 tests, 9 of which need your GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then five build steps. Step 11
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then five build steps. Step 11
 is a good place to stop.
 
 @figure route
@@ -48,7 +48,7 @@ one shader and the pipeline layout of what that shader can reach:
 `VkComputePipelineCreateInfo` with one stage, always `VK_SHADER_STAGE_COMPUTE_BIT`, its module, its entry point, and
 the [[layout]]. A compute pipeline is the same `Pipeline` type as a graphics one, bound with the same `Bind`, at the
 other bind point, `VK_PIPELINE_BIND_POINT_COMPUTE`. What Lesson 21 did not write is what this lesson needs to run one:
-the other ways to give the shader, `Build`, and the limits a dispatch must fit inside.
+the other ways to give the shader, `Build`, and the limits a dispatch must fit.
 
 ## Step 2 · Groups and invocations {background}
 
@@ -70,9 +70,9 @@ shader's side; this lesson is the arithmetic, and the checks a program makes bef
 
 ## Step 3 · Measured: rounding down, rounding up {background}
 
-1000 items at 64 a group is 15.6 groups. A dispatch takes whole groups, so the count is 15 or 16. A compute shader that
-writes `i + 1` into word `i` of a buffer of 1100 words, `i` being `gl_GlobalInvocationID.x`, dispatched both ways on
-the course's GPU (`renders/measure55.cpp`, a plain Vulkan program; `renders/make.py` builds it with cl and runs it):
+1000 items at 64 a group is 15.6 groups. A dispatch takes whole groups, so the count is 15 or 16. A compute shader
+writes `i + 1` into word `i` of a buffer of 1100 words, `i` being `gl_GlobalInvocationID.x`. It is dispatched both ways
+on the course's GPU (`renders/measure55.cpp`, a plain Vulkan program; `renders/make.py` builds it with cl and runs it):
 
 @terminal renders/make.out 6-9
 
@@ -81,7 +81,7 @@ the course's GPU (`renders/measure55.cpp`, a plain Vulkan program; `renders/make
 Rounded down, 40 items are never run, and nothing says so: the last 40 words are whatever was there before. Rounded
 up, every item runs, and so do 24 invocations past the end of the problem, which write the 24 words after it: in a real
 program, another object's. So the count rounds up, and the shader has a *bounds check*, `if (i >= count) return;`,
-the count given to it in a push constant, a few bytes handed to the dispatch directly, without a buffer
+the count given to it in a push constant, a few bytes handed to the dispatch without a buffer
 ([Lesson 04](lesson:4#step-1)). The rounding is the framework's (Step 9); the check is the shader's.
 
 ## Step 4 · The rounding that wraps {background}
@@ -98,10 +98,15 @@ be anything, and the wrong rounding fails without a word.
 
 ## Step 5 · What the device allows {background}
 
-A dispatch must fit four limits of `VkPhysicalDeviceLimits`: the groups on each axis, `maxComputeWorkGroupCount`; the
-local size on each axis, `maxComputeWorkGroupSize`; the invocations of one group, the three sizes multiplied,
-`maxComputeWorkGroupInvocations`; and the *shared memory* one group declares, `maxComputeSharedMemorySize` (memory the
-invocations of one group share; [Lesson 57](lesson:57) teaches it). The course's GPU:
+A dispatch must fit four limits of `VkPhysicalDeviceLimits`:
+
+- the groups on each axis, `maxComputeWorkGroupCount`
+- the local size on each axis, `maxComputeWorkGroupSize`
+- the invocations of one group, the three sizes multiplied, `maxComputeWorkGroupInvocations`
+- the *shared memory* one group declares, `maxComputeSharedMemorySize` (memory the invocations of one group share;
+  [Lesson 57](lesson:57) teaches it)
+
+The course's GPU:
 
 @terminal renders/make.out 1-5
 
@@ -122,7 +127,7 @@ bytes of shared memory. FRG asks only for Vulkan 1.3, so none of these is promis
 Each limit passed in turn on the course's GPU, with validation layer 1.4.357, the checking layer between a program and
 the driver ([Lesson 10](lesson:10#step-5)). It reports to a *messenger*, the function it calls with each message
 ([Lesson 10, Step 9](lesson:10#step-9)); this program's messenger returns `VK_FALSE`, which lets a reported call go on
-to the driver. The dispatch was recorded into a command buffer, a list of commands that a queue runs once it is
+to the driver. The dispatch was recorded into a command buffer, a list of commands a queue runs once it is
 submitted ([Lesson 15](lesson:15#step-4)); this one never was:
 
 @terminal renders/make.out 13-32
@@ -133,23 +138,23 @@ The layer finds each one: a group count when the dispatch is recorded; a local s
 when the pipeline is made. At exactly the shared memory limit it says nothing, and a test of this lesson finds the same
 for a group count at its limit. Each pipeline still says `VK_SUCCESS`, because this messenger lets the call go on.
 
-Without the layer, two of the same pipelines: the 1025 by 1 one, past both the size on x and the invocations of a
-group, and the one of 32772 bytes of shared memory:
+Without the layer, two of the same pipelines. The 1025 by 1 one is past both the size on x and the invocations of
+a group; the other has 32772 bytes of shared memory:
 
 @terminal renders/make.out 61-65
 
 The driver made both. A pipeline or a dispatch past a limit is not an error Vulkan reports: it is invalid usage, and
 what a driver does with it is undefined. A dispatch of too many groups was never submitted here: running it would show
-only what this one driver happens to do. So the framework reads the limits (Step 10) and checks a dispatch against
-them (Step 11), for a program to call before it records a dispatch, with messages that name the axis, the number, the
-limit and the rule. Nothing in FRG
-calls them for you: the apps of later lessons ([Lesson 56](lesson:56) is the first) call them before they dispatch.
+only what this one driver does. So the framework reads the limits (Step 10) and checks a dispatch against them
+(Step 11), for a program to call before it records a dispatch. The checks' messages name the axis, the number, the
+limit and the rule. Nothing in FRG calls them for you: the apps of later lessons ([Lesson 56](lesson:56) is the
+first) call them before they dispatch.
 
 @details Deeper: the layer's whole messages, and the tests' messenger
 The program above keeps only each message's VUID, the specification's name for the rule broken
-([Lesson 03](lesson:3#step-6)). The layer's whole message names the call, the value and the limit;
-the same program, printing each message whole (`renders/whole.out`, layer 1.4.357): the dispatch, the 1025 by 1
-pipeline's size on x, and the shared memory. Each message then goes on to quote the specification.
+([Lesson 03](lesson:3#step-6)). The layer's whole message names the call, the value and the limit. Below, the same
+program prints each message whole (`renders/whole.out`, layer 1.4.357): the dispatch, the 1025 by 1 pipeline's size
+on x, and the shared memory. Each message then goes on to quote the specification.
 
 @terminal renders/whole.out 15-18
 
@@ -172,9 +177,9 @@ and `VK_SUCCESS` for the one at the limit (`renders/stop.out`, layer 1.4.357):
 
 A local size in the shader is fixed when the shader is compiled. To let the device choose it, the shader gives it as a
 *specialization constant*, a constant in a shader whose value is chosen when the pipeline is built
-([Lesson 21](lesson:21#step-12), Step 12): `layout(local_size_x_id = 0) in;`, and the pipeline sets constant 0
-through that lesson's `Specialization`. How glslang writes that size depends on the Vulkan version it compiles for
-(`renders/sized.comp`, compiled with the SDK's glslangValidator and disassembled with its `spirv-dis`):
+([Lesson 21](lesson:21#step-12), Step 12). The shader declares `layout(local_size_x_id = 0) in;`, and the pipeline
+sets constant 0 through that lesson's `Specialization`. How glslang writes that size depends on the Vulkan version it
+compiles for (`renders/sized.comp`, compiled with the SDK's glslangValidator and disassembled with its `spirv-dis`):
 
 @terminal renders/make.out 66-70
 
@@ -199,9 +204,9 @@ The layer's whole message (`renders/whole.out`, the same run):
 
 @terminal renders/whole.out 111-113
 
-Under the tests' messenger the layer stops `vkCreateShaderModule`, so no module is made, and the program then gives
-`vkCreateComputePipelines` a null module: a second error, 08771 (`renders/stop.out`, layer 1.4.357; its whole message
-is `renders/whole.out`, lines 263 to 266):
+Under the tests' messenger the layer stops `vkCreateShaderModule`, so no module is made. The program then gives
+`vkCreateComputePipelines` a null module, which is a second error, 08771 (`renders/stop.out`, layer 1.4.357; its
+whole message is `renders/whole.out`, lines 263 to 266):
 
 @terminal renders/stop.out 33-35
 @end
@@ -268,7 +273,7 @@ A: y 0: x's local size is 0. The tests of the top of the range and of a local si
 Q: A version that gives 1 group for a local size of 0. What is `d`?
 A: x 1: one group of no work. "A local size of zero does not divide by zero" fails.
 
-**Also required.** The header declares `DispatchFor` `noexcept`, and the definition must say so too: MSVC 19.51
+**Also required.** The header declares `DispatchFor` `noexcept`, and the definition must say so too. MSVC 19.51
 refuses a definition without it, with `error C2382`: "redefinition; different exception specifications".
 
 **Write** `DispatchFor` in `frg/src/Pipelines/Compute.cpp`, a new file (Step 8).
@@ -334,7 +339,8 @@ Two of the four limits are three numbers each. How do you copy both with one loo
 
 `ValidateDispatch` says why a dispatch does not fit a device: one message for each limit of Step 5 that its group count
 or its local size passes, and none when it fits. `SharedMemoryFits` says whether the shared memory one group declares
-fits. Without the validation layer, nothing else says either (Step 6). With Step 10's `limits`, the course's GPU's:
+fits. Without the validation layer, nothing else says either (Step 6). With Step 10's `limits` for the course's
+GPU:
 
 ```
 std::vector<std::string> fits = ValidateDispatch({16u, 1u, 1u}, {64u, 1u, 1u}, limits);   // empty: Step 3's dispatch
@@ -420,11 +426,15 @@ dispatches with.
 Lesson 21 gave `ComputePipelineBuilder` five setters, `SetShader` from a file among them. The rest fill the same
 `ComputePipelineDesc`: its `shader`, a `ShaderStageDesc` (Lesson 21: stage, file, `spirv` words, `module`, entry point,
 a pointer to a specialization, stage flags), and its `setLayouts`, `pushConstants`, `layout`, `cache` and `debugName`.
-Below, `fill` is `fill.comp`'s 211 words of SPIR-V; `module` a `ShaderModule` made from them
-([Lesson 21](lesson:21#step-11), Step 11); `three` a `Specialization` that sets constant 0 to 3; `setLayout` a
-`DescriptorSetLayout` of one storage buffer ([Lesson 30](lesson:30)); `reflected` what `ReflectSpirv`
-([Lesson 17](lesson:17#step-14), Step 14) gives for a shader with a push block of 4 bytes; `cache` a `PipelineCache`
-([Lesson 47](lesson:47#step-10)):
+Below:
+
+- `fill`: `fill.comp`'s 211 words of SPIR-V
+- `module`: a `ShaderModule` made from them ([Lesson 21](lesson:21#step-11), Step 11)
+- `three`: a `Specialization` that sets constant 0 to 3
+- `setLayout`: a `DescriptorSetLayout` of one storage buffer ([Lesson 30](lesson:30))
+- `reflected`: what `ReflectSpirv` ([Lesson 17](lesson:17#step-14), Step 14) gives for a shader with a push block of 4
+  bytes
+- `cache`: a `PipelineCache` ([Lesson 47](lesson:47#step-10))
 
 ```
 ComputePipelineBuilder b;            // b.Desc().shader: stage Compute, no file, no words, no module
@@ -490,9 +500,9 @@ kept.
 ## Step 13 · Build {think sim=13} `Core::Result<Pipeline> Build(const Devices::Device& device) const;`
 
 `Build` makes the pipeline the description says: the shader module unless you gave one, the pipeline layout unless you
-gave one, and the pipeline. It is Lesson 21's graphics `Build` ([Step 24](lesson:21#step-24)) for one stage. Below,
-`RunFour(p)` does what Lesson 30's dispatch did: it records `p` bound, a set holding a buffer of 256 words bound, and a
-dispatch of 4 groups of 64; submits; waits; and gives back the 256 words:
+gave one, and the pipeline. It is Lesson 21's graphics `Build` ([Step 24](lesson:21#step-24)) for one stage. `RunFour(p)`
+does what Lesson 30's dispatch did. It records `p` bound, a set holding a buffer of 256 words bound, and a dispatch of
+4 groups of 64. It submits, waits, and gives back the 256 words:
 
 ```
 auto pipeline = ComputePipelineBuilder().SetShader(fill).AddDescriptorSetLayout(setLayout).Build(device);
@@ -509,15 +519,20 @@ until it returns. Then `vkCreateComputePipelines`, through the cache; the pipeli
 all is `InvalidArgument`; every failure carries the context `Could not build the compute pipeline`, and `Build` logs
 only the ones it finds itself.
 
-As in Lesson 21's `Build`: words become a module through `ShaderModule::Create`, a file through `LoadShaderCode`, then
-`ShaderModule::Create` (my Lesson 21 code has that as a helper, `ModuleFor`, in this file: if yours made the modules
-inline, make a helper both `Build`s use). A module made here may be destroyed as soon as the pipeline exists: "A shader
+As in Lesson 21's `Build`, words become a module through `ShaderModule::Create`, a file through `LoadShaderCode`, then
+`ShaderModule::Create`. My Lesson 21 code has that as a helper, `ModuleFor`, in this file. If yours made the modules
+inline, make a helper both `Build`s use. A module made here may be destroyed as soon as the pipeline exists: "A shader
 module can be destroyed while pipelines created using its shaders are still in use" (the specification, 1.4.357).
 `Pipeline.hpp` declares `friend class ComputePipelineBuilder;`, which lets the builder use `Pipeline`'s private
 members, as `DeviceFeatureSet` uses those of `FeatureStructures` ([Lesson 06](lesson:6#step-17), Step 17). So `Build`
-sets them: the bind point, graphics by default ([Lesson 21](lesson:21#step-23), Step 23); the [[layout]], held with a
-`LayoutDeleter` that destroys it only if it has the device (a [[layout]] of yours gets one without); the pipeline. A
-specialization reaches Vulkan through the stage's `pSpecializationInfo`, a pointer to the `VkSpecializationInfo` that
+sets them:
+
+- the bind point, graphics by default ([Lesson 21](lesson:21#step-23), Step 23)
+- the [[layout]], held with a `LayoutDeleter` that destroys it only if it has the device (a [[layout]] of yours gets
+  one without)
+- the pipeline
+
+A specialization reaches Vulkan through the stage's `pSpecializationInfo`, a pointer to the `VkSpecializationInfo` that
 `Specialization::Info()` gives: Vulkan reads it during `vkCreateComputePipelines`, so it must still exist then. The
 Info line says what the shader came from, then the time in brackets, ` (` then the milliseconds to one decimal and
 ` ms)`:
@@ -627,11 +642,11 @@ are skipped, and say so. The validation-layer test is skipped when the layer is 
 one on a device without it.
 
 @box At work
-A compute dispatch in a renderer is worked out every frame: the size of a post-process pass from the render resolution,
-which changes when the window does; a culling pass from the number of objects, which changes as they come and go. The
-rounding runs each time, and so do the checks, where the size is decided. The rule to keep: write shaders against
-the specification's minimums unless the device was asked first (`QueryComputeLimits`, Step 10), and when it was, choose
-the size from what it answered.
+A compute dispatch in a renderer is worked out every frame. A post-process pass is sized from the render resolution,
+which changes when the window does; a culling pass from the number of objects, which changes as they come and go.
+The rounding runs each time, and so do the checks, where the size is decided. The rule to keep: write shaders against
+the specification's minimums unless the device was asked first (`QueryComputeLimits`, Step 10), and when it was,
+choose the size from what it answered.
 @end
 
 # Where this shows up next

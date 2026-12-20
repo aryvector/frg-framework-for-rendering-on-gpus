@@ -23,7 +23,7 @@ clouds, the graphics side draws the sky and samples them, and a timeline semapho
 hands one buffer, the baton, between the two sides six times a frame: a release, a semaphore and an acquire at each
 hand-over. Its six curves make a mandala.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then eleven steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -54,15 +54,15 @@ The course's GPU, and two compute passes: the first writes an image A, the secon
 go in two submissions to the GPU's one queue, five ways (`renders/measure70.cpp`, built and run twice by
 `renders/make.py`; what it printed is `renders/make.out`, the layer's whole messages `renders/words.out`). The layer is
 1.4.357, with its synchronization checks on. Asked as a plain program asks, it reported nothing in any case (lines 2 to
-33): it counts what a shader reads and writes only with a setting, `syncval_shader_accesses_heuristic`, which your
+33). It counts what a shader reads and writes only with a setting, `syncval_shader_accesses_heuristic`, which your
 framework turns on ([Lesson 37](lesson:37#step-14), Step 14). With it:
 
 @terminal renders/make.out 34-50
 
 One queue family with one queue, as [Lesson 59](lesson:59#step-1), Step 1 measured. The semaphore, waited for at
 `COMPUTE_SHADER`, ordered the two submissions. With nothing between them, the second submission's read is a hazard,
-though B was right: the layer checks a submission when it is made, and the program's messenger returns `VK_FALSE`, so
-a reported submission still runs. A wait holds back the stages it names and the stages after them: a destination stage
+though B was right. The layer checks a submission when it is made, and the program's messenger returns `VK_FALSE`, so
+a reported submission still runs. A wait holds back the stages it names and those after them. A destination stage
 mask's second synchronization scope "only includes execution of the [[pipeline]] stages specified in that mask and any
 logically later stages" (the specification). A dispatch runs at `COMPUTE_SHADER`, which is not after `VERTEX_SHADER`,
 so a wait at `VERTEX_SHADER` holds back nothing the dispatch does (line 43). A barrier at the start of the second
@@ -73,9 +73,13 @@ are no more ordered than two submissions (line 49).
 ## Step 3 · Measured: the next frame {background}
 
 A frame's work is submitted again in the next: there, the first pass writes A again, while this frame's second pass may
-still be reading it. Case 1's semaphores, then the next frame's write waiting for nothing; for 2, the second
-submission's value; for 1, the first submission's, signalled before the read; then barriers and no semaphores; then
-this frame in one submission with a barrier, and the next frame's in its own:
+still be reading it. The runs, in order:
+
+- case 1's semaphores, then the next frame's write waiting for nothing;
+- for 2, the second submission's value;
+- for 1, the first submission's, signalled before the read;
+- barriers and no semaphores;
+- this frame in one submission with a barrier, and the next frame's in its own.
 
 @terminal renders/make.out 51-65
 
@@ -87,12 +91,12 @@ submission after a read in an earlier one, and these runs cannot show that the w
 another pair (lines 61 and 64): the next frame's write against this frame's first write, which the barrier had made
 visible to reads only (`renders/words.out`).
 
-The rule comes from the specification (1.4.357, under `vkQueueSubmit2`): a semaphore wait's second synchronization
+The rule comes from the specification (1.4.357, under `vkQueueSubmit2`). A semaphore wait's second synchronization
 scope "includes every command in the same batch that the wait operation is defined in, and all commands that occur
 later in submission order". The second submission signals 2 at `ALL_COMMANDS`, after its read of A; so a wait for 2
 orders the next frame's write after that read, and nothing else here does. Both apps of this lesson run one frame at a
-time: your framework runs one frame in flight unless an app asks for more ([Lesson 37](lesson:37#step-4), Step 4),
-so it waits for each frame's fence before the next begins (`Framework/App.hpp`), and that host wait orders the next
+time. Your framework runs one frame in flight unless an app asks for more ([Lesson 37](lesson:37#step-4), Step 4).
+So it waits for each frame's fence before the next begins (`Framework/App.hpp`), and that host wait orders the next
 frame too. App A still waits for its own semaphore (Step 11).
 
 ## Step 4 · What a second queue adds {background}
@@ -104,10 +108,10 @@ queue families is shared between them in one of two ways ([Lesson 59](lesson:59#
 - **Made for both families** (`VK_SHARING_MODE_CONCURRENT`, a list of two or more families): either queue may use it.
   App A's clouds are made so when the two sides' families differ. One family named twice is not allowed: your
   `ImageBuilder` refuses it, so on one family App A adds none.
-- **One family at a time** (`VK_SHARING_MODE_EXCLUSIVE`): [[moving]] it takes a queue family ownership transfer, a
-  release barrier on a queue of the family that gives it and an acquire barrier on a queue of the family that takes
-  it, with "an execution dependency between them, e.g. using a semaphore" (the specification). App B's baton is handed
-  over so, twelve times a frame.
+- **One family at a time** (`VK_SHARING_MODE_EXCLUSIVE`): [[moving]] it takes a queue family ownership transfer. A
+  release barrier goes on a queue of the giving family, an acquire barrier on one of the taking family, with "an
+  execution dependency between them, e.g. using a semaphore" (the specification). App B's baton is handed over so,
+  twelve times a frame.
 
 A release's destination half is ignored, and so is an acquire's source half (Vulkan-Docs 1.4.357, without a newer flag
 of `VK_KHR_maintenance8`). Its note adds that `VK_PIPELINE_STAGE_ALL_COMMANDS_BIT` "is the only valid stage to wait on
@@ -116,11 +120,11 @@ semaphores signal and wait at `ALL_COMMANDS`. App A hands over no ownership: it 
 work.
 
 Both apps ask for a compute queue of its own with `AsyncCompute()` and give the compute side
-`Device().ComputeQueue()` ([Lesson 59](lesson:59#step-20), Step 20): queue 0 of another family where the GPU has one,
-the graphics queue where it has not. On your GPU, an AMD Radeon RX 9070 XT, that is family 1, which computes without
-drawing. On the course's GPU both sides are family 0 on one queue, and "If the values of srcQueueFamilyIndex and
-dstQueueFamilyIndex are equal, no ownership transfer is performed" (the specification). So what runs here is the code,
-not the transfer; the two-queue run is yours to make.
+`Device().ComputeQueue()` ([Lesson 59](lesson:59#step-20), Step 20). It gives queue 0 of another family where the GPU
+has one, the graphics queue where it has not. On your GPU, an AMD Radeon RX 9070 XT, that is family 1, which computes
+without drawing. On the course's GPU both sides are family 0 on one queue, and "If the values of srcQueueFamilyIndex
+and dstQueueFamilyIndex are equal, no ownership transfer is performed" (the specification). So what runs here is the
+code, not the transfer; the two-queue run is yours to make.
 
 One limit is your framework's: `Frame::Submit` waits for the window's acquire semaphore and for no semaphore of yours
 (`Framework/App.hpp`). So work that waits for the compute side goes in a submission of the app's own, and the frame's
@@ -129,9 +133,9 @@ submission comes after it on the same queue, where a barrier is enough.
 ## Step 5 · Measured: what each mistake looks like {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's reference framework,
-on Windows 11 with lavapipe (llvmpipe, a software GPU) and validation layer 1.4.357 with its synchronization checks
-on (the mistakes are `renders/variants/*.patch`; what each run printed, less the Why and Hint paragraphs, is in
-`renders/appvariants.out`). Your framework's messenger logs each error the layer reports and lets the call go on, so
+on Windows 11 with lavapipe (llvmpipe, a software GPU). Validation layer 1.4.357 had its synchronization checks
+on. The mistakes are `renders/variants/*.patch`; what each run printed, less the Why and Hint paragraphs, is in
+`renders/appvariants.out`. Your framework's messenger logs each error the layer reports and lets the call go on, so
 the work still runs. A submission or a reset the layer reported then returns `ValidationFailed`, and the app stops at
 that frame's step (a01: "Frame 0 failed at step 3 of 4, sky"). An error in a recorded command or a create is only
 counted, and the app fails at its end on the count (b09: "The validation layer reported 16 error(s)"). Either way
@@ -207,17 +211,17 @@ both apps fails for at least one mistake aimed at it.
 | `Apps/70a/Source/` (new) | `main.cpp`, `Clouds.hpp`, `Clouds.cpp`, `Shaders/clouds.comp`, `Shaders/sky.vert`, `Shaders/sky.frag` | 7 to 11 |
 | `Apps/70b/Source/` (new) | `main.cpp`, `Relay.hpp`, `Relay.cpp`, `Shaders/relay.comp`, `Shaders/trail.vert`, `Shaders/trail.frag` | 12 to 17 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its checks) and `expected.spec` (the
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its checks), and `expected.spec` (the
 checks). Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21), as in [Lesson 56](lesson:56#step-8)'s two apps: `Setup` makes what every
+([Lesson 37](lesson:37), Steps 11 to 21), as in [Lesson 56](lesson:56#step-8)'s two apps. `Setup` makes what every
 frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` runs the class. App A also uses
 [Lesson 59](lesson:59) (submissions of your own, and a timeline semaphore). App B also uses [Lesson 69](lesson:69) (an
 event: one barrier split around other work) and [Lesson 68](lesson:68) (barriers that name exactly the stages and
 accesses of the work on each side). Both use Lesson 59's compute queue of its own.
 
 `RunApps.bat 70` runs both apps, App A then App B, each through the five stages of [Lesson 56](lesson:56#step-6),
-Step 6; `RunApps.bat 70a` runs App A alone. Each spec's `args` line runs more than one frame (App A three, App B two):
-the second frame is where a command buffer used again, a timeline's next values and an event left set would show.
+Step 6; `RunApps.bat 70a` runs App A alone. Each spec's `args` line runs more than one frame (App A three, App B two).
+The second frame is where a command buffer used again, a timeline's next values and an event left set would show.
 Stage 4 runs each app with the validation layer and its synchronization checks, and stops on anything the layer
 reports. Run it before writing anything:
 
@@ -290,14 +294,14 @@ std::optional<uint32_t> none = FindSeparateComputeFamily(here, 0u);     // std::
 ```
 
 Each `QueueFamily` is, in order, the family's index, its flags, how many queues it has, and whether it can present
-(`Devices/Queues.hpp`); the second argument, `0u`, is the graphics family, which the search never returns
+(`Devices/Queues.hpp`). The second argument, `0u`, is the graphics family, which the search never returns
 ([Lesson 59](lesson:59#step-19), Step 19). `Device().ComputeQueue()` gives the second queue where there is one, and
 the graphics queue itself where there is not. Everything below asks the side's own queue, never the device, so the
 same code runs on two queues or on one.
 
-**The contract.** `"queues"` points the compute side at `ComputeQueue()` and the graphics side at `GraphicsQueue()`,
-logs each side's family, makes a resettable pool for each side's family, one command buffer from each, and a timeline
-semaphore from 0. A failure comes back as its error.
+**The contract.** `"queues"` points the compute side at `ComputeQueue()`, the graphics side at `GraphicsQueue()`, and
+logs each side's family. It makes a resettable pool for each side's family, one command buffer from each, and a
+timeline semaphore from 0. A failure comes back as its error.
 
 A pool's command buffers may go only to a queue of its family: "The commandBuffer ... must have been allocated from a
 VkCommandPool that was created for the same queue family queue belongs to" (`VUID-vkQueueSubmit2-commandBuffer-03878`).
@@ -310,7 +314,7 @@ whole run, so there is no semaphore a frame and nothing to reset.
 
 @byhand
 Q: The compute pool made for family 1, which this device does not have?
-A: Stage 4, six errors. The first: "vkCreateCommandPool(): pCreateInfo->queueFamilyIndex (1) is not one of the queue families given via VkDeviceQueueCreateInfo structures when the device was created."; the last, at the submission: "Primary command buffer [...] created in queue family 1 is being submitted on VkQueue [...] from queue family 0." (run a10).
+A: Stage 4, six errors. The first: "vkCreateCommandPool(): pCreateInfo->queueFamilyIndex (1) is not one of the queue families given via VkDeviceQueueCreateInfo structures when the device was created." The last, at the submission: "Primary command buffer [...] created in queue family 1 is being submitted on VkQueue [...] from queue family 0." (run a10).
 Q: Both pools made with `SetResettable(false)`?
 A: Stage 4, at frame 0's first `Reset`: "vkResetCommandBuffer(): VkCommandBuffer [...] was created from VkCommandPool [...][compute pool]  which was created with VkCommandPoolCreateFlags(0)." (run a11, VUID-vkResetCommandBuffer-commandBuffer-00046). Left out, the setter changes nothing: a pool's description starts resettable.
 Q: The compute side given `GraphicsQueue()`?
@@ -367,7 +371,8 @@ differ. Each frame's `"clouds"` resets, begins, records and ends the clouds' com
 side's queue signalling 2k + 1 at `COMPUTE_SHADER`, then marks it submitted.
 
 The recording: a barrier from `NONE` and `UNDEFINED` (what the image held is not needed) to the shader's storage write
-in `GENERAL`, where it stays: a storage image is written in `GENERAL`, and the sky may sample it there. Then the
+in `GENERAL`. The image stays there, since a storage image is written in `GENERAL`, and the sky may sample it there.
+Then the
 pipeline, the set, the time (`speed_` × k, the option `--speed`, 0.35) and a dispatch of 32 by 32 groups.
 `SubmitBuilder` ([Lesson 59](lesson:59#step-18), Step 18) builds the submission's three lists: no wait, the command
 buffer, and the signal. A signal comes after the stages it names in everything submitted before it: here, the
@@ -410,7 +415,7 @@ pending as far as the `CommandBuffer` knows, and its `Reset` is refused. Step 11
 
 ## Step 10 · The graphics side: the sky, waiting for the clouds {think sim=10}
 
-The sky, drawn on the graphics side into an image of the app's own, then blitted onto the target: a blit is a copy
+The sky, drawn on the graphics side into an image of the app's own, then blitted onto the target. A blit is a copy
 from one image to another made by the GPU, which may change the format ([Lesson 56](lesson:56#step-3), Step 3).
 `"images"` gains the sky's image, `"set"` gains binding 1 (the clouds through a linear, repeating sampler),
 `"pipelines"` the sky's pipeline, and each frame a step `"sky"` between `"clouds"` and `"target"`. The shaders draw one
@@ -430,16 +435,16 @@ float path = std::exp(-std::fabs(u - 0.72f) * 30) * (1 - g) * 0.5f;   // 0.00000
 
 "The sky reaches the target" reads 25, 38, 65 at (60, 480).
 
-**The contract.** `"sky"` records the sky's buffer (the sky's image to a colour attachment, one draw of 3 vertices) and
-submits it to the graphics side's queue, waiting for 2k + 1 at `FRAGMENT_SHADER`, signalling 2k + 2 at
+**The contract.** `"sky"` records the sky's buffer (the sky's image to a colour attachment, one draw of 3 vertices).
+It submits that buffer to the graphics side's queue, waiting for 2k + 1 at `FRAGMENT_SHADER`, signalling 2k + 2 at
 `ALL_COMMANDS`. `"target"` blits the whole sky onto the target instead of clearing it.
 
 The wait holds back the stages it names and those after them (Step 2): at `FRAGMENT_SHADER`, the sky's vertex work may
 start at once, and the fragment shader, which samples the clouds, waits. The sky's own signal says the whole submission
 has run, so the host can wait for it (Step 11): `ALL_COMMANDS`. `Frame::Submit` waits for no semaphore of yours
-(Step 4), which is why the sky has an image and a submission of its own; the frame's submission comes after it on the
+(Step 4), which is why the sky has an image and a submission of its own. The frame's submission comes after it on the
 same queue, so a barrier orders the blit: from the sky's `COLOR_ATTACHMENT_WRITE` to the blit's `TRANSFER_READ` at
-`BLIT` (a blit runs at `BLIT`, not at `COPY`: [Lesson 68](lesson:68#step-5), Step 5). With `--window` the target is a
+`BLIT`. A blit runs at `BLIT`, not at `COPY` ([Lesson 68](lesson:68#step-5), Step 5). With `--window` the target is a
 `B8G8R8A8_UNORM` swapchain image ([Lesson 37](lesson:37#step-16), Step 16), and a blit converts to it, where a copy
 would swap red and blue.
 
@@ -475,8 +480,8 @@ A `VkImageBlit` names two corners on each side. What are the sky's, and the targ
 
 ## Step 11 · Frame to frame {quick sim=11}
 
-A first step in every frame, `"last frame"`: from the second frame on, the host waits for the timeline to reach the
-last frame's sky, then marks both command buffers complete, so that `Reset` takes them back. And `Cleanup`, which logs
+A first step in every frame, `"last frame"`. From the second frame on, the host waits for the timeline to reach the
+last frame's sky. Then it marks both command buffers complete, so `Reset` takes them back. And `Cleanup`, which logs
 the timeline's last value. The values:
 
 ```
@@ -563,8 +568,8 @@ and vertex usage, `EXCLUSIVE`, then once, on the graphics queue, records and wai
 from the graphics family to the compute family.
 
 The baton belongs to one family at a time (Step 4): a release on the side that has it, an acquire on the side that
-takes it, each a buffer barrier whose `srcQueueFamilyIndex` and `dstQueueFamilyIndex` are the giving and the taking
-families. Every lap's compute leg starts with an acquire (Step 15), and an acquire needs a release to match: "The
+takes it. Each is a buffer barrier whose `srcQueueFamilyIndex` and `dstQueueFamilyIndex` are the giving and the taking
+families. Every lap's compute leg starts with an acquire (Step 15). An acquire needs a release to match: "The
 buffer range ... specified in an acquire operation must match exactly that of a previous release operation" (the
 specification). So `Setup` makes the first, with `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16). These
 pools need not be resettable: App B records its command buffers once, in `Setup`, and submits them every frame.
@@ -600,9 +605,13 @@ A release is a barrier on the giving side. Which two families does `Setup`'s rel
 ## Step 14 · The canvas, the set, and four pipelines {think sim=14}
 
 `Setup` gains `"canvas"` (an image of the target's size that the laps draw on) and `"pipelines"`, and the three
-shaders arrive. `relay.comp` has three passes, each one invocation a point: the trace writes the trail's positions on a
-rosette of six loops, the echo writes the same rosette turned by a twelfth of a turn, dim, and the tint colours the
-trail, brighter where it moves fast. One point, and the sizes, worked on the CPU:
+shaders arrive. `relay.comp` has three passes, each one invocation a point:
+
+- the trace writes the trail's positions on a rosette of six loops;
+- the echo writes the same rosette turned by a twelfth of a turn, dim;
+- the tint colours the trail, brighter where it moves fast.
+
+One point, and the sizes, worked on the CPU:
 
 ```
 float size = 0.42f * (1 - 0.13f * 0);           // 0.42: lap 0's rosette, the outer ring
@@ -613,21 +622,22 @@ float inner = 0.42f * (1 - 0.13f * 5);          // 0.147: lap 5's rosette, the i
 float dimmest = 1 / 2.5f;                       // 0.4: the tint where a loop turns, |0.75 - 1.75| over 2.5
 ```
 
-The curve's speed runs from the size × 2π × |0.75 - 1.75| to the size × 2π × 2.5, and the tint divides by the
+The curve's speed runs from the size × 2π × |0.75 - 1.75| to the size × 2π × 2.5. The tint divides by the
 fastest, so a point's brightness is from 0.4 to 1, above the shader's lower clamp of 0.25. Lap 0's colour is
 `FF6B6B`: "The first lap's trail is drawn from the baton" reads it at full brightness, 255, 107, 107, at (41, 256).
 
 **The contract.** The set has four storage buffers for the compute stage, binding n the baton's part n, each its exact
 bytes. Three compute pipelines from `relay.comp`, each compiled with one define (`TRACE`, `ECHO`, `TINT`) and a push
-range of two `uint`; one graphics pipeline from `trail.vert` and `trail.frag`, line strips 3 pixels wide from two
+range of two `uint`. One graphics pipeline from `trail.vert` and `trail.frag`, line strips 3 pixels wide from two
 vertex bindings.
 
-The layer, with your framework's setting, decides what a dispatch touches from its shader and its descriptors: what the
-shader does to each resource, by a static reading of it ([Lesson 68](lesson:68#step-4), Step 4), over every byte a
-declared storage buffer's descriptor covers. So each define declares only the parts its pass uses, and each part is a
-descriptor of its own bytes: one shader for all three passes, or one descriptor over the whole baton, would make every
-dispatch touch everything. The graphics side reads the baton as two vertex bindings of the one buffer: positions at
-binding 0 (stride 8), colours at binding 1 (stride 16). A line strip joins each point to the next: 511 segments a curve.
+The layer, with your framework's setting, decides what a dispatch touches from its shader and its descriptors. It takes
+what the shader does to each resource, by a static reading of it ([Lesson 68](lesson:68#step-4), Step 4), over every
+byte a declared storage buffer's descriptor covers. So each define declares only the parts its pass uses, and each part
+is a descriptor of its own bytes. One shader for all three passes, or one descriptor over the whole baton, would make
+every dispatch touch everything. The graphics side reads the baton as two vertex bindings of the one buffer: positions
+at binding 0 (stride 8), colours at binding 1 (stride 16). A line strip joins each point to the next: 511 segments a
+curve.
 
 @byhand
 Q: Each descriptor from its part's offset to the end of the baton?
@@ -641,8 +651,8 @@ A: 0.4 of it: 96.8, 55.2, 76.8, stored as 97, 55, 77, which "The innermost ring 
 Q: Lap 0's echo is 0.35 of `FF6B6B`. Which colour?
 A: 89.25, 37.45, 37.45: 89, 37, 37, which "Each lap has its echo" reads at (405, 400).
 
-**Also required.** `TINT` declares the positions `readonly` and the colours `writeonly`: for the reader and for the
-compiler, which refuses a store to what is only read; the layer reads the shader's instructions instead (Lesson 68,
+**Also required.** `TINT` declares the positions `readonly` and the colours `writeonly`, for the reader and for the
+compiler, which refuses a store to what is only read. The layer reads the shader's instructions instead (Lesson 68,
 Step 4). Checked only by reading. Width 1 was not measured: no run draws at it. The three shaders as the README gives
 them.
 
@@ -667,12 +677,21 @@ trace above give?
 
 ## Step 15 · The compute leg: an event around the echo {think sim=15}
 
-`Setup` gains `"event"` and `"laps"`, which records each lap's compute leg once: acquire the baton; the trace; set the
-event; the echo; wait for the event; the tint; reset the event, then a barrier; release the baton. The tint reads
-positions other invocations of the trace wrote, so a barrier must stand between them; the echo, between them, touches
-neither part the barrier guards, so an event splits that barrier around it ([Lesson 69](lesson:69#step-1), Step 1).
-Before anything is recorded, `CheckEventSteps` ([Lesson 69](lesson:69#step-10), Step 10) reads the leg's event
-commands as data:
+`Setup` gains `"event"` and `"laps"`, which records each lap's compute leg once:
+
+- acquire the baton;
+- the trace;
+- set the event;
+- the echo;
+- wait for the event;
+- the tint;
+- reset the event, then a barrier;
+- release the baton.
+
+The tint reads positions other invocations of the trace wrote, so a barrier must stand between them. The echo, between
+them, touches neither part the barrier guards, so an event splits that barrier around it
+([Lesson 69](lesson:69#step-1), Step 1). Before anything is recorded, `CheckEventSteps`
+([Lesson 69](lesson:69#step-10), Step 10) reads the leg's event commands as data:
 
 ```
 std::vector<EventStep> leg = {{EventCommand::Set, 0u, 0u}, {EventCommand::Wait, 0u, 0u},
@@ -688,10 +707,10 @@ makes the event. `"laps"` records lap j's compute leg, begun without `ONE_TIME_S
 wait with the set's info, tint, reset at `COMPUTE_SHADER`, a barrier from `ALL_COMMANDS` to `COMPUTE_SHADER` with no
 access, release.
 
-The event's barrier is on the trail's positions only, bytes 0 to 4095 ([Lesson 68](lesson:68#step-5), Step 5: a buffer
-barrier names its bytes), from the trace's storage write to the tint's storage read, both at `COMPUTE_SHADER`. The six
-compute legs share the one event, and an event left set is found set by the next leg's wait, which then waits for
-nothing ([Lesson 69](lesson:69#step-5), Step 5); so the leg resets it after the tint. A reset does not order itself
+The event's barrier is on the trail's positions only, bytes 0 to 4095, from the trace's storage write to the tint's
+storage read, both at `COMPUTE_SHADER`. A buffer barrier names its bytes ([Lesson 68](lesson:68#step-5), Step 5).
+The six compute legs share the one event. An event left set is found set by the next leg's wait, which then waits for
+nothing ([Lesson 69](lesson:69#step-5), Step 5). So the leg resets it after the tint. A reset does not order itself
 before a later set: "There is no direct ordering guarantee between vkCmdSetEvent2 and vkCmdResetEvent2 [...] Another
 execution dependency (e.g. a pipeline barrier or semaphore with VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT) is needed" (the
 specification). The semaphores between the legs are one, but the layer's source (Vulkan-ValidationLayers 1.4.357,
@@ -716,7 +735,7 @@ A: `Setup` stops: "Setup failed at step 6 of 7, event: InvalidArgument: the comp
 Q: The reset checked but not recorded?
 A: All five stages pass here (run b12), as Lesson 69 measured: the layer does not report an event left set. The next leg's tint may read before its trace has written: a race the layer misses, checked only by reading.
 Q: No barrier after the reset?
-A: All five stages pass here (run b37): on one queue the layer counts the semaphores between the legs. On two, by its source, it does not. `renders/resetrace.c` makes that case here, two submissions of set, wait, reset with nothing between them: without the barrier the layer prints "vkCmdSetEvent2(): VkEvent [...] is set after vkCmdResetEvent2 without an intervening execution dependency. This is a race condition and may result in data hazards." and its twin for the reset, with it none (`renders/resetrace.out`). Your own run of the apps on your AMD GPU, not repeated here, stopped in frame 0 at `"laps"` on the same report.
+A: All five stages pass here (run b37): on one queue the layer counts the semaphores between the legs. On two, by its source, it does not. `renders/resetrace.c` makes that case here: two submissions of set, wait, reset with nothing between them. Without the barrier the layer prints "vkCmdSetEvent2(): VkEvent [...] is set after vkCmdResetEvent2 without an intervening execution dependency. This is a race condition and may result in data hazards." and its twin for the reset, with it none (`renders/resetrace.out`). Your own run of the apps on your AMD GPU, not repeated here, stopped in frame 0 at `"laps"` on the same report.
 Q: No acquire, or no release?
 A: All five stages pass here (runs b05 and b06): equal families transfer nothing. Checked only by reading.
 Q: Every lap pushes lap 0?
@@ -738,9 +757,15 @@ A: 4 of 5: "The innermost ring is the sixth lap's" reads the night at (255, 293)
 
 ## Step 16 · The graphics leg: the trail on the canvas {think sim=16}
 
-`"laps"` records each lap's graphics leg too: acquire the baton for the vertex input; on lap 0 only, the canvas from
-nothing to a colour attachment; render the canvas, cleared on lap 0 and loaded on the others; draw the trail and its
-echo; release the baton. Where a draw reads its vertices, with binding 0 at byte 0 and binding 1 at byte 8192:
+`"laps"` records each lap's graphics leg too:
+
+- acquire the baton for the vertex input;
+- on lap 0 only, the canvas from nothing to a colour attachment;
+- render the canvas, cleared on lap 0 and loaded on the others;
+- draw the trail and its echo;
+- release the baton.
+
+Where a draw reads its vertices, with binding 0 at byte 0 and binding 1 at byte 8192:
 
 ```
 VkDeviceSize trailVertex = 0 + 300 * 8;         // 2400: vertex 300's position, in the trail's part (0 to 4095)
@@ -751,7 +776,7 @@ VkDeviceSize echoColour = 8192 + 812 * 16;      // 21184: its colour, in the ech
 So a draw of 512 vertices from vertex 0 is the trail, and from vertex 512 the echo: one pair of bindings for both.
 
 **The contract.** The acquire makes the whole baton visible at `VERTEX_ATTRIBUTE_INPUT` for `VERTEX_ATTRIBUTE_READ`,
-from the compute family; lap 0 clears the canvas to the night, the others load it; two draws of 512; the release is
+from the compute family. Lap 0 clears the canvas to the night, the others load it. Two draws of 512. The release is
 from `VERTEX_ATTRIBUTE_INPUT` with no access, to the compute family.
 
 A draw reads its vertex buffers before any shader, at `VERTEX_ATTRIBUTE_INPUT` ([Lesson 68](lesson:68#step-5), Step 5).
@@ -785,8 +810,8 @@ The clear value is used only with `LOAD_OP_CLEAR`. Which lap gets which load op?
 ## Step 17 · The relay {think sim=17}
 
 Each frame gains `"laps"`, before `"target"`: for each lap, the compute leg submitted to the compute side's queue,
-then the graphics leg to the graphics side's, each waiting for the one before. Two values of the timeline a lap:
-Traced, which the compute leg signals, and Drawn, which the graphics leg signals:
+then the graphics leg to the graphics side's, each waiting for the one before. A lap has two values of the timeline.
+The compute leg signals Traced, the graphics leg Drawn:
 
 ```
 uint64_t k = 1, lap = 0;                         // frame 1, lap 0
@@ -796,7 +821,7 @@ uint64_t drawn = 12 * k + 2 * lap + 2;           // 14: Drawn, what lap 1's comp
 ```
 
 **The contract.** Lap j's compute leg waits for the Drawn before it (0 in frame 0's lap 0) and signals Traced =
-12k + 2j + 1; its graphics leg waits for Traced and signals Drawn = 12k + 2j + 2; every wait and signal at
+12k + 2j + 1. Its graphics leg waits for Traced and signals Drawn = 12k + 2j + 2. Every wait and signal is at
 `ALL_COMMANDS`. `"target"` blits the canvas onto the target, as App A's sky.
 
 The graphics leg waits for Traced: the compute leg's release, and its writes, come first. The compute leg waits for
@@ -812,13 +837,13 @@ is for Traced, signalled before its draw read the baton, and the release and the
 Q: Each graphics leg waits for nothing?
 A: Stage 4: "vkQueueSubmit2(): READ_AFTER_WRITE hazard detected. vkCmdDraw [...] reads VkBuffer [...][baton], which was previously written by vkCmdDispatch" (run b01).
 Q: Each compute leg waits for nothing?
-A: All five stages pass here (run b02), though it is a race on one queue as on two: the layer does not see a write after a read in an earlier submission (Step 3), and lavapipe runs the submissions in order. Checked only by reading.
+A: All five stages pass here (run b02), though it is a race on one queue as on two. The layer does not see a write after a read in an earlier submission (Step 3), and lavapipe runs the submissions in order. Checked only by reading.
 Q: The graphics leg's wait at `VERTEX_SHADER`, then at `VERTEX_ATTRIBUTE_INPUT`?
 A: At `VERTEX_SHADER`, after the vertex input that reads the baton, stage 4 stops on `READ_AFTER_WRITE` (run b03). At `VERTEX_ATTRIBUTE_INPUT`, the stage that reads, all five stages pass here, where no transfer happens (run b04); the specification's note asks for `ALL_COMMANDS`. Checked only by reading.
 Q: The barrier before the blit at `COPY`, or with no source access?
 A: At `COPY`, stage 4 stops on "vkCmdBlitImage(): READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage [...][canvas], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2." (run b20). With no source access, on `WRITE_AFTER_WRITE` at the change of layout (run b21).
 Q: Frame 0, lap 0's compute leg waits for 0. Does it wait at all?
-A: No: a timeline wait is met once the counter has reached its value, as `WaitFor(7u, 0u)` on a timeline at 7 succeeded at once ([Lesson 59](lesson:59#step-17), Step 17), and a timeline from 0 is at 0 already. The queue's wait shows it in the finished App B: nothing is signalled before frame 0's lap 0, which waits for 0, and the app passes (reference-b in `renders/appvariants.out`, and `renders/window.out`). A wait that was not met would have held back every lap after it.
+A: No. A timeline wait is met once the counter has reached its value, as `WaitFor(7u, 0u)` on a timeline at 7 succeeded at once ([Lesson 59](lesson:59#step-17), Step 17). A timeline from 0 is at 0 already. The queue's wait shows it in the finished App B: nothing is signalled before frame 0's lap 0, which waits for 0, and the app passes (reference-b in `renders/appvariants.out`, and `renders/window.out`). A wait that was not met would have held back every lap after it.
 
 **Write** `"laps"` in the frame, and the blit.
 
@@ -849,8 +874,8 @@ both finished apps ran so here, each capture checked against its spec (`renders/
 The runs here cannot show a second queue, or a transfer of ownership between two families (Step 4). What the twelve
 mistakes that pass here would break is checked only by reading (Step 5).
 
-On your GPU, an AMD Radeon RX 9070 XT, the same apps run on two queues. Worked out from the code and from the families
-your GPU reports, and not run here: App A's log names family 1 for the clouds, family 0 for the sky, and two queues;
+On your GPU, an AMD Radeon RX 9070 XT, the same apps run on two queues. Worked out from the code and the families
+your GPU reports, not run here: App A's log names family 1 for the clouds, family 0 for the sky, and two queues.
 App B's names the compute side's family 1 and the graphics side's family 0. Every check should pass as it does here:
 the pictures do not depend on which queue made them. If a run there stops at stage 4 or draws something else, that is a
 finding the runs here could not have shown. One of your own runs there, not repeated here, did stop: App B before
@@ -860,8 +885,8 @@ Step 15's barrier after the reset (run b37). With that barrier, the two-queue pa
 @box At work
 Engines that use async compute choose what goes on the compute queue by what can overlap the graphics work, and pay
 for it in semaphores and ownership transfers at each hand-over. The habit this lesson measures carries over whole:
-every hand-over waits for a semaphore, named at the stage that reads (or at `ALL_COMMANDS`, where ownership [[moves]]),
-and the next frame's writes wait for this frame's reads, or use another copy of what they write.
+every hand-over waits for a semaphore, named at the stage that reads (or at `ALL_COMMANDS`, where ownership [[moves]]).
+And the next frame's writes wait for this frame's reads, or use another copy of what they write.
 @end
 
 # Where this shows up next

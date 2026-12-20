@@ -20,7 +20,7 @@ validation layer's synchronization checks on. Then two apps of yours, with a bar
 which `RunApps` checks at its fourth stage. App A, a neon sign that glows: a compute pass, blits into a mip chain, a
 fragment pass. App B, five brush strokes made in one buffer: a copy, a compute pass, a draw that reads the vertices.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
 apps, each run.
 
 @figure route
@@ -77,7 +77,7 @@ dispatch (Step 3, case 6). Lesson 66's `StageAccessFor` gives each usage its sta
 
 ## Step 3 · Measured: one barrier, each part wrong {background}
 
-Step 1's two dispatches, 64 invocations each: the first writes image A, at x a grey of `4x + 3`; the second writes
+Step 1's two dispatches run 64 invocations each. The first writes image A, at x a grey of `4x + 3`. The second writes
 image B, at x what A holds at x + 1 (at x = 63, A's texel 0). Between them, one barrier on A: right, missing, or with
 one part wrong. `renders/measure68.cpp` does it in plain Vulkan, each case in a process of its own; `renders/make.py`
 builds it with cl and runs it (it printed `renders/make.out`; the layer's whole messages are `renders/words.out`).
@@ -91,11 +91,15 @@ counts what a shader reads and writes through its descriptors only with a settin
 
 @terminal renders/make.out 39-66
 
-B was right in every case, even with no barrier: on this GPU the second dispatch saw the first one's writes anyway.
-The layer reported each wrong barrier as a read after a write with nothing ordering the two: the stages alone (case
-3), one access without the other (cases 4 and 5), a stage the dispatch does not run at (cases 6 and 7). Two wider
-barriers passed: `ALL_COMMANDS` with `MEMORY_WRITE` and `MEMORY_READ` (case 8), and a memory barrier for all memory with
-case 1's masks (case 9). A's layout does not change here, so the image barrier's layouts add nothing.
+B was right in every case, even with no barrier: on this GPU the second dispatch saw the first one's writes.
+The layer reported each wrong barrier as a read after a write with nothing ordering the two:
+
+- the stages alone (case 3);
+- one access without the other (cases 4 and 5);
+- a stage the dispatch does not run at (cases 6 and 7).
+
+Two wider barriers passed: `ALL_COMMANDS` with `MEMORY_WRITE` and `MEMORY_READ` (case 8), and a memory barrier for
+all memory with case 1's masks (case 9). A's layout does not change here, so the image barrier's layouts add nothing.
 
 ## Step 4 · Measured: what the checks can see {background}
 
@@ -112,14 +116,14 @@ Cases 10 and 11 gave what cases 2 and 1 gave: the qualifiers changed nothing the
 message for the missing barrier (`renders/words.out` has the message whole): "No sufficient synchronization is
 present to ensure that a read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT does
 not conflict with a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at the same stage." Case 12 was reported twice
-(`the layer's errors in all: 2`; the program prints each kind of message once), and as a write after a write: the one
+(`the layer's errors in all: 2`; the program prints each kind of message once), and as a write after a write. The one
 shader holds a store to A, so the layer counts both dispatches as writing it.
 
 So the layer reports a missing barrier as what it is when each shader does to each resource only what its pass does.
 Both apps keep one pipeline for each kind of work for that reason. Their shaders also declare `writeonly` where they
 only store and `readonly` where they only load: for the reader, and for the compiler, which then refuses the other use.
-glslangValidator 16.4.0 refuses a load from a `writeonly` image and a store to a `readonly` buffer, each with exit
-code 2 (`renders/qualifiers.out` holds its messages).
+Version 16.4.0 of glslangValidator refuses a load from a `writeonly` image and a store to a `readonly` buffer, each
+with exit code 2 (`renders/qualifiers.out` holds its messages).
 
 ## Step 5 · Three more stages, and how far a barrier reaches {background}
 
@@ -139,8 +143,8 @@ three kinds of work.
   [[layers]]) it covers: its layouts change on those levels, and its promises cover those levels only.
 - **A buffer barrier names its bytes.** `VkBufferMemoryBarrier2` has an `offset` and a `size`. A barrier on bytes the
   work before did not write, or the work after does not read, promises nothing about the bytes that matter.
-- **A read leaves nothing to make available.** A level a blit only read has no write to make available, so its next
-  barrier's source half is the blit's stage and no access, as Lesson 26's table has it for a layout last used for
+- **A read leaves nothing to make available.** A level a blit only read has no write to make available. So its next
+  barrier's source half is the blit's stage and no access. Lesson 26's table has the same for a layout last used for
   reading (`TRANSFER_SRC_OPTIMAL`: `TRANSFER`, `NONE`; [Lesson 26](lesson:26#step-3), Steps 3 and 4). The stage still
   matters: the change of layout must wait for the read to finish.
 
@@ -156,9 +160,9 @@ VK_PIPELINE_STAGE_2_COPY_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, or VK_PIPELINE_STAGE
 ## Step 6 · Measured: what each mistake looks like {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]] framework,
-on this machine (the changes are `renders/variants/*.patch`; what each run printed, less the Why and Hint paragraphs,
-is `renders/appvariants.out`). The framework's messenger logs each error the layer reports and lets the call go on, so
-the app runs to its end and then fails on the count ("The validation layer reported 19 error(s)", run a03): `RunApps`
+on this machine. The changes are `renders/variants/*.patch`; what each run printed, less the Why and Hint paragraphs,
+is `renders/appvariants.out`. The framework's messenger logs each error the layer reports and lets the call go on. So
+the app runs to its end and then fails on the count ("The validation layer reported 19 error(s)", run a03). `RunApps`
 stops at stage 4. Run a03's first reports, as the layer writes them (`refimpl.cpp:5467` at each line's end is the
 place in the [[reference]] framework that logs them):
 
@@ -168,15 +172,18 @@ Every barrier mistake measured here stops at stage 4, so no app picture with one
 Step 3 measured, for two dispatches only, that a read after a missing barrier saw the right values on this GPU. No GPU
 that runs work side by side was available to try, and the apps have not been run on one.
 
-Three changes pass every stage, and are not mistakes: a10 and b10 make all the work after a barrier wait for all the
-work before it (`ALL_COMMANDS`), and b08 covers the whole buffer where only the vertices' bytes needed it. Each is
-correct, and costs time on a GPU that could have overlapped the work. Lesson 66's `BarrierIsOverbroad` finds a10's and
-b10's kind: stages and accesses wider than the work needs. b08 is wide in bytes, which that function does not see (its
-`Barrier` holds no bytes). Here all three are checked only by reading.
+Three changes pass every stage, and are not mistakes:
+
+- a10 and b10 make all the work after a barrier wait for all the work before it (`ALL_COMMANDS`);
+- b08 covers the whole buffer where only the vertices' bytes needed it.
+
+Each is correct, and costs time on a GPU that could have overlapped the work. Lesson 66's `BarrierIsOverbroad` finds
+the kind of a10 and b10: stages and accesses wider than the work needs. b08 is wide in bytes, which that function does
+not see (its `Barrier` holds no bytes). Here all three are checked only by reading.
 
 The older lessons' mistakes are caught by a check of the picture, at stage 3 or 5, or (b23) by the layer at stage 4.
 Two of them, as they drew: App A's sampler left to repeat (run a30, Step 9), and App B's strokes drawn as a triangle
-list (run b30, Step 20):
+list (run b30, Step 20).
 
 @image 68a-sampler-repeats.png,68b-triangle-list.png Left, App A with the sampler repeating: magenta glow along the right edge. Right, App B's strokes as a triangle list: each stroke 32 separate triangles, the 16 that face the screen drawn, where its strip has 94.
 
@@ -198,9 +205,9 @@ to 17 and 25 to 32): the framework waits for each frame's fence before the next 
 | `Apps/68a/Source/` (new) | `main.cpp`, `Glow.hpp`, `Glow.cpp`, `Shaders/sign.comp`, `Shaders/glow.vert`, `Shaders/glow.frag` | 8 to 14 |
 | `Apps/68b/Source/` (new) | `main.cpp`, `Painter.hpp`, `Painter.cpp`, `Shaders/ribbons.comp`, `Shaders/brush.vert`, `Shaders/brush.frag` | 15 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as Lesson 56's two are: `Setup` makes what every frame
+`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as Lesson 56's two are. `Setup` makes what every frame
 uses, `ExecuteIteration` records and submits one frame, and `main.cpp` runs the class. The framework takes the
 ceremony and never the topic: every barrier's stages and accesses are the app's (`Framework/App.hpp`). The README
 names the work on each side of each barrier, never its stages, accesses or layouts: you work those out from Steps 1
@@ -299,18 +306,18 @@ edge, a read past the edge takes the edge's texels. `SamplerBuilder` ([Lesson 26
 
 @byhand
 Q: The sampler left to repeat, its default?
-A: Stage 5, 4 of 6 (run a30): "The wall far from the sign is dark" reads pixel (490, 30) as rgb(23, 15, 45), and "The edge tube's glow stays on the left" fails too: the coarse levels' reads past the right edge take the left edge's texels, the edge tube's magenta (the picture in Step 6).
+A: Stage 5, 4 of 6 (run a30). "The wall far from the sign is dark" reads pixel (490, 30) as rgb(23, 15, 45), and "The edge tube's glow stays on the left" fails too. The coarse levels' reads past the right edge take the left edge's texels, the edge tube's magenta (the picture in Step 6).
 Q: The sampler nearest?
 A: 3 of 6 (run a31): "The tube's edge is smooth", "The glow spreads past the ring" and "Under the bar, the widest levels glow" fail. Each read takes one texel whole, and the edge and the glow are blocky.
 Q: The sampler's levels limited to 0 (`SetLodRange(0.0f, 0.0f)`)?
 A: 2 of 6 (run a32): every read is level 0, whatever `textureLod` asks, so there is no glow; the ring, its edge and both checks of the glow fail.
 Q: The dispatch's descriptor given the chain's own view, every level, not the view of level 0?
-A: Stage 4 (run a11). The descriptor says the dispatch uses all 9 levels in `GENERAL`, and the submission finds levels 1 to 8 elsewhere: "expects VkImage [...][chain] (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED.", once for each of levels 1 to 8. The layer also counts the dispatch as writing every level, and reports the change of layout after it as a hazard.
+A: Stage 4 (run a11). The descriptor says the dispatch uses all 9 levels in `GENERAL`, and the submission finds levels 1 to 8 elsewhere. Once for each of levels 1 to 8: "expects VkImage [...][chain] (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED." The layer also counts the dispatch as writing every level, and reports the change of layout after it as a hazard.
 Q: `--widest 7`: which level is the coarsest the glow reads, and how many texels across is it?
 A: Level 7, 2 by 2: `MipExtent` of 256 at level 7.
 
 **Also required.** Linear between levels: the shader reads whole levels only, so no run here can tell it from nearest;
-checked only by reading it. Each usage is a rule of its own, the storage one
+checked only by reading. Each usage is a rule of its own, the storage one
 `VUID-VkWriteDescriptorSet-descriptorType-00339` (1.4.357), and the blits' and the sampler's alike.
 
 **Write** the two options, `"chain"` and `"sampler"`.
@@ -349,9 +356,9 @@ fragment shader turns it into a colour at the end (Step 12).
 
 ## Step 11 · The sign: a compute pass into level 0 {think sim=10}
 
-In the app: `Setup` gains `"set"` (the descriptor set both pipelines share: binding 0 the view of level 0 as a storage
-image, binding 1 the whole chain with the sampler, for Step 13) and `"pipelines"` (the compute pipeline). Each frame
-gains, before the target is touched, the first barrier and the dispatch. The dispatch's side of that barrier, from
+In the app, `Setup` gains `"set"` and `"pipelines"` (the compute pipeline). Both pipelines share the descriptor set:
+binding 0 the view of level 0 as a storage image, binding 1 the whole chain with the sampler, for Step 13. Each
+frame gains, before touching the target, the first barrier and the dispatch. The dispatch's side of that barrier, from
 Lesson 66's table, and the groups:
 
 ```
@@ -425,7 +432,7 @@ float h5 = 0.5f / 8;                         // 0.0625: half a texel of level 5,
 ```
 
 `textureLod` reads the level it is given. `texture()` would let the GPU choose the level from how fast uv changes
-across the screen ([Lesson 29](lesson:29#step-2), Steps 2 to 4); stage 3 refuses it here (Step 13, run a22), so no
+across the screen ([Lesson 29](lesson:29#step-2), Steps 2 to 4). Stage 3 refuses it here (Step 13, run a22), so no
 picture of it was made.
 
 ## Step 13 · The second pass: the fragment shader samples {think sim=11}
@@ -456,7 +463,7 @@ A: 117, 247, 250: level 0's light, (0.612, 3.41, 4.03), as a colour (blue 1 - ex
 Q: The glow read with `texture()`?
 A: Stage 3 stops: "No level is left to the GPU" finds `OpImageSampleImplicitLod` 4 times (run a22). With every read by `texture()`, the sign's too, both checks of the shader fail (run a25).
 Q: The glow from levels 0 to 4, not 1 to 5?
-A: 2 of 6 (run a23): the ring, its edge and both checks of the glow fail: level 0 is counted twice and level 5 never.
+A: 2 of 6 (run a23): the ring, its edge and both checks of the glow fail. Level 0 is counted twice and level 5 never.
 Q: Every level's half texel worked from level 0's size, 256?
 A: 5 of 6: "Under the bar, the widest levels glow" fails (run a24). At level 5 half a texel is 0.0625; from level 0's size it is 0.00195, so the four reads fall on one spot and the blur is lost.
 Q: Half a texel of level 3?
@@ -487,10 +494,10 @@ After the dispatch, which levels does each of the two barriers name, and what is
 ## Step 14 · The chain: each level from the one before {think sim=12}
 
 `RecordChain` in full: between the dispatch and the draw, the blits that make levels 1 to 8, each from the level
-before, and the barriers they need. This replaces Step 13's barrier between the passes. A blit of the whole of level
-k - 1 into the whole of level k, half its size, with `VK_FILTER_LINEAR`: each new texel's middle falls on the corner of
-four old ones, so its one linear read is their mean ([Lesson 29](lesson:29#step-1), Step 1). One blit, and the count
-of barriers:
+before, and the barriers they need. This replaces Step 13's barrier between the passes. A blit copies the whole of
+level k - 1 into the whole of level k, half its size, with `VK_FILTER_LINEAR`. Each new texel's middle falls on the
+corner of four old ones, so its one linear read is their mean ([Lesson 29](lesson:29#step-1), Step 1). One blit, and
+the count of barriers:
 
 ```
 VkExtent3D from = MipExtent({256u, 256u, 1u}, 4u);   // 16 x 16 x 1: level 4, the blit's source
@@ -527,7 +534,7 @@ A: Level 2: `BLIT`, no access, `TRANSFER_SRC_OPTIMAL`; blit 3 only read it, and 
 Q: Level 0's barrier after the dispatch from no stage and no access, or from the dispatch's stage with no access?
 A: Stage 4 either way (runs a01 and a02): "vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage [...][chain], which was previously written by vkCmdDispatch." A change of layout is itself a write, and nothing made the dispatch's write available before it.
 Q: The blits' sides at `COPY`, Lesson 66's copy rows?
-A: Stage 4, 19 errors (run a03): hazards at each blit and at each barrier after one, among them "vkCmdBlitImage reads VkImage [...][chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.": nothing ordered the blits after the barriers.
+A: Stage 4, 19 errors (run a03): hazards at each blit and at each barrier after one, among them "vkCmdBlitImage reads VkImage [...][chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2." Nothing ordered the blits after the barriers.
 Q: The barrier between two blits on every level?
 A: Stage 4 (run a04), on the layouts first: "cannot transition the layout of aspect=1, level=0, layer=0 from VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL when the previous known layout is VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL", and hazards after them.
 Q: The level just written made ready for a write, not for the next blit's read? And no barrier between two blits?
@@ -539,7 +546,7 @@ A: Stage 4 (run a09): a `WRITE_AFTER_WRITE` hazard at the change of layout, afte
 Q: Every barrier of the chain `ALL_COMMANDS` on both sides, `MEMORY_WRITE` before, `MEMORY_READ` and `MEMORY_WRITE` after?
 A: All five stages pass (run a10): correct, and wider than it must be (Step 6).
 Q: Every level blitted from level 0? With a nearest filter?
-A: 2 of 6 each (runs a20, a21): the ring, its edge and both checks of the glow fail. From level 0, a read of 4 texels stands for a block of 32 by 32 at level 5, and thin tubes fall between them; with nearest, each new texel is one of the four, not their mean.
+A: 2 of 6 each (runs a20, a21): the ring, its edge and both checks of the glow fail. From level 0, a read of 4 texels stands for a block of 32 by 32 at level 5, and thin tubes fall between them. With nearest, each new texel is one of the four, not their mean.
 
 **Write** the rest of `RecordChain`: the blits and their barriers, in place of Step 13's barrier.
 
@@ -596,9 +603,9 @@ The strokes, and the one buffer all three kinds of work share. `Setup` gains `"b
 host-visible buffer, the copy's source; and the paint buffer, device-local, the strokes at its start and room for
 every vertex from byte 1024. Each frame begins with the copy of the strokes into the paint buffer. The app gains
 `--sections` (48) and `--reverse`. The compute shader will read an array of `Stroke` laid out by GLSL's std430 rules,
-and write one of `Vertex`. Under std430 a `vec2` is 8 bytes, aligned to 8; a `vec4` is 16, aligned to 16; a struct is
-aligned to its largest member and its size rounded up to it ([Lesson 88](lesson:88) works the rules in full). The
-offsets, worked:
+and write one of `Vertex`. Under std430 a `vec2` is 8 bytes, aligned to 8, and a `vec4` is 16, aligned to 16. A
+struct is aligned to its largest member, and its size rounded up to it ([Lesson 88](lesson:88) works the rules in
+full). The offsets, worked:
 
 ```
 size_t colourAt = 8 + 8;                    // 16: after from and to, two vec2; a vec4 starts on 16
@@ -616,7 +623,7 @@ the paint buffer's start.
 
 So the C++ `Stroke` is `from`, `to` (`glm::vec2`), `colour` (`glm::vec4`), `bend`, `width` and two unused floats; a
 `static_assert` on its size and on `Vertex`'s turns a mismatch into a build error. The strokes are copied into the
-device-local paint buffer so that one buffer holds every stage of the work: written by a copy, then by a dispatch,
+device-local paint buffer so one buffer holds every stage of the work: written by a copy, then by a dispatch,
 then read by a draw. `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes the source with the data in it,
 written once, in `Setup`. The vertices start at 1024, where their descriptor will start (Step 18). The paint buffer
 has three usages, one for each kind of work: transfer destination, storage buffer, vertex buffer.
@@ -625,7 +632,7 @@ has three usages, one for each kind of work: transfer destination, storage buffe
 A submission makes the host's earlier writes visible to the work it submits (the specification's "Host Write
 Ordering Guarantees", 1.4.357), so the copy needs no barrier before it; checked only by reading. A storage buffer's
 offset must be a multiple of `minStorageBufferOffsetAlignment`, which Vulkan allows to be at most 256 (the
-specification's table of required limits); 1024 is a multiple of 256, so the vertices' descriptor is aligned on any GPU.
+specification's table of required limits). 1024 is a multiple of 256, so the vertices' descriptor is aligned on any GPU.
 @end
 
 @figure buffer
@@ -640,7 +647,7 @@ A: 8 a stroke, 40 in all: 1280 bytes, from byte 1024 to byte 2303.
 
 **Also required.** The strokes' table as the README gives it: every check of the picture is worked out from it. The
 paint buffer device-local. The order of `Stroke`'s members: the `static_assert`s catch a size, not an order; checked
-only by reading it.
+only by reading.
 
 **Write** `Stroke`, `Vertex`, the two options, `"buffers"`, and the copy.
 
@@ -687,9 +694,14 @@ so the vertex shader passes them on as they are.
 
 ## Step 18 · The ribbons: a dispatch on the same buffer {think sim=15}
 
-In the app: a set of two storage buffers, both [[views]] of the paint buffer (the strokes from byte 0, the vertices
-from byte 1024); the compute pipeline, with a push constant of the section count; and each frame, after the copy, a
-barrier, then the dispatch. Its groups:
+In the app:
+
+- a set of two storage buffers, both [[views]] of the paint buffer (the strokes from byte 0, the vertices from byte
+  1024);
+- the compute pipeline, with a push constant of the section count;
+- each frame, after the copy, a barrier, then the dispatch.
+
+The dispatch's groups:
 
 ```
 uint32_t groupsX = (48 + 63) / 64;   // 1: 48 sections in one group of 64, 16 invocations idle
@@ -711,7 +723,7 @@ A: Stage 4 (run b01): "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader
 Q: The copy waited for at `CLEAR`, not `COPY`? Or at `COPY` with no access?
 A: The same hazard, stage 4 (runs b02, b03): a clear's stage covers no copy, and a write not made available is not seen.
 Q: Each cross-section's two vertices the other way round, right first?
-A: 1 of 7 (run b31): every triangle faces away and is culled; "The first stroke is drawn from the buffer" reads pixel (264, 173) as the canvas, rgb(242, 232, 213), and the other five strokes' checks fail with it.
+A: 1 of 7 (run b31): every triangle faces away and is culled. "The first stroke is drawn from the buffer" reads pixel (264, 173) as the canvas, rgb(242, 232, 213), and the other five strokes' checks fail with it.
 Q: Stroke 0 at u = 0: where is the middle, and how wide is the ribbon there?
 A: At `from`, (0.08, 0.30), since sin 0 = 0; the half width is 0.3 × 0.045 = 0.0135.
 
@@ -749,8 +761,13 @@ pixel (264, 173).
 
 ## Step 20 · The strokes: the buffer as vertex input {think sim=16}
 
-In the app: the draw pipeline, which reads its vertices from the paint buffer as a triangle strip; the second
-barrier, between the dispatch and the draw; and in the rendering, five draws, one a stroke, in order. The draws:
+In the app:
+
+- the draw pipeline, which reads its vertices from the paint buffer as a triangle strip;
+- the second barrier, between the dispatch and the draw;
+- in the rendering, five draws, one a stroke, in order.
+
+The draws:
 
 ```
 uint32_t perStroke = 2 * 48;                       // 96: vertices a stroke
@@ -760,16 +777,16 @@ uint32_t list = perStroke / 3;                     // 32: triangles the same ver
 ```
 
 **The contract.** After the dispatch, one buffer barrier on exactly the vertices' bytes, which makes the dispatch's
-writes visible to the draw's vertex reads; in the rendering, the paint buffer bound at byte 1024 and five draws of
-2 × sections vertices, stroke s from vertex 2 × sections × s, in the order 0 to 4, or 4 to 0 with `--reverse`.
+writes visible to the draw's vertex reads. In the rendering, the paint buffer bound at byte 1024, and five draws of
+2 × sections vertices. Stroke s from vertex 2 × sections × s, in the order 0 to 4, or 4 to 0 with `--reverse`.
 
 The pipeline says how a vertex is read from a buffer: one binding of stride 32 (one `Vertex`), and three attributes,
-each a location, the binding, a format and its offset in the vertex ([Lesson 21](lesson:21#step-16), Step 16), as the
-README gives them. `BindAsVertexBuffer` ([Lesson 21](lesson:21#step-26), Step 26) binds the paint buffer at byte 1024,
-where vertex 0 is, and `vkCmdDraw`'s first vertex counts from there. `TRIANGLE_STRIP`: each vertex and the two before
-it make a triangle, and Vulkan swaps the order of every second one so that all wind the same way
-([Lesson 22](lesson:22#step-3), Step 3). Within one rendering, draws are drawn in the order recorded, so each stroke is
-painted over the ones before: the painter's order.
+as the README gives them. Each is a location, the binding, a format and its offset in the vertex
+([Lesson 21](lesson:21#step-16), Step 16). `BindAsVertexBuffer` ([Lesson 21](lesson:21#step-26), Step 26) binds the
+paint buffer at byte 1024, where vertex 0 is, and `vkCmdDraw`'s first vertex counts from there. `TRIANGLE_STRIP`:
+each vertex and the two before it make a triangle, and Vulkan swaps the order of every second one so all wind the
+same way ([Lesson 22](lesson:22#step-3), Step 3). Within one rendering, draws are drawn in the order recorded, so
+each stroke is painted over the ones before: the painter's order.
 
 @byhand
 Q: This barrier's two sides, and its bytes?
@@ -777,7 +794,7 @@ A: From `COMPUTE_SHADER`, `SHADER_STORAGE_WRITE` (the dispatch) to `VERTEX_ATTRI
 Q: No barrier between the dispatch and the draw?
 A: Stage 4 (run b04), at each of the five draws: "vkCmdDraw(): READ_AFTER_WRITE hazard detected. vkCmdDraw reads vertex VkBuffer [...][paint], which was previously written by vkCmdDispatch."
 Q: The vertices made ready for `VERTEX_SHADER`'s storage reads? `VERTEX_ATTRIBUTE_INPUT` with no access? The barrier on the strokes' bytes? The barrier recorded before the dispatch?
-A: The same hazard each time (runs b05, b06, b07, b09): the wrong stage, nothing made visible, the wrong bytes, and a barrier that orders the work recorded before it, which did not yet include the dispatch.
+A: The same hazard each time (runs b05, b06, b07, b09): the wrong stage, nothing made visible, the wrong bytes, and a barrier ordering the work recorded before it, which did not yet include the dispatch.
 Q: The barrier on the whole buffer? Both barriers as `ALL_COMMANDS`, `MEMORY_WRITE` to `MEMORY_READ` and `MEMORY_WRITE`?
 A: All five stages pass (runs b08, b10): correct, and wider than they must be (Step 6).
 Q: The colour attribute at the brush's offset, 8? The binding's stride 16?

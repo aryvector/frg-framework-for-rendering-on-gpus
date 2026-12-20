@@ -15,13 +15,13 @@ open a hint, say which bit the first of the three splits must take, and why.
 # Before you start
 
 @outcome
-A frame described as passes, each saying which resources it reads and which it writes, and what the framework can work
-out from that alone: which pass must wait for which, an order that keeps every wait, which passes the frame does not
-need, how long each resource lives, and which resources can share one block of memory. Measured first, on the course's
-GPU: two images bound to one block of memory, used one after the other, at the same time, and in one pass. Your FRG
-gains six functions, in `RenderGraph.cpp`; 16 tests, none of which needs a GPU.
+A frame described as passes, each saying which resources it reads and which it writes. From that alone, the framework
+can work out which pass must wait for which and an order that keeps every wait. It also finds which passes the
+frame does not need, how long each resource lives, and which resources can share one block of memory. Measured first,
+on the course's GPU: two images bound to one block of memory, used one after the other, at the same time, and in one
+pass. Your FRG gains six functions, in `RenderGraph.cpp`; 16 tests, none of which needs a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each checked.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then five steps, each checked.
 
 @figure route
 
@@ -127,8 +127,8 @@ that demanded one order would fail a right answer.
 The order as declared is always valid here (Step 2), so a `TopologicalOrder` that returned 0, 1, 2 ... would pass every
 test too (`renders/mutations.out`, "9 order: the order as declared (passes)"). Kahn's algorithm is written to learn
 the general way to order a graph, the one an engine needs once its passes are not declared in an order that already
-works. Later, only fixit 65a (Lesson 66's warm-up) calls `TopologicalOrder`, and the course's Part 3 catalogue
-(`catalogues/part-3.html`, "What your engine can do after Part 3") shows it in an example; no later lesson's framework
+works. Later, only fixit 65a (Lesson 66's warm-up) calls `TopologicalOrder`. The course's Part 3 catalogue
+(`catalogues/part-3.html`, "What your engine can do after Part 3") shows it in an example. No later lesson's framework
 code calls it.
 @end
 
@@ -167,9 +167,9 @@ turns in the same bytes.
 **Where it sits.** Lives are measured along an order (Step 3), over the needed passes (Step 4). The memory plan comes
 from the lives.
 
-Over an order, a resource *lives* from the first position in the order at which a pass touches it to the last:
-positions in the order (0 for the first pass the order names), not the passes' numbers. Over the needed passes of
-Step 4, in the order declared, the answer's `ResourceLifetimes` and `AssignMemorySlots` give:
+Over an order, a resource *lives* from the first position at which a pass touches it to the last. These are positions
+in the order (0 for the first pass the order names), not the passes' numbers. Over the needed passes of Step 4, in the
+order declared, the answer's `ResourceLifetimes` and `AssignMemorySlots` give:
 
 @terminal renders/make.out 31-38
 
@@ -199,14 +199,14 @@ these rules: [Lesson 98](lesson:98#step-3) measures exactly that (its Step 3), a
 ## Step 6 · Measured: two images in one block of memory {background}
 
 What sharing one block of memory does, in plain Vulkan (`renders/measure65.cpp`). A and B are two images of 16 × 16
-pixels, four bytes each, both bound at offset 0 of one block of memory: binding says which bytes are an image's
+pixels, four bytes each, both bound at offset 0 of one block of memory. Binding says which bytes are an image's
 ([Lesson 11](lesson:11#step-1), Step 1, binds a buffer), so A's bytes are B's. The commands are clears
-(`vkCmdClearColorImage`, every pixel set to one colour), copies, and barriers: a *barrier* is a command between two
+(`vkCmdClearColorImage`, every pixel set to one colour), copies, and barriers. A *barrier* is a command between two
 others that makes the second wait for the first, and [[moves]] an image to its next layout
 ([Lesson 26](lesson:26#step-2), Step 2).
 
-The program turns on *synchronization validation* (Lesson 26, Step 2): the part of the validation layer, off unless
-asked for, that tracks the reads and writes of the GPU's commands and reports two that nothing orders. It hears the
+The program turns on *synchronization validation* (Lesson 26, Step 2). This part of the validation layer, off unless
+asked for, tracks the reads and writes of the GPU's commands and reports two that nothing orders. It hears the
 layer through its own messenger, which takes errors only and answers `VK_FALSE`, so a reported call still goes on. Run
 on the course's GPU, lavapipe (llvmpipe, a GPU in software), with validation layer 1.4.357:
 
@@ -217,19 +217,19 @@ on the course's GPU, lavapipe (llvmpipe, a GPU in software), with validation lay
 - **In turn** ("A's life, then B's"): right. A read red at the end of its life, B blue at the end of its own. A read
   again after B was written gives blue: A's bytes are B's now, and A, past its last use, has no value of its own.
   Between A's last use, a copy out of it, and B's first, a barrier [[moved]] B from the layout `UNDEFINED` (its old
-  contents do not matter) with every transfer as its source stage, so B's clear could start only after that copy. That
-  follows from the barrier's stages, checked only by reading: no run here leaves this barrier out. Which barrier each
-  edge needs is [Lesson 66](lesson:66)'s subject.
-- **At once** ("alive at once"): A, cleared red, read blue: B's clear, which ran after A's, wrote over the same bytes.
-  The layer said nothing, its synchronization checks included. Two resources alive at once in one slot give a wrong
-  picture and no error.
+  contents do not matter). The barrier's source stage was every transfer, so B's clear could start only after that
+  copy. That follows from the barrier's stages, checked only by reading: no run here leaves this barrier out. Which
+  barrier each edge needs is [Lesson 66](lesson:66)'s subject.
+- **At once** ("alive at once"): A, cleared red, read blue, because B's clear, which ran after A's, wrote over the
+  same bytes. The layer said nothing, its synchronization checks included. Two resources alive at once in one slot
+  give a wrong picture and no error.
 - **In one pass** ("one pass"): one copy reading A and writing B, B being A [[moved]] down one row. The three rows read
-  were right, and the layer said nothing. The specification forbids it, in the words layer 1.4.357 carries for
+  were right, and the layer said nothing. The specification forbids it. Layer 1.4.357 quotes the specification for
   VUID-vkCmdCopyImage-pRegions-00124: "The union of all source regions, and the union of all destination regions,
   specified by the elements of pRegions, must not overlap in memory". This driver's copy coped; nothing promises that
   another's will. That is why `CanAlias` counts two lives that meet at one pass as an overlap.
 - **The checks at work** ("the synchronization check"): A cleared, then copied out with no barrier between, on one
-  image: the layer reports `SYNC-HAZARD-READ-AFTER-WRITE` (its whole message is in `renders/words.out`). So the
+  image. The layer reports `SYNC-HAZARD-READ-AFTER-WRITE` (its whole message is in `renders/words.out`). So the
   checks were on in every case; they reported nothing when the two uses were of two images sharing their bytes.
 
 # Part 2 · Where the code goes
@@ -311,7 +311,7 @@ Two passes can share several resources. How do you make sure the earlier pass go
 
 ## Step 9 · An order, and checking one {think sim=9} `std::vector<uint32_t> TopologicalOrder(const std::vector<PassDescription>& passes);   bool OrderIsValid(const std::vector<PassDescription>& passes, const std::vector<uint32_t>& order);`
 
-`TopologicalOrder` is Step 3's Kahn's algorithm over the edges `DependenciesOf` gives. `OrderIsValid` says whether a
+`TopologicalOrder` is Kahn's algorithm (Step 3) over the edges `DependenciesOf` gives. `OrderIsValid` says whether a
 list is an order at all; the tests check the first with the second, so they share a step. `passes` is Step 8's
 three-pass frame:
 
@@ -350,7 +350,7 @@ Q: An `OrderIsValid` that skips an entry that is no pass, rather than refusing t
 A: false anyway: `lighting`, never placed, stays at position 0, not after its dependencies. So no test can see this
 mistake.
 
-**Also required.** An entry is checked to be below the number of passes before it is used as an index: without that,
+**Also required.** An entry is checked to be below the number of passes before it is used as an index. Without that,
 `{0, 1, 7}` reaches past the end of a vector, undefined behaviour no test can be trusted to catch. Checked only by
 reading.
 
@@ -571,11 +571,18 @@ A resource that touches another at one pass gets another slot | by first use, st
 were run through `TestEngine.bat 65` (`renders/mutations.py`, `renders/mutations.out`). The [[reference]] engine's own
 `TopologicalOrder` is written another way, so the script first puts this page's in its place. 32 fail at least one of
 the 16 tests. The 8 marked "(passes)" pass all 16. Four of them break a rule no test reaches, which the steps call
-"checked only by reading": `ReadWrite` not counted as a write, and write after write not counted as an edge (both
-Step 8); no entry at all when no pass uses a resource (Step 11); `std::sort` for `std::stable_sort` (Step 12). The
-other four are no mistake the tests could see: `>` for `>=` in `OrderIsValid`, since a pass is never its own
-dependency; an entry out of range skipped (Step 9); a slot checked against its last resource only, since resources
-taken by first use end in turn in their slot; and `TopologicalOrder` returning the order as declared (Step 3).
+"checked only by reading":
+
+- `ReadWrite` not counted as a write, and write after write not counted as an edge (both Step 8);
+- no entry at all when no pass uses a resource (Step 11);
+- `std::sort` for `std::stable_sort` (Step 12).
+
+The other four are no mistake the tests could see:
+
+- `>` for `>=` in `OrderIsValid`, since a pass is never its own dependency;
+- an entry out of range skipped (Step 9);
+- a slot checked against its last resource only, since resources taken by first use end in turn in their slot;
+- `TopologicalOrder` returning the order as declared (Step 3).
 @end
 
 @box At work

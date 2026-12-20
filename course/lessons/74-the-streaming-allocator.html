@@ -86,12 +86,12 @@ Step 9 gives its reason for. The first line before the loop, <code>first</code>,
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 74 · The streaming allocator
 
   13 of 13 passing.</code></pre></div>
-<p>The decisions a streamer makes each frame, before it frees or loads anything: whether a load fits in a memory budget,
-what to evict for it, whether it can ever fit, and which mip level is worth loading at all; and the budget the device
-itself reports. Measured first: the course's GPU's own budget as memory is allocated and written; a model, run on the
-CPU, of a camera swinging along a row of textures; and the bytes of each level of a texture. Your FRG gains seven
+<p>What a streamer decides each frame, before freeing or loading anything: whether a load fits in a memory budget, what
+to evict for it, whether it can ever fit, which mip level is worth loading. And the budget the device itself
+reports. Measured first: the budget the course's GPU reports as memory is allocated and written. Then a model, run on
+the CPU, of a camera swinging along a row of textures, and the bytes of each level of a texture. Your FRG gains seven
 functions, in <code>Streaming.cpp</code>; 13 tests, one of which needs a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
 checked.</p>
 <div class="fig"><!-- diagram:l74-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -171,10 +171,10 @@ that does not needs room: something resident must go, an
   <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">a load of 301 would not fit: only 300 may be evicted, so nothing is, and the load is refused</text>
   <text x="20" y="242" text-anchor="start" font-size="12" fill="#2D3748">a load of 401 never fits: it is larger than the whole budget</text>
 </svg></div>
-<p>Item 4 was used by this frame, which the GPU is about to draw or still drawing: it is <em>in flight</em>, its memory still
-to be read, so it cannot go (Step 4 counts that, and says why the oldest goes first). A load of 301 cannot fit
-with all three others evicted, and a load of 401 never fits: either is refused before anything is evicted for it, or
-the evictions were for nothing (Step 3 counts them). And the level a texture is loaded at decides what the load costs in
+<p>Item 4 was used by this frame, which the GPU is about to draw or still drawing. It is <em>in flight</em>, its memory still to
+be read, so it cannot go (Step 4 counts that, and says why the oldest goes first). A load of 301 cannot fit with all
+three others evicted, and a load of 401 never fits. Either is refused before anything is evicted for it, or the
+evictions were for nothing (Step 3 counts them). And the level a texture is loaded at decides what the load costs in
 the first place (Step 5).</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Measured: the device's own budget</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
@@ -187,10 +187,10 @@ the first place (Step 5).</p>
 (Lesson 10, Step 27).
 The extension <code>VK_EXT_memory_budget</code> gives two numbers for each heap. The specification (Vulkan-Docs 1.4.357) calls the
 budget "a rough estimate of how much memory the process can allocate from that heap before allocations may fail or
-cause performance degradation", and the usage "an estimate of how much memory the process is currently using in that
+cause performance degradation". The usage is "an estimate of how much memory the process is currently using in that
 heap".</p>
-<p>A program asks on the course's GPU, with validation layer 1.4.357 on: first on a device made without the
-extension, then on one made with it, while it allocates 64 MiB and then 256 MiB, writes each, and frees both. Beside
+<p>A program asks on the course's GPU, with validation layer 1.4.357 on. First it asks a device made without the
+extension, then one made with it, while it allocates 64 MiB and then 256 MiB, writes each, and frees both. Beside
 each answer it reads the machine's memory just before and just after the query: <code>total</code>, Windows' physical memory, and
 <code>available</code>, what of it is free for programs now. The numbers change on every run, so the program prints only how they
 compare (all it printed is in <a href="renders/74/make.out"><code>renders/make.out</code></a>):</p>
@@ -215,8 +215,8 @@ compare (all it printed is in <a href="renders/74/make.out"><code>renders/make.o
     after freeing both:    size = total: yes; budget = size: yes;
                              usage = total - available: yes
     the layer: nothing</code></pre>
-<p>The course's GPU is lavapipe (llvmpipe, a GPU in software that runs on the CPU, Vulkan 1.4.318), and its one heap is
-the machine's memory: its size is <code>total</code>, and its budget is that size at every point. Its usage is <code>total</code> minus
+<p>The course's GPU is lavapipe (llvmpipe, a GPU in software that runs on the CPU, Vulkan 1.4.318). Its one heap is the
+machine's memory: its size is <code>total</code>, and its budget is that size at every point. Its usage is <code>total</code> minus
 <code>available</code>: what every program on the machine is using, not this process alone. So this budget is no guide to what a
 streamer should spend. The rest of the lesson works with a budget the streamer chooses itself.</p>
 <p>The layer reported no error ("the layer: nothing": the program's own messenger prints each error and lets the call go
@@ -307,10 +307,10 @@ of the distance from the camera, in textures; the priority is that size.</p></de
 <h3><span class="num">Step 4</span>In flight, counted in frames</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Lesson 36's frame loop kept two <em>frame slots</em> (Step 4 there): two command buffers and two fences, used in turn. A
-fence is the flag the GPU sets when a submission has finished (Lesson 15, Step 4). With two frames in flight the GPU draws frame k while the CPU
-records frame k + 1, and frame k + 2, which takes frame k's slot again, first waits for frame k's fence. Lesson 41,
-Step 4 drew the rule from that: a slot last read by frame k may be handed out again from frame k + 2, because a frame's
-<code>Acquire</code> comes after that frame's fence wait.</p>
+fence is the flag the GPU sets when a submission has finished (Lesson 15, Step 4). With two frames in flight the GPU
+draws frame k while the CPU records frame k + 1, and frame k + 2, which takes frame k's slot again, first waits for
+frame k's fence. Lesson 41, Step 4 drew the rule from that. A slot last read by frame k may be handed out again from
+frame k + 2, because a frame's <code>Acquire</code> comes after that frame's fence wait.</p>
 <p>An item is the same. At frame 1000, with 2 frames in flight:</p>
 <table>
 <thead>
@@ -340,7 +340,7 @@ Step 4 drew the rule from that: a slot last read by frame k may be handed out ag
 </table>
 <p>So an item is in flight while its last-used frame plus the frames in flight is above this frame's number:
 <code>lastUsedFrame + framesInFlight &gt; currentFrame</code>. With 0 frames in flight, nothing is. The framework's own loop keeps one
-frame in flight by default (<a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19: each frame waits for the one before), so an app on
+frame in flight by default (<a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19: each frame waits for the one before). So an app on
 it passes 1; a loop with two frames in flight passes 2. The number is the caller's, which is why every function here
 takes it.</p>
 <p>The items that may go are evicted in an order that never changes. The least recently used first: an item no frame has
@@ -561,7 +561,7 @@ EvictionPlan over = ChooseEvictions(resident, 300u, 50u, 1000u, 2u);   // over: 
 </code></pre>
 <p><strong>The contract.</strong> The room is the budget minus <code>ResidentBytes</code>, or 0 when that is more; with room enough, the load fits
 with nothing evicted. Otherwise, when <code>CanEverFit</code> says no or <code>EvictableBytes</code> is below what is short, it does not fit
-and nothing is evicted; else Step 4's order is taken, among the items not in flight, until what is short is freed.</p>
+and nothing is evicted. Else, Step 4's order is taken among the items not in flight, until what is short is freed.</p>
 <p>Further cases, all from the tests:</p>
 <table>
 <thead>
@@ -634,7 +634,7 @@ and nothing is evicted; else Step 4's order is taken, among the items not in fli
 lower <span class="no-term">id</span>, though 6 comes first in the list. For 100 more, {5}.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version with no room check: it works out what is short at once. What does <code>room</code> become?</p><details><summary>The answer</summary><p>does not fit, nothing evicted. 400 + 100 − 800 wraps round to just under 2^64, more than can ever be evicted. "Nothing is evicted when there is already room" fails.</p></details></li><li><p>A version whose room is <code>budgetBytes - ResidentBytes(resident)</code>, as it is. What does <code>over</code> become?</p><details><summary>The answer</summary><p>fits, nothing evicted: 300 − 400 wraps round to a room just under 2^64. The budget stays 100 over. "A budget already overspent frees the overspend too" fails.</p></details></li><li><p>A version whose short is the bytes needed minus the room. What does <code>over</code> become?</p><details><summary>The answer</summary><p>fits; evict {3}: 50 short, so one item. 350 stay resident in a budget of 300. The same test fails.</p></details></li><li><p>A version without the <code>CanEverFit</code> question. Which row of the table changes?</p><details><summary>The answer</summary><p>The last: what is short wraps round to 0, 300 evictable is not below 0, and the plan says "fits" with nothing evicted. "A load that cannot fit evicts nothing" fails.</p></details></li><li><p>A version that takes candidates until the bytes freed reach <code>neededBytes</code>, not what is short. The second row?</p><details><summary>The answer</summary><p>evict {3, 1}: 200 freed where 100 was short, one item too many. "Enough items are taken to make the room, and no more" fails.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Only the items not in flight are candidates. An in-flight item left among them sorts after every
-item not in flight, and the refusal before has made sure those are enough, so no test sees it: checked only by reading
+item not in flight, and the refusal before has made sure those are enough. So no test sees it: checked only by reading
 (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>, "candidates: in flight too (passes)").</p>
 <p><strong>Write</strong> <code>ChooseEvictions</code>.</p>
 <details><summary>Need a reminder? Unsigned numbers wrap round</summary><p>A <code>uint64_t</code> has no negative values: arithmetic on it goes round modulo 2^64.
@@ -644,7 +644,7 @@ when the result could go below 0.</p></details>
 length, then alphabetically: <code>[](const std::string&amp; a, const std::string&amp; b) { if (a.size() != b.size()) return a.size()
 &lt; b.size(); return a &lt; b; }</code>.</p></details>
 <details><summary>Deeper: an upgrade asks for the difference</summary><p>How a caller uses <code>ChooseEvictions</code>, not code in it. A texture already resident at a coarser level and wanted sharper
-costs only the new level's bytes minus the old: the caller passes that as <code>neededBytes</code>, and leaves the texture in
+costs only the new level's bytes minus the old. The caller passes that as <code>neededBytes</code>, and leaves the texture in
 <code>resident</code> with this frame as its <code>lastUsedFrame</code>. It is on screen, so that is true; with at least 1 frame in flight it
 is then in flight, and never chosen to make room for itself (the header's comment on <code>ChooseEvictions</code> says so). Step
 3's model does the same.</p></details>
@@ -795,7 +795,7 @@ the heap's <code>size</code>, its <code>heapBudget</code> and its <code>heapUsag
 are heaps ("the number of valid elements in the memoryHeaps array", the specification, Vulkan-Docs 1.4.357); past
 that count the budgets and usages "must be zero".</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The budget structure left off the <code>pNext</code>. What is <code>h.budget</code>?</p><details><summary>The answer</summary><p>0: nothing fills it. The test expects every budget above 0, and its check <code>(*heaps)[h].budget &gt; 0u</code> fails with 0 on the left (<a href="renders/74/keep_chain.txt"><code>renders/keep_chain.txt</code></a>).</p></details></li><li><p>A loop with <code>&lt;=</code> for <code>&lt;</code> over the heap count. How many <code>HeapBudget</code>s come back?</p><details><summary>The answer</summary><p>2, one past the last heap. The test expects as many as <code>vkGetPhysicalDeviceMemoryProperties</code> lists, 1, and fails.</p></details></li><li><p>The usage put in the budget's place. What does the test say?</p><details><summary>The answer</summary><p>It passes: on this GPU the usage is above 0 and below the heap's size, and the test asks only that a budget be above 0 and at most the heap's size. The budget is checked only by reading.</p></details></li></ol></div>
-<p><strong>Also required.</strong> <code>FeatureUnsupported</code> when the extension is missing: the course's GPU has it, so no test here reaches
+<p><strong>Also required.</strong> <code>FeatureUnsupported</code> when the extension is missing. The course's GPU has it, so no test here reaches
 that branch, and a version without the check passes: checked only by reading. A check that wrongly answers
 "unsupported" is caught, because the test looks for the extension itself and runs whenever it is there. Asked on every
 call, nothing kept: the test asks once, so checked only by reading too (<a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>).</p>
@@ -861,16 +861,24 @@ here to measure a budget that changes.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>31 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of Steps 7 to 10,
 were run through <code>TestEngine.bat 74</code> (<a href="renders/74/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/74/mutations.out"><code>renders/mutations.out</code></a>). 26 fail at least one of the 13
 tests, and none crashed the run. The 5 marked "(passes)" pass all 13, and each breaks a rule the steps call "checked
-only by reading": in-flight items left among the candidates (Step 8); no early return for 0 levels (Step 9); and three
-of Step 10: no check for the extension, the usage reported as the budget, and an answer kept from the first call. Two
-runs are kept whole: <a href="renders/74/keep_chain.txt"><code>renders/keep_chain.txt</code></a> (the budget structure not chained) and <a href="renders/74/keep_floor.txt"><code>renders/keep_floor.txt</code></a> (no floor
-of 1). Their INFO lines name <code>Reference.cpp</code>, the file the reference engine's code was in; a log line names the file
-and line that wrote it (Lesson 05's <code>LogInfo</code>), so in your own run they name your own files.</p></details>
+only by reading":</p>
+<ul>
+<li>in-flight items left among the candidates (Step 8);</li>
+<li>no early return for 0 levels (Step 9);</li>
+<li>three of Step 10: no check for the extension, the usage reported as the budget, and an answer kept from the first
+  call.</li>
+</ul>
+<p>Two runs are kept whole: <a href="renders/74/keep_chain.txt"><code>renders/keep_chain.txt</code></a> (the budget structure not chained) and <a href="renders/74/keep_floor.txt"><code>renders/keep_floor.txt</code></a> (no
+floor of 1). Their INFO lines name <code>Reference.cpp</code>, the file the reference engine's code was in. A log line names the
+file and line that wrote it (Lesson 05's <code>LogInfo</code>), so in your own run they name your own files.</p></details>
 <div class="box"><span class="box-title">At work</span><p>This is the course's own summary of how a streamer in an engine decides; it was not checked against any engine's
-source or documentation. A budget the engine sets, below what the device reports, so the driver and other programs
-keep room; requests sorted by what the frame needs most; evictions decided as a whole, oldest first, never anything a
-frame in flight uses; and the level chosen from the size on screen, so that most textures in a frame are loaded far
-from level 0.</p></div>
+source or documentation.</p>
+<ul>
+<li>A budget the engine sets, below what the device reports, so the driver and other programs keep room.</li>
+<li>Requests sorted by what the frame needs most.</li>
+<li>Evictions decided as a whole, oldest first, never anything a frame in flight uses.</li>
+<li>The level chosen from the size on screen, so that most textures in a frame are loaded far from level 0.</li>
+</ul></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 

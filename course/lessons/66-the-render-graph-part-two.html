@@ -81,11 +81,11 @@ of what a graph knows, so a blend declared as a plain write loses the pass under
 
   14 of 14 passing.</code></pre></div>
 <p>Lesson 65 worked out which pass waits for which. This lesson works out what the wait is: the barrier between two uses
-of one image, from what each pass does with it. A table from each use to its stages, accesses and layout; whether two
-uses need a barrier at all; the barrier itself; and whether a barrier written by hand is wider than it needs to be.
-Measured first, on the course's GPU (Mesa's lavapipe, a GPU in software): the rows a first draft gets wrong. Your
+of one image, from what each pass does with it. A table from each use to its stages, accesses and layout. Whether two
+uses need a barrier, the barrier itself, and whether a barrier written by hand is wider than it needs to be. Measured
+first, on the course's GPU (Mesa's lavapipe, a GPU in software): the rows a first draft gets wrong. Your
 <code>RenderGraph.cpp</code> gains four functions; 14 tests, none of which needs a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.</p>
 <div class="fig"><!-- diagram:l66-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l66-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -130,9 +130,9 @@ needs a barrier, with every field filled in.</p>
 <p><strong>Where it sits.</strong> A <em>barrier</em> (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2) is a command between two others that makes the
 second wait for the first. It has two halves (<a href="26-images-and-layouts.html#step-3">Lesson 26</a>, Step 3):</p>
 <ul>
-<li>the <em>source half</em>: the <em>stages</em> that must finish, a stage being one part of the GPU's work (<code>COPY</code> for copies,
-  <code>FRAGMENT_SHADER</code>), and the writes among them to make <em>available</em>, out of the GPU's caches; each write is named by
-  an <em>access</em>, one kind of read or write (<code>TRANSFER_WRITE</code>, <code>SHADER_SAMPLED_READ</code>);</li>
+<li>the <em>source half</em>: the <em>stages</em> that must finish, and the writes among them to make <em>available</em>, out of the GPU's
+  caches. A stage is one part of the GPU's work (<code>COPY</code> for copies, <code>FRAGMENT_SHADER</code>). Each write is named by an
+  <em>access</em>, one kind of read or write (<code>TRANSFER_WRITE</code>, <code>SHADER_SAMPLED_READ</code>);</li>
 <li>the <em>destination half</em>: the stages that must wait, and the accesses that must see those writes.</li>
 </ul>
 <p>For an image it also <span class="no-term">moves</span> it from one <em>layout</em> (how its memory is arranged for one kind of use) to the next.
@@ -295,7 +295,7 @@ depth attachment's load and store: at the early and the late fragment tests.</p>
 <p><strong>What it is for.</strong> A barrier where none is needed makes work wait for nothing; none where one is needed is a hazard.</p>
 <p><strong>Where it sits.</strong> Between two rows of the table: Step 8 answers it from them, before Step 9 builds the barrier.</p>
 <p>A first draft could say "none" for the same usage twice: nothing changes, it seems. Two copies into one image with
-nothing between them, then two copies out of it; then a copy out followed by a change of layout for sampling, its
+nothing between them, then two copies out of it. Then a copy out followed by a change of layout for sampling, its
 source half naming no stage, and the same with the copy's stage:</p>
 <pre><code>7. copied into twice, no barrier between:
     the layer: SYNC-HAZARD-WRITE-AFTER-WRITE
@@ -451,8 +451,8 @@ read, and <code>SHADER_WRITE</code> for the storage write.</p>
 <p><code>kReadAccesses</code> and <code>kWriteAccesses</code>, given in the header, are the reads and the writes the table uses, with
 <code>MEMORY_READ</code> in the first and <code>MEMORY_WRITE</code> in the second.</p>
 <details><summary>Deeper: the registry&#x27;s own lists</summary><p>The registry of 1.4.357 (<code>vk.xml</code>, quoted in <a href="renders/66/spec357.txt"><code>renders/spec357.txt</code></a>) gives each wide bit's list. <code>ALL_GRAPHICS</code> also
-stands for the vertex, tessellation, geometry, task and mesh shader stages and more; <code>SHADER_READ</code> also for the ray
-tracing binding table read and one vendor's tile attachment read; <code>SHADER_WRITE</code> also for that vendor's tile
+stands for the vertex, tessellation, geometry, task and mesh shader stages and more. <code>SHADER_READ</code> also stands for the
+ray tracing binding table read and one vendor's tile attachment read, and <code>SHADER_WRITE</code> for that vendor's tile
 attachment write. For <code>SHADER_WRITE</code> the synchronization chapter's own text is shorter: it "is equivalent to
 VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT" (<a href="renders/66/spec357.txt"><code>renders/spec357.txt</code></a>); this page follows the registry's list. The table uses
 none of the extra bits, so Step 10 counts each wide bit as the table's bits only, which gives the same answers under
@@ -956,8 +956,8 @@ were run through <code>TestEngine.bat 66</code> (<a href="renders/66/mutations.p
 tests. The one marked "(passes)" is Step 10's last By-hand question: <code>ALL_GRAPHICS</code> counted as the vertex shader stage
 too, a stage no row of the table has.</p></details>
 <div class="box"><span class="box-title">At work</span><p>In an engine with a render graph, a table like this is where much of its barrier knowledge lives: a pass names its
-usages, and every barrier of every frame comes from the rows. A wrong row is wrong in every frame that uses it, which is
-also why it is cheap to find: a test of the row, as here, or synchronization validation, which found the missing
+usages, and every barrier of every frame comes from the rows. A wrong row is wrong in every frame that uses it. That is
+also why it is cheap to find: a test of the row, as here, or synchronization validation. Validation found the missing
 accesses and stages of Steps 2 and 3. It says nothing of a barrier that orders nothing: Step 4's barrier of zeros drew
 no message.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>

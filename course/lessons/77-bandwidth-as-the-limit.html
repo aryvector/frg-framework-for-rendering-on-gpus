@@ -112,14 +112,14 @@ Lesson 77b · Bandwidth as the limit: rows, columns and a tile
   All five stages passed for app 77b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
 <p>Every kernel is held back by one of two things: how fast the GPU <span class="no-term">moves</span> bytes, or how fast it does arithmetic. Which
-one depends on how much arithmetic the kernel does for each byte it <span class="no-term">moves</span>. Measured first, on the course's GPU: how
-many bytes and how much arithmetic a second it reaches, where the one stops being the limit, what a loop count the
-compiler cannot see costs, and what packing the data does. Then two apps on your framework, and <code>RunApps</code> checks both.
+one depends on how much arithmetic the kernel does for each byte it <span class="no-term">moves</span>. Measured first, on the course's GPU: the
+bytes and arithmetic a second it reaches, and where the one stops being the limit. Also the cost of a loop count
+the compiler cannot see, and what packing the data does. Then two apps on your framework, and <code>RunApps</code> checks both.
 App A stores one gradient three ways, as floats, as bytes and as BC1 blocks, reads each whole and times it: fewer
 bytes, and not the time they promise. App B blurs a plaid along its rows and along its columns, reading each texel 17
 times or, through a tile in shared memory, 1.25 times, and times the four ways. Both apps check that the work was done
 before they show its time.</p>
-<p><strong>Time:</strong> about three hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+<p><strong>Time:</strong> about three hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.</p>
 <div class="fig"><!-- diagram:l77-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -270,11 +270,11 @@ flat for this kernel, and Step 3 shows why.</p>
 <p>That 29.89 GB/s is what this kernel reached reading one float an invocation: its bytes roof, not the GPU's. Step 4
 measures the same GPU <span class="no-term">moving</span> 34.59 GB/s with <code>vec4</code> loads, and against that roof the meeting point would be at
 8.2. A roofline is drawn for a kernel and the way it reads, not for the GPU alone. The course's GPU is the CPU
-(<a href="06-device-and-features.html">Lesson 06</a>): a GPU with memory of its own <span class="no-term">moves</span> many times these bytes and does many times these FLOPs,
+(<a href="06-device-and-features.html">Lesson 06</a>). A GPU with memory of its own <span class="no-term">moves</span> many times these bytes and does many times these FLOPs,
 and its meeting point is elsewhere; none was measured here.</p>
 <p>Times are not the same twice. The program ran twice on the same day, each time with the machine kept free of the
-course's other builds and runs (<a href="renders/77/make-again.out"><code>renders/make-again.out</code></a> is the other run): the layer said nothing again, and each
-time of the second run is between 0.66 and 1.51 times the one above. Its roofs, 29.93 GB/s and 317.22 GFLOP/s, meet
+course's other builds and runs (<a href="renders/77/make-again.out"><code>renders/make-again.out</code></a> is the other run). In the second run the layer said nothing
+again, and each time is between 0.66 and 1.51 times the one above. Its roofs, 29.93 GB/s and 317.22 GFLOP/s, meet
 at 10.6. This page reasons from <a href="renders/77/make.out"><code>renders/make.out</code></a>; Step 5 looks at how much a time changes from run to run.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: a count the compiler cannot see</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
@@ -308,15 +308,14 @@ compiles it (<code>GALLIVM_DEBUG=ir</code>; <a href="renders/77/compiled.py"><co
   pushed       256  yes        4     7     0  yes
   pushed      1024  yes        4     7     0  yes</code></pre>
 <p><code>fmul</code> and <code>fadd</code> are NIR's multiply and add of floats, and <code>ffma</code> its fused multiply-add. With the count in the code,
-at 4, 16 and 64 FMAs, the loop is gone: every multiply and add is written out, one after another (the three adds more
-than the multiplies add the <code>vec4</code>'s four components into the one float the kernel writes, at the end). At 256 and
-1024 a loop remained whose body is one <code>vec4</code> fma, four multiplies and four adds a pass, as it did with the count
-pushed at every count. So the count the compiler could see paid where it let the loop be written out: at 16 and 64
-FMAs the known count was 1.9 to 5.6 times as fast in the two runs (at 4, 1.09 and 1.65 times). Where a loop stayed in
-both, at 256 and 1024, the two took about the same time: the pushed kernel 0.88 to 1.07 of the other's in the two
-runs.</p>
-<p>The two loops still differ (<a href="renders/77/loops.py"><code>renders/loops.py</code></a> prints both at 256 FMAs, <a href="renders/77/loops.out"><code>renders/loops.out</code></a>): the pushed one reads the
-push constant again (<code>@load_ubo</code> in this print) and tests the count before each pass, at the top of the loop; the
+at 4, 16 and 64 FMAs, the loop is gone: every multiply and add is written out, one after another. At the end, the three
+adds more than the multiplies add the <code>vec4</code>'s four components into the one float the kernel writes. At 256 and 1024
+a loop remained whose body is one <code>vec4</code> fma, four multiplies and four adds a pass, as it did with the count pushed at
+every count. So the count the compiler could see paid where it let the loop be written out. At 16 and 64 FMAs the
+known count was 1.9 to 5.6 times as fast in the two runs; at 4, 1.09 and 1.65 times. Where a loop stayed in both, at
+256 and 1024, the two took about the same time: the pushed kernel 0.88 to 1.07 of the other's in the two runs.</p>
+<p>The two loops still differ (<a href="renders/77/loops.py"><code>renders/loops.py</code></a> prints both at 256 FMAs, <a href="renders/77/loops.out"><code>renders/loops.out</code></a>). The pushed one reads
+the push constant again (<code>@load_ubo</code> in this print) and tests the count before each pass, at the top of the loop. The
 other compares its counter with a number it knows, 64, after each pass. What these differences cost is past this
 print: the machine code made from the two was not printed. The two kernels also differ in two smaller ways, an
 <code>int</code> loop counter against a <code>uint</code>, and a pushed range of 16 bytes against 24; neither was measured on its own. A
@@ -329,7 +328,7 @@ words of the Vulkan proposal for <code>VK_KHR_shader_fma</code>.)</p>
 <div class="bite" id="step-4" data-title="Step 4 · Measured: fewer bytes, not less time">
 <h3><span class="num">Step 4</span>Measured: fewer bytes, not less time</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>16 Mi elements of four values each, read and written as <code>vec4</code> floats, 32 bytes an element; then the same values
+<p>16 Mi elements of four values each, read and written as <code>vec4</code> floats, 32 bytes an element. Then the same values
 packed into one <code>uint</code> of 8-bit values, 8 bytes an element, with <code>unpackUnorm4x8</code> and <code>packUnorm4x8</code> around the
 arithmetic. The arithmetic was not the same in both: the <code>vec4</code> kernel adds 1 to each value, the packed one multiplies
 each by 0.5 and adds 0.25:</p>
@@ -354,10 +353,13 @@ back most of what its bytes saved: Step 1's rule, fewer bytes do not help a kern
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Steps 2 to 4 measured kernels on buffers, in a program of their own. The two apps ask the same of images: what a read
 of them costs, and what fewer bytes, or fewer reads, buy.</p>
-<p><strong>App A, one gradient in three formats.</strong> A gradient of 2048 by 2048 texels is stored three times: as
-<code>R32G32B32A32_SFLOAT</code>, four floats a texel; as <code>R8G8B8A8_UNORM</code>, four bytes a texel, each value rounded to 8 bits
-(<a href="49-formats-and-their-rules.html">Lesson 49</a>); and as <code>BC1_RGB_UNORM_BLOCK</code>, 8 bytes for each block of 4 by 4 texels
-(<a href="51-compressed-formats.html">Lesson 51</a>), packed by the app on the CPU:</p>
+<p><strong>App A, one gradient in three formats.</strong> A gradient of 2048 by 2048 texels is stored three times:</p>
+<ul>
+<li>as <code>R32G32B32A32_SFLOAT</code>, four floats a texel;</li>
+<li>as <code>R8G8B8A8_UNORM</code>, four bytes a texel, each value rounded to 8 bits (<a href="49-formats-and-their-rules.html">Lesson 49</a>);</li>
+<li>as <code>BC1_RGB_UNORM_BLOCK</code>, 8 bytes for each block of 4 by 4 texels (<a href="51-compressed-formats.html">Lesson 51</a>), packed by the app on
+  the CPU.</li>
+</ul>
 <div class="fig"><!-- diagram:l77-bytes -->
 <svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l77-bytes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -420,9 +422,9 @@ can have, so that the read is what takes the time. The app times each read, and 
 then the apps use the CPU's clock, read before a run is submitted and after its fence has been waited for. That time
 holds more than the dispatch: the recording, the submission and the wait are in it too. Each format's read runs once
 without being timed, then five times; the <dfn id="term-median" data-forms="medians" data-def="The middle value of a sorted list: half the values are at most it, half at least.">median</dfn>
-of the five is shown. Why, measured with the finished app and one more log line a format (<a href="renders/77/first_run.out"><code>renders/first_run.out</code></a>),
-three runs of the app, with the machine kept free of the course's other builds and runs (the first line is how many
-logical processors the CPU has):</p>
+of the five is shown. Why, measured in three runs of the finished app with one more log line a format
+(<a href="renders/77/first_run.out"><code>renders/first_run.out</code></a>), the machine kept free of the course's other builds and runs. The first line is how many
+logical processors the CPU has:</p>
 <pre><code>12 logical processors
 == run 1 of the app
 exit: 0
@@ -439,7 +441,7 @@ exit: 0
 R32G32B32A32_SFLOAT: the first run 53.31 ms; the timed runs, in order: 2.67 2.84 2.49 2.93 3.24 ms
 R8G8B8A8_UNORM: the first run 14.74 ms; the timed runs, in order: 2.84 2.29 1.71 1.67 1.95 ms
 BC1_RGB_UNORM_BLOCK: the first run 19.71 ms; the timed runs, in order: 2.30 2.16 2.40 2.70 2.63 ms</code></pre>
-<p>The first run of a read took longer than the median of the five after it every time, nine times of nine: from 5.9
+<p>The first run of a read took longer than the median of the five after it, nine times of nine: from 5.9
 to 18.8 times as long. That first run is not a read alone: its one submission also fills the 256 KiB of sums and
 records a barrier before the dispatch (Step 12), and the timed runs hold the dispatch alone. This measurement does
 not tell the fill from whatever else a first run costs. And five runs of the same read are not five equal times: the
@@ -447,7 +449,7 @@ packed image's, in the third run of the app, went from 1.67 to 2.84 ms. A median
 else stretched; a mean would carry them.</p>
 <p><strong>The check.</strong> A time changes from run to run and from machine to machine, so no check of either app reads one: the
 time bars are for you to read. What <code>RunApps</code> can check is that the work was done. A read that skips texels is fast
-and wrong, so the app compares every sum the shader wrote with its own, and the tile at the left of each row is green
+and wrong. So the app compares every sum the shader wrote with its own, and the tile at the left of each row is green
 only when all 65536 match.</p>
 <p><strong>What App A measured.</strong> The finished app, three runs, the machine kept free in the same way (<a href="renders/77/times.out"><code>renders/times.out</code></a>):</p>
 <pre><code>12 logical processors
@@ -466,14 +468,14 @@ exit: 0
 R32G32B32A32_SFLOAT: 64.0 MiB read a pass, median of the runs 2.46 ms, 27.31 GB/s
 R8G8B8A8_UNORM: 16.0 MiB read a pass, median of the runs 2.26 ms, 7.41 GB/s
 BC1_RGB_UNORM_BLOCK: 2.0 MiB read a pass, median of the runs 2.40 ms, 0.87 GB/s</code></pre>
-<p>In these three runs the packed image was read in 0.68 to 0.92 of the wide one's time, and BC1, a thirty-second of
-the wide image's bytes, in 0.86 to 0.98 of it, more slowly than the packed one every time. In bytes a second
+<p>In these three runs the packed image was read in 0.68 to 0.92 of the wide one's time. BC1, a thirty-second of the
+wide image's bytes, took 0.86 to 0.98 of it, more slowly than the packed one every time. In bytes a second
 the three formats fall apart: 25.04 to 27.31 GB/s, 7.41 to 9.25,
 and 0.87 to 0.92. Step 4 again, on images: fewer bytes help only while turning them into numbers costs less than
 <span class="no-term">moving</span> them. Four floats are read as they are. Four bytes must each become a float. A BC1 texel must be worked out
 from its block's two colours and its code, and the course's GPU, which is the CPU, does that work on its processor
 cores. How often, at every fetch or once a block, was not looked at, nor what lavapipe compiled for the three
-fetches; that the conversion took back most of what the bytes saved is what the times say. How a GPU with memory of
+fetches. The times say that the conversion took back most of what the bytes saved. How a GPU with memory of
 its own, and its own decoding of blocks, compares was not measured here.</p>
 <p><strong>App B, a blur four ways.</strong> A plaid of 1024 by 1024 texels is blurred: each texel becomes the average of the 17
 texels from 8 before it to 8 after it, along its row or along its column. Why would the direction matter? If an
@@ -542,12 +544,12 @@ image's texels lie in memory row after row, a row's neighbours are side by side 
 cores: 6, logical processors: 12
 the first-level data cache's line: 64 bytes</code></pre>
 <p>Row after row is what <code>VK_IMAGE_TILING_LINEAR</code> means. The apps' images are made with the default,
-<code>VK_IMAGE_TILING_OPTIMAL</code>, "the driver's own arrangement" (<a href="50-format-support-ask-before-you-use.html#step-1">Lesson 50</a>, Step 1), and this lesson did
+<code>VK_IMAGE_TILING_OPTIMAL</code>, "the driver's own arrangement" (<a href="50-format-support-ask-before-you-use.html#step-1">Lesson 50</a>, Step 1). This lesson did
 not measure what that arrangement is on the course's GPU, nor a linear image beside it. So the app measures what it
 can: the same blur along rows and along columns.</p>
 <p><strong>The tile.</strong> Read straight from the image, every texel is fetched 17 times, once by each invocation that has it
-in reach. <a href="57-workgroups-and-shared-memory.html">Lesson 57</a>'s tile fetches it once a group: a group of 64 invocations, 64 texels of one line,
-first copies those 64 and 8 more at each end into shared memory, 80 fetches for 64 texels, and then every invocation
+in reach. <a href="57-workgroups-and-shared-memory.html">Lesson 57</a>'s tile fetches it once a group. A group of 64 invocations, 64 texels of one line,
+first copies those 64 and 8 more at each end into shared memory: 80 fetches for 64 texels. Then every invocation
 averages from the tile:</p>
 <div class="fig"><!-- diagram:l77-tile -->
 <svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -570,8 +572,8 @@ averages from the tile:</p>
   <text x="30.0" y="218" text-anchor="start" font-size="12" fill="#2D3748">through the tile, once by its group (and once more by the group beside it, as a halo).</text>
 </svg></div>
 <p>The four ways, rows and columns, straight and tiled, each write one <span class="no-term">layer</span> of an image of four
-(<a href="48-image-types-in-use.html">Lesson 48</a>), and the picture shows a corner of each, with the reads a texel the shaders counted
-themselves, and the time:</p>
+(<a href="48-image-types-in-use.html">Lesson 48</a>). The picture shows a corner of each, with the reads a texel the shaders counted themselves,
+and the time:</p>
 <div class="fig"><!-- diagram:l77-picb -->
 <svg viewBox="0 0 760 280" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l77-picb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -621,9 +623,9 @@ columns, straight: 17825792 reads, 17.00 reads a texel; median of the runs 9.41 
 rows, tiled: 1310720 reads, 1.25 reads a texel; median of the runs 6.88 ms
 columns, tiled: 1310720 reads, 1.25 reads a texel; median of the runs 7.46 ms</code></pre>
 <p>The reads fell from 17 a texel to 1.25, 13.6 times fewer. In these three runs the tile was the faster in five of the
-six pairs, by 1.23 to 1.35 times, never 13.6; in the sixth, the columns of the second run, it was the slower, 7.98 ms
-against 7.82. Most likely, fetching the plaid was not most of what the clock holds: each invocation still adds 17
-<code>vec4</code>s and stores one, through the tile from shared memory rather than from the image, and the CPU's clock holds
+six pairs, by 1.23 to 1.35 times, never 13.6. In the sixth, the columns of the second run, it was the slower, 7.98 ms
+against 7.82. Most likely, fetching the plaid was not most of what the clock holds. Each invocation still adds 17
+<code>vec4</code>s and stores one, through the tile from shared memory rather than from the image. And the CPU's clock holds
 more than the dispatch, as said above.</p>
 <p>Rows against columns had no steady winner: read straight, the columns were the faster twice and the rows once;
 tiled, the other way round. A steady difference would still not say why: the two directions differ in more than the
@@ -636,12 +638,16 @@ one direction reads this GPU's images faster.</p>
 <h3><span class="num">Step 6</span>Measured: how a mistake shows</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's <span class="no-term">reference</span> framework,
-on Windows 11 with lavapipe and validation layer 1.4.357 (the mistakes are <code>renders/variants/*.patch</code>; what each run
+on Windows 11 with lavapipe and validation layer 1.4.357. The mistakes are <code>renders/variants/*.patch</code>. What each run
 printed, less the Why and Hint paragraphs, and the lines each run logged about its sums and reads, are in
-<a href="renders/77/appvariants.out"><code>renders/appvariants.out</code></a>). A mistake shows in one of three ways: <code>RunApps</code> stops at stage 3, when the compiled shader
-lacks what the spec looks for; at stage 4, when the app fails or the layer reported an error (the framework's
-messenger logs each report and lets the call go on, so the run ends and fails on the count); or at stage 5, on the
-checks of the picture that read what the mistake changed. Each build step's By-hand answers name these runs.</p>
+<a href="renders/77/appvariants.out"><code>renders/appvariants.out</code></a>. A mistake stops <code>RunApps</code> at one of three stages:</p>
+<ul>
+<li>stage 3, when the compiled shader lacks what the spec looks for;</li>
+<li>stage 4, when the app fails or the layer reported an error (the framework's messenger logs each report and lets the
+  call go on, so the run ends and fails on the count);</li>
+<li>stage 5, on the checks of the picture that read what the mistake changed.</li>
+</ul>
+<p>Each build step's By-hand answers name these runs.</p>
 <p>Four runs pass every stage: a06, a11, b07 and b13. Each is a mistake all the same; Steps 9, 12, 16 and 17 say why each
 passes here, and that it is checked only by reading.</p>
 <details><summary>Deeper: all 29 runs</summary><table>
@@ -862,8 +868,8 @@ passes here, and that it is checked only by reading.</p>
 </table>
 <p>The lessons are those each mistake belongs to: this lesson's (77), the older ones the apps use, and
 <a href="26-images-and-layouts.html#step-25">Lesson 26</a>'s barriers. Every check of both apps fails for at least one mistake aimed at it. Run b01
-shows what a <span class="no-term">layer</span> holds where nothing wrote it: with the directions swapped each straight way covers only 16
-columns, or 16 rows, and the rows' panel showed the plaid unblurred, which is why "a stripe across stays sharp" passed
+shows what a <span class="no-term">layer</span> holds where nothing wrote it. With the directions swapped, each straight way covers only 16
+columns, or 16 rows. The rows' panel showed the plaid unblurred, which is why "a stripe across stays sharp" passed
 there by chance; the other three panels were black. Vulkan leaves the contents of memory nothing wrote undefined;
 on this GPU they read as black.</p></details>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Two apps, five files and six</a><button type="button" data-step="step-6">Mark this step done</button></div>
@@ -896,9 +902,9 @@ on this GPU they read as black.</p></details>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its option, its checks) and
-<code>expected.spec</code> (the checks). Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
-<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses,
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its numbers, its option, its checks), and
+<code>expected.spec</code>, the checks. Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
+<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses,
 <code>ExecuteIteration</code> records and submits one frame, and <code>main.cpp</code> runs the class. App A also uses
 <a href="49-formats-and-their-rules.html">Lesson 49</a> (what a format's bytes are, and values rounded to 8 bits) and <a href="51-compressed-formats.html">Lesson 51</a> (BC1
 blocks, and sizes counted in blocks). App B uses <a href="57-workgroups-and-shared-memory.html">Lesson 57</a> (a tile in shared memory, its halo, its
@@ -1098,24 +1104,27 @@ double perTexel = double(bytes) / (2048.0 * 2048.0);             // 0.5
 <p><code>TexelValue</code> (<a href="49-formats-and-their-rules.html">Lesson 49</a>) holds a texel's four values in <code>rgba</code>: <code>four[2].rgba[0]</code> is the red of texel 2.</p>
 <p><strong>The contract.</strong> <code>"sources"</code> returns <code>NotSupported</code> with a sentence when the GPU lacks the BC formats. Otherwise it
 makes three 2048 by 2048 images, <code>R32G32B32A32_SFLOAT</code>, <code>R8G8B8A8_UNORM</code> and <code>BC1_RGB_UNORM_BLOCK</code>, filled from the
-README's gradient and left in <code>SHADER_READ_ONLY_OPTIMAL</code>, and keeps for each its bytes a texel and the 65536 cell sums
+README's gradient and left in <code>SHADER_READ_ONLY_OPTIMAL</code>. For each it keeps its bytes a texel and the 65536 cell sums
 of its texels as a shader reads them back.</p>
 <p>A device must have every format of at least one compressed <span class="no-term">family</span>, not of the BC one
 (<a href="51-compressed-formats.html#step-3">Lesson 51</a>, Step 3), so ask <code>HasFamily</code> (<a href="51-compressed-formats.html#step-10">Lesson 51</a>, Step 10) first. The four
-colours of a block are not worked out again here: a block packed with the codes 0 to 3 and given to <code>DecodeBc1Block</code>
+colours of a block are not worked out again here. A block packed with the codes 0 to 3 and given to <code>DecodeBc1Block</code>
 (<a href="51-compressed-formats.html#step-11">Lesson 51</a>, Step 11) returns them in its first four texels, as in the trace. <code>LevelBytes</code>
 (<a href="51-compressed-formats.html#step-8">Lesson 51</a>, Step 8) counts a level's bytes in whole blocks; <code>FindFormat</code>
 (<code>Formats/FormatTable.hpp</code>) describes the format.</p>
-<p>The cell sums are what Step 12 checks the shader against, so each is made from the texels as a shader reads them back
-(the floats; <code>UnormToFloat</code> of the bytes; <code>DecodeBc1Block</code> of each block), red + green + blue of each, the cell's rows
-in order and each row's texels in order: floats added in another order can round to another float. A sum made from
-the gradient's floats would be wrong for the packed image by up to half a 255th a value.</p>
-<p>Each image is made as <a href="48-image-types-in-use.html#step-11">Lesson 48</a>'s were filled: <code>ImageBuilder</code> (<a href="26-images-and-layouts.html#step-16">Lesson 26</a>,
-Step 16), sampled and transfer destination; a staging <code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19) of the
-bytes; <code>MakeBufferImageCopy</code> of the image's description, whose extent is in texels for BC1 too; and one
-<code>ImmediateSubmit</code> (<a href="15-buffers-and-staging.html#step-16">Lesson 15</a>, Step 16) on the framework's <code>SetupPool()</code> that <span class="no-term">moves</span> the image
-to <code>TRANSFER_DST_OPTIMAL</code>, copies, <span class="no-term">moves</span> it to <code>SHADER_READ_ONLY_OPTIMAL</code>, and waits, so the staging buffer may go
-as soon as it returns.</p>
+<p>The cell sums are what Step 12 checks the shader against. So each is made from the texels as a shader reads them back
+(the floats; <code>UnormToFloat</code> of the bytes; <code>DecodeBc1Block</code> of each block). A sum adds red + green + blue of each, the
+cell's rows in order and each row's texels in order: floats added in another order can round to another float. A sum
+made from the gradient's floats would be wrong for the packed image by up to half a 255th a value.</p>
+<p>Each image is made as <a href="48-image-types-in-use.html#step-11">Lesson 48</a>'s were filled:</p>
+<ul>
+<li><code>ImageBuilder</code> (<a href="26-images-and-layouts.html#step-16">Lesson 26</a>, Step 16), sampled and transfer destination;</li>
+<li>a staging <code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19) of the bytes;</li>
+<li><code>MakeBufferImageCopy</code> of the image's description, whose extent is in texels for BC1 too;</li>
+<li>one <code>ImmediateSubmit</code> (<a href="15-buffers-and-staging.html#step-16">Lesson 15</a>, Step 16) on the framework's <code>SetupPool()</code>. It <span class="no-term">moves</span> the
+  image to <code>TRANSFER_DST_OPTIMAL</code>, copies, <span class="no-term">moves</span> it to <code>SHADER_READ_ONLY_OPTIMAL</code>, and waits, so the staging
+  buffer may go as soon as it returns.</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -1146,7 +1155,7 @@ as soon as it returns.</p>
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Texel (1596, 136), which the BC1 row's check reads? Its three floats, and its bytes in the packed image?</p><details><summary>The answer</summary><p>0.9178, 0.8049, 0.2405; packed 234, 205, 61. The BC1 row's check expects 233, 204, 60 within 3: its block's colour for that texel's code.</p></details></li><li><p><code>color0</code> and <code>color1</code> above packed the other way round?</p><details><summary>The answer</summary><p>color0 0x18C3 is then not above color1 0xE406: the block has three colours and black for code 3. Run a10 made that mistake: the BC1 row reads black at (215, 360), and "The BC1 row is made of four-colour blocks" and "What BC1 loses stays within its blocks' colours" fail, 9 of 11.</p></details></li><li><p>The wide texel's four floats written alpha first?</p><details><summary>The answer</summary><p>The wide row reads (255, 34, 13) at (100, 82), not (34, 13, 241). Three checks fail (run a09): the wide row's, its tile, and the packed row's loss, which is drawn against the wide image.</p></details></li><li><p>The 8-bit values cut off by a cast, not rounded?</p><details><summary>The answer</summary><p>Cutting off loses only downwards: the packed row's loss panel is darker than grey, mean 0.4687 against the finished app's 0.4997, and "What 8 bits lose is centred on grey" fails (run a07; the finished app's mean is in <a href="renders/77/loss.out"><code>renders/loss.out</code></a>).</p></details></li><li><p>The packed image made <code>R8G8B8A8_SRGB</code>?</p><details><summary>The answer</summary><p>A read of an <code>_SRGB</code> format decodes its bytes as "the sRGB encoding of light" (<a href="49-formats-and-their-rules.html#step-7">Lesson 49</a>, Step 7): (100, 250) reads 4, 1, 224 for 34, 13, 241, all 65536 packed sums are wrong, and three checks fail (run a08).</p></details></li><li><p>The copy's extent counted in blocks, 512 by 512?</p><details><summary>The answer</summary><p>The copy writes only the top-left 512 by 512 texels, a sixteenth of the image: the 61440 cells outside them are never written. Inside, it reads the buffer as rows of 512 texels where they are rows of 2048 (<code>MakeBufferImageCopy</code> leaves <code>bufferRowLength</code> 0: rows as wide as the copy), so 2062 of the 4096 cells there are wrong too. 63502 of 65536 sums are wrong, and the BC1 row's three checks fail (run a12).</p></details></li><li><p>The bytes a texel taken as a block's bytes, 8 for BC1? As a block's bytes over 16 for every format? Divided as whole numbers?</p><details><summary>The answer</summary><p>BC1's bar is 16 times too long, and "BC1's bytes bar stops at a thirty-second" fails (run a04). RGBA8's bar is 16 times too short, and "RGBA8's bytes bar reaches a quarter" fails (run a05). 2097152 / 4194304 is 0 in whole numbers: BC1's bar is empty and "BC1's bytes bar reaches a thirty-second" fails (run a13).</p></details></li><li><p>A block's texel (x, y) taken as texel 4x + y?</p><details><summary>The answer</summary><p>Every check passes (run a11). The CPU's read-back decodes the same blocks, so the sums agree; the gradient is so smooth that a block turned on its diagonal loses little more; and every texel the gradient panel reads is its block's texel (0, 0), which the turn leaves in place. Checked only by reading.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Texel (1596, 136), which the BC1 row's check reads? Its three floats, and its bytes in the packed image?</p><details><summary>The answer</summary><p>0.9178, 0.8049, 0.2405; packed 234, 205, 61. The BC1 row's check expects 233, 204, 60 within 3: its block's colour for that texel's code.</p></details></li><li><p><code>color0</code> and <code>color1</code> above packed the other way round?</p><details><summary>The answer</summary><p>color0 0x18C3 is then not above color1 0xE406: the block has three colours and black for code 3. Run a10 made that mistake: the BC1 row reads black at (215, 360), and "The BC1 row is made of four-colour blocks" and "What BC1 loses stays within its blocks' colours" fail, 9 of 11.</p></details></li><li><p>The wide texel's four floats written alpha first?</p><details><summary>The answer</summary><p>The wide row reads (255, 34, 13) at (100, 82), not (34, 13, 241). Three checks fail (run a09): the wide row's, its tile, and the packed row's loss, which is drawn against the wide image.</p></details></li><li><p>The 8-bit values cut off by a cast, not rounded?</p><details><summary>The answer</summary><p>Cutting off loses only downwards. The packed row's loss panel is darker than grey, mean 0.4687 against the finished app's 0.4997 (<a href="renders/77/loss.out"><code>renders/loss.out</code></a>), and "What 8 bits lose is centred on grey" fails (run a07).</p></details></li><li><p>The packed image made <code>R8G8B8A8_SRGB</code>?</p><details><summary>The answer</summary><p>A read of an <code>_SRGB</code> format decodes its bytes as "the sRGB encoding of light" (<a href="49-formats-and-their-rules.html#step-7">Lesson 49</a>, Step 7). So (100, 250) reads 4, 1, 224 for 34, 13, 241, all 65536 packed sums are wrong, and three checks fail (run a08).</p></details></li><li><p>The copy's extent counted in blocks, 512 by 512?</p><details><summary>The answer</summary><p>The copy writes only the top-left 512 by 512 texels, a sixteenth of the image: the 61440 cells outside them are never written. Inside, it reads the buffer as rows of 512 texels where they are rows of 2048: <code>MakeBufferImageCopy</code> leaves <code>bufferRowLength</code> 0, rows as wide as the copy. So 2062 of the 4096 cells there are wrong too. 63502 of 65536 sums are wrong, and the BC1 row's three checks fail (run a12).</p></details></li><li><p>The bytes a texel taken as a block's bytes, 8 for BC1? As a block's bytes over 16 for every format? Divided as whole numbers?</p><details><summary>The answer</summary><p>BC1's bar is 16 times too long, and "BC1's bytes bar stops at a thirty-second" fails (run a04). RGBA8's bar is 16 times too short, and "RGBA8's bytes bar reaches a quarter" fails (run a05). 2097152 / 4194304 is 0 in whole numbers: BC1's bar is empty and "BC1's bytes bar reaches a thirty-second" fails (run a13).</p></details></li><li><p>A block's texel (x, y) taken as texel 4x + y?</p><details><summary>The answer</summary><p>Every check passes (run a11). The CPU's read-back decodes the same blocks, so the sums agree. The gradient is so smooth that a block turned on its diagonal loses little more. And every texel the gradient panel reads is its block's texel (0, 0), which the turn leaves in place. Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>HasFamily</code> before any image is made: the course's GPU has the BC formats, so the refusal never
 runs here, checked only by reading. The staging buffer's usage <code>TRANSFER_SRC</code>, and each image's <code>SAMPLED</code> and
 <code>TRANSFER_DST</code> ("dstImage must have been created with the VK_IMAGE_USAGE_TRANSFER_DST_BIT usage flag set",
@@ -1535,22 +1544,22 @@ uint32_t wide = 64 * 16, packed = 64 * 4, bc1 = 64 / 2;      // 1024, 256, 32: t
   <text x="240" y="208" text-anchor="start" font-size="12" fill="#2D3748">256 x 256 cells: 32 x 32 groups of 8 x 8 invocations</text>
 </svg></div>
 <p><strong>The contract.</strong> <code>read.comp</code>, local size 8 by 8: invocation (x, y) adds red + green + blue of the 64 texels of cell
-(x, y), fetched with <code>texelFetch</code> at level 0, row by row, into one <code>float</code>, and stores it at y × 256 + x; an invocation
-past the last cell returns. <code>"sets"</code> makes the sampler, the sums buffer, one set layout and one set a format;
-<code>"reader"</code> counts the groups, checks them, and builds the pipeline.</p>
+(x, y) into one <code>float</code>. It fetches them with <code>texelFetch</code> at level 0, row by row, and stores the sum at y × 256 + x.
+An invocation past the last cell returns. <code>"sets"</code> makes the sampler, the sums buffer, one set layout and one set a
+format; <code>"reader"</code> counts the groups, checks them, and builds the pipeline.</p>
 <p>To see what a format's bytes cost, the kernel does as little else as it can: 64 texels in, 4 bytes out. <code>texelFetch</code>
 reads one texel by its whole-number coordinates, as the image holds it. It compiles to <code>OpImageFetch</code>, which stage 3
 looks for; <code>texture</code> and <code>textureLod</code> compile to a sampling instruction, with the sampler's filter in the way. The
-three images are read by one shader, so one set layout serves: a combined image sampler at binding 0 (the sampler
-<code>Filter::Nearest</code>, <code>AddressMode::ClampToEdge</code>) and a storage buffer at binding 1 (<code>DescriptorSetLayoutBuilder</code>,
-<a href="30-descriptors.html#step-11">Lesson 30</a>, Step 11). <code>DescriptorAllocator</code> (<a href="30-descriptors.html#step-18">Lesson 30</a>, Step 18) hands out
-one set a format; size its pool now for four sets, Step 11's set the largest: three sampled images, a storage image and
-a storage buffer. <code>DescriptorWriter</code> (<a href="31-descriptor-writes.html#step-11">Lesson 31</a>, Step 11) writes each: its image in
+three images are read by one shader, so one set layout serves: a combined image sampler at binding 0 and a storage
+buffer at binding 1 (<code>DescriptorSetLayoutBuilder</code>, <a href="30-descriptors.html#step-11">Lesson 30</a>, Step 11). The sampler:
+<code>Filter::Nearest</code>, <code>AddressMode::ClampToEdge</code>. <code>DescriptorAllocator</code> (<a href="30-descriptors.html#step-18">Lesson 30</a>, Step 18) hands
+out one set a format; size its pool now for four sets, Step 11's set the largest: three sampled images, a storage image
+and a storage buffer. <code>DescriptorWriter</code> (<a href="31-descriptor-writes.html#step-11">Lesson 31</a>, Step 11) writes each: its image in
 <code>SHADER_READ_ONLY_OPTIMAL</code>, where Step 9 left it, and the one sums buffer. The sums buffer is 65536 floats from
 <code>BufferBuilder</code> (<a href="15-buffers-and-staging.html#step-10">Lesson 15</a>, Step 10) with <code>MemoryUsage::HostCached</code>, the memory for what the CPU
 reads back (<a href="11-memory-allocator.html#step-5">Lesson 11</a>, Step 5). <code>DispatchFor</code> (<a href="55-compute-pipelines.html#step-9">Lesson 55</a>, Step 9) counts the
-groups; <code>ValidateDispatch</code> (<a href="55-compute-pipelines.html#step-11">Lesson 55</a>, Step 11) checks them against <code>QueryComputeLimits</code>
-(<a href="55-compute-pipelines.html#step-10">Lesson 55</a>, Step 10), since <code>vkCmdDispatch</code> returns nothing; <code>ComputePipelineBuilder</code>
+groups. <code>ValidateDispatch</code> (<a href="55-compute-pipelines.html#step-11">Lesson 55</a>, Step 11) checks them against <code>QueryComputeLimits</code>
+(<a href="55-compute-pipelines.html#step-10">Lesson 55</a>, Step 10), since <code>vkCmdDispatch</code> returns nothing. <code>ComputePipelineBuilder</code>
 (<a href="55-compute-pipelines.html#step-13">Lesson 55</a>, Step 13) builds the pipeline from the shader's file and the set layout. Nothing
 dispatches it yet: Step 12 does.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Invocation (255, 255)?</p><details><summary>The answer</summary><p>Texels (2040, 2040) to (2047, 2047), the image's last cell; its sum goes to place 65535, the buffer's last.</p></details></li><li><p>The groups counted for 128 cells across, not 256?</p><details><summary>The answer</summary><p>Half of each pass is never read: 32768 of 65536 sums are wrong in each format, all three tiles are red, and 8 of 11 checks pass (run a02).</p></details></li><li><p><code>textureLod</code> at each texel's centre in place of <code>texelFetch</code>?</p><details><summary>The answer</summary><p><code>RunApps</code> stops at stage 3: "The read takes each texel as it is stored" finds no <code>OpImageFetch</code> (run a03).</p></details></li><li><p>The cell's first texel fetched 64 times, in place of its 64 texels?</p><details><summary>The answer</summary><p>Fast and wrong (run a01): the medians fall to under half a millisecond, and 63634, 63700 and 930 sums of 65536 are wrong. The three tiles are red: one wrong sum is enough. BC1's allowance is 78 times the others' (Step 12), and fewer of its sums are counted wrong.</p></details></li></ol></div>
@@ -2005,8 +2014,13 @@ Lesson 77a · Bandwidth as the limit: one gradient, three formats
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>A new file, <code>Source/Shaders/show.comp</code>, two more steps of <code>Setup</code>, <code>"report"</code> and <code>"picture"</code>, and the frame's dispatch
 and blit. <code>RunApps</code> reads pixels: a number the app worked out reaches a check only if the app draws it. So each
-format's row shows the gradient as the format gives it back, what it lost, a tile for the check of its sums, a bar for
-its bytes a texel and a bar for its time, each at a place the README fixes:</p>
+format's row shows, each at a place the README fixes:</p>
+<ul>
+<li>the gradient as the format gives it back;</li>
+<li>what it lost;</li>
+<li>a tile for the check of its sums;</li>
+<li>a bar for its bytes a texel and a bar for its time.</li>
+</ul>
 <div class="fig"><!-- diagram:l77-pica -->
 <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l77-pica-2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -2062,15 +2076,15 @@ three rows of 16 bytes: each row's two bar lengths in pixels and its verdict. <c
 <code>HostBuffer</code>; <code>"picture"</code> makes the picture's image, its set and its pipeline, and refuses a target smaller than 512
 by 512, <code>InvalidArgument</code>. Each frame dispatches the shader and blits the picture onto the middle of the cleared target.</p>
 <p>The report is one struct laid out twice: the shader's <code>std430</code> block of three rows, each a <code>float</code>, a <code>float</code>, a
-<code>uint</code> and a <code>uint</code>, 16 bytes a row with no padding, and the C++ <code>Report</code>, the same fields in the same order. The
+<code>uint</code> and a <code>uint</code>, 16 bytes a row with no padding. The C++ <code>Report</code> has the same fields in the same order. The
 CPU works the lengths out: 448 pixels for 16 bytes a texel, and 448 for the slowest format's time, 0 while there is no
 time. <code>HostBuffer</code> (Lesson 15, Step 19) writes the data when it makes the buffer, so <code>"report"</code> must run after the
 measuring: Step 12 puts its step before this one. Until then every time bar is empty and every tile is <code>4C566A</code>, "not
-checked". The loss panel takes a corner of the image, texel (1000, 600) on, four times larger, and draws
+checked". The loss panel takes a corner of the image, texel (1000, 600) on, four times larger. It draws
 0.5 + 16 × (this format's value − the wide image's value), clamped to 0 to 1: grey where nothing was lost.</p>
-<p>The target, with <code>--window</code>, is a swapchain image without storage usage (<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16), so
+<p>The target, with <code>--window</code>, is a swapchain image without storage usage (<a href="37-frame-pacing.html#step-16">Lesson 37</a>, Step 16). So
 the picture is an image of the app's own, <code>R8G8B8A8_UNORM</code>, storage and transfer source, written in <code>GENERAL</code> and
-<span class="no-term">moved</span> to <code>TRANSFER_SRC_OPTIMAL</code>; <code>vkCmdBlitImage</code> puts it on the target at its own size, <code>VK_FILTER_NEAREST</code>,
+<span class="no-term">moved</span> to <code>TRANSFER_SRC_OPTIMAL</code>. <code>vkCmdBlitImage</code> puts it on the target at its own size, <code>VK_FILTER_NEAREST</code>,
 converting the format where the two differ (<a href="56-the-dispatch-model.html#step-3">Lesson 56</a>, Step 3). The clear and the blit both write
 the target, so between them goes a barrier from the clear's write to the blit's (<code>RecordMemoryBarrier</code>,
 <a href="26-images-and-layouts.html#step-25">Lesson 26</a>, Step 25).</p>
@@ -2716,13 +2730,13 @@ compares every sum with Step 9's: verdict 1 when all 65536 are within the allowa
 <p>The engine's timer for the GPU's own time is <a href="80-timestamp-queries.html">Lesson 80</a>'s; until then the clock is the CPU's, around
 <code>ImmediateSubmit</code> (Lesson 15, Step 16), which records, submits and waits for the fence. The first run is thrown away
 (Step 5 measured why). The three formats write the same buffer, so a cell the second format's runs never wrote would
-still hold the first format's sum: before each format's first run, <code>vkCmdFillBuffer</code> fills the buffer with bits that
-make a NaN, and a NaN compares false with everything. A barrier goes between the fill and the shader's writes, a
+still hold the first format's sum. So before each format's first run, <code>vkCmdFillBuffer</code> fills the buffer with bits
+that make a NaN, and a NaN compares false with everything. A barrier goes between the fill and the shader's writes, a
 transfer write before a compute shader's storage write (<code>RecordMemoryBarrier</code>, Lesson 26, Step 25). After each
 dispatch, one from the shader's writes to the host's reads, and <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13)
 before the CPU reads. The allowance: the CPU knows the wide and packed values exactly, so a value may differ by 1e-4,
-room for sums rounded differently; BC1 is decoded by the GPU, which rounds its own way, up to 1.4 of 255 from the rule
-(<a href="51-compressed-formats.html#step-5">Lesson 51</a>, Step 5), so there a value may differ by 2 of 255. A sum is 192 values: 64 texels of
+room for sums rounded differently. BC1 is decoded by the GPU, which rounds its own way, up to 1.4 of 255 from the rule
+(<a href="51-compressed-formats.html#step-5">Lesson 51</a>, Step 5). So there a value may differ by 2 of 255. A sum is 192 values: 64 texels of
 three channels.</p>
 <table>
 <thead>
@@ -2752,8 +2766,8 @@ three channels.</p>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>--runs 4</code>: the sorted times 3.0, 3.1, 3.2, 3.3. Which is kept?</p><details><summary>The answer</summary><p><code>runs[2]</code>, 3.2: the upper of the two middle ones.</p></details></li><li><p>The barrier between the fill and the first dispatch left out?</p><details><summary>The answer</summary><p>Stage 4 (run a14). The validation layer (1.4.357) reports "vkCmdDispatch(): WRITE_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT writes to VkBuffer 0x180000000018[sums], which was previously written by vkCmdFillBuffer." three times, once a format. The messenger lets each call go on, and the run ends "The validation layer reported 3 error(s)", exit code 1.</p></details></li><li><p>No untimed run, and the mean kept in place of the median?</p><details><summary>The answer</summary><p>All 11 checks pass (run a06): no check reads a time. Checked only by reading.</p></details></li><li><p>Half the groups dispatched (run a02, Step 10). What does the check count?</p><details><summary>The answer</summary><p>32768 of 65536 sums wrong in each format: the cells its runs never wrote still hold the fill's NaN.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>--runs</code>, default 5, added with <code>AddOption</code>. The barrier to the host's reads and the <code>Invalidate</code>:
-<a href="26-images-and-layouts.html#step-6">Lesson 26</a>, Step 6 measured that this GPU gives the CPU the writes with or without the barrier, and
-its one memory type is coherent (<a href="16-mapped-memory-coherent-or-not.html#step-5">Lesson 16</a>, Step 5), so neither shows here. The comparison written
+<a href="26-images-and-layouts.html#step-6">Lesson 26</a>, Step 6 measured that this GPU gives the CPU the writes with or without the barrier. Its
+one memory type is coherent (<a href="16-mapped-memory-coherent-or-not.html#step-5">Lesson 16</a>, Step 5). So neither shows here. The comparison written
 as "not within": no run writes it the other way. The fill itself: run a02 keeps it, so no run shows what it adds. These
 four checked only by reading. Each format's log lines at Info, its median and "65536 sums right", or at Error how many
 are wrong.</p>
@@ -3474,8 +3488,9 @@ the picture's shader, so one image of four <span class="no-term">layers</span> (
 <code>SetArrayLayers(4)</code> on the <code>ImageBuilder</code>. The view the image makes of itself is then a 2D array of all four
 (<code>ViewTypeFor</code>, <a href="26-images-and-layouts.html#step-17">Lesson 26</a>, Step 17), which Step 18's shader reads. A blur's shader stores to an
 <code>image2D</code>, one <span class="no-term">layer</span>, so each way also needs a second kind of view of the same image
-(<a href="48-image-types-in-use.html#step-5">Lesson 48</a>, Step 5): <code>ImageView::Create</code> (<a href="48-image-types-in-use.html#step-12">Lesson 48</a>, Step 12), type 2D, a
-range of one <span class="no-term">layer</span>, <span class="no-term">layer</span> w for way w. It needs the image's description: keep the builder's <code>Desc()</code>.</p>
+(<a href="48-image-types-in-use.html#step-5">Lesson 48</a>, Step 5). <code>ImageView::Create</code> (<a href="48-image-types-in-use.html#step-12">Lesson 48</a>, Step 12) makes it:
+type 2D, a range of one <span class="no-term">layer</span>, <span class="no-term">layer</span> w for way w. It needs the image's description: keep the builder's
+<code>Desc()</code>.</p>
 <div class="fig"><!-- diagram:l77-layers -->
 <svg viewBox="0 0 760 232" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l77-layers" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -3509,7 +3524,7 @@ range of one <span class="no-term">layer</span>, <span class="no-term">layer</sp
   <line x1="528" y1="124" x2="482" y2="124" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l77-layers)"/>
   <text x="20" y="224" text-anchor="start" font-size="12" fill="#2D3748">Way w writes through its own 2D view, as an image2D; the picture reads all four through one.</text>
 </svg></div>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Texel (446, 446)?</p><details><summary>The answer</summary><p>u 62, v 62: <code>F0DC50</code> (v = 62), then <code>FFFFFF</code> (u = 62), the later rule: white.</p></details></li><li><p>Which byte of the plaid starts texel (0, 1)?</p><details><summary>The answer</summary><p>Byte 4096: one row of 1024 texels of 4 bytes before it.</p></details></li><li><p>The results made with one <span class="no-term">layer</span>?</p><details><summary>The answer</summary><p><code>Setup</code> fails at its step 3 of 6, <code>"results"</code>: <code>ImageView::Create</code> refuses the view of <span class="no-term">layer</span> 1 before Vulkan is asked, "InvalidArgument: the image view '<span class="no-term">layer</span> 1' breaks 2 rules:", "the view starts at <span class="no-term">layer</span> 1; the image has 1 (VUID-VkImageViewCreateInfo-image-06724)" and "the view sees <span class="no-term">layers</span> 1 to 1; the image has 1 (VUID-VkImageViewCreateInfo-subresourceRange-06725)". Stage 4 stops, exit code 1 (run b09; <a href="48-image-types-in-use.html#step-10">Lesson 48</a>, Step 10).</p></details></li><li><p>Every way's view a view of <span class="no-term">layer</span> 0?</p><details><summary>The answer</summary><p>All four ways write <span class="no-term">layer</span> 0, the last over the others, and <span class="no-term">layers</span> 1 to 3 are never written: the ten checks of the panels fail, 3 of 13 (run b08).</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Texel (446, 446)?</p><details><summary>The answer</summary><p>u 62, v 62: <code>F0DC50</code> (v = 62), then <code>FFFFFF</code> (u = 62), the later rule: white.</p></details></li><li><p>Which byte of the plaid starts texel (0, 1)?</p><details><summary>The answer</summary><p>Byte 4096: one row of 1024 texels of 4 bytes before it.</p></details></li><li><p>The results made with one <span class="no-term">layer</span>?</p><details><summary>The answer</summary><p><code>Setup</code> fails at its step 3 of 6, <code>"results"</code>. <code>ImageView::Create</code> refuses the view of <span class="no-term">layer</span> 1 before Vulkan is asked, "InvalidArgument: the image view '<span class="no-term">layer</span> 1' breaks 2 rules:", "the view starts at <span class="no-term">layer</span> 1; the image has 1 (VUID-VkImageViewCreateInfo-image-06724)" and "the view sees <span class="no-term">layers</span> 1 to 1; the image has 1 (VUID-VkImageViewCreateInfo-subresourceRange-06725)". Stage 4 stops, exit code 1 (run b09; <a href="48-image-types-in-use.html#step-10">Lesson 48</a>, Step 10).</p></details></li><li><p>Every way's view a view of <span class="no-term">layer</span> 0?</p><details><summary>The answer</summary><p>All four ways write <span class="no-term">layer</span> 0, the last over the others, and <span class="no-term">layers</span> 1 to 3 are never written: the ten checks of the panels fail, 3 of 13 (run b08).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The plaid sampled and transfer destination; the counters' transfer-destination usage, for Step 17's
 fill (<code>VUID-vkCmdFillBuffer-dstBuffer-00029</code>).</p>
 <p><strong>Write</strong> the steps <code>"source"</code> and <code>"results"</code>.</p>
@@ -3708,7 +3723,7 @@ private:
 <h3><span class="num">Step 15</span>The blur, read straight from the image</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>A new file, <code>Source/Shaders/direct.comp</code>, and one more step of <code>Setup</code>, <code>"blurs"</code>. One invocation a texel, in groups of
-64 texels along one row or one column; each fetches the 17 texels from 8 before its own to 8 after it, straight from
+64 texels along one row or one column. Each fetches the 17 texels from 8 before its own to 8 after it, straight from
 the plaid, and stores their average in its way's <span class="no-term">layer</span>. One invocation along the rows, by numbers:</p>
 <pre><code>int dirX = 1, dirY = 0;                         // the pushed direction: along the rows
 int groupX = 6, groupY = 394;                   // one group of the 16 x 1024
@@ -3720,18 +3735,19 @@ uint32_t reads = 17u * 1024 * 1024;             // 17825792: every texel fetched
 </code></pre>
 <p>The average is (76, 46, 57): the pixel "Along the rows, a stripe down is spread over 17 texels" reads.</p>
 <p><strong>The contract.</strong> <code>direct.comp</code>, local size 64: invocation k of group (gx, gy) blurs the texel first + k × dir, first
-being (64 gx, gy) along the rows and (gx, 64 gy) along the columns; it averages the 17 texels from −8 to 8 along dir,
-each coordinate clamped to the plaid, stores the average in its <span class="no-term">layer</span>, and, when the push's <code>count</code> is 1, adds its
-17 fetches to <code>reads[way]</code> with <code>atomicAdd</code>. <code>"blurs"</code> makes the set layout both blurs share, four sets, and this
+being (64 gx, gy) along the rows and (gx, 64 gy) along the columns. It averages the 17 texels from −8 to 8 along dir,
+each coordinate clamped to the plaid, and stores the average in its <span class="no-term">layer</span>. When the push's <code>count</code> is 1, it adds
+its 17 fetches to <code>reads[way]</code> with <code>atomicAdd</code>. <code>"blurs"</code> makes the set layout both blurs share, four sets, and this
 shader's pipeline with a push range of 16 bytes.</p>
 <p>One shader serves both directions: the direction is pushed, (1, 0) or (0, 1). The push constant is one struct laid
-out twice: the shader's block an <code>ivec2</code> <code>dir</code>, a <code>uint</code> <code>count</code> and a <code>uint</code> <code>way</code>; the C++ <code>Pass</code> two <code>int32_t</code> and
-two <code>uint32_t</code>, 16 bytes in the same order. The pipeline declares the range for the compute stage
+out twice: the shader's block an <code>ivec2</code> <code>dir</code>, a <code>uint</code> <code>count</code> and a <code>uint</code> <code>way</code>. The C++ <code>Pass</code> is two <code>int32_t</code>
+and two <code>uint32_t</code>, 16 bytes in the same order. The pipeline declares the range for the compute stage
 (<code>AddPushConstantRange</code>, <a href="55-compute-pipelines.html#step-12">Lesson 55</a>, Step 12). The count is the shader's own: a <code>uint</code> that goes
-up at every <code>texelFetch</code>, added at the end with <code>atomicAdd</code> (<a href="57-workgroups-and-shared-memory.html#step-8">Lesson 57</a>, Step 8), because thousands
-of invocations add to one counter at once and a plain add loses some. The set layout: binding 0 the plaid with the
-sampler, binding 1 a storage image, binding 2 the counters; set w names the 2D view of <span class="no-term">layer</span> w in <code>GENERAL</code>, the
-layout a shader stores in. Size the pool for five sets: these four and Step 18's, which has the same three kinds.</p>
+up at every <code>texelFetch</code>, added at the end with <code>atomicAdd</code> (<a href="57-workgroups-and-shared-memory.html#step-8">Lesson 57</a>, Step 8). Atomic, because
+thousands of invocations add to one counter at once and a plain add loses some. The set layout: binding 0 the plaid
+with the sampler, binding 1 a storage image, binding 2 the counters. Set w names the 2D view of <span class="no-term">layer</span> w in
+<code>GENERAL</code>, the layout a shader stores in. Size the pool for five sets: these four and Step 18's, which has the same
+three kinds.</p>
 <table>
 <thead>
 <tr>
@@ -3762,7 +3778,7 @@ layout a shader stores in. Size the pool for five sets: these four and Step 18's
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Along the columns, texel (394, 386)? Its 17 and their average?</p><details><summary>The answer</summary><p>(394, 378) to (394, 394): four of the blue stripe across (y 384 to 387), the yellow thread across (y 382), twelve of the cloth: (42, 51, 85), the pixel "Along the columns, a stripe across is spread over 17 texels" reads.</p></details></li><li><p>The two directions swapped at the push?</p><details><summary>The answer</summary><p>Each straight way covers 16 columns, or 16 rows, of its <span class="no-term">layer</span> and no more: 0.27 reads a texel, and ten checks fail, 3 of 13 (run b01).</p></details></li><li><p>The 17 taken across the line instead of along it?</p><details><summary>The answer</summary><p>The rows' way averages down and the columns' across: the four checks of the straight panels fail, 9 of 13 (run b12).</p></details></li><li><p>One added to the counter an invocation, not its 17?</p><details><summary>The answer</summary><p>1.00 reads a texel, and "Read straight, each texel is read 17 times" fails (run b03).</p></details></li><li><p><code>+=</code> in place of <code>atomicAdd</code>, in both blurs?</p><details><summary>The answer</summary><p>A race: most adds were lost. The four counters held 2.10, 2.05, 0.15 and 0.15 reads a texel, and the two checks of 17 and 1.25 fail (run b14). A race's numbers differ from run to run.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Along the columns, texel (394, 386)? Its 17 and their average?</p><details><summary>The answer</summary><p>(394, 378) to (394, 394): four of the blue stripe across (y 384 to 387), the yellow thread across (y 382), twelve of the cloth. The average is (42, 51, 85), the pixel "Along the columns, a stripe across is spread over 17 texels" reads.</p></details></li><li><p>The two directions swapped at the push?</p><details><summary>The answer</summary><p>Each straight way covers 16 columns, or 16 rows, of its <span class="no-term">layer</span> and no more: 0.27 reads a texel, and ten checks fail, 3 of 13 (run b01).</p></details></li><li><p>The 17 taken across the line instead of along it?</p><details><summary>The answer</summary><p>The rows' way averages down and the columns' across: the four checks of the straight panels fail, 9 of 13 (run b12).</p></details></li><li><p>One added to the counter an invocation, not its 17?</p><details><summary>The answer</summary><p>1.00 reads a texel, and "Read straight, each texel is read 17 times" fails (run b03).</p></details></li><li><p><code>+=</code> in place of <code>atomicAdd</code>, in both blurs?</p><details><summary>The answer</summary><p>A race: most adds were lost. The four counters held 2.10, 2.05, 0.15 and 0.15 reads a texel, and the two checks of 17 and 1.25 fail (run b14). A race's numbers differ from run to run.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The clamp at the plaid's edge: the panels show texels 384 to 623 across and 384 to 591 down, so no
 check reads a texel within 8 of the edge; checked only by reading. Set w's binding 1 in <code>GENERAL</code>:
 <a href="57-workgroups-and-shared-memory.html#step-9">Lesson 57</a>, Step 9 measured a storage image in another layout; a set naming another layout was not
@@ -4064,9 +4080,9 @@ void main()
 <div class="bite" id="step-16" data-title="Step 16 · The blur, read through a tile">
 <h3><span class="num">Step 16</span>The blur, read through a tile</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>A new file, <code>Source/Shaders/tiled.comp</code>, and more of <code>"blurs"</code>. The same result by another route: each group first
+<p>A new file, <code>Source/Shaders/tiled.comp</code>, and more of <code>"blurs"</code>. The same result by another route. Each group first
 copies its 64 texels of the line, and 8 more at each end, into a tile of 80 entries in shared memory, each texel fetched
-once; it waits at a <span class="no-term">barrier</span>; then each invocation averages its 17 from the tile. One invocation, by numbers:</p>
+once. It waits at a <span class="no-term">barrier</span>; then each invocation averages its 17 from the tile. One invocation, by numbers:</p>
 <pre><code>int k = 10;                                     // invocation 10 of a group
 int first = k, second = k + 64;                 // 10 and 74: the entries it fills, 74 being below 80
 int texelOfSecond = second - 8;                 // 66: entry 74 holds the texel 66 along the line from the group's first
@@ -4095,7 +4111,7 @@ uint32_t tileBytes = 80 * 16;                   // 1280: 80 vec4s of shared memo
   <text x="30.0" y="218" text-anchor="start" font-size="12" fill="#2D3748">through the tile, once by its group (and once more by the group beside it, as a halo).</text>
 </svg></div>
 <p><strong>The contract.</strong> <code>tiled.comp</code>, with <code>direct.comp</code>'s local size, bindings and push: the group fills a <code>shared</code> tile of
-80 <code>vec4</code>s, entry i the texel i − 8 along the line from its first (clamped), each entry once; <code>barrier()</code>; then
+80 <code>vec4</code>s, entry i the texel i − 8 along the line from its first (clamped), each entry once. <code>barrier()</code>; then
 invocation k averages entries k to k + 16 and stores the average at its texel, if inside the plaid, counting its
 fetches as <code>direct.comp</code> does. <code>"blurs"</code> also checks the tile's 1280 bytes with <code>SharedMemoryFits</code>, <code>NotSupported</code> when
 they do not fit, and builds the second pipeline.</p>
@@ -4535,10 +4551,10 @@ int32_t dirX = rows ? 1 : 0, dirY = rows ? 0 : 1;         // (0, 1)
 uint32_t counted = 1024 * 16 * 80;                        // 1310720: its counter, after its one counted run
 double perTexel = counted / (1024.0 * 1024.0);            // 1.25
 </code></pre>
-<p><strong>The contract.</strong> <code>"measure"</code> fills the four counters with 0 and <span class="no-term">moves</span> the four <span class="no-term">layers</span> to <code>GENERAL</code>; runs each
-way once with <code>count</code> 1, not timed, then <code>--runs</code> times with <code>count</code> 0, timed, the median kept; then reads the counters
-back, works out each way's reads a texel, and <span class="no-term">moves</span> the <span class="no-term">layers</span> to <code>SHADER_READ_ONLY_OPTIMAL</code>. <code>--runs 0</code> is
-<code>InvalidArgument</code>.</p>
+<p><strong>The contract.</strong> <code>"measure"</code> fills the four counters with 0 and <span class="no-term">moves</span> the four <span class="no-term">layers</span> to <code>GENERAL</code>. It runs
+each way once with <code>count</code> 1, not timed, then <code>--runs</code> times with <code>count</code> 0, timed, the median kept. Then it reads the
+counters back, works out each way's reads a texel, and <span class="no-term">moves</span> the <span class="no-term">layers</span> to <code>SHADER_READ_ONLY_OPTIMAL</code>.
+<code>--runs 0</code> is <code>InvalidArgument</code>.</p>
 <p>The counting is an atomic add an invocation, a million adds a run to one shared counter: work the blur does not need,
 so only the untimed run counts. The counters are filled with 0 once, before everything, and each way has its own. A
 barrier goes from that fill to the shaders' reads and writes, an add being both. All four <span class="no-term">layers</span> go to <code>GENERAL</code>
@@ -4586,7 +4602,7 @@ them. Each run's barrier to the host's reads, and <code>Invalidate</code> before
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Way 0's counter after its counted run, and its reads a texel?</p><details><summary>The answer</summary><p>17825792, 17.00: 16 × 1024 groups of 64 invocations, 17 fetches each.</p></details></li><li><p>The timed runs counting too, with <code>--runs 5</code>?</p><details><summary>The answer</summary><p>Each counter holds six runs' reads: 102.00 and 7.50 a texel, and "Through the tile, no more than 1.25 times" fails, 12 of 13 (run b15). The straight ways' bar is full either way.</p></details></li><li><p>The barrier after the fill of the counters left out?</p><details><summary>The answer</summary><p>Every check passes and the validation layer reports nothing (run b13). In App A the same mistake was a hazard (run a14), because there the fill and the dispatch share one command buffer; here the fill is a submission of its own, which <code>ImmediateSubmit</code> has waited for before the first dispatch is recorded. Checked only by reading.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Way 0's counter after its counted run, and its reads a texel?</p><details><summary>The answer</summary><p>17825792, 17.00: 16 × 1024 groups of 64 invocations, 17 fetches each.</p></details></li><li><p>The timed runs counting too, with <code>--runs 5</code>?</p><details><summary>The answer</summary><p>Each counter holds six runs' reads: 102.00 and 7.50 a texel, and "Through the tile, no more than 1.25 times" fails, 12 of 13 (run b15). The straight ways' bar is full either way.</p></details></li><li><p>The barrier after the fill of the counters left out?</p><details><summary>The answer</summary><p>Every check passes and the validation layer reports nothing (run b13). In App A the same mistake was a hazard (run a14), because there the fill and the dispatch share one command buffer. Here the fill is a submission of its own, which <code>ImmediateSubmit</code> has waited for before the first dispatch is recorded. Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>--runs</code>, default 5. The timing itself, the barriers to the host and the <code>Invalidate</code>: as in Step
 12, checked only by reading. One Info line a way: its name, its count, its reads a texel and its median.</p>
 <p><strong>Write</strong> the option and the step <code>"measure"</code>.</p>
@@ -5046,10 +5062,10 @@ int qy = py - 256 * (py / 256) - 8;             // 10
 int texelX = 384 + qx, texelY = 384 + qy;       // (386, 394) of layer 0: Step 15's texel
 float tiledBar = 240.0f * 1.25f / 17.0f;        // 17.6: a tiled way's reads bar, places 0 to 17
 </code></pre>
-<p><strong>The contract.</strong> <code>show.comp</code> draws the 512 by 512 picture: way w's panel, 240 by 208, from (8, 8) in the square at
-(256 (w mod 2), 256 (w / 2)), its pixel (i, j) texel (384 + i, 384 + j) of <span class="no-term">layer</span> w; under it, at lines 214 to 221
-and 226 to 233 of the panel, the reads bar and the time bar. <code>"picture"</code> makes the report, the picture, its set and its
-pipeline, and refuses a target smaller than 512 by 512, <code>InvalidArgument</code>; each frame is Step 11's.</p>
+<p><strong>The contract.</strong> <code>show.comp</code> draws the 512 by 512 picture. Way w's panel, 240 by 208, starts at (8, 8) in the square
+at (256 (w mod 2), 256 (w / 2)). Its pixel (i, j) is texel (384 + i, 384 + j) of <span class="no-term">layer</span> w. Under the panel, at its
+lines 214 to 221 and 226 to 233: the reads bar and the time bar. <code>"picture"</code> makes the report, the picture, its
+set and its pipeline, and refuses a target smaller than 512 by 512, <code>InvalidArgument</code>; each frame is Step 11's.</p>
 <p>The results' own view is a 2D array (Step 14): the shader declares a <code>sampler2DArray</code>, and <code>texelFetch</code> takes a third
 coordinate, the <span class="no-term">layer</span>, here the way. The reads bar is 240 pixels for 17 reads a texel; the time bar 240 for the
 slowest way. The CPU works both out into a <code>std430</code> block of two arrays of four <code>float</code>s, 32 bytes, laid out as the

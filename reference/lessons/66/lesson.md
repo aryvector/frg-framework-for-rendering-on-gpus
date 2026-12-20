@@ -16,12 +16,12 @@ hint, say which `Access` a pass that blends onto a target declares for it, and w
 
 @outcome
 Lesson 65 worked out which pass waits for which. This lesson works out what the wait is: the barrier between two uses
-of one image, from what each pass does with it. A table from each use to its stages, accesses and layout; whether two
-uses need a barrier at all; the barrier itself; and whether a barrier written by hand is wider than it needs to be.
-Measured first, on the course's GPU (Mesa's lavapipe, a GPU in software): the rows a first draft gets wrong. Your
+of one image, from what each pass does with it. A table from each use to its stages, accesses and layout. Whether two
+uses need a barrier, the barrier itself, and whether a barrier written by hand is wider than it needs to be. Measured
+first, on the course's GPU (Mesa's lavapipe, a GPU in software): the rows a first draft gets wrong. Your
 `RenderGraph.cpp` gains four functions; 14 tests, none of which needs a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.
 
 @figure route
 
@@ -37,9 +37,9 @@ needs a barrier, with every field filled in.
 **Where it sits.** A *barrier* ([Lesson 26](lesson:26#step-2), Step 2) is a command between two others that makes the
 second wait for the first. It has two halves ([Lesson 26](lesson:26#step-3), Step 3):
 
-- the *source half*: the *stages* that must finish, a stage being one part of the GPU's work (`COPY` for copies,
-  `FRAGMENT_SHADER`), and the writes among them to make *available*, out of the GPU's caches; each write is named by
-  an *access*, one kind of read or write (`TRANSFER_WRITE`, `SHADER_SAMPLED_READ`);
+- the *source half*: the *stages* that must finish, and the writes among them to make *available*, out of the GPU's
+  caches. A stage is one part of the GPU's work (`COPY` for copies, `FRAGMENT_SHADER`). Each write is named by an
+  *access*, one kind of read or write (`TRANSFER_WRITE`, `SHADER_SAMPLED_READ`);
 - the *destination half*: the stages that must wait, and the accesses that must see those writes.
 
 For an image it also [[moves]] it from one *layout* (how its memory is arranged for one kind of use) to the next.
@@ -107,7 +107,7 @@ depth attachment's load and store: at the early and the late fragment tests.
 **Where it sits.** Between two rows of the table: Step 8 answers it from them, before Step 9 builds the barrier.
 
 A first draft could say "none" for the same usage twice: nothing changes, it seems. Two copies into one image with
-nothing between them, then two copies out of it; then a copy out followed by a change of layout for sampling, its
+nothing between them, then two copies out of it. Then a copy out followed by a change of layout for sampling, its
 source half naming no stage, and the same with the copy's stage:
 
 @terminal renders/make.out 14-21
@@ -202,8 +202,8 @@ read, and `SHADER_WRITE` for the storage write.
 
 @details Deeper: the registry's own lists
 The registry of 1.4.357 (`vk.xml`, quoted in `renders/spec357.txt`) gives each wide bit's list. `ALL_GRAPHICS` also
-stands for the vertex, tessellation, geometry, task and mesh shader stages and more; `SHADER_READ` also for the ray
-tracing binding table read and one vendor's tile attachment read; `SHADER_WRITE` also for that vendor's tile
+stands for the vertex, tessellation, geometry, task and mesh shader stages and more. `SHADER_READ` also stands for the
+ray tracing binding table read and one vendor's tile attachment read, and `SHADER_WRITE` for that vendor's tile
 attachment write. For `SHADER_WRITE` the synchronization chapter's own text is shorter: it "is equivalent to
 VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT" (`renders/spec357.txt`); this page follows the registry's list. The table uses
 none of the extra bits, so Step 10 counts each wide bit as the table's bits only, which gives the same answers under
@@ -508,8 +508,8 @@ too, a stage no row of the table has.
 
 @box At work
 In an engine with a render graph, a table like this is where much of its barrier knowledge lives: a pass names its
-usages, and every barrier of every frame comes from the rows. A wrong row is wrong in every frame that uses it, which is
-also why it is cheap to find: a test of the row, as here, or synchronization validation, which found the missing
+usages, and every barrier of every frame comes from the rows. A wrong row is wrong in every frame that uses it. That is
+also why it is cheap to find: a test of the row, as here, or synchronization validation. Validation found the missing
 accesses and stages of Steps 2 and 3. It says nothing of a barrier that orders nothing: Step 4's barrier of zeros drew
 no message.
 @end

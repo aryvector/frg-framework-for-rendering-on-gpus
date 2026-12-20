@@ -17,11 +17,11 @@ reports a hazard: before you open a hint, say which of a barrier's two promises 
 @outcome
 A barrier in two halves: an event set after the work it waits for, and waited for before the work that needs it, with
 other work free to run between. Measured first, on the course's GPU, with the validation layer's synchronization
-checks on: a split barrier around a dispatch that touches nothing it guards, and every likely mistake with events,
-one of which waits for ever. Then where a render graph can split its barriers, from Lesson 65's edges. Your FRG
-gains a new file, `Events.cpp`. 14 tests, 2 of which need a GPU.
+checks on: a split barrier around a dispatch that touches nothing it guards, and every likely mistake with events.
+One of them waits for ever. Then where a render graph can split its barriers, from Lesson 65's edges. Your FRG gains
+a new file, `Events.cpp`. 14 tests, 2 of which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.
 
 @figure route
 
@@ -54,13 +54,13 @@ X, recorded between them, is in neither half: nothing makes it wait. This is a *
 
 @figure split
 
-Both halves take a `VkDependencyInfo`, and it must be the same one: the specification's words, as validation layer
-1.4.357 carries them (VUID-vkCmdWaitEvents2-pEvents-10788), are "that command's dependencyInfo parameter must be
-exactly equal to the ith element of pDependencyInfos", the *i*th being this event's info.
+Both halves take a `VkDependencyInfo`, and it must be the same one. Validation layer 1.4.357 carries the
+specification's words (VUID-vkCmdWaitEvents2-pEvents-10788): "that command's dependencyInfo parameter must be exactly
+equal to the ith element of pDependencyInfos", the *i*th being this event's info.
 
-A barrier that changes an image's layout changes it at the set, not at the wait (Vulkan-Docs 1.4.357,
-`vkCmdSetEvent2`): "The second synchronization scope includes only the event signal operation, and any [[queue
-family]] ownership transfers and image layout transitions defined by pDependencyInfo." Step 6 needs this.
+A barrier that changes an image's layout changes it at the set, not at the wait. The specification (Vulkan-Docs
+1.4.357, `vkCmdSetEvent2`): "The second synchronization scope includes only the event signal operation, and any
+[[queue family]] ownership transfers and image layout transitions defined by pDependencyInfo." Step 6 needs this.
 
 @details Deeper: the one exception to "exactly equal"
 The rule has one exception, a dependency flag of the newer extension `VK_KHR_maintenance9`,
@@ -95,11 +95,11 @@ With the other info, C came out right, but the layer reported the mismatch (VUID
 allow these accesses at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT" (`renders/words.out`).
 
 X writing A is work the event does not order: the set covers only the work before it. In this run R read X's black, so
-C was wrong in every column, and the layer reported X's write after W's and R's read after X's. Work between a set and
-its wait must not touch what the event guards.
+C was wrong in every column. The layer reported X's write after W's, and also R's read after X's. Work between a set
+and its wait must not touch what the event guards.
 
 @details Deeper: a wait whose info is not the set's
-The layer judged the wait by the wait's own info. By the specification it is worse: a command's set counts for a wait
+The layer judged the wait by the wait's own info. By the specification it is worse. A command's set counts for a wait
 only when "The event was signaled by a vkCmdSetEvent2 command that occurred earlier in submission order with a
 dependencyInfo parameter exactly equal to the element of pDependencyInfos at index i" (Vulkan-Docs 1.4.357,
 `vkCmdWaitEvents2`). A wait whose info is not the set's does not count that set at all. The rule's other case, a set
@@ -113,12 +113,12 @@ The wait recorded and the set not; then the event made so that the host may touc
 
 @terminal renders/make.out 22-34
 
-Nothing set the event, and the GPU waited: the fence ([Lesson 15](lesson:15#step-4), Step 4: a flag the GPU sets when
-a submission has finished) was still unsignalled after 2 seconds, and nothing could signal the event. The layer reported
+Nothing set the event, and the GPU waited. The fence ([Lesson 15](lesson:15#step-4), Step 4: a flag the GPU sets when
+a submission has finished) was still unsignalled after 2 seconds. Nothing could signal the event. The layer reported
 VUID-vkCmdWaitEvents2-pEvents-03841: such an event "must be signaled by a corresponding vkCmdSetEvent2 that occurred
 earlier in submission order".
 
-Set by the host, the GPU waited until then, and went on; the layer reported the same rule, and at the host's set
+Set by the host, the GPU waited until then, and went on. The layer reported the same rule, and at the host's set
 VUID-vkSetEvent-event-09543: "event must not be waited on by a [[command buffer]] in the pending state" (*pending*:
 submitted and not yet finished). So the framework's events are for commands only (Step 8).
 
@@ -176,8 +176,12 @@ specification, not measured here. Four passes, in the order a, b, c, d:
 The plan decides only where to split, not which barrier. The order must be valid (Lesson 65's `OrderIsValid`); an edge
 whose passes are the wrong way round is never split.
 
-Steps 3 to 5 also give a check of a recording's event commands, before anything is recorded: a wait with nothing set,
-a wait whose info is not its set's, a second set, and an event left set for the next submission.
+Steps 3 to 5 also give a check of a recording's event commands, before anything is recorded:
+
+- a wait with nothing set;
+- a wait whose info is not its set's;
+- a second set;
+- an event left set for the next submission.
 
 # Part 2 · Where the code goes
 
@@ -188,10 +192,15 @@ a wait whose info is not its set's, a second set, and an event left set for the 
 | `frg/src/Sync/Events.cpp` (new) | `Event`; `ImageBarrierFor`, `MakeDependencyInfo`, the three commands; `CheckEventSteps`; `PlanSplits` | 8 to 11 |
 
 `Events.hpp` is given, with `Event`, `EventCommand`, `EventStep` and `SplitPoint`. `Events.cpp` starts as every file
-in `frg/src` does (`frg/src/README.md`): its module's `Pch.hpp`, the headers it uses, a `using namespace` line for each
-other module whose names it uses (`FRG::Core` for `Result` and the log, `FRG::Devices` for `Device`, `FRG::FrameGraph`
-for Lesson 66's `Barrier` and Lesson 65's `PassDescription`), then its definitions inside `namespace FRG::Sync`. Run
-`TestEngine.bat 69` from the `frg` folder before writing anything. All 14 tests wait, for ten functions:
+in `frg/src` does (`frg/src/README.md`):
+
+- its module's `Pch.hpp`;
+- the headers it uses;
+- a `using namespace` line for each other module whose names it uses (`FRG::Core` for `Result` and the log,
+  `FRG::Devices` for `Device`, `FRG::FrameGraph` for Lesson 66's `Barrier` and Lesson 65's `PassDescription`);
+- then its definitions inside `namespace FRG::Sync`.
+
+Run `TestEngine.bat 69` from the `frg` folder before writing anything. All 14 tests wait, for ten functions:
 
 @terminal sim/step-0.txt 4-52
 
@@ -458,8 +467,8 @@ std::vector<SplitPoint> moved = PlanSplits(passes, {1u, 0u, 2u, 3u});
 ```
 
 A pass's *position* is its index in `order`. **The contract.** For each reader in `order`, each of its
-`DependenciesOf` by position, each resource both use with at least one access not `Read`, by number: a point, split
-only when the reader's position is more than one past the writer's and no pass between uses that resource.
+`DependenciesOf` by position, each resource both use with at least one access not `Read`, by number: a point. It is
+split only when the reader's position is more than one past the writer's and no pass between uses that resource.
 
 Further cases, from the tests:
 
@@ -547,11 +556,14 @@ skipped, and say so.
 @details Deeper: how the tests themselves were tested
 33 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 8 to 11,
 were run through `TestEngine.bat 69` (`renders/mutations.py`, `renders/mutations.out`). 28 fail at least one of the 14
-tests. The 5 marked "(passes)" pass all 14, and each breaks a rule the steps call "checked only by reading": the event
-made without `DEVICE_ONLY`, a deleter that calls Vulkan without a device, and a failure that names another call (all
-Step 8); both messages for a wait on an event that is down, and the messages in reverse order (both Step 10). The one
-whose `RecordSetEvent` records nothing failed the GPU test at once (`renders/hang.out` has that run whole, and the run
-with the message muted).
+tests. The 5 marked "(passes)" pass all 14. Each breaks a rule the steps call "checked only by reading":
+
+- Step 8: the event made without `DEVICE_ONLY`, a deleter that calls Vulkan without a device, and a failure that names
+  another call;
+- Step 10: both messages for a wait on an event that is down, and the messages in reverse order.
+
+The one whose `RecordSetEvent` records nothing failed the GPU test at once (`renders/hang.out` has that run whole,
+and the run with the message muted).
 @end
 
 @box At work

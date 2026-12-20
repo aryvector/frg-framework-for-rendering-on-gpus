@@ -19,12 +19,12 @@ are reported, by your check and by the layer. Before you open a hint, say what t
 One allocation of GPU memory with two owners: a device that exports it as a Windows NT handle, and a second device that
 imports the handle and reads and writes the same bytes. Measured first: what the GPU says it can share, memory crossing
 between two devices, and what each rule of an import does when it is broken. Then `ExternalMemory.cpp`: what the
-device shares, the rules of an import as a check, memory that can be exported, the export and the import through an
-NT handle, and the same pair for a file [[descriptor]], which this machine cannot run.
+device shares, the rules of an import as a check, and exportable memory. Then the export and import through an NT
+handle, and the same pair for a file [[descriptor]], which this machine cannot run.
 
 This lesson's outputs come from an AMD Radeon RX 9070 XT, not from lavapipe: lavapipe has no external memory.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then five steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then five steps, each tested.
 
 @figure route
 
@@ -59,10 +59,10 @@ kind of handle.
 
 ## Step 2 · Measured: what this GPU says it can share {background}
 
-The GPU, asked through Vulkan 1.1's queries on a device made without any external extension (the
-program `renders/measure79.cpp`, run by `renders/make.py`; its lines are in `renders/make.out`, and each message of the
-validation layer, whole, in `renders/words.out`). The program runs with validation layer 1.4.357 and listens to errors
-only. Unlike the tests' messenger, its messenger lets a reported call go on, so what the GPU then does can be seen:
+The GPU, asked through Vulkan 1.1's queries on a device made without any external extension. The program is
+`renders/measure79.cpp`, run by `renders/make.py`; its lines are in `renders/make.out`, and each validation layer
+message, whole, in `renders/words.out`. The program runs with validation layer 1.4.357 and listens to errors only.
+Unlike the tests' messenger, its messenger lets a reported call go on, so what the GPU then does can be seen:
 
 @terminal renders/make.out 1-31
 
@@ -123,7 +123,7 @@ The same export each time, then an import that breaks a rule, or tests one:
 - **The exporter's memory freed first (case 7).** The import still worked and read the exporter's words: the open
   handle kept the bytes alive.
 - **A handle that is no memory (cases 8 and 9).** An event's handle, then a closed one, each with the exporter's size
-  and type, so every rule above is kept: `vkAllocateMemory` failed with `VK_ERROR_UNKNOWN`, the layer reported
+  and type, so every rule above is kept. `vkAllocateMemory` failed with `VK_ERROR_UNKNOWN`, the layer reported
   nothing, and the event's handle was still open, the caller's.
 - **Memory allocated without `VkExportMemoryAllocateInfo` (case 10).** The layer reported VUID 00662, "handleType must
   have been included in VkExportMemoryAllocateInfo::handleTypes when memory was created", and the driver gave no
@@ -215,7 +215,7 @@ functions return plain values.
 Q: The same storage buffer, asked about `VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT` (a Direct3D 12 resource). What comes back?
 A: Importable and dedicated only, not exportable. Of the handle types this page asks about, it is the one with `dedicatedOnly` true. A version that never reads the bit says false here; the test asks only `OPAQUE_FD`, `DMA_BUF` and `OPAQUE_WIN32`, where this GPU never sets it, so that version passes every test (`renders/mutations.out`, "buffer: dedicated never (passes)").
 Q: A version that reads the export bit for both `exportable` and `importable`. What does it say for `D3D12_RESOURCE`?
-A: Neither, where the truth is importable. The tests miss it on this GPU: for the three types they ask, the two bits are equal, both set for `OPAQUE_WIN32` and both clear for the other two (`renders/mutations.out`, "buffer: export bit as import (passes)", MISSED). Only reading the right bit for each field is right.
+A: Neither, where the truth is importable. The tests miss it on this GPU. For the three types they ask, the two bits are equal: both set for `OPAQUE_WIN32`, both clear for the other two (`renders/mutations.out`, "buffer: export bit as import (passes)", MISSED). Only reading the right bit for each field is right.
 Q: A `VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT` semaphore?
 A: Neither bit. A version that says every semaphore is exportable says true, and the test, which asks `OPAQUE_FD` and `SYNC_FD`, fails.
 
@@ -240,7 +240,7 @@ assigned to the other with `=`. A loop over the 16 indices copies one element at
 ## Step 8 · The rules of an import {think sim=8} `std::vector<std::string> ValidateMemoryImport(const ExportedMemory& exported, const MemoryImport& import);`
 
 `ValidateMemoryImport` lists every rule of Step 4 an import would break, before any Vulkan call. It compares two plain
-structures: `ExportedMemory`, the handle and what travelled with it (the figure in Step 4), and `MemoryImport`, what
+structures. `ExportedMemory` is the handle and what travelled with it (the figure in Step 4). `MemoryImport` is what
 the importer is about to allocate (size, memory type), its own identifiers, and the handle types of the buffer it will
 bind. An empty list means no problem.
 
@@ -263,10 +263,14 @@ std::vector<std::string> two = ValidateMemoryImport(e, i);
 // two[1]: "an allocation size of 512, not the exporter's 1024 (VUID-VkMemoryAllocateInfo-allocationSize-01743)"
 ```
 
-**The contract.** Six questions, each adding its problem, in this order: is there a handle; for the three opaque types
-only, the `deviceUUID`, the `driverUUID`, the size and the memory type against the exporter's; for every type, whether
-the buffer was made for the handle type. The size and type problems end with VUID 01743 for the two Windows types and
-01742 for `OPAQUE_FD`.
+**The contract.** Six questions, each adding its problem, in this order:
+
+- Is there a handle.
+- For the three opaque types only, the `deviceUUID`, the `driverUUID`, the size and the memory type against the
+  exporter's.
+- For every type, whether the buffer was made for the handle type.
+
+The size and type problems end with VUID 01743 for the two Windows types and 01742 for `OPAQUE_FD`.
 
 Where the handle is looked for depends on the type: `OPAQUE_WIN32` and `OPAQUE_WIN32_KMT` travel in `win32Handle`,
 every other type in `fd`. Each row below is the matching import of the trace with one change:
@@ -523,19 +527,25 @@ beside them. Here they ran on the RX 9070 XT:
 11, were run through `TestEngine.bat 79` on the RX 9070 XT (`renders/mutations.py`, `renders/mutations.out`). 33 fail
 at least one of the 15 tests; two of those crash, calling an export command through the null pointer a device without
 the extension gives. 18 pass all 15, each marked "(passes)". Eleven are in the file [[descriptor]]'s export and
-import, which run here only as far as their refusals: the size, the type and the identifiers left out of the export,
-a failed export not returned, the check skipped or stopped at the first problem, half the size given to Vulkan, a
-refusal by Vulkan given the wrong code, and `exported.fd` set to -1 before the call, on a refusal, or never. Two are
-Step 7's: `dedicatedOnly` never read, and the export bit read for `importable`. Two are `AllocateExportable`'s:
-`dedicated` ignored, and a failed allocation not returned. Three are the NT handle's: a failed export not returned,
-the memory type not carried (the only type the buffer allows is 0, the field's default), and a refusal by Vulkan given
-the wrong code.
+import, which run here only as far as their refusals:
+
+- the size, the type and the identifiers left out of the export
+- a failed export not returned
+- the check skipped or stopped at the first problem
+- half the size given to Vulkan
+- a refusal by Vulkan given the wrong code
+- `exported.fd` set to -1 before the call, on a refusal, or never.
+
+Two are Step 7's: `dedicatedOnly` never read, and the export bit read for `importable`. Two are
+`AllocateExportable`'s: `dedicated` ignored, and a failed allocation not returned. Three are the NT handle's: a failed
+export not returned, the memory type not carried (the only type the buffer allows is 0, the field's default), and a
+refusal by Vulkan given the wrong code.
 @end
 
 @box At work
 This is how a frame can cross from one program to another without a copy: a decoder exports each frame's memory, and
-the program that draws imports it. Which handle depends on who is on the other side: between devices on the same GPU
-with the same driver build, `OPAQUE_WIN32` (Step 4); from Direct3D 12, a Direct3D handle type such as
+the program that draws imports it. Which handle depends on who is on the other side. Between devices on the same GPU
+with the same driver build, it is `OPAQUE_WIN32` (Step 4). From Direct3D 12, it is a Direct3D handle type such as
 `D3D12_RESOURCE`, which this GPU imports (Step 7's By hand). Where semaphores can be shared, as on this GPU (Step 2),
 each frame's handover can be ordered on the GPU itself.
 @end

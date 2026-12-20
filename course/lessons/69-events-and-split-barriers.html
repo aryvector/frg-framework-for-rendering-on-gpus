@@ -90,10 +90,10 @@ right before and after: the fix shows only in what the layer says.</p></details>
   14 of 14 passing.</code></pre></div>
 <p>A barrier in two halves: an event set after the work it waits for, and waited for before the work that needs it, with
 other work free to run between. Measured first, on the course's GPU, with the validation layer's synchronization
-checks on: a split barrier around a dispatch that touches nothing it guards, and every likely mistake with events,
-one of which waits for ever. Then where a render graph can split its barriers, from Lesson 65's edges. Your FRG
-gains a new file, <code>Events.cpp</code>. 14 tests, 2 of which need a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.</p>
+checks on: a split barrier around a dispatch that touches nothing it guards, and every likely mistake with events.
+One of them waits for ever. Then where a render graph can split its barriers, from Lesson 65's edges. Your FRG gains
+a new file, <code>Events.cpp</code>. 14 tests, 2 of which need a GPU.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each checked.</p>
 <div class="fig"><!-- diagram:l69-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l69-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -184,12 +184,12 @@ for each one before it. Recorded after W, it holds X back too; recorded after X,
   <text x="377" y="198" text-anchor="middle" font-size="11" fill="#718096">the same dependency info, both halves</text>
   <text x="20" y="222" text-anchor="start" font-size="12" fill="#2D3748">The set&#x27;s first half: work before it, in its source stages. The wait&#x27;s: work after it, in its destination stages.</text>
 </svg></div>
-<p>Both halves take a <code>VkDependencyInfo</code>, and it must be the same one: the specification's words, as validation layer
-1.4.357 carries them (VUID-vkCmdWaitEvents2-pEvents-10788), are "that command's dependencyInfo parameter must be
-exactly equal to the ith element of pDependencyInfos", the <em>i</em>th being this event's info.</p>
-<p>A barrier that changes an image's layout changes it at the set, not at the wait (Vulkan-Docs 1.4.357,
-<code>vkCmdSetEvent2</code>): "The second synchronization scope includes only the event signal operation, and any <span class="no-term">queue
-family</span> ownership transfers and image layout transitions defined by pDependencyInfo." Step 6 needs this.</p>
+<p>Both halves take a <code>VkDependencyInfo</code>, and it must be the same one. Validation layer 1.4.357 carries the
+specification's words (VUID-vkCmdWaitEvents2-pEvents-10788): "that command's dependencyInfo parameter must be exactly
+equal to the ith element of pDependencyInfos", the <em>i</em>th being this event's info.</p>
+<p>A barrier that changes an image's layout changes it at the set, not at the wait. The specification (Vulkan-Docs
+1.4.357, <code>vkCmdSetEvent2</code>): "The second synchronization scope includes only the event signal operation, and any
+<span class="no-term">queue family</span> ownership transfers and image layout transitions defined by pDependencyInfo." Step 6 needs this.</p>
 <details><summary>Deeper: the one exception to &quot;exactly equal&quot;</summary><p>The rule has one exception, a dependency flag of the newer extension <code>VK_KHR_maintenance9</code>,
 <code>VK_DEPENDENCY_ASYMMETRIC_EVENT_BIT_KHR</code>. With it, the set carries only the source stages, in one memory barrier and no
 image or buffer barriers (VUID-vkCmdSetEvent2-dependencyFlags-10785, -10786 and -10787). The framework does not use it,
@@ -241,9 +241,9 @@ between the set and the wait:</p>
 <p>With the other info, C came out right, but the layer reported the mismatch (VUID 10788) and a hazard at R: "it must
 allow these accesses at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT" (<a href="renders/69/words.out"><code>renders/words.out</code></a>).</p>
 <p>X writing A is work the event does not order: the set covers only the work before it. In this run R read X's black, so
-C was wrong in every column, and the layer reported X's write after W's and R's read after X's. Work between a set and
-its wait must not touch what the event guards.</p>
-<details><summary>Deeper: a wait whose info is not the set&#x27;s</summary><p>The layer judged the wait by the wait's own info. By the specification it is worse: a command's set counts for a wait
+C was wrong in every column. The layer reported X's write after W's, and also R's read after X's. Work between a set
+and its wait must not touch what the event guards.</p>
+<details><summary>Deeper: a wait whose info is not the set&#x27;s</summary><p>The layer judged the wait by the wait's own info. By the specification it is worse. A command's set counts for a wait
 only when "The event was signaled by a vkCmdSetEvent2 command that occurred earlier in submission order with a
 dependencyInfo parameter exactly equal to the element of pDependencyInfos at index i" (Vulkan-Docs 1.4.357,
 <code>vkCmdWaitEvents2</code>). A wait whose info is not the set's does not count that set at all. The rule's other case, a set
@@ -269,11 +269,11 @@ by the host, is Step 4's.</p></details>
     submit: VK_SUCCESS; the fence, waited for 2 s: VK_SUCCESS
     the layer's errors in all: 3
     C at 0: 7 (7 expected); columns of C that differ: 0 of 64</code></pre>
-<p>Nothing set the event, and the GPU waited: the fence (<a href="15-buffers-and-staging.html#step-4">Lesson 15</a>, Step 4: a flag the GPU sets when
-a submission has finished) was still unsignalled after 2 seconds, and nothing could signal the event. The layer reported
+<p>Nothing set the event, and the GPU waited. The fence (<a href="15-buffers-and-staging.html#step-4">Lesson 15</a>, Step 4: a flag the GPU sets when
+a submission has finished) was still unsignalled after 2 seconds. Nothing could signal the event. The layer reported
 VUID-vkCmdWaitEvents2-pEvents-03841: such an event "must be signaled by a corresponding vkCmdSetEvent2 that occurred
 earlier in submission order".</p>
-<p>Set by the host, the GPU waited until then, and went on; the layer reported the same rule, and at the host's set
+<p>Set by the host, the GPU waited until then, and went on. The layer reported the same rule, and at the host's set
 VUID-vkSetEvent-event-09543: "event must not be waited on by a <span class="no-term">command buffer</span> in the pending state" (<em>pending</em>:
 submitted and not yet finished). So the framework's events are for commands only (Step 8).</p>
 <details><summary>Deeper: when the host may set an event</summary><p>Two more rules of <code>vkCmdWaitEvents2</code> cover the host. An event that <code>vkSetEvent</code> sets may be waited for only by
@@ -370,8 +370,13 @@ specification, not measured here. Four passes, in the order a, b, c, d:</p>
 </svg></div>
 <p>The plan decides only where to split, not which barrier. The order must be valid (Lesson 65's <code>OrderIsValid</code>); an edge
 whose passes are the wrong way round is never split.</p>
-<p>Steps 3 to 5 also give a check of a recording's event commands, before anything is recorded: a wait with nothing set,
-a wait whose info is not its set's, a second set, and an event left set for the next submission.</p>
+<p>Steps 3 to 5 also give a check of a recording's event commands, before anything is recorded:</p>
+<ul>
+<li>a wait with nothing set;</li>
+<li>a wait whose info is not its set's;</li>
+<li>a second set;</li>
+<li>an event left set for the next submission.</li>
+</ul>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -398,10 +403,15 @@ a wait whose info is not its set's, a second set, and an event left set for the 
 </tbody>
 </table>
 <p><code>Events.hpp</code> is given, with <code>Event</code>, <code>EventCommand</code>, <code>EventStep</code> and <code>SplitPoint</code>. <code>Events.cpp</code> starts as every file
-in <code>frg/src</code> does (<code>frg/src/README.md</code>): its module's <code>Pch.hpp</code>, the headers it uses, a <code>using namespace</code> line for each
-other module whose names it uses (<code>FRG::Core</code> for <code>Result</code> and the log, <code>FRG::Devices</code> for <code>Device</code>, <code>FRG::FrameGraph</code>
-for Lesson 66's <code>Barrier</code> and Lesson 65's <code>PassDescription</code>), then its definitions inside <code>namespace FRG::Sync</code>. Run
-<code>TestEngine.bat 69</code> from the <code>frg</code> folder before writing anything. All 14 tests wait, for ten functions:</p>
+in <code>frg/src</code> does (<code>frg/src/README.md</code>):</p>
+<ul>
+<li>its module's <code>Pch.hpp</code>;</li>
+<li>the headers it uses;</li>
+<li>a <code>using namespace</code> line for each other module whose names it uses (<code>FRG::Core</code> for <code>Result</code> and the log,
+  <code>FRG::Devices</code> for <code>Device</code>, <code>FRG::FrameGraph</code> for Lesson 66's <code>Barrier</code> and Lesson 65's <code>PassDescription</code>);</li>
+<li>then its definitions inside <code>namespace FRG::Sync</code>.</li>
+</ul>
+<p>Run <code>TestEngine.bat 69</code> from the <code>frg</code> folder before writing anything. All 14 tests wait, for ten functions:</p>
 <pre><code>Lesson 69 · Events and split barriers
 
 <span class="waiting">  waiting   An image barrier carries a Lesson 66 barrier whole</span>
@@ -844,8 +854,8 @@ std::vector&lt;SplitPoint&gt; moved = PlanSplits(passes, {1u, 0u, 2u, 3u});
     // {a, d, 0, not split}
 </code></pre>
 <p>A pass's <em>position</em> is its index in <code>order</code>. <strong>The contract.</strong> For each reader in <code>order</code>, each of its
-<code>DependenciesOf</code> by position, each resource both use with at least one access not <code>Read</code>, by number: a point, split
-only when the reader's position is more than one past the writer's and no pass between uses that resource.</p>
+<code>DependenciesOf</code> by position, each resource both use with at least one access not <code>Read</code>, by number: a point. It is
+split only when the reader's position is more than one past the writer's and no pass between uses that resource.</p>
 <p>Further cases, from the tests:</p>
 <table>
 <thead>
@@ -967,11 +977,14 @@ TestEngine.bat 69 upto
 skipped, and say so.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>33 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of Steps 8 to 11,
 were run through <code>TestEngine.bat 69</code> (<a href="renders/69/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/69/mutations.out"><code>renders/mutations.out</code></a>). 28 fail at least one of the 14
-tests. The 5 marked "(passes)" pass all 14, and each breaks a rule the steps call "checked only by reading": the event
-made without <code>DEVICE_ONLY</code>, a deleter that calls Vulkan without a device, and a failure that names another call (all
-Step 8); both messages for a wait on an event that is down, and the messages in reverse order (both Step 10). The one
-whose <code>RecordSetEvent</code> records nothing failed the GPU test at once (<a href="renders/69/hang.out"><code>renders/hang.out</code></a> has that run whole, and the run
-with the message muted).</p></details>
+tests. The 5 marked "(passes)" pass all 14. Each breaks a rule the steps call "checked only by reading":</p>
+<ul>
+<li>Step 8: the event made without <code>DEVICE_ONLY</code>, a deleter that calls Vulkan without a device, and a failure that names
+  another call;</li>
+<li>Step 10: both messages for a wait on an event that is down, and the messages in reverse order.</li>
+</ul>
+<p>The one whose <code>RecordSetEvent</code> records nothing failed the GPU test at once (<a href="renders/69/hang.out"><code>renders/hang.out</code></a> has that run whole,
+and the run with the message muted).</p></details>
 <div class="box"><span class="box-title">At work</span><p>Split barriers are how a renderer gives a GPU work to do while a write is made ready: the set as early as the write
 allows, the wait as late as the read allows. Whether that buys time depends on the GPU; it was not measured here. What
 does not depend on the GPU are Steps 3 to 5.</p></div>

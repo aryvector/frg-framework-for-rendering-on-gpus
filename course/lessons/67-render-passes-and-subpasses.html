@@ -117,7 +117,7 @@ same pixel, and Vulkan must be told when it may. Measured first on this machine:
 and with each likely mistake. Then you derive its dependencies, check a description, make the objects, and add the
 four tools that use a render pass. Your FRG gains <code>RenderPass.cpp</code> and additions to three of your files; 22 tests, 6
 of which need a GPU.</p>
-<p><strong>Time:</strong> about three hours: ten minutes of warm-up, forty of reading with measurements, then nine steps, each
+<p><strong>Time:</strong> about three hours. Ten minutes of warm-up, forty of reading with measurements, then nine steps, each
 checked.</p>
 <div class="fig"><!-- diagram:l67-route -->
 <svg viewBox="0 0 760 168" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -182,9 +182,9 @@ checked.</p>
 the attachments when it is recorded. A <strong>render pass</strong> object says everything about a rendering in advance. It is
 drawn in one or more <strong>subpasses</strong>: phases of drawing, begun in order inside it. It lists:</p>
 <ul>
-<li>its <strong>attachments</strong>: each image's format; its load at the start (<code>CLEAR</code>, <code>LOAD</code> or <code>DONT_CARE</code>); its store at the
-  end (<code>STORE</code> keeps the contents, <code>DONT_CARE</code> does not, <code>NONE</code> leaves them untouched if the render pass wrote
-  nothing); the layout it arrives in and the one it leaves in;</li>
+<li>its <strong>attachments</strong>: each image's format, its load at the start (<code>CLEAR</code>, <code>LOAD</code> or <code>DONT_CARE</code>), its store at the
+  end, and the layouts it arrives and leaves in. <code>STORE</code> keeps the contents, <code>DONT_CARE</code> does not, <code>NONE</code> leaves
+  them untouched if the render pass wrote nothing;</li>
 <li>its subpasses: for each, the attachments it writes as colour, its depth attachment, and the ones it reads as
   <strong>input attachments</strong>;</li>
 <li>its <strong>dependencies</strong>: which subpass's work must finish before another's starts, with stages and accesses, as in a
@@ -262,8 +262,8 @@ through. Case 1 has a dependency from subpass 0 to 1 and one from subpass 1 to t
 <p>With the dependency, B is A swapped and the layer says nothing. Without it, layer 1.4.357 reports three hazards
 (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>'s synchronization validation). Each name gives the later access first:
 <code>READ-AFTER-WRITE</code> is a read of what an earlier write wrote, with nothing ordering the two well enough, and
-<code>WRITE-AFTER-WRITE</code> the same for two writes. <code>RACING</code> in place of <code>AFTER</code> means no dependency joins the two subpasses
-at all, so the layer counts them as able to run at the same time. Two hazards are against subpass 0's write of A:
+<code>WRITE-AFTER-WRITE</code> the same for two writes. <code>RACING</code> in place of <code>AFTER</code> means no dependency joins the two
+subpasses, so the layer counts them as able to run at the same time. Two hazards are against subpass 0's write of A:
 subpass 1's change of A's layout at <code>vkCmdNextSubpass2</code>, and A's store at <code>vkCmdEndRenderPass2</code>. The third is subpass
 1's read of A in the fragment shader. The picture was right anyway; nothing here shows whether subpass 0 had finished
 before subpass 1 read A. Another GPU may read A before it is drawn. So a picture cannot show that a dependency is
@@ -654,8 +654,8 @@ std::vector&lt;DependencyDesc&gt; deps = DeriveDependencies(d, Usage::TransferSo
     // deps[1]: 1 to VK_SUBPASS_EXTERNAL, not by region. Source: COLOR_ATTACHMENT_OUTPUT | FRAGMENT_SHADER,
     //          COLOR_ATTACHMENT_WRITE. Destination: COPY, TRANSFER_READ
 </code></pre>
-<p><code>deps[0]</code>'s destination holds A's store, since subpass 1 is A's last use. <code>deps[1]</code> is A's and B's dependencies to
-the copy, merged: B's last use is subpass 1 too.</p>
+<p><code>deps[0]</code>'s destination holds A's store, since subpass 1 is A's last use. <code>deps[1]</code> merges the dependencies of A and B
+to the copy: B's last use is subpass 1 too.</p>
 <p><strong>The contract.</strong> Step 5's dependencies: between conflicting uses by region, and from a stored attachment's last use
 to <code>VK_SUBPASS_EXTERNAL</code> with <code>StageAccessFor(after)</code>. One for each pair of subpasses, sorted by <code>src</code>, then <code>dst</code>.</p>
 <p>Further cases, from the tests unless marked:</p>
@@ -849,9 +849,9 @@ order:</p>
 <li>Each colour, input and depth index against the number of attachments; then the format against the use: a depth
    reference needs a format with a depth aspect, a colour reference one without. An input may be either.</li>
 <li>An attachment both colour and input in one subpass: a feedback loop, which this engine does not support.</li>
-<li>Each dependency: backwards (VUID 03084), or an access its stages cannot do: 03088 for the source, 03089 for the
-   destination. An input read needs <code>FRAGMENT_SHADER</code>, a colour access <code>COLOR_ATTACHMENT_OUTPUT</code>, a depth access a
-   fragment test stage; <code>ALL_GRAPHICS</code> or <code>ALL_COMMANDS</code> can do all of them.</li>
+<li>Each dependency that runs backwards (VUID 03084), or has an access its stages cannot do (03088 for the source,
+   03089 for the destination). An input read needs <code>FRAGMENT_SHADER</code>, a colour access <code>COLOR_ATTACHMENT_OUTPUT</code>, a
+   depth access a fragment test stage; <code>ALL_GRAPHICS</code> or <code>ALL_COMMANDS</code> can do all of them.</li>
 <li>Each input read and its writer, the latest earlier subpass that draws the attachment as colour or depth. Some
    dependency from the writer to the reader must have <code>FRAGMENT_SHADER</code> (or <code>ALL_GRAPHICS</code>, <code>ALL_COMMANDS</code>) in its
    destination stage and <code>INPUT_ATTACHMENT_READ</code> (or <code>MEMORY_READ</code>) in its destination access.</li>
@@ -920,8 +920,8 @@ description with none gives an empty list.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose stage table has no <code>ALL_GRAPHICS</code> shortcut. The <code>ALL_GRAPHICS</code> case?</p><details><summary>The answer</summary><p>The 03089 message alone. The read is still covered: the coverage test asks for <code>ALL_GRAPHICS</code> itself.</p></details></li><li><p>A version that takes the first earlier writer, not the latest. The three-subpass case, with subpass 1 drawing A too?</p><details><summary>The answer</summary><p>"subpass 2 reads attachment 0, which subpass 0 wrote: A dependency between subpasses 0 and 2 must exist but one is
 not specified". The answer gives none: 1 is the writer, and 1 to 2 covers it. No test has two writers before a read:
 checked only by reading (<a href="renders/67/mutations.out"><code>renders/mutations.out</code></a>, "09 the first writer, not the latest (passes)").</p></details></li></ol></div>
-<p><strong>Also required.</strong> The order of the four kinds: the tests look for each message anywhere in the list, never at its
-place, so the order is checked only by reading ("09 feedback loops reported after the dependencies (passes)").</p>
+<p><strong>Also required.</strong> The order of the four kinds. The tests look for each message anywhere in the list, never at its
+place. So the order is checked only by reading ("09 feedback loops reported after the dependencies (passes)").</p>
 <p><strong>Write</strong> <code>ValidateRenderPass</code>.</p>
 <details><summary>Need a reminder? Building a message</summary><p><code>std::to_string(5u)</code> is <code>"5"</code>, and <code>+</code> joins a <code>std::string</code> with another string or a literal:
 <code>"subpass " + std::to_string(s)</code> is <code>"subpass 1"</code> when <code>s</code> is 1. <code>messages.push_back(text)</code> adds one to the list.</p></details>
@@ -1032,12 +1032,12 @@ std::vector&lt;std::string&gt; ValidateRenderPass(const RenderPassDesc&amp; desc
 <div class="bite" id="step-10" data-title="Step 10 · The create info">
 <h3><span class="num">Step 10</span>The create info</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>VkRenderPassCreateInfo2 MakeRenderPassCreateInfo(const RenderPassDesc&amp; desc, RenderPassStorage&amp; storage);</code></div>
-<p>The <code>VkRenderPassCreateInfo2</code> that <code>vkCreateRenderPass2</code> takes is arrays of structures that point into more arrays:
-a subpass description points at its attachment references, and a dependency at a <code>VkMemoryBarrier2</code> in its <code>pNext</code>
-that holds its four 64-bit masks. Everything lives in the caller's <code>storage</code>, five vectors, emptied first. Each
-reference's layout follows from its use: <code>COLOR_ATTACHMENT_OPTIMAL</code> for colour, <code>SHADER_READ_ONLY_OPTIMAL</code> for input,
-<code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code> for depth. Its aspect is <code>AspectFromFormat</code> of its attachment's format. <code>d</code> is Step
-8's description with its derived dependencies:</p>
+<p>The <code>VkRenderPassCreateInfo2</code> that <code>vkCreateRenderPass2</code> takes is arrays of structures that point into more arrays.
+A subpass description points at its attachment references. A dependency's <code>pNext</code> points at a <code>VkMemoryBarrier2</code>
+that holds its four 64-bit masks. Everything lives in the caller's <code>storage</code>, five vectors, emptied first.
+Each reference's layout follows from its use: <code>COLOR_ATTACHMENT_OPTIMAL</code> for colour, <code>SHADER_READ_ONLY_OPTIMAL</code> for
+input, <code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code> for depth. Its aspect is <code>AspectFromFormat</code> of its attachment's format. <code>d</code>
+is Step 8's description with its derived dependencies:</p>
 <pre><code>RenderPassStorage out;
 VkRenderPassCreateInfo2 ci = MakeRenderPassCreateInfo(d, out);
     // ci: 2 attachments, 2 subpasses, 2 dependencies, each array the data() of one of out's vectors
@@ -1285,10 +1285,14 @@ Result&lt;Framebuffer&gt; Framebuffer::Create(const Device&amp; device, const Re
 <h3><span class="num">Step 12</span>Beginning, moving on, ending</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>void BeginRenderPass(VkCommandBuffer commandBuffer, const RenderPass&amp; pass, const Framebuffer&amp; framebuffer, VkRect2D area, std::span&lt;const VkClearValue&gt; clears, VkSubpassContents contents = VK_SUBPASS_CONTENTS_INLINE);   void NextSubpass(VkCommandBuffer commandBuffer, VkSubpassContents contents = VK_SUBPASS_CONTENTS_INLINE);   void EndRenderPass(VkCommandBuffer commandBuffer);</code></div>
 <p>Three functions, each recording one command: <code>vkCmdBeginRenderPass2</code>, <code>vkCmdNextSubpass2</code>, <code>vkCmdEndRenderPass2</code>.
-Each takes its parameters in structures: <code>VkRenderPassBeginInfo</code> (pass, framebuffer, area, clear values),
-<code>VkSubpassBeginInfo</code> (how the next subpass's commands come: <code>INLINE</code> in this buffer, or in secondaries, Step 14), and
-<code>VkSubpassEndInfo</code>, which says nothing more than its type. A clear value is read by attachment index. With <code>pass</code>,
-<code>framebuffer</code>, <code>a</code> and <code>b</code> of Step 11, and <code>cb</code> a primary buffer being recorded:</p>
+Each takes its parameters in structures:</p>
+<ul>
+<li><code>VkRenderPassBeginInfo</code>: pass, framebuffer, area, clear values;</li>
+<li><code>VkSubpassBeginInfo</code>: how the next subpass's commands come, <code>INLINE</code> in this buffer or in secondaries (Step 14);</li>
+<li><code>VkSubpassEndInfo</code>, which says nothing more than its type.</li>
+</ul>
+<p>A clear value is read by attachment index. With <code>pass</code>, <code>framebuffer</code>, <code>a</code> and <code>b</code> of Step 11, and <code>cb</code> a primary
+buffer being recorded:</p>
 <pre><code>VkClearValue clears[2]{};
 clears[0].color = {{0.f, 1.f, 0.f, 1.f}};                             // A: green
 clears[1].color = {{1.f, 0.f, 0.f, 1.f}};                             // B: red
@@ -1379,7 +1383,7 @@ void EndRenderPass(VkCommandBuffer commandBuffer)
 <code>pNext</code> says the formats, and the app's own structures follow it. A pipeline that draws inside a render pass is made
 for one subpass of it instead (Step 4, case 6), and the render pass says the formats. <code>SetRenderPass</code> records the pass
 and subpass in the description; your <code>AssembleGraphicsPipeline</code> (<a href="21-pipeline-builder.html#step-13">Lesson 21</a>) puts them in the
-create info and leaves the rendering structure out. No GPU here: the handle is made up, and nothing reaches Vulkan:</p>
+create info and leaves the rendering structure out. No GPU here. The handle is made up, and nothing reaches Vulkan:</p>
 <pre><code>const VkRenderPass pass = reinterpret_cast&lt;VkRenderPass&gt;(uintptr_t{0x50});   // made up: nothing reaches Vulkan
 GraphicsPipelineBuilder builder;
 builder.AddColorAttachment(VK_FORMAT_R8G8B8A8_UNORM).SetRenderPass(pass, 1u);

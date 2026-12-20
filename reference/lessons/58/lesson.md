@@ -18,11 +18,11 @@ invocation of a group makes.
 @outcome
 Two shapes many GPU jobs take, and two apps of yours that use them. A reduction: many values in, one out. A prefix sum:
 each value replaced by the sum of everything up to it. App A finds the brightest star of a sky of 484 by 484 pixels with
-a max reduction, rings it in gold, and checks the GPU's answer against the CPU's own: the green frame is that check
+a max reduction, rings it in gold, and checks the GPU's answer against the CPU's own. The green frame is that check
 passing. App B stacks 64 ribbons over 121 columns, each column's running totals a prefix sum built from subgroup
 operations, and draws them through an index buffer.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then fifteen steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then fifteen steps over two
 apps, each run.
 
 @figure route
@@ -36,8 +36,8 @@ apps, each run.
 A reduction takes many values and gives one: a sum, a largest, a count. On the CPU it is a loop. On the GPU each value
 belongs to an invocation, and the obvious way for a group of 64 to sum is one shared total that each invocation adds its
 value to. The maintainer's measurement (`renders/measure58.cpp`, run by `renders/make.py`, which printed
-`renders/make.out`) gives four groups of 64 the values 1, 2 and 3 in turn, so the right sums are 127, 128, 129 and 127
-(line 1), and runs each way five times in a new device:
+`renders/make.out`) gives four groups of 64 the values 1, 2 and 3 in turn. So the right sums are 127, 128, 129 and 127
+(line 1). It runs each way five times in a new device:
 
 @terminal renders/make.out 1-6
 
@@ -65,9 +65,9 @@ The [[barrier]] goes after the `if`, not inside it: every invocation of the grou
 ([Lesson 57](lesson:57#step-3), Step 3). So the guard, "is my place below the stride?", is round the add alone, and the
 [[barrier]] ends each pass of the loop outside it, where every invocation comes, whether it added or not.
 
-Put inside the `if`, the [[barrier]] is reached only by the invocations that added, and it breaks the rule Lesson 57,
+Put inside the `if`, the [[barrier]] is reached only by the invocations that added. That breaks the rule Lesson 57,
 Step 3 quoted: "behavior is undefined unless all invocations within Execution execute the same dynamic instance of this
-instruction". On the course's GPU it does not show: the sums came out right in all ten runs, five in each of two new
+instruction". On the course's GPU it does not show. The sums came out right in all ten runs, five in each of two new
 devices:
 
 @terminal renders/make.out 7-7
@@ -86,8 +86,9 @@ invocation adds the running total d places to its left.
 
 Round 1 reads the value one place to the left, which another invocation wrote: a [[barrier]] before the first round.
 Inside a round, one invocation reads an entry that another writes in the same round. So each round has two [[barriers]]:
-one after the read, so that no write of this round lands before every read is done, and one after the write, so that the
-next round reads this round's totals:
+
+- One after the read, so no write of this round lands before every read is done.
+- One after the write, so the next round reads this round's totals.
 
 @figure rounds
 
@@ -126,7 +127,7 @@ brings the value that changes nothing: 0, for the largest of unsigned numbers as
 A running total over the 64 values of a group uses subgroups: the lanes that run one instruction stream together
 ([Lesson 02](lesson:2#step-5), Step 5). On the course's GPU a subgroup has 8 lanes ([Lesson 19](lesson:19#step-2),
 Step 2), so a group of 64 is 8 subgroups.
-`subgroupInclusiveAdd` gives each lane the running total of its own subgroup in one operation, with no shared memory
+`subgroupInclusiveAdd` gives each lane its subgroup's running total in one operation, with no shared memory
 and no [[barrier]]. Across the 8 subgroups the totals go through shared memory: one lane of each writes its subgroup's
 total, a [[barrier]], then each lane adds the totals of the subgroups before its own. App B stacks its ribbons this way.
 
@@ -148,18 +149,18 @@ A group of 64 is a multiple of every subgroup size up to 64. Vulkan allows sizes
 at `SubgroupSize`), so App B asks the GPU first.
 
 One rule covers both levels. Two accesses to one location, where "at least one of X and Y is a write" and nothing orders
-them, are a data race in the specification's memory model (1.4.357, the memory model appendix), and "Applications must
-ensure that no data races occur during the execution of their application". Atomic operations are the exception the
-definition names: "X and Y are not mutually-ordered atomic operations". So the groups' bests meet through
-`atomicMax(x, v)`, which sets x to the larger of the two as one atomic step, never a plain store, and each subgroup's
-total is written by one lane, then read only after a [[barrier]].
+them, are a data race in the specification's memory model (1.4.357, the memory model appendix). The model adds:
+"Applications must ensure that no data races occur during the execution of their application". Atomic operations are
+the exception the definition names: "X and Y are not mutually-ordered atomic operations". So the groups' bests meet
+through `atomicMax(x, v)`, which sets x to the larger of the two as one atomic step, never a plain store. And each
+subgroup's total is written by one lane, then read only after a [[barrier]].
 
 ## Step 7 · Measured: what each mistake looks like {background}
 
-Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's reference framework, on
-Windows 11 with lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) and validation layer 1.4.357 with its
-synchronisation checks on (the mistakes are `renders/variants/*.patch`; every line the runs printed,
-less the Why and Hint paragraphs, is in `renders/appvariants.out`). The framework's messenger logs each error the layer
+Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's reference framework.
+Each ran on Windows 11 with lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318) and validation layer 1.4.357, its
+synchronisation checks on. The mistakes are `renders/variants/*.patch`; every line the runs printed, less the Why and
+Hint paragraphs, is in `renders/appvariants.out`. The framework's messenger logs each error the layer
 reports and lets the call go on; the app then fails at its end, so `RunApps` stops at stage 4. Each build step's By-hand
 answers name these runs.
 
@@ -215,10 +216,15 @@ each belongs to says why, and what is then checked only by reading.
 | b22 | 56 | 120 groups, one column short | passes, 5 of 5 | none |
 
 The VUID is the one the layer printed. For a17, a18, a22 and b19 it printed `VUID-vkCmdDraw-None-09600`, whose words are
-about a descriptor's image at a draw, though App A never draws: the error itself is the submission's check of an image's
-layout. The lessons are those each mistake belongs to: this one (58), the older ones the apps use (55, 53, 19, 22),
-Lesson 26 for barriers and layouts, and Lessons 15, 21 and 56 for a buffer's usage, the draw's bindings and state, and
-the group count. Every check of both apps fails for at least one mistake aimed at it.
+about a descriptor's image at a draw, though App A never draws. The error itself is the submission's check of an image's
+layout. The lessons are those each mistake belongs to:
+
+- This one (58).
+- The older ones the apps use (55, 53, 19, 22).
+- Lesson 26 for barriers and layouts.
+- Lessons 15, 21 and 56 for a buffer's usage, the draw's bindings and state, and the group count.
+
+Every check of both apps fails for at least one mistake aimed at it.
 @end
 
 # Part 2 · Where the code goes
@@ -230,7 +236,7 @@ the group count. Every check of both apps fails for at least one mistake aimed a
 | `Apps/58a/Source/` (new) | `main.cpp`, `Starfinder.hpp`, `Starfinder.cpp`, `Shaders/brightest.comp`, `Shaders/sky.comp` | 9 to 16 |
 | `Apps/58b/Source/` (new) | `main.cpp`, `Ribbons.hpp`, `Ribbons.cpp`, `Shaders/ribbons.comp`, `Shaders/ribbons.vert`, `Shaders/ribbons.frag` | 17 to 23 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+You get each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
 `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as in [Lesson 56](lesson:56)'s two apps. App A also
 uses [Lesson 55](lesson:55) (the group count and the GPU's limits) and [Lesson 53](lesson:53) (an answer checked
@@ -292,8 +298,8 @@ names and the colour?
 
 ## Step 10 · The sky, and the CPU's answer {think sim=10}
 
-`Setup`'s second step, `"sky"`, fills `sky_` with one brightness from 0 to 16383 for each pixel, row after row, as the
-README gives it: the Milky Way, `--stars` random stars, a decoy at (97, 352) and the brightest star, 16383 at
+`Setup`'s second step, `"sky"`, fills `sky_` with one brightness from 0 to 16383 for each pixel, row after row. The
+README gives the sky: the Milky Way, `--stars` random stars, a decoy at (97, 352) and the brightest star, 16383 at
 (482, 141). Then the CPU finds its own answer, the largest key. A pixel's key is its brightness shifted up 18 bits, or'd
 with its index:
 
@@ -355,10 +361,10 @@ Which `std` function gives the larger of two `uint32_t`s, for both the glow and 
 ## Step 11 · The buffers, and the picture {quick sim=11}
 
 `Setup`'s third step, `"buffers"`, makes what the shaders read and write. The sky goes into a buffer. The result is one
-key, which each frame clears, the reduction raises, and the CPU reads. The picture is an image of the app's own: with
-`--window` the target is a swapchain image made with no storage usage ([Lesson 37](lesson:37#step-16), Step 16), so the
-shader paints the picture and the frame blits it onto the target: `vkCmdBlitImage` copies it there and converts between
-the two formats ([Lesson 56](lesson:56#step-3), Step 3).
+key, which each frame clears, the reduction raises, and the CPU reads. The picture is an image of the app's own. With
+`--window` the target is a swapchain image made with no storage usage ([Lesson 37](lesson:37#step-16), Step 16). So the
+shader paints the picture, and the frame blits it onto the target. `vkCmdBlitImage` copies it there and converts
+between the two formats ([Lesson 56](lesson:56#step-3), Step 3).
 
 ```
 size_t skyBytes = 484 * 484 * sizeof(uint32_t);   // 937024: one brightness of 4 bytes a pixel
@@ -371,7 +377,7 @@ uint32_t place = unset & 0x3FFFF;                 // 262143: (299, 541), below t
 transfer source usage. A failure comes back as it was.
 
 `0xFFFFFFFF` is there to show a mistake: no `atomicMax` can lower it, so a frame that forgets to clear the result draws
-no ring at all.
+no ring.
 
 @byhand
 Q: The result made without transfer destination usage?
@@ -455,7 +461,7 @@ the sky: the picture is the grey frame alone.
 
 ## Step 13 · The paint shader {think sim=13}
 
-`Source/Shaders/sky.comp`: one invocation a pixel of the sky, in groups of 16 by 16, which colours the pixel by its
+`Source/Shaders/sky.comp`: one invocation a pixel of the sky, in groups of 16 by 16. It colours the pixel by its
 brightness and draws the gold ring round the pixel the result's key names, into the picture. This shader has no
 `barrier()`, so an invocation past the edge may return at once. One pixel of the Milky Way, and one of the ring:
 
@@ -472,8 +478,8 @@ Night is `0B1026` (11, 16, 38) and glow `4A6FA5` (74, 111, 165). The picture is 
 numbers the shader gives, with no curve, so "No ring round the next brightest" reads 36, 53, 88 at (85, 352).
 
 **The contract.** An invocation inside the sky stores the colour of t = √(brightness / 16383): night to glow below 0.5,
-glow to white below 0.85, white to warm `FFE6B3` above, each a mix across its stretch; gold `FFC300` where its distance
-to the pixel `key & 0x3FFFF` names is from 10 to 13. An invocation past the edge returns.
+glow to white below 0.85, white to warm `FFE6B3` above, each a mix across its stretch. It stores gold `FFC300` where its
+distance to the pixel `key & 0x3FFFF` names is from 10 to 13. An invocation past the edge returns.
 
 @byhand
 Q: The brightest star's own pixel, 16383. Which colour?
@@ -483,7 +489,7 @@ A: t = 0.5 exactly: the second stretch at its start, glow, 74, 111, 165.
 Q: Pixels 9 to the left, and (9, 5) away: on the ring?
 A: 9 away: no, below 10. (9, 5) away: yes, √106 = 10.30.
 Q: The result still holds `0xFFFFFFFF`. Where is the ring?
-A: Round (299, 541), below the sky: no pixel of the picture is within 13 of it, so no ring at all.
+A: Round (299, 541), below the sky: no pixel of the picture is within 13 of it, so no ring.
 
 **Also required.** Bindings 0 and 1 as in `brightest.comp`, the result `readonly` here; binding 2 the picture, `rgba8`,
 a `writeonly image2D`. Checked only by reading: a binding that does not match the set is the layer's to report, and no
@@ -561,18 +567,21 @@ uint32_t reach = groups.x * 16 - 1;                  // 495: the last invocation
 
 `SharedMemoryFits` ([Lesson 55](lesson:55#step-11), Step 11) compares the tree's 1024 bytes with the GPU's limit. The
 result is cleared to 0, the key no pixel is below, with `vkCmdFillBuffer`, which the specification treats "as a
-'transfer' operation for the purposes of synchronization barriers" (1.4.357); as a clear command it writes in the
-CLEAR stage ([Lesson 26](lesson:26#step-25), Step 25). After the dispatch
-two readers wait: the paint shader, and the CPU after the fence, which needs `RecordHostReadBarrier`
-([Lesson 26](lesson:26#step-15), Step 15), the first link of [Lesson 16](lesson:16#step-4)'s chain of barrier, fence and
-invalidate (Step 4 there).
+'transfer' operation for the purposes of synchronization barriers" (1.4.357). As a clear command it writes in the
+CLEAR stage ([Lesson 26](lesson:26#step-25), Step 25). After the dispatch two readers wait: the paint shader, and the
+CPU after the fence. The CPU needs `RecordHostReadBarrier` ([Lesson 26](lesson:26#step-15), Step 15), the first link
+of [Lesson 16](lesson:16#step-4)'s chain of barrier, fence and invalidate (Step 4 there).
 
 @figure frame_a
 
 **The contract.** `"pipelines"` refuses, `NotSupported`, a GPU without room for 1024 bytes of shared memory a group,
-then builds the reduction's pipeline. Each frame starts with the result filled with 0, a barrier from the clear to the
-shader's storage reads and writes, the reduction over the same groups, a barrier from its storage writes to the paint
-shader's reads, and `RecordHostReadBarrier` from its writes.
+then builds the reduction's pipeline. Each frame starts with:
+
+- The result filled with 0.
+- A barrier from the clear to the shader's storage reads and writes.
+- The reduction over the same groups.
+- A barrier from its storage writes to the paint shader's reads.
+- `RecordHostReadBarrier` from its writes.
 
 @byhand
 Q: The groups rounded down, 30 by 30?
@@ -615,7 +624,7 @@ bool same = unset == Starfinder::Key(16383, 68726);   // false: a check in frame
 @figure check
 
 **The contract.** From frame 1, before recording anything, `Check` invalidates the result, copies its 4 bytes,
-compares them with `expected_` by `==`, logs the GPU's brightness and place and whether they are the CPU's, and keeps
+compares them with `expected_` by `==`. It logs the GPU's brightness and place and whether they are the CPU's, and keeps
 the verdict. The frame's clear colour is green `2E9E5B` for a match, red `D62828` for a mismatch, grey before.
 
 A key is a whole number, so the check is exact ([Lesson 53](lesson:53#step-1), Step 1). `Invalidate`
@@ -651,19 +660,22 @@ The verdict has three values. Which two `?:` choose the frame's colour from it?
 
 ## Step 17 · App B: the app, and the background {quick sim=17}
 
-App B's first form draws the background alone, `12141C`, with a rendering: `vkCmdBeginRendering` and
-`vkCmdEndRendering` (met in [Lesson 45](lesson:45) and [Lesson 57](lesson:57); core in Vulkan 1.3, and on in your
-framework's device) name a colour attachment, its layout, and what happens to it first and last, with no render pass
-object.
+App B's first form draws the background alone, `12141C`, with a rendering. `vkCmdBeginRendering` and
+`vkCmdEndRendering`, met in [Lesson 45](lesson:45) and [Lesson 57](lesson:57), are core in Vulkan 1.3 and on in your
+framework's device. They name a colour attachment, its layout, and what happens to it first and last, with no render
+pass object.
 
 ```
 Colour background = Colour::FromHex(0x12141C);    // background: 18, 20, 28 over 255
 VkClearValue clear = background.AsClearValue();   // clear.color.float32: 0.071, 0.078, 0.110, 1
 ```
 
-**The contract.** `Setup` makes the device as in Step 9. Each frame the target goes from `UNDEFINED` to
-`COLOR_ATTACHMENT_OPTIMAL`; a rendering into it, its `Area()`, one layer, load op clear to `12141C` and store op store,
-begins and ends; the target goes to its `FinalLayout()`; one submit.
+**The contract.** `Setup` makes the device as in Step 9. Each frame:
+
+- The target goes from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL`.
+- A rendering into it, its `Area()`, one layer, load op clear to `12141C` and store op store, begins and ends.
+- The target goes to its `FinalLayout()`.
+- One submit.
 
 @byhand
 Q: The target never [[moved]] to `COLOR_ATTACHMENT_OPTIMAL`?
@@ -681,9 +693,9 @@ A: All five checks pass (run b21): this GPU kept what was drawn. Without the sto
 
 ## Step 18 · What the subgroups can do, and the heights {think sim=18}
 
-Two more steps of `Setup` and the option `--seed`. `"subgroups"` asks the GPU what its subgroups can do: Vulkan promises
+Two more steps of `Setup` and the option `--seed`. `"subgroups"` asks the GPU what its subgroups can do. Vulkan promises
 only the basic subgroup operations, and only in compute shaders ([Lesson 19](lesson:19#step-2), Step 2), so arithmetic
-(`subgroupInclusiveAdd`, `subgroupAdd`) is asked for; and the bands' numbering needs full subgroups (Step 6), so no
+(`subgroupInclusiveAdd`, `subgroupAdd`) is asked for. The bands' numbering needs full subgroups (Step 6), so no
 subgroup may be wider than 64. `vkGetPhysicalDeviceProperties2` fills a chain ([Lesson 06](lesson:6#step-5), Step 5):
 `VkPhysicalDeviceSubgroupProperties` hangs from its `pNext`, and `VkPhysicalDeviceVulkan13Properties`, which has
 `maxSubgroupSize`, from that one's. `"heights"` makes 64 bands at each of 121 columns, as the README says:
@@ -795,7 +807,7 @@ float y = (488 - 49) / 256.0f - 1.0f;                 // 0.715: 439 pixels down
 crosses to the others through a `shared` array, written by the one lane `subgroupElect()` picks.
 
 **The contract.** The band is `gl_SubgroupID * gl_SubgroupSize + gl_SubgroupInvocationID`. Vertex `c * 65 + band` is the
-place of the sum under the band, x = 16 + 4c and y = 488 − sum, over 256, less 1; band 63 also writes vertex
+place of the sum under the band, x = 16 + 4c and y = 488 − sum, over 256, less 1. Band 63 also writes vertex
 `c * 65 + 64`, the top, with its own height in.
 
 @byhand
@@ -840,7 +852,7 @@ frame first binds the scan's pipeline and the set, dispatches 121 by 1 by 1, the
 
 @byhand
 Q: 120 groups, one column short?
-A: All five checks pass (run b22). Column 120 is never scanned, so its vertices keep the zeros they start with (Step 19), the middle of the target, and the last quad of every ribbon reaches from x = 492 to (256, 256). The checks look at x = 28 to 276 (`Apps/58b/expected.spec`), and at x = 276 those quads come no lower than y = 276. Checked only by reading: no picture of this run is kept.
+A: All five checks pass (run b22). Column 120 is never scanned, so its vertices keep the zeros they start with (Step 19), the middle of the target. The last quad of every ribbon reaches from x = 492 to (256, 256). The checks look at x = 28 to 276 (`Apps/58b/expected.spec`), and at x = 276 those quads come no lower than y = 276. Checked only by reading: no picture of this run is kept.
 Q: No barrier before the draw?
 A: All five stages pass (run b13): the layer reported nothing. The draw reads what the scan wrote: checked only by reading.
 
@@ -962,7 +974,7 @@ Then play: App A takes another `--seed` or `--stars` (the two placed stars stay)
 @box At work
 Reductions and prefix sums give the brightness of a frame for its exposure, the brightest pixel for a light probe,
 counts of what survived culling, the place in an array of each survivor. A test of one checks the exact answer for
-integers and a bound for floats (Lesson 53), with an input whose values differ, as App A's do: in a sky where every
+integers and a bound for floats (Lesson 53), with an input whose values differ, as App A's do. In a sky where every
 pixel were equally bright, a reduction that compared the wrong partner would still find "the brightest".
 @end
 

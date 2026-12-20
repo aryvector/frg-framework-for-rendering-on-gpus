@@ -97,7 +97,7 @@ show what a reset of a pending pool can do on this driver: a fill that was submi
 First measured on the course's GPU: a secondary drawing inside a primary's rendering, each way the two can disagree,
 what a secondary is not given, and a secondary inside a query. Your FRG gains six functions in <code>Secondary.cpp</code>: two
 structures a secondary is begun with, the begin, two checks, and the run; 15 tests, 5 of which need a GPU.</p>
-<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each
+<p><strong>Time:</strong> about two and a half hours. Ten minutes of warm-up, forty of reading with measurements, then five steps, each
 checked.</p>
 <div class="fig"><!-- diagram:l61-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -174,7 +174,7 @@ point, in the order given. Each secondary can be recorded on its own thread, fro
 (llvmpipe, a GPU in software), with validation layer 1.4.357. Its messenger answers <code>VK_FALSE</code>, as FRG's does
 (<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24): a call the layer reports still reaches the driver, so what the driver then
 draws can be seen. Each case runs in a process of its own. First, one secondary that clears the 64 by 64 picture green
-inside the primary's rendering; then two threads, each recording a secondary from its own pool, one clearing columns 0
+inside the primary's rendering. Then two threads, each recording a secondary from its own pool, one clearing columns 0
 and 1 red, the other the rest blue:</p>
 <pre><code>a secondary that clears the whole picture green, run inside the primary's rendering:
     the layer: nothing
@@ -234,8 +234,8 @@ recorded, so the secondary is told them when it is begun, in a <code>VkCommandBu
 </table>
 <p>That structure goes in the <code>pNext</code> chain (<a href="06-device-and-features.html#step-5">Lesson 06</a>, Step 5) of a <code>VkCommandBufferInheritanceInfo</code>,
 the <em>inheritance info</em> <code>vkBeginCommandBuffer</code> takes for a secondary. The secondary is begun with
-<code>VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT</code>: its commands will run inside a rendering. The primary, in its turn,
-begins the rendering with <code>VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT</code>.</p>
+<code>VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT</code>: its commands will run inside a rendering. The primary begins the
+rendering with <code>VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT</code>.</p>
 <p>What the secondary was told is checked against the rendering when the primary records <code>vkCmdExecuteCommands</code>. Each way
 the two can disagree, one at a time, with the same green secondary:</p>
 <pre><code>the same, the primary's rendering begun without CONTENTS_SECONDARY_COMMAND_BUFFERS:
@@ -256,16 +256,21 @@ the secondary told 4 samples, the attachment has 1:
 the secondary told view mask 1, the rendering has 0:
     the layer: VUID-vkCmdExecuteCommands-viewMask-06031
     pixel (0, 0): rgba(0, 255, 0, 255)</code></pre>
-<p>Each one is an error of the layer (1.4.357), its own VUID of <code>vkCmdExecuteCommands</code>; and, the call let through, each
-drew the green anyway on this driver. What another driver draws, the specification does not say. Its words for each
+<p>Each one is an error of the layer (1.4.357), its own VUID of <code>vkCmdExecuteCommands</code>. Let through, each drew the green
+anyway on this driver. What another driver draws, the specification does not say. Its words for each
 rule are in <a href="renders/61/words.out"><code>renders/words.out</code></a>. They also say where a format counts: the colour rule (06028) and the depth rule
 (06029) hold only where that attachment's image view "is not VK_NULL_HANDLE". So a format is compared only where the
 rendering has the attachment; that was read there, not measured.</p>
 <p>Five more runs, four of them mistakes, recorded and never run, since the layer speaks as <code>vkCmdExecuteCommands</code> is
-recorded: the stencil format; the samples, where the rendering has only a depth or only a stencil attachment (the
-depth-only one first with a secondary that matches it); and a rendering begun <code>SUSPENDING</code> as well. A rendering begun
-<code>SUSPENDING</code> is carried on by a later rendering begun <code>RESUMING</code>, usually in another command buffer; each still begins
-and ends in one. That is Vulkan's other way to split one pass's drawing over command buffers.</p>
+recorded:</p>
+<ul>
+<li>the stencil format</li>
+<li>the samples, where the rendering has only a depth or only a stencil attachment (the depth-only one first with a
+  secondary that matches it)</li>
+<li>a rendering begun <code>SUSPENDING</code> as well.</li>
+</ul>
+<p>A rendering begun <code>SUSPENDING</code> is carried on by a later rendering begun <code>RESUMING</code>, usually in another command buffer;
+each still begins and ends in one. That is Vulkan's other way to split one pass's drawing over command buffers.</p>
 <pre><code>the secondary told no stencil, the rendering has an S8_UINT stencil attachment:
     the layer: VUID-vkCmdExecuteCommands-pStencilAttachment-06030
 a rendering with a D32_SFLOAT depth attachment only; the secondary told it, 1 sample:
@@ -311,13 +316,17 @@ by another:</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The specification (Vulkan-Docs 1.4.357, chapter "<span class="no-term">Command Buffers</span>") is short: "the secondary command buffer
 inherits no state from the primary command buffer", and after <code>vkCmdExecuteCommands</code>, "all state of the primary command
-buffer is undefined". <em>State</em> is what a draw uses without naming it: the <span class="no-term">pipeline</span> bound
-(<a href="21-pipeline-builder.html#step-1">Lesson 21</a>, Step 1), the viewport and scissor (<a href="18-viewport-arrays.html#step-1">Lesson 18</a>, Step 1), the
-descriptor sets (<a href="30-descriptors.html#step-1">Lesson 30</a>, Step 1), the push constants (<a href="04-color-from-math.html#step-1">Lesson 04</a>, Step 1). One
-exception: inside a rendering, "the render pass and subpass state is not disturbed by executing secondary command
+buffer is undefined". <em>State</em> is what a draw uses without naming it:</p>
+<ul>
+<li>the <span class="no-term">pipeline</span> bound (<a href="21-pipeline-builder.html#step-1">Lesson 21</a>, Step 1)</li>
+<li>the viewport and scissor (<a href="18-viewport-arrays.html#step-1">Lesson 18</a>, Step 1)</li>
+<li>the descriptor sets (<a href="30-descriptors.html#step-1">Lesson 30</a>, Step 1)</li>
+<li>the push constants (<a href="04-color-from-math.html#step-1">Lesson 04</a>, Step 1).</li>
+</ul>
+<p>One exception: inside a rendering, "the render pass and subpass state is not disturbed by executing secondary command
 buffers", so the primary is still inside its rendering afterwards.</p>
-<p>Measured with a <span class="no-term">pipeline</span> whose one triangle covers the picture in white: bound, with its viewport and scissor, in
-the primary before the secondary runs; then bound and set in the secondary itself:</p>
+<p>Measured with a <span class="no-term">pipeline</span> whose one triangle covers the picture in white. It is bound, with its viewport and
+scissor, in the primary before the secondary runs; then bound and set in the secondary itself:</p>
 <pre><code>pipeline, viewport and scissor set in the primary; the secondary only draws:
     the layer: VUID-vkCmdDraw-None-08606
     pixel (0, 0): rgba(255, 255, 255, 255)
@@ -376,7 +385,7 @@ a secondary begun with occlusionQueryEnable, on a device without inheritedQuerie
 <p>Without the feature, "commandBuffer must not have any queries active" (00101), and <code>occlusionQueryEnable</code> must be
 <code>VK_FALSE</code> (00056). The layer also reported 00102, the <code>occlusionQueryEnable</code> the first secondary lacked, which no
 secondary can set here. With the feature, a secondary must have been told each query it runs inside:
-<code>occlusionQueryEnable</code> for an occlusion query (00102), and two more rules, whose words are from the registry the layer
+<code>occlusionQueryEnable</code> for an occlusion query (00102), and two more rules. Their words are from the registry the layer
 comes with (<code>validusage.json</code>), not from a run, since no secondary runs inside a query here. 00103: "If commandBuffer
 has a VK_QUERY_TYPE_OCCLUSION query active, then each element of pCommandBuffers must have been recorded with
 VkCommandBufferInheritanceInfo::queryFlags having all bits set that are set for the query". 00104: "If commandBuffer
@@ -555,8 +564,8 @@ VkCommandBufferInheritanceInfo MakeInheritanceInfo(const InheritedQueries&amp; q
 <div class="bite-meta"><span class="chip quick">quick</span><code>Core::Result&lt;void&gt; BeginSecondary(CommandBuffer&amp; cb, const InheritedRendering* rendering, const InheritedQueries&amp; queries = {}, VkCommandBufferUsageFlags usage = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);</code></div>
 <p>Begin a secondary with what it inherits: <code>rendering</code> is the rendering it will run in, or null for one that runs
 outside any rendering; <code>queries</code> the queries it may run inside; <code>usage</code> the begin flags. It begins <code>cb</code> with Lesson 59's
-<code>CommandBuffer::Begin(usage, inheritance)</code> (<a href="59-multi-queue-submission.html#step-16">Step 16</a> there, with <code>State()</code>), which begins from
-<code>Initial</code> only and returns why not, as an <code>Error</code> whose code says it (<a href="10-error-handling.html#step-2">Lesson 10</a>, Step 2):
+<code>CommandBuffer::Begin(usage, inheritance)</code> (<a href="59-multi-queue-submission.html#step-16">Step 16</a> there, with <code>State()</code>). That call begins
+from <code>Initial</code> only and returns why not, as an <code>Error</code> whose code says it (<a href="10-error-handling.html#step-2">Lesson 10</a>, Step 2):
 <code>InvalidArgument</code> for a buffer not <code>Initial</code>, <code>VulkanCallFailed</code> for a begin Vulkan refused. <code>vkBeginCommandBuffer</code>
 reads the structures during the call and keeps nothing. Below, <code>pool</code> is a command pool of the graphics family and
 <code>words</code> a host-visible buffer of one word, under the tests' messenger, which answers <code>VK_TRUE</code>: a call the layer
@@ -618,13 +627,13 @@ be declared, so that it is still there when <code>Begin</code> reads it?</p></di
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>2 of 15 passing.</strong> No new test passes at this step.</p><p>No new test yet: the four tests that begin a secondary also run it, with <code>ExecuteSecondaries</code>, so they pass at Step 11.</p></div>
 <details><summary>Deeper: what the drawing tests check before they draw</summary><p>Before the drawing tests record anything, they check what Steps 7 and 8 build: the two structures' fields, without
-Vulkan; and that a secondary <code>BeginSecondary</code> began has <code>RENDER_PASS_CONTINUE</code>, by recording a fill in it, never run,
-which the layer must report as a command inside a rendering. A mistake there fails with a message that names the
-function at fault. The maintainer ran five of the 36 changes of <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a> (Step 12's Deeper box)
-with those two checks taken out (<a href="renders/61/unguarded.out"><code>renders/unguarded.out</code></a>; each run's whole output is in <a href="renders/61/unguarded-runs/"><code>renders/unguarded-runs/</code></a>,
-<code>00.txt</code> the unchanged code's).
+Vulkan; and that a secondary <code>BeginSecondary</code> began has <code>RENDER_PASS_CONTINUE</code>. For that they record a fill in it,
+never run, which the layer must report as a command inside a rendering. A mistake there fails with a message that
+names the function at fault. The maintainer ran five of the 36 changes of <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a> (Step 12's Deeper
+box) with those two checks taken out (<a href="renders/61/unguarded.out"><code>renders/unguarded.out</code></a>; each run's whole output is in
+<a href="renders/61/unguarded-runs/"><code>renders/unguarded-runs/</code></a>, <code>00.txt</code> the unchanged code's).
 With a lost formats pointer (<code>01.txt</code>, line 29) or a sample count of 0 (<code>02.txt</code>, line 29), the layer reports the
-secondary's begin, the tests' messenger stops the call, and the drawing tests fail with "BeginSecondary failed". A
+secondary's begin. The tests' messenger stops the call, and the drawing tests fail with "BeginSecondary failed". A
 clear recorded into a secondary without <code>RENDER_PASS_CONTINUE</code> is reported as it is recorded: "This call must be
 issued inside an active render pass" (<code>03.txt</code>, line 16). The same tests fail and none crashed, but the message is
 then the layer's, about Vulkan's structures, not about your function.</p></details>
@@ -638,7 +647,7 @@ then the layer's, about Vulkan's structures, not about your function.</p></detai
 found without the layer. <code>primaryFlags</code> and <code>primary</code> are what the primary's <code>vkCmdBeginRendering</code> had, <code>secondary</code>
 what the secondary was told. Each message names in full the VUID of <code>vkCmdExecuteCommands</code> the layer reports (Step 2),
 and <code>Secondary.hpp</code> lists them in order. A format is written by its name, from <code>NameOf</code> in <code>Core/VkNames.hpp</code>
-(<a href="05-instance.html#step-16">Lesson 05</a>, Step 16), which neither <code>Pch.hpp</code> nor <code>Secondary.hpp</code> includes; for a format it does
+(<a href="05-instance.html#step-16">Lesson 05</a>, Step 16), which neither <code>Pch.hpp</code> nor <code>Secondary.hpp</code> includes. For a format it does
 not know, <code>NameOf</code> gives an empty text, and the message says <code>format</code> and the number instead. In <code>primary</code>, a colour
 attachment whose image view is <code>VK_NULL_HANDLE</code> has the format <code>VK_FORMAT_UNDEFINED</code>, as <code>Secondary.hpp</code> says: so
 Step 2's "is not VK_NULL_HANDLE" reads "is not <code>UNDEFINED</code>" here.</p>
@@ -1012,16 +1021,16 @@ the layer's reports.</p>
 for each rule of Steps 7 to 11; <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a> shows which of the 15 tests fail for each. Each run's whole
 output is kept too: <a href="renders/61/mutation-runs/00.txt"><code>renders/mutation-runs/00.txt</code></a> is the unchanged run's, and the files numbered 01 to 36 beside it
 are the mutations', in the order of <a href="renders/61/mutations.out"><code>renders/mutations.out</code></a>. 33 were caught by a test that failed, and none crashed
-the run. The three not caught are the three this page checks only by reading: the messages of Step 9 in another
-order; and, in Step 10, the occlusion query's flags tested for any bit in common instead of all (an occlusion query
-has one flag, <code>PRECISE</code>, so the two tests are the same), and the flags compared with no occlusion query active. The
-empty list sent to Vulkan by mistake ("execute: empty allowed", <a href="renders/61/mutation-runs/25.txt"><code>renders/mutation-runs/25.txt</code></a>) shows the layer's
-words at its line 11: "commandBufferCount must be greater than 0".</p></details>
+the run. The three not caught are the three this page checks only by reading. One is the messages of Step 9 in
+another order. In Step 10, one tests the occlusion query's flags for any bit in common instead of all (an occlusion
+query has one flag, <code>PRECISE</code>, so the two tests are the same). The other compares the flags with no occlusion query
+active. The empty list sent to Vulkan by mistake ("execute: empty allowed", <a href="renders/61/mutation-runs/25.txt"><code>renders/mutation-runs/25.txt</code></a>) shows the
+layer's words at its line 11: "commandBufferCount must be greater than 0".</p></details>
 <div class="box"><span class="box-title">At work</span><p>One way a renderer that records on many threads uses them: a frame split into passes, a pass's draws into secondaries,
 one a thread, run in order by the pass's primary. Each secondary binds its own <span class="no-term">pipeline</span> and descriptor sets and sets
 its own viewport and scissor: Step 4 is why. Checks like those of Steps 9 and 10 belong where the secondaries are
-planned, in debug builds: the layer finds the same mistakes only when it is on, and a driver may draw through them
-(Step 2).</p></div>
+planned, in debug builds. That is because the layer finds the same mistakes only when it is on, and a driver may draw
+through them (Step 2).</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 

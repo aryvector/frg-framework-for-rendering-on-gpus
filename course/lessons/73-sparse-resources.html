@@ -98,7 +98,7 @@ GPU that overlaps the passes, they give the race its chances too.</p></details>
 one tile at a time. First what the course's GPU offers (it cannot bind sparse memory), the tiles of a 1000 by 600
 image worked by arithmetic, and the rules a bind must keep. Then <code>Sparse.cpp</code>: the tiles of each level, the bind of
 each tile, a check of a plan of binds before it is bound, the device's <span class="no-term">layout</span>, and the bind itself.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading, then five steps. On the course's GPU, Steps
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty of reading, then five steps. On the course's GPU, Steps
 9 to 11 are tested in full, Step 13 in part and Step 12 not at all (Step 2 says why).</p>
 <div class="fig"><!-- diagram:l73-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -148,7 +148,7 @@ part of it. A sparse image lets a program keep the whole image and pay memory on
 <p><strong>Where it sits.</strong> Every image so far was one block of memory, bound once, whole, before its first use: Lesson 26's
 images allocate and bind in one go. A <em>sparse image</em> separates the two. It is made with the create flags
 <code>VK_IMAGE_CREATE_SPARSE_BINDING_BIT</code> and <code>VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT</code>. Then it has its size, its format, its
-mip levels (its halvings, Lesson 26), a view and a place in a descriptor, and no memory at all. The specification:
+mip levels (its halvings, Lesson 26), a view and a place in a descriptor, and no memory. The specification:
 "After creating a VkImage with VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT, all image subresources are considered unbound"
 (the chapter "Sparse Resources", Vulkan-Docs 1.4.357).</p>
 <p>One new word: a <strong>tile</strong>. Each level of a sparse image is cut into tiles, all the same size in texels. The
@@ -194,10 +194,14 @@ by <a href="renders/73/make.py"><code>renders/make.py</code></a> with the valida
                 residencyNonResidentStrict 0
     sparseAddressSpaceSize 2147483648 bytes
     queue families: 1; family 0 can bind sparse memory: no</code></pre>
-<p>The four features, one at a time: <code>sparseBinding</code> binds memory to a resource piece by piece; <code>sparseResidencyImage2D</code>
-lets a 2D image have tiles with no page; <code>sparseResidencyAliased</code> lets two tiles share a page (Step 5);
-<code>shaderResourceResidency</code> lets a shader ask whether a tile is resident (Step 4). The course's GPU has none of them,
-and its one queue family cannot bind sparse memory.</p>
+<p>The four features:</p>
+<ul>
+<li><code>sparseBinding</code> binds memory to a resource piece by piece.</li>
+<li><code>sparseResidencyImage2D</code> lets a 2D image have tiles with no page.</li>
+<li><code>sparseResidencyAliased</code> lets two tiles share a page (Step 5).</li>
+<li><code>shaderResourceResidency</code> lets a shader ask whether a tile is resident (Step 4).</li>
+</ul>
+<p>The course's GPU has none of them, and its one queue family cannot bind sparse memory.</p>
 <p>It still answers questions about formats. Asked for the tile of five formats, as a 2D sampled image:</p>
 <pre><code>2. the tile of each format, as a 2D sampled image:
     R8_UNORM              tile 256 x 256 texels; flags none
@@ -319,7 +323,7 @@ its own size, halved with a floor of 1, as <a href="48-image-types-in-use.html#s
   <text x="30" y="300" text-anchor="start" font-size="12" fill="#2D3748">the image is 1000 x 600 from the start; memory exists only where a tile is bound</text>
   <text x="30" y="318" text-anchor="start" font-size="12" fill="#718096">63 tiles in all its levels with no mip tail, 64 KiB a page: 4128768 bytes if every one were bound</text>
 </svg></div>
-<p>1000 over 128 is 7.8, so the last column of level 0 is part full, 104 texels wide, and still a tile, with a page of
+<p>1000 over 128 is 7.8, so the last column of level 0 is part full, 104 texels wide. It is still a tile, with a page of
 its own: "Any bound partially-used-sparse-blocks must still have their full sparse block size in bytes allocated in
 memory" (the chapter "Sparse Resources"). The last row is 88 texels high. From level 3 down, a level is smaller than
 a tile and still takes one. In all, 63 tiles; at 64 KiB a page, 4128768 bytes to bind the whole image.</p>
@@ -329,7 +333,7 @@ bytes, where a bind gives a byte offset, <code>resourceOffset</code>, instead of
 the mip tail for any aspect must only be performed using VkSparseImageOpaqueMemoryBindInfo" (the chapter "Sparse
 Resources").</p>
 <p>A device says, for each image, the first level of its tail. For an image with no tail, this lesson writes that first
-level as the level count, 10 here, one past the last level; Step 12 makes a device's answer fit that, and the table
+level as the level count, 10 here, one past the last level. Step 12 makes a device's answer fit that. The table
 above is that case. The course's GPU makes no sparse image, so it cannot be asked. So the tests write these numbers
 by hand: this image with no tail, and the same image with a tail from level 3 (Step 9).</p>
 <p><code>residencyAlignedMipSize</code>, 0 above, limits which levels may go in the tail. The specification: "If this property is
@@ -403,9 +407,10 @@ device has the feature and the image was made with the flag (Step 11).</p>
 <div class="bite" id="step-6" data-title="Step 6 · The rules of a tile&#x27;s bind">
 <h3><span class="num">Step 6</span>The rules of a tile's bind</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A tile's bind is a <code>VkSparseImageMemoryBind</code>: a subresource (the part of an image a bind or a barrier names: its
-aspect, mip level and array layer, <a href="26-images-and-layouts.html#step-5">Lesson 26, Step 5</a>), an <code>offset</code> and an <code>extent</code> in texels, a
-<code>memory</code> and a <code>memoryOffset</code> in it. Its rules, each a VUID of the 1.4.357 registry:</p>
+<p>A tile's bind is a <code>VkSparseImageMemoryBind</code>. It holds a subresource, an <code>offset</code> and an <code>extent</code> in texels, a
+<code>memory</code> and a <code>memoryOffset</code> in it. The subresource is the part of an image a bind or a barrier names: its aspect,
+mip level and array layer (<a href="26-images-and-layouts.html#step-5">Lesson 26, Step 5</a>). The bind's rules, each a VUID of the 1.4.357
+registry:</p>
 <table>
 <thead>
 <tr>
@@ -505,13 +510,12 @@ them anyway could not be run here. The framework checks them itself, before the 
 (Step 11). It checks the page's offset too (01105) and the level (01722), so that a wrong plan is reported with the
 tile's name, with or without the layer, before any call. The offset and the extent it leaves to
 <code>MakeTileBind</code>, which makes them right by construction (Step 10).</p>
-<p>A whole 128 by 128 tile at the edge of level 0, at column 7, runs 24 texels past the 1000, and is still valid: 128
-is a multiple of the tile, the first half of 01108. The specification's description of the
-extent says the same: "The extent must be a multiple of the sparse image block dimensions, except when binding sparse
-image blocks along the edge of an image subresource it can instead be such that any coordinate of offset + extent
-equals the corresponding dimensions of the image subresource" (the chapter "Sparse Resources"). Both forms take the
-same one page, the whole of it (Step 3's quote). <code>MakeTileBind</code> still cuts the tile at the edge, for a reason of its
-own (Step 10).</p>
+<p>A whole 128 by 128 tile at the edge of level 0, at column 7, runs 24 texels past the 1000. It is still valid: 128 is
+a multiple of the tile, the first half of 01108. The specification's description of the extent says the same: "The
+extent must be a multiple of the sparse image block dimensions, except when binding sparse image blocks along the
+edge of an image subresource it can instead be such that any coordinate of offset + extent equals the corresponding
+dimensions of the image subresource" (the chapter "Sparse Resources"). Both forms take the same one page, the whole
+of it (Step 3's quote). <code>MakeTileBind</code> still cuts the tile at the edge, for a reason of its own (Step 10).</p>
 <div class="step-next"><a href="#step-8">Next: Step 8 · One file</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -538,11 +542,15 @@ own (Step 10).</p>
 </tbody>
 </table>
 <p><code>Sparse.hpp</code> is given, with <code>TileCoord</code>, <code>SparseImageLayout</code> and <code>TileBinding</code>. <code>Sparse.cpp</code> starts as every file in
-<code>frg/src</code> does (<code>frg/src/README.md</code>): its module's <code>Pch.hpp</code>, then <code>GpuMemory/Sparse.hpp</code> and
-<code>Resources/ImageView.hpp</code> (for <code>MipExtent</code>); a <code>using namespace</code> line for each other module whose names it uses
-(<code>FRG::Core</code> for <code>Result</code>, <code>FRG::Devices</code> for <code>Device</code>, <code>FRG::Resources</code> for <code>MipExtent</code>); then its definitions inside
-<code>namespace FRG::GpuMemory</code>. Run <code>TestEngine.bat 73</code> from the <code>frg</code> folder before writing anything. 16 tests wait, for
-eight functions, and three are skipped on the course's GPU, with the reason beside each:</p>
+<code>frg/src</code> does (<code>frg/src/README.md</code>):</p>
+<ul>
+<li>its module's <code>Pch.hpp</code>, then <code>GpuMemory/Sparse.hpp</code> and <code>Resources/ImageView.hpp</code> (for <code>MipExtent</code>);</li>
+<li>a <code>using namespace</code> line for each other module whose names it uses (<code>FRG::Core</code> for <code>Result</code>, <code>FRG::Devices</code> for
+  <code>Device</code>, <code>FRG::Resources</code> for <code>MipExtent</code>);</li>
+<li>then its definitions inside <code>namespace FRG::GpuMemory</code>.</li>
+</ul>
+<p>Run <code>TestEngine.bat 73</code> from the <code>frg</code> folder before writing anything. 16 tests wait, for eight functions, and three
+are skipped on the course's GPU, with the reason beside each:</p>
 <pre><code>Lesson 73 · Sparse resources
 
 <span class="waiting">  waiting   Level 0 of 1000 x 600 is 8 x 5 tiles, each level from its own extent</span>
@@ -663,7 +671,7 @@ opaque range; <em>thin</em> is 1024 by 16, 11 levels, no tail:</p>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that divides each side by the tile without rounding up. What is <code>top</code>?</p><details><summary>The answer</summary><p>7 x 4: the part-full column and row are lost, and their texels never get a page. The test "Level 0 of 1000 x 600 is
 8 x 5 tiles" fails.</p></details></li><li><p>A version of <code>TilesInLevel</code> that forgets to ask <code>IsInMipTail</code>. What is <code>TileCount(tailed)</code>?</p><details><summary>The answer</summary><p>63, not 56: levels 3 to 9 are counted as a tile each, 7 more, where the device expects one block.</p></details></li><li><p>A version that halves the level size without a floor of 1. What is <code>TilesInLevel(thin, 5u)</code>?</p><details><summary>The answer</summary><p>1 x 0: 16 halved five times is 0, and 0 rows of tiles. <code>MipExtent</code> stops at 1.</p></details></li><li><p>Why count each level from its texels, not by halving the tile count of the level above?</p><details><summary>The answer</summary><p>Halved and rounded down, level 0's 5 rows give 2 for level 1, which has 3. Halved and rounded up, the counts are
-right for this image but not for all: a level 257 texels wide is 3 tiles, the next, 128 wide, is 1, and 3 halved and
+right for this image but not for all. A level 257 texels wide is 3 tiles, the next, 128 wide, is 1, and 3 halved and
 rounded up is 2. No test has such a width: checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> All three <code>noexcept</code>, as the header declares them: a definition without it is refused by MSVC
 19.51, "error C2382: 'f': redefinition; different exception specifications". <code>TileCount</code> takes each product in 64
@@ -718,10 +726,14 @@ VkSparseImageMemoryBind edge = MakeTileBind(image, {7u, 4u, 0u}, memory, 65536u)
 VkSparseImageMemoryBind off = MakeTileBind(image, {0u, 0u, 0u}, VK_NULL_HANDLE, 65536u);
     // memory VK_NULL_HANDLE, memoryOffset 0: the bind that unbinds tile (0, 0)
 </code></pre>
-<p><strong>The contract.</strong> <code>MakeTileBind</code>: the colour aspect, the tile's level, layer 0; the corner in texels, the column times
-the tile's width and the row times its height; on each side a whole tile, or what is left of the level from the
-corner, whichever is smaller, 1 deep; the memory as given, and its offset as given, or 0 when unbinding.
-<code>MakeMipTailBind</code>: <code>resourceOffset</code> the <span class="no-term">layout</span>'s <code>mipTailOffset</code>, <code>size</code> its <code>mipTailBytes</code>, the memory and
+<p><strong>The contract.</strong> <code>MakeTileBind</code>:</p>
+<ul>
+<li>the colour aspect, the tile's level, layer 0;</li>
+<li>the corner in texels, the column times the tile's width and the row times its height;</li>
+<li>on each side a whole tile, or what is left of the level from the corner, whichever is smaller, 1 deep;</li>
+<li>the memory as given, and its offset as given, or 0 when unbinding.</li>
+</ul>
+<p><code>MakeMipTailBind</code>: <code>resourceOffset</code> the <span class="no-term">layout</span>'s <code>mipTailOffset</code>, <code>size</code> its <code>mipTailBytes</code>, the memory and
 offset as given.</p>
 <p>The cut extent is exactly the texels the tile has, so the same offset and extent also serve as a copy region. A
 copy must stay inside the image (VUID-vkCmdCopyBufferToImage-imageSubresource-07971); the GPU test copies into each
@@ -1012,15 +1024,24 @@ Result&lt;SparseImageLayout&gt; layout = QuerySparseLayout(device, plain-&gt;Han
 once for the array), gives one <code>VkSparseImageMemoryRequirements</code> "for a group of aspects of the image" (the chapter
 "Sparse Resources"). For an ordinary image the count is 0, so no entry has the colour aspect.</p>
 <p><strong>The contract.</strong> From the memory requirements: <code>pageBytes</code> their alignment, <code>totalBytes</code> their size,
-<code>memoryTypeBits</code> theirs. From the first sparse entry whose aspect mask has <code>VK_IMAGE_ASPECT_COLOR_BIT</code>: the tile, its
-<code>imageGranularity</code> width and height; <code>mipTailFirstLevel</code> its <code>imageMipTailFirstLod</code>, at most <code>mipLevels</code>;
-<code>mipTailBytes</code> its <code>imageMipTailSize</code> when the tail starts below <code>mipLevels</code>, else 0; <code>mipTailOffset</code> its
-<code>imageMipTailOffset</code>. <code>extent</code> and <code>mipLevels</code> as given. No colour entry: <code>FeatureUnsupported</code>, with the words above.</p>
+<code>memoryTypeBits</code> theirs. From the first sparse entry whose aspect mask has <code>VK_IMAGE_ASPECT_COLOR_BIT</code>:</p>
+<ul>
+<li>the tile, its <code>imageGranularity</code> width and height;</li>
+<li><code>mipTailFirstLevel</code> its <code>imageMipTailFirstLod</code>, at most <code>mipLevels</code>;</li>
+<li><code>mipTailBytes</code> its <code>imageMipTailSize</code> when the tail starts below <code>mipLevels</code>, else 0;</li>
+<li><code>mipTailOffset</code> its <code>imageMipTailOffset</code>.</li>
+</ul>
+<p><code>extent</code> and <code>mipLevels</code> as given. No colour entry: <code>FeatureUnsupported</code>, with the words above.</p>
 <p>The clamp makes "no tail" one value, <code>mipLevels</code>, as <code>IsInMipTail</code> expects; and a tail of no levels has 0 bytes, as
-the header says. On a GPU that binds sparse memory, the test makes a sparse 1000 by 600 image and expects the extent
-and the level count back, a tile, a page and memory types that are not 0, a first tail level at most 10, a size at
-least the tiles' pages and the tail, and an <code>R16G16B16A16_SFLOAT</code> image's tile equal to the device's format
-properties, width first. That test is skipped on the course's GPU.</p>
+the header says. On a GPU that binds sparse memory, the test makes a sparse 1000 by 600 image. It expects:</p>
+<ul>
+<li>the extent and the level count back;</li>
+<li>a tile, a page and memory types that are not 0;</li>
+<li>a first tail level at most 10;</li>
+<li>a size at least the tiles' pages and the tail;</li>
+<li>an <code>R16G16B16A16_SFLOAT</code> image's tile equal to the device's format properties, width first.</li>
+</ul>
+<p>That test is skipped on the course's GPU.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that takes the first entry whatever its aspect. What does <code>layout</code> hold here?</p><details><summary>The answer</summary><p>The same error: an ordinary image has no entries at all. On a GPU that binds sparse images, a colour image usually
 has one entry, the colour's (not run here), and no test makes an image of another aspect: checked only by reading.</p></details></li><li><p>A version that answers <code>InvalidArgument</code> when no entry has the colour aspect?</p><details><summary>The answer</summary><p><code>layout</code> holds <code>InvalidArgument</code>. No test reaches that answer: checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Nothing is logged: the error goes back in the <code>Result</code>. On the course's GPU no test calls
@@ -1077,10 +1098,14 @@ Resources"). So a bind is done when a fence says so. This one is a plain <code>V
 15's <code>Fence</code> class: it lives inside one call, and <code>Sparse.hpp</code> depends only on <code>Core/Result.hpp</code> and
 <code>Devices/Device.hpp</code> (<code>frg/HEADERS.md</code>).</p>
 <p><strong>The contract.</strong> Both lists empty: success, with no Vulkan call. A family without <code>VK_QUEUE_SPARSE_BINDING_BIT</code>:
-<code>FeatureUnsupported</code>, "queue family N cannot bind sparse memory". Otherwise the tiles (one
-<code>VkSparseImageMemoryBindInfo</code>) and the tail (one <code>VkSparseImageOpaqueMemoryBindInfo</code>) in one <code>VkBindSparseInfo</code>, a
-count of 0 for an empty list; a new fence given to the bind and waited for at most 5 seconds; the fence destroyed on
-every path. The answer:</p>
+<code>FeatureUnsupported</code>, "queue family N cannot bind sparse memory". Otherwise:</p>
+<ul>
+<li>the tiles (one <code>VkSparseImageMemoryBindInfo</code>) and the tail (one <code>VkSparseImageOpaqueMemoryBindInfo</code>) in one
+  <code>VkBindSparseInfo</code>, a count of 0 for an empty list;</li>
+<li>a new fence given to the bind and waited for at most 5 seconds;</li>
+<li>the fence destroyed on every path.</li>
+</ul>
+<p>The answer:</p>
 <table>
 <thead>
 <tr>
@@ -1124,7 +1149,7 @@ even an empty bind. The test "BindSparse with nothing to bind does nothing, and 
 <p><strong>Also required.</strong> The empty case asks nothing of Vulkan. The test sees only the answer: a version that reads the
 queue families before the empty question, and still returns success for two empty lists, passes it, so "nothing"
 is checked only by reading. (A version that refuses before the empty question fails it here, as the second answer
-above shows.) On the course's GPU no test reaches the batch, the fence, the wait, the timeout or the destroy: they
+above shows.) On the course's GPU no test reaches the batch, the fence, the wait, the timeout or the destroy. They
 are checked only by reading here, and by the two binding tests on a GPU that binds sparse memory.</p>
 <p><strong>Write</strong> <code>BindSparse</code>.</p>
 <details><summary>Need a reminder? An array of one as a std::span</summary><p><code>std::span(&amp;tile, 1u)</code> is a span of one element: the address of one variable and a count of 1. A Vulkan call that
@@ -1226,15 +1251,27 @@ queue", and <code>TestEngine.bat 73 upto</code> passes too. On a GPU that binds 
 <details><summary>Deeper: how the tests themselves were tested</summary><p>51 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of Steps 9 to
 13, were run through <code>TestEngine.bat 73</code> on the course's GPU (<a href="renders/73/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/73/mutations.out"><code>renders/mutations.out</code></a>). 34
 fail at least one of the 16 tests. 17 pass all 16. Eight of those break rules that only the three skipped GPU tests
-check: four in <code>QuerySparseLayout</code> (the page taken from the size, the tile's width and height swapped, no memory
-types, the extent lost) and four in <code>BindSparse</code> (no wait, no fence given to the bind, the tiles left out of the
-batch, an empty tail list passed in). The other nine are marked "(passes)" and break rules the steps call "checked
-only by reading": in <code>QuerySparseLayout</code>, the three parts of the tail, the aspect, and the error code when no entry
-has the colour aspect; in <code>MakeTileBind</code>, an extent of 0 past the edge; in <code>BindSparse</code>, the family question, the
-queue wait after a timeout, and the timeout's error code.</p></details>
-<div class="box"><span class="box-title">At work</span><p>Sparse images are how virtual texturing is done: one very large texture for a whole terrain or world, a feedback
-pass that records which tiles and levels the frame sampled, and a streamer that binds those tiles and unbinds the
-ones not seen for a while. Step 1's 1 GiB terrain is 16384 tiles of 64 KiB (arithmetic); a frame that needs as many
+check:</p>
+<ul>
+<li>four in <code>QuerySparseLayout</code> (the page taken from the size, the tile's width and height swapped, no memory types,
+  the extent lost);</li>
+<li>four in <code>BindSparse</code> (no wait, no fence given to the bind, the tiles left out of the batch, an empty tail list
+  passed in).</li>
+</ul>
+<p>The other nine are marked "(passes)" and break rules the steps call "checked only by reading":</p>
+<ul>
+<li>in <code>QuerySparseLayout</code>, the three parts of the tail, the aspect, and the error code when no entry has the colour
+  aspect;</li>
+<li>in <code>MakeTileBind</code>, an extent of 0 past the edge;</li>
+<li>in <code>BindSparse</code>, the family question, the queue wait after a timeout, and the timeout's error code.</li>
+</ul></details>
+<div class="box"><span class="box-title">At work</span><p>Sparse images are how virtual texturing is done:</p>
+<ul>
+<li>one very large texture for a whole terrain or world;</li>
+<li>a feedback pass that records which tiles and levels the frame sampled;</li>
+<li>a streamer that binds those tiles and unbinds the ones not seen for a while.</li>
+</ul>
+<p>Step 1's 1 GiB terrain is 16384 tiles of 64 KiB (arithmetic); a frame that needs as many
 tiles as Step 3's whole image, 63, holds 4128768 bytes of it.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>

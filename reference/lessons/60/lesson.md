@@ -20,7 +20,7 @@ measured on the course's GPU: two threads on one pool, a pool reset too early, w
 three functions in `CommandPoolSet.cpp`: a check of a plan of recordings, the pools, and one frame's reset; 14 tests,
 4 of which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each checked.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each checked.
 
 @figure route
 
@@ -38,8 +38,8 @@ memory its commands are written into. Vulkan requires a pool's use to be *extern
 guard it, so two threads must never use one pool at once, whichever of its buffers each records.
 
 **By numbers.** Two threads each reset and record a buffer 200 times, both buffers from one pool, then each from its
-own pool: `renders/measure60.cpp`, run by `renders/make.py`, on the course's GPU, lavapipe (llvmpipe, a GPU in
-software), with validation layer 1.4.357. Its first line says this machine runs 12 threads at once.
+own pool. `renders/make.py` runs `renders/measure60.cpp` on the course's GPU, lavapipe (llvmpipe, a GPU in software),
+with validation layer 1.4.357. Its first line says this machine runs 12 threads at once.
 
 @terminal renders/make.out 1-6
 
@@ -60,7 +60,7 @@ thread needs a pool for each slot:
 
 @figure frames
 
-So the count of pools is threads times slots. `CommandPoolSet`, given, holds the two counts: `Count()` is their
+So the count of pools is threads times slots. `CommandPoolSet`, given, holds the two counts. `Count()` is their
 product, and `IndexFor(thread, frame)` numbers the pools slot by slot:
 
 @figure grid
@@ -372,15 +372,17 @@ through its reports.
 16 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 8 to 10,
 were run through `TestEngine.bat 60` (`renders/mutations.py`, `renders/mutations.out`; each run's whole output is in
 `renders/mutations_kept/`). 11 fail at least one of the 14 tests, and none crashed the run. The 5 that pass all 14 are
-the ones the steps say no test can see: a pair breaking both rules given two messages (Step 8); pools made without
-`TRANSIENT`, pools that ignore `queueFamily`, and a pool that cannot be made skipped (Step 9); a failed reset skipped
-(Step 10).
+the ones the steps say no test can see:
+
+- a pair breaking both rules given two messages (Step 8);
+- pools made without `TRANSIENT`, pools that ignore `queueFamily`, and a pool that cannot be made skipped (Step 9);
+- a failed reset skipped (Step 10).
 @end
 
 @box At work
 A common shape is a job system: the frame is split into jobs, and each records into a buffer from its thread's pool
-for that frame. A plan check like this one, in debug builds, catches a job handed to the wrong thread before it races;
-the layer sees a race only when the threads happen to overlap while it is on.
+for that frame. In debug builds, a plan check like this one catches a job handed to the wrong thread before it races.
+The layer sees a race only when the threads happen to overlap while it is on.
 @end
 
 # Where this shows up next

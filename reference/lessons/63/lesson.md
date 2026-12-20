@@ -21,7 +21,7 @@ Then two apps of yours, which `RunApps` checks. App A lays three circles as a mo
 ballots count the tile's points inside each circle, and the counts are the tile's colour. App B draws a ripple of 64
 rings, whose widths two shuffles smooth four at a time and a prefix sum turns into radii.
 
-**Time:** about three hours: ten minutes of warm-up, thirty of reading with measurements, then twelve steps over two
+**Time:** about three hours. Ten minutes of warm-up, thirty of reading with measurements, then twelve steps over two
 apps, each run.
 
 @figure route
@@ -36,9 +36,9 @@ apps, each run.
 invocation whose index in the subgroup, `gl_SubgroupInvocationID`, is i had the condition true. Three counts are read
 from the mask. `subgroupBallotBitCount`: how many bits are set. `subgroupBallotExclusiveBitCount`: how many are set
 below this invocation's own bit. `subgroupBallotInclusiveBitCount`: the same, its own bit included. Measured in the
-first subgroup of group 0, with Lesson 58's values 1, 2, 3 in turn and the condition `v == 3` (the maintainer's
-measurement, `renders/measure63.cpp`, run by `renders/make.py`, which printed `renders/make.out`; lavapipe on Windows
-11, whose subgroups are 8 lanes, [Lesson 19](lesson:19#step-2), Step 2):
+first subgroup of group 0, with Lesson 58's values 1, 2, 3 in turn and the condition `v == 3`. The maintainer's
+`renders/measure63.cpp` ran on lavapipe on Windows 11, whose subgroups are 8 lanes ([Lesson 19](lesson:19#step-2),
+Step 2). `renders/make.py` ran it, printing `renders/make.out`:
 
 @terminal renders/make.out 1-6
 
@@ -83,9 +83,9 @@ only the counts of the subgroups before its own, already written in that order. 
 @terminal renders/make.out 7-9
 
 Clusters of 4 sum places 0 to 3 to 7, and 4 to 7 to 8. Clusters of 8 are the whole subgroup here, 15: what
-`subgroupAdd` gives. A cluster wider than the subgroup is undefined: "If ClusterSize is greater than the size of the
-scope, executing this instruction results in undefined behavior" (the SPIR-V specification, 1.6 revision 8, at
-`OpGroupNonUniformIAdd`; the scope is the subgroup). On a GPU of 4-wide subgroups, clusters of 8 would be undefined.
+`subgroupAdd` gives. A cluster wider than the subgroup is undefined. The SPIR-V specification, 1.6 revision 8, says at
+`OpGroupNonUniformIAdd`: "If ClusterSize is greater than the size of the scope, executing this instruction results in
+undefined behavior". The scope is the subgroup. On a GPU of 4-wide subgroups, clusters of 8 would be undefined.
 
 ## Step 4 · A shuffle {background}
 
@@ -105,7 +105,7 @@ differ, 0 where they match. 5 is 101 in binary, so 5 XOR 1 is 100, 4; 5 XOR 2 is
 
 Two shuffles in a row make a sum. After `v + subgroupShuffleXor(v, 1)`, each invocation holds its pair's sum: places 0
 to 3 hold 3, 3, 4, 4 (line 2's values plus line 10's). Shuffle that sum by 2 and add, and each holds the sum of its
-four: 3 + 4 = 7 for places 0 to 3, 8 for places 4 to 7, what `subgroupClusteredAdd(v, 4)` gave on line 8. Four
+four: 3 + 4 = 7 for places 0 to 3, 8 for places 4 to 7. Line 8's `subgroupClusteredAdd(v, 4)` gave the same. Four
 invocations whose indices differ only in their two lowest bits are a [[quad]]. The two exchanges are called a
 butterfly, from the shape of its arrows. Drawn for App B's first four rings (Step 6), whose widths are 11, 16, 17 and
 13:
@@ -116,8 +116,8 @@ XOR 1 and XOR 2 change only the two lowest bits of an index, so the partners sta
 of 4 or more holds every partner. Vulkan promises 4 or more only to some devices (below), so App B asks the size first.
 
 @details Deeper: why shuffle by hand, and which sizes are promised
-A device reports shuffles and clustered operations as separate abilities: `VK_SUBGROUP_FEATURE_SHUFFLE_BIT` "specifies
-the device will accept SPIR-V shader modules containing the GroupNonUniformShuffle capability", and
+A device reports shuffles and clustered operations as separate abilities. `VK_SUBGROUP_FEATURE_SHUFFLE_BIT` "specifies
+the device will accept SPIR-V shader modules containing the GroupNonUniformShuffle capability".
 `VK_SUBGROUP_FEATURE_CLUSTERED_BIT` says the same of the clustered capability (the specification, 1.4.357, at
 `VkSubgroupFeatureFlagBits`). A butterfly runs wherever shuffles do. The size: `subgroupSize` "must be greater than or
 equal to 4" if `supportedOperations` includes `VK_SUBGROUP_FEATURE_QUAD_BIT` or the feature
@@ -129,7 +129,7 @@ equal to 4" if `supportedOperations` includes `VK_SUBGROUP_FEATURE_QUAD_BIT` or 
 
 The target, 512 by 512, is 32 by 32 tiles of 16 by 16 pixels. A tile is one workgroup of 8 by 8 invocations. Each
 invocation owns a block of 2 by 2 pixels and tests one point, the middle of its block, against three circles of radius
-150: red, green and blue, their centres 80 pixels from the middle, turning 20 degrees a frame. A tile's red is how
+150, red, green and blue. Their centres are 80 pixels from the middle, turning 20 degrees a frame. A tile's red is how
 many of its 64 points lie inside the red circle, over 64; its green and blue the same for the other two. Where
 circles overlap, their colours add: yellow, cyan, magenta, and white where all three meet.
 
@@ -141,13 +141,13 @@ captured frame:
 @figure tile
 
 Which invocations share a subgroup is the GPU's choice. Run a05 of Step 7 colours each block by its own subgroup's
-count instead of the tile's; `renders/rows.out` holds tile (12, 29)'s 8 by 8 blocks read from its capture, each as
+count instead of the tile's. `renders/rows.out` holds tile (12, 29)'s 8 by 8 blocks read from its capture, each as
 its green count out of 64. Each row of the tile is one subgroup here:
 
 @terminal renders/rows.out 1-9
 
 `RunApps` captures frame 3, where the circles have turned 60 degrees. The whole picture, worked out on the CPU
-(`renders/model63a.py`), equals the capture at every one of its 262144 pixels:
+(`renders/model63a.py`), equals the capture at all 262144 of its pixels:
 
 @terminal renders/models.out 1-3
 
@@ -159,13 +159,13 @@ of the ring and a seed (the README gives the hash). Smoothed, each ring's width 
 four, by Step 4's butterfly. Each ring's inner radius is the sum of the widths inside it, an
 exclusive prefix sum ([Lesson 58](lesson:58#step-4), Step 4). 64 rings are 8 subgroups here, so that sum goes through
 shared memory, in Lesson 58's rounds. Widths and radii are kept in quarter pixels, whole numbers, so every sum is
-exact: a width as made is 4 times its pixels, and the sum of a [[quad]]'s four widths in pixels is their mean in
-quarter pixels.
+exact. A width as made is 4 times its pixels. The sum of a [[quad]]'s four widths in pixels is their mean in quarter
+pixels.
 
 @figure rings
 
 A fragment shader draws the rings, on one triangle that covers the whole target, from [Lesson 21](lesson:21)'s
-builder: each pixel finds the ring its distance from the centre falls in, as made left of the centre and smoothed
+builder. Each pixel finds the ring its distance from the centre falls in, as made left of the centre and smoothed
 right of it. Where the halves meet, every fourth ring lines up. On the CPU (`renders/model63b.py`), the picture is the
 capture to within one level of 255 at every pixel; the 109 pixels one level off are probably a cosine rounded
 differently, a cause not measured:
@@ -175,11 +175,11 @@ differently, a cause not measured:
 ## Step 7 · Measured: what each mistake looks like {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's [[reference]] framework,
-on Windows 11 with lavapipe (llvmpipe, a software GPU) and validation layer 1.4.357 with its synchronisation checks on
-(the mistakes are `renders/variants/*.patch`; every line the runs printed, less the Why and Hint paragraphs and the
-blank lines, is in `renders/appvariants.out`; each run there ends with its exit code and two lines of the app's log: the
-subgroup size and the first validation error, if any). The framework's messenger logs each error the layer reports and
-lets the call go on; the app then fails at its end, so `RunApps` stops at stage 4. Each build step's By-hand answers
+on Windows 11 with lavapipe (llvmpipe, a software GPU). Validation layer 1.4.357 had its synchronisation checks on.
+The mistakes are `renders/variants/*.patch`. Every line the runs printed, less the Why and Hint paragraphs and the
+blank lines, is in `renders/appvariants.out`. Each run there ends with its exit code and two lines of the app's log:
+the subgroup size and the first validation error, if any. The framework's messenger logs each error the layer reports
+and lets the call go on; the app then fails at its end, so `RunApps` stops at stage 4. Each build step's By-hand answers
 name these runs.
 
 Five runs pass every stage: a09, a16, b08, b13 and b16. Two more pass some checks and fail others by what memory held:
@@ -192,9 +192,9 @@ subgroups of 4. Each app logged the size, and both passed every check:
 
 @terminal renders/appvariants.out 19-38
 
-The shaders ran 4 wide, as the device reported: in run a05 at that size, a full tile is 16 of 255, 4 of
-64, where 8 wide it is 32 (`renders/appvariants.out`, lines 718 to 744; `renders/rows.out`, lines 10 to 18, where each
-half row is a subgroup). Subgroups of 16 to 128, which other GPUs have, could not be tried here.
+The shaders ran 4 wide, as the device reported. In run a05 at that size, a full tile is 16 of 255, 4 of 64, where 8
+wide it is 32 (`renders/appvariants.out`, lines 718 to 744). In `renders/rows.out`, lines 10 to 18, each half row is a
+subgroup. Subgroups of 16 to 128, which other GPUs have, could not be tried here.
 
 @details Deeper: all 44 runs
 | Run | Lesson | The change | Where `RunApps` stops | The checks that fail |
@@ -240,9 +240,9 @@ half row is a subgroup). Subgroups of 16 to 128, which other GPUs have, could no
 | b19 | 21 | no viewport, no scissor | stage 4 | validation errors at the draw |
 
 The lessons are those each mistake belongs to: this one (63), and the older ones the apps use. The images' layouts and
-b12's barrier are [Lesson 26](lesson:26#step-14)'s (Steps 14 and 25); b14 and b15 are the set's (Lessons 30 and 31),
-b16 the attachment's store (Lesson 45, Step 15), and b08 Lesson 62's place. Every check of both apps fails for at least
-one mistake aimed at it.
+b12's barrier are [Lesson 26](lesson:26#step-14)'s (Steps 14 and 25). Runs b14 and b15 are the set's (Lessons 30 and
+31), b16 the attachment's store (Lesson 45, Step 15), and b08 Lesson 62's place. Every check of both apps fails for at
+least one mistake aimed at it.
 @end
 
 # Part 2 · Where the code goes
@@ -254,7 +254,7 @@ one mistake aimed at it.
 | `Apps/63a/Source/` (new) | `main.cpp`, `Mosaic.hpp`, `Mosaic.cpp`, `Shaders/mosaic.comp` | 9 to 14 |
 | `Apps/63b/Source/` (new) | `main.cpp`, `Ripple.hpp`, `Ripple.cpp`, `Shaders/ripple.comp`, `Shaders/ripple.vert`, `Shaders/ripple.frag` | 15 to 21 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+Given: each app's `README.md` (the whole assignment, with what it draws, its numbers, its options, its checks) and
 `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
 `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21), as in [Lesson 56](lesson:56)'s two apps. App A also
 uses [Lesson 57](lesson:57) (shared memory and a [[barrier]]) and [Lesson 32](lesson:32) (a push descriptor, and push
@@ -289,19 +289,19 @@ SPIR-V shader modules containing the GroupNonUniformBallot capability" only when
 set (the specification, 1.4.357, at `VkSubgroupFeatureFlagBits`).
 
 **The contract.** `Setup` is `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) of `"device"`, a device that can also
-dispatch compute work, with the extension `VK_KHR_push_descriptor`, and `"subgroups"`, which refuses a GPU without
+dispatch compute work, with the extension `VK_KHR_push_descriptor`, and `"subgroups"`. That step refuses a GPU without
 basic and ballot operations with `NotSupported` and a sentence, or logs "subgroups of 8: 8 in a tile of 64". Each
 frame clears the target to black, leaves it in `frame.Target().FinalLayout()`, and submits once.
 
 The device is asked for with a `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16): `ComputeOperations()`, and
-`RequireExtension()` of `VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME`, because Step 13 pushes a descriptor, a command of that
-extension, found only on a device made with it ([Lesson 32](lesson:32#step-5), Step 5). The clear is
+`RequireExtension()` of `VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME`, because Step 13 pushes a descriptor, a command of
+that extension. Only a device made with it has the command ([Lesson 32](lesson:32#step-5), Step 5). The clear is
 [Lesson 56](lesson:56#step-8)'s (Step 8): the target [[moves]] from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`
 (`TransitionImage`, [Lesson 26](lesson:26#step-14), Step 14), is cleared, then [[moves]] to `FinalLayout()`.
 
 @byhand
 Q: The finished app's device is made without `VK_KHR_push_descriptor`. Where does `RunApps` stop?
-A: Stage 4. The layer 1.4.357 reports at `vkCreateDescriptorSetLayout`: "pCreateInfo->flags contains VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT, but the VK_KHR_push_descriptor extension nor VkPhysicalDeviceVulkan14Features::pushDescriptor feature was enabled.", and the first frame's push is refused: "FeatureUnsupported: vkCmdPushDescriptorSetKHR is not available: the device was made without VK_KHR_push_descriptor (DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))", logged by the reference framework's `DescriptorWriter` with its place, refimpl.cpp:7659 (run a15).
+A: Stage 4. The layer 1.4.357 reports at `vkCreateDescriptorSetLayout`: "pCreateInfo->flags contains VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT, but the VK_KHR_push_descriptor extension nor VkPhysicalDeviceVulkan14Features::pushDescriptor feature was enabled." The first frame's push is refused: "FeatureUnsupported: vkCmdPushDescriptorSetKHR is not available: the device was made without VK_KHR_push_descriptor (DeviceBuilder::AddRequiredExtension(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME))". The reference framework's `DescriptorWriter` logs it with its place, refimpl.cpp:7659 (run a15).
 Q: What does the log line say at subgroups of 4, and what would it say at 32?
 A: "subgroups of 4: 16 in a tile of 64", measured (`renders/appvariants.out`, line 28). At 32, "subgroups of 32: 2 in a tile of 64": arithmetic, no GPU here has 32-wide subgroups.
 Q: A GPU's subgroups have no ballot. What happens?
@@ -341,7 +341,7 @@ uint32_t below = std::popcount(mask & 0x07);              // 2: invocation 3's e
 
 Invocation (x, y) of the whole dispatch owns the block whose top-left pixel is (2x, 2y); its point is (2x + 1, 2y + 1).
 Points and centres are whole numbers, so the test is exact on every GPU. A ballot counts only the invocations that
-reach it ([Lesson 62](lesson:62#step-3), Step 3), so every invocation takes all three, before any `if`; one whose block
+reach it ([Lesson 62](lesson:62#step-3), Step 3), so every invocation takes all three, before any `if`. One whose block
 lies outside the image (none, at 512 by 512) votes `false`.
 
 @details Need a reminder? std::popcount and masks
@@ -350,8 +350,8 @@ lies outside the image (none, at 512 by 512) votes `false`.
 @end
 
 **The contract.** Each invocation's three hits: its point inside or on each circle, tested exactly. Three ballots, one
-a circle, give every invocation its subgroup's three counts; for now the block's colour is those counts over 64, and
-every pixel whose x or y is a multiple of 16 is the grout, (0.16, 0.16, 0.19).
+a circle, give every invocation its subgroup's three counts. For now the block's colour is those counts over 64. Every
+pixel whose x or y is a multiple of 16 is the grout, (0.16, 0.16, 0.19).
 
 @byhand
 Q: The hits counted with `subgroupAdd` of 1 for each hit, no ballot?
@@ -411,7 +411,7 @@ A: A full tile is its subgroup's 8 of 64, 32 of 255, and all six checks fail (ru
 Q: All 64 entries added, not `gl_NumSubgroups`?
 A: Entries 8 to 63 are never written, and shared memory "starts with whatever was there" ([Lesson 57](lesson:57#step-5), Step 5). Here they held large numbers: checked tiles read 255 in every channel, and the run passed 1 or 3 of the 6 checks in four runs (run a07; `renders/repeats.out`).
 Q: Each count written at `gl_SubgroupInvocationID`?
-A: The elected invocation's index in its subgroup is 0 here, so every subgroup writes entry 0, and entries 1 to 7 are never written: 0 or 1 of the 6 checks passed in four runs (run a08; `renders/repeats.out`).
+A: The elected invocation's index in its subgroup is 0 here, so every subgroup writes entry 0. Entries 1 to 7 are never written: 0 or 1 of the 6 checks passed in four runs (run a08; `renders/repeats.out`).
 Q: No `barrier()`, with stage 3's check left out of the spec?
 A: Five checks fail; the one-hit tile reads 76 where 4 belongs. What fits is an entry read before its subgroup wrote it, still holding another group's count (run a06, picture; the same in three more runs, `renders/repeats.out`).
 Q: The [[barrier]] inside the `if`?
@@ -457,9 +457,9 @@ push set layout's set may be pushed ([Lesson 32](lesson:32#step-6), Step 6): no 
 
 **The contract.** `"mosaic"`: an image of the target's size, `R8G8B8A8_UNORM`, usage storage and transfer source.
 `"pipeline"`: a set layout of one storage image at binding 0 for the compute stage, made with
-`VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR`; the group count from `DispatchFor`, kept and logged; the
-compute pipeline from `Shaders/mosaic.comp`, that set layout, and a push range of the three circles' size from 0 for
-the compute stage.
+`VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR`; the group count from `DispatchFor`, kept and logged. The
+compute pipeline uses `Shaders/mosaic.comp`, that set layout, and a push range of the three circles' size from 0
+for the compute stage.
 
 @byhand
 Q: The C++ `Circle` without its padding?
@@ -509,7 +509,7 @@ update. `PushDescriptors`
 **The contract.** Options `--radius` (150), `--spread` (80), `--spin` (20). In frame f circle k is at
 `spin × f + 120 × k` degrees, centre (w / 2 + spread sin, h / 2 - spread cos), rounded. Each frame, before the target's
 lines: the mosaic from `UNDEFINED` to `GENERAL`, the pipeline bound, the mosaic's view pushed as set 0 (`GENERAL`, a
-storage image), the frame's circles pushed, the dispatch of the group count. A failed push is returned.
+storage image), the frame's circles pushed, the group count dispatched. A failed push is returned.
 
 @byhand
 Q: Green and blue in frame 3?
@@ -551,7 +551,7 @@ target's differs (`B8G8R8A8_UNORM` with `--window`).
 
 @byhand
 Q: The mosaic blitted from `GENERAL`, its move left out?
-A: Stage 4: the blit's source "Cannot use VkImage 0x90000000009[mosaic] (layer 0, mip 0) with specific layout VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL that doesn't match the previous known layout VK_IMAGE_LAYOUT_GENERAL.", and "READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[mosaic], which was previously written by vkCmdDispatch." (run a18).
+A: Stage 4. The layer reports the blit's source: "Cannot use VkImage 0x90000000009[mosaic] (layer 0, mip 0) with specific layout VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL that doesn't match the previous known layout VK_IMAGE_LAYOUT_GENERAL." It also reports "READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[mosaic], which was previously written by vkCmdDispatch." (run a18).
 
 **Write** the mosaic's last move and the blit.
 
@@ -573,7 +573,7 @@ bool refused = minSize < 4 || maxSize > 64;    // false: a quad fits, and 64 is 
 
 `Colour::FromHex` ([Lesson 56](lesson:56#step-8), Step 8) turns a hex colour into floats, each byte over 255. A SPIR-V
 1.6 shader's subgroups may be any power of two from `minSubgroupSize` to `maxSubgroupSize` (the specification, 1.4.357,
-"Varying Subgroup Size"); your framework compiles every shader for Vulkan 1.3, which is SPIR-V 1.6
+"Varying Subgroup Size"). Your framework compiles every shader for Vulkan 1.3, which is SPIR-V 1.6
 ([Lesson 21](lesson:21#step-9), Step 9). Both bounds are in `VkPhysicalDeviceSubgroupSizeControlProperties`, chained
 behind a `VkPhysicalDeviceProperties2` for `vkGetPhysicalDeviceProperties2` (a pNext chain,
 [Lesson 06](lesson:6#step-5), Step 5). Narrower than 4, a subgroup would not hold a [[quad]] (Step 4). Wider than
@@ -583,7 +583,7 @@ behind a `VkPhysicalDeviceProperties2` for `vkGetPhysicalDeviceProperties2` (a p
 A fragment shader writes through a colour attachment, which every target has, so App B needs no image of its own and no
 blit. `vkCmdBeginRendering` names the attachment: the target's `View()` in `COLOR_ATTACHMENT_OPTIMAL`, cleared at the
 start (`VK_ATTACHMENT_LOAD_OP_CLEAR`) and kept at the end (`VK_ATTACHMENT_STORE_OP_STORE`), over the target's
-`Area()`: the structures of [Lesson 45](lesson:45#step-15), Step 15.
+`Area()`, in the structures of [Lesson 45](lesson:45#step-15), Step 15.
 
 **The contract.** `"device"` with `ComputeOperations()`; `"subgroups"` refuses with `NotSupported` a GPU without basic
 and shuffle operations, or whose `minSubgroupSize` is below 4 or `maxSubgroupSize` above 64, else logs the sizes. Each
@@ -618,8 +618,8 @@ field is set?
 
 ## Step 16 · One triangle over the target {think sim=16}
 
-Two shaders and a graphics pipeline. `ripple.vert` takes no inputs: vertex k's position is corner k of one triangle,
-(-1, -1), (-1, 3) and (3, -1), picked by `gl_VertexIndex` from a constant array, so the draw names 3 vertices and no
+Two shaders and a graphics pipeline. `ripple.vert` takes no inputs. Vertex k's position is corner k of one triangle,
+(-1, -1), (-1, 3) and (3, -1), picked by `gl_VertexIndex` from a constant array. So the draw names 3 vertices and no
 vertex buffer. `ripple.frag` writes the trough's colour, (0.02, 0.10, 0.22), until Step 21. The far corner, and which
 way round the triangle turns:
 
@@ -634,7 +634,7 @@ float area = -0.5f * sum;           // 8: positive, so a front face, kept
 @figure triangle
 
 The specification decides the way round by the sign of the area, `a = -1/2 Σ (x_i y_(i+1) - x_(i+1) y_i)` over the
-corners in order, where after the last corner i + 1 is corner 0 again (1.4.357, "Basic Polygon Rasterization"); with
+corners in order, where after the last corner i + 1 is corner 0 again (1.4.357, "Basic Polygon Rasterization"). With
 `VK_FRONT_FACE_COUNTER_CLOCKWISE`, "a triangle with positive area is considered front-facing". The builder's default
 culls back faces, with counter-clockwise the front ([Lesson 21](lesson:21#step-12), Step 12). A pipeline for dynamic
 rendering names the format it draws into (`AddColorAttachment`, [Lesson 21](lesson:21#step-15), Step 15); with
@@ -824,20 +824,20 @@ float across = (d - 0) / 44;                                       // 0.455: rin
 The centre is the middle of pixel (256, 256), (W / 2 + 0.5, H / 2 + 0.5). `gl_FragCoord` is a pixel's middle, so along
 row 256 a pixel's distance is a whole number of pixels, and its quarter pixels meet the rings' whole numbers. A pixel
 left of the centre's column reads the rings as made (`.xy`), any other the smoothed ones (`.zw`). Past the last ring,
-black: no pixel of 512 by 512 is there (the widths add up to 635 pixels, and the farthest pixel, (0, 0), is 362.04
-from the centre: `renders/models.out`, lines 5 and 9).
+black. No pixel of 512 by 512 is there: the widths add up to 635 pixels, and the farthest pixel, (0, 0), is 362.04
+from the centre (`renders/models.out`, lines 5 and 9).
 
 @details Deeper: why the checks read where they do
 Vulkan does not promise `distance()` exact: it is inherited from `length()`, that from `sqrt()`, and `sqrt()` from
 1.0 / `inversesqrt()`, 2 ULP (the specification, 1.4.357, the precision table of the SPIR-V environment appendix).
 So every check reads row 256 or a corner, inside a ring away from its edges, or at an edge where the rings on both
-sides show the trough's colour: a few ULP move no checked pixel's colour.
+sides show the trough's colour. In all three places, a few ULP move no checked pixel's colour.
 @end
 
 ## Step 21 · The ripple drawn {think sim=20}
 
 `ripple.frag`, all of it, and the frame's last pieces. A pixel's colour mixes from the trough's to the crest's, foam
-(0.75, 0.95, 1.00) for an even ring and sky (0.20, 0.62, 0.92) for an odd one, by `crest`, which follows `across` and
+(0.75, 0.95, 1.00) for an even ring and sky (0.20, 0.62, 0.92) for an odd one, by `crest`. It follows `across` and
 fades outwards with `1 - i / 80`. Pixel (251, 256), 0.455 across ring 0 (Step 20):
 
 ```
@@ -888,9 +888,9 @@ every fourth ring.
 RunApps.bat 63
 ```
 
-**Done when** both apps pass all five stages. `RunApps` was run on this machine, Windows 11, with lavapipe (llvmpipe, a
-software GPU; subgroups 8 wide), validation layer 1.4.357 and the course's [[reference]] framework in place of
-yours (What you see now, at each step); both apps also passed at subgroups of 4 (Step 7). It has not been run on a
+**Done when** both apps pass all five stages. `RunApps` ran on this machine, Windows 11, with lavapipe (llvmpipe, a
+software GPU; subgroups 8 wide) and validation layer 1.4.357. The course's [[reference]] framework stood in for yours
+(What you see now, at each step). Both apps also passed at subgroups of 4 (Step 7). It has not been run on a
 hardware GPU, whose subgroups may be 16 to 128 wide.
 
 `RunApps.bat 63a window` builds the app with a window and runs it with `--window`: the target is then a swapchain image,

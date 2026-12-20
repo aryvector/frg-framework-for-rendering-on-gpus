@@ -81,7 +81,7 @@ the course's GPU: reads and writes past a buffer descriptor's range, image loads
 with <code>VK_NULL_HANDLE</code>, with the validation layer watching. Then <code>Robustness.cpp</code>: what the device has, a device made
 with only what is asked for, the bytes a bounds check allows, and the rules of an empty descriptor. 15 tests, two of
 which need a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
 tested.</p>
 <div class="fig"><!-- diagram:l78-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -294,10 +294,11 @@ buffer:</p>
 <code>nullDescriptor</code> of Steps 3 and 4. The next two lines are limits the extension adds, both 1 here; Step 5 says what they
 mean. The last, <code>minStorageBufferOffsetAlignment</code>, is the number that, by the specification, a storage buffer
 descriptor's offset must be a multiple of. Without robustness
-(case 2), the reads past the range came back with what was in the buffer: words 4 to 7 as 5 6 7 8, and all 27 other
-words past the range (word 20 left out, since invocation 0 writes it) as the buffer's own words. The write to word 20
-was dropped: it was still 21. Case 6 shows it was dropped by the range: with the whole buffer in range, it landed. The
-<code>uvec4</code> was cut at its range: 5 6 0 0. Three accesses past a range, three behaviours, none of them promised.</p>
+(case 2), reads past the range came back with what was in the buffer. Words 4 to 7 came back as 5 6 7 8. All 27
+other words past the range came back as the buffer's own words (word 20 left out, since invocation 0 writes it). The
+write to word 20 was dropped: it was still 21. Case 6 shows it was dropped by the range: with the whole buffer in
+range, it landed. The <code>uvec4</code> was cut at its range: 5 6 0 0. Three accesses past a range, three behaviours, none of
+them promised.</p>
 <p>With <code>robustBufferAccess</code> (case 3), every read past the range was 0, one of the answers it allows. With
 <code>robustBufferAccess2</code> (case 4) it was the same, the one answer it allows. Their difference did not show on this GPU.</p>
 <p><code>robustBufferAccess2</code> alone (case 5): the layer reported
@@ -413,9 +414,9 @@ descriptors written with no buffer, offset 0 and <code>VK_WHOLE_SIZE</code>
 the write to land in. The specification (1.4.357, <code>chapters/descriptorsets.adoc</code>): "Loads from a null descriptor return
 zero values and stores and atomics to a null descriptor are discarded."</p>
 <p>Without it (case 8), each of the two writes drew <code>VUID-VkDescriptorBufferInfo-buffer-02998</code>, "If the nullDescriptor
-feature is not enabled, buffer must not be VK_NULL_HANDLE", and also <code>VUID-VkDescriptorBufferInfo-buffer-parameter</code>,
-"If buffer is not VK_NULL_HANDLE, buffer must be a valid VkBuffer handle". With the calls let through, the shader read
-the same zeros: it worked on this GPU, against the rules.</p>
+feature is not enabled, buffer must not be VK_NULL_HANDLE". Each also drew
+<code>VUID-VkDescriptorBufferInfo-buffer-parameter</code>, "If buffer is not VK_NULL_HANDLE, buffer must be a valid VkBuffer
+handle". With the calls let through, the shader read the same zeros: it worked on this GPU, against the rules.</p>
 <p>Then each kind of descriptor written with no resource, the layer checking <code>vkUpdateDescriptorSets</code>, the feature on and
 then off:</p>
 <div class="fig"><!-- diagram:l78-null -->
@@ -571,7 +572,7 @@ so its second report never came, and 08114 stopped the dispatch. No shader ran: 
   less in one go.</li>
 <li><strong>Know which bytes the check allows.</strong> A {{bounds check|bounds check|bounds checks|The device's test of whether a shader's access is inside its descriptor's range, made for robustBufferAccess2.}}
   does not use the range exactly. <code>robustStorageBufferAccessSizeAlignment</code> is "the number of bytes that the range of a
-  storage buffer descriptor is rounded up to when used for bounds-checking", "either 1 or 4"; the uniform one is "a
+  storage buffer descriptor is rounded up to when used for bounds-checking", "either 1 or 4". The uniform one is "a
   power of two in the range [1, 256]". So bytes just past a range may still be read:</li>
 </ul>
 <div class="fig"><!-- diagram:l78-rounding -->
@@ -721,7 +722,7 @@ without it, they keep their defaults, and the extension's structures are never h
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The extension's features structure is never put on the <code>pNext</code>. What is <code>all</code>, and what does the first test say?</p><details><summary>The answer</summary><p><code>all</code> is false: nothing fills the structure, so its three features stay <code>VK_FALSE</code>. "The device's robustness is what Vulkan reports for it" fails, and the GPU test, told the device lacks them, is skipped, saying so (<a href="renders/78/mutations.out"><code>renders/mutations.out</code></a>, "query: structure never chained").</p></details></li><li><p>A version that reads <code>robustImageAccess2</code> from the structure's <code>robustBufferAccess2</code>. What is <code>s.robustImageAccess2</code> here?</p><details><summary>The answer</summary><p>true, the right answer by luck: the course's GPU has both. Every test passes ("query: image read as <span class="no-term">buffer</span> (passes)"), so this is checked only by reading your code. The two alignments swapped pass the same way: both are 1 here.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The extension's structures go into the two calls only when the device has the extension, as the
 header says. The course's GPU has it, so chaining them always passes every test here ("query: structures chained always
-(passes)"), and so does leaving out the defaults for a device without it ("query: no early return (passes)"): both are
+(passes)"). So does leaving out the defaults for a device without it ("query: no early return (passes)"). Both are
 checked only by reading. Only a GPU without the extension could test them.</p>
 <p><strong>Write</strong> <code>QueryRobustness</code>, the first function of <code>Robustness.cpp</code>.</p>
 <details><summary>Need a reminder? Finding a name in a list of C strings</summary><p><code>std::strcmp(a, b)</code> (<code>&lt;cstring&gt;</code>) is 0 when two C strings are equal. An extension's name is a C string in
@@ -764,7 +765,7 @@ checked only by reading. Only a GPU without the extension could test them.</p>
 <h3><span class="num">Step 8</span>The plan</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>Core::Result&lt;RobustnessPlan&gt; PlanRobustness(const RobustnessSupport&amp; support, const RobustnessRequest&amp; request);   void ApplyRobustness(Devices::DeviceBuilder&amp; builder, const RobustnessPlan&amp; plan, RobustnessChain&amp; chain);</code></div>
 <p>Two functions that turn Step 5's first three decisions into a device. <code>PlanRobustness</code> takes a <code>RobustnessRequest</code>
-(what the program wants: <code>bufferAccess</code>, <code>bufferAccess2</code>, <code>imageAccess2</code>, <code>nullDescriptor</code>) and a support, and gives a
+(what the program wants: <code>bufferAccess</code>, <code>bufferAccess2</code>, <code>imageAccess2</code>, <code>nullDescriptor</code>) and a support. It gives a
 <code>RobustnessPlan</code>: each feature the device must be made with, and <code>needsRobustness2</code>, whether it needs the extension.
 <code>ApplyRobustness</code> hands the plan to a <code>DeviceBuilder</code> before the device is built. What each is built from:</p>
 <ul>
@@ -795,7 +796,7 @@ ApplyRobustness(builder, *plan, chain);           // builder.Desc().extensionStr
                                                   // builder.Desc().requiredExtensions: &quot;VK_EXT_robustness2&quot;
 </code></pre>
 <p><strong>The contract.</strong> <code>PlanRobustness</code> plans each feature as asked, <code>robustBufferAccess</code> for <code>bufferAccess2</code> too, and the
-extension for any of its three; a planned feature the support lacks is <code>FeatureUnsupported</code>, "the device lacks " and
+extension for any of its three. A planned feature the support lacks is <code>FeatureUnsupported</code>, "the device lacks " and
 every lacking name, joined by ", ", in the plan's order: <code>robustBufferAccess</code>, <code>robustBufferAccess2</code>,
 <code>robustImageAccess2</code>, <code>nullDescriptor</code>. <code>ApplyRobustness</code> gives <code>chain.core</code>, with its feature on, only
 for <code>robustBufferAccess</code>; then, only with <code>needsRobustness2</code>, <code>chain.robustness2</code> with its three features as planned,
@@ -905,8 +906,8 @@ void ApplyRobustness(DeviceBuilder&amp; builder, const RobustnessPlan&amp; plan,
 <h3><span class="num">Step 9</span>The bytes a check allows</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>VkDeviceSize RobustRangeBytes(VkDeviceSize bufferBytes, VkDeviceSize offset, VkDeviceSize range, VkDeviceSize alignment) noexcept;</code></div>
 <p><code>RobustRangeBytes</code> is Step 5's figure as a number: how many bytes, from a descriptor's offset, the bounds check lets a
-shader reach. A range of <code>VK_WHOLE_SIZE</code> is the rest of the buffer from the offset. One more thing to know:
-<code>VK_WHOLE_SIZE</code> is the largest 64-bit number, so adding anything to it wraps round to a small one.</p>
+shader reach. A range of <code>VK_WHOLE_SIZE</code> is the rest of the buffer from the offset. <code>VK_WHOLE_SIZE</code> is the largest
+64-bit number, so adding anything to it wraps round to a small one.</p>
 <pre><code>VkDeviceSize a = RobustRangeBytes(128u, 0u, 18u, 4u);             // a: 20: 18 rounded up to a multiple of 4
 VkDeviceSize b = RobustRangeBytes(128u, 0u, 18u, 1u);             // b: 18: an alignment of 1, the course's GPU
 VkDeviceSize c = RobustRangeBytes(128u, 16u, VK_WHOLE_SIZE, 4u);  // c: 112: the rest of 128 bytes from byte 16
@@ -914,8 +915,8 @@ VkDeviceSize c = RobustRangeBytes(128u, 16u, VK_WHOLE_SIZE, 4u);  // c: 112: the
 <p><strong>The contract.</strong> The range in bytes (<code>bufferBytes - offset</code> for <code>VK_WHOLE_SIZE</code>), rounded up to a multiple of
 <code>alignment</code>; a multiple, and 0, stay as they are. The header's precondition is the caller's: the alignment is a power
 of two, and the offset at most the buffer's size. Nothing can fail.</p>
-<p>Further cases: 16 at 4 is 16, already a multiple; 1 at 256 is 256; 0 at 4 is 0; the whole of a 130-byte buffer at 4 is
-132; and the whole of a 128-byte buffer from byte 128 is 0.</p>
+<p>Further cases: 16 at 4 is 16, already a multiple; 1 at 256 is 256; 0 at 4 is 0. The whole of a 130-byte buffer at 4
+is 132, and the whole of a 128-byte buffer from byte 128 is 0.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>What does <code>RobustRangeBytes</code> give for a range of 18 bytes at an alignment of 8, and for 24 at 8?</p><details><summary>The answer</summary><p>24 both times: 18 goes up to the next multiple of 8, and 24, a multiple already, stays.</p></details></li><li><p>A version that rounds the range without turning <code>VK_WHOLE_SIZE</code> into bytes first. What is <code>c</code>?</p><details><summary>The answer</summary><p>0: <code>VK_WHOLE_SIZE</code> is the largest 64-bit number, so the next multiple of 4 above it is one past the largest, which wraps round to 0. "VK_WHOLE_SIZE is the rest of the buffer from the offset" fails.</p></details></li><li><p>A version that takes <code>VK_WHOLE_SIZE</code> as the whole buffer, <code>bufferBytes</code>. What is <code>c</code>?</p><details><summary>The answer</summary><p>128, 16 bytes past the buffer's end. The same test fails ("range: whole is the buffer").</p></details></li></ol></div>
 <p><strong>Write</strong> <code>RobustRangeBytes</code>, <code>noexcept</code> as the header declares it.</p>
 <details><summary>Need a reminder? Bits: AND, NOT</summary><p><code>x &amp; m</code> keeps the bits that are 1 in both. <code>~m</code> turns every bit of <code>m</code> over. So <code>x &amp; ~m</code> is <code>x</code> with the bits of <code>m</code>
@@ -937,7 +938,7 @@ cleared: <code>13 &amp; ~4</code> is 1101 with its 100 cleared, 1001, which is 9
 <code>vkUpdateDescriptorSets</code>. It lists what is wrong with the descriptors written with <code>VK_NULL_HANDLE</code>, on a device whose
 <code>nullDescriptor</code> feature is on or off.</p>
 <p>A <code>VkWriteDescriptorSet</code> (<a href="31-descriptor-writes.html#step-1">Lesson 31</a>, Step 1) writes <code>descriptorCount</code> descriptors of one
-<code>descriptorType</code>, and the type says which of three arrays holds their infos: <code>pBufferInfo</code> for buffers, <code>pImageInfo</code>
+<code>descriptorType</code>. The type says which of three arrays holds their infos: <code>pBufferInfo</code> for buffers, <code>pImageInfo</code>
 for images (each info's <code>imageView</code>), <code>pTexelBufferView</code> for texel buffers. <code>NullBufferInfo()</code>, in the header, is a
 buffer info with no buffer, offset 0 and <code>VK_WHOLE_SIZE</code>. One write of two storage buffers, neither with a buffer:</p>
 <pre><code>VkDescriptorBufferInfo infos[2] = {NullBufferInfo(), {VK_NULL_HANDLE, 0u, 64u}};
@@ -1014,8 +1015,8 @@ the layer gave none: both rules are broken. A real resource is the layer's busin
 and range against the buffer, which this function cannot see.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The trace's write, its first info changed to <code>{VK_NULL_HANDLE, 16u, VK_WHOLE_SIZE}</code>, the feature on. What comes back?</p><details><summary>The answer</summary><p>Two problems, each ending 02999: element 0's, "not 16 and VK_WHOLE_SIZE", then element 1's, "not 0 and 64".</p></details></li><li><p>A version that looks only at element 0 of each write. What is <code>off</code>?</p><details><summary>The answer</summary><p>One problem, element 0's 02998. "A null buffer without the feature is reported" expects <code>"write 1, element 1: "</code> first, and fails ("null: only element 0").</p></details></li><li><p>A version that reads <code>pBufferInfo[e]</code> without asking whether <code>pBufferInfo</code> is null, given a write whose <code>pBufferInfo</code> is null. What does <code>TestEngine.bat 78</code> show?</p><details><summary>The answer</summary><p>A read through the null pointer, as in Step 4's last measurement, now inside your own check. The run stops at "A write with no array of infos for its type is not looked at", shown as <code>CRASHED</code> with <code>SIGSEGV - Segmentation violation signal</code>, which is how the test framework names an access violation (exception 0xC0000005). The test after it never runs: "13 of 15 passing.   1 not run: the run stopped at the crash." (<a href="renders/78/keep_infos_null.txt"><code>renders/keep_infos_null.txt</code></a>, "null: buffer infos not checked for null").</p></details></li></ol></div>
 <p><strong>Also required.</strong> No test writes a plain uniform buffer with no buffer, or an input attachment with no array of
-infos: leaving out that type, or that pointer's check, passes every test ("null: uniform not looked at (passes)", "null:
-input attachment infos not checked for null (passes)"). Both are checked only by reading.</p>
+infos. So leaving out that type, or that pointer's check, passes every test ("null: uniform not looked at (passes)",
+"null: input attachment infos not checked for null (passes)"). Both are checked only by reading.</p>
 <p><strong>Write</strong> <code>ValidateNullDescriptors</code>.</p>
 <details><summary>Need a reminder? A switch whose cases fall through</summary><p><code>switch (x) { case 1: case 2: f(); break; case 3: g(); break; default: break; }</code> calls <code>f</code> for 1 and for 2: a <code>case</code>
 label with nothing after it falls through to the next one. <code>break</code> leaves the <code>switch</code>.</p></details>
@@ -1118,15 +1119,15 @@ with 4 was here, so Step 9's rounding was not seen on a GPU.</p>
 test. Two of them stop the run: the null check of a write's array of infos left out, for buffers or for images
 (Step 10's last By-hand question). Three of the changes to <code>QueryRobustness</code> show
 "13 of 14 passing": the first test fails, and the GPU test, told that the device lacks the features, is skipped.
-The 7 marked "(passes)" pass all 15, and each breaks a rule the steps call "checked only by reading": four in Step
-7 (<code>robustImageAccess2</code> read from <code>robustBufferAccess2</code>'s field, the alignments swapped, the extension's
-structures chained always, no early return), one in Step 8 (the refusal checked against the request), and two in
-Step 10 (an input attachment's array of infos not checked, a plain uniform buffer not looked at). The kept run's
-INFO lines name <code>Reference.cpp</code>, the file the reference engine's code was in; a log line names the file and line
+The 7 marked "(passes)" pass all 15, and each breaks a rule the steps call "checked only by reading". Four are in
+Step 7: <code>robustImageAccess2</code> read from <code>robustBufferAccess2</code>'s field, the alignments swapped, the extension's
+structures chained always, no early return. One is in Step 8: the refusal checked against the request. Two are in
+Step 10: an input attachment's array of infos not checked, a plain uniform buffer not looked at. The kept run's
+INFO lines name <code>Reference.cpp</code>, the file the reference engine's code was in. A log line names the file and line
 that wrote it, so in your own run they name your own files.</p></details>
 <div class="box"><span class="box-title">At work</span><p>Robustness is a safety net, not a fix: with it on, a bad index reads zeros instead of whatever lies past the range,
 and the bad index is still there. An engine can turn it on where indices come from data it does not control, such as
-content made by players or loaded from disk, and leave it off where it costs and the indices are its own. Null
+content made by players or loaded from disk. It can leave it off where it costs and the indices are its own. Null
 descriptors let a bindless table keep slots that are empty on purpose, which read as 0, instead of filling each one
 with a placeholder texture.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>

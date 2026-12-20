@@ -15,15 +15,14 @@ subject has its barrier. Before you open a hint, say which of the detector's rea
 # Before you start
 
 @outcome
-Tests with many counts, many runs and the validation layer: every count around a group's edge, many runs of one
-object, and the layer's synchronization checks (they report two reads or writes that nothing orders), once and with
-the work recorded twice in one command buffer. You write four
-tests of `PrefixSum`, a small piece of GPU code given to you that works out running totals in two compute passes.
-First, measured on the course's GPU: what six planted bugs do to the sums, run after run, and what the layer says about
-each. Then the judge runs your tests on the correct code, with the validation layer and without it, and on eleven
-planted bugs.
+Tests with many counts, many runs and the validation layer: every count around a group's edge and many runs of one
+object. And the layer's synchronization checks (they report two reads or writes that nothing orders), once and with
+the work recorded twice in one command buffer. You write four tests of `PrefixSum`, a small piece of GPU code given to
+you that works out running totals in two compute passes. First, measured on the course's GPU: what six planted bugs do
+to the sums, run after run, and what the layer says about each. Then the judge runs your tests on the correct code,
+with the validation layer and without it, and on eleven planted bugs.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
 judged.
 
 @figure route
@@ -45,9 +44,9 @@ A GPU uses it to find where each of many results goes in one array: at the sum o
 
 **Where it sits.** `PrefixSum` works it out in two compute passes, because no group of one dispatch can wait for
 another ([Lesson 58](lesson:58#step-6), Step 6). Pass 1: each group of 64 values works out its own running totals in
-shared memory (memory one group's invocations share, [Lesson 57](lesson:57#step-1), Step 1), writes them to the
-output, and writes the group's total to a small buffer, `totals`. Pass 2: each group adds the totals of the groups
-before it.
+shared memory (memory one group's invocations share, [Lesson 57](lesson:57#step-1), Step 1). It writes them to the
+output, and the group's total to a small buffer, `totals`. Pass 2: each group adds the totals of the groups before
+it.
 
 @figure passes
 
@@ -59,10 +58,10 @@ the last, at 129, is 2 + 128 = 130.
 The sums are 32-bit unsigned numbers that wrap past 2^32 - 1, as `uint32_t` does on the CPU. So the right answer is
 exact and quick to work out on the CPU, and a test can check every sum.
 
-Between the passes sits a barrier ([Lesson 26](lesson:26#step-2), Step 2): a command between two others that makes the
-second wait for the first: which stages must finish, whose writes are made visible, and which stages wait. Read
-`subject\PrefixSum.hpp`: it says which barriers `Record` puts between the passes and after them, and that it can be
-recorded more than once into one command buffer.
+Between the passes sits a barrier ([Lesson 26](lesson:26#step-2), Step 2), a command between two others that makes the
+second wait for the first. It says which stages must finish, whose writes are made visible, and which stages wait.
+Read `subject\PrefixSum.hpp`: it says which barriers `Record` puts between the passes and after them, and that it can
+be recorded more than once into one command buffer.
 
 ## Step 2 · Measured: each bug, fifty runs {background}
 
@@ -161,13 +160,13 @@ say it was skipped.
 
 The four tests of this lesson, and what each is there to catch:
 
-- every count from 1 to 193, then 4096, each on a new `PrefixSum`: the counts around a group's edge, 63, 64 and 65,
-  128 and 129, and the capacity, 64 full groups;
-- one `PrefixSum`, 100 runs, two lists of values in turn: whatever a run leaves behind for the next, and a race that
-  shows in some runs and not others ([Lesson 71](lesson:71#step-1)'s detector ran 200 trials in each group for the
-  same reason);
-- the layer's synchronization checks on, one run: the barriers between the passes;
-- the layer on, the work recorded twice in one command buffer: the barrier at the end, which one recording never needs.
+- Every count from 1 to 193, then 4096, each on a new `PrefixSum`: the counts around a group's edge, 63, 64 and 65,
+  128 and 129, and the capacity, 64 full groups.
+- One `PrefixSum`, 100 runs, two lists of values in turn: whatever a run leaves behind for the next, and a race that
+  shows in some runs and not others. [Lesson 71](lesson:71#step-1)'s detector ran 200 trials in each group for the
+  same reason.
+- The layer's synchronization checks on, one run: the barriers between the passes.
+- The layer on, the work recorded twice in one command buffer: the barrier at the end, which one recording never needs.
 
 Five more planted bugs break what one run with the right count does not touch, each the promise of one test (their
 code is in `planted\`, to read after the judge has named them). Bug 07 keeps the larger of the old and the new value
@@ -391,10 +390,14 @@ the validation layer.
 ## Step 11 · Recorded twice {think sim=11}
 
 "Recorded twice in one command buffer, no hazard and the sums right" tests the promise of Step 4. `Run` makes a command
-buffer of its own for each call, so two recordings in one need its parts: `Write` copies the values into the input
-buffer, `Record` records both passes and their barriers and returns a `Result<void>`, and `Read` gives the sums once the
-submission's fence has signalled. `FRG::Test::Run` ([Lesson 54](lesson:54#step-11), Step 11) hands a function of yours a
-command buffer, then submits it and waits for its fence:
+buffer of its own for each call, so two recordings in one need its parts:
+
+- `Write` copies the values into the input buffer.
+- `Record` records both passes and their barriers and returns a `Result<void>`.
+- `Read` gives the sums once the submission's fence has signalled.
+
+`FRG::Test::Run` ([Lesson 54](lesson:54#step-11), Step 11) hands a function of yours a command buffer, then submits it
+and waits for its fence:
 
 ```
 Result<PrefixSum> prefix = PrefixSum::Create(*kit, 1000u);
@@ -412,7 +415,7 @@ FRG::Test::Run(*kit, [&](VkCommandBuffer cb) {
 ```
 
 **The contract.** On a kit with synchronization validation, skipped as in Step 10 where the layer is not installed:
-1000 random values written once, `Record` twice into one command buffer, one submission; the test fails unless both
+1000 random values written once, `Record` twice into one command buffer, one submission. The test fails unless both
 recordings succeed, the sums read after it are right, and no validation error is reported. Then `Record` of a count of
 0, and of 1001 on a capacity of 1000, must each give `InvalidArgument`.
 
@@ -479,10 +482,14 @@ Step 6's table has every test each bug fails.
 not measured: lavapipe is the only GPU here.
 
 @box At work
-Stress tests in real code have these four shapes: many runs of one object, to catch state carried between runs; inputs
-at the edges of every size the code divides by; the validation layer with its synchronization checks, in the test
-suite and not only on a developer's machine; and the work recorded the ways the code promises it can be, back to back
-and twice over. Here three of them each caught bugs no other test did: the edge counts bugs 08 and 09,
+Stress tests in real code have these four shapes:
+
+- many runs of one object, to catch state carried between runs;
+- inputs at the edges of every size the code divides by;
+- the validation layer with its synchronization checks, in the test suite and not only on a developer's machine;
+- the work recorded the ways the code promises it can be, back to back and twice over.
+
+Here three of them each caught bugs no other test did: the edge counts bugs 08 and 09,
 many runs bug 07, two recordings in one command buffer bugs 06, 10 and 11 (`renders/matrix.out`).
 @end
 

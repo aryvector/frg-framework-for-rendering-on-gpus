@@ -22,7 +22,7 @@ with `VK_NULL_HANDLE`, with the validation layer watching. Then `Robustness.cpp`
 with only what is asked for, the bytes a bounds check allows, and the rules of an empty descriptor. 15 tests, two of
 which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
 tested.
 
 @figure route
@@ -88,10 +88,11 @@ The first lines are what the device has. Each robustness feature is 1: Step 1's 
 `nullDescriptor` of Steps 3 and 4. The next two lines are limits the extension adds, both 1 here; Step 5 says what they
 mean. The last, `minStorageBufferOffsetAlignment`, is the number that, by the specification, a storage buffer
 descriptor's offset must be a multiple of. Without robustness
-(case 2), the reads past the range came back with what was in the buffer: words 4 to 7 as 5 6 7 8, and all 27 other
-words past the range (word 20 left out, since invocation 0 writes it) as the buffer's own words. The write to word 20
-was dropped: it was still 21. Case 6 shows it was dropped by the range: with the whole buffer in range, it landed. The
-`uvec4` was cut at its range: 5 6 0 0. Three accesses past a range, three behaviours, none of them promised.
+(case 2), reads past the range came back with what was in the buffer. Words 4 to 7 came back as 5 6 7 8. All 27
+other words past the range came back as the buffer's own words (word 20 left out, since invocation 0 writes it). The
+write to word 20 was dropped: it was still 21. Case 6 shows it was dropped by the range: with the whole buffer in
+range, it landed. The `uvec4` was cut at its range: 5 6 0 0. Three accesses past a range, three behaviours, none of
+them promised.
 
 With `robustBufferAccess` (case 3), every read past the range was 0, one of the answers it allows. With
 `robustBufferAccess2` (case 4) it was the same, the one answer it allows. Their difference did not show on this GPU.
@@ -174,9 +175,9 @@ the write to land in. The specification (1.4.357, `chapters/descriptorsets.adoc`
 zero values and stores and atomics to a null descriptor are discarded."
 
 Without it (case 8), each of the two writes drew `VUID-VkDescriptorBufferInfo-buffer-02998`, "If the nullDescriptor
-feature is not enabled, buffer must not be VK_NULL_HANDLE", and also `VUID-VkDescriptorBufferInfo-buffer-parameter`,
-"If buffer is not VK_NULL_HANDLE, buffer must be a valid VkBuffer handle". With the calls let through, the shader read
-the same zeros: it worked on this GPU, against the rules.
+feature is not enabled, buffer must not be VK_NULL_HANDLE". Each also drew
+`VUID-VkDescriptorBufferInfo-buffer-parameter`, "If buffer is not VK_NULL_HANDLE, buffer must be a valid VkBuffer
+handle". With the calls let through, the shader read the same zeros: it worked on this GPU, against the rules.
 
 Then each kind of descriptor written with no resource, the layer checking `vkUpdateDescriptorSets`, the feature on and
 then off:
@@ -237,7 +238,7 @@ Four decisions, each from a step above.
   less in one go.
 - **Know which bytes the check allows.** A {{bounds check|bounds check|bounds checks|The device's test of whether a shader's access is inside its descriptor's range, made for robustBufferAccess2.}}
   does not use the range exactly. `robustStorageBufferAccessSizeAlignment` is "the number of bytes that the range of a
-  storage buffer descriptor is rounded up to when used for bounds-checking", "either 1 or 4"; the uniform one is "a
+  storage buffer descriptor is rounded up to when used for bounds-checking", "either 1 or 4". The uniform one is "a
   power of two in the range [1, 256]". So bytes just past a range may still be read:
 
 @figure rounding
@@ -304,7 +305,7 @@ A: true, the right answer by luck: the course's GPU has both. Every test passes 
 
 **Also required.** The extension's structures go into the two calls only when the device has the extension, as the
 header says. The course's GPU has it, so chaining them always passes every test here ("query: structures chained always
-(passes)"), and so does leaving out the defaults for a device without it ("query: no early return (passes)"): both are
+(passes)"). So does leaving out the defaults for a device without it ("query: no early return (passes)"). Both are
 checked only by reading. Only a GPU without the extension could test them.
 
 **Write** `QueryRobustness`, the first function of `Robustness.cpp`.
@@ -322,7 +323,7 @@ checked only by reading. Only a GPU without the extension could test them.
 ## Step 8 · The plan {think sim=8} `Core::Result<RobustnessPlan> PlanRobustness(const RobustnessSupport& support, const RobustnessRequest& request);   void ApplyRobustness(Devices::DeviceBuilder& builder, const RobustnessPlan& plan, RobustnessChain& chain);`
 
 Two functions that turn Step 5's first three decisions into a device. `PlanRobustness` takes a `RobustnessRequest`
-(what the program wants: `bufferAccess`, `bufferAccess2`, `imageAccess2`, `nullDescriptor`) and a support, and gives a
+(what the program wants: `bufferAccess`, `bufferAccess2`, `imageAccess2`, `nullDescriptor`) and a support. It gives a
 `RobustnessPlan`: each feature the device must be made with, and `needsRobustness2`, whether it needs the extension.
 `ApplyRobustness` hands the plan to a `DeviceBuilder` before the device is built. What each is built from:
 
@@ -356,7 +357,7 @@ ApplyRobustness(builder, *plan, chain);           // builder.Desc().extensionStr
 ```
 
 **The contract.** `PlanRobustness` plans each feature as asked, `robustBufferAccess` for `bufferAccess2` too, and the
-extension for any of its three; a planned feature the support lacks is `FeatureUnsupported`, "the device lacks " and
+extension for any of its three. A planned feature the support lacks is `FeatureUnsupported`, "the device lacks " and
 every lacking name, joined by ", ", in the plan's order: `robustBufferAccess`, `robustBufferAccess2`,
 `robustImageAccess2`, `nullDescriptor`. `ApplyRobustness` gives `chain.core`, with its feature on, only
 for `robustBufferAccess`; then, only with `needsRobustness2`, `chain.robustness2` with its three features as planned,
@@ -409,8 +410,8 @@ Which structure belongs to which feature: `robustBufferAccess` came with Vulkan 
 ## Step 9 · The bytes a check allows {quick sim=9} `VkDeviceSize RobustRangeBytes(VkDeviceSize bufferBytes, VkDeviceSize offset, VkDeviceSize range, VkDeviceSize alignment) noexcept;`
 
 `RobustRangeBytes` is Step 5's figure as a number: how many bytes, from a descriptor's offset, the bounds check lets a
-shader reach. A range of `VK_WHOLE_SIZE` is the rest of the buffer from the offset. One more thing to know:
-`VK_WHOLE_SIZE` is the largest 64-bit number, so adding anything to it wraps round to a small one.
+shader reach. A range of `VK_WHOLE_SIZE` is the rest of the buffer from the offset. `VK_WHOLE_SIZE` is the largest
+64-bit number, so adding anything to it wraps round to a small one.
 
 ```
 VkDeviceSize a = RobustRangeBytes(128u, 0u, 18u, 4u);             // a: 20: 18 rounded up to a multiple of 4
@@ -422,8 +423,8 @@ VkDeviceSize c = RobustRangeBytes(128u, 16u, VK_WHOLE_SIZE, 4u);  // c: 112: the
 `alignment`; a multiple, and 0, stay as they are. The header's precondition is the caller's: the alignment is a power
 of two, and the offset at most the buffer's size. Nothing can fail.
 
-Further cases: 16 at 4 is 16, already a multiple; 1 at 256 is 256; 0 at 4 is 0; the whole of a 130-byte buffer at 4 is
-132; and the whole of a 128-byte buffer from byte 128 is 0.
+Further cases: 16 at 4 is 16, already a multiple; 1 at 256 is 256; 0 at 4 is 0. The whole of a 130-byte buffer at 4
+is 132, and the whole of a 128-byte buffer from byte 128 is 0.
 
 @byhand
 Q: What does `RobustRangeBytes` give for a range of 18 bytes at an alignment of 8, and for 24 at 8?
@@ -451,7 +452,7 @@ cleared: `13 & ~4` is 1101 with its 100 cleared, 1001, which is 9.
 `nullDescriptor` feature is on or off.
 
 A `VkWriteDescriptorSet` ([Lesson 31](lesson:31#step-1), Step 1) writes `descriptorCount` descriptors of one
-`descriptorType`, and the type says which of three arrays holds their infos: `pBufferInfo` for buffers, `pImageInfo`
+`descriptorType`. The type says which of three arrays holds their infos: `pBufferInfo` for buffers, `pImageInfo`
 for images (each info's `imageView`), `pTexelBufferView` for texel buffers. `NullBufferInfo()`, in the header, is a
 buffer info with no buffer, offset 0 and `VK_WHOLE_SIZE`. One write of two storage buffers, neither with a buffer:
 
@@ -501,8 +502,8 @@ Q: A version that reads `pBufferInfo[e]` without asking whether `pBufferInfo` is
 A: A read through the null pointer, as in Step 4's last measurement, now inside your own check. The run stops at "A write with no array of infos for its type is not looked at", shown as `CRASHED` with `SIGSEGV - Segmentation violation signal`, which is how the test framework names an access violation (exception 0xC0000005). The test after it never runs: "13 of 15 passing.   1 not run: the run stopped at the crash." (`renders/keep_infos_null.txt`, "null: buffer infos not checked for null").
 
 **Also required.** No test writes a plain uniform buffer with no buffer, or an input attachment with no array of
-infos: leaving out that type, or that pointer's check, passes every test ("null: uniform not looked at (passes)", "null:
-input attachment infos not checked for null (passes)"). Both are checked only by reading.
+infos. So leaving out that type, or that pointer's check, passes every test ("null: uniform not looked at (passes)",
+"null: input attachment infos not checked for null (passes)"). Both are checked only by reading.
 
 **Write** `ValidateNullDescriptors`.
 
@@ -568,18 +569,18 @@ with 4 was here, so Step 9's rounding was not seen on a GPU.
 test. Two of them stop the run: the null check of a write's array of infos left out, for buffers or for images
 (Step 10's last By-hand question). Three of the changes to `QueryRobustness` show
 "13 of 14 passing": the first test fails, and the GPU test, told that the device lacks the features, is skipped.
-The 7 marked "(passes)" pass all 15, and each breaks a rule the steps call "checked only by reading": four in Step
-7 (`robustImageAccess2` read from `robustBufferAccess2`'s field, the alignments swapped, the extension's
-structures chained always, no early return), one in Step 8 (the refusal checked against the request), and two in
-Step 10 (an input attachment's array of infos not checked, a plain uniform buffer not looked at). The kept run's
-INFO lines name `Reference.cpp`, the file the reference engine's code was in; a log line names the file and line
+The 7 marked "(passes)" pass all 15, and each breaks a rule the steps call "checked only by reading". Four are in
+Step 7: `robustImageAccess2` read from `robustBufferAccess2`'s field, the alignments swapped, the extension's
+structures chained always, no early return. One is in Step 8: the refusal checked against the request. Two are in
+Step 10: an input attachment's array of infos not checked, a plain uniform buffer not looked at. The kept run's
+INFO lines name `Reference.cpp`, the file the reference engine's code was in. A log line names the file and line
 that wrote it, so in your own run they name your own files.
 @end
 
 @box At work
 Robustness is a safety net, not a fix: with it on, a bad index reads zeros instead of whatever lies past the range,
 and the bad index is still there. An engine can turn it on where indices come from data it does not control, such as
-content made by players or loaded from disk, and leave it off where it costs and the indices are its own. Null
+content made by players or loaded from disk. It can leave it off where it costs and the indices are its own. Null
 descriptors let a bindless table keep slots that are empty on purpose, which read as 0, instead of filling each one
 with a placeholder texture.
 @end

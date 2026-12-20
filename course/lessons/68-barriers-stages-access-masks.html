@@ -125,7 +125,7 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
 validation layer's synchronization checks on. Then two apps of yours, with a barrier between every two kinds of work,
 which <code>RunApps</code> checks at its fourth stage. App A, a neon sign that glows: a compute pass, blits into a mip chain, a
 fragment pass. App B, five brush strokes made in one buffer: a copy, a compute pass, a draw that reads the vertices.</p>
-<p><strong>Time:</strong> about three hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
+<p><strong>Time:</strong> about three hours. Ten minutes of warm-up, thirty of reading with measurements, then thirteen steps over two
 apps, each run.</p>
 <div class="fig"><!-- diagram:l68-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -285,7 +285,7 @@ dispatch (Step 3, case 6). Lesson 66's <code>StageAccessFor</code> gives each us
 <div class="bite" id="step-3" data-title="Step 3 · Measured: one barrier, each part wrong">
 <h3><span class="num">Step 3</span>Measured: one barrier, each part wrong</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Step 1's two dispatches, 64 invocations each: the first writes image A, at x a grey of <code>4x + 3</code>; the second writes
+<p>Step 1's two dispatches run 64 invocations each. The first writes image A, at x a grey of <code>4x + 3</code>. The second writes
 image B, at x what A holds at x + 1 (at x = 63, A's texel 0). Between them, one barrier on A: right, missing, or with
 one part wrong. <a href="renders/68/measure68.cpp"><code>renders/measure68.cpp</code></a> does it in plain Vulkan, each case in a process of its own; <a href="renders/68/make.py"><code>renders/make.py</code></a>
 builds it with cl and runs it (it printed <a href="renders/68/make.out"><code>renders/make.out</code></a>; the layer's whole messages are <a href="renders/68/words.out"><code>renders/words.out</code></a>).
@@ -323,11 +323,15 @@ counts what a shader reads and writes through its descriptors only with a settin
 9. case 1's masks in a VkMemoryBarrier2, for all memory, not an image barrier:
     the layer: nothing
     B at 0: 7, at 63: 3 (7 and 3 expected); columns of B that differ: 0 of 64</code></pre>
-<p>B was right in every case, even with no barrier: on this GPU the second dispatch saw the first one's writes anyway.
-The layer reported each wrong barrier as a read after a write with nothing ordering the two: the stages alone (case
-3), one access without the other (cases 4 and 5), a stage the dispatch does not run at (cases 6 and 7). Two wider
-barriers passed: <code>ALL_COMMANDS</code> with <code>MEMORY_WRITE</code> and <code>MEMORY_READ</code> (case 8), and a memory barrier for all memory with
-case 1's masks (case 9). A's layout does not change here, so the image barrier's layouts add nothing.</p>
+<p>B was right in every case, even with no barrier: on this GPU the second dispatch saw the first one's writes.
+The layer reported each wrong barrier as a read after a write with nothing ordering the two:</p>
+<ul>
+<li>the stages alone (case 3);</li>
+<li>one access without the other (cases 4 and 5);</li>
+<li>a stage the dispatch does not run at (cases 6 and 7).</li>
+</ul>
+<p>Two wider barriers passed: <code>ALL_COMMANDS</code> with <code>MEMORY_WRITE</code> and <code>MEMORY_READ</code> (case 8), and a memory barrier for
+all memory with case 1's masks (case 9). A's layout does not change here, so the image barrier's layouts add nothing.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: what the checks can see</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -354,13 +358,13 @@ pass by a push constant (case 12):</p>
 message for the missing barrier (<a href="renders/68/words.out"><code>renders/words.out</code></a> has the message whole): "No sufficient synchronization is
 present to ensure that a read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT does
 not conflict with a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at the same stage." Case 12 was reported twice
-(<code>the layer's errors in all: 2</code>; the program prints each kind of message once), and as a write after a write: the one
+(<code>the layer's errors in all: 2</code>; the program prints each kind of message once), and as a write after a write. The one
 shader holds a store to A, so the layer counts both dispatches as writing it.</p>
 <p>So the layer reports a missing barrier as what it is when each shader does to each resource only what its pass does.
 Both apps keep one pipeline for each kind of work for that reason. Their shaders also declare <code>writeonly</code> where they
 only store and <code>readonly</code> where they only load: for the reader, and for the compiler, which then refuses the other use.
-glslangValidator 16.4.0 refuses a load from a <code>writeonly</code> image and a store to a <code>readonly</code> buffer, each with exit
-code 2 (<a href="renders/68/qualifiers.out"><code>renders/qualifiers.out</code></a> holds its messages).</p>
+Version 16.4.0 of glslangValidator refuses a load from a <code>writeonly</code> image and a store to a <code>readonly</code> buffer, each
+with exit code 2 (<a href="renders/68/qualifiers.out"><code>renders/qualifiers.out</code></a> holds its messages).</p>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Three more stages, and how far a barrier reaches</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
 
@@ -383,8 +387,8 @@ three kinds of work.</p>
   <span class="no-term">layers</span>) it covers: its layouts change on those levels, and its promises cover those levels only.</li>
 <li><strong>A buffer barrier names its bytes.</strong> <code>VkBufferMemoryBarrier2</code> has an <code>offset</code> and a <code>size</code>. A barrier on bytes the
   work before did not write, or the work after does not read, promises nothing about the bytes that matter.</li>
-<li><strong>A read leaves nothing to make available.</strong> A level a blit only read has no write to make available, so its next
-  barrier's source half is the blit's stage and no access, as Lesson 26's table has it for a layout last used for
+<li><strong>A read leaves nothing to make available.</strong> A level a blit only read has no write to make available. So its next
+  barrier's source half is the blit's stage and no access. Lesson 26's table has the same for a layout last used for
   reading (<code>TRANSFER_SRC_OPTIMAL</code>: <code>TRANSFER</code>, <code>NONE</code>; <a href="26-images-and-layouts.html#step-3">Lesson 26</a>, Steps 3 and 4). The stage still
   matters: the change of layout must wait for the read to finish.</li>
 </ul>
@@ -401,9 +405,9 @@ VK_PIPELINE_STAGE_2_COPY_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, or VK_PIPELINE_STAGE
 <h3><span class="num">Step 6</span>Measured: what each mistake looks like</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the course's <span class="no-term">reference</span> framework,
-on this machine (the changes are <code>renders/variants/*.patch</code>; what each run printed, less the Why and Hint paragraphs,
-is <a href="renders/68/appvariants.out"><code>renders/appvariants.out</code></a>). The framework's messenger logs each error the layer reports and lets the call go on, so
-the app runs to its end and then fails on the count ("The validation layer reported 19 error(s)", run a03): <code>RunApps</code>
+on this machine. The changes are <code>renders/variants/*.patch</code>; what each run printed, less the Why and Hint paragraphs,
+is <a href="renders/68/appvariants.out"><code>renders/appvariants.out</code></a>. The framework's messenger logs each error the layer reports and lets the call go on. So
+the app runs to its end and then fails on the count ("The validation layer reported 19 error(s)", run a03). <code>RunApps</code>
 stops at stage 4. Run a03's first reports, as the layer writes them (<code>refimpl.cpp:5467</code> at each line's end is the
 place in the <span class="no-term">reference</span> framework that logs them):</p>
 <pre><code>==== a03-blits-at-copy-stage
@@ -417,14 +421,17 @@ Topic: Lesson 68
 <p>Every barrier mistake measured here stops at stage 4, so no app picture with one was compared with the reference.
 Step 3 measured, for two dispatches only, that a read after a missing barrier saw the right values on this GPU. No GPU
 that runs work side by side was available to try, and the apps have not been run on one.</p>
-<p>Three changes pass every stage, and are not mistakes: a10 and b10 make all the work after a barrier wait for all the
-work before it (<code>ALL_COMMANDS</code>), and b08 covers the whole buffer where only the vertices' bytes needed it. Each is
-correct, and costs time on a GPU that could have overlapped the work. Lesson 66's <code>BarrierIsOverbroad</code> finds a10's and
-b10's kind: stages and accesses wider than the work needs. b08 is wide in bytes, which that function does not see (its
-<code>Barrier</code> holds no bytes). Here all three are checked only by reading.</p>
+<p>Three changes pass every stage, and are not mistakes:</p>
+<ul>
+<li>a10 and b10 make all the work after a barrier wait for all the work before it (<code>ALL_COMMANDS</code>);</li>
+<li>b08 covers the whole buffer where only the vertices' bytes needed it.</li>
+</ul>
+<p>Each is correct, and costs time on a GPU that could have overlapped the work. Lesson 66's <code>BarrierIsOverbroad</code> finds
+the kind of a10 and b10: stages and accesses wider than the work needs. b08 is wide in bytes, which that function does
+not see (its <code>Barrier</code> holds no bytes). Here all three are checked only by reading.</p>
 <p>The older lessons' mistakes are caught by a check of the picture, at stage 3 or 5, or (b23) by the layer at stage 4.
 Two of them, as they drew: App A's sampler left to repeat (run a30, Step 9), and App B's strokes drawn as a triangle
-list (run b30, Step 20):</p>
+list (run b30, Step 20).</p>
 <figure class="render"><div class="row"><img src="images/68a-sampler-repeats.png" width="512" height="512" alt="Left, App A with the sampler repeating: magenta glow along the right edge. Right, App B&#x27;s strokes as a triangle list: each stroke 32 separate triangles, the 16 that face the screen drawn, where its strip has 94."><img src="images/68b-triangle-list.png" width="512" height="512" alt="Left, App A with the sampler repeating: magenta glow along the right edge. Right, App B&#x27;s strokes as a triangle list: each stroke 32 separate triangles, the 16 that face the screen drawn, where its strip has 94."></div><figcaption>Left, App A with the sampler repeating: magenta glow along the right edge. Right, App B's strokes as a triangle list: each stroke 32 separate triangles, the 16 that face the screen drawn, where its strip has 94.</figcaption></figure>
 <p>Every check of both apps fails for at least one of these runs, and each build step's By-hand answers name its runs.</p>
 <details><summary>Deeper: the barrier between one frame and the next</summary><p>No check sees it: neither app has one (each frame's first barrier waits for nothing), and the next frame's dispatch
@@ -461,9 +468,9 @@ to 17 and 25 to 32): the framework waits for each frame's fence before the next 
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its options, its checks) and
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its numbers, its options, its checks), and
 <code>expected.spec</code> (the checks). Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
-<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21), as Lesson 56's two are: <code>Setup</code> makes what every frame
+<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21), as Lesson 56's two are. <code>Setup</code> makes what every frame
 uses, <code>ExecuteIteration</code> records and submits one frame, and <code>main.cpp</code> runs the class. The framework takes the
 ceremony and never the topic: every barrier's stages and accesses are the app's (<code>Framework/App.hpp</code>). The README
 names the work on each side of each barrier, never its stages, accesses or layouts: you work those out from Steps 1
@@ -631,9 +638,9 @@ alone, <code>ImageView::Create</code> with a range of level 0 (<a href="48-image
 of every read (<a href="28-samplers-and-filtering.html#step-3">Lesson 28</a>, Steps 3 and 4): linear mixes the four nearest texels; clamped to the
 edge, a read past the edge takes the edge's texels. <code>SamplerBuilder</code> (<a href="26-images-and-layouts.html#step-22">Lesson 26</a>, Steps 22 and
 24) repeats unless told.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The sampler left to repeat, its default?</p><details><summary>The answer</summary><p>Stage 5, 4 of 6 (run a30): "The wall far from the sign is dark" reads pixel (490, 30) as rgb(23, 15, 45), and "The edge tube's glow stays on the left" fails too: the coarse levels' reads past the right edge take the left edge's texels, the edge tube's magenta (the picture in Step 6).</p></details></li><li><p>The sampler nearest?</p><details><summary>The answer</summary><p>3 of 6 (run a31): "The tube's edge is smooth", "The glow spreads past the ring" and "Under the bar, the widest levels glow" fail. Each read takes one texel whole, and the edge and the glow are blocky.</p></details></li><li><p>The sampler's levels limited to 0 (<code>SetLodRange(0.0f, 0.0f)</code>)?</p><details><summary>The answer</summary><p>2 of 6 (run a32): every read is level 0, whatever <code>textureLod</code> asks, so there is no glow; the ring, its edge and both checks of the glow fail.</p></details></li><li><p>The dispatch's descriptor given the chain's own view, every level, not the view of level 0?</p><details><summary>The answer</summary><p>Stage 4 (run a11). The descriptor says the dispatch uses all 9 levels in <code>GENERAL</code>, and the submission finds levels 1 to 8 elsewhere: "expects VkImage [...][chain] (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED.", once for each of levels 1 to 8. The layer also counts the dispatch as writing every level, and reports the change of layout after it as a hazard.</p></details></li><li><p><code>--widest 7</code>: which level is the coarsest the glow reads, and how many texels across is it?</p><details><summary>The answer</summary><p>Level 7, 2 by 2: <code>MipExtent</code> of 256 at level 7.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The sampler left to repeat, its default?</p><details><summary>The answer</summary><p>Stage 5, 4 of 6 (run a30). "The wall far from the sign is dark" reads pixel (490, 30) as rgb(23, 15, 45), and "The edge tube's glow stays on the left" fails too. The coarse levels' reads past the right edge take the left edge's texels, the edge tube's magenta (the picture in Step 6).</p></details></li><li><p>The sampler nearest?</p><details><summary>The answer</summary><p>3 of 6 (run a31): "The tube's edge is smooth", "The glow spreads past the ring" and "Under the bar, the widest levels glow" fail. Each read takes one texel whole, and the edge and the glow are blocky.</p></details></li><li><p>The sampler's levels limited to 0 (<code>SetLodRange(0.0f, 0.0f)</code>)?</p><details><summary>The answer</summary><p>2 of 6 (run a32): every read is level 0, whatever <code>textureLod</code> asks, so there is no glow; the ring, its edge and both checks of the glow fail.</p></details></li><li><p>The dispatch's descriptor given the chain's own view, every level, not the view of level 0?</p><details><summary>The answer</summary><p>Stage 4 (run a11). The descriptor says the dispatch uses all 9 levels in <code>GENERAL</code>, and the submission finds levels 1 to 8 elsewhere. Once for each of levels 1 to 8: "expects VkImage [...][chain] (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED." The layer also counts the dispatch as writing every level, and reports the change of layout after it as a hazard.</p></details></li><li><p><code>--widest 7</code>: which level is the coarsest the glow reads, and how many texels across is it?</p><details><summary>The answer</summary><p>Level 7, 2 by 2: <code>MipExtent</code> of 256 at level 7.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Linear between levels: the shader reads whole levels only, so no run here can tell it from nearest;
-checked only by reading it. Each usage is a rule of its own, the storage one
+checked only by reading. Each usage is a rule of its own, the storage one
 <code>VUID-VkWriteDescriptorSet-descriptorType-00339</code> (1.4.357), and the blits' and the sampler's alike.</p>
 <p><strong>Write</strong> the two options, <code>"chain"</code> and <code>"sampler"</code>.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>ImageBuilder::Desc()</code> gives the description before <code>Build()</code>. Where does the level count come from, and what must you
@@ -814,9 +821,9 @@ fragment shader turns it into a colour at the end (Step 12).</p>
 <div class="bite" id="step-11" data-title="Step 11 · The sign: a compute pass into level 0">
 <h3><span class="num">Step 11</span>The sign: a compute pass into level 0</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>In the app: <code>Setup</code> gains <code>"set"</code> (the descriptor set both pipelines share: binding 0 the view of level 0 as a storage
-image, binding 1 the whole chain with the sampler, for Step 13) and <code>"pipelines"</code> (the compute pipeline). Each frame
-gains, before the target is touched, the first barrier and the dispatch. The dispatch's side of that barrier, from
+<p>In the app, <code>Setup</code> gains <code>"set"</code> and <code>"pipelines"</code> (the compute pipeline). Both pipelines share the descriptor set:
+binding 0 the view of level 0 as a storage image, binding 1 the whole chain with the sampler, for Step 13. Each
+frame gains, before touching the target, the first barrier and the dispatch. The dispatch's side of that barrier, from
 Lesson 66's table, and the groups:</p>
 <pre><code>StageAccess written = StageAccessFor(Usage::StorageWrite);  // the dispatch's side: Lesson 66's row for a storage write
 uint32_t groups = 256 / 8;                                  // 32: groups each way, of 8 x 8 invocations
@@ -1167,7 +1174,7 @@ float green = 1 - std::exp(-3.41f);          // 0.967: its green, stored 247: br
 float h5 = 0.5f / 8;                         // 0.0625: half a texel of level 5, 8 texels across, in uv
 </code></pre>
 <p><code>textureLod</code> reads the level it is given. <code>texture()</code> would let the GPU choose the level from how fast uv changes
-across the screen (<a href="29-mipmaps-and-lod-selection.html#step-2">Lesson 29</a>, Steps 2 to 4); stage 3 refuses it here (Step 13, run a22), so no
+across the screen (<a href="29-mipmaps-and-lod-selection.html#step-2">Lesson 29</a>, Steps 2 to 4). Stage 3 refuses it here (Step 13, run a22), so no
 picture of it was made.</p>
 <div class="step-next"><a href="#step-13">Next: Step 13 · The second pass: the fragment shader samples</a><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
@@ -1188,7 +1195,7 @@ draws 3 vertices with the glow pipeline, pushing <code>strength</code> and <code
 read needs: levels 1 to 8 too, holding whatever was there. The triangle's corners (-1, -1), (-1, 3), (3, -1) cover the
 whole of clip space; uv is a corner times 0.5 plus 0.5, 0 to 1 across the target. It writes every pixel, so the load
 need not clear.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The two barriers' sides: level 0's, and levels 1 to 8's?</p><details><summary>The answer</summary><p>Level 0: from <code>COMPUTE_SHADER</code>, <code>SHADER_STORAGE_WRITE</code>, <code>GENERAL</code> (the dispatch, <code>written</code>) to <code>FRAGMENT_SHADER</code>, <code>SHADER_SAMPLED_READ</code>, <code>SHADER_READ_ONLY_OPTIMAL</code> (<code>sampled</code>, Lesson 66's row for a sampled texture). Levels 1 to 8: from <code>NONE</code>, no access, <code>UNDEFINED</code> to the same.</p></details></li><li><p>Pixel (384, 224) at this step: which colour do you expect, and why is it not the spec's 199, 255, 255?</p><details><summary>The answer</summary><p>117, 247, 250: level 0's light, (0.612, 3.41, 4.03), as a colour (blue 1 - exp(-4.03) = 0.982). Levels 1 to 8 hold nothing yet, black on this GPU: no glow is added.</p></details></li><li><p>The glow read with <code>texture()</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "No level is left to the GPU" finds <code>OpImageSampleImplicitLod</code> 4 times (run a22). With every read by <code>texture()</code>, the sign's too, both checks of the shader fail (run a25).</p></details></li><li><p>The glow from levels 0 to 4, not 1 to 5?</p><details><summary>The answer</summary><p>2 of 6 (run a23): the ring, its edge and both checks of the glow fail: level 0 is counted twice and level 5 never.</p></details></li><li><p>Every level's half texel worked from level 0's size, 256?</p><details><summary>The answer</summary><p>5 of 6: "Under the bar, the widest levels glow" fails (run a24). At level 5 half a texel is 0.0625; from level 0's size it is 0.00195, so the four reads fall on one spot and the blur is lost.</p></details></li><li><p>Half a texel of level 3?</p><details><summary>The answer</summary><p>0.5 / 32 = 0.0156.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The two barriers' sides: level 0's, and levels 1 to 8's?</p><details><summary>The answer</summary><p>Level 0: from <code>COMPUTE_SHADER</code>, <code>SHADER_STORAGE_WRITE</code>, <code>GENERAL</code> (the dispatch, <code>written</code>) to <code>FRAGMENT_SHADER</code>, <code>SHADER_SAMPLED_READ</code>, <code>SHADER_READ_ONLY_OPTIMAL</code> (<code>sampled</code>, Lesson 66's row for a sampled texture). Levels 1 to 8: from <code>NONE</code>, no access, <code>UNDEFINED</code> to the same.</p></details></li><li><p>Pixel (384, 224) at this step: which colour do you expect, and why is it not the spec's 199, 255, 255?</p><details><summary>The answer</summary><p>117, 247, 250: level 0's light, (0.612, 3.41, 4.03), as a colour (blue 1 - exp(-4.03) = 0.982). Levels 1 to 8 hold nothing yet, black on this GPU: no glow is added.</p></details></li><li><p>The glow read with <code>texture()</code>?</p><details><summary>The answer</summary><p>Stage 3 stops: "No level is left to the GPU" finds <code>OpImageSampleImplicitLod</code> 4 times (run a22). With every read by <code>texture()</code>, the sign's too, both checks of the shader fail (run a25).</p></details></li><li><p>The glow from levels 0 to 4, not 1 to 5?</p><details><summary>The answer</summary><p>2 of 6 (run a23): the ring, its edge and both checks of the glow fail. Level 0 is counted twice and level 5 never.</p></details></li><li><p>Every level's half texel worked from level 0's size, 256?</p><details><summary>The answer</summary><p>5 of 6: "Under the bar, the widest levels glow" fails (run a24). At level 5 half a texel is 0.0625; from level 0's size it is 0.00195, so the four reads fall on one spot and the blur is lost.</p></details></li><li><p>Half a texel of level 3?</p><details><summary>The answer</summary><p>0.5 / 32 = 0.0156.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The push range: the fragment stage, offset 0, 8 bytes, pushed every frame, the shader's block of
 two floats. The draw pipeline made for <code>TargetFormat()</code>: dynamic rendering takes the attachment's format from the
 pipeline (<a href="21-pipeline-builder.html#step-13">Lesson 21</a>, Step 13). <code>glow.vert</code> and <code>glow.frag</code> as the README gives them.</p>
@@ -1533,10 +1540,10 @@ Lesson 68a · Barriers, stages, access masks: a two-pass glow
 <h3><span class="num">Step 14</span>The chain: each level from the one before</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p><code>RecordChain</code> in full: between the dispatch and the draw, the blits that make levels 1 to 8, each from the level
-before, and the barriers they need. This replaces Step 13's barrier between the passes. A blit of the whole of level
-k - 1 into the whole of level k, half its size, with <code>VK_FILTER_LINEAR</code>: each new texel's middle falls on the corner of
-four old ones, so its one linear read is their mean (<a href="29-mipmaps-and-lod-selection.html#step-1">Lesson 29</a>, Step 1). One blit, and the count
-of barriers:</p>
+before, and the barriers they need. This replaces Step 13's barrier between the passes. A blit copies the whole of
+level k - 1 into the whole of level k, half its size, with <code>VK_FILTER_LINEAR</code>. Each new texel's middle falls on the
+corner of four old ones, so its one linear read is their mean (<a href="29-mipmaps-and-lod-selection.html#step-1">Lesson 29</a>, Step 1). One blit, and
+the count of barriers:</p>
 <pre><code>VkExtent3D from = MipExtent({256u, 256u, 1u}, 4u);   // 16 x 16 x 1: level 4, the blit's source
 VkExtent3D to = MipExtent({256u, 256u, 1u}, 5u);     // 8 x 8 x 1: level 5, its destination
 float x = (3 + 0.5f) * from.width / to.width;        // 7: texel 3's middle, in level 4's texels: between 6 and 7
@@ -1585,7 +1592,7 @@ values of your own. The work each barrier sits between, in order:</p>
 </ul>
 <p><code>MipExtent</code> (<a href="48-image-types-in-use.html#step-9">Lesson 48</a>, Step 9) gives each level's size. A <code>VkImageBlit</code> names a level on each side
 and two corners of each region: the first (0, 0, 0), the second the level's width, height and 1.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The barrier after the blit into level 3: the stage, access and layout of each side?</p><details><summary>The answer</summary><p>Level 3 alone, from <code>BLIT</code>, <code>TRANSFER_WRITE</code>, <code>TRANSFER_DST_OPTIMAL</code> to <code>BLIT</code>, <code>TRANSFER_READ</code>, <code>TRANSFER_SRC_OPTIMAL</code>: the accesses and layouts of Lesson 66's copy rows, at the blit's stage.</p></details></li><li><p>In the last dependency, level 2's source side, and level 8's?</p><details><summary>The answer</summary><p>Level 2: <code>BLIT</code>, no access, <code>TRANSFER_SRC_OPTIMAL</code>; blit 3 only read it, and a read leaves nothing to make available (Step 5). Level 8: <code>BLIT</code>, <code>TRANSFER_WRITE</code>, <code>TRANSFER_DST_OPTIMAL</code>, the last blit's write.</p></details></li><li><p>Level 0's barrier after the dispatch from no stage and no access, or from the dispatch's stage with no access?</p><details><summary>The answer</summary><p>Stage 4 either way (runs a01 and a02): "vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage [...][chain], which was previously written by vkCmdDispatch." A change of layout is itself a write, and nothing made the dispatch's write available before it.</p></details></li><li><p>The blits' sides at <code>COPY</code>, Lesson 66's copy rows?</p><details><summary>The answer</summary><p>Stage 4, 19 errors (run a03): hazards at each blit and at each barrier after one, among them "vkCmdBlitImage reads VkImage [...][chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.": nothing ordered the blits after the barriers.</p></details></li><li><p>The barrier between two blits on every level?</p><details><summary>The answer</summary><p>Stage 4 (run a04), on the layouts first: "cannot transition the layout of aspect=1, level=0, layer=0 from VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL when the previous known layout is VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL", and hazards after them.</p></details></li><li><p>The level just written made ready for a write, not for the next blit's read? And no barrier between two blits?</p><details><summary>The answer</summary><p>Stage 4 both. Made ready for a write (run a05): a <code>READ_AFTER_WRITE</code> hazard at each next blit. No barrier (run a06): the next blit finds its source in <code>TRANSFER_DST_OPTIMAL</code>, not the layout it names, and the same hazard.</p></details></li><li><p>The chain made ready for <code>VERTEX_SHADER</code>, or for <code>COMPUTE_SHADER</code>?</p><details><summary>The answer</summary><p>Stage 4 (runs a07, a08), on a report at the draw: "READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_FRAGMENT_BIT reads VkImageView [...], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2."</p></details></li><li><p>Level 8 into the fragment shader with no access, as if a blit had only read it?</p><details><summary>The answer</summary><p>Stage 4 (run a09): a <code>WRITE_AFTER_WRITE</code> hazard at the change of layout, after the last blit's write.</p></details></li><li><p>Every barrier of the chain <code>ALL_COMMANDS</code> on both sides, <code>MEMORY_WRITE</code> before, <code>MEMORY_READ</code> and <code>MEMORY_WRITE</code> after?</p><details><summary>The answer</summary><p>All five stages pass (run a10): correct, and wider than it must be (Step 6).</p></details></li><li><p>Every level blitted from level 0? With a nearest filter?</p><details><summary>The answer</summary><p>2 of 6 each (runs a20, a21): the ring, its edge and both checks of the glow fail. From level 0, a read of 4 texels stands for a block of 32 by 32 at level 5, and thin tubes fall between them; with nearest, each new texel is one of the four, not their mean.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The barrier after the blit into level 3: the stage, access and layout of each side?</p><details><summary>The answer</summary><p>Level 3 alone, from <code>BLIT</code>, <code>TRANSFER_WRITE</code>, <code>TRANSFER_DST_OPTIMAL</code> to <code>BLIT</code>, <code>TRANSFER_READ</code>, <code>TRANSFER_SRC_OPTIMAL</code>: the accesses and layouts of Lesson 66's copy rows, at the blit's stage.</p></details></li><li><p>In the last dependency, level 2's source side, and level 8's?</p><details><summary>The answer</summary><p>Level 2: <code>BLIT</code>, no access, <code>TRANSFER_SRC_OPTIMAL</code>; blit 3 only read it, and a read leaves nothing to make available (Step 5). Level 8: <code>BLIT</code>, <code>TRANSFER_WRITE</code>, <code>TRANSFER_DST_OPTIMAL</code>, the last blit's write.</p></details></li><li><p>Level 0's barrier after the dispatch from no stage and no access, or from the dispatch's stage with no access?</p><details><summary>The answer</summary><p>Stage 4 either way (runs a01 and a02): "vkCmdPipelineBarrier2(): WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 performs image layout transition on the VkImage [...][chain], which was previously written by vkCmdDispatch." A change of layout is itself a write, and nothing made the dispatch's write available before it.</p></details></li><li><p>The blits' sides at <code>COPY</code>, Lesson 66's copy rows?</p><details><summary>The answer</summary><p>Stage 4, 19 errors (run a03): hazards at each blit and at each barrier after one, among them "vkCmdBlitImage reads VkImage [...][chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2." Nothing ordered the blits after the barriers.</p></details></li><li><p>The barrier between two blits on every level?</p><details><summary>The answer</summary><p>Stage 4 (run a04), on the layouts first: "cannot transition the layout of aspect=1, level=0, layer=0 from VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL when the previous known layout is VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL", and hazards after them.</p></details></li><li><p>The level just written made ready for a write, not for the next blit's read? And no barrier between two blits?</p><details><summary>The answer</summary><p>Stage 4 both. Made ready for a write (run a05): a <code>READ_AFTER_WRITE</code> hazard at each next blit. No barrier (run a06): the next blit finds its source in <code>TRANSFER_DST_OPTIMAL</code>, not the layout it names, and the same hazard.</p></details></li><li><p>The chain made ready for <code>VERTEX_SHADER</code>, or for <code>COMPUTE_SHADER</code>?</p><details><summary>The answer</summary><p>Stage 4 (runs a07, a08), on a report at the draw: "READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_FRAGMENT_BIT reads VkImageView [...], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2."</p></details></li><li><p>Level 8 into the fragment shader with no access, as if a blit had only read it?</p><details><summary>The answer</summary><p>Stage 4 (run a09): a <code>WRITE_AFTER_WRITE</code> hazard at the change of layout, after the last blit's write.</p></details></li><li><p>Every barrier of the chain <code>ALL_COMMANDS</code> on both sides, <code>MEMORY_WRITE</code> before, <code>MEMORY_READ</code> and <code>MEMORY_WRITE</code> after?</p><details><summary>The answer</summary><p>All five stages pass (run a10): correct, and wider than it must be (Step 6).</p></details></li><li><p>Every level blitted from level 0? With a nearest filter?</p><details><summary>The answer</summary><p>2 of 6 each (runs a20, a21): the ring, its edge and both checks of the glow fail. From level 0, a read of 4 texels stands for a block of 32 by 32 at level 5, and thin tubes fall between them. With nearest, each new texel is one of the four, not their mean.</p></details></li></ol></div>
 <p><strong>Write</strong> the rest of <code>RecordChain</code>: the blits and their barriers, in place of Step 13's barrier.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which levels are still in <code>TRANSFER_SRC_OPTIMAL</code> when the loop ends, which one is in <code>TRANSFER_DST_OPTIMAL</code>, and what
 did each last do?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>In the loop, how do you know a level is the last one, so that no barrier follows its blit?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>Apps/68a/Source/Glow.cpp</code></p><pre><code>#include "Glow.hpp"
@@ -1994,9 +2001,9 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
 host-visible buffer, the copy's source; and the paint buffer, device-local, the strokes at its start and room for
 every vertex from byte 1024. Each frame begins with the copy of the strokes into the paint buffer. The app gains
 <code>--sections</code> (48) and <code>--reverse</code>. The compute shader will read an array of <code>Stroke</code> laid out by GLSL's std430 rules,
-and write one of <code>Vertex</code>. Under std430 a <code>vec2</code> is 8 bytes, aligned to 8; a <code>vec4</code> is 16, aligned to 16; a struct is
-aligned to its largest member and its size rounded up to it (<a href="88-the-gpu-scene-representation.html">Lesson 88</a> works the rules in full). The
-offsets, worked:</p>
+and write one of <code>Vertex</code>. Under std430 a <code>vec2</code> is 8 bytes, aligned to 8, and a <code>vec4</code> is 16, aligned to 16. A
+struct is aligned to its largest member, and its size rounded up to it (<a href="88-the-gpu-scene-representation.html">Lesson 88</a> works the rules in
+full). The offsets, worked:</p>
 <pre><code>size_t colourAt = 8 + 8;                    // 16: after from and to, two vec2; a vec4 starts on 16
 size_t bendAt = colourAt + 16;              // 32: after the colour
 size_t used = bendAt + 4 + 4;               // 40: after bend and width, two floats
@@ -2010,14 +2017,14 @@ buffer from the README's table and the paint buffer of 82944 bytes. Each frame f
 the paint buffer's start.</p>
 <p>So the C++ <code>Stroke</code> is <code>from</code>, <code>to</code> (<code>glm::vec2</code>), <code>colour</code> (<code>glm::vec4</code>), <code>bend</code>, <code>width</code> and two unused floats; a
 <code>static_assert</code> on its size and on <code>Vertex</code>'s turns a mismatch into a build error. The strokes are copied into the
-device-local paint buffer so that one buffer holds every stage of the work: written by a copy, then by a dispatch,
+device-local paint buffer so one buffer holds every stage of the work: written by a copy, then by a dispatch,
 then read by a draw. <code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19) makes the source with the data in it,
 written once, in <code>Setup</code>. The vertices start at 1024, where their descriptor will start (Step 18). The paint buffer
 has three usages, one for each kind of work: transfer destination, storage buffer, vertex buffer.</p>
 <details><summary>Deeper: no barrier before the copy, and why byte 1024</summary><p>A submission makes the host's earlier writes visible to the work it submits (the specification's "Host Write
 Ordering Guarantees", 1.4.357), so the copy needs no barrier before it; checked only by reading. A storage buffer's
 offset must be a multiple of <code>minStorageBufferOffsetAlignment</code>, which Vulkan allows to be at most 256 (the
-specification's table of required limits); 1024 is a multiple of 256, so the vertices' descriptor is aligned on any GPU.</p></details>
+specification's table of required limits). 1024 is a multiple of 256, so the vertices' descriptor is aligned on any GPU.</p></details>
 <div class="fig"><!-- diagram:l68-buffer -->
 <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l68-buffer" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -2056,7 +2063,7 @@ specification's table of required limits); 1024 is a multiple of 256, so the ver
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The C++ <code>Stroke</code> without its two unused floats?</p><details><summary>The answer</summary><p>It is 40 bytes, and stage 2 stops at the <code>static_assert</code>: cl (MSVC 19.51) gives "error C2338: static assertion failed: 'Stroke must be the shader's 48-byte std430 struct'", with the message the answer's <code>static_assert</code> carries. Without the check, stroke 1 would be written at byte 40 and read at byte 48.</p></details></li><li><p>Where does stroke 3 start in the paint buffer, and where does its colour start?</p><details><summary>The answer</summary><p>Byte 144 (3 × 48); its colour at 160.</p></details></li><li><p><code>--sections 4</code>: how many vertices does each stroke have, and how many bytes of the vertex room do the five use?</p><details><summary>The answer</summary><p>8 a stroke, 40 in all: 1280 bytes, from byte 1024 to byte 2303.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The strokes' table as the README gives it: every check of the picture is worked out from it. The
 paint buffer device-local. The order of <code>Stroke</code>'s members: the <code>static_assert</code>s catch a size, not an order; checked
-only by reading it.</p>
+only by reading.</p>
 <p><strong>Write</strong> <code>Stroke</code>, <code>Vertex</code>, the two options, <code>"buffers"</code>, and the copy.</p>
 <details><summary>Need a reminder? sizeof, offsetof and static_assert</summary><p><code>sizeof(T)</code> is the bytes a <code>T</code> takes; <code>offsetof(T, member)</code>, from <code>&lt;cstddef&gt;</code>, the byte where a member starts.
 <code>static_assert(sizeof(Stroke) == 48u, "why")</code> is checked by the compiler: when it is false, the build stops with the
@@ -2333,9 +2340,14 @@ so the vertex shader passes them on as they are.</p>
 <div class="bite" id="step-18" data-title="Step 18 · The ribbons: a dispatch on the same buffer">
 <h3><span class="num">Step 18</span>The ribbons: a dispatch on the same buffer</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>In the app: a set of two storage buffers, both <span class="no-term">views</span> of the paint buffer (the strokes from byte 0, the vertices
-from byte 1024); the compute pipeline, with a push constant of the section count; and each frame, after the copy, a
-barrier, then the dispatch. Its groups:</p>
+<p>In the app:</p>
+<ul>
+<li>a set of two storage buffers, both <span class="no-term">views</span> of the paint buffer (the strokes from byte 0, the vertices from byte
+  1024);</li>
+<li>the compute pipeline, with a push constant of the section count;</li>
+<li>each frame, after the copy, a barrier, then the dispatch.</li>
+</ul>
+<p>The dispatch's groups:</p>
 <pre><code>uint32_t groupsX = (48 + 63) / 64;   // 1: 48 sections in one group of 64, 16 invocations idle
 uint32_t groupsY = 5;                // 5: one row of groups for each stroke
 </code></pre>
@@ -2344,7 +2356,7 @@ makes the copy's writes visible to those reads; then the dispatch. Invocation (i
 × 2 on the stroke's left and the next one on its right, in clip space (Step 17).</p>
 <p>A buffer has no layout, only bytes: a <code>VkBufferMemoryBarrier2</code> names them. A side here is a stage and an access, with
 no layout: a small struct of your own, and one function that records one buffer barrier on the bytes it is given.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>This barrier's two sides, and its bytes?</p><details><summary>The answer</summary><p>From <code>COPY</code>, <code>TRANSFER_WRITE</code> (the copy; Lesson 66's row for a copy's destination) to <code>COMPUTE_SHADER</code>, <code>SHADER_STORAGE_READ</code> (Lesson 66's row for a storage read), on bytes 0 to 239.</p></details></li><li><p>No barrier between the copy and the dispatch?</p><details><summary>The answer</summary><p>Stage 4 (run b01): "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer [...][paint], which was previously written by vkCmdCopyBuffer."</p></details></li><li><p>The copy waited for at <code>CLEAR</code>, not <code>COPY</code>? Or at <code>COPY</code> with no access?</p><details><summary>The answer</summary><p>The same hazard, stage 4 (runs b02, b03): a clear's stage covers no copy, and a write not made available is not seen.</p></details></li><li><p>Each cross-section's two vertices the other way round, right first?</p><details><summary>The answer</summary><p>1 of 7 (run b31): every triangle faces away and is culled; "The first stroke is drawn from the buffer" reads pixel (264, 173) as the canvas, rgb(242, 232, 213), and the other five strokes' checks fail with it.</p></details></li><li><p>Stroke 0 at u = 0: where is the middle, and how wide is the ribbon there?</p><details><summary>The answer</summary><p>At <code>from</code>, (0.08, 0.30), since sin 0 = 0; the half width is 0.3 × 0.045 = 0.0135.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>This barrier's two sides, and its bytes?</p><details><summary>The answer</summary><p>From <code>COPY</code>, <code>TRANSFER_WRITE</code> (the copy; Lesson 66's row for a copy's destination) to <code>COMPUTE_SHADER</code>, <code>SHADER_STORAGE_READ</code> (Lesson 66's row for a storage read), on bytes 0 to 239.</p></details></li><li><p>No barrier between the copy and the dispatch?</p><details><summary>The answer</summary><p>Stage 4 (run b01): "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer [...][paint], which was previously written by vkCmdCopyBuffer."</p></details></li><li><p>The copy waited for at <code>CLEAR</code>, not <code>COPY</code>? Or at <code>COPY</code> with no access?</p><details><summary>The answer</summary><p>The same hazard, stage 4 (runs b02, b03): a clear's stage covers no copy, and a write not made available is not seen.</p></details></li><li><p>Each cross-section's two vertices the other way round, right first?</p><details><summary>The answer</summary><p>1 of 7 (run b31): every triangle faces away and is culled. "The first stroke is drawn from the buffer" reads pixel (264, 173) as the canvas, rgb(242, 232, 213), and the other five strokes' checks fail with it.</p></details></li><li><p>Stroke 0 at u = 0: where is the middle, and how wide is the ribbon there?</p><details><summary>The answer</summary><p>At <code>from</code>, (0.08, 0.30), since sin 0 = 0; the half width is 0.3 × 0.045 = 0.0135.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The shader's buffers: binding 0 the strokes, <code>readonly</code>; binding 1 the vertices, <code>writeonly</code>; both
 std430, as Step 16's structs. The bindings: the strokes at offset 0, 240 bytes; the vertices at offset 1024, 81920
 bytes. The push block, <code>sections</code>, 4 bytes, for the compute stage. <code>ribbons.comp</code> as the README gives it.</p>
@@ -2712,24 +2724,29 @@ pixel (264, 173).</p>
 <div class="bite" id="step-20" data-title="Step 20 · The strokes: the buffer as vertex input">
 <h3><span class="num">Step 20</span>The strokes: the buffer as vertex input</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>In the app: the draw pipeline, which reads its vertices from the paint buffer as a triangle strip; the second
-barrier, between the dispatch and the draw; and in the rendering, five draws, one a stroke, in order. The draws:</p>
+<p>In the app:</p>
+<ul>
+<li>the draw pipeline, which reads its vertices from the paint buffer as a triangle strip;</li>
+<li>the second barrier, between the dispatch and the draw;</li>
+<li>in the rendering, five draws, one a stroke, in order.</li>
+</ul>
+<p>The draws:</p>
 <pre><code>uint32_t perStroke = 2 * 48;                       // 96: vertices a stroke
 uint32_t first = 2 * perStroke;                    // 192: stroke 2's first vertex, counted from byte 1024
 uint32_t strip = perStroke - 2;                    // 94: triangles of one strip
 uint32_t list = perStroke / 3;                     // 32: triangles the same vertices make as a list
 </code></pre>
 <p><strong>The contract.</strong> After the dispatch, one buffer barrier on exactly the vertices' bytes, which makes the dispatch's
-writes visible to the draw's vertex reads; in the rendering, the paint buffer bound at byte 1024 and five draws of
-2 × sections vertices, stroke s from vertex 2 × sections × s, in the order 0 to 4, or 4 to 0 with <code>--reverse</code>.</p>
+writes visible to the draw's vertex reads. In the rendering, the paint buffer bound at byte 1024, and five draws of
+2 × sections vertices. Stroke s from vertex 2 × sections × s, in the order 0 to 4, or 4 to 0 with <code>--reverse</code>.</p>
 <p>The pipeline says how a vertex is read from a buffer: one binding of stride 32 (one <code>Vertex</code>), and three attributes,
-each a location, the binding, a format and its offset in the vertex (<a href="21-pipeline-builder.html#step-16">Lesson 21</a>, Step 16), as the
-README gives them. <code>BindAsVertexBuffer</code> (<a href="21-pipeline-builder.html#step-26">Lesson 21</a>, Step 26) binds the paint buffer at byte 1024,
-where vertex 0 is, and <code>vkCmdDraw</code>'s first vertex counts from there. <code>TRIANGLE_STRIP</code>: each vertex and the two before
-it make a triangle, and Vulkan swaps the order of every second one so that all wind the same way
-(<a href="22-primitive-assembly-and-topology.html#step-3">Lesson 22</a>, Step 3). Within one rendering, draws are drawn in the order recorded, so each stroke is
-painted over the ones before: the painter's order.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>This barrier's two sides, and its bytes?</p><details><summary>The answer</summary><p>From <code>COMPUTE_SHADER</code>, <code>SHADER_STORAGE_WRITE</code> (the dispatch) to <code>VERTEX_ATTRIBUTE_INPUT</code>, <code>VERTEX_ATTRIBUTE_READ</code> (the draw's vertex reads, Step 5), on the bytes from 1024.</p></details></li><li><p>No barrier between the dispatch and the draw?</p><details><summary>The answer</summary><p>Stage 4 (run b04), at each of the five draws: "vkCmdDraw(): READ_AFTER_WRITE hazard detected. vkCmdDraw reads vertex VkBuffer [...][paint], which was previously written by vkCmdDispatch."</p></details></li><li><p>The vertices made ready for <code>VERTEX_SHADER</code>'s storage reads? <code>VERTEX_ATTRIBUTE_INPUT</code> with no access? The barrier on the strokes' bytes? The barrier recorded before the dispatch?</p><details><summary>The answer</summary><p>The same hazard each time (runs b05, b06, b07, b09): the wrong stage, nothing made visible, the wrong bytes, and a barrier that orders the work recorded before it, which did not yet include the dispatch.</p></details></li><li><p>The barrier on the whole buffer? Both barriers as <code>ALL_COMMANDS</code>, <code>MEMORY_WRITE</code> to <code>MEMORY_READ</code> and <code>MEMORY_WRITE</code>?</p><details><summary>The answer</summary><p>All five stages pass (runs b08, b10): correct, and wider than they must be (Step 6).</p></details></li><li><p>The colour attribute at the brush's offset, 8? The binding's stride 16?</p><details><summary>The answer</summary><p>1 of 7 each (runs b21, b22): all six checks of the strokes fail. With the colour at 8, pixel (264, 173) is rgb(113, 0, 36): the brush coordinates read as a colour.</p></details></li><li><p>The pipeline made for <code>R8G8B8A8_SRGB</code>?</p><details><summary>The answer</summary><p>Stage 4 (run b23), at each draw: "VkRenderingInfo::pColorAttachments[0].imageView format (VK_FORMAT_R8G8B8A8_UNORM) must match the corresponding format in VkPipelineRenderingCreateInfo::pColorAttachmentFormats[0] (VK_FORMAT_R8G8B8A8_SRGB)."</p></details></li><li><p>A triangle list, not a strip? Each strip begun one vertex late?</p><details><summary>The answer</summary><p>As a list, 2 of 7 (run b30): 32 triangles a stroke, half of them facing away, the strokes in pieces (the picture in Step 6). Begun late, 1 of 7 (run b32): the first triangle, and with it every one, faces away.</p></details></li><li><p>The strokes painted last first?</p><details><summary>The answer</summary><p>5 of 7 (run b40): the two crossings fail; at pixel (94, 152) the blue stroke 0, rgb(35, 63, 135), is on top of the ochre.</p></details></li></ol></div>
+as the README gives them. Each is a location, the binding, a format and its offset in the vertex
+(<a href="21-pipeline-builder.html#step-16">Lesson 21</a>, Step 16). <code>BindAsVertexBuffer</code> (<a href="21-pipeline-builder.html#step-26">Lesson 21</a>, Step 26) binds the
+paint buffer at byte 1024, where vertex 0 is, and <code>vkCmdDraw</code>'s first vertex counts from there. <code>TRIANGLE_STRIP</code>:
+each vertex and the two before it make a triangle, and Vulkan swaps the order of every second one so all wind the
+same way (<a href="22-primitive-assembly-and-topology.html#step-3">Lesson 22</a>, Step 3). Within one rendering, draws are drawn in the order recorded, so
+each stroke is painted over the ones before: the painter's order.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>This barrier's two sides, and its bytes?</p><details><summary>The answer</summary><p>From <code>COMPUTE_SHADER</code>, <code>SHADER_STORAGE_WRITE</code> (the dispatch) to <code>VERTEX_ATTRIBUTE_INPUT</code>, <code>VERTEX_ATTRIBUTE_READ</code> (the draw's vertex reads, Step 5), on the bytes from 1024.</p></details></li><li><p>No barrier between the dispatch and the draw?</p><details><summary>The answer</summary><p>Stage 4 (run b04), at each of the five draws: "vkCmdDraw(): READ_AFTER_WRITE hazard detected. vkCmdDraw reads vertex VkBuffer [...][paint], which was previously written by vkCmdDispatch."</p></details></li><li><p>The vertices made ready for <code>VERTEX_SHADER</code>'s storage reads? <code>VERTEX_ATTRIBUTE_INPUT</code> with no access? The barrier on the strokes' bytes? The barrier recorded before the dispatch?</p><details><summary>The answer</summary><p>The same hazard each time (runs b05, b06, b07, b09): the wrong stage, nothing made visible, the wrong bytes, and a barrier ordering the work recorded before it, which did not yet include the dispatch.</p></details></li><li><p>The barrier on the whole buffer? Both barriers as <code>ALL_COMMANDS</code>, <code>MEMORY_WRITE</code> to <code>MEMORY_READ</code> and <code>MEMORY_WRITE</code>?</p><details><summary>The answer</summary><p>All five stages pass (runs b08, b10): correct, and wider than they must be (Step 6).</p></details></li><li><p>The colour attribute at the brush's offset, 8? The binding's stride 16?</p><details><summary>The answer</summary><p>1 of 7 each (runs b21, b22): all six checks of the strokes fail. With the colour at 8, pixel (264, 173) is rgb(113, 0, 36): the brush coordinates read as a colour.</p></details></li><li><p>The pipeline made for <code>R8G8B8A8_SRGB</code>?</p><details><summary>The answer</summary><p>Stage 4 (run b23), at each draw: "VkRenderingInfo::pColorAttachments[0].imageView format (VK_FORMAT_R8G8B8A8_UNORM) must match the corresponding format in VkPipelineRenderingCreateInfo::pColorAttachmentFormats[0] (VK_FORMAT_R8G8B8A8_SRGB)."</p></details></li><li><p>A triangle list, not a strip? Each strip begun one vertex late?</p><details><summary>The answer</summary><p>As a list, 2 of 7 (run b30): 32 triangles a stroke, half of them facing away, the strokes in pieces (the picture in Step 6). Begun late, 1 of 7 (run b32): the first triangle, and with it every one, faces away.</p></details></li><li><p>The strokes painted last first?</p><details><summary>The answer</summary><p>5 of 7 (run b40): the two crossings fail; at pixel (94, 152) the blue stroke 0, rgb(35, 63, 135), is on top of the ochre.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>brush.vert</code> and <code>brush.frag</code> as the README gives them. The pipeline made for <code>TargetFormat()</code> (run
 b23 above).</p>
 <p><strong>Write</strong> <code>brush.vert</code>, <code>brush.frag</code>, the draw pipeline, the second barrier, and the five draws.</p>
