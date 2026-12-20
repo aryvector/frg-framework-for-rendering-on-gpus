@@ -182,6 +182,17 @@ Every step from the owner's "Start working on AA-BB lessons" to a clean workspac
 `briefs/COORDINATOR-RUNBOOK.md`; read it whole first. The porting of the old scripts to Windows is finished (19
 December 2026): the porter steps in the briefs are history.
 
+A plain-language pass changes only a page's prose. Its tools are these:
+
+- `tools/longsent.py NN|all` lists the candidates: sentences over 35 words, stacked possessives and sentences with
+  two or more colons. `--list` marks a candidate "traced" when a trace quotes part of it.
+- `tools/plainprep.py NN...` backs up the pages to `work/backups/plainD/` and saves each page's counts first.
+- `tools/plaincheck.py OLD NEW` proves that only prose changed. Code, numbers, links, terms, quotes, @ lines, headings
+  and tables stay the same, and so does any text a trace in any lesson quotes.
+- `pipeline/frg-plain-batch.js` runs a batch. An editor on Opus edits each page by `briefs/PLAIN-EDITOR.md`, then a
+  checker on Sonnet reads it by `briefs/PLAIN-CHECKER.md`, then a runner checks it (args: `repo`, `lessons`,
+  `workers`).
+
 ## Costs
 
 `tools/style4/cost/phasecost.py`, `coordcost.py` and `needs.py` read the batch's session transcripts (JSONL). Set
@@ -192,6 +203,9 @@ Results are logged in `briefs/OPTIMIZE-LOG.md`.
 
 - 19 December 2026: all 154 lessons redone in the fourth shape and run on Windows. Last batch: commit 3d6b8d65, tag
   `lessons-142-154`. The tag messages hold each batch's STATUS (`git tag -l --format='%(contents)' lessons-142-154`).
+- 20 December 2026: plain-language pass over all 154 pages, with the commits "Plain-language pass, Lessons AA-BB".
+  It cut the candidates from 4540 to 218. Required reading did not grow on any page, and the trace faults below are
+  unchanged by it.
 - The baseline report is from the verify run after the tooling fixes (19 December 2026, in a folder whose path has a
   space and a bracket): reference apps 100 of 102 (76a and 76b need the AMD card), spec checks 42 of 42.
 - Not decided: new lessons on loading models (parked by the owner, RULES.md section 14).
