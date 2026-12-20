@@ -1076,11 +1076,13 @@ pointing at them. Each pointer into <code>storage</code> stays valid as long as 
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that sets no <code>pNext</code> on a dependency. <code>masks</code>?</p><details><summary>The answer</summary><p>Null: Vulkan would then read the dependency's own 32-bit masks, all zero. The test reads the masks and fails.</p></details></li><li><p>A version that never reserves the references. Is subpass 0's <code>pColorAttachments</code> still <code>out.references.data()</code>?</p><details><summary>The answer</summary><p>No: the vector grew after the pointer was taken, so the pointer is into freed memory. The test catches it.</p></details></li></ol></div>
-<p><strong>Also required, checked only by reading.</strong>
-- The storage emptied first, so a storage filled before holds only this description's entries. No test fills one
-  twice ("10 the storage not emptied first (passes)").
-- The barriers reserved too. Without it, a dependency's <code>pNext</code> can point into freed memory, yet all 22 tests passed on
-  this machine (<a href="renders/67/mutations.out"><code>renders/mutations.out</code></a>, "10 no reserve for the barriers").</p>
+<p><strong>Also required, checked only by reading.</strong></p>
+<ul>
+<li>The storage emptied first, so a storage filled before holds only this description's entries. No test fills one
+  twice ("10 the storage not emptied first (passes)").</li>
+<li>The barriers reserved too. Without it, a dependency's <code>pNext</code> can point into freed memory, yet all 22 tests passed on
+  this machine (<a href="renders/67/mutations.out"><code>renders/mutations.out</code></a>, "10 no reserve for the barriers").</li>
+</ul>
 <p><strong>Write</strong> <code>MakeRenderPassCreateInfo</code>.</p>
 <details><summary>Need a reminder? A pointer into a `std::vector`</summary><p><code>&amp;v.back()</code> and <code>v.data()</code> point into the vector's memory. A <code>push_back</code> past its capacity moves every element to new
 memory, and every pointer taken before points at freed memory. <code>v.reserve(n)</code> makes room for <code>n</code> elements at once.</p></details>
@@ -1190,14 +1192,16 @@ Result&lt;Framebuffer&gt; framebuffer = Framebuffer::Create(device, *pass, views
 and Vulkan never sees the description. A failed Vulkan call is <code>VulkanCallFailed</code> naming it; each error is logged once.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version of <code>Create</code> without the check. What happens to <code>refused</code>?</p><details><summary>The answer</summary><p>A render pass is made: layer 1.4.357 reports nothing at <code>vkCreateRenderPass2</code>, and nothing is logged. The test
 "RenderPass::Create refuses a description that is not valid" fails.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- The framebuffer: the render pass's handle, the views and their count, the extent, one layer. A framebuffer given
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The framebuffer: the render pass's handle, the views and their count, the extent, one layer. A framebuffer given
   one view for the two attachments is caught by the GPU tests: under the tests' messenger layer 1.4.357 reports
-  VUID-VkFramebufferCreateInfo-attachmentCount-00876 and stops the call ("11 a framebuffer of one view").
-- A deleter calls Vulkan only when it has a device and a handle: a default-made one has no device. No test destroys
-  one: checked only by reading ("11 a deleter without a device calls Vulkan (passes)").
-- A failed <code>vkCreateRenderPass2</code> is <code>VulkanCallFailed</code> naming that call; no test makes it fail: checked only by reading
-  ("11 the failure names another call (passes)").</p>
+  VUID-VkFramebufferCreateInfo-attachmentCount-00876 and stops the call ("11 a framebuffer of one view").</li>
+<li>A deleter calls Vulkan only when it has a device and a handle: a default-made one has no device. No test destroys
+  one: checked only by reading ("11 a deleter without a device calls Vulkan (passes)").</li>
+<li>A failed <code>vkCreateRenderPass2</code> is <code>VulkanCallFailed</code> naming that call; no test makes it fail: checked only by reading
+  ("11 the failure names another call (passes)").</li>
+</ul>
 <p><strong>Write</strong> <code>RenderPass</code> and <code>Framebuffer</code>: deleters, <code>Handle</code>, <code>SubpassCount</code> and both <code>Create</code>s.</p>
 <details><summary>Need a reminder? A static member that builds its object</summary><p>The constructors are private, so <code>Create</code>, a static member function, makes a default object and fills its private
 members, then returns it. Returning an <code>Error</code> instead gives a <code>Result</code> with no value (<a href="10-error-handling.html#step-2">Lesson 10</a>).</p></details>
@@ -1735,13 +1739,15 @@ a render pass whose attachment 0 is the target. Then, in its <code>Setup</code> 
 </svg></div>
 <p><strong>The contract.</strong> One framebuffer for each target, in <code>TargetImages()</code> order: the target's view as attachment 0, then
 <code>others</code> in order, the target's <code>Extent()</code>. A failure returns <code>Framebuffer::Create</code>'s error, already logged.</p>
-<p><strong>Also required, checked only by reading.</strong>
-- The test runs the app offscreen, with one target, and passes. Its second run, on a swapchain, needs
+<p><strong>Also required, checked only by reading.</strong></p>
+<ul>
+<li>The test runs the app offscreen, with one target, and passes. Its second run, on a swapchain, needs
   <code>VK_EXT_headless_surface</code>, which this machine's lavapipe lacks: that run does not happen here, and nothing in
   <code>TestEngine.bat</code>'s output says so. So "one for each target" is checked only by reading ("15 only the first target's
-  framebuffer (passes)").
-- The test gives no <code>others</code>, so their place after the target is too ("15 the others before the target (passes)").
-- A failed <code>Framebuffer::Create</code>, its error returned: no test makes one fail.</p>
+  framebuffer (passes)").</li>
+<li>The test gives no <code>others</code>, so their place after the target is too ("15 the others before the target (passes)").</li>
+<li>A failed <code>Framebuffer::Create</code>, its error returned: no test makes one fail.</li>
+</ul>
 <p><strong>Write</strong> <code>App::MakeTargetFramebuffers</code>, in your <code>App.cpp</code>.</p>
 <details><summary>Need a reminder? Moving out of a `Result`</summary><p><code>Framebuffer</code> can be moved but not copied. <code>std::move(made).Value()</code> moves the value out of a <code>Result</code>, and
 <code>list.push_back(std::move(x))</code> moves it into a vector.</p></details>

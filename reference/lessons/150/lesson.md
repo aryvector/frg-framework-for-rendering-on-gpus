@@ -558,6 +558,7 @@ nothing were in the way: cos at the pixel's point, cos' at the lamp, which faces
 above 0. `W` is Lesson 145's ([Lesson 145](lesson:145#step-9), Step 9), and 0 when nothing was kept.
 
 **One shadow ray**, from `OffsetRayOrigin(p, n)` ([Lesson 129](lesson:129#step-8), Step 8) towards the kept point, to `1
+
 - 1e-4` of its distance, since the point lies on the lamp. The box's shadow is where these rays meet the box. Pass 0
 stores the light in the `Surface`, in place of Step 10's flat colour.
 
@@ -1127,6 +1128,7 @@ From there the ray meets the back wall at (0.223, 0.321, -1). Straight on, it wo
 what it then meets in the room; after 8 crossings, -1.
 
 **Where a ray meets a sphere.** The points `o + t d` at the radius from the centre solve a quadratic in t. With `oc = o
+
 - centre`, `b = dot(oc, d)` and `c = dot(oc, oc) - r^2`, the roots are `-b - sqrt(b^2 - c)` and `-b + sqrt(b^2 - c)`;
 there are none when `b^2 - c` is below 0. `Ball` returns the first root if it is beyond `1e-4`, else the second if that
 is, else -1: from outside the first, from inside the second. `Primary` bends the ray only where the ball is nearer than

@@ -527,6 +527,7 @@ the framework made it, and `Functions()` lends them ([Lesson 37](lesson:37#step-
 
 @details Deeper: three choices inside BuildStructure
 The README lists every call in order; three of its choices have a reason worth knowing.
+
 - `VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR` asks the driver to favour tracing over building: the
   chain is built once and traced every frame.
 - The same `VkAccelerationStructureBuildGeometryInfoKHR` is used for the sizes and for the build: sizes asked for

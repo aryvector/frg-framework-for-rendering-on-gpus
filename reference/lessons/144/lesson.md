@@ -173,6 +173,7 @@ In the changed runs the CPU still predicts with the unchanged functions, so "pix
 pixels each change [[moved]], of 32,768. Bands A and D do not use the changed functions. Cases 3 and 5 [[moved]] all
 8,192 pixels of band C. Case 2 [[moved]] 4,696 of them; the others already had the value the shared seeds give, 207.
 Case 4 [[moved]] all 8,192 of band B, to 191 where 207 was predicted, and 7,213 of band C.
+
 - **No first reversal**: 16 points differ only in their top 4 bits; below those all 16 are 0. Adding the seed and the
   four mixes change a bit only by the bits below it (Step 10, "Why the reversals"). So the low 28 bits come out the same
   for all 16, whatever the seed. The reversal at the end makes those 28 shared bits the fraction's top 28: all 16 land

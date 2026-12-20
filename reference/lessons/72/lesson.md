@@ -274,6 +274,7 @@ Q: The test reads `refused.GetError().Code()` without first checking that `refus
 A: Bug 08. Its `Run` of 4097 values returns a success, and reading the error of a `Result` that holds a value is a bug ([Lesson 10](lesson:10)). Check `!refused` first, in the same condition.
 
 **Also required.**
+
 - `FRG_REQUIRE_GPU()` first, and no other skip: `judge.txt` names only Steps 10 and 11's tests as needing something, and
   any other test that skips on a device is a problem for the judge.
 - A `Create` or a `Run` that fails stops the test (`REQUIRE_MESSAGE`, with the error's detail): there are no sums to

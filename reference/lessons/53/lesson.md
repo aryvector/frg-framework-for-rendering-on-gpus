@@ -280,6 +280,7 @@ Q: The check `code == std::lround(r)`, with no slack. Does the judge pass it?
 A: Yes: PASS (`renders/judged.out`, "lround"). On this GPU every code is the nearest and none of the 65536 is a tie (Step 3, line 2). On a GPU whose float arithmetic sends a value within the slack of a half the other way, the check fails correct code. The judge has one GPU and cannot see that: checked only by reading.
 
 **Also required.**
+
 - The test stops (`REQUIRE_MESSAGE`, `REQUIRE`) unless the codes came back, as many as the values: checked only by
   reading, since the subject never fails here.
 - The message prints each code as a number.

@@ -467,6 +467,7 @@ Q: At `--growth 160`?
 A: 1,280 seeds, 40,960 triangles: every size is asked for that, once.
 
 **Also required.** One line each:
+
 - `CreateStructure(type, geometry, most, flags, out)`: [Lesson 115](lesson:115#step-11)'s build by hand, Step 11,
   stopped before the build. The sizes for `most` primitives, the structure on a device-local buffer of its size, and
   `out.flags` kept for every later build. The build scratch and, with `ALLOW_UPDATE`, the update scratch of
@@ -548,6 +549,7 @@ Q: The points read by a stride of 16 bytes?
 A: A point is 3 floats, 12 bytes: the build reads the wrong floats, and the three checks of the seeds fail, 4 of 7 (run a13).
 
 **Also required.** One line each:
+
 - `RecordBuild(cb, type, geometry, primitives, mode, structure)`, const: records one build of `structure`, from
   `geometry` and a range of `primitives`, in `mode`, with the structure's own `flags` and its build scratch, through
   `Functions()`.
@@ -688,6 +690,7 @@ Q: At which x is the foot of frame 14's bar read?
 A: Slot 14's middle, 16 + 30 × 14 + 15 = 451.
 
 **Also required.** One line each:
+
 - `Work`, an enum, `Rebuild` 1 and `Refit` 2; `Bar`, a struct: `work`, `triangles`, and `nanoseconds`, an
   `std::optional<double>`.
 - `pending_`: set once the frame's commands are ended, to the frame's work and its seeds × 32 triangles, no time yet.
@@ -900,6 +903,7 @@ Q: No barrier after a build in `Setup`?
 A: All five stages pass, 6 of 6 (run b21): checked only by reading.
 
 **Also required.** One line each:
+
 - `Structure`, a struct: `handle`, `storage`, `address`, `flags`, `scratch` and `scratchAddress`. `CreateStructure` is
   App A's with one scratch; `RecordBuild` is App A's, mode `BUILD` only.
 - `BuildNow`: records one build and the barrier after it into an `ImmediateSubmit`, and waits, as Lesson 115's builds
@@ -975,6 +979,7 @@ Q: In which slot are drone 3's records of frame 10, and where is it?
 A: Slot 0, at (0.155, 1.5, 2.545): the trail's check, at (268, 296), reads it there.
 
 **Also required.** One line each:
+
 - `Slot`, a struct: `records`, an optional buffer; `recordsAt`, where in it the records start; `geometry`; `drones`, a
   structure; `set`.
 - `WriteDrones(frame, slot)`, const: each drone's record, `MakeInstance` of `Columns(translate × scale(0.16))` with

@@ -150,6 +150,7 @@ order of its work, not the CPU's cache.
 
 @details Deeper: where the specification says so
 All from Vulkan 1.4.357.
+
 - Flush before the submit. "Synchronization and Cache Control": "If a memory object does not have the
   VK_MEMORY_PROPERTY_HOST_COHERENT_BIT property, then vkFlushMappedMemoryRanges must be called in order to guarantee
   that writes to the memory object from the host are made available to the host domain". Its section "Host Write

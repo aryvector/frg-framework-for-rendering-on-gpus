@@ -230,6 +230,7 @@ Q: The first question left out: no check that the flags hold the statistic. What
 A: 1: bit 2 is below bit 7, so a place comes back for a value the query never writes. The test of the order fails ("7 index: absent not refused").
 
 **Also required.**
+
 - `"unknown"` for every value without a name, the three statistics of bits 11 to 13 too: the test tries only bit 30.
 - `noexcept` on all three definitions, as in the header. MSVC 19.51 refuses a definition without its declaration's,
   `error C2382: 'F': redefinition; different exception specifications` (a function of two lines, `F`).
@@ -255,6 +256,7 @@ of `count` occlusion queries, each writing one value; `CreateStatistics` one of 
 writing one value a statistic. Their companions: the pool's deleter, `Handle`, `Count` and `ValuesPerQuery`.
 
 Its shape is Lesson 80's `GpuTimer` ([Lesson 80](lesson:80#step-9), Step 9):
+
 - the pool in a `UniqueHandle` ([Lesson 01](lesson:1#step-5), Step 5), whose deleter, `PoolDeleter`, keeps the device's
   handle (`Device::Handle()`, [Lesson 10](lesson:10#step-28), Step 28) in its member `owner`
 - a private constructor that only the `Create` functions use
@@ -407,6 +409,7 @@ of occlusion queries. `Read`: one `vkGetQueryPoolResults` of every query, 64-bit
 `ValuesPerQuery() + 1` words; each entry is the query's values when its availability is not 0, and nothing otherwise.
 
 More cases:
+
 - A query not below `Count()`: `Begin` asserts "Begin: a query past the pool's last", `End` "End: a query past the
   pool's last", and nothing is recorded, since Vulkan forbids it (`VUID-vkCmdBeginQuery-query-00802`,
   `VUID-vkCmdEndQuery-query-00810`).
@@ -430,6 +433,7 @@ Q: `Read` right after a submission of `stats.Reset(cb)` alone?
 A: Two entries, both nothing: every query reset, none ended. A `Read` that ignores the availability gives both an answer ("10 read: availability ignored").
 
 **Also required.** Checked only by reading, because every test passes without them on the course's GPU:
+
 - no `WAIT` (a read that waits returned here even for a query never begun: "10 read: waits (passes)")
 - `PRECISE` passed when an occlusion query asks for it (every count here was exact without it, Step 2: "10 begin:
   precise never (passes)")

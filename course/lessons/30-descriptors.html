@@ -1099,15 +1099,17 @@ the layer.</p>
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never asks <code>ValidateDescriptorSetLayout</code>. What is <code>twice</code> in an app, and in the tests?</p><details><summary>The answer</summary><p>In an app, FRG's messenger lets the call through: the driver makes the set layout, binding 0 twice, and the layer reports 00279 (measured in the trace's run; Step 8's run too). In the tests, their messenger stops the call (<a href="renders/30/make.out"><code>renders/make.out</code></a> line 25: -1000011001 for the same call made by hand). The test "Build refuses a set layout that breaks a rule, before Vulkan sees it" fails.</p></details></li><li><p>A version whose error says only "the descriptor set layout is not valid", without the messages. Which test notices?</p><details><summary>The answer</summary><p>The same one: it looks for "declared twice" in the error's detail.</p></details></li><li><p>A version that does not keep the bindings. What is <code>fill-&gt;Bindings()</code>?</p><details><summary>The answer</summary><p>Empty. Step 18's allocator counts a set's descriptors from it, and Lesson 31 checks writes against it.</p></details></li><li><p>A version that does not name the set layout. Which test notices?</p><details><summary>The answer</summary><p>None reads the name (<a href="renders/30/mutations.out"><code>renders/mutations.out</code></a>): checked only by reading it. The name is what the layer's messages show for the set layout (Lesson 15, Step 11's <code>SetObjectName</code>).</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- The handle goes into a <code>UniqueHandle</code> (Lesson 01, Step 5) whose <code>LayoutDeleter</code> holds the device's handle;
-  the deleter calls <code>vkDestroyDescriptorSetLayout</code> only when it has both a device and a handle.
-- <code>DescriptorSetLayout</code> names the builder its friend, so <code>Build</code> may set its private <code>layout_</code> and <code>bindings_</code>.
-- <code>SetObjectName</code> takes the handle as a number: <code>reinterpret_cast&lt;uint64_t&gt;(handle)</code>. A handle is a pointer on a 64-bit
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The handle goes into a <code>UniqueHandle</code> (Lesson 01, Step 5) whose <code>LayoutDeleter</code> holds the device's handle;
+  the deleter calls <code>vkDestroyDescriptorSetLayout</code> only when it has both a device and a handle.</li>
+<li><code>DescriptorSetLayout</code> names the builder its friend, so <code>Build</code> may set its private <code>layout_</code> and <code>bindings_</code>.</li>
+<li><code>SetObjectName</code> takes the handle as a number: <code>reinterpret_cast&lt;uint64_t&gt;(handle)</code>. A handle is a pointer on a 64-bit
   machine, and MSVC 19.51 refuses <code>static_cast</code>: <code>error C2440: 'static_cast': cannot convert from 'VkDescriptorSetLayout'
-  to 'uint64_t'</code>.
-- <code>DescriptorSetLayout.hpp</code> only declares the name <code>Device</code>. Calling <code>device.Handle()</code> needs <code>&lt;Devices/Device.hpp&gt;</code> in
-  your file; without it: <code>error C2027: use of undefined type 'FRG::Devices::Device'</code>.</p>
+  to 'uint64_t'</code>.</li>
+<li><code>DescriptorSetLayout.hpp</code> only declares the name <code>Device</code>. Calling <code>device.Handle()</code> needs <code>&lt;Devices/Device.hpp&gt;</code> in
+  your file; without it: <code>error C2027: use of undefined type 'FRG::Devices::Device'</code>.</li>
+</ul>
 <p><strong>Write</strong> the four.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>What must <code>Build</code> know before it calls Vulkan at all, and what does it return when the answer is bad?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>The assembly points into the description and into itself. How long must it live, and where can it live for that long?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorSetLayout.cpp</code></p><pre><code>void DescriptorSetLayout::LayoutDeleter::operator()(VkDescriptorSetLayout handle) const noexcept
 {
@@ -1449,20 +1451,22 @@ pool for the set, then counts the set and its descriptors there.</p>
 <code>storage image</code>, <code>uniform buffer</code>, <code>storage buffer</code>, <code>dynamic uniform buffer</code> and <code>dynamic storage buffer</code>. Any other
 is <code>descriptor type</code> and its number.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that counts only sets. The second row?</p><details><summary>The answer</summary><p>1 pool: 6 sets fit its 10. It is asked for 12 buffers of its 10, and hands out all six, every result 0, with nothing from the layer (<a href="renders/30/make30b.out"><code>renders/make30b.out</code></a>), so only the pool count shows it. The test "A pool is full when its descriptors run out, not only its sets" expects 2.</p></details></li><li><p>A version that never counts what it handed out. The trace's <code>c</code>, and the first row?</p><details><summary>The answer</summary><p>Every set comes from the first pool: 1 pool at the end. The pool of 2 hands out all 7 (<a href="renders/30/make30b.out"><code>renders/make30b.out</code></a>).</p></details></li><li><p>A version without the check for the impossible set. The third row?</p><details><summary>The answer</summary><p>A set, from a new pool asked for 2 buffers of its 1 (Step 5); the next such set opens another pool, and so on. The test expects <code>OutOfMemory</code>.</p></details></li><li><p>A version that makes each pool with <code>maxSets</code> one larger than <code>setsPerPool</code>. Which test notices?</p><details><summary>The answer</summary><p>None: the allocator still counts against <code>setsPerPool</code> (<a href="renders/30/mutations.out"><code>renders/mutations.out</code></a>). Checked only by reading it.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- <code>Create</code> keeps the device's address, so the <code>Device</code> must stay where it is while the allocator lives, as for
-  Lesson 15's command pool. It makes no pool: an allocator nobody uses costs nothing.
-- A new pool is made with <code>vkCreateDescriptorPool</code>: the description's extension structures linked as its <code>pNext</code>, its
+<p><strong>Also required.</strong></p>
+<ul>
+<li><code>Create</code> keeps the device's address, so the <code>Device</code> must stay where it is while the allocator lives, as for
+  Lesson 15's command pool. It makes no pool: an allocator nobody uses costs nothing.</li>
+<li>A new pool is made with <code>vkCreateDescriptorPool</code>: the description's extension structures linked as its <code>pNext</code>, its
   flags, <code>setsPerPool</code> as <code>maxSets</code>, and Step 17's sizes. It is kept with a <code>PoolDeleter</code> that holds the device's
   handle and calls <code>vkDestroyDescriptorPool</code> only when it has both a device and a handle; destroying a pool frees
-  every set from it.
-- Each new pool is logged at Debug: <code>Descriptor pool K created: S sets</code>, K the number of pools there are now, S
-  <code>setsPerPool</code>.
-- A negative result from <code>vkCreateDescriptorPool</code> or <code>vkAllocateDescriptorSets</code> is <code>VulkanCallFailed</code>, naming the call.
+  every set from it.</li>
+<li>Each new pool is logged at Debug: <code>Descriptor pool K created: S sets</code>, K the number of pools there are now, S
+  <code>setsPerPool</code>.</li>
+<li>A negative result from <code>vkCreateDescriptorPool</code> or <code>vkAllocateDescriptorSets</code> is <code>VulkanCallFailed</code>, naming the call.
   Every failure of <code>Create</code> and <code>Allocate</code> is logged once, at Error, and returned. <code>DescriptorAllocator</code> declares no
   log category (its builder does), so these write <code>LogCategoryName{"DescriptorAllocator"}</code> themselves, as <code>Log.hpp</code>
-  says; <code>LogCategory()</code> there is not a name MSVC 19.51 knows: <code>error C3861: 'LogCategory': identifier not found</code>.
-- No test makes a Vulkan call fail or reads the log: these are checked only by reading them.</p>
+  says; <code>LogCategory()</code> there is not a name MSVC 19.51 knows: <code>error C3861: 'LogCategory': identifier not found</code>.</li>
+<li>No test makes a Vulkan call fail or reads the log: these are checked only by reading them.</li>
+</ul>
 <p><strong>Write</strong> the four, and <code>DescriptorTypeName</code>.</p>
 <details><summary>Need a reminder? std::map and its operator[]</summary><p><code>std::map&lt;VkDescriptorType, uint32_t&gt; perType;</code> keeps one count per type. <code>perType[t] += 2;</code> adds 2 to <code>t</code>'s count;
 <code>operator[]</code> first inserts a 0 for a type it does not hold, which is what makes the sum start at 0. Because it may

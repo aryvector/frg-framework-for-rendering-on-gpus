@@ -477,6 +477,7 @@ Q: This test makes twelve errors on purpose. What would `FRG_CHECK_NO_VALIDATION
 A: Fail on correct code. A watch made at the test's start would count all twelve errors; this test leaves that check out.
 
 **Also required.**
+
 - One timestamp pool of 4; for each case a buffer of its own size and usage, and a command buffer of its own, begun,
   then ended and freed. For `flags-00822`, `queryCount-12254` is accepted in place of the VUID, and for `flags-00823`,
   `queryCount-12255` (the table above).
@@ -566,6 +567,7 @@ Q: The test asks for an availability of exactly 1. Is that right?
 A: No: the specification asks only for a value that is not 0, and 1 is this GPU's choice (Step 5). On another GPU the test could fail on correct code.
 
 **Also required.**
+
 - `FRG_REQUIRE_GPU()`; a `FRG::Test::ValidationWatch`; then a block in which the kit is made and the pool destroyed;
   `FRG_CHECK_NO_VALIDATION_ERRORS(watch)` after the block ([Lesson 52](lesson:52#step-7), Step 7). No planted bug
   makes the layer report anything here: checked only by reading.

@@ -363,6 +363,7 @@ Q: The `shaderClipDistance` row left out. Where does a pipeline with the clip-di
 A: At the shader module: the layer reports `VUID-VkShaderModuleCreateInfo-pCode-08740`, the tests' messenger stops the call, and `Build` fails with `vkCreateShaderModule`. It cannot be refused earlier: whether a shader writes `gl_ClipDistance` is in its SPIR-V, which `Build` does not read.
 
 **Also required.**
+
 - Store `false` too: no test turns a feature off again (a `SetDepthClamp` that can only turn it on passes every test,
   `renders/mutations.out`), so this is checked only by reading your code.
 - Spell each row's name as Vulkan's field is: the course's GPU has all three features, so no test sees it.
@@ -556,6 +557,7 @@ Q: A version that clamps the depth it returns with `ClampDepth`. Which test sees
 A: None (`renders/mutations.out`): the one test that gives it a depth outside the range, the GPU depth test with depth clamp on, clamps the result itself. So "no clamp" is checked only by reading your code.
 
 **Also required.**
+
 - Write the halves as `0.5f` (or `/ 2`): `0.5` is a `double`, and a `double` inside the braces of
   `FramebufferPosition{...}` is a narrowing conversion. MSVC 19.51 stops with an error: `error C2397: conversion from
   'double' to 'float' requires a narrowing conversion`.

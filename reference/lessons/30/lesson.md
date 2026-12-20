@@ -563,6 +563,7 @@ Q: A version that does not name the set layout. Which test notices?
 A: None reads the name (`renders/mutations.out`): checked only by reading it. The name is what the layer's messages show for the set layout (Lesson 15, Step 11's `SetObjectName`).
 
 **Also required.**
+
 - The handle goes into a `UniqueHandle` (Lesson 01, Step 5) whose `LayoutDeleter` holds the device's handle;
   the deleter calls `vkDestroyDescriptorSetLayout` only when it has both a device and a handle.
 - `DescriptorSetLayout` names the builder its friend, so `Build` may set its private `layout_` and `bindings_`.
@@ -792,6 +793,7 @@ Q: A version that makes each pool with `maxSets` one larger than `setsPerPool`. 
 A: None: the allocator still counts against `setsPerPool` (`renders/mutations.out`). Checked only by reading it.
 
 **Also required.**
+
 - `Create` keeps the device's address, so the `Device` must stay where it is while the allocator lives, as for
   Lesson 15's command pool. It makes no pool: an allocator nobody uses costs nothing.
 - A new pool is made with `vkCreateDescriptorPool`: the description's extension structures linked as its `pNext`, its

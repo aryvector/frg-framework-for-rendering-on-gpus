@@ -422,6 +422,7 @@ Q: A version that asks for the general type only. Is a message of the validation
 A: No, and neither are the layer's prints: the printf test fails with "printf messages read: 0; IDs heard: ; 99 messages heard" (`renders/mutation-general-type.txt`; "9 listener: general type only").
 
 **Also required.**
+
 - The user data still names the callback after `Create` returns and after the listener is moved. A version that
   points it at the parameter `callback` failed the listener test with "the test threw an exception", "got: bad
   function call" (`renders/mutation-user-data.txt`). Then the program ended with exit code 0xC0000409, a fast fail:

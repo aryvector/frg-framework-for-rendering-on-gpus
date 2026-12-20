@@ -824,10 +824,12 @@ const DeviceFeatures&amp; enabled = made.Value().EnabledFeatures();
 <p><strong>The contract.</strong> Each setter stores the flag it is given in its own field of the description's features, and returns
 the builder. Each new row makes <code>Create</code> check, turn on and report its feature, as the first three rows do.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A <code>SetShaderCullDistance</code> that writes <code>shaderClipDistance</code>. After the trace's first two lines and <code>builder.SetShaderCullDistance(true);</code>, what are the three fields?</p><details><summary>The answer</summary><p><code>depthClamp</code> true, <code>shaderClipDistance</code> true, <code>shaderCullDistance</code> false: the cull feature is never asked for. In the tests, a pipeline with the cull-distance shader then stops at its shader module: the layer reports <code>pCode-08740</code>.</p></details></li><li><p>The setters written, but the <code>depthClamp</code> row left out. Is the device made with depth clamp? What is <code>enabled.depthClamp</code>, and what does <code>Build</code> do with a pipeline that asks for depth clamp?</p><details><summary>The answer</summary><p>No, and false: nothing turned the feature on, and <code>EnabledFeatures</code> reports only what was. At this point <code>Build</code> does not know depth clamp yet (Step 10 teaches it), so it hands Vulkan the pipeline: the layer reports <code>VUID-VkPipelineRasterizationStateCreateInfo-depthClampEnable-00782</code>, and in the tests their messenger stops <code>vkCreateGraphicsPipelines</code>. After Step 10, <code>Build</code> refuses it first, with Step 10's message, whose fix is already made: the missing row is what is wrong.</p></details></li><li><p>The <code>shaderClipDistance</code> row left out. Where does a pipeline with the clip-distance shader stop, in the tests?</p><details><summary>The answer</summary><p>At the shader module: the layer reports <code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>, the tests' messenger stops the call, and <code>Build</code> fails with <code>vkCreateShaderModule</code>. It cannot be refused earlier: whether a shader writes <code>gl_ClipDistance</code> is in its SPIR-V, which <code>Build</code> does not read.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- Store <code>false</code> too: no test turns a feature off again (a <code>SetDepthClamp</code> that can only turn it on passes every test,
-  <a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>), so this is checked only by reading your code.
-- Spell each row's name as Vulkan's field is: the course's GPU has all three features, so no test sees it.</p>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Store <code>false</code> too: no test turns a feature off again (a <code>SetDepthClamp</code> that can only turn it on passes every test,
+  <a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>), so this is checked only by reading your code.</li>
+<li>Spell each row's name as Vulkan's field is: the course's GPU has all three features, so no test sees it.</li>
+</ul>
 <p><strong>Write</strong> the three setters, and the three rows at the end of <code>kFeatures10</code>.</p>
 <details><summary>Need a reminder? A pointer to a member</summary><p><code>&amp;DeviceFeatures::wideLines</code> names a field without naming an object. Given an object <code>f</code>, <code>f.*want</code> is that field of
 <code>f</code>: with <code>want</code> holding <code>&amp;DeviceFeatures::wideLines</code>, <code>f.*want</code> is <code>f.wideLines</code>.</p></details>
@@ -1091,11 +1093,13 @@ FramebufferPosition q = ToFramebuffer(ClipPosition{1.f, -1.f, 1.f, 2.f}, flipped
 (0, 0, 0, 0) passes every plane of <code>OutsidePlanes</code>, each comparison being 0 against 0, and the divide gives NaN ("not a
 number"). What a GPU does with such a point was not measured; the GPU test of Step 13 clips first, then transforms.</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that takes the viewport's x as its centre: x_f = (width / 2) x_d + x. Through <code>canvas</code>, what x does (0, 0, 0.5, 1) get?</p><details><summary>The answer</summary><p>0, where it should be 8: the picture <span class="no-term">moves</span> half a canvas to the left.</p></details></li><li><p>A <code>FlippedViewport</code> with y = 0 and the height negated. Where does y_d = 1 land through it, on a 16 by 16 canvas?</p><details><summary>The answer</summary><p>At y = -16, and y_d = -1 at 0: the whole picture lands above the window.</p></details></li><li><p>A version that clamps the depth it returns with <code>ClampDepth</code>. Which test sees it?</p><details><summary>The answer</summary><p>None (<a href="renders/24/mutations.out"><code>renders/mutations.out</code></a>): the one test that gives it a depth outside the range, the GPU depth test with depth clamp on, clamps the result itself. So "no clamp" is checked only by reading your code.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- Write the halves as <code>0.5f</code> (or <code>/ 2</code>): <code>0.5</code> is a <code>double</code>, and a <code>double</code> inside the braces of
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Write the halves as <code>0.5f</code> (or <code>/ 2</code>): <code>0.5</code> is a <code>double</code>, and a <code>double</code> inside the braces of
   <code>FramebufferPosition{...}</code> is a narrowing conversion. MSVC 19.51 stops with an error: <code>error C2397: conversion from
-  'double' to 'float' requires a narrowing conversion</code>.
-- No default arguments on <code>FlippedViewport</code>'s definition.</p>
+  'double' to 'float' requires a narrowing conversion</code>.</li>
+<li>No default arguments on <code>FlippedViewport</code>'s definition.</li>
+</ul>
 <p><strong>Write</strong> <code>ToFramebuffer</code> and <code>FlippedViewport</code>.</p>
 <details><summary>Need a reminder? Braces for a struct</summary><p><code>VkViewport{0.f, 16.f, 16.f, -16.f, 0.f, 1.f}</code> fills the fields in their order: x, y, width, height, minDepth,
 maxDepth. <code>FramebufferPosition{a, b, c}</code> fills x, y and z the same way.</p></details>

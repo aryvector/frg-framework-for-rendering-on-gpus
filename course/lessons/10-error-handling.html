@@ -3037,11 +3037,13 @@ table of environment variables, <code>LoaderInterfaceArchitecture.md</code>, and
 machine's is 1.4.357. Each failure is one Error
 record, in the category <code>Instance</code>.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Desired 1.2, minimum 1.3. Why <code>InvalidArgument</code>, and not <code>LoaderTooOld</code>?</p><details><summary>The answer</summary><p>The loader is not to blame: the caller's own two settings disagree. So that is checked first, before the loader is asked.</p></details></li><li><p>A missing layer and a missing extension together: why is the layer the one named?</p><details><summary>The answer</summary><p>The extensions a missing layer would have brought are missing with it, so the layer is the cause.</p></details></li><li><p>With the layer hidden, a version that takes "validating" from the request alone. What does its Info line say?</p><details><summary>The answer</summary><p><code>validation on</code>, while nothing is checked. The loader itself offers <code>VK_EXT_debug_utils</code>, so the messenger is made without complaint, and no layer ever calls it.</p></details></li><li><p>A device that was never destroyed is reported inside <code>vkDestroyInstance</code>. Which messenger hears it?</p><details><summary>The answer</summary><p>Only the one chained into the instance's <code>pNext</code>, because the lasting one was destroyed just before (<code>messenger_</code> is declared after <code>instance_</code>: Step 9's figure).</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- The instance's <code>pNext</code>: your structures in your order (<code>LinkExtensionStructs</code>, Lesson 06, Step 14), then the messenger's create info.
-- Your callback's heap copy exists before <code>vkCreateInstance</code>: the chained messenger can call it during that call.
-- A negative <code>vkCreateInstance</code> or <code>vkCreateDebugUtilsMessengerEXT</code> is <code>VulkanCallFailed</code>, naming the call.
-- The Info line says <code>extension</code> for 1, and <code>extensions</code> otherwise.</p>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The instance's <code>pNext</code>: your structures in your order (<code>LinkExtensionStructs</code>, Lesson 06, Step 14), then the messenger's create info.</li>
+<li>Your callback's heap copy exists before <code>vkCreateInstance</code>: the chained messenger can call it during that call.</li>
+<li>A negative <code>vkCreateInstance</code> or <code>vkCreateDebugUtilsMessengerEXT</code> is <code>VulkanCallFailed</code>, naming the call.</li>
+<li>The Info line says <code>extension</code> for 1, and <code>extensions</code> otherwise.</li>
+</ul>
 <details><summary>Need a reminder? ApiVersion</summary><p>Lesson 05's <code>ApiVersion</code> holds a major, minor and patch. <code>ApiVersion::FromPacked(v)</code> unpacks Vulkan's <code>uint32_t</code>,
 <code>Packed()</code> packs it again, <code>WithoutPatch()</code> returns a copy with the patch 0 (Lesson 05, Step 8), and <code>&lt;</code> compares two
 (Step 9).</p></details>
@@ -3691,11 +3693,13 @@ keeps the handle, the GPU, the features asked for, the properties, and queue 0 o
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Your structures reach the device through <code>LinkExtensionStructs</code>, not through the <code>FeatureChain</code>. What would the <code>FeatureChain</code> do with two <code>VkDevicePrivateDataCreateInfo</code>?</p><details><summary>The answer</summary><p>Keep one: it refuses a type it already holds (Lesson 06, Step 12), so the second request would never reach the device. Vulkan lets this type repeat.</p></details></li><li><p>A priority cannot be read back from Vulkan. How does the test know <code>desc.queuePriority</code> reached the driver?</p><details><summary>The answer</summary><p>It passes 2: the layer reports VUID 00383 only if the 2 got there. A constant 1.0 in its place would be reported by nothing.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- Each of your structures is told apart by its <code>sType</code>, read through <code>VkBaseOutStructure</code>.
-- A Vulkan 1.3 feature structure on a GPU below 1.3 adds <code>Vulkan 1.3 features on a Vulkan X.Y device</code> to the lacking text.
-- Two of yours that are one pointer, or of a type <code>MayRepeatInChain</code> (<code>Core/VkNames.hpp</code>) says no to: <code>InvalidArgument</code>. No test catches a version that never refuses (<a href="renders/10/mutations.out"><code>renders/mutations.out</code></a>, "31 create").
-- Failures read <code>NAME lacks: ...</code> and <code>NAME lacks required extensions: ...</code>, with the GPU's name.</p>
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Each of your structures is told apart by its <code>sType</code>, read through <code>VkBaseOutStructure</code>.</li>
+<li>A Vulkan 1.3 feature structure on a GPU below 1.3 adds <code>Vulkan 1.3 features on a Vulkan X.Y device</code> to the lacking text.</li>
+<li>Two of yours that are one pointer, or of a type <code>MayRepeatInChain</code> (<code>Core/VkNames.hpp</code>) says no to: <code>InvalidArgument</code>. No test catches a version that never refuses (<a href="renders/10/mutations.out"><code>renders/mutations.out</code></a>, "31 create").</li>
+<li>Failures read <code>NAME lacks: ...</code> and <code>NAME lacks required extensions: ...</code>, with the GPU's name.</li>
+</ul>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which three questions can stop <code>Create</code> before <code>vkCreateDevice</code> is ever called, and why must each come first?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What, in each of your structures, tells you which of the three kinds it is?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Devices/Device.cpp</code></p><pre><code>Result&lt;Device&gt; Device::Create(const Instance&amp; instance, const DeviceDesc&amp; desc)
 {
     (void)instance;   // the GPU in desc came from this instance; nothing more is needed of it here

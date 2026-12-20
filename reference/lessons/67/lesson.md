@@ -457,6 +457,7 @@ Q: A version that never reserves the references. Is subpass 0's `pColorAttachmen
 A: No: the vector grew after the pointer was taken, so the pointer is into freed memory. The test catches it.
 
 **Also required, checked only by reading.**
+
 - The storage emptied first, so a storage filled before holds only this description's entries. No test fills one
   twice ("10 the storage not emptied first (passes)").
 - The barriers reserved too. Without it, a dependency's `pNext` can point into freed memory, yet all 22 tests passed on
@@ -504,6 +505,7 @@ A: A render pass is made: layer 1.4.357 reports nothing at `vkCreateRenderPass2`
 "RenderPass::Create refuses a description that is not valid" fails.
 
 **Also required.**
+
 - The framebuffer: the render pass's handle, the views and their count, the extent, one layer. A framebuffer given
   one view for the two attachments is caught by the GPU tests: under the tests' messenger layer 1.4.357 reports
   VUID-VkFramebufferCreateInfo-attachmentCount-00876 and stops the call ("11 a framebuffer of one view").
@@ -735,6 +737,7 @@ Result<std::vector<Framebuffer>> made = app.MakeTargetFramebuffers(*app.pass);
 `others` in order, the target's `Extent()`. A failure returns `Framebuffer::Create`'s error, already logged.
 
 **Also required, checked only by reading.**
+
 - The test runs the app offscreen, with one target, and passes. Its second run, on a swapchain, needs
   `VK_EXT_headless_surface`, which this machine's lavapipe lacks: that run does not happen here, and nothing in
   `TestEngine.bat`'s output says so. So "one for each target" is checked only by reading ("15 only the first target's

@@ -1700,14 +1700,16 @@ as the trace does.</p>
 <p>The five calls belong to <code>VK_KHR_acceleration_structure</code>, and the Vulkan loader does not export them by name
 (<a href="renders/115/loader.out"><code>renders/loader.out</code></a>). So <code>DeviceFunctions</code> (<a href="10-error-handling.html#step-38">Lesson 10</a>, Step 38) asked the device for each when
 the framework made it, and <code>Functions()</code> lends them (<a href="37-frame-pacing.html#step-13">Lesson 37</a>, Step 13).</p>
-<details><summary>Deeper: three choices inside BuildStructure</summary><p>The README lists every call in order; three of its choices have a reason worth knowing.
-- <code>VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR</code> asks the driver to favour tracing over building: the
-  chain is built once and traced every frame.
-- The same <code>VkAccelerationStructureBuildGeometryInfoKHR</code> is used for the sizes and for the build: sizes asked for
-  another description may not be enough.
-- <code>ImmediateSubmit</code> waits on a fence, but a fence signal's "second access scope is empty" (the specification, "Fence
+<details><summary>Deeper: three choices inside BuildStructure</summary><p>The README lists every call in order; three of its choices have a reason worth knowing.</p>
+<ul>
+<li><code>VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR</code> asks the driver to favour tracing over building: the
+  chain is built once and traced every frame.</li>
+<li>The same <code>VkAccelerationStructureBuildGeometryInfoKHR</code> is used for the sizes and for the build: sizes asked for
+  another description may not be enough.</li>
+<li><code>ImmediateSubmit</code> waits on a fence, but a fence signal's "second access scope is empty" (the specification, "Fence
   Signaling"): the wait makes no write of the build visible to later GPU work. So the barrier after the build, from
-  its writes to the structure reads of later builds and of the compute shader, is still needed.</p></details>
+  its writes to the structure reads of later builds and of the compute shader, is still needed.</li>
+</ul></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The structure's buffer without <code>ACCELERATION_STRUCTURE_STORAGE</code> usage?</p><details><summary>The answer</summary><p>The layer reports <code>VUID-VkAccelerationStructureCreateInfoKHR-buffer-03614</code> at <code>vkCreateAccelerationStructureKHR</code>, <code>Core::Call</code> turns the report into <code>ValidationFailed</code>, and <code>Setup</code> fails at "bottom level" (run a05).</p></details></li><li><p>The scratch without <code>STORAGE_BUFFER</code> usage?</p><details><summary>The answer</summary><p>"pInfos[0].scratchData.deviceAddress [...] has no buffer(s) associated that are valid", <code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-12261</code>, once for each build, and stage 4 stops (run a06).</p></details></li><li><p>The scratch address not rounded up?</p><details><summary>The answer</summary><p>All five stages pass here (run a15): every address the allocator gave was a multiple of 8 already. Another GPU's alignment may be 256, and its layer would report <code>VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03710</code>. Checked only by reading.</p></details></li><li><p>No barrier after the build?</p><details><summary>The answer</summary><p>All five stages pass, and synchronization validation says nothing (run a14). It works on this GPU and is not right: no check can see it. Checked only by reading.</p></details></li><li><p><code>Cleanup</code> destroys nothing?</p><details><summary>The answer</summary><p>At the device's end the layer reports "has 2 leaked objects that have not been destroyed", both structures of the finished app, <code>VUID-vkDestroyDevice-device-05137</code>, and stage 4 stops (run a16).</p></details></li><li><p><code>--links 7</code>, now that <code>Cleanup</code> exists: <code>Cleanup</code> runs after a failed <code>Setup</code> too, before there is a device. What must it not do?</p><details><summary>The answer</summary><p>Call <code>Device()</code> or <code>Functions()</code> when no structure exists: there is no device yet. Asked only for a handle that is not null, the run ends with its sentence and exit code 1 (<a href="renders/115/options.out"><code>renders/options.out</code></a>).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The stride is 12, one <code>glm::vec3</code>: <code>TorusVertices</code> gives bare positions. No run here changed it:
 checked only by reading. The log line is the README's; no check reads the log.</p>

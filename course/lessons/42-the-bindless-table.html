@@ -707,14 +707,16 @@ reading. The slots are Lesson 41's (Step 8), with <code>framesInFlight</code>.</
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that judges the device by <code>EnabledFeatures().descriptorIndexing</code>. The <code>app</code> row?</p><details><summary>The answer</summary><p>Refused, <code>FeatureUnsupported</code>, though the device has all six: only <code>SetDescriptorIndexing</code> sets that flag. The test "A device an app's DeviceFeatureSet made is accepted; one without a feature of the six is refused, naming it" fails.</p></details></li><li><p>A version whose set layout lacks the update-after-bind-pool flag. What does the trace's <code>table</code> give?</p><details><summary>The answer</summary><p>Lesson 30's <code>Build</code> refuses the <span class="no-term">layout</span>, and <code>Create</code> passes it on: <code>InvalidArgument</code>, "the descriptor set layout is not valid:" then, on the next line, "binding 0 is update-after-bind but the <span class="no-term">layout</span> lacks UPDATE_AFTER_BIND_POOL (VUID-VkDescriptorSetLayoutCreateInfo-flags-03000)".</p></details></li><li><p>A version whose pool lacks its update-after-bind flag. The trace's <code>table</code>, here and in an app?</p><details><summary>The answer</summary><p>Here, <code>VulkanCallFailed</code>, "vkAllocateDescriptorSets": the layer reported <code>VUID-VkDescriptorSetAllocateInfo-pSetLayouts-03044</code>, and the messenger stopped the call. In an app, FRG's messenger returns <code>VK_FALSE</code>, so the call goes on. <a href="renders/42/pool_flag.out"><code>renders/pool_flag.out</code></a> is a plain Vulkan program whose messenger does the same: the driver allocated the set anyway, and only the layer's message says so.</p></details></li><li><p>A version that names the missing features with nothing between them. What is <code>missing</code> after the trace's second line?</p><details><summary>The answer</summary><p>"runtimeDescriptorArraydescriptorBindingPartiallyBound..." in one word. The test "MissingDescriptorIndexing names each feature of the six that is off" compares the whole text.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- The allocator and the <span class="no-term">layout</span> are kept in the table: destroying the pool frees the set, and a set may not be
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The allocator and the <span class="no-term">layout</span> are kept in the table: destroying the pool frees the set, and a set may not be
   written once its <span class="no-term">layout</span> is destroyed. Let the allocator go when <code>Create</code> returns and both GPU table tests fail
-  (<a href="renders/42/mutations.out"><code>renders/mutations.out</code></a>).
-- <code>sets_</code> is a <code>std::optional</code>, because the allocator has no default constructor the table can call: the built
-  allocator is emplaced into it. <code>Create</code> is a member, so it may use the table's private default constructor.
-- Each refusal is logged with the category name <code>"Bindless"</code>. No test reads the log, and none makes a table of 0:
-  both are checked only by reading them.</p>
+  (<a href="renders/42/mutations.out"><code>renders/mutations.out</code></a>).</li>
+<li><code>sets_</code> is a <code>std::optional</code>, because the allocator has no default constructor the table can call: the built
+  allocator is emplaced into it. <code>Create</code> is a member, so it may use the table's private default constructor.</li>
+<li>Each refusal is logged with the category name <code>"Bindless"</code>. No test reads the log, and none makes a table of 0:
+  both are checked only by reading them.</li>
+</ul>
 <p><strong>Write</strong> the five.</p>
 <details><summary>Need a reminder? std::optional&#x27;s emplace</summary><p><code>std::optional&lt;T&gt; o;</code> holds nothing. <code>o.emplace(args)</code> builds a <code>T</code> inside it from <code>args</code>, and <code>o-&gt;</code> reaches it.
 <code>std::move(r).Value()</code> takes the value out of a <code>Result</code> (Lesson 10).</p></details>
@@ -839,13 +841,15 @@ descriptor into that element; with none free it refuses, <code>OutOfMemory</code
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>An <code>EndFrame</code> that does nothing. What is <code>again</code>?</p><details><summary>The answer</summary><p>Refused, <code>OutOfMemory</code>: index 1 never comes back. The test "A full table refuses, and a removed index comes back after the frames in flight" fails.</p></details></li><li><p>A <code>Used</code> that counts the waiting slots too. <code>Used()</code> after <code>removed</code>?</p><details><summary>The answer</summary><p>3. The same test expects 2.</p></details></li><li><p>An <code>Add</code> that takes slot 0 when none is free. What is <code>full</code>?</p><details><summary>The answer</summary><p>0, and red written over red in element 0, with no word of it. The test expects the fourth <code>Add</code> to fail.</p></details></li><li><p>Slots made in Step 10 with 0 frames in flight. The second row of the table?</p><details><summary>The answer</summary><p>Index 1 at once: Step 4's bug. The test expects it back only after two <code>EndFrame</code>s.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- The descriptor's image layout is <code>VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL</code>, the layout the textures are in when a
+<p><strong>Also required.</strong></p>
+<ul>
+<li>The descriptor's image layout is <code>VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL</code>, the layout the textures are in when a
   shader reads them (<code>VUID-vkCmdDispatch-imageLayout-00344</code>). No test sees another: with <code>VK_IMAGE_LAYOUT_GENERAL</code>,
-  every test passes (<a href="renders/42/mutations.out"><code>renders/mutations.out</code></a>). Checked only by reading it.
-- The refusal's code and message: no test reads them (<a href="renders/42/mutations.out"><code>renders/mutations.out</code></a>). Checked only by reading them.
-- <code>Remove</code> writes nothing: the old descriptor stays until the slot is given out again. The texture itself must live
-  <code>framesInFlight</code> more frames, for <a href="37-frame-pacing.html#step-1">Lesson 37</a>'s reason: a frame in flight may still read it.</p>
+  every test passes (<a href="renders/42/mutations.out"><code>renders/mutations.out</code></a>). Checked only by reading it.</li>
+<li>The refusal's code and message: no test reads them (<a href="renders/42/mutations.out"><code>renders/mutations.out</code></a>). Checked only by reading them.</li>
+<li><code>Remove</code> writes nothing: the old descriptor stays until the slot is given out again. The texture itself must live
+  <code>framesInFlight</code> more frames, for <a href="37-frame-pacing.html#step-1">Lesson 37</a>'s reason: a frame in flight may still read it.</li>
+</ul>
 <p><strong>Write</strong> the five.</p>
 <details><summary>Need a reminder? std::optional&lt;uint32_t&gt;</summary><p><code>Acquire</code> returns a <code>std::optional&lt;uint32_t&gt;</code>: a number, or nothing. <code>if (!index)</code> asks whether it holds nothing, and
 <code>*index</code> reads the number.</p></details>

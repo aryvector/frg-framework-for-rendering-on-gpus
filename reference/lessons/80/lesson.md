@@ -245,6 +245,7 @@ Q: Step 3's region, read in 32 bits: begin 4279490216, end 8657320. What does `E
 A: 24134400, the 64-bit values' difference: 2642929609087400 − 2642929584953000.
 
 **Also required.**
+
 - Both timestamps masked before the subtraction, as the header says. Masking only the difference gives the same number
   for every pair (`renders/maskcheck.out`), so that is checked only by reading.
 - The mask from a 64-bit 1, and the 64-bit mask written out: C++ leaves an `int` 1 shifted by 32 or more, and any
@@ -373,6 +374,7 @@ Q: Region 1, begun and ended after a reset. Which queries are available once it 
 A: 2 and 3; 0 and 1 are not.
 
 **Also required.**
+
 - Checked only by reading, because every test passes without them here: the two stages, the properties kept, the
   failure of `vkCreateQueryPool` returned, and the deleter's device check (`renders/mutations.out`, the "(passes)"
   lines). Here the commands ran one after another (Step 4); the timer of the course's GPU is the defaults'.
@@ -488,6 +490,7 @@ s = SmoothedEstimate(s, 18.0, 0.1);                           // s: 9: a tenth o
 ```
 
 **The contract.** For each region in order:
+
 - at or below 0 ns, "NAME: not a duration; the query was probably never written";
 - otherwise, longer than the frame, "NAME: longer than the frame containing it; suspect a counter wrap";
 - otherwise nothing.
@@ -567,6 +570,7 @@ it reports, and the GPU is never handed a write past the pool.
 34 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 7 to 11,
 were run through `TestEngine.bat 80` (`renders/mutations.py`, `renders/mutations.out`). 25 are caught, and none
 crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:
+
 - a family of 0 bits accepted;
 - the bits always 64;
 - the period always 1;

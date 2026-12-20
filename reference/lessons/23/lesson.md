@@ -398,6 +398,7 @@ Q: A version that also points the create-info's `pEnabledFeatures` at its struct
 A: The layer reports `VUID-VkDeviceCreateInfo-pNext-00373`: with a `VkPhysicalDeviceFeatures2` in the chain, `pEnabledFeatures` must be null.
 
 **Also required.**
+
 - One table, `kFeatures10`, a row per feature: its `DeviceFeatures` field, `VkPhysicalDeviceFeatures` field, and name.
 - Lessons 24, 25, 26 and 45 add rows; the functions that walk them (`Lacking10`, `Wanted10`, `AnyWanted10`, `Report10`
   in my code) need nothing more.
@@ -638,6 +639,7 @@ Q: `(0, -4)` to `(4, -3)`, a line at negative coordinates, so the top of the fra
 A: With it, (0, -4), (1, -4), (2, -3), (3, -3): the line from (0, 0) to (4, 1), [[moved]] up 4. Without it, pixel 1 is (1, -3). At column 1 the top is -15 over 4, and C++ gives -3 remainder -3. Twice -3 is not above 4, so -3, where the nearest to -3.75 is -4. No test draws at negative coordinates: without the floor every test passes (measured), so it is checked only by reading it.
 
 **Also required.**
+
 - The arithmetic in `int64_t`: `from.y * dx` of two 32-bit coordinates can need more than 32 bits.
 - Each coordinate cast to `int32_t` inside the braces of a `Pixel`: from an `int64_t`, the conversion is narrowing.
 

@@ -946,6 +946,7 @@ statistic asked for, in the order of their bits. So each value is found with `Pr
 [[moving]] when a lower bit is not asked for. The pool is `Profiling::QueryPool::CreateStatistics`
 ([Lesson 81](lesson:81#step-8), Step 8). `Reset` may not stand inside a rendering, so it goes before
 `vkCmdBeginRendering`. `Read` ([Lesson 81](lesson:81#step-10), Step 10) does not wait: at the start of frame N, frame N
+
 - 1's queries have run, since the framework, with one frame in flight, waited for its fence. A query with no values is
 no answer, never 0.
 

@@ -403,6 +403,7 @@ Q: `depth` read from the colour count. What is it, and which test fails?
 A: 0x5, the right value here: on the course's GPU colour, depth and stencil are all 0x5. No test fails ("11 limits: depth read from the colour count (passes)"). Only another GPU would show it: checked only by reading it.
 
 **Also required.**
+
 - `independentResolveNone` and `independentResolve` each from its own field. Both are false here, so the two swapped
   pass every test ("11 limits: independentResolveNone read from independentResolve (passes)"): checked only by
   reading it.
@@ -549,6 +550,7 @@ Q: One that passes `VK_SAMPLE_COUNT_64_BIT` in place of `wanted`. What is the fi
 A: 4, more than the 2 wanted ("13 choose: wanted ignored").
 
 **Also required.**
+
 - No attachments is `InvalidArgument`, "no attachments to choose a sample count for".
 - Any other negative result of the query is `VulkanCallFailed`, naming the call. No test can make the query fail that
   way ("13 counts: any other failure given as no counts (passes)"): checked only by reading it.

@@ -387,6 +387,7 @@ Q: A version that names the missing features with nothing between them. What is 
 A: "runtimeDescriptorArraydescriptorBindingPartiallyBound..." in one word. The test "MissingDescriptorIndexing names each feature of the six that is off" compares the whole text.
 
 **Also required.**
+
 - The allocator and the [[layout]] are kept in the table: destroying the pool frees the set, and a set may not be
   written once its [[layout]] is destroyed. Let the allocator go when `Create` returns and both GPU table tests fail
   (`renders/mutations.out`).
@@ -460,6 +461,7 @@ Q: Slots made in Step 10 with 0 frames in flight. The second row of the table?
 A: Index 1 at once: Step 4's bug. The test expects it back only after two `EndFrame`s.
 
 **Also required.**
+
 - The descriptor's image layout is `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`, the layout the textures are in when a
   shader reads them (`VUID-vkCmdDispatch-imageLayout-00344`). No test sees another: with `VK_IMAGE_LAYOUT_GENERAL`,
   every test passes (`renders/mutations.out`). Checked only by reading it.

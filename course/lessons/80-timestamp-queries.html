@@ -549,14 +549,16 @@ double d = ElapsedNanoseconds(100u, 500u, props);             // d: 1000: 400 ti
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The difference not masked again: <code>(end &amp; mask) - (begin &amp; mask)</code> and no more. What is <code>b</code>?</p><details><summary>The answer</summary><p>18446744069414584330, about 1.8 × 10^19: unsigned subtraction in C++ wraps at 64 bits, not at the counter's 32. The test of a wrap fails ("elapsed: wrap not masked" in <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A mask one bit short, the low <code>validBits - 1</code> bits. Which of <code>a</code>, <code>b</code>, <code>c</code> and the table's four rows comes out wrong?</p><details><summary>The answer</summary><p>Only the table's second row: 1879048192 where 4026531840 was expected. The difference is then taken modulo 2^31, not 2^32, which loses only a result of 2^31 or more: 4026531840 is one; every other result here is below 2^31, or on the 64-bit path.</p></details></li><li><p>Step 3's region, read in 32 bits: begin 4279490216, end 8657320. What does <code>ElapsedNanoseconds</code> give with <code>validBits</code> 32?</p><details><summary>The answer</summary><p>24134400, the 64-bit values' difference: 2642929609087400 − 2642929584953000.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- Both timestamps masked before the subtraction, as the header says. Masking only the difference gives the same number
-  for every pair (<a href="renders/80/maskcheck.out"><code>renders/maskcheck.out</code></a>), so that is checked only by reading.
-- The mask from a 64-bit 1, and the 64-bit mask written out: C++ leaves an <code>int</code> 1 shifted by 32 or more, and any
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Both timestamps masked before the subtraction, as the header says. Masking only the difference gives the same number
+  for every pair (<a href="renders/80/maskcheck.out"><code>renders/maskcheck.out</code></a>), so that is checked only by reading.</li>
+<li>The mask from a 64-bit 1, and the 64-bit mask written out: C++ leaves an <code>int</code> 1 shifted by 32 or more, and any
   shift by 64, undefined. MSVC 19.51 warns of the first in TestEngine's output, <code>warning C4334: '&lt;&lt;': result of
-  32-bit shift implicitly converted to 64 bits (was 64-bit shift intended?)</code> (<a href="renders/80/keep/elapsed_a_32_bit_1.txt"><code>renders/keep/elapsed_a_32_bit_1.txt</code></a>).
-- The product in <code>double</code>: a <code>float</code> holds whole numbers exactly only up to 2^24, 16777216, so in <code>float</code> the
-  table's fourth row comes out 198536416, and the test of a wrap fails. <code>noexcept</code>, as in the header.</p>
+  32-bit shift implicitly converted to 64 bits (was 64-bit shift intended?)</code> (<a href="renders/80/keep/elapsed_a_32_bit_1.txt"><code>renders/keep/elapsed_a_32_bit_1.txt</code></a>).</li>
+<li>The product in <code>double</code>: a <code>float</code> holds whole numbers exactly only up to 2^24, 16777216, so in <code>float</code> the
+  table's fourth row comes out 198536416, and the test of a wrap fails. <code>noexcept</code>, as in the header.</li>
+</ul>
 <p><strong>Write</strong> <code>ElapsedNanoseconds</code>, in the new <code>Timestamps.cpp</code>.</p>
 <details><summary>Need a reminder? Shifts and masks on 64 bits</summary><p><code>1ull</code> is a 1 of type <code>unsigned long long</code>, 64 bits wide here; <code>1ull &lt;&lt; n</code> shifts it n places, for n from 0 to 63.
 <code>x &amp; m</code> keeps the bits set in both. <code>~0ull</code> has all 64 bits set. Unsigned arithmetic wraps: <code>0ull - 1ull</code> is
@@ -662,13 +664,15 @@ properties. <code>Reset</code> is one <code>vkCmdResetQueryPool</code>; <code>Be
 timer's last" and records nothing. <code>Handle()</code> gives the pool, <code>Regions()</code> the number of regions; the deleter calls
 <code>vkDestroyQueryPool</code> only when it holds both a pool and a device.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>timer.Begin(cb, 2u)</code>, recorded after <code>timer.Reset(cb)</code> on this timer of 2 regions. What happens?</p><details><summary>The answer</summary><p>One assertion, "a region past the timer's last", and nothing is recorded: the layer, which checks each command as it is recorded, says nothing.</p></details></li><li><p>The same with a <code>Begin</code> that does not check the region.</p><details><summary>The answer</summary><p>No assertion; the timestamp goes to query 4 of a pool of 4, and the layer (1.4.357) reports <code>VUID-vkCmdWriteTimestamp2-query-04903</code>, "query (4) is not lower than the number of queries (4)". The test of a region past the last, with a timer of 3, fails with the same words for query 6 ("begin: no check"; <a href="renders/80/keep/begin_no_check.txt"><code>renders/keep/begin_no_check.txt</code></a>).</p></details></li><li><p><code>GpuTimer::Create(device, 0u, *t)</code>?</p><details><summary>The answer</summary><p><code>InvalidArgument</code>, "a timer of 0 regions".</p></details></li><li><p>Region 1, begun and ended after a reset. Which queries are available once it has run?</p><details><summary>The answer</summary><p>2 and 3; 0 and 1 are not.</p></details></li></ol></div>
-<p><strong>Also required.</strong>
-- Checked only by reading, because every test passes without them here: the two stages, the properties kept, the
+<p><strong>Also required.</strong></p>
+<ul>
+<li>Checked only by reading, because every test passes without them here: the two stages, the properties kept, the
   failure of <code>vkCreateQueryPool</code> returned, and the deleter's device check (<a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>, the "(passes)"
-  lines). Here the commands ran one after another (Step 4); the timer of the course's GPU is the defaults'.
-- <code>noexcept</code> on the deleter's call operator, <code>Handle</code> and <code>Regions</code>, as in the header: MSVC 19.51 refuses a definition
+  lines). Here the commands ran one after another (Step 4); the timer of the course's GPU is the defaults'.</li>
+<li><code>noexcept</code> on the deleter's call operator, <code>Handle</code> and <code>Regions</code>, as in the header: MSVC 19.51 refuses a definition
   without it, "error C2382: 'Timer::Regions': redefinition; different exception specifications" (a small class of the
-  same shape).</p>
+  same shape).</li>
+</ul>
 <p><strong>Write</strong> <code>PoolDeleter</code>'s call operator, <code>Create</code>, <code>Handle</code>, <code>Regions</code>, <code>Reset</code>, <code>Begin</code> and <code>End</code>.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which members does a timer need later, in <code>Read</code>, that <code>Create</code> must fill now?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Under a handler that lets the program go on, what must <code>Begin</code> do after the assertion?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Profiling/Timestamps.cpp</code></p><pre><code>void GpuTimer::PoolDeleter::operator()(VkQueryPool handle) const noexcept
 {
@@ -816,10 +820,12 @@ std::vector&lt;std::string&gt; p = ValidateTimings(frame, 16'000'000.0);
 double s = SmoothedEstimate(std::nullopt, 8.0, 0.1);          // s: 8: the first sample, as it is
 s = SmoothedEstimate(s, 18.0, 0.1);                           // s: 9: a tenth of the way from 8 to 18
 </code></pre>
-<p><strong>The contract.</strong> For each region in order:
-- at or below 0 ns, "NAME: not a duration; the query was probably never written";
-- otherwise, longer than the frame, "NAME: longer than the frame containing it; suspect a counter wrap";
-- otherwise nothing.</p>
+<p><strong>The contract.</strong> For each region in order:</p>
+<ul>
+<li>at or below 0 ns, "NAME: not a duration; the query was probably never written";</li>
+<li>otherwise, longer than the frame, "NAME: longer than the frame containing it; suspect a counter wrap";</li>
+<li>otherwise nothing.</li>
+</ul>
 <p><code>SmoothedEstimate</code>: with no <code>previous</code>, the sample; otherwise <code>previous + alpha * (sample - previous)</code>.</p>
 <p>Two more cases: an empty list gives an empty list; a region at or below 0 is not also compared with the frame. (A
 time of exactly 0 can be real work shorter than a tick: hence "probably".)</p>
@@ -893,16 +899,18 @@ the layer's words. The tests' messenger returns <code>VK_TRUE</code>, so the lay
 it reports, and the GPU is never handed a write past the pool.</p></details>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>34 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 7 to 11,
 were run through <code>TestEngine.bat 80</code> (<a href="renders/80/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>). 25 are caught, and none
-crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:
-- a family of 0 bits accepted;
-- the bits always 64;
-- the period always 1;
-- the properties not kept;
-- a begin at <code>BOTTOM_OF_PIPE</code>;
-- an end at <code>TOP_OF_PIPE</code>;
-- a read that waits;
-- a failed <code>vkCreateQueryPool</code> not returned;
-- a deleter without its device check.</p>
+crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:</p>
+<ul>
+<li>a family of 0 bits accepted;</li>
+<li>the bits always 64;</li>
+<li>the period always 1;</li>
+<li>the properties not kept;</li>
+<li>a begin at <code>BOTTOM_OF_PIPE</code>;</li>
+<li>an end at <code>TOP_OF_PIPE</code>;</li>
+<li>a read that waits;</li>
+<li>a failed <code>vkCreateQueryPool</code> not returned;</li>
+<li>a deleter without its device check.</li>
+</ul>
 <p>Two of the 25 are shifts C++ leaves undefined, a 32-bit 1 and a shift by 64: they were caught as MSVC 19.51 built them
 (<a href="renders/80/keep/elapsed_a_32_bit_1.txt"><code>renders/keep/elapsed_a_32_bit_1.txt</code></a>, <a href="renders/80/keep/elapsed_64_bits_shifted_too.txt"><code>renders/keep/elapsed_64_bits_shifted_too.txt</code></a>), which another compiler may
 not. The kept runs' log lines name <code>Reference.cpp</code>, the file the reference engine's code was in; in your own run they

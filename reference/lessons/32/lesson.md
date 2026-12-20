@@ -544,6 +544,7 @@ Q: A version that reports every binding flag, partially bound too. What does the
 A: Two messages, where one is right: 03003 names update-after-bind, update-unused-while-pending and variable-count only.
 
 **Also required.**
+
 - `MaxPushDescriptors` asks for the extension first: Vulkan allows the structure in a `pNext` chain only where the
   physical device supports it. The 0 is never seen here (the last further case): checked only by reading it.
 - The total is added up in 64 bits, so that many 32-bit counts cannot wrap round to a small total. No test has counts
@@ -621,6 +622,7 @@ Q: A version that refuses an empty writer with `FeatureUnsupported`. What is `re
 A: `FeatureUnsupported`. The test expects `InvalidArgument` with `arraylength` in the detail: the device can push, the writer is what is wrong.
 
 **Also required.**
+
 - Each refusal is logged once, at Error, under the category `DescriptorWriter` (Lesson 05, Step 14; Lesson 10,
   Step 16). No test reads the log, and none pushes to any set but 0 (`renders/mutations.out`, "14 push: an empty
   writer refused without a log line" and "14 push: set number always 0"). Both are checked only by reading them.
@@ -713,6 +715,7 @@ Q: A version that judges overlap by element numbers alone, on any two bindings. 
 A: One message, 00349, though binding 0's element 0 and binding 1's element 0 are different descriptors.
 
 **Also required.**
+
 - The element plus the count is summed in 64 bits: an element near 2^32 plus a count wraps round in 32 bits to a small
   number that fits. No test copies that far (`renders/mutations.out`, "15 copy: the destination range summed in 32
   bits"): checked only by reading it.
@@ -775,6 +778,7 @@ Q: A version that fills `dstBinding` from `srcBinding`. What is `made.dstBinding
 A: 1. The GPU part copies binding 0 to binding 0, so it fills words 1024 to 1279 all the same: only the five different numbers catch it.
 
 **Also required.**
+
 - Every copy goes in one `vkUpdateDescriptorSets`, in the list's order, as Lesson 31's `Update` gives all its writes
   at once. The test copies one descriptor, so one call per copy passes it (`renders/mutations.out`, "16 copy: one call
   per copy"): checked only by reading it.

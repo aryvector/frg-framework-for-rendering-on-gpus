@@ -1380,6 +1380,7 @@ Q: A device that was never destroyed is reported inside `vkDestroyInstance`. Whi
 A: Only the one chained into the instance's `pNext`, because the lasting one was destroyed just before (`messenger_` is declared after `instance_`: Step 9's figure).
 
 **Also required.**
+
 - The instance's `pNext`: your structures in your order (`LinkExtensionStructs`, Lesson 06, Step 14), then the messenger's create info.
 - Your callback's heap copy exists before `vkCreateInstance`: the chained messenger can call it during that call.
 - A negative `vkCreateInstance` or `vkCreateDebugUtilsMessengerEXT` is `VulkanCallFailed`, naming the call.
@@ -1686,6 +1687,7 @@ Q: A priority cannot be read back from Vulkan. How does the test know `desc.queu
 A: It passes 2: the layer reports VUID 00383 only if the 2 got there. A constant 1.0 in its place would be reported by nothing.
 
 **Also required.**
+
 - Each of your structures is told apart by its `sType`, read through `VkBaseOutStructure`.
 - A Vulkan 1.3 feature structure on a GPU below 1.3 adds `Vulkan 1.3 features on a Vulkan X.Y device` to the lacking text.
 - Two of yours that are one pointer, or of a type `MayRepeatInChain` (`Core/VkNames.hpp`) says no to: `InvalidArgument`. No test catches a version that never refuses (`renders/mutations.out`, "31 create").
