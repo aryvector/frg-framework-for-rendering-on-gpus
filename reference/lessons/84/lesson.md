@@ -20,7 +20,7 @@ Commands the GPU runs or skips by a value in a buffer, read when they run: `VK_E
 value written on the GPU from an occlusion query, an object is drawn only if its box was seen, and the CPU never waits
 for the answer.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then four steps, each
 tested.
 
 @figure route
@@ -57,8 +57,8 @@ beginning conditional rendering while others may read it before every rendering 
 
 ## Step 2 · Measured: draws inside a condition {background}
 
-The triangle of [Lesson 83](lesson:83#step-2), Step 2, in each quadrant of a 64 by 64 target: draws 0 and 1 always
-run, draws 2 and 3 sit inside a condition on a buffer's first 32 bits. The program is plain Vulkan, not in your copy:
+The triangle of [Lesson 83](lesson:83#step-2), Step 2, in each quadrant of a 64 by 64 target. Draws 0 and 1 always
+run. Draws 2 and 3 sit inside a condition on a buffer's first 32 bits. The program is plain Vulkan, not in your copy:
 `renders/make.out` is its run, on validation layer 1.4.357 and the course's GPU, lavapipe (a software GPU), and
 `renders/words.out` the layer's words for each rule it reported. Its callback returns `VK_FALSE`, so every reported
 call goes on:
@@ -87,8 +87,8 @@ So work that must happen whatever the predicate says goes outside the condition,
 ### The query's count as the predicate
 
 An occluder, top-left. A box in an occlusion query, top-left behind the occluder or top-right in the open. The
-rendering ended; the query's count copied into the predicate with `vkCmdCopyQueryPoolResults`, waiting on the GPU for
-the count; a barrier, or none; the rendering begun again; and the object, bottom-left, inside a condition on the
+rendering ended. The query's count copied into the predicate with `vkCmdCopyQueryPoolResults`, waiting on the GPU for
+the count. A barrier, or none. The rendering begun again. The object, bottom-left, inside a condition on the
 predicate. A barrier makes later commands wait for earlier ones ([Lesson 26](lesson:26#step-2), Step 2): here the
 condition's read waits for the copy's write.
 
@@ -172,7 +172,7 @@ namespace, `FRG::Commands`, with a `using namespace` line above it for each othe
 `Result` and `Error`) and `FRG::Devices` (for `Device`).
 
 `ConditionalRendering.hpp` is given, with `ConditionalSupport` and the class `ConditionalRendering`. Run
-`TestEngine.bat 84` from the `frg` folder before writing anything: all 8 tests wait, each for the first function it
+`TestEngine.bat 84` from the `frg` folder before writing anything. All 8 tests wait, each for the first function it
 needs:
 
 @terminal sim/step-0.txt 4-23
@@ -308,7 +308,7 @@ A: Conditional rendering only, offset 0, no copy: 00825 where there should be no
 are built from:
 
 - **Commands the loader does not hand out.** An extension's command is asked of the device by name, as
-  `DeviceFunctions::Load` does ([Lesson 10](lesson:10#step-38), Step 38): `vkGetDeviceProcAddr`, given the `VkDevice`
+  `DeviceFunctions::Load` does ([Lesson 10](lesson:10#step-38), Step 38). `vkGetDeviceProcAddr`, given the `VkDevice`
   (`Handle()`), returns a generic function pointer to cast to the command's type, or null on a device made without the
   extension. The class keeps the two, `begin_` and `end_`, null until `Load` fills them.
 - **A failure with its reason.** `Result<T>` holds a value or an `Error` ([Lesson 10](lesson:10#step-1), Step 1).
@@ -359,10 +359,12 @@ A: A value, whose two pointers are null. "A device made without the extension ha
 Q: A version of `End` that records nothing. What happens to the test's command buffer?
 A: The command buffer ends with a condition still active. Layer 1.4.357 reports "vkEndCommandBuffer(): Ending command buffer with active conditional rendering." (`VUID-vkEndCommandBuffer-None-01978`), and, at the next begin, "vkCmdBeginConditionalRenderingEXT(): Conditional rendering is already active." (01980). Under the tests' messenger `vkEndCommandBuffer` fails, so nothing runs, and both draw tests fail with "the commands did not run: vkEndCommandBuffer(buffer)" ("9 end: records nothing"; `renders/keep/9_end_records_nothing.txt`).
 
-**Also required**, checked only by reading: `Load` checks both pointers, though on the course's GPU a device without
-the extension had neither command (`renders/make.out`, case 16; "9 load: only begin checked (passes)"); and the
-`return` after each `FRG_ASSERT`, as no test calls `Begin` or `End` on an object `Load` did not make ("9 begin: no
-null guard (passes)", "9 end: no null guard (passes)").
+**Also required**, checked only by reading:
+
+- `Load` checks both pointers, though on the course's GPU a device without the extension had neither command
+  (`renders/make.out`, case 16; "9 load: only begin checked (passes)").
+- The `return` after each `FRG_ASSERT`, as no test calls `Begin` or `End` on an object `Load` did not make ("9 begin:
+  no null guard (passes)", "9 end: no null guard (passes)").
 
 **Write** `ConditionalRendering::Load`, `Begin` and `End`.
 
@@ -434,7 +436,7 @@ A: `written` is 0 and 4008636142: box 1's 0 overwrote box 0's 64, and offset 4 k
 Q: A version that copies 64-bit results. What are `written`, `px[5]` and `px[6]`?
 A: The right ones, `written` 64 and 0, `px[5]` 64 and `px[6]` 0: box 0's 64-bit result writes 64 and then 0 over offset 4. But layer 1.4.357 reports the second copy, "vkCmdCopyQueryPoolResults(): dstOffset (4) is not a multiple of 8." (`VUID-vkCmdCopyQueryPoolResults-flags-00823`), and the test fails on any validation error. The same test fails ("10 copy: 64-bit").
 Q: A version that leaves out `VK_QUERY_RESULT_WAIT_BIT`. What can `written[0]` be?
-A: 64 or 4008636142. Without the flag, a copy of a count that is not ready yet writes nothing, so `written[0]` keeps the four `0xEE` bytes, 0xEEEEEEEE, and "A predicate written from an occlusion query decides a draw with no CPU read" fails on `written[0] == 64u`. If the count is ready when the copy runs, it is 64 and every test passes. Here it was 4008636142 in all 10 runs of that change alone (`renders/nowait.out`, `renders/keep_nowait/`), but whether the count is ready in time is the GPU's timing, which no test controls, so the flag is the rule.
+A: 64 or 4008636142. Without the flag, a copy of a count that is not ready yet writes nothing. So `written[0]` keeps the four `0xEE` bytes, 0xEEEEEEEE, and "A predicate written from an occlusion query decides a draw with no CPU read" fails on `written[0] == 64u`. If the count is ready when the copy runs, it is 64 and every test passes. Here it was 4008636142 in all 10 runs of that change alone (`renders/nowait.out`, `renders/keep_nowait/`). But whether the count is ready in time is the GPU's timing, which no test controls, so the flag is the rule.
 
 **Also required.** The barrier is checked only by reading (Step 4, case 9; "10 copy: no barrier (passes)").
 
@@ -489,9 +491,14 @@ conditional rendering; elsewhere they are skipped, and say so.
 10, were run through `TestEngine.bat 84` (`renders/mutations.py`, `renders/mutations.out`; each run's whole output
 is in `renders/keep/`). 22 fail at least one test. Four of them break the support and show "5 of 6 passing": the
 first test fails, and the two draw tests, told the GPU lacks conditional rendering, are skipped. The 6 marked
-"(passes)" pass all 8, and each breaks a rule the steps call "checked only by reading": the features asked without
-the extension (Step 7), the numbers in a message (Step 8), `Load` checking only the begin, and the `return` of each
-guard (Step 9), and the barrier (Step 10). "10 copy: no wait (timing)" failed in this run and in all 10 runs of it
+"(passes)" pass all 8. Each breaks a rule the steps call "checked only by reading":
+
+- the features asked without the extension (Step 7);
+- the numbers in a message (Step 8);
+- `Load` checking only the begin, and the `return` of each guard (Step 9);
+- the barrier (Step 10).
+
+"10 copy: no wait (timing)" failed in this run and in all 10 runs of it
 alone (`renders/nowait.out`); it is marked (timing) because whether it fails is the GPU's timing (Step 10). The kept
 runs' log lines name `Reference.cpp`, the file the reference engine's code was in; in your own run they name your
 own files.

@@ -20,7 +20,7 @@ The rasterizer itself covering every pixel a triangle touches, or only the pixel
 `ConservativeRasterization.cpp`: what the device supports, the rules of the state as a check, the state, and a CPU
 model of both modes to check a GPU's pixels against.
 
-**Time:** about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each
+**Time:** about ninety minutes. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -36,10 +36,10 @@ tested.
 touches at all, for light tiles and voxels, and wrote that test in its own shaders, by separating [[axes]]. The
 extension `VK_EXT_conservative_rasterization` asks the rasterizer to do it instead.
 
-**Where it sits.** The extension gives the rasterizer two new modes. The first is **overestimation**. In the words of
-the extension's appendix to the specification (Vulkan-Docs 1.4.357, the edition every quotation here is from): "if
-any part of the primitive, including its edges, covers any part of the rectangular pixel area, including its sides,
-then a fragment is generated with all coverage samples turned on". Coverage samples are the points of a pixel the
+**Where it sits.** The extension gives the rasterizer two new modes. The first is **overestimation**. Every quotation
+here is from Vulkan-Docs 1.4.357. In the words of the extension's appendix to the specification: "if any part of the
+primitive, including its edges, covers any part of the rectangular pixel area, including its sides, then a fragment
+is generated with all coverage samples turned on". Coverage samples are the points of a pixel the
 rasterizer tests ([Lesson 25](lesson:25#step-5), Step 5); with one sample, the centre.
 
 The second is **underestimation**: "fragments are only generated if the rectangular pixel area is fully covered by the
@@ -273,10 +273,13 @@ VkPipelineRasterizationConservativeStateCreateInfoEXT state =
 ```
 
 **The contract.** `DISABLED` gives no problems, whatever else is passed. Otherwise every rule broken adds its own
-problem and none stops the others: without the extension, one naming `VK_EXT_conservative_rasterization`; an extra
-size not both at least 0 and at most the maximum, one containing "01769", in the trace's words; `UNDERESTIMATE`
-without `primitiveUnderestimation`, one containing "underestimation" and that property's name; a point or line
-topology without `conservativePointAndLineRasterization`, one containing that name and "08892".
+problem and none stops the others:
+
+- without the extension, one naming `VK_EXT_conservative_rasterization`;
+- an extra size not both at least 0 and at most the maximum, one containing "01769", in the trace's words;
+- `UNDERESTIMATE` without `primitiveUnderestimation`, one containing "underestimation" and that property's name;
+- a point or line topology without `conservativePointAndLineRasterization`, one containing that name and "08892".
+
 `ConservativeState` sets the `sType`, the mode and the extra size as given, with `pNext` null and `flags` 0.
 
 More cases, on the tests' device that offers everything with a maximum of 0.75 unless the row says otherwise:
@@ -346,8 +349,8 @@ uint32_t n = CountCovered(needle, 32u, 32u, VK_CONSERVATIVE_RASTERIZATION_MODE_O
 n = CountCovered(needle, 32u, 32u, VK_CONSERVATIVE_RASTERIZATION_MODE_OVERESTIMATE_EXT, 0.25f);   // n: 56
 ```
 
-**The contract.** `OverestimateCovers` is true when no [[axis]] of the five separates the triangle from the square, the
-square being pixel (x, y) grown by `grow` at each side, from (x - grow, y - grow) to (x + 1 + grow, y + 1 + grow).
+**The contract.** `OverestimateCovers` is true when no [[axis]] of the five separates the triangle from the square. The
+square is pixel (x, y) grown by `grow` at each side, from (x - grow, y - grow) to (x + 1 + grow, y + 1 + grow).
 `UnderestimateCovers` is true when all four corners of the pixel are inside, a corner on an edge counting as inside.
 `CountCovered` asks the mode's function once for each pixel with x below `width` and y below `height`, and gives 0 for
 `DISABLED`, which this model does not cover.

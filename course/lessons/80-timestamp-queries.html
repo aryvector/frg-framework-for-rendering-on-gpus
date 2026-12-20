@@ -92,7 +92,7 @@ match, and only the exporter knows its own.</p></details>
 <p>How long the GPU took for a piece of work, measured on the GPU itself: a timestamp written before the work and one
 after it, read back once the work has run. Measured first, on the course's GPU; then <code>Timestamps.cpp</code>: ticks to
 nanoseconds, the device's timer, a timer of regions, a read that never waits, and the numbers that cannot be real.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then five steps, each
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then five steps, each
 tested.</p>
 <div class="fig"><!-- diagram:l80-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -139,7 +139,7 @@ tested.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>What it is for.</strong> A frame is slow, and the question is which part of it. A clock on the CPU around a submission
 measures the submission, the wait and the work together. A profiler wants the work alone, pass by pass: the shadow
-pass took 2 ms, the lighting 5. The GPU can say, because it has a counter of its own that it can write down.</p>
+pass took 2 ms, the lighting 5. The GPU can say, because it has a counter of its own it can write down.</p>
 <p><strong>Where it sits.</strong> Three new words, one at a time.</p>
 <p>A <strong>timestamp</strong> is the value of the GPU's counter at one moment, written by a command, <code>vkCmdWriteTimestamp2</code>,
 recorded in a command buffer like any other. It is written when the GPU runs that command, not when you record it.</p>
@@ -221,7 +221,7 @@ nothing; at <code>VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT</code>, for all the wor
 synchronization scope is limited to operations on the <span class="no-term">pipeline</span> stage specified by stage". It may come later
 ("Implementations may write the timestamp at any stage that is logically later than stage"), never earlier. As a
 timestamp's stage, <code>TOP_OF_PIPE</code> is "equivalent to VK_PIPELINE_STAGE_2_NONE in the first scope" (the first scope: the
-earlier work that is waited for), and <code>BOTTOM_OF_PIPE</code> "is equivalent to VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT with
+earlier work that is waited for). <code>BOTTOM_OF_PIPE</code> "is equivalent to VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT with
 VkAccessFlags2 set to 0 when specified in the first synchronization scope". A note on the same page says "The TOP and
 BOTTOM <span class="no-term">pipeline</span> stages are legacy, and applications should prefer VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT and
 VK_PIPELINE_STAGE_2_NONE" (Vulkan-Docs 1.4.357); they are still valid, and the framework's header names them.
@@ -234,11 +234,12 @@ VK_PIPELINE_STAGE_2_NONE" (Vulkan-Docs 1.4.357); they are still valid, and the f
 <div class="bite" id="step-2" data-title="Step 2 · Measured: the timer, and one dispatch ten times">
 <h3><span class="num">Step 2</span>Measured: the timer, and one dispatch ten times</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The course's GPU's timer, then a compute dispatch of 262144 invocations, each running a thousand steps of arithmetic
-on its own float, timed ten times between a <code>TOP_OF_PIPE</code> and a <code>BOTTOM_OF_PIPE</code> timestamp; then with fewer and more
-steps (<a href="renders/80/measure80.cpp"><code>renders/measure80.cpp</code></a>, run by <a href="renders/80/make.py"><code>renders/make.py</code></a>; its output is <a href="renders/80/make.out"><code>renders/make.out</code></a>, the layer's words
-<a href="renders/80/words.out"><code>renders/words.out</code></a>). It ran on lavapipe (llvmpipe (LLVM 21.1.7, 256 bits), a GPU in software; Vulkan 1.4.318) with
-validation layer 1.4.357, built with MSVC 19.51; its own messenger returns <code>VK_FALSE</code>, so a reported call goes on.</p>
+<p>The timer of the course's GPU, then a compute dispatch of 262144 invocations, each running a thousand steps of
+arithmetic on its own float. Timed ten times between a <code>TOP_OF_PIPE</code> and a <code>BOTTOM_OF_PIPE</code> timestamp, then with
+fewer and more steps (<a href="renders/80/measure80.cpp"><code>renders/measure80.cpp</code></a>, run by <a href="renders/80/make.py"><code>renders/make.py</code></a>; its output is <a href="renders/80/make.out"><code>renders/make.out</code></a>, the layer's
+words <a href="renders/80/words.out"><code>renders/words.out</code></a>). It ran on lavapipe (llvmpipe (LLVM 21.1.7, 256 bits), a GPU in software;
+Vulkan 1.4.318) with validation layer 1.4.357, built with MSVC 19.51; its own messenger returns <code>VK_FALSE</code>, so a
+reported call goes on.</p>
 <pre><code>1. the device's timer:
     timestampPeriod 1 ns a tick; timestampComputeAndGraphics 1
     queue family 0: timestampValidBits 64
@@ -255,11 +256,11 @@ one dispatch, 262144 invocations, timed from TOP_OF_PIPE to BOTTOM_OF_PIPE:
     2000 steps an invocation: 47.28 ms, the fastest of 5
     the layer: nothing</code></pre>
 <p>Two more words, read off line 3. <strong>timestampValidBits</strong> is how many bits of the counter count, given for each queue
-family (<a href="06-device-and-features.html#step-2">Lesson 06</a>, Step 2: a group of the GPU's queues that do the same kinds of work); past its top
+family (<a href="06-device-and-features.html#step-2">Lesson 06</a>, Step 2: a group of the GPU's queues that do the same kinds of work). Past its top
 "the timestamp value must wrap back to zero". Here a tick is a nanosecond, and all 64 bits count.
 <code>timestampComputeAndGraphics 1</code> on line 2 is the device's promise that every graphics and compute queue writes
 timestamps of at least 36 bits; the framework reads each family's own bits instead. After each case, <code>the layer:</code>
-lists what validation layer 1.4.357 reported during it: <code>nothing</code> means it reported nothing.</p>
+lists what validation layer 1.4.357 reported during it, or <code>nothing</code>.</p>
 <p>The same dispatch took 24.00 to 40.57 ms, the slowest 1.7 times the fastest, with nothing in the program changed. Why
 was not looked into; lavapipe runs on the machine's 12 logical processors (the last line of <code>make.out</code>), which every
 other program on it shares. A single time says little; an average says more (Step 11). More steps took more time,
@@ -300,8 +301,8 @@ type may "either wrap or saturate". One exception, in the 1.4.357 specification:
 enabled, for an unsigned integer query, the 32-bit result value must be equal to the 32 least significant bits of the
 equivalent 64-bit result value." The measurement did not enable that feature.</p></details>
 <p>At 1 ns a tick the low 32 bits go round every 4.29 seconds, so a region of about 24 ms crosses their top about once in
-178 runs (arithmetic): the program runs the region until one does, and here the 3rd did. Its end, 8657320, is below
-its begin, 4279490216:</p>
+178 runs (arithmetic). The program runs the region until one does; here the 3rd did. Its end, 8657320, is below its
+begin, 4279490216:</p>
 <div class="fig"><!-- diagram:l80-wrap -->
 <svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l80-wrap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -324,9 +325,13 @@ timestamps is taken modulo 2 to the power of the valid bits.</p>
 <div class="bite" id="step-4" data-title="Step 4 · Measured: stages, resets, queries never written, a first dispatch">
 <h3><span class="num">Step 4</span>Measured: stages, resets, queries never written, a first dispatch</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>A heavy dispatch, then two timestamps, at <code>TOP_OF_PIPE</code> and at <code>ALL_COMMANDS</code>, then a light one; timestamps written
-into a pool that was never reset; four queries reset and only two written; two dispatches with nothing between them;
-and the first dispatch of a new pipeline:</p>
+<ul>
+<li>A heavy dispatch, then two timestamps, at <code>TOP_OF_PIPE</code> and at <code>ALL_COMMANDS</code>, then a light one.</li>
+<li>Timestamps written into a pool that was never reset.</li>
+<li>Four queries reset and only two written.</li>
+<li>Two dispatches with nothing between them.</li>
+<li>The first dispatch of a new pipeline.</li>
+</ul>
 <pre><code>6. the stage a timestamp is written at:
     after the heavy dispatch, written at TOP_OF_PIPE: 103.39 ms from the first stamp
     after the heavy dispatch, at ALL_COMMANDS: 103.45 ms
@@ -355,8 +360,8 @@ and the first dispatch of a new pipeline:</p>
   <code>VUID-vkCmdWriteTimestamp2-None-03864</code> from the layer (1.4.357), "All queries used by the command must be
   unavailable" (<a href="renders/80/words.out"><code>renders/words.out</code></a>).</li>
 <li><strong>Never written.</strong> Queries 2 and 3, reset but never written: <code>VK_NOT_READY</code>, availability 0, and their values left
-  as they were, 7 and 7 (the program put 7 there before the read). The availability is what tells a time from whatever
-  was in memory.</li>
+  as they were, 7 and 7 (the program put 7 there before the read). The availability tells a time from whatever was in
+  memory.</li>
 <li><strong>Two dispatches.</strong> The second began as the first ended, at 31.85 ms (to two decimals): here regions in one
   command buffer did not overlap, so their times add up.</li>
 <li><strong>The first dispatch of a pipeline.</strong> One group around a pipeline's first dispatch took 5.85 ms; the same group
@@ -366,7 +371,7 @@ and the first dispatch of a new pipeline:</p>
   its pipeline once, untimed, before them.</li>
 </ul>
 <details><summary>Deeper: the stage chosen, and regions that overlap</summary><p>On a GPU that overlaps its work, a <code>TOP_OF_PIPE</code> begin may be written while earlier work is still running, so the
-region counts the end of that work too; a begin at <code>ALL_COMMANDS</code> would wait for it: exact, at the price of the
+region counts the end of that work too. A begin at <code>ALL_COMMANDS</code> would wait for it: exact, at the price of the
 overlap. The framework takes the first. On such a GPU two regions may overlap, and their sum is more than the time
 they took; <code>RegionsAreDisjoint</code>, given in the header, tells from four raw timestamps whether two regions overlapped.
 The layer's whole message for a query not reset, from a run of the tests, is in <a href="renders/80/keep/reset_half.txt"><code>renders/keep/reset_half.txt</code></a>; fixit
@@ -624,7 +629,7 @@ and a <code>std::string</code> into a new <code>std::string</code>.</p></details
 <div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;GpuTimer&gt; Create(const Devices::Device&amp; device, uint32_t regions, const TimestampProperties&amp; props);   void Reset(VkCommandBuffer cmd) const;   void Begin(VkCommandBuffer cmd, uint32_t region) const;   void End(VkCommandBuffer cmd, uint32_t region) const;   VkQueryPool Handle() const noexcept;   uint32_t Regions() const noexcept;   void operator()(VkQueryPool handle) const noexcept;</code></div>
 <p>A <code>GpuTimer</code> owns one timestamp query pool with room for a number of regions, each a stretch of GPU work to time.
 Region r is queries 2r, its begin, and 2r + 1, its end: a query's place in the pool comes from its region's number,
-so nothing else is kept for it.</p>
+so nothing else is kept.</p>
 <p>Four things it is built from, each met before:</p>
 <ul>
 <li><strong>The pool's owner.</strong> A <code>UniqueHandle</code> (<a href="01-unique-handle.html#step-5">Lesson 01</a>, Step 5) calls its deleter once, when the timer
@@ -658,9 +663,9 @@ timer's last" and records nothing. <code>Handle()</code> gives the pool, <code>R
 <code>vkDestroyQueryPool</code> only when it holds both a pool and a device.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>timer.Begin(cb, 2u)</code>, recorded after <code>timer.Reset(cb)</code> on this timer of 2 regions. What happens?</p><details><summary>The answer</summary><p>One assertion, "a region past the timer's last", and nothing is recorded: the layer, which checks each command as it is recorded, says nothing.</p></details></li><li><p>The same with a <code>Begin</code> that does not check the region.</p><details><summary>The answer</summary><p>No assertion; the timestamp goes to query 4 of a pool of 4, and the layer (1.4.357) reports <code>VUID-vkCmdWriteTimestamp2-query-04903</code>, "query (4) is not lower than the number of queries (4)". The test of a region past the last, with a timer of 3, fails with the same words for query 6 ("begin: no check"; <a href="renders/80/keep/begin_no_check.txt"><code>renders/keep/begin_no_check.txt</code></a>).</p></details></li><li><p><code>GpuTimer::Create(device, 0u, *t)</code>?</p><details><summary>The answer</summary><p><code>InvalidArgument</code>, "a timer of 0 regions".</p></details></li><li><p>Region 1, begun and ended after a reset. Which queries are available once it has run?</p><details><summary>The answer</summary><p>2 and 3; 0 and 1 are not.</p></details></li></ol></div>
 <p><strong>Also required.</strong>
-- Checked only by reading, because every test passes without them here: the two stages (Step 4: the commands ran one
-  after another), the properties kept (the course's GPU's timer is the defaults'), the failure of <code>vkCreateQueryPool</code>
-  returned, and the deleter's device check (<a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>, the "(passes)" lines).
+- Checked only by reading, because every test passes without them here: the two stages, the properties kept, the
+  failure of <code>vkCreateQueryPool</code> returned, and the deleter's device check (<a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>, the "(passes)"
+  lines). Here the commands ran one after another (Step 4); the timer of the course's GPU is the defaults'.
 - <code>noexcept</code> on the deleter's call operator, <code>Handle</code> and <code>Regions</code>, as in the header: MSVC 19.51 refuses a definition
   without it, "error C2382: 'Timer::Regions': redefinition; different exception specifications" (a small class of the
   same shape).</p>
@@ -760,12 +765,12 @@ stride of 16. Region k: <code>ElapsedNanoseconds</code> (Step 7) of words 4k and
 <details><summary>Deeper: the two limits on when to read</summary><p><strong>After a reset has run.</strong> In a new pool "each query is in an uninitialized state and must be reset before it is
 used", and <code>VUID-vkGetQueryPoolResults-None-09401</code> says "All queries used by the command must not be uninitialized".
 No run here tried it. <strong>After the frame's fence, for a timer used again.</strong> A query written in an earlier frame stays
-available, with that frame's value, "until ... the vkCmdResetQueryPool command executes on a queue"; before that, "a
+available, with that frame's value, "until ... the vkCmdResetQueryPool command executes on a queue". Before that, "a
 stale value could be returned from a previous use of the query".</p></details>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Region 0 written whole, region 1 begun and never ended. What does <code>Read</code> give?</p><details><summary>The answer</summary><p>A time for region 0, nothing for region 1: its end's availability is 0. A version that looks only at the begin's availability gives region 1 a number, read from a query never written; one that looks at neither does the same ("read: availability of begin only", "read: availability ignored").</p></details></li><li><p><code>VK_NOT_READY</code> treated as an error. What does the first <code>Read</code> above give?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>: region 1's queries are unavailable, so the call returns <code>VK_NOT_READY</code>. Two tests fail ("read: not ready an error").</p></details></li><li><p>The begin and the end swapped in the call of <code>ElapsedNanoseconds</code>. What is region 0's time?</p><details><summary>The answer</summary><p>About 1.8 × 10^19 ns: the end minus the begin, the wrong way round, wraps at 64 bits. Both regions come out near 2^64, the longer one lower, so the test that compares one group with 65,535 fails ("read: begin and end swapped" in <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>Which word is region 1's end's availability?</p><details><summary>The answer</summary><p>Word 7: 4 × 1 + 3.</p></details></li></ol></div>
-<p><strong>Also required.</strong> No <code>VK_QUERY_RESULT_WAIT_BIT</code>: on the course's GPU a read asked to wait for a query never written
-returned all the same, so a read that waits passes every test here ("read: waits (passes)";
-<a href="renders/80/keep/read_waits_passes.txt"><code>renders/keep/read_waits_passes.txt</code></a>): checked only by reading. One entry a region, no more: one too many is caught
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Region 0 written whole, region 1 begun and never ended. What does <code>Read</code> give?</p><details><summary>The answer</summary><p>A time for region 0, nothing for region 1: its end's availability is 0. A version that looks only at the begin's availability gives region 1 a number, read from a query never written. One that looks at neither does the same ("read: availability of begin only", "read: availability ignored").</p></details></li><li><p><code>VK_NOT_READY</code> treated as an error. What does the first <code>Read</code> above give?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>: region 1's queries are unavailable, so the call returns <code>VK_NOT_READY</code>. Two tests fail ("read: not ready an error").</p></details></li><li><p>The begin and the end swapped in the call of <code>ElapsedNanoseconds</code>. What is region 0's time?</p><details><summary>The answer</summary><p>About 1.8 × 10^19 ns: the end minus the begin, the wrong way round, wraps at 64 bits. Both regions come out near 2^64, the longer one lower, so the test that compares one group with 65,535 fails ("read: begin and end swapped" in <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>Which word is the availability of region 1's end?</p><details><summary>The answer</summary><p>Word 7: 4 × 1 + 3.</p></details></li></ol></div>
+<p><strong>Also required.</strong> No <code>VK_QUERY_RESULT_WAIT_BIT</code>, checked only by reading. On the course's GPU a read asked to wait
+for a query never written returned anyway. So a read that waits passes every test here ("read: waits (passes)";
+<a href="renders/80/keep/read_waits_passes.txt"><code>renders/keep/read_waits_passes.txt</code></a>). One entry a region, no more: one too many is caught
 ("read: one entry too many").</p>
 <p><strong>Write</strong> <code>Read</code>.</p>
 <details><summary>Need a reminder? std::optional</summary><p>A <code>std::optional&lt;double&gt;</code> holds a <code>double</code> or nothing. <code>std::vector&lt;std::optional&lt;double&gt;&gt; v(3)</code> holds three that are
@@ -798,8 +803,8 @@ words start?</p></div><div class="frg-reveal-stage" data-hold="Hold for question
 <h3><span class="num">Step 11</span>The numbers</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>std::vector&lt;std::string&gt; ValidateTimings(const std::vector&lt;TimedRegion&gt;&amp; regions, double frameNanoseconds);   double SmoothedEstimate(std::optional&lt;double&gt; previous, double sample, double alpha) noexcept;</code></div>
 <p>Two small things a profiler needs once it has times. <code>ValidateTimings</code> lists the regions of a frame whose times
-cannot be real: at or below 0 (most likely a query never written, read as whatever was there), or longer than the
-frame they are in (most likely a wrap mishandled). <code>SmoothedEstimate</code> blends each new sample into a running average,
+cannot be real: at or below 0, or longer than their frame. The first is most likely a query never written, read as
+whatever was there; the second, a wrap mishandled. <code>SmoothedEstimate</code> blends each new sample into a running average,
 so a profiler can show a steady number from times that jump from frame to frame (Step 2).</p>
 <p>One new word: an <strong>exponential <span class="no-term">moving</span> average</strong>. Each new sample <span class="no-term">moves</span> the average <code>alpha</code> of the way towards
 itself. With an <code>alpha</code> below 1, old samples fade but never weigh nothing; an <code>alpha</code> of 1 replaces the average. A
@@ -811,10 +816,11 @@ std::vector&lt;std::string&gt; p = ValidateTimings(frame, 16'000'000.0);
 double s = SmoothedEstimate(std::nullopt, 8.0, 0.1);          // s: 8: the first sample, as it is
 s = SmoothedEstimate(s, 18.0, 0.1);                           // s: 9: a tenth of the way from 8 to 18
 </code></pre>
-<p><strong>The contract.</strong> For each region in order: at or below 0 ns, "NAME: not a duration; the query was probably never
-written"; otherwise, longer than the frame, "NAME: longer than the frame containing it; suspect a counter wrap";
-otherwise nothing. <code>SmoothedEstimate</code>: with no <code>previous</code>, the sample; otherwise <code>previous + alpha * (sample -
-previous)</code>.</p>
+<p><strong>The contract.</strong> For each region in order:
+- at or below 0 ns, "NAME: not a duration; the query was probably never written";
+- otherwise, longer than the frame, "NAME: longer than the frame containing it; suspect a counter wrap";
+- otherwise nothing.</p>
+<p><code>SmoothedEstimate</code>: with no <code>previous</code>, the sample; otherwise <code>previous + alpha * (sample - previous)</code>.</p>
 <p>Two more cases: an empty list gives an empty list; a region at or below 0 is not also compared with the frame. (A
 time of exactly 0 can be real work shorter than a tick: hence "probably".)</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>&gt;=</code> in place of <code>&gt;</code>, against the frame. What does <code>ValidateTimings({{"gbuffer", 16'000'000.0}}, 16'000'000.0)</code> give?</p><details><summary>The answer</summary><p>"gbuffer: longer than the frame containing it; suspect a counter wrap", where the right code gives nothing: a region exactly as long as its frame is plausible. The test of plausible timings fails ("timings: frame itself too long").</p></details></li><li><p><code>&lt; 0.0</code> in place of <code>&lt;= 0.0</code>. What is <code>p</code> above?</p><details><summary>The answer</summary><p>One line, the lights': the sky's 0 passes as a time.</p></details></li><li><p>The first sample blended with 0, as <code>alpha * sample</code>. What is the first <code>s</code>?</p><details><summary>The answer</summary><p>0.8, a tenth of the first frame's time.</p></details></li><li><p><code>SmoothedEstimate(8.0, 18.0, 1.0)</code>?</p><details><summary>The answer</summary><p>18: an <code>alpha</code> of 1 replaces the average.</p></details></li></ol></div>
@@ -882,20 +888,27 @@ TestEngine.bat 80 upto
 <p>and the second "857 of 857 passing", with 7 GPU tests of earlier lessons skipped on the course's GPU, each saying why.
 Six of this lesson's tests need a GPU; on a GPU whose queue writes no timestamps, five are skipped, and say so.</p>
 <details><summary>Deeper: how the GPU tests record</summary><p>Four of the six record commands. Each records its command buffer once without submitting it first (the test of a
-region past the last never submits it at all): a timer that asserts, or writes past its pool, fails the test there,
-with the layer's words. The tests' messenger returns <code>VK_TRUE</code>, so the layer also stops each call
+region past the last never submits it). So a timer that asserts, or writes past its pool, fails the test there, with
+the layer's words. The tests' messenger returns <code>VK_TRUE</code>, so the layer also stops each call
 it reports, and the GPU is never handed a write past the pool.</p></details>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>34 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 7 to 11,
 were run through <code>TestEngine.bat 80</code> (<a href="renders/80/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>). 25 are caught, and none
-crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading: a family of 0
-bits accepted, the bits always 64, the period always 1, the properties not kept, a begin at <code>BOTTOM_OF_PIPE</code>, an end
-at <code>TOP_OF_PIPE</code>, a read that waits, a failed <code>vkCreateQueryPool</code> not returned, a deleter without its device check.
-Two of the 25 are shifts C++ leaves undefined, a 32-bit 1 and a shift by 64: they were caught as MSVC 19.51 built them
+crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:
+- a family of 0 bits accepted;
+- the bits always 64;
+- the period always 1;
+- the properties not kept;
+- a begin at <code>BOTTOM_OF_PIPE</code>;
+- an end at <code>TOP_OF_PIPE</code>;
+- a read that waits;
+- a failed <code>vkCreateQueryPool</code> not returned;
+- a deleter without its device check.</p>
+<p>Two of the 25 are shifts C++ leaves undefined, a 32-bit 1 and a shift by 64: they were caught as MSVC 19.51 built them
 (<a href="renders/80/keep/elapsed_a_32_bit_1.txt"><code>renders/keep/elapsed_a_32_bit_1.txt</code></a>, <a href="renders/80/keep/elapsed_64_bits_shifted_too.txt"><code>renders/keep/elapsed_64_bits_shifted_too.txt</code></a>), which another compiler may
 not. The kept runs' log lines name <code>Reference.cpp</code>, the file the reference engine's code was in; in your own run they
 name your own files.</p></details>
-<div class="box"><span class="box-title">At work</span><p>A profiler overlay in a renderer is this lesson's timer, one region a pass, read a frame or two late so it never waits:
-each frame's command buffer resets and writes its own pool, and the times shown are averages. Vendors' profilers go
+<div class="box"><span class="box-title">At work</span><p>A profiler overlay in a renderer is this lesson's timer, one region a pass, read a frame or two late so it never waits.
+Each frame's command buffer resets and writes its own pool, and the times shown are averages. Vendors' profilers go
 further, with each draw's time and the hardware's own counters; the timestamps are what a program can measure for
 itself, on any GPU whose queue writes timestamps.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>

@@ -17,12 +17,12 @@ hint, say how many bytes an indexed indirect command is.
 
 @outcome
 Two apps whose draws are read from a buffer, on your framework, and `RunApps` checks both. App A is a field of houses
-seen from above: a compute pass decides what stands on each of 144 plots and writes how many houses of each kind there
-are straight into the commands, and three indirect draws, one a kind, draw whatever it counted; the CPU never learns
-the numbers. App B is a city skyline at dusk: 64 buildings and the ground, 65 commands, drawn by one call. In both,
-every shape comes from one shared pool of vertices and indices, and each command says which part of it to draw.
+seen from above. A compute pass decides what stands on each of 144 plots and writes the number of houses of each kind
+straight into the commands. Three indirect draws, one a kind, draw whatever it counted; the CPU never learns the
+numbers. App B is a city skyline at dusk: 64 buildings and the ground, 65 commands, drawn by one call. In both, every
+shape comes from one shared pool of vertices and indices, and each command says which part of it to draw.
 
-**Time:** about three and a half hours: ten minutes of warm-up, thirty of reading with measurements, then thirteen
+**Time:** about three and a half hours. Ten minutes of warm-up, thirty of reading with measurements, then thirteen
 steps over two apps, each run.
 
 @figure route
@@ -66,10 +66,10 @@ first vertex, 0 to 5. A command says where its indices begin, `firstIndex`, and 
 
 @figure indexed
 
-Each number gives its own wrong shape: `vertexOffset` 0 drew vertices 0 to 5, the same 455 pixels as Step 2's wrong
-`firstVertex`; `firstIndex` 0 read 0 1 2 0 1 2, the triangle's indices and then the [[quad]]'s first three, each plus
-3: vertices 3, 4, 5 twice, half the [[quad]], 351. Indices counted from their mesh's own first vertex let the same
-index data serve wherever the mesh lands in the pool.
+Each number gives its own wrong shape. `vertexOffset` 0 drew vertices 0 to 5, the same 455 pixels as Step 2's wrong
+`firstVertex`. `firstIndex` 0 read 0 1 2 0 1 2, the triangle's indices and then the [[quad]]'s first three, each plus
+3: vertices 3, 4, 5 twice, half the [[quad]], 351. Indices counted from their mesh's own first vertex let
+the same index data serve wherever the mesh lands in the pool.
 
 ## Step 4 · Measured: a count read from a buffer {background}
 
@@ -90,9 +90,9 @@ and numbers in those commands written by the GPU. Each app takes one as its cent
 **App A, a field of houses.** A village seen from above: 144 plots, 12 by 12, and on each a cottage, a barn, a tower
 or nothing. A compute pass looks at every plot once. For each house it adds one to its kind's count, and that count is
 the `instanceCount` of the kind's draw command, in the buffer the draw will read. Then three indexed indirect draws,
-one a kind, each draw as many [[instances]] of its house as the pass counted: 49 cottages, 32 barns and 11 towers for
-the README's seed, numbers the CPU never sees. Which plot each [[instance]] stands on comes from a list the pass fills
-beside the counts, one list a kind, found through the command's `firstInstance`:
+one a kind, each draw as many [[instances]] of its house as the pass counted. The README's seed gives 49 cottages,
+32 barns and 11 towers, numbers the CPU never sees. Which plot each [[instance]] stands on comes from a list
+the pass fills beside the counts, one list a kind, found through the command's `firstInstance`:
 
 @figure counts
 
@@ -102,8 +102,8 @@ picture.
 
 **App B, a city skyline.** A city at dusk, 64 buildings on a dark ground. Every one of them is a command, 65 with the
 ground's, and the whole city is one call, `vkCmdDrawIndexedIndirect` with a `drawCount` of 65. A command chooses a
-shape, one of four meshes in the pool, by its `firstIndex`, `indexCount` and `vertexOffset`, and a building by its
-`firstInstance`, which the vertex shader uses to find the building's place, size and colour in a table:
+shape, one of four meshes in the pool, by its `firstIndex`, `indexCount` and `vertexOffset`. It chooses a building by
+its `firstInstance`; the vertex shader uses that to find the building's place, size and colour in a table:
 
 @figure multidraw
 
@@ -115,23 +115,26 @@ uses it. "Multi-draw" in this lesson is the indirect kind: many commands, in a b
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's reference framework,
 on Windows 11 with lavapipe (a software GPU) and validation layer 1.4.357. The mistakes are `renders/variants/*.patch`;
-what each run printed, less the Why and Hint paragraphs, is in `renders/appvariants.out`. A mistake shows in one of
-three ways: `RunApps` stops at stage 3, when the compiled shader lacks what the spec looks for; at stage 4, when the
-app's own check fails `Setup` or the layer reported an error (the framework's messenger logs each report and lets the
-call go on, so the frame is still drawn, and the run then fails on the count of errors); or at stage 5, on the checks
-of the picture that read what the mistake changed. "11 of 14" means 11 of the app's 14 checks pass. Each build step's
-By-hand answers name these runs.
+what each run printed, less the Why and Hint paragraphs, is in `renders/appvariants.out`. A mistake stops `RunApps`
+at one of three stages:
+
+- stage 3, when the compiled shader lacks what the spec looks for;
+- stage 4, when the app's own check fails `Setup` or the layer reported an error. The framework's messenger logs
+  each report and lets the call go on, so the frame is still drawn, and the run then fails on the count of errors;
+- stage 5, on the checks of the picture that read what the mistake changed.
+
+"11 of 14" means 11 of the app's 14 checks pass. Each build step's By-hand answers name these runs.
 
 For the runs that stop at stage 4 with a picture, `renders/compare.out` compares that picture with the finished app's,
-pixel by pixel, and checks it as stage 5 would have; its `reference-a` and `reference-b` are the finished apps'
+pixel by pixel, and checks it as stage 5 would have. Its `reference-a` and `reference-b` are the finished apps'
 pictures, not in your copy. A barrier left out (a07 to a09) changes no pixel here, and only stage 4 catches it: likely
 because lavapipe runs one command after another, which this page does not measure. Two runs pass every stage, b06 and
 b11; Steps 18 and 19 say why.
 
 Two runs are races, a01 and a02: the three kinds write into one list at the same time, and which plot each entry
 keeps depends on the order the invocations happened to run in. Run three times each (`renders/races.out`), a01 failed
-4, 4 and 3 of the 14 checks and a02 6, 4 and 4: which checks fail differs from run to run, and "Every house has a
-plot of its own" fails in every one.
+4, 4 and 3 of the 14 checks and a02 6, 4 and 4. Which checks fail differs from run to run; "Every house has a plot of
+its own" fails in every one.
 
 @details Deeper: all 38 runs
 | Run | Lesson | The change | Where `RunApps` stops | The checks that fail |
@@ -176,10 +179,15 @@ plot of its own" fails in every one.
 | b14 | 45 | the depth image at one sample | stage 4 | validation errors at the rendering and the draw |
 
 The lessons are those each mistake belongs to: this lesson's (83), and the older ones the apps use. Every check of
-both apps fails for at least one mistake aimed at it. The pictures of the stage-4 runs (`renders/compare.out`): a07 to
-a10 differ from the finished app's in 0 of 262,144 pixels; b02 in 54,643, and only "The tallest spire has its
-point" would fail; b13 in 8,353, and only the smoothed edge would fail; b14 in 161,674, and five of the six
-would fail. That a10 drew all three commands is this GPU's choice: Vulkan says nothing of what a call that breaks a
+both apps fails for at least one mistake aimed at it. The pictures of the stage-4 runs differ from the finished app's
+(`renders/compare.out`):
+
+- a07 to a10 in 0 of 262,144 pixels;
+- b02 in 54,643, and only "The tallest spire has its point" would fail;
+- b13 in 8,353, and only the smoothed edge would fail;
+- b14 in 161,674, and five of the six would fail.
+
+That a10 drew all three commands is this GPU's choice: Vulkan says nothing of what a call that breaks a
 rule draws.
 @end
 
@@ -192,14 +200,14 @@ rule draws.
 | `Apps/83a/Source/` (new) | `main.cpp`, `Village.hpp`, `Village.cpp`, `Shaders/zoning.comp`, `Shaders/house.vert`, `Shaders/house.frag`, `Shaders/census.vert` | 8 to 14 |
 | `Apps/83b/Source/` (new) | `main.cpp`, `Skyline.hpp`, `Skyline.cpp`, `Shaders/city.vert`, `Shaders/city.frag` | 15 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its option, its checks, and the code
-the checks depend on to the pixel that this lesson is not about: for App A the function that says what a plot holds,
-for App B the four meshes and the fragment shader that lights the walls) and `expected.spec` (the checks). Each app is
-a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what it draws, its
+numbers, its option, its checks, and the code the checks depend on to the pixel that this lesson is not about. For App
+A, the function that says what a plot holds; for App B, the four meshes and the fragment shader that lights the
+walls. Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` runs the class. App A also uses [Lesson 55](lesson:55) (a dispatch rounded up, and the
-invocations past the last item) and [Lesson 22](lesson:22) (triangle strips cut by the restart index, and each face's
-flat colour on its provoking vertex). App B uses [Lesson 21](lesson:21#step-19) (Step 19, the depth test),
+invocations past the last item). It also uses [Lesson 22](lesson:22) (triangle strips cut by the restart index, and
+each face's flat colour on its provoking vertex). App B uses [Lesson 21](lesson:21#step-19) (Step 19, the depth test),
 [Lesson 24](lesson:24) (the turned-over viewport, and depth from 0 to 1) and [Lesson 45](lesson:45) (four samples a
 pixel, resolved onto the target). Both check their indirect calls with [Lesson 82](lesson:82)'s functions.
 
@@ -233,10 +241,16 @@ command will carry a first [[instance]] of 0, 144 or 288 (Step 10), and without 
 must be 0 ([Lesson 82](lesson:82#step-1), Step 1). `multiDrawIndirect` is not asked for: the app's three draws are three
 calls of one command each, so it also runs on a GPU without it. `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11)
 runs named steps in order and stops at the first that fails. The frame is one rendering, as in
-[Lesson 75](lesson:75#step-8), Step 8: the target from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL` with
-`TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14), `vkCmdBeginRendering` with its `View()` cleared when the
-rendering begins and stored when it ends, over its `Area()`; `vkCmdEndRendering`; the target to `FinalLayout()`, the
-layout the framework captures it from. Step 13 puts the houses inside the rendering.
+[Lesson 75](lesson:75#step-8), Step 8:
+
+- the target from `UNDEFINED` to `COLOR_ATTACHMENT_OPTIMAL` with `TransitionImage` ([Lesson 26](lesson:26#step-14),
+  Step 14);
+- `vkCmdBeginRendering` with its `View()` cleared when the rendering begins and stored when it ends, over its
+  `Area()`;
+- `vkCmdEndRendering`;
+- the target to `FinalLayout()`, the layout the framework captures it from.
+
+Step 13 puts the houses inside the rendering.
 
 @byhand
 Q: The device made without `drawIndirectFirstInstance`. Where does `RunApps` stop, once Step 10 checks the commands?
@@ -296,14 +310,14 @@ makes a host-visible buffer and writes a span into it.
 Q: The cottage's ridge vertices touch both faces. Which colour do they carry, `D9644A` or `A8432F`?
 A: The south face's, `A8432F`: triangles 2 and 3 are the south face, and they are provoked by the roof strip's vertices 2 and 3, the ridge. Vertices 4 and 5 provoke nothing.
 Q: The roof coloured as if the last vertex of a triangle provoked it, the ridge in the north colour?
-A: The south face comes out in the north colour: "A cottage's south roof takes the south colour" fails, and the field is brighter, so "Every house has a plot of its own", which reads the whole field's mean brightness, fails with it, 12 of 14 (run a15).
+A: The south face comes out in the north colour: "A cottage's south roof takes the south colour" fails. The field is brighter, so "Every house has a plot of its own", which reads the whole field's mean brightness, fails with it, 12 of 14 (run a15).
 Q: Why does the tower's west face need a strip of its own?
 A: The strip round the pyramid ends at the south-west corner; the west face needs the north-west corner and the apex again, which a strip cannot go back to. A restart and three vertices of its own, provoked by its first.
 Q: The 46 indices: how many bytes, and how many of them are restart indices?
 A: 92 bytes, 2 a `uint16_t`; 6 restart indices, 2 a house.
 
 **Also required.** The positions and colours as the README gives them, each face's colour on the vertices that provoke
-its triangles, each colour stored as it is (`Common::Colour::FromHex(...).AsVec3()`): the checks read exact pixels,
+its triangles. Each colour stored as it is (`Common::Colour::FromHex(...).AsVec3()`). The checks read exact pixels,
 rgb(216, 210, 196) on a silo, rgb(95, 120, 152) on a tower's west face.
 
 **Write** the step `"meshes"`, with the members `vertices_` and `indices_`.
@@ -322,10 +336,11 @@ Step 11.
 
 ## Step 10 · The commands, the lists of plots, and their set {think sim=10}
 
-Two more steps of `Setup`. `"commands"` writes the three indexed indirect commands, one a kind of house, each naming
-its house's part of the pool and its own list of plots, with no [[instances]] yet; checks each call as it will be made;
-and makes two buffers, the commands' and the lists of plots. `"set"` makes the one descriptor set through which the
-compute pass and both vertex shaders reach the two buffers. The barns' command, and the checks, by numbers:
+Two more steps of `Setup`. `"commands"` writes the three indexed indirect commands, one a kind of house. Each names
+its house's part of the pool and its own list of plots, with no [[instances]] yet. Then the step checks each call as
+it will be made, and makes two buffers, the commands' and the lists of plots. `"set"` makes the one descriptor set
+through which the compute pass and both vertex shaders reach the two buffers. The barns' command, and the checks, by
+numbers:
 
 ```
 VkDrawIndexedIndirectCommand barn{16, 0, 16, 14, 144};  // 16 indices from index 16, each plus 14; 0 instances; list from 144
@@ -342,20 +357,20 @@ A command's `firstIndex` and `vertexOffset` are two running sums over the houses
 far and the vertices so far (Step 3); its `indexCount` counts the restart indices too. Its `instanceCount` is 0: how
 many houses of a kind there are is what the compute pass will decide, and a command of 0 [[instances]] draws nothing.
 [[Instance]] i of a draw has `gl_InstanceIndex` equal to the command's `firstInstance` plus i
-([Lesson 08](lesson:08#step-2), Step 2), so with 0, 144 and 288 each kind reads its own run of 144 entries of one
+([Lesson 08](lesson:08#step-2), Step 2). So with 0, 144 and 288 each kind reads its own run of 144 entries of one
 buffer: room for a village of nothing but that kind.
 
-Once a first [[instance]] is in a buffer, the layer's default checks do not see it ([Lesson 82](lesson:82#step-2), Step
-2), so the app checks each call before anything is recorded, and returns the first problem as `NotSupported`:
-`ValidateIndirectDraw` ([Lesson 82](lesson:82#step-8), Step 8) of one command at byte 20 k of the 60-byte buffer, then
-`FirstInstanceViolations` ([Lesson 82](lesson:82#step-9), Step 9) of the three first [[instances]], copied into
-`VkDrawIndirectCommand`s, the four-field structure it takes. Both take the limits `QueryIndirectLimits` reads
-([Lesson 82](lesson:82#step-7), Step 7), each feature kept only if this device was made with it: `Features().IsEnabled`,
-given the member, says so.
+Once a first [[instance]] is in a buffer, the layer's default checks do not see it ([Lesson 82](lesson:82#step-2),
+Step 2). So the app checks each call before anything is recorded, and returns the first problem as `NotSupported`.
+First `ValidateIndirectDraw` ([Lesson 82](lesson:82#step-8), Step 8) of one command at byte 20 k of the 60-byte
+buffer. Then `FirstInstanceViolations` ([Lesson 82](lesson:82#step-9), Step 9) of the three first [[instances]],
+copied into `VkDrawIndirectCommand`s, the four-field structure it takes. Both take the limits `QueryIndirectLimits`
+reads ([Lesson 82](lesson:82#step-7), Step 7), each feature kept only if this device was made with it:
+`Features().IsEnabled`, given the member, says so.
 
-The commands' buffer has three users: the draws read it as commands (indirect usage), the zoning shader adds to it and
-the census reads it (storage), and a fill sets the counts back to 0 each frame (transfer destination). `HostBuffer`
-writes it. The lists are a buffer nobody fills on the CPU: `BufferBuilder` ([Lesson 15](lesson:15#step-10), Step 10),
+The commands' buffer has three users. The draws read it as commands (indirect usage). The zoning shader adds to it and
+the census reads it (storage). A fill sets the counts back to 0 each frame (transfer destination). `HostBuffer` writes
+it. The lists are a buffer nobody fills on the CPU: `BufferBuilder` ([Lesson 15](lesson:15#step-10), Step 10),
 storage usage, left as it is, because the GPU writes it before it reads it. The set is a [[layout]] of two storage
 buffers ([Lesson 30](lesson:30#step-11), Step 11), an allocator of one set ([Lesson 30](lesson:30#step-18), Step 18),
 and the set written with the two buffers ([Lesson 31](lesson:31#step-11), Step 11).
@@ -368,9 +383,9 @@ and the set written with the two buffers ([Lesson 31](lesson:31#step-11), Step 1
 
 @byhand
 Q: Every command's `vertexOffset` 0?
-A: Barns and towers are drawn from the cottage's vertices: "A barn has its silo" and "A tower shows its west face" fail, with "Every house has a plot of its own", 11 of 14 (run a04).
+A: Barns and towers are drawn from the cottage's vertices. "A barn has its silo" and "A tower shows its west face" fail, with "Every house has a plot of its own", 11 of 14 (run a04).
 Q: Every command's `firstIndex` 0?
-A: The barns' indices are the cottage's, number for number, so the barns come out right. The tower reads the cottage's first 14 indices in place of its own: the cottage's roof strip is one vertex longer than the tower's pyramid, the two indices left after it make no triangle, and the west face is not drawn: 13 of 14 (run a05).
+A: The barns' indices are the cottage's, number for number, so the barns come out right. The tower reads the cottage's first 14 indices in place of its own. The cottage's roof strip is one vertex longer than the tower's pyramid; the two indices left after it make no triangle. The west face is not drawn: 13 of 14 (run a05).
 Q: Every command's `firstInstance` 0?
 A: The three kinds write into one list and read it back, so at most 49 of the 92 houses keep a plot: a race between the invocations (run a01, Step 6).
 Q: The commands' buffer made without the indirect usage?
@@ -408,12 +423,12 @@ write, and two invocations that read the same count both write the same new one:
 three as one step ([Lesson 57](lesson:57#step-8), Step 8) and returns the count as it was before: a number no other
 house of that kind gets, its **slot**. The kind's list starts at the command's own `firstInstance`, so the house's plot
 goes into entry `firstInstance + slot`. The slots of a kind are 0 to its count - 1, each written once, in whatever order
-the invocations ran: the list has no order, and needs none, since every house of a kind is drawn the same way. The
+the invocations ran. The list has no order, and needs none, since every house of a kind is drawn the same way. The
 shader reads `firstInstance` from the command itself, the field the draw reads its list from, so the two cannot
 disagree.
 
 The shader sees the commands as a GLSL struct of `uint`, `uint`, `uint`, `int`, `uint` in a `std430` block: the same 20
-bytes in the same places as a `VkDrawIndexedIndirectCommand`, so `commands[k].instanceCount` is the very word the draw
+bytes in the same places as a `VkDrawIndexedIndirectCommand`. So `commands[k].instanceCount` is the very word the draw
 will read as command k's count. One invocation, and the whole pass, worked on the CPU with the README's `KindOf`:
 
 ```
@@ -467,7 +482,7 @@ Worked out on the CPU with the README's `KindOf`: 10 barns and 5 cottages among 
 @end
 
 **Write** `zoning.comp` as the README declares it: local size 64, the commands at binding 0, the lists at binding 1
-(`writeonly`), the seed in a push constant, the README's constants, `Hash` and `KindOf` copied as they are. Its edge
+(`writeonly`), the seed in a push constant. Copy the README's constants, `Hash` and `KindOf` as they are. Its edge
 cases: an invocation of 144 or more returns; a plot of nothing returns; both before the add; the add is `atomicAdd`;
 the plot goes to the kind's `firstInstance` plus the slot.
 
@@ -529,7 +544,7 @@ A: `DRAW_INDIRECT` reads the counts as commands, `INDIRECT_COMMAND_READ`; `VERTE
 Q: The groups counted as 144 / 64 in whole numbers?
 A: 2 groups: plots 128 to 143 are never zoned, two cottages and seven barns are missing (`renders/kinds.out`), and four checks fail, 10 of 14 (run a12). The log says `the zoning: 2 groups of 64 for 144 plots`.
 Q: No fills?
-A: After the second frame the bars are 294, 192 and 66 rows tall, counts of 98, 64 and 22, twice the right ones, and the three "counts no more than" checks fail, 11 of 14 (run a03; the rows in `renders/compare.out`). After one frame the picture is right, since `HostBuffer` wrote the counts as 0: the same run with `--frames 1` passes all 14. That is why the checks run two frames.
+A: After the second frame the bars are 294, 192 and 66 rows tall: counts of 98, 64 and 22, twice the right ones. The three "counts no more than" checks fail, 11 of 14 (run a03; the rows in `renders/compare.out`). After one frame the picture is right, since `HostBuffer` wrote the counts as 0: the same run with `--frames 1` passes all 14. That is why the checks run two frames.
 Q: No barrier after the fills?
 A: No pixel differs here (`renders/compare.out`), and stage 4 stops on the layer's "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer 0xb000000000b[commands], which was previously written by vkCmdFillBuffer." (run a09; the handle differs in your run).
 Q: No barrier after the dispatch? Or one for the indirect read alone?
@@ -563,9 +578,10 @@ vertex input, chosen by the command's `firstIndex` and `vertexOffset`. Its plot 
 
 **The maths, whole.** Plot p is column `p % 12`, row `p / 12`. The plot's top-left pixel is `16 + 32 × (column, row)`;
 a house's vertex is in plot units, 0 to 1 across the plot, so the pixel is `16 + ((column, row) + vertex) × 32`. A
-512-pixel target runs from -1 to 1 in clip space, so the position is the pixel over 256, minus 1. y needs no turning
-over: the plots count down the picture, and so does Vulkan's y. The colour goes out `flat` and comes in `flat`:
-every pixel of a triangle gets its provoking vertex's colour, unblended, which is what Step 9 arranged. One vertex:
+512-pixel target runs from -1 to 1 in clip space, so the position is the pixel over 256, minus 1. Nothing needs
+turning over in y: the plots count down the picture, and so does Vulkan's y. The colour goes out `flat` and comes in
+`flat`: every pixel of a triangle gets its provoking vertex's colour, unblended, which is what Step 9 arranged. One
+vertex:
 
 ```
 uint32_t plot = 100;                                                            // plots[gl_InstanceIndex] for one cottage
@@ -600,9 +616,9 @@ The pixel over 256, minus 1.
 `160 / 256 - 1 = 0.625 - 1 = -0.375`.
 @end
 
-**Write** `house.vert`: the vertex's position and colour at locations 0 and 1, the lists at set 0, binding 1, read-only;
-the plot from the lists at `gl_InstanceIndex`; the position as above, z 0, w 1; the colour out, `flat`, at location 0.
-And `house.frag`: the `flat` colour in, alpha 1 out.
+**Write** `house.vert`: the vertex's position and colour at locations 0 and 1, the lists at set 0, binding 1,
+read-only. The plot from the lists at `gl_InstanceIndex`; the position as above, z 0, w 1; the colour out, `flat`, at
+location 0. And `house.frag`: the `flat` colour in, alpha 1 out.
 
 **The contract.** `"houses"` builds the houses' pipeline: Step 9's strips with restart on, no culling, the set's
 [[layout]]. Each frame, inside the rendering: for each kind k, one `vkCmdDrawIndexedIndirect` of 1 draw at byte 20 k.
@@ -612,17 +628,17 @@ And `house.frag`: the `flat` colour in, alpha 1 out.
 21's Step 16. No culling: the builder's default culls back faces ([Lesson 21](lesson:21#step-12), Step 12), and the
 README gives faces as rectangles, not as windings. `SetViewportAndScissor` ([Lesson 37](lesson:37#step-12), Step 12)
 covers the target, and the buffers are bound as in Lesson 21's Step 26, the indices 16-bit. The draws come after Step
-12's second barrier, which is recorded before the rendering begins.
+12's second barrier, recorded before the rendering begins.
 
 @byhand
 Q: `flat` left out of both shaders?
-A: Each triangle blends its three corners' colours: the north roof shades into the south colour, and "A cottage's north roof is one flat colour" fails, with "Every house has a plot of its own", 12 of 14 (run a16).
+A: Each triangle blends its three corners' colours: the north roof shades into the south colour. "A cottage's north roof is one flat colour" fails, with "Every house has a plot of its own", 12 of 14 (run a16).
 Q: Primitive restart left off?
-A: `0xFFFF` is then an index like any other, far past the 40 vertices of the buffer, and what a GPU reads there is not defined. On this one each house's three strips run together: the north roof and the pixel north of it come out the south roof's colour, rgb(168, 67, 47), and three checks fail, 11 of 14 (run a17). What the GPU read for that index was not read back.
+A: `0xFFFF` is then an index like any other, far past the 40 vertices of the buffer, and what a GPU reads there is not defined. On this one each house's three strips run together. The north roof and the pixel north of it come out the south roof's colour, rgb(168, 67, 47). Three checks fail, 11 of 14 (run a17). What the GPU read for that index was not read back.
 Q: A triangle list, restart still on?
-A: Your own Lesson 22 rule refuses the pipeline: `Setup` fails at `"houses"`, "primitive restart with a list or patch topology needs a feature the engine does not enable: draw a strip or a fan, or turn restart off", and stage 4 shows exit code 1 (run a18).
+A: Your own Lesson 22 rule refuses the pipeline. `Setup` fails at `"houses"`, "primitive restart with a list or patch topology needs a feature the engine does not enable: draw a strip or a fan, or turn restart off". Stage 4 shows exit code 1 (run a18).
 Q: The indices bound as `VK_INDEX_TYPE_UINT32`? The builder's default culling kept?
-A: 32-bit: each pair of 16-bit indices is read as one index, far past the 40 vertices. The field's mean brightness is 0.4889, the same as Step 11's field of grass alone: no house is drawn, and the six checks that read a house or the whole field fail, 8 of 14 (run a19). Culling: the same six fail, 8 of 14 (run a22). Five read grass where a house should be; the sixth, "Every house has a plot of its own", reads the field's mean brightness, 0.4861, not grass alone's 0.4889, so some faces were still drawn; which ones was not examined.
+A: 32-bit: each pair of 16-bit indices is read as one index, far past the 40 vertices. The field's mean brightness is 0.4889, the same as Step 11's field of grass alone: no house is drawn. The six checks that read a house or the whole field fail, 8 of 14 (run a19). Culling: the same six fail, 8 of 14 (run a22). Five read grass where a house should be. The sixth, "Every house has a plot of its own", reads the field's mean brightness, 0.4861, not grass alone's 0.4889, so some faces were still drawn. Which ones was not examined.
 Q: One call of three commands in place of three calls?
 A: This device was made without `multiDrawIndirect`. The layer reports "vkCmdDrawIndexedIndirect(): drawCount (3) must be 0 or 1 if multiDrawIndirect feature is not enabled." (`VUID-vkCmdDrawIndexedIndirect-drawCount-02718`), the call goes on all the same (this GPU drew all three: no pixel differs, `renders/compare.out`), and stage 4 stops on the count of errors (run a10).
 
@@ -689,7 +705,7 @@ VkClearValue clear = sky.AsClearValue();   // stored as 30, 42, 68
 Each frame: one rendering that clears the target to `1E2A44`, left in `FinalLayout()`; one submit.
 
 This app's whole city is one call that reads 65 commands, and without `multiDrawIndirect` a call may read one
-([Lesson 82](lesson:82#step-1), Step 1); each command's first [[instance]] is its building's number, 0 to 64
+([Lesson 82](lesson:82#step-1), Step 1). Each command's first [[instance]] is its building's number, 0 to 64
 (Step 18). Nothing is dispatched, so no `ComputeOperations()`.
 
 @byhand
@@ -732,8 +748,8 @@ farPlane.depthStencil = {1.0f, 0};                                            //
 `ImageBuilder` ([Lesson 26](lesson:26#step-16), Steps 16 and 19) makes each image the target's size; both are
 transient attachments, since nothing reads their samples after the frame ([Lesson 45](lesson:45#step-6), Step 6).
 `MakeResolvingColorAttachment` ([Lesson 45](lesson:45#step-15), Step 15)
-fills a colour attachment that draws into the 4-sample image, cleared, and names the target's view to resolve into:
-when the rendering ends, each target pixel is the average of its four samples. Its third argument is a
+fills a colour attachment that draws into the 4-sample image, cleared, and names the target's view to resolve into.
+When the rendering ends, each target pixel is the average of its four samples. Its third argument is a
 `VkClearColorValue`, what `AsClearColor()` gives. The depth attachment is cleared to 1, the far plane, so the first
 [[surface]] drawn at a sample is nearer (Step 20's test is "less"), and its store operation is `DONT_CARE`. Each frame
 both images go from `UNDEFINED` to their attachment layouts, like the target: they are cleared anyway.
@@ -748,9 +764,9 @@ A: Nothing is less than 0: the picture is all sky, 1 of 6 (run b08).
 Q: The rendering begun without its depth attachment?
 A: The test is silently off ([Lesson 21](lesson:21#step-4), Step 4) and the layer says nothing: what is drawn later covers what is nearer, 3 of 6 (run b09).
 
-**Also required.** Both images transient, the depth not stored: the course's GPU has one memory type and it is not
-lazily allocated (`renders/features.out`, the last three lines), so nothing here can show the difference: checked only
-by reading. The log line `drawing with 4 samples a pixel`, and the refusal's words, "this GPU cannot draw the city with
+**Also required.** Both images transient, the depth not stored. The course's GPU has one memory type, not lazily
+allocated (`renders/features.out`, the last three lines), so nothing here can show the difference: checked only by
+reading. The log line `drawing with 4 samples a pixel`, and the refusal's words, "this GPU cannot draw the city with
 4 samples a pixel": this GPU always gives 4, so the refusal is checked only by reading.
 
 **Write** the step `"images"`, the members `samples_`, `colour_` and `depth_`, and the frame's new attachments.
@@ -768,8 +784,8 @@ The depth attachment's clear value is a `VkClearValue`. Which member of it holds
 ## Step 17 · The pool, and the table of buildings {think sim=17}
 
 The option `--seed`, and one more step of `Setup`, `"city"`. It makes the pool, the README's four meshes in one vertex
-buffer and one index buffer, and the table of what is drawn: 65 entries, the ground and 64 buildings, each a place, a
-size and a colour, in a storage buffer the vertex shader will read. Building 1, the far left corner, by numbers:
+buffer and one index buffer. It makes the table of what is drawn, in a storage buffer the vertex shader will read: 65
+entries, the ground and 64 buildings, each a place, a size and a colour. Building 1, the far left corner, by numbers:
 
 ```
 Mesh cube = MakeCube(1.0f);                                         // 24 vertices, 36 indices: the box is one, moved up by a half
@@ -784,11 +800,12 @@ uint32_t wall = random.Below(6);                                    // 2: the th
 ```
 
 **The contract.** `"city"` makes three host-visible buffers: the 112 vertices, the 162 `uint32_t` indices, and the 65
-entries of 32 bytes (storage): the ground, then the buildings row by row, each from width, height factor, colour.
+entries of 32 bytes (storage). The entries are the ground, then the buildings row by row, each from width, height
+factor, colour.
 
-The README gives the meshes (`Meshes`, built from `Common::MakeCube` and `Common::MakePlane`, which come with FRG):
-each building's mesh stands on y = 0 with its top at y = 1, and the ground lies flat at y = 0. They go into the pool as
-in Step 9, each mesh's indices counted from its own first vertex; these are triangle lists with 32-bit indices, as
+The README gives the meshes (`Meshes`, built from `Common::MakeCube` and `Common::MakePlane`, which come with FRG).
+Each building's mesh stands on y = 0 with its top at y = 1, and the ground lies flat at y = 0. They go into the pool
+as in Step 9, each mesh's indices counted from its own first vertex; these are triangle lists with 32-bit indices, as
 `Common::Mesh` holds them. What differs between two buildings is data, not a draw: a building's entry is two `vec4`,
 `place` (x, z, width, height) and `colour` (its walls, and 1). A command will name its entry by its first
 [[instance]] (Step 18). `Common::CpuRandom` made with the seed gives the same numbers every run, in order; the height
@@ -826,8 +843,8 @@ Where in the vectors does the box's first index go, and what is it counted from?
 ## Step 18 · 65 commands, nearest first {think sim=18}
 
 One more step of `Setup`, `"commands"`: one indexed indirect command for the ground and one for each building, the
-buildings sorted nearest the eye first, each command naming its mesh in the pool and its entry in the table; the one
-call that will read them all, checked; and the commands in a buffer. A spire's command, and the check:
+buildings sorted nearest the eye first. Each command names its mesh in the pool and its entry in the table. Then the
+one call that will read them all, checked, and the commands in a buffer. A spire's command, and the check:
 
 ```
 std::array<uint32_t, 4> firstIndex{0, 6, 42, 114};      // the indices before each mesh: 0, 6, 6 + 36, 42 + 72
@@ -842,13 +859,13 @@ numbers, 1 [[instance]], its entry as `firstInstance`; then checks the one call 
 
 With 1 [[instance]], `gl_InstanceIndex` in the vertex shader is the command's `firstInstance`
 ([Lesson 82](lesson:82#step-1), Step 1): the entry. The draws need no push constant each, and no call each. The order
-of the commands is the order the GPU draws them in. With a depth test the picture is the same in any order, but a GPU
+of the commands is the order the GPU draws them in. With a depth test the picture is the same in any order. But a GPU
 may test a fragment's depth before it runs the fragment shader, so what is drawn behind something already there is
 thrown away unshaded: nearest first can save work. That saving was not measured here. The buildings are sorted by
-their distance from the eye, (-40, 28, 128), to (x, 0, z): a vector of the entry numbers 1 to 64 (`std::iota`) ordered
-with `std::stable_sort`, while the table keeps its order. The call is checked as Step 20 will make it, as Step 10 did:
-65 commands from byte 0, 20 bytes apart, in 1300 bytes. Nearest is building 57, 90.5 units away, and farthest building
-8, 190.8: the spec's "far buildings" check reads building 48, command 33.
+their distance from the eye, (-40, 28, 128), to (x, 0, z). A vector of the entry numbers 1 to 64 (`std::iota`) is
+ordered with `std::stable_sort`, while the table keeps its order. The call is checked as Step 20 will make it, as Step
+10 did: 65 commands from byte 0, 20 bytes apart, in 1300 bytes. Nearest is building 57, 90.5 units away, and farthest
+building 8, 190.8: the spec's "far buildings" check reads building 48, command 33.
 
 @byhand
 Q: The spires' commands given the box's `firstIndex` and `indexCount`, with their own `vertexOffset`?
@@ -898,8 +915,8 @@ VkViewport viewport = FlippedViewport(512.0f, 512.0f);                 // y 512,
 eye and (4, 22, 0), and the target's `FlippedViewport`, or returns `ViewportProblems`' first problem as `NotSupported`.
 
 Vulkan's view volume has z from 0 to w ([Lesson 24](lesson:24#step-2), Step 2); `_ZO` is glm's name for that, zero to
-one. glm's projection keeps y up, and Vulkan's clip space has y down: the viewport with its y at the bottom edge and a
-negative height turns it over ([Lesson 24](lesson:24#step-5), Step 5), and `FlippedViewport`
+one. The glm projection keeps y up, and Vulkan's clip space has y down. The viewport with its y at the bottom edge and
+a negative height turns it over ([Lesson 24](lesson:24#step-5), Step 5). `FlippedViewport`
 ([Lesson 24](lesson:24#step-12), Step 12) makes it. `ViewportProblems` ([Lesson 24](lesson:24#step-14), Step 14) holds
 it against `VkPhysicalDeviceProperties`' `limits`. `LookAt` is `Common::LookAt`. The product is projection times
 [[view]], since the [[view]] is applied to the point first.
@@ -966,19 +983,19 @@ The foot's x plus the vertex's x times the width.
 `6 + (-0.5) × 8 = 2`. The box runs from x 2 to 10.
 @end
 
-**Write** `city.vert`: `position`, `normal` and `uv` at locations 0, 1 and 2; the table at set 0, binding 0, a
-read-only array of a struct of two `vec4`; the matrix in a push constant; out, `world` at location 0, then `flat`,
-`faceNormal`, `walls` and `building` (a `uint`) at 1 to 3; and copy `city.frag` from the README.
+**Write** `city.vert`: `position`, `normal` and `uv` at locations 0, 1 and 2. The table at set 0, binding 0, a
+read-only array of a struct of two `vec4`; the matrix in a push constant. Out, `world` at location 0, then `flat`,
+`faceNormal`, `walls` and `building` (a `uint`) at 1 to 3. Copy `city.frag` from the README.
 
 **The contract.** `"pipeline"` makes the table's set and the city's pipeline, depth test `LESS` with writes, Step 16's
 samples. Each frame, inside the rendering: one `vkCmdDrawIndexedIndirect` of the 65 commands from byte 0, stride 20.
 
 The set is Step 10's with one binding, the table, for the vertex stage. The pipeline is built as in Step 13, with a
-triangle list (the builder's default), `Common::Vertex3D`'s [[layout]], the depth format, and the matrix as a push
-constant of the vertex stage. The depth test is [Lesson 21](lesson:21#step-19)'s Step 19 and the sample count its Step
-18. No culling is the README's choice: the depth test hides the far faces anyway. The indices are Step 17's, 32-bit.
-The viewport comes from `vkCmdSetViewport` with Step 19's, not from the frame's `SetViewportAndScissor`, which sets
-the target's own, y down.
+triangle list (the builder's default), the [[layout]] of `Common::Vertex3D`, the depth format, and the matrix as a
+push constant of the vertex stage. The depth test is [Lesson 21](lesson:21#step-19)'s Step 19 and the sample count its
+Step 18. No culling is the README's choice: the depth test hides the far faces anyway. The indices are Step 17's,
+32-bit. The viewport comes from `vkCmdSetViewport` with Step 19's, not from the frame's `SetViewportAndScissor`, which
+sets the target's own, y down.
 
 @byhand
 Q: A `drawCount` of 1?
@@ -986,7 +1003,7 @@ A: The ground alone is drawn, and four checks fail, 2 of 6 (run b01).
 Q: A stride of 16, a `VkDrawIndirectCommand`'s size?
 A: The layer reports "vkCmdDrawIndexedIndirect(): stride 16 is invalid or less than sizeof(VkDrawIndexedIndirectCommand) 20." (`VUID-vkCmdDrawIndexedIndirect-drawCount-00528`), and stage 4 stops (run b02).
 Q: The commands read by `vkCmdDrawIndirect`?
-A: It reads the same bytes as four numbers, not five: an `indexCount` as a `vertexCount`, a `firstIndex` as a `firstVertex`, a `vertexOffset` as a `firstInstance`. The layer says nothing, since both calls take any buffer of commands, and five checks fail, 1 of 6 (run b16): four of the pixels they read are sky, and one, (211, 159), is rgb(123, 103, 93), a colour no check expects. What was drawn there was not examined further.
+A: It reads the same bytes as four numbers, not five: an `indexCount` as a `vertexCount`, a `firstIndex` as a `firstVertex`, a `vertexOffset` as a `firstInstance`. The layer says nothing, since both calls take any buffer of commands. Five checks fail, 1 of 6 (run b16): four of the pixels they read are sky, and one, (211, 159), is rgb(123, 103, 93), a colour no check expects. What was drawn there was not examined further.
 Q: The depth test off?
 A: What is drawn later covers what is nearer: "A tower hides the spire behind it" fails with two more, 3 of 6 (run b07).
 Q: The pipeline left at one sample?
@@ -1025,18 +1042,18 @@ the log (`renders/window.out`):
 
 @terminal renders/window.out
 
-The expected colours are those of the course's GPU, lavapipe. The lit walls of App B allow a little for another GPU's
-arithmetic, and its smoothed edge expects two of a pixel's four samples on the wall, which depends on where a GPU puts
-its samples: on a hardware GPU that one check may need its tolerance widened. No hardware GPU was used here.
+The expected colours are those of the course's GPU, lavapipe. App B's lit walls allow a little for another GPU's
+arithmetic. App B's smoothed edge expects two of a pixel's four samples on the wall, which depends on where a GPU puts
+its samples. On a hardware GPU that one check may need its tolerance widened. No hardware GPU was used here.
 
-Then play: App A with `--seed 7`, or with `--frames 30`, the same village every frame; App B with `--seed 5`, or
+Then play: App A with `--seed 7`, or `--frames 30`, the same village every frame; App B with `--seed 5`, or
 `--width 1024 --height 512` for a wide [[view]].
 
 @box At work
-Renderers that draw a scene from the GPU keep its meshes in a few big shared buffers, vertices and indices, and give
-each mesh's draw a command naming its range: `firstIndex`, `indexCount`, `vertexOffset`, and a first instance that
-finds the object's data. A culling pass writes the commands and their count; one `vkCmdDrawIndexedIndirectCount` draws
-the scene.
+Renderers that draw a scene from the GPU keep its meshes in a few big shared buffers, vertices and indices.
+Each mesh's draw gets a command naming its range: `firstIndex`, `indexCount`, `vertexOffset`, and a first instance
+that finds the object's data. A culling pass writes the commands and their count; one `vkCmdDrawIndexedIndirectCount`
+draws the scene.
 @end
 
 # Where this shows up next

@@ -18,10 +18,10 @@ when the second meshlet begins.
 @outcome
 What a meshlet build costs, counted before any GPU is involved. Measured first, on the course's GPU: one grid of 8192
 triangles drawn by the classic pipeline and by a mesh pipeline, the pictures compared byte for byte and the work each
-did counted; the same triangles in another order; a check that a comparison can fail; and small meshes. Then
+did counted. The same triangles in another order. A check that a comparison can fail. Small meshes. Then
 `MeshletStats.cpp`: the counts, and the three ratios that say what the cut costs.
 
-**Time:** about an hour and a half: ten minutes of warm-up, thirty of reading with measurements, then two steps, each
+**Time:** about an hour and a half. Ten minutes of warm-up, thirty of reading with measurements, then two steps, each
 tested.
 
 @figure route
@@ -56,7 +56,7 @@ then of 1. Each draw ran inside a pipeline-statistics query, which counts what e
 ([Lesson 81](lesson:81#step-3), Step 3). The program is `renders/measure92.cpp`, run by `renders/make.py`, on lavapipe
 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a Vulkan that runs on the CPU) with validation layer 1.4.357; the last lines of
 `renders/make.out` name both. "Lanes of 32 with a vertex" is the share of a workgroup's 32 invocations that have a
-vertex to make; each invocation runs on a lane, one of the arithmetic units that share an instruction stream
+vertex to make. Each invocation runs on a lane, one of the arithmetic units that share an instruction stream
 ([Lesson 2](lesson:2#step-5), Step 5):
 
 @terminal renders/make.out 1-13
@@ -87,9 +87,9 @@ workgroup, 135.
 The classic draw's triangles are counted out of the clipping stage. A mesh draw cannot ask for that count: a
 pipeline-statistics query active during one "must not contain" the clipping counts, nor the vertex shader's
 (`VUID-vkCmdDrawMeshTasksEXT-pipelineStatistics-07076`). Asked for anyway (`renders/vuid07076.out`, the same program
-with `CLIP07076` set), layer 1.4.357 reported that VUID twice in each case, in rows and in tiles; each case makes two
-mesh draws, and the run does not print which call a report came from. The program's messenger returns `VK_FALSE`, which
-lets a reported call go on to the driver. The mesh draw's triangles are counted instead by
+with `CLIP07076` set), layer 1.4.357 reported that VUID twice in each case, in rows and in tiles. Each case makes two
+mesh draws, and the run does not print which call a report came from. The program's messenger returns `VK_FALSE`,
+which lets a reported call go on to the driver. The mesh draw's triangles are counted instead by
 `VK_QUERY_TYPE_MESH_PRIMITIVES_GENERATED_EXT`, which counts each triangle "emitted from the mesh shader stage" that
 "reaches the fragment shader stage" (the Vulkan specification, version 1.4.357, chapter Queries).
 
@@ -101,7 +101,7 @@ was measured on a real GPU. Of the clipping count the specification says that wh
 ## Step 3 · Measured: the order of the triangles {background}
 
 The same triangles, listed in tiles of 7 by 7 [[quads]], and cut again by the same program. 64 is not a multiple of 7,
-so the last column and the last row of tiles are one [[quad]] wide: 100 tiles, of 49, 7 or 1 [[quads]]
+so the last column and the last row of tiles are one [[quad]] wide. The 100 tiles hold 49, 7 or 1 [[quads]]
 (`renders/cutshape.out`):
 
 @terminal renders/make.out 14-24
@@ -123,9 +123,9 @@ not measured here: a made vertex is kept only for a while, and in tiles a repeat
 
 @terminal renders/make.out 25-28
 
-With the blue channel a curve of the position, the coarser grid changed 13088 of the 16384 pixels: the colour is made
-at the vertices and blended across each triangle, and a bigger triangle blends a curve differently. With a linear colour
-nothing changed: that comparison would have passed a coarser draw. So the colour here bends.
+With the blue channel a curve of the position, the coarser grid changed 13088 of the 16384 pixels, because the colour
+is made at the vertices and blended across each triangle. A bigger triangle blends a curve differently. With a linear
+colour nothing changed: that comparison would have passed a coarser draw. So the colour here bends.
 
 ## Step 5 · Measured: small meshes {background}
 
@@ -176,9 +176,12 @@ It sits beside Lesson 91's `Meshlets.cpp`, and starts as every `.cpp` of the mod
 counts the invocations Step 9 divides by.
 
 The build is what Lesson 91's `BuildMeshlets` returned ([Lesson 91](lesson:91#step-7), Step 7), a `MeshletBuild`:
-`meshlets`, each with its `vertexOffset`, `vertexCount`, `triangleOffset` and `triangleCount`; `vertices`, the mesh
-vertex each entry of each meshlet's list is; and `triangles`, three local indices a triangle. In the traces,
-`QuadStrip(n)` is the tests' strip of n [[quads]], numbered as in Step 1's figure.
+
+- `meshlets`, each with its `vertexOffset`, `vertexCount`, `triangleOffset` and `triangleCount`.
+- `vertices`, the mesh vertex each entry of each meshlet's list is.
+- `triangles`, three local indices a triangle.
+
+In the traces, `QuadStrip(n)` is the tests' strip of n [[quads]], numbered as in Step 1's figure.
 
 ```
 std::vector<uint32_t> strip = QuadStrip(4u);              // the figure's four quads: 8 triangles, vertices 0 to 9
@@ -193,7 +196,7 @@ MeshletStats b = ComputeMeshletStats(two, 4u, 32u);       // b: meshlets 2, tria
 empty build returns at once, every field 0.
 
 One new word: a **pass**. A workgroup of `threadsPerGroup` invocations makes its meshlet's vertices that many at a time,
-one lane for each invocation: a lane is one of the arithmetic units that share an instruction stream
+one lane for each invocation. A lane is one of the arithmetic units that share an instruction stream
 ([Lesson 2](lesson:2#step-5), Step 5). A meshlet of n vertices takes n over
 `threadsPerGroup`, rounded up, passes, and each pass launches `threadsPerGroup` lanes, busy or not:
 
@@ -224,7 +227,7 @@ A: 12, the vertices made, where the mesh has 10: the one cost this function is f
 Q: The passes rounded down. How many lanes for one cube, and for 40 vertices, on 32 invocations?
 A: 0 for the cube, since 24 over 32 is 0 in whole numbers. 32 for 40 vertices: one pass, so Step 9's lane use comes out 1.25, more vertices than lanes. The test "Lanes are launched in whole passes, a meshlet at a time" fails.
 Q: The whole build's vertices summed first, then rounded up once. The lanes for `two`, on 32?
-A: 32 where it should be 64: 12 rounded once packs the second meshlet into the first workgroup's idle lanes, which the mesh pipeline does not do (Step 1: each meshlet is a workgroup of its own). The lanes test fails.
+A: 32 where it should be 64: 12 rounded once packs the second meshlet into the first workgroup's idle lanes. The mesh pipeline does not do that (Step 1: each meshlet is a workgroup of its own). The lanes test fails.
 Q: n + `threadsPerGroup` − 1 worked out in 32 bits. One meshlet of 10 vertices, `threadsPerGroup` 4294967295?
 A: 10 + 4294967294 wraps to 8, and 8 over 4294967295 is 0 passes: no lanes, a lane use of 0. The lanes test expects more than 0.
 Q: No guard on a `threadsPerGroup` of 0?
@@ -275,7 +278,7 @@ float u = b.vertexLaneUse;                                // 0.1875: 12 vertices
 each left 0 where its divisor is 0.
 
 Why floats: in whole numbers 8582 / 4225 is 2, and 12 / 124 is 0. Why the guards: as floats, 0 / 0 is *not a number*,
-and every <, > and == with it is false, so a check of the stats would neither warn nor pass; 8 / 0 is infinity.
+and every <, > and == with it is false. So a check of the stats would neither warn nor pass. 8 / 0 is infinity.
 
 | The build, `maxTriangles`, `threadsPerGroup` | `duplication` | `triangleFill` | `vertexLaneUse` |
 |---|---|---|---|
@@ -348,7 +351,7 @@ says which it lacks.
 
 @details Deeper: the GPU test, and what these tests catch
 Before it draws, the GPU test checks that `stats.meshlets` is the build's number of meshlets, and runs your Lesson 91
-cut and check on its grid, so a wrong count fails the test rather than reading past a buffer. What it asks of the two
+cut and check on its grid. So a wrong count fails the test rather than reading past a buffer. What it asks of the two
 draws (the same pixels, the same fragment invocations, a clipping count of at least the triangles) was run on lavapipe
 only, on no real GPU.
 
@@ -360,8 +363,8 @@ which builds the reference FRG as `Reference.cpp`: the tag at the end of each lo
 
 @box At work
 The question is asked of a real frame, on the GPUs the product runs on, which this course's GPU is not. Lesson 80's
-`GpuTimer` around each of Step 2's draws, a few hundred frames, `SmoothedEstimate` over them; and, as Lesson 77's apps
-do (its Step 12: a time counts only if the work was done), each run checked before its time is believed: here, the two
+`GpuTimer` around each of Step 2's draws, a few hundred frames, `SmoothedEstimate` over them. As Lesson 77's apps do
+(its Step 12: a time counts only if the work was done), each run checked before its time is believed. Here, the two
 pictures compared as in Step 2. The counts of this lesson then help say why one pipeline was faster: in Step 2 the
 mesh draw made 2.03 vertices for each vertex of the mesh, the classic draw 1.36. A different order of triangles or a
 different cut changes those counts before any time is taken.

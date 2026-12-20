@@ -17,10 +17,10 @@ to be mirrored.
 
 @outcome
 Two ways around building every pipeline whole: pipeline libraries, linked from parts built once, and shader objects,
-with no pipeline at all. Measured first on the course's GPU, then `ShaderObjects.cpp`: what the device supports, what
+with no pipeline. Measured first on the course's GPU. Then `ShaderObjects.cpp`: what the device supports, what
 a set of shaders costs as parts and links, the rules of a link, and shader objects made, bound and given every state.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps, each tested.
 
 @figure route
 
@@ -68,20 +68,20 @@ Lesson 100 set six.
 ## Step 2 · Measured: the same triangle, by shader objects {background}
 
 A triangle, A, drawn with the shaders of Lesson 100's tests: corners (-0.3, -0.3), (0.3, -0.3) and (0, 0.3), [[moved]]
-by an offset from a push constant, its red channel its [[id]] plus 1 so its pixels can be counted. Drawn by a pipeline;
-then by a vertex and a fragment shader object made in one `vkCreateShadersEXT` call with
+by an offset from a push constant. Its red channel is its [[id]] plus 1, so its pixels can be counted. Drawn by a
+pipeline; then by a vertex and a fragment shader object made in one `vkCreateShadersEXT` call with
 `VK_SHADER_CREATE_LINK_STAGE_BIT_EXT`, and in one call without that flag, every state set. Measured by
 `renders/measure101.cpp`, which `renders/make.py` builds with cl and runs on this machine's lavapipe,
-`llvmpipe (LLVM 21.1.7, 256 bits)`, under validation layer 1.4.357, into a 64 by 64 target (the specification's words
-for each VUID in `make.out` are in `renders/words.out`):
+`llvmpipe (LLVM 21.1.7, 256 bits)`, under validation layer 1.4.357, into a 64 by 64 target. The specification's words
+for each VUID in `make.out` are in `renders/words.out`.
 
 @terminal renders/make.out 1-14
 
 Section 1: the course's GPU offers both ways, and fast linking. Then the same 200 pixels three times. With the flag
-the two are *linked*: a draw with one of them bound needs the other bound too (`VUID-vkCmdDraw-None-08698`, reported
-when the fragment object was left out: `renders/keep/bind_fragment_left_out.txt`). Without it, either may be bound
-beside another shader (the rule's reading, not measured here). So linking gives up Step 1's reuse: three by three,
-linked, is nine pairs, 18 shader objects (arithmetic).
+the two are *linked*: a draw with one of them bound needs the other bound too. `VUID-vkCmdDraw-None-08698` was
+reported when the fragment object was left out (`renders/keep/bind_fragment_left_out.txt`). Without it, either may be
+bound beside another shader (the rule's reading, not measured here). So linking gives up Step 1's reuse: three by
+three, linked, is nine pairs, 18 shader objects (arithmetic).
 
 ## Step 3 · Measured: every state, set {background}
 
@@ -95,8 +95,8 @@ The same draw with every state set but one, for each of 22 commands in turn, rec
 - **Sixteen were asked for**: each command left out brought its VUID. The viewport and the scissor each also brought
   03419, which wants their two counts equal and found one of them 0.
 - **Five were not, because another value or a feature made them unused**: the depth write and the compare op with
-  the depth test off, the stencil op with the stencil test off, the blend equation with blending off, the depth
-  bounds test on a device made without the `depthBounds` feature.
+  the depth test off, and the stencil op with the stencil test off. So were the blend equation with blending off, and
+  the depth bounds test on a device made without the `depthBounds` feature.
 - **One the specification asks for, and the layer did not report**: the front face, `VUID-vkCmdDraw-None-07841`,
   needed with a shader object bound whenever "the current value of rasterizerDiscardEnable is VK_FALSE". As in
   [Lesson 84](lesson:84#step-4), Step 4, the layer's silence is no proof.
@@ -108,11 +108,14 @@ Fourteen of the 22 are core in Vulkan 1.3 (Lesson 100's six among them), seven a
 `VK_EXT_extended_dynamic_state3`'s, and `vkCmdSetVertexInputEXT` is `VK_EXT_vertex_input_dynamic_state`'s. The
 registry lists those last eight under the shader object extension too.
 
-The sixteen: the viewport 03417, the scissor 03418, the rasterizer discard 04876, the cull mode 07840, the depth test
-07843, the stencil test 07847, depth bias 04877, primitive restart 04879, the topology 07842, the polygon mode 07621,
-the samples 07622, the sample mask 07623, alpha to coverage 07624, the blend enable 07627, the write mask 07629, and
-the vertex input 04914 ("If there is a shader object bound to the VK_SHADER_STAGE_VERTEX_BIT stage ... then
-vkCmdSetVertexInputEXT must have been called", with no vertex buffers or with some).
+The sixteen:
+
+- the viewport 03417, the scissor 03418, the rasterizer discard 04876, the cull mode 07840;
+- the depth test 07843, the stencil test 07847, depth bias 04877, primitive restart 04879;
+- the topology 07842, the polygon mode 07621, the samples 07622, the sample mask 07623;
+- alpha to coverage 07624, the blend enable 07627, the write mask 07629;
+- and the vertex input 04914 ("If there is a shader object bound to the VK_SHADER_STAGE_VERTEX_BIT stage ... then
+  vkCmdSetVertexInputEXT must have been called", with no vertex buffers or with some).
 
 Two missing values were judged as well. With no topology set, the layer also gave 10748, a rule about point lists: its
 message reads the topology as `VK_PRIMITIVE_TOPOLOGY_POINT_LIST`, the value 0, though nothing set it. With no sample
@@ -120,11 +123,14 @@ count set it gave 08644 (the attachments' sample count must match) beside 07622,
 its message reading "Unhandled VkSampleCountFlagBits" for the count never given. Neither is a second mistake: each
 comes from the one command left out.
 
-The five unused ones, in 1.4.357's words: 07844 and 07845 ask for the depth write and the compare op only when "the
-current value of depthTestEnable is VK_TRUE"; 07848 asks for the stencil op only when "the current value of
-stencilTestEnable is VK_TRUE"; 10864 asks for the blend equation only "for all active color attachments with the
-blendEnable current value of VK_TRUE"; 07846 asks for the depth bounds test only "If the depthBounds feature is
-enabled".
+The five unused ones, in 1.4.357's words:
+
+- 07844 and 07845 ask for the depth write and the compare op only when "the current value of depthTestEnable is
+  VK_TRUE";
+- 07848 asks for the stencil op only when "the current value of stencilTestEnable is VK_TRUE";
+- 10864 asks for the blend equation only "for all active color attachments with the blendEnable current value of
+  VK_TRUE";
+- 07846 asks for the depth bounds test only "If the depthBounds feature is enabled".
 
 Which states a draw needs depends on the device's features and extensions: the list here is this device's, and the
 specification names more (logicOp, depthClipEnable, and extensions such as `VK_EXT_provoking_vertex` each add one).
@@ -138,15 +144,16 @@ The same draw, every state above set, on devices made with more features (the pr
 - **A feature can add a state**: made with `depthClamp`, the draw needed `vkCmdSetDepthClampEnableEXT` (07620); with
   `alphaToOne`, `vkCmdSetAlphaToOneEnableEXT` (07625). Each set, the layer said nothing.
 - **The unused stages, again**: made with `tessellationShader` and `geometryShader`, the draw needed the tessellation
-  and geometry stages bound, if only to nothing (08685 to 08687: "vkCmdBindShadersEXT must have been called in the
-  current command buffer with pStages with an element of" each stage). Bound to nothing, the layer said nothing.
+  and geometry stages bound, if only to nothing. The rules, 08685 to 08687: "vkCmdBindShadersEXT must have been
+  called in the current command buffer with pStages with an element of" each stage. Bound to nothing, the layer said
+  nothing.
 
 ## Step 4 · Measured: a pipeline from four parts {background}
 
 The four parts built as libraries and linked into a pipeline, as they are and with
 {{link-time optimisation|link-time optimisation|link-time optimisation,LTO|A link of pipeline libraries made with VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT, which asks the driver to optimise the linked pipeline as a whole; it needs every part made with VK_PIPELINE_CREATE_RETAIN_LINK_TIME_OPTIMIZATION_INFO_BIT_EXT.}}
-(LTO: the driver is asked to optimise the linked pipeline as a whole); then three vertex shaders and three fragment
-shaders, every combination linked; then a link without its fragment output part:
+(LTO: the driver is asked to optimise the linked pipeline as a whole). Then three vertex shaders and three fragment
+shaders, every combination linked. Then a link without its fragment output part:
 
 @terminal renders/make.out 70-98
 
@@ -225,7 +232,7 @@ A: `shaderObjectExtension` and `shaderObject` false; the library's three still t
 Q: `graphicsPipelineLibrary` set to false rather than read. Which answers change?
 A: That one alone: `fastLinking` is still read from its own property. The support's test fails ("support: library feature never read").
 Q: The feature structures chained whether or not their extensions are there, or `fastLinking` taken from the library feature. What does the course's GPU show?
-A: Nothing: it has both extensions, and both the feature and the property are true, so every answer is the same and every test passes ("support: structures always chained (passes)", "support: fast linking from the feature (passes)"). Checked only by reading your code.
+A: Nothing. It has both extensions, and both the feature and the property are true. So every answer is the same and every test passes ("support: structures always chained (passes)", "support: fast linking from the feature (passes)"). Checked only by reading your code.
 
 **Also required.** Each structure value-initialised (`{}`) with its `sType`. With neither extension, return before
 `vkGetPhysicalDeviceFeatures2`: FRG's choice, since an empty chain gives the same answers ("support: features asked
@@ -251,8 +258,7 @@ made and returns every problem, one sentence each; empty when the link is sound.
 **Parts add up, links multiply.** A combination is one vertex shader, one fragment shader and one output. Each of
 them is a part, built once. The vertex input holds no shader, only the vertex buffers' [[layout]], so one serves every
 combination (the header: as long as every vertex shader reads the same layout). A link is made for each combination.
-Step 4's 3, 3 and 1: parts 1 + 3 + 3 + 1 = 8, links 3 × 3 × 1 = 9. With any count 0 no combination exists: nothing at
-all.
+Step 4's 3, 3 and 1: parts 1 + 3 + 3 + 1 = 8, links 3 × 3 × 1 = 9. With any count 0 no combination exists: nothing.
 
 **A library's part flags.** A library is made with a `VkGraphicsPipelineLibraryFlagsEXT`: one bit for each part it
 holds, `VK_GRAPHICS_PIPELINE_LIBRARY_VERTEX_INPUT_INTERFACE_BIT_EXT` and three more. A vertex input and its vertex
@@ -340,10 +346,13 @@ only for the thirteen it calls, so one check for null in `Load` covers every cal
 whether the device was made with `depthClamp` and `alphaToOne`: `EnabledFeatures()` ([Lesson 10](lesson:10#step-28),
 Step 28) says, and each adds a state Step 10 sets.
 
-**`CreatePair`.** A shader compiled alone is told what a pipeline would know, in a `VkShaderCreateInfoEXT`: its
-`stage`; `nextStage`, which stage may follow it; `flags`, with `VK_SHADER_CREATE_LINK_STAGE_BIT_EXT` when `linked`;
-its SPIR-V (`codeType`, `codeSize` in bytes, `pCode`) and entry point `pName`; and the set layouts and push constant
-ranges, with their counts.
+**`CreatePair`.** A shader compiled alone is told what a pipeline would know, in a `VkShaderCreateInfoEXT`:
+
+- its `stage`;
+- `nextStage`, which stage may follow it;
+- `flags`, with `VK_SHADER_CREATE_LINK_STAGE_BIT_EXT` when `linked`;
+- its SPIR-V (`codeType`, `codeSize` in bytes, `pCode`) and entry point `pName`;
+- the set layouts and push constant ranges, with their counts.
 
 @details The two create infos, field by field
 | Field | The vertex shader | The fragment shader |
@@ -356,7 +365,7 @@ ranges, with their counts.
 @end
 
 The set layouts and push constant ranges are what a pipeline layout ([Lesson 30](lesson:30#step-2), Step 2) would have
-given: a draw needs every bound shader object made with "identical or identically defined" push constant ranges and
+given. A draw needs every bound shader object made with "identical or identically defined" push constant ranges and
 set layouts (VUIDs 08878 and 08879). One `vkCreateShadersEXT` call makes both, into an array of two handles that
 start null.
 
@@ -366,7 +375,7 @@ found a draw needs bound on a device made with more features.
 
 @figure create_pair
 
-Here `plain` is a device made without the extension, and `device` one made with it and its `shaderObject` feature;
+Here `plain` is a device made without the extension, and `device` one made with it and its `shaderObject` feature.
 `vertex` and `fragment` are the tests' two shaders as SPIR-V words (Step 2's), `ranges` their one push constant range,
 for the vertex stage, and `{}` no set layouts:
 
@@ -391,10 +400,14 @@ A: The vertex shader reads a push constant, so the layer reports `VUID-VkShaderC
 Q: `codeSize` given in words. The tests' vertex shader is 534 words. What size does the layer see?
 A: 534 bytes where 2136 are meant, and 534 is no multiple of 4: the layer reports `VUID-VkShaderCreateInfoEXT-codeSize-08735`, whose rule reads "If codeType is VK_SHADER_CODE_TYPE_SPIRV_EXT, codeSize must be a multiple of 4". The call is stopped, and both drawing tests fail (`renders/keep/create_code_size_in_words.txt`).
 
-**Also required**, each checked only by reading, as no test can see it (`renders/mutations.out`, each "(passes)"): the
-set layouts given to both, since the tests' shaders read no descriptor; the link flag, since linked and unlinked draw
-the same pixels (Step 2); the clean-up after a failed call, which no test makes fail; and `Destroy` skipping a null
-handle, which no test passes. So is the error a failed call returns, `VulkanCallFailed` with the call's result: no
+**Also required**, each checked only by reading, as no test can see it (`renders/mutations.out`, each "(passes)"):
+
+- the set layouts given to both, since the tests' shaders read no descriptor;
+- the link flag, since linked and unlinked draw the same pixels (Step 2);
+- the clean-up after a failed call, which no test makes fail;
+- `Destroy` skipping a null handle, which no test passes.
+
+So is the error a failed call returns, `VulkanCallFailed` with the call's result: no
 mutation tried it. `Bind` binds five stages, not two: the more-features test fails with two ("bind: two
 stages, not five").
 
@@ -521,7 +534,7 @@ left out, the blend equation, the depth bounds test and the stencil op. Each run
 
 @box At work
 A renderer that meets a new combination of shaders in the middle of a frame has a choice: build the whole pipeline
-there and stall, or link it from parts compiled at load time, which a GPU that reports fast linking says it does
+there and stall, or link it from parts compiled at load time. A GPU that reports fast linking says it links
 quickly. Shader objects take the other road: no pipeline at all. They suit code written for APIs that bind stages and
 set state one at a time, at the price Step 3 measured: every state set, every draw.
 @end

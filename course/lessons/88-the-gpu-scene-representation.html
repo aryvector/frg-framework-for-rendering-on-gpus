@@ -94,7 +94,7 @@ shader reads them in GLSL, and the two languages do not place a struct's members
 course's GPU: where a shader puts each member, under std430 and std140, and what it reads of records C++ wrote without
 the padding the shader expects. Then <code>GpuScene.cpp</code>: the <span class="no-term">layout</span> a shader uses, how many records a buffer holds for
 it, and every way a C++ struct disagrees. 16 tests, two of which need a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
 tested.</p>
 <div class="fig"><!-- diagram:l88-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -206,9 +206,14 @@ model of such a record.</p>
 <div class="bite" id="step-2" data-title="Step 2 · Measured: where the shader puts each member">
 <h3><span class="num">Step 2</span>Measured: where the shader puts each member</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p><a href="56-the-dispatch-model.html#step-9">Lesson 56</a>, Step 9, gave the rules a storage buffer's block uses, std430: a <code>float</code> or a <code>uint</code>
-takes 4 bytes, a <code>vec2</code> 8 and starts on a multiple of 8, a <code>vec4</code> 16 and starts on a multiple of 16, and a <code>vec3</code> 12
-but starts on a multiple of 16. Here they are measured, member by member.</p>
+<p><a href="56-the-dispatch-model.html#step-9">Lesson 56</a>, Step 9, gave the rules a storage buffer's block uses, std430:</p>
+<ul>
+<li>a <code>float</code> or a <code>uint</code> takes 4 bytes;</li>
+<li>a <code>vec2</code> takes 8 and starts on a multiple of 8;</li>
+<li>a <code>vec4</code> takes 16 and starts on a multiple of 16;</li>
+<li>a <code>vec3</code> takes 12 but starts on a multiple of 16.</li>
+</ul>
+<p>Here they are measured, member by member.</p>
 <p>A shader writes a marker, 1000 plus the member's number, into each member of element 1 of an array of a struct, and
 the program finds each marker in the buffer. Element 1's first byte is the stride; each marker's byte, less that, is
 the member's offset. The program is <a href="renders/88/measure88.cpp"><code>renders/measure88.cpp</code></a>, built and run by <a href="renders/88/make.py"><code>renders/make.py</code></a> on the course's GPU,
@@ -317,9 +322,9 @@ and the one with a <code>vec4</code> is 16-aligned anyway.</p>
 <div class="bite" id="step-4" data-title="Step 4 · Measured: records written by C++">
 <h3><span class="num">Step 4</span>Measured: records written by C++</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Four records written from C++, read by a shader that takes each one's translation, radius and material, and its
-array's <code>length()</code>, GLSL's count of an unsized array's elements. First with the padding that makes the C++ struct 96
-bytes, then without it, 92:</p>
+<p>Four records written from C++, read by a shader that takes each one's translation, radius and material, and <code>length()</code>
+of the array, GLSL's count of an unsized array's elements. First with the padding that makes the C++ struct 96 bytes,
+then without it, 92:</p>
 <pre><code>four records written by C++, read by a shader:
 9. with the padding, 96 bytes:
     sizeof 96, 4 records, 384 bytes; length() on the GPU: 4
@@ -360,8 +365,8 @@ bytes, then without it, 92:</p>
   <line x1="432.8" y1="68.0" x2="432.8" y2="100.0" stroke="#C53030" stroke-width="1.5"/>
   <text x="436.8" y="88" text-anchor="start" font-size="11" fill="#742A2A">element 1&#x27;s material: byte 184, record 2&#x27;s first</text>
 </svg></div>
-<p>With the padding, every record was read right. Without it, object 0 was right and object 1 was read from 4 bytes on:
-its material came back as 1065353216, which is 0x3F800000: the 32 bits of the <code>float</code> 1.0, the first value of the next
+<p>With the padding, every record was read right. Without it, object 0 was right and object 1 was read from 4 bytes on.
+Its material came back as 1065353216 (0x3F800000): the 32 bits of the <code>float</code> 1.0, the first value of the next
 record's transform, read as a whole number. Object 2 was 8 bytes on. And <code>length()</code> was 3: 368 bytes hold three records
 of 96, so the shader's fourth element was never read. The layer reported no error in either run: nothing checks this
 while the program runs. In this scene a material of 1065353216 can only be a <code>float</code>'s bits.</p>
@@ -803,7 +808,7 @@ TestEngine.bat 88 upto
 one they are skipped, and say so.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>27 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of
 Steps 7 to 9, were run through <code>TestEngine.bat 88</code> (<a href="renders/88/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/88/mutations.out"><code>renders/mutations.out</code></a>).
-All 27 fail at least one test: in 26 a check fails, and in the 27th, Step 8 without its size-0 check, the
+All 27 fail at least one test. In 26 a check fails, and in the 27th, Step 8 without its size-0 check, the
 empty-struct test crashes:</p><pre><code><span class="failed">  CRASHED  An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
            Divide by zero error
 <span class="failed">  FAILED   An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
@@ -818,9 +823,9 @@ empty-struct test crashes:</p><pre><code><span class="failed">  CRASHED  An empt
 
   15 of 16 passing.</code></pre></details>
 <div class="box"><span class="box-title">At work</span><p>GPU-driven renderers keep the scene in a few such buffers, read by the first <span class="no-term">instance</span> or an index in a command. A
-pass that needs one field still reads whole cache lines, the fixed-size blocks memory is read in, mostly filled with
-other fields, so records are often split by who reads them: the bounds in one tight array for culling, transforms and
-materials in others for what survives (none of this is measured here). Each such struct is worth checking against
+pass that needs one field still reads whole cache lines (the fixed-size blocks memory is read in), mostly filled with
+other fields. So records are often split by who reads them: the bounds in one tight array for culling, transforms and
+materials in others for what survives. None of this is measured here. Each such struct is worth checking against
 what the shader declares, as <code>ObjectRecord</code> is here: its size by a <code>static_assert</code>, its offsets by a test through
 <code>CompareLayout</code>.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>

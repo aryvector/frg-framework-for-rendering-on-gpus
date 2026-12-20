@@ -16,12 +16,13 @@ one reads back what C++ wrote. Before you open a hint, say where the shader puts
 
 @outcome
 A pipeline with no vertex stage: `VK_EXT_mesh_shader`. Each mesh workgroup writes its own vertices and triangles, a
-meshlet at a time, and `vkCmdDrawMeshTasksEXT` launches the workgroups by a count on three axes. Measured first, on the
-course's GPU: five meshlets from a launch of 3 by 2, with and without an early exit; the rules of the stages and of
-push constants, broken one at a time; the SPIR-V that needs `maintenance4`; and the limits. Then `MeshPipeline.cpp`:
-what the device offers, the stages checked, a launch spread within the limits, and the SPIR-V read.
+meshlet at a time, and `vkCmdDrawMeshTasksEXT` launches the workgroups by a count on three axes. Measured first, on
+the course's GPU: five meshlets from a launch of 3 by 2, with and without an early exit. Also measured: the rules of
+the stages and of push constants, broken one at a time; the SPIR-V that needs `maintenance4`; and the limits. Then
+`MeshPipeline.cpp`: what the device offers, the stages checked, a launch spread within the limits, and the SPIR-V
+read.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps, each tested.
 
 @figure route
 
@@ -36,9 +37,9 @@ the vertex shader, and primitive assembly ([Lesson 22](lesson:22#step-1), Step 1
 pieces of a model before one vertex is read needs those three replaced by code of its own, and `VK_EXT_mesh_shader`
 gives it that.
 
-**Where it sits.** One new word: a
+**Where it sits.** One new word. A
 {{mesh shader|mesh shader|mesh shaders|A shader that runs as workgroups, like a compute shader, each workgroup writing a small mesh of its own: its vertices' positions and the triangles between them. It replaces the vertex input, the vertex shader and primitive assembly.}}
-runs as workgroups, like a compute shader, and each workgroup writes a small mesh of its own, in place of all three:
+runs as workgroups, like a compute shader. Each workgroup writes a small mesh of its own, in place of all three.
 
 @figure pipelines
 
@@ -96,11 +97,11 @@ reports still goes on to the driver:
 @terminal renders/make.out 18-42
 
 What layer 1.4.357 said. A pipeline is one kind or the other: a vertex stage beside the mesh shader was 02095 first,
-and, let through, was made and drawn. Something must make the vertices: a task shader with no mesh shader was 02096,
-and, let through, crashed lavapipe inside `vkCreateGraphicsPipelines`, in its own `vulkan_lvp.dll` (exception
-0xC0000005 is Windows' code for an access violation, a read or write of memory the program may not touch; each case
-runs in a process of its own). A push-constant range for `VERTEX`, read by the mesh shader, was 07987; the range for
-`MESH` was not. And the vertex input state and the primitive assembly state
+and, let through, was made and drawn. Something must make the vertices: a task shader with no mesh shader was 02096.
+Let through, it crashed lavapipe inside `vkCreateGraphicsPipelines`, in its own `vulkan_lvp.dll`. Exception
+0xC0000005 is Windows' code for an access violation, a read or write of memory the program may not touch. Each case
+runs in a process of its own. A push-constant range for `VERTEX`, read by the mesh shader, was 07987; the range for
+`MESH` was not. The vertex input state and the primitive assembly state
 (`pInputAssemblyState`), given in case 7, are ignored: not reported, and drawn right.
 
 Under the tests' messenger, which returns `VK_TRUE`, the layer stops the call it reported: each reported pipeline was
@@ -118,8 +119,8 @@ the push named `MESH` and the range `VERTEX`. The same cases with `set STOP=1` b
 
 ## Step 4 · Measured: the SPIR-V and the limits {background}
 
-A mesh, a task and a compute shader compiled for Vulkan 1.3 and for 1.2; then the mesh shader of each version on a
-device made without `maintenance4`, a feature that is core in Vulkan 1.3 but still has to be enabled
+A mesh, a task and a compute shader compiled for Vulkan 1.3 and for 1.2. Then the mesh shader of each version on a
+device made without `maintenance4`, a feature core in Vulkan 1.3 that still must be enabled
 ([Lesson 17](lesson:17#step-15), Step 15):
 
 @terminal renders/make.out 43-54
@@ -128,7 +129,7 @@ Compiled for 1.3 by shaderc, the mesh and the task shader declared their workgro
 needs `maintenance4`; for 1.2, with `LocalSize`, which does not. Nothing in the GLSL says which. The compute shader,
 whose sizes are plain numbers, got `LocalSize` from both: only a mesh or a task shader needs the feature. On a device
 made without `maintenance4`, layer 1.4.357 reported 06434, "If Execution Mode LocalSizeId is used, maintenance4 must be
-enabled", while the program made its three shader modules (mesh, fragment and vertex); the line after them says so.
+enabled", while the program made its three shader modules (mesh, fragment and vertex). The line after them says so.
 Nothing follows `vkCreateGraphicsPipelines:`: the layer said nothing there, and the pipeline was made. The shaders
 compiled for 1.2 drew with no report.
 
@@ -147,15 +148,15 @@ triangles. Two shaders past the limits:
 
 `max_vertices` 257 never reached the GPU: shaderc refused it. Its words say "less than", but case 14's 256 compiled,
 so shaderc's own limit is 256, the same as this GPU's. Case 14's shader declares 32 locations of its own for each
-vertex and at most 256 vertices (it writes 4). The specification's formula for mesh output memory (Vulkan 1.4.357,
-"Mesh Shader Output", copied in `renders/mesh-output-1.4.357.txt`) multiplies the scalars of each vertex, 4 bytes
-each, by the declared maximum of vertices, not by the number written: 256 x 32 x 4 x 4 is 131072 bytes before
-`gl_Position` is counted, four times `maxMeshOutputMemorySize` (arithmetic, printed by the program). The specification
-forbids it (`VUID-RuntimeSpirv-maxMeshOutputMemorySize-08756`: "must be less than or equal to maxMeshOutputMemorySize
-according to the formula in Mesh Shader Output"); layer 1.4.357 did not report it, and lavapipe drew it anyway. What
-another GPU does with such a shader was not measured here. Under the
-tests' messenger (`renders/stop.out`), case 11's module was not made and the pipeline was refused for a stage with no
-module (08771), and case 15's draw was stopped: nothing was drawn.
+vertex and at most 256 vertices (it writes 4). The specification's formula for mesh output memory is in Vulkan
+1.4.357, "Mesh Shader Output", copied in `renders/mesh-output-1.4.357.txt`. It multiplies the scalars of each vertex,
+4 bytes each, by the declared maximum of vertices, not by the number written. Here 256 x 32 x 4 x 4 is 131072 bytes
+before `gl_Position` is counted, four times `maxMeshOutputMemorySize` (arithmetic, printed by the program). The
+specification forbids it (`VUID-RuntimeSpirv-maxMeshOutputMemorySize-08756`: "must be less than or equal to
+maxMeshOutputMemorySize according to the formula in Mesh Shader Output"); layer 1.4.357 did not report it, and
+lavapipe drew it anyway. What another GPU does with such a shader was not measured here. Under the tests' messenger
+(`renders/stop.out`), case 11's module was not made and the pipeline was refused for a stage with no module (08771),
+and case 15's draw was stopped: nothing was drawn.
 @end
 
 ## Step 5 · What the framework decides {background}
@@ -179,7 +180,7 @@ The output memory (Step 4's Deeper box) is not checked: the layer does not catch
 | `frg/src/MeshShading/MeshPipeline.cpp` (new) | the support; the stages and push constants; the launch; the SPIR-V | 7 to 10 |
 
 The file starts as frg/src/README.md shows: the module's `Pch.hpp` (it already has `<cstring>`, `<string>` and
-`<vector>`), then its own header, `MeshShading/MeshPipeline.hpp`, which brings Vulkan's declarations with it. Its
+`<vector>`), then its own header, `MeshShading/MeshPipeline.hpp`, which brings Vulkan's declarations. Its
 functions go inside the module's namespace, `FRG::MeshShading`. They use nothing from another module of FRG, so the
 file needs no `using namespace` line.
 
@@ -295,9 +296,9 @@ shape).
 
 `SplitGroupCount` turns a number of workgroups into the three counts `vkCmdDrawMeshTasksEXT` takes, within the
 limits, or `{0, 0, 0}` when one launch cannot hold them (the caller then splits the work into several draws). With a
-task shader the draw launches task groups, so the task limits hold (VUIDs 07322 to 07325); without one, the mesh
-limits (07326 to 07329): a count for each [[axis]], as for a compute dispatch
-([Lesson 55](lesson:55#step-10), Step 10), and, for a mesh draw, a total of all groups as well. `MeshLimits` starts
+task shader the draw launches task groups, so the task limits hold (VUIDs 07322 to 07325). Without one, the mesh
+limits hold (07326 to 07329). Either set is a count for each [[axis]], as for a compute dispatch
+([Lesson 55](lesson:55#step-10), Step 10), and, for a mesh draw, a total of all groups. `MeshLimits` starts
 at 0, so an x limit of 0 means "never read".
 
 **One launch, by numbers.** 5 groups, an x limit of 3. The rows: 5 over 3, rounded up, 2. The columns: 5 over those 2
@@ -316,8 +317,8 @@ g = SplitGroupCount(0u, l);                      // g: {0, 0, 0}: nothing to lau
 ```
 
 **The contract.** No groups, or an x limit of 0: `{0, 0, 0}`. No more groups than the x limit: `{groups, 1, 1}`.
-Otherwise rows = groups over the x limit and columns = groups over rows, each rounded up and worked out in 64 bits;
-more rows than the y limit, or columns times rows above the total, is `{0, 0, 0}`; else `{columns, rows, 1}`.
+Otherwise rows = groups over the x limit and columns = groups over rows, each rounded up and worked out in 64 bits.
+More rows than the y limit, or columns times rows above the total, is `{0, 0, 0}`; else `{columns, rows, 1}`.
 
 More cases, each a test's (y 65535 and total 4194304 where not named):
 
@@ -336,7 +337,7 @@ Q: The columns set to the x limit. What is 1000001 groups at an x limit of 65535
 A: `{65535, 16, 1}`: 48559 spare groups where 15 would do. The test expects 62501 ("9 split: columns the limit").
 Q: The rows not rounded up, 5 over 3 giving 1. What is 5 groups at an x limit of 3?
 A: `{5, 1, 1}`: a row of 5 on an [[axis]] that holds 3. Four tests fail, the GPU test with them ("9 split: rows not rounded").
-Q: The rows worked out in 32 bits. What happens to 4294967295 groups at the course's GPU's x limit, 65536?
+Q: The rows worked out in 32 bits. What happens to 4294967295 groups at the x limit of the course's GPU, 65536?
 A: 4294967295 + 65535 wraps to 65534, which over 65536 is 0 rows, and the columns then divide by 0. TestEngine shows the last test as `CRASHED`, with doctest's words for it, "Divide by zero error", and says "This one is an integer division by zero" (`renders/keep/9_split_rows_in_32_bits.txt`).
 Q: The guard for an x limit of 0 left out. What does 10 groups with a default `MeshLimits` do?
 A: (10 + 0 − 1) over 0: a division by 0, and the same crash in the same test ("9 split: no-limits guard").
@@ -374,7 +375,7 @@ than loop or read past the list.
 
 Re-explained from [Lesson 17](lesson:17#step-2), Steps 2 and 3: SPIR-V is a list of 32-bit words, a header of five,
 then instructions. An instruction's first word holds its length in words, that word included, in the high 16 bits, and
-its opcode in the low 16, so a reader steps from one instruction to the next by the length.
+its opcode in the low 16. So a reader steps from one instruction to the next by the length.
 
 The tests' mesh shader, compiled for Vulkan 1.3 (`frg/tests/Test89Spirv.hpp`), words 33 to 38:
 
@@ -467,10 +468,10 @@ drawing one a GPU with mesh shaders; elsewhere they are skipped, and say so.
 
 @details Deeper: what these tests catch
 Of 34 small changes to the [[reference]] FRG's code for this lesson, 31 were seen by these tests
-(`renders/mutations.py`, `renders/mutations.out`): 29 fail a test, and two crash the last test with a division by 0,
-the guard on an x limit of 0 left out and the rows worked out in 32 bits (Step 9). The two missed cannot be seen on
-the course's GPU, whose mesh and task limits and features are the same (Step 2): `taskShader` read from `meshShader`,
-and the mesh group counts read from the task ones. And one passes every test by design: the two structures asked for
+(`renders/mutations.py`, `renders/mutations.out`). Of those, 29 fail a test. Two crash the last test with a division
+by 0: the guard on an x limit of 0 left out, and the rows worked out in 32 bits (Step 9). The two missed cannot be
+seen on the course's GPU, whose mesh and task limits and features are the same (Step 2). They are `taskShader` read
+from `meshShader`, and the mesh group counts read from the task ones. And one passes every test by design: the two structures asked for
 on a GPU without the extension, which only such a GPU could show. The outputs in `renders/keep/` come from that
 run, which builds the reference FRG as `Reference.cpp`: the tag at the end of each log line names that file.
 @end
@@ -478,7 +479,7 @@ run, which builds the reference FRG as `Reference.cpp`: the tag at the end of ea
 @box At work
 Renderers that draw with mesh shaders cut each model into meshlets ahead of time, a few dozen vertices and triangles
 each, and keep them in buffers the mesh shader reads by its workgroup's number. A task shader usually culls them
-first, a group of meshlets a workgroup, and launches mesh workgroups only for the ones that survive.
+first, a group of meshlets a workgroup, and launches mesh workgroups only for those that survive.
 @end
 
 # Where this shows up next

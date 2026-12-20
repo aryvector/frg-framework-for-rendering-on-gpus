@@ -78,11 +78,11 @@ read in: the lit image is needed from before the blur, and the light pass runs.<
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 99 · Pipeline variants and permutations
 
   16 of 16 passing.</code></pre></div>
-<p>A renderer's shader features as a key of bits, with the rules between them: which keys are valid, which keys are the
-same pipeline, and the data that tells one compiled shader which <span class="no-term">variant</span> it is. Measured first, on the course's GPU:
+<p>A renderer's shader features as a key of bits, with the rules between them: which keys are valid, which are the same
+pipeline. Also the data that tells one compiled shader which <span class="no-term">variant</span> it is. Measured first, on the course's GPU:
 what a shader sees when that data is right, numbered wrong, or packed as C++ <code>bool</code>s. Then <code>PipelineVariants.cpp</code>: the
 rules, one pipeline per canonical key, and the constants. 16 tests, one of which needs a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
 <div class="fig"><!-- diagram:l99-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -119,8 +119,8 @@ rules, one pipeline per canonical key, and the constants. 16 tests, one of which
 <h3><span class="num">Step 1</span>One shader, many pipelines</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>What it is for.</strong> A material can have a normal map or not, be alpha-tested or not, receive shadows or not. One shader
-can carry every feature's code and test each feature as it runs, on every pixel; or each combination gets a pipeline
-of its own, made from one compiled shader told, when each pipeline is made, which features it has.</p>
+can carry every feature's code and test each feature as it runs, on every pixel. Or each combination gets a pipeline
+of its own. All are made from one compiled shader, told which features it has when each pipeline is made.</p>
 <p><strong>Where it sits.</strong> Lesson 21, Step 12, taught the tool. A <em>specialization constant</em> is a constant in a shader whose
 value the pipeline chooses when it is built. A <code>Specialization</code> holds the values in <code>data</code> and one <em>map entry</em> per
 constant in <code>entries</code>: which constant it fills (its <span class="no-term">id</span>), the byte its value starts at, and its size. <code>Info</code> points
@@ -132,8 +132,8 @@ VkSpecializationInfo info = spec.Info();
     // mapEntryCount 1, pMapEntries spec.entries.data()
     // dataSize 4: in bytes, not values; pData spec.data.data()
 </code></pre>
-<p>Its value is fixed when the pipeline is made, so a driver's compiler can treat it as a constant like any other and
-decide a branch on it before the shader runs; nothing here measures what lavapipe's compiler does with it.
+<p>Its value is fixed when the pipeline is made. So a driver's compiler can treat it as a constant like any other, and
+decide a branch on it before the shader runs. Nothing here measures what lavapipe's compiler does with it.
 Lesson 55's <code>ComputePipelineBuilder::SetSpecialization</code> hands a <code>Specialization</code> to a compute pipeline.</p>
 <p><strong>One key, by numbers.</strong> A <strong>key</strong> names a combination: bit i on means feature i on. This lesson's renderer has eight
 features, so 2^8 = 256 keys. Tangents (bit 1) and fog (bit 6) on, the rest off, is the key <code>0b01000010</code>, 66:</p>
@@ -206,8 +206,8 @@ features, so 2^8 = 256 keys. Tangents (bit 1) and fog (bit 6) on, the rest off, 
 </svg></div>
 <p>Three kinds of rule bind the features, one at a time:</p>
 <ul>
-<li>A feature <strong>needs</strong> another: a normal map is read along the <span class="no-term">surface</span>'s tangents (the directions along it
-  in which the texture's u and v grow: Lesson 33, Step 3), so normal map without tangents is no material.</li>
+<li>A feature <strong>needs</strong> another: a normal map is read along the <span class="no-term">surface</span>'s tangents, the directions along it in
+  which the texture's u and v grow (Lesson 33, Step 3). So normal map without tangents is no material.</li>
 <li>Two features <strong>exclude</strong> each other: here a material's fragments are alpha-tested (kept whole or dropped) or
   alpha-blended (mixed with what is behind them), never both.</li>
 <li>A feature matters <strong>only with</strong> another: soft shadows soften shadows that are there, so without shadows they
@@ -603,11 +603,11 @@ and a pipeline is made whatever it says. Asked for tangents and fog:</p>
     making the pipeline
     the shader saw on: alpha test, height fog
     the layer: nothing</code></pre>
-<p>Case 1 saw what was asked. In case 2 each value went to the constant after its own: <span class="no-term">id</span> 0, normal map, got nothing
-and kept its default, off, and the last value went to <span class="no-term">id</span> 8, which the shader does not declare. The layer said
-nothing, even listening to warnings and information as well (<a href="renders/99/all.out"><code>renders/all.out</code></a>): the specification (1.4.357,
-<a href="renders/99/spec-1.4.357.txt"><code>renders/spec-1.4.357.txt</code></a>) says an entry whose <span class="no-term">id</span> is no constant of the shader "does not affect the behavior of
-the pipeline".</p>
+<p>Case 1 saw what was asked. In case 2 each value went to the constant after its own. Normal map, <span class="no-term">id</span> 0, got nothing
+and kept its default, off. The last value went to <span class="no-term">id</span> 8, which the shader does not declare. The layer said nothing,
+even listening to warnings and information as well (<a href="renders/99/all.out"><code>renders/all.out</code></a>). The specification (1.4.357,
+<a href="renders/99/spec-1.4.357.txt"><code>renders/spec-1.4.357.txt</code></a>) says why: an entry whose <span class="no-term">id</span> is no constant of the shader "does not affect the behavior
+of the pipeline".</p>
 <p>A GLSL <code>bool</code> constant is a SPIR-V boolean, and Vulkan requires its data to be a <code>VkBool32</code>'s size, four bytes
 (<code>VUID-VkSpecializationMapEntry-constantID-00776</code>). A C++ <code>bool</code> is one byte:</p>
 <pre><code>3. C++ bool data, one byte a constant, offsets counted in bools, each entry 4 bytes:
@@ -1330,12 +1330,12 @@ feature, a map entry and a value. Feature i is the shader's <code>layout(constan
 VkSpecializationInfo info = s.Info();
 // info: mapEntryCount 8, dataSize 32, pMapEntries s.entries.data(), pData s.data.data()
 </code></pre>
-<p><strong>The contract.</strong> One entry and one value per feature, in the features' order: entry i fills constant i with the four
-bytes at offset 4 x i, and value i is <code>VK_TRUE</code> when bit i of the key is on, <code>VK_FALSE</code> when it is off.</p>
+<p><strong>The contract.</strong> One entry and one value per feature, in the features' order. Entry i fills constant i with the four
+bytes at offset 4 x i. Value i is <code>VK_TRUE</code> when bit i of the key is on, <code>VK_FALSE</code> when it is off.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Entry 6 and value 6, for this key?</p><details><summary>The answer</summary><p>Constant 6, offset 24, size 4; value 1, <code>VK_TRUE</code>: fog is on.</p></details></li><li><p>A version that numbers the <span class="no-term">ids</span> from 1. What does the shader see for this key?</p><details><summary>The answer</summary><p>Alpha test and height fog, Step 3's case 2, and the layer says nothing. "One specialization constant per feature, numbered as the feature" fails, and so does the GPU test (<a href="renders/99/mutations.out"><code>renders/mutations.out</code></a>, "8 spec: <span class="no-term">ids</span> from 1").</p></details></li><li><p>A version that leaves the bit in place. What is value 6?</p><details><summary>The answer</summary><p>64. The specification allows only <code>VK_TRUE</code> or <code>VK_FALSE</code> where a <code>VkBool32</code> is expected (<a href="renders/99/spec-1.4.357.txt"><code>renders/spec-1.4.357.txt</code></a>). "The data holds each feature's bit, as 0 or 1" fails ("8 spec: bit left in place").</p></details></li><li><p>A version that counts offsets in values, not bytes. Entry 6's offset?</p><details><summary>The answer</summary><p>6, not 24. "Each constant is a four-byte VkBool32" fails, and the GPU test ("8 spec: bool offsets").</p></details></li><li><p>A version that makes entries only for the features that are on?</p><details><summary>The answer</summary><p>Two entries for eight values. Three tests fail: the <span class="no-term">ids</span>, the four bytes, and the info ("8 spec: entries only for features that are on").</p></details></li></ol></div>
 <p><strong>Also required.</strong> The offset is a <code>uint32_t</code>, and <code>i * sizeof(VkBool32)</code> a <code>size_t</code>: inside braces that is a
-narrowing conversion, which C++ does not allow. cl, MSVC 19.51, builds it without a word at TestEngine's warning level,
-/W3, so the cast that says the conversion is meant is checked only by reading.</p>
+narrowing conversion, which C++ does not allow. At TestEngine's warning level, /W3, cl (MSVC 19.51) builds it without
+a word. So the cast that says the conversion is meant is checked only by reading.</p>
 <p><strong>Write</strong> <code>SpecializationFor</code>.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Step 3's case 3 put the values at bytes 0 to 7. Which byte does value i start at, and how do you say that without
 writing 4?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>VK_TRUE</code> is 1. What does <code>key &amp; (1u &lt;&lt; 6)</code> give when fog is on, and is that <code>VK_TRUE</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/PipelineVariants.cpp</code></p><pre><code>Specialization SpecializationFor(const std::vector&lt;Feature&gt;&amp; features, uint32_t key)

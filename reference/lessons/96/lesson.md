@@ -17,15 +17,15 @@ w.
 
 @outcome
 Two apps that sample their textures late, on your framework, and `RunApps` checks both. App A is a corridor of
-painted tiles: its first pass stores each pixel's texture coordinate, the coordinate's two rates of change and the
-tile's place in a table of textures, and samples nothing; its second pass samples every texture from what was stored,
+painted tiles. Its first pass stores each pixel's texture coordinate, the coordinate's two rates of change and the
+tile's place in a table of textures, and samples nothing. Its second pass samples every texture from what was stored,
 filtering anisotropically by hand. App B is a mosaic floor of 1600 tesserae (a tessera is one small tile of a
-mosaic) drawn as a visibility [[buffer]]: its second pass rebuilds each pixel's coordinate and its rates from the
-triangle alone, and samples the stone's part of one atlas of sixteen stones, compressed to BC1 on the CPU. Measured
+mosaic) drawn as a visibility [[buffer]]. Its second pass rebuilds each pixel's coordinate and its rates from the
+triangle alone. It samples the stone's part of one atlas of sixteen stones, compressed to BC1 on the CPU. Measured
 first: a floor resolved with its rates taken six ways, and whether this GPU's sampler filters anisotropically through
 `textureGrad`.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.
 
 @figure route
@@ -37,14 +37,14 @@ each run.
 ## Step 1 · Which level of the texture {background}
 
 A texture with a mip chain has a level for each size, each the one before averaged down by 2. Which level a sample
-reads is set by how fast its coordinate changes from one pixel to the next: one texel a pixel, level 0; 64 texels a
-pixel, level 6, the 1 by 1 average. `texture(tex, uv)` finds that rate itself. The GPU shades pixels in 2 by 2 blocks,
-and takes the rate as a pixel's `uv` less its neighbour's in the block; drawn forward, the block is always one
-triangle's, the rasterizer adding pixels past the triangle's edge to fill it.
+reads is set by how fast its coordinate changes from pixel to pixel. One texel a pixel is level 0; 64 texels a pixel
+is level 6, the 1 by 1 average. `texture(tex, uv)` finds that rate itself. The GPU shades pixels in 2 by 2 blocks,
+and takes the rate as a pixel's `uv` less its neighbour's in the block. Drawn forward, the block is always one
+triangle's: the rasterizer adds pixels past the triangle's edge to fill it.
 
 In a resolve pass the block is four pixels of the screen. At a tile edge, two can be one tile's, `u` near 1, and two the
-next tile's, `u` starting again at 0: the rate says a whole tile in one pixel, and the sampler takes the coarsest level,
-6, the 1 by 1 average of the whole checker.
+next tile's, `u` starting again at 0. So the rate says a whole tile in one pixel, and the sampler takes the coarsest
+level, 6, the 1 by 1 average of the whole checker.
 
 @figure block
 
@@ -54,9 +54,9 @@ coordinate one pixel to the right and one pixel down, from the same triangle, le
 ## Step 2 · Measured: the rates, six ways {background}
 
 Sixteen tiles, 0.6 wide and 0.7 deep, and in front of them a narrow seventeenth, 0.03 wide and 0.4 deep, each its own
-four vertices and its own coordinates from 0 to 1; a 64 by 64 checker of red and green cells with one blue cell, its
-7 levels, sampled linearly between texels and between levels; 256 by 192. Drawn forward, then as a visibility
-[[buffer]] resolved six ways (`renders/measure96.cpp`, run by `renders/make.py`; what it printed is
+four vertices and coordinates from 0 to 1. The texture is a 64 by 64 checker of red and green cells with one blue
+cell, its 7 levels, sampled linearly between texels and between levels; 256 by 192. Drawn forward, then
+as a visibility [[buffer]] resolved six ways (`renders/measure96.cpp`, run by `renders/make.py`; what it printed is
 `renders/make.out`). Measured with validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318).
 The program's own messenger hears the layer's errors and lets every call go on; "the layer: nothing" means it heard
 none (`renders/words.out`, where the layer's words would be, is empty):
@@ -64,7 +64,7 @@ none (`renders/words.out`, where the layer's words would be, is empty):
 @terminal renders/make.out 1-27
 
 With the rates of the pixel's own triangle, not one of the 9932 floor pixels was more than 8 off the forward frame.
-With the hardware's, 793 were, and every one of them in a 2 by 2 block of more than one tile: the seams. Level 0 forced
+With the hardware's, 793 were, all in 2 by 2 blocks of more than one tile: the seams. Level 0 forced
 had no seams to blame: 6412 pixels wrong, the distance among them, where many texels fall in one pixel and only a
 coarser level averages them. With the vertical rate left out, 5766 wrong, the level too fine everywhere the floor
 recedes. With the horizontal rate left out, 148 wrong: the sampler follows the larger of the two rates, and on this
@@ -74,11 +74,11 @@ blocks.
 
 @details Deeper: where the horizontal rate matters, and the blocks of the other runs
 On the sixteen tiles the vertical rate is the larger at every one of their 9778 pixels, the horizontal at most 0.794 of
-it. On the narrow tile it is the horizontal, 9.4 to 13.0 times the vertical over its 154 pixels, because its whole
-width of coordinates is crossed in 3.0 to 4.1 pixels of a row (worked out from the camera and the tiles by
-`renders/rates.py`; its output is `renders/rates.out`). Level 0 forced also has 875 wrong pixels in blocks of more than
-one tile, but only because the far floor is wrong everywhere, edges and all: no rate is taken, so no block can spoil
-one. The 797 of the last run are not the same pixels as `texture()`'s 793.
+it. On the narrow tile it is the horizontal, 9.4 to 13.0 times the vertical over its 154 pixels, because a row
+crosses its whole width of coordinates in 3.0 to 4.1 pixels. `renders/rates.py` worked this out from the camera and
+the tiles; its output is `renders/rates.out`. Level 0 forced also has 875 wrong pixels in blocks of more than one
+tile, but only because the far floor is wrong everywhere, edges and all. No rate is taken, so no block can spoil one.
+The 797 of the last run are not the same pixels as `texture()`'s 793.
 @end
 
 ## Step 3 · Two ways to keep the rates {background}
@@ -93,23 +93,23 @@ The images the first pass stores into are [Lesson 65](lesson:65)'s G-[[buffer]],
 first pass keeps for the second. App A's has three images, one for the coordinate, one for the rates, one for the
 texture's place.
 
-Stored, the rates cost bytes: App A keeps 8 bytes of coordinate (`R32G32_SFLOAT`), 8 of rates
-(`R16G16B16A16_SFLOAT`) and 4 of the texture's place (`R32_UINT`), 20 bytes a pixel, where a visibility [[buffer]]
-keeps 4 ([Lesson 95](lesson:95#step-1), Step 1). Rebuilt, they cost work: App B keeps the 4, and its second pass
+Stored, the rates cost bytes. App A keeps 8 bytes of coordinate (`R32G32_SFLOAT`), 8 of rates
+(`R16G16B16A16_SFLOAT`) and 4 of the texture's place (`R32_UINT`): 20 bytes a pixel. A visibility [[buffer]] keeps 4
+([Lesson 95](lesson:95#step-1), Step 1). Rebuilt, they cost work: App B keeps the 4, and its second pass
 fetches the triangle and works the coordinate out three times a pixel, at the pixel and one pixel to each side.
 
 A level stored in place of the two rates would not do. A far floor's pixel covers a patch of texture long one way and
-short the other, and anisotropic filtering ([Lesson 28](lesson:28#step-9), Step 9) reads several samples along the
+short the other. Anisotropic filtering ([Lesson 28](lesson:28#step-9), Step 9) reads several samples along the
 long side, each from the level of the short one: it needs both.
 
 ## Step 4 · Measured: this GPU's anisotropic filtering, through textureGrad {background}
 
 Lesson 28 measured this GPU's anisotropic filtering with `texture()`: the far rows of its floor kept their squares a
-little longer. A second pass samples with `textureGrad`. App A's [[reference]] app, one sample a pixel (`--taps 1`)
-and the device asking for `samplerAnisotropy`, was run with the sampler's anisotropy at 1 and at 16, through
-`textureGrad` with the stored rates and through `texture()` (`renders/aniso.out`). Validation layer 1.4.357 was on;
-the script counts the log's lines of ERROR and of hazards. Line 2 is the framework's own log line as it makes the
-instance:
+little longer. A second pass samples with `textureGrad`. App A's [[reference]] app ran with one sample a pixel
+(`--taps 1`), the device asking for `samplerAnisotropy`. The sampler's anisotropy was set to 1 and 16,
+through `textureGrad` with the stored rates and through `texture()` (`renders/aniso.out`). Validation layer 1.4.357
+was on; the script counts the log's lines of ERROR and of hazards. Line 2 is the framework's own log line as it makes
+the instance:
 
 @terminal renders/aniso.out 1-7
 
@@ -121,8 +121,8 @@ GPU. What a hardware GPU does was not measured: none was run.
 ## Step 5 · Two apps: a corridor textured late, a mosaic from an atlas {background}
 
 **App A, a corridor of tiles, textured late.** A floor 4 tiles wide and two walls 3 tiles high, 24 rows deep: 240
-tiles, each its own four corners and its own coordinates, 0 to 1 across it, so that the coordinate jumps from 1 back
-to 0 at every tile's edge, as Step 1's did. Six painted materials, each 64 by 64 with its 7 levels, and the missing
+tiles. Each has four corners and coordinates of its own, 0 to 1 across it, so the coordinate jumps from 1 back to 0
+at every tile's edge, as Step 1's did. Six painted materials, each 64 by 64 with its 7 levels, and the missing
 material, in one table of textures ([Lesson 42](lesson:42#step-1), Step 1): a tile carries its texture's place in it.
 The first pass stores the coordinate, its two rates and the place plus 1. The second pass reads them back and
 filters anisotropically by hand (Step 4), with at most `--taps` samples a pixel, 16 unless told.
@@ -137,9 +137,9 @@ the triangle's number plus 1 ([Lesson 95](lesson:95#step-1), Step 1). Sixteen st
 four by four, so the second pass needs one texture and no table. A stone's part of the atlas is a quarter of it each
 way: the coordinate is [[moved]] into that part, and its rates are a quarter as large.
 
-**What an atlas adds.** Its levels must stop while a texel is still one stone's: the atlas is compressed to BC1
-([Lesson 51](lesson:51#step-4), Step 4), a block of 4 by 4 texels in two colours and two between them, and at level
-4, 16 by 16, a stone is one block; below it a block would hold four stones, so the atlas has 5 levels. And the linear
+**What an atlas adds.** Its levels must stop while a texel is still one stone's. The atlas is compressed to BC1
+([Lesson 51](lesson:51#step-4), Step 4): a block of 4 by 4 texels in two colours and two between them. At level 4,
+16 by 16, a stone is one block; below it a block would hold four stones, so the atlas has 5 levels. And the linear
 filter must not reach the stone beside it: Step 17 keeps the coordinate half a texel inside its stone.
 
 @figure atlas
@@ -147,21 +147,25 @@ filter must not reach the stone beside it: Step 17 keeps the coordinate half a t
 ## Step 6 · Measured: what each mistake looks like {background}
 
 Each finished app was changed one way at a time (`renders/variants/*.patch`), and each change run as `RunApps` runs
-it, with the [[reference]] framework. What `RunApps` printed is in `renders/appvariants.out`, without the Why and Hint
-paragraphs, with the first ten lines of errors and warnings of each log, and the number of pixels each picture
-differs in from its app's own. Run b03 is App B one step before the end. The build steps' By-hand answers name these
-runs.
+it, with the [[reference]] framework. What `RunApps` printed, without the Why and Hint paragraphs, is in
+`renders/appvariants.out`. So are the first ten lines of errors and warnings of each log, and the number of pixels
+each picture differs in from its app's own. Run b03 is App B one step before the end. The build steps' By-hand
+answers name these runs.
 
 Every run is with validation layer 1.4.357 on lavapipe. The framework's messenger logs what the layer reports and lets
-the call go on: a run the layer reports in still draws its picture, and fails at the end of stage 4, on the count of
-errors. Every check fails in at least one run. Five mistakes change nothing `RunApps` sees here (a12, a27, a34, b12,
-b25); the steps that make those parts say so.
+the call go on. So a run the layer reports in still draws its picture, and fails at the end of stage 4, on the count
+of errors. Every check fails in at least one run. Five mistakes change nothing `RunApps` sees here (a12, a27, a34,
+b12, b25); the steps that make those parts say so.
 
 @details Deeper: every run, in one table
-Each check is named by a few words of its title: in App A the sky, its own texture, the seam, the tile's edge, the
-coarser level, the wall's lines, the far floor, the long side and centred; in App B the grout, adds 1, takes the 1
-off, the tessera's edge, the rates [[moved]], the neighbour's stone, one stone a block, no black, its own code and the
-colours. Stage 3's two checks read the shader, not the picture.
+Each check is named by a few words of its title.
+
+- In App A: the sky, its own texture, the seam, the tile's edge, the coarser level, the wall's lines, the far floor,
+  the long side and centred.
+- In App B: the grout, adds 1, takes the 1 off, the tessera's edge, the rates [[moved]], the neighbour's stone, one
+  stone a block, no black, its own code and the colours.
+
+Stage 3's two checks read the shader, not the picture.
 
 | Run | Lesson | The change | Where `RunApps` stops | The checks that fail, and what shows |
 |---|---|---|---|---|
@@ -229,11 +233,11 @@ Exit code -1073741819 is 0xC0000005, an access violation: the program read or wr
 | `Apps/96a/Source/` (new) | `main.cpp`, `Tiles.hpp`, `Tiles.cpp`, `Shaders/scene.vert`, `Shaders/gbuffer.frag`, `Shaders/fullscreen.vert`, `Shaders/resolve.frag` | 8 to 12 |
 | `Apps/96b/Source/` (new) | `main.cpp`, `Mosaic.hpp`, `Mosaic.cpp`, `Shaders/tessera.vert`, `Shaders/ids.frag`, `Shaders/fullscreen.vert`, `Shaders/resolve.frag` | 13 to 17 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its option, its checks, the shaders'
-declarations, and blocks of code to copy, on which the checks depend to the pixel: App A's painter of its textures
-and their levels, App B's floor and its painter of the stones) and `expected.spec` (the checks). Each app is a class
-of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11
-to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what it draws, its
+numbers, its option, its checks, the shaders' declarations, and blocks of code to copy. The checks depend on those
+blocks to the pixel: App A's painter of its textures and their levels, App B's floor and its painter of the stones.
+Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. App A also uses [Lesson 42](lesson:42) (one table of
 textures) and [Lesson 28](lesson:28) (anisotropic filtering); App B, [Lesson 95](lesson:95) (the visibility
 [[buffer]]) and [Lesson 51](lesson:51) (BC1).
@@ -290,7 +294,7 @@ and cannot be copied, so the move is the only way to pass it on. After the move,
 ## Step 9 · The G-buffer, and a pass that shows it {think sim=9}
 
 Two more steps of `Setup` and two new shaders, `Shaders/fullscreen.vert` and `Shaders/resolve.frag`, in a first form.
-The second pass is built first, in a form that shows what the first pass stored: the moment Step 10 draws its first
+The second pass is built first, in a form that shows what the first pass stored. The moment Step 10 draws its first
 tiles, they are on the screen, and every later step changes a picture you can look at. The G-[[buffer]]'s size, the
 triangle that covers the screen, and the sky at the pixel the check "Where no tile is, the sky" reads:
 
@@ -362,9 +366,9 @@ pixel of it. The checks on tiles read things that are not drawn yet.
 
 Two more steps of `Setup` and two new shaders, `Shaders/scene.vert` and `Shaders/gbuffer.frag`. `"scene"`, before
 `"g-buffer"`, makes the corridor's 240 tiles, their two buffers and the camera's matrix; `"first pass"`, after it,
-builds the pipeline that draws them into the three targets. The numbers, with `FloorAt(camera, pixel)`, a helper of
-this trace that finds the floor point a pixel's centre shows, worked out from the camera, as (tiles across from the
-left wall, tiles deep from the first row):
+builds the pipeline that draws them into the three targets. The numbers use `FloorAt(camera, pixel)`, a helper of
+this trace. It finds from the camera the floor point a pixel's centre shows, as (tiles across from the left wall,
+tiles deep from the first row):
 
 ```
 uint32_t tiles = 24 * (4 + 3 + 3);                     // 240: each row, 4 floor tiles and 3 on each wall
@@ -386,12 +390,12 @@ place, at locations 0, 1 and 2 of one binding, in `R32G32B32_SFLOAT`, `R32G32_SF
 are `HostBuffer`s ([Lesson 15](lesson:15#step-19), Step 19), bound with `BindAsVertexBuffer` and `BindAsIndexBuffer`
 ([Lesson 21](lesson:21#step-26), Step 26). `Common::Perspective` and `Common::LookAt` (given, in `Common/Maths.hpp`)
 make the camera, as the trace does; their product is a push constant for the vertex stage. Seen from inside, no tile
-hides another, so the pass has no depth target. And no culling: the README builds both walls from the same two edges,
-along the corridor and up, so their corners run in the same order, and from inside one wall is seen from its back.
+hides another, so the pass has no depth target. And no culling. The README builds both walls from the same two edges,
+along the corridor and up. So their corners run in the same order, and from inside one wall is seen from its back.
 
 **The maths.** `gbuffer.frag` runs drawn forward, so its 2 by 2 blocks are one triangle's (Step 1), and `dFdx` and
-`dFdy` of the coordinate there are the forward frame's own rates, numbers like the trace's `dx` and `dy`, in the
-tile's units: 1 is the whole tile.
+`dFdy` of the coordinate there are the forward frame's own rates. They are numbers like the trace's `dx` and `dy`, in
+the tile's units: 1 is the whole tile.
 
 @question 0.28 0.01
 **The rate in texels.** At (400, 480), `dx`'s u is 0.0043 of the slate tile. The slate is 64 texels across at level
@@ -405,15 +409,20 @@ Times 64.
 
 **Also required.** `scene.vert`: the README's inputs and push block `Camera`; out the coordinate and the place, at
 locations 0 and 1. `gbuffer.frag`: out the coordinate, its two rates and the place plus 1, in the table's order of
-Step 9. Its edge cases: the rates taken here, in the first pass, never in the second; both rates, x first, then y;
-the place an integer input, which a fragment shader must take `flat` (one corner's value, as it is); the 1 added
-here, so that 0 stays the sky. Static-assert that `TileVertex` is 24 bytes.
+Step 9. Its edge cases:
+
+- the rates taken here, in the first pass, never in the second;
+- both rates, x first, then y;
+- the place an integer input, which a fragment shader must take `flat` (one corner's value, as it is);
+- the 1 added here, so that 0 stays the sky.
+
+Static-assert that `TileVertex` is 24 bytes.
 
 **Write** the steps `"scene"` and `"first pass"`, the draw inside the first pass, and the two shaders.
 
 @byhand
 Q: The rates taken in the second pass instead, `dFdx` and `dFdy` of the stored coordinate?
-A: (59, 254), the lime tile's first column of texels, comes out pale yellow, rgb(197, 214, 78), the lime's yellow and green blended: its rate along x said a whole tile in one pixel, a seam at every tile's edge, 8 of 9 (run a01).
+A: (59, 254), the lime tile's first column of texels, comes out pale yellow, rgb(197, 214, 78), the lime's yellow and green blended. Its rate along x said a whole tile in one pixel: a seam at every tile's edge, 8 of 9 (run a01).
 Q: The vertical rate stored as `dFdx` again?
 A: The far floor's spread is 0.2218, noise, where 0.07 to 0.12 is due, and three checks fail, 6 of 9 (run a06).
 Q: One rate, the longer, stored as both?
@@ -423,7 +432,7 @@ A: Every tile reads the texture before its own, and the near slate tile shows th
 Q: The place a `uint` input of `gbuffer.frag` with no `flat`?
 A: glslangValidator 16.4.0, the SDK's, refuses it: "ERROR: noflat.frag:2: 'uint' : must be qualified as flat in". The vertex shader's `uint` output without `flat` compiles (`renders/flat.out`).
 Q: The first pipeline with the builder's default cull mode?
-A: The right wall is not drawn: 48205 pixels changed, all at x 291 to 511; (315, 262), which the check "A far tile reads a coarser level" reads, is sky, rgb(129, 162, 220), and the far right wall's spread is 0.0385: 7 of 9 (run a14).
+A: The right wall is not drawn: 48205 pixels changed, all at x 291 to 511. (315, 262), which the check "A far tile reads a coarser level" reads, is sky, rgb(129, 162, 220). The far right wall's spread is 0.0385: 7 of 9 (run a14).
 
 @details Need a reminder? offsetof
 `offsetof(S, m)` is the byte where member `m` starts inside struct `S`, worked out by the compiler. A vertex
@@ -445,11 +454,11 @@ makes. The log has the line `240 tiles, 480 triangles`.
 
 ## Step 11 · The textures, every one in a table {think sim=11}
 
-A new step of `Setup`, `"materials"`, before `"scene"`: it paints the README's seven textures, makes each one's
-levels, fills an image with them and puts them all in one descriptor set, a table, at places an allocator hands out;
-`AddTexture` does one texture. The second pass draws one triangle for the whole screen, so it cannot bind a texture per
-tile: every texture goes into one array, and a tile carries a place in it ([Lesson 42](lesson:42#step-1), Step 1). One
-texture's levels, and two places:
+A new step of `Setup`, `"materials"`, before `"scene"`, paints the README's seven textures and makes each one's
+levels. It fills an image with them and puts them all in one descriptor set, a table, at places an allocator hands
+out. `AddTexture` does one texture. The second pass draws one triangle for the whole screen, so it cannot bind a
+texture per tile. Every texture goes into one array, and a tile carries a place in it
+([Lesson 42](lesson:42#step-1), Step 1). One texture's levels, and two places:
 
 ```
 uint32_t levels = Resources::MipLevelCount({64u, 64u});   // 7: 64, 32, 16, 8, 4, 2 and 1 texels across
@@ -474,7 +483,7 @@ copy is what `Resources::MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), S
 offset, and `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16) runs the copy and waits.
 `BindlessIndexAllocator::Acquire` ([Lesson 41](lesson:41#step-9), Step 9) hands out the next free place, or nothing
 when the table is full. The table is App 95a's ([Lesson 95](lesson:95#step-13), Step 13), with the parts and the six
-features the README lists: `RequiredBindingFlags()` ([Lesson 42](lesson:42#step-8), Step 8) and `Allocate` given the
+features the README lists. `RequiredBindingFlags()` ([Lesson 42](lesson:42#step-8), Step 8) and `Allocate` given the
 count ([Lesson 42](lesson:42#step-9), Step 9) are Lesson 42's.
 
 **The maths.** `textureGrad` takes its level from the rates it is given: log2 of the longer one's length in texels
@@ -493,9 +502,12 @@ pixels, and the sharpest level is the right one.
 **Also required.** The region of a level is made before its texels are appended, or its offset is the next level's.
 `Acquire` returning nothing is an `Error` of `ErrorCode::OutOfMemory`, "the table of 16 textures is full". The
 README's log line. `resolve.frag`: `GL_EXT_nonuniform_qualifier` and the README's set 1; a tile's colour is a
-`textureGrad` of its texture in `materials`. Its edge cases: the index is the stored place less 1; it differs from
-pixel to pixel, so it is qualified `nonuniformEXT`; the coordinate and both rates are the stored ones, read with
-`texelFetch`; no sample whose level the GPU works out.
+`textureGrad` of its texture in `materials`. Its edge cases:
+
+- the index is the stored place less 1;
+- it differs from pixel to pixel, so it is qualified `nonuniformEXT`;
+- the coordinate and both rates are the stored ones, read with `texelFetch`;
+- no sample whose level the GPU works out.
 
 **Write** the step `"materials"` and `AddTexture`, the six features in `MakeDevice`, the places in `MakeScene`, the
 second set in the pipeline and the frame, and the sample in `resolve.frag`.
@@ -506,7 +518,7 @@ A: The slate tile reads place 0, the missing material, magenta and black: 1 of 9
 Q: Only level 0 copied, one region of the seven?
 A: The other six levels are never written: (315, 262) comes out rgb(185, 111, 171) where rgb(128, 175, 160) is due, 7 of 9 (run a13).
 Q: The index into `materials` without `nonuniformEXT`?
-A: The pixel the check "A pixel at a tile's edge reads its own tile's texture" reads, a candy stripe at (19, 487), takes the slate tile's texture beside it, and 5 of 9 pass (run a21).
+A: The check "A pixel at a tile's edge reads its own tile's texture" reads a candy stripe at (19, 487). That pixel takes the slate tile's texture beside it, and 5 of 9 pass (run a21).
 Q: The pool without `VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT`?
 A: The layer reports the allocation, "pSetLayouts[0] was created with VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT but the descriptorPool was created with VkDescriptorPoolCreateFlags(0)" (`VUID-VkDescriptorSetAllocateInfo-pSetLayouts-03044`), stage 4 (run a24).
 Q: The binding without its four flags?
@@ -539,13 +551,13 @@ told, and pushes it to the second pass each frame. The second pass filters each 
 **The maths, whole.** A pixel's two rates are two sides of the patch of texture it covers: one pixel to the right, one
 pixel down. Far down the corridor one side is many times the other ([Lesson 28](lesson:28#step-9), Step 9).
 `textureGrad` with the two rates reads the level of the longer side (Step 2), and so blurs the short side as much as
-the long one: the far right wall's plum lines, one texel thick every four, vanish into pink, a spread of 0.0403 where
-0.085 to 0.115 is due (Step 11's picture, as run a30). The
-fix: cut the long side into n equal steps, n the long side's length over the short's, rounded up, at least 1 and at
-most `--taps`. Each sample's footprint, a step by the short side, is about as long as it is wide, and reads the level
-of the short side. Sample k of n sits at the coordinate plus the step times (k + 0.5 - n / 2): from half the long side
-before the coordinate to half after it. Their average covers the whole footprint. The longer side is found by
-comparing lengths: `dot(v, v)`, a vector's squared length, keeps the order of lengths, and x wins a tie.
+the long one. The far right wall's plum lines, one texel thick every four, vanish into pink: a spread of 0.0403 where
+0.085 to 0.115 is due (Step 11's picture, as run a30). The fix: cut the long side into n equal steps, n the long
+side's length over the short's, rounded up, at least 1 and at most `--taps`. Each sample's footprint, a step by the
+short side, is about as long as it is wide, and reads the level of the short side. Sample k of n sits at the
+coordinate plus the step times (k + 0.5 - n / 2): from half the long side before the coordinate to half after it.
+Their average covers the whole footprint. The longer side is found by comparing lengths: `dot(v, v)`, a vector's
+squared length, keeps the order of lengths, and x wins a tie.
 
 @figure aniso
 
@@ -590,12 +602,19 @@ short side's 0.76, reads level 0. The one sample blurs across the corridor what 
 @end
 
 **Write** `Anisotropic` in `resolve.frag`, of the place, the coordinate and the two rates, and the push block
-`Filtering` of one `uint`, `taps`, as the README declares it; `main` writes its result, alpha 1. In the app, a member
-`taps_` of 16, `AddOption` ([Lesson 37](lesson:37#step-17), Step 17; given, in `Framework/App.hpp`) of `"taps"` in the
-constructor, a push-constant range of one `uint32_t` for the fragment stage, and `vkCmdPushConstants` of it each frame.
-Its edge cases: the longer rate by length, x on a tie; the shorter's length kept above a millionth of a millionth
-before it divides; the count from 1 to `taps`; each sample read with the step and the short rate, not the two stored
-rates.
+`Filtering` of one `uint`, `taps`, as the README declares it; `main` writes its result, alpha 1. In the app:
+
+- a member `taps_` of 16;
+- `AddOption` ([Lesson 37](lesson:37#step-17), Step 17; given, in `Framework/App.hpp`) of `"taps"` in the constructor;
+- a push-constant range of one `uint32_t` for the fragment stage;
+- `vkCmdPushConstants` of it each frame.
+
+Its edge cases:
+
+- the longer rate by length, x on a tie;
+- the shorter's length kept above a millionth of a millionth before it divides;
+- the count from 1 to `taps`;
+- each sample read with the step and the short rate, not the two stored rates.
 
 @byhand
 Q: One sample, `--taps 1`?
@@ -607,7 +626,7 @@ A: Every sample reads the level one sample would: as blurred as one sample, 6 of
 Q: The samples started at the coordinate?
 A: A far slate tile shows the texels a little further on, rgb(35, 61, 124) where rgb(82, 114, 172) is due: 6 of 9 (run a33).
 Q: No cap at `--taps`?
-A: 486 pixels changed, all in a band at the corridor's far end (x 202 to 309, y 266 to 275), and every check still passes (run a34): the band lies outside every pixel and region the checks read, the nearest being (315, 262) and the far floor's region from y 290 down. Checked only by reading.
+A: 486 pixels changed, all in a band at the corridor's far end (x 202 to 309, y 266 to 275), and every check still passes (run a34). The band lies outside every pixel and region the checks read; the nearest are (315, 262) and the far floor's region from y 290 down. Checked only by reading.
 Q: The sampler's own anisotropy of 16, the device with `samplerAnisotropy`, and one sample?
 A: The same picture as one sample alone, pixel for pixel (the comparison of runs a35 and a30 at the end of `renders/appvariants.out`), 7 of 9 (run a35): through `textureGrad` this GPU ignores it (Step 4). Without the feature, `SamplerBuilder::Build` refuses: "an anisotropy of 16 needs the samplerAnisotropy feature: DeviceBuilder::SetSamplerAnisotropy(true) (VUID-VkSamplerCreateInfo-anisotropyEnable-01070)", and `Setup` fails, exit code 1 (run a36).
 
@@ -627,8 +646,8 @@ and the far lime tile on the left wall its own colour.
 App B's files in a first form that runs: `main.cpp`, `Mosaic.hpp`, `Mosaic.cpp`, `Shaders/fullscreen.vert` and
 `Shaders/resolve.frag`. Most of it is App A's Steps 8 and 9 with one target in place of three, and the [[ids]] are
 App 95a's ([Lesson 95](lesson:95#step-9), Step 9). The second pass colours each pixel from its [[id]]: the grout for
-0, and for any other number the README's `IdColour`, which scrambles it into a colour, so that neighbouring numbers
-get unrelated colours:
+0, and for any other number the README's `IdColour`. It scrambles each number into a colour, so neighbouring
+numbers get unrelated colours:
 
 ```
 glm::vec3 grout{0.16f, 0.14f, 0.12f};   // stored rgb(41, 36, 31): what every pixel shows until Step 14 draws
@@ -690,10 +709,10 @@ glm::vec3 shown = IdColour(id);                 // rgb(123, 138, 182): (214, 481
 `Common::CpuRandom` (given, in `Common/CpuRandom.hpp`) gives one sequence for a seed: its `Range` returns the next
 number of it, from the first bound up to the second. One number a tessera, in the README's order, so every tessera
 turns as the checks expect. Each tessera is four corners of its own and two triangles: tessera n is triangles 2n
-and 2n + 1. Its corner k carries the coordinate (k & 1, k >> 1), which the second pass works out from the
-vertex's number (Step 15), so
-a corner, `Corner`, stores only its position and its tessera's stone: 16 bytes. The corners and the indices are a
-vertex and an index buffer for the first pass, and storage buffers for the second: each `HostBuffer` has both usages.
+and 2n + 1. Its corner k carries the coordinate (k & 1, k >> 1), which the second pass works out from the vertex's
+number (Step 15). So a corner, `Corner`, stores only its position and its tessera's stone: 16 bytes. The corners and
+the indices are a vertex and an index buffer for the first pass, and storage buffers for the second: each
+`HostBuffer` has both usages.
 `ids.frag` writes `gl_PrimitiveID` plus 1 ([Lesson 95](lesson:95#step-1), Step 1): the triangle's place in the draw,
 counted from 0. Reading `gl_PrimitiveID` in a fragment shader declares SPIR-V's `Geometry` capability, so the device
 requires `geometryShader`. The tesserae lie side by side on one plane: no depth target. And no culling: with the
@@ -701,7 +720,7 @@ README's corners and this camera, every tessera shows the face the builder's def
 
 @byhand
 Q: The number itself, without the 1?
-A: Every pixel rebuilds the triangle before its own, and an even triangle's is the tessera before, here a sky-blue one, rgb(125, 178, 235) where terracotta is due; "The first pass adds 1 to the triangle's number" fails, 6 of 10 (run b10).
+A: Every pixel rebuilds the triangle before its own, and an even triangle's is the tessera before, here a sky-blue one: rgb(125, 178, 235) where terracotta is due. "The first pass adds 1 to the triangle's number" fails, 6 of 10 (run b10).
 Q: The device without `geometryShader`?
 A: "SPIR-V Capability Geometry was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::geometryShader)" (`VUID-VkShaderModuleCreateInfo-pCode-08740`), stage 4 (run b15).
 Q: The first pipeline with the builder's default cull mode?
@@ -725,19 +744,20 @@ has the line `1600 tesserae, 3200 triangles`.
 ## Step 15 · The rebuild: a coordinate and its rates, from the triangle {think sim=15}
 
 `resolve.frag` and the app again. The second pass gets a second set, the floor's two buffers, and the camera's matrix
-as a push constant; from a pixel's [[id]] it works out the pixel's coordinate, and the coordinate one pixel to the
+as a push constant. From a pixel's [[id]] it works out the pixel's coordinate, and the coordinate one pixel to the
 right and one pixel down, all from this triangle. For now it shows the coordinate as a colour.
 
 **The maths, whole.** The [[id]] less 1 is the triangle t. Its corners are the indices 3t, 3t + 1 and 3t + 2, and each
 index is a vertex of the corners' buffer. Corner k of a tessera is vertex 4n + k, so k is the vertex's number mod 4,
 and its coordinate is (k & 1, k >> 1): `CornerUV`, nothing stored. Each corner goes through the same matrix c; its x
 and y over its w, times 0.5, plus 0.5, times the target's size, is where it landed, s
-([Lesson 95](lesson:95#step-12), Step 12). Then Lesson 95's rebuild: `Cross2(a, b)`, the z of the cross product of two
-`vec2`, a.x b.y - b.x a.y; with e1 = s1 - s0, e2 = s2 - s0 and d = p - s0, the weights of p are 1 - b1 - b2, b1 and b2,
-where b1 = `Cross2(d, e2)` / `Cross2(e1, e2)` and b2 = `Cross2(e1, d)` / `Cross2(e1, e2)`; each weight divided by its
-corner's w, and all three by their sum; times the corners' coordinates. Written once, as `UVAt`, a function of the
-position p. `UVAt` at the pixel's centre is the coordinate; at the centre plus (1, 0) and plus (0, 1), less it, the
-two rates: on this triangle's plane even where those pixels show another tessera, or the grout (Step 1's figure).
+([Lesson 95](lesson:95#step-12), Step 12). Then Lesson 95's rebuild. `Cross2(a, b)` is the z of the cross product of
+two `vec2`, a.x b.y - b.x a.y. With e1 = s1 - s0, e2 = s2 - s0 and d = p - s0, the weights of p are 1 - b1 - b2, b1
+and b2. Here b1 = `Cross2(d, e2)` / `Cross2(e1, e2)` and b2 = `Cross2(e1, d)` / `Cross2(e1, e2)`. Each weight is
+divided by its corner's w, and all three by their sum; times the corners' coordinates. Written once, as `UVAt`, a
+function of the position p. `UVAt` at the pixel's centre is the coordinate. At the centre plus (1, 0) and plus
+(0, 1), less it: the two rates, on this triangle's plane even where those pixels show another tessera, or
+the grout (Step 1's figure).
 
 @figure rates
 
@@ -786,17 +806,17 @@ the atlas, a quarter as large: 0.0065 of the atlas, still 1.66 texels of 256.
 @end
 
 **Write** in `resolve.frag` the README's `Corner`, set 1 and push block `Camera`, then `Cross2`, `CornerUV` and
-`UVAt`; in `main`, after the grout, the coordinate and its two rates at the pixel, the coordinate shown as red and
+`UVAt`. In `main`, after the grout: the coordinate and its two rates at the pixel, the coordinate shown as red and
 green. In the app: the second set, the floor's two storage buffers for the fragment stage (the corners at binding 0,
-the indices at 1), and the matrix pushed to the fragment stage each frame. Its
-edge cases: `CornerUV` of the vertex's number read from the buffer, not of the corner's place 0, 1 or 2 in the
-triangle; the rates from `UVAt` on this triangle, never `dFdx` or `dFdy`.
+the indices at 1), and the matrix pushed to the fragment stage each frame. Its edge cases: `CornerUV` of the
+vertex's number read from the buffer, not of the corner's place 0, 1 or 2 in the triangle; the rates from `UVAt` on
+this triangle, never `dFdx` or `dFdy`.
 
 @byhand
 Q: The weights not divided by each corner's w?
 A: On tesserae this small the screen's weights are nearly right: 80245 pixels changed, and every check passes (run b12). Checked only by reading here; App 95a checks it.
 Q: The rates taken with `dFdx` and `dFdy` of `here`?
-A: The far copper tessera at (270, 152), at its edge beside the grout, comes out a lighter copper, rgb(188, 117, 74) where rgb(139, 83, 49) is due: its block held grout pixels, which rebuilt no coordinate at all, and "No seam at a tessera's edge" fails (run b01).
+A: The far copper tessera at (270, 152), at its edge beside the grout, comes out a lighter copper, rgb(188, 117, 74) where rgb(139, 83, 49) is due. Its block held grout pixels, which rebuilt no coordinate, and "No seam at a tessera's edge" fails (run b01).
 Q: The 1 left on the [[id]]?
 A: Each pixel rebuilds the triangle after its own, and an odd triangle's is the next tessera's: "The second pass takes the 1 off" fails, 7 of 10 (run b11).
 
@@ -813,10 +833,10 @@ the far one, whatever its neighbours are. The checks on stones still fail: there
 
 ## Step 16 · The atlas: sixteen stones in BC1 {think sim=16}
 
-A new step of `Setup`, `"atlas"`, after `"device"`: it paints the README's sixteen stones into one 256 by 256 picture,
-makes its levels down to 16 by 16, encodes each level to BC1 on the CPU, block by block, and fills one image with all
-five. The image set gets the atlas as its binding 1, and the second pass samples the stone's part of it. The sizes,
-one colour packed, and one stone's part:
+A new step of `Setup`, `"atlas"`, after `"device"`, paints the README's sixteen stones into one 256 by 256 picture
+and makes its levels down to 16 by 16. It encodes each level to BC1 on the CPU, block by block, and fills one image
+with all five. The image set gets the atlas as its binding 1, and the second pass samples the stone's part of it.
+The sizes, one colour packed, and one stone's part:
 
 ```
 const Formats::FormatInfo& bc1 = *Formats::FindFormat(VK_FORMAT_BC1_RGB_UNORM_BLOCK);
@@ -832,11 +852,11 @@ glm::vec2 origin = glm::vec2(stone % 4, stone / 4) * 0.25f;      // (0.75, 0.75)
 second pass samples it with `textureGrad` at the stone's origin plus the coordinate times 0.25, both rates times 0.25.
 
 `FindFormat` (given, in `Formats/FormatTable.hpp`; [Lesson 49](lesson:49)) returns a pointer to a format's
-description, or null for a format the table does not have; `LevelBytes` ([Lesson 51](lesson:51#step-8), Step 8)
-counts a level's bytes in blocks; a level's offset is the bytes of the levels before it
+description, or null for a format the table does not have. `LevelBytes` ([Lesson 51](lesson:51#step-8), Step 8)
+counts a level's bytes in blocks. A level's offset is the bytes of the levels before it
 ([Lesson 51](lesson:51#step-2), Step 2). A BC image cannot be a blit's destination on this GPU
-([Lesson 51](lesson:51#step-3), Step 3, measured it), so its levels are made on the CPU with the README's `NextLevel`,
-and one copy of five regions fills it, as App A's `AddTexture` does. The encoder is Lesson 51's BC1
+([Lesson 51](lesson:51#step-3), Step 3, measured it), so its levels are made on the CPU with the README's `NextLevel`.
+One copy of five regions fills it, as App A's `AddTexture` does. The encoder is Lesson 51's BC1
 ([Lesson 51](lesson:51#step-4), Step 4): a block's two colours in R5G6B5 and a 2-bit code for each texel, which
 `PackBc1Block` ([Lesson 51](lesson:51#step-11), Step 11) packs into the 8 bytes. The atlas holds the stones' colours
 as painted, so `UNORM`, not `SRGB`, hands them to the shader as they are.
@@ -853,20 +873,24 @@ A: Gold comes out blue, rgb(17, 139, 190): 1 of 10 (run b22).
 Q: The codes taken column by column?
 A: Every block is turned about its diagonal; the near copper at (229, 477) is darker, rgb(123, 71, 38): 8 of 10 (run b21).
 Q: Each offset counted at 4 bytes a texel, as for `R8G8B8A8`?
-A: Level 1 starts at 262144, past the 43648 bytes: the layer reports the copy, "pRegions[1] is trying to copy 270336 bytes to/from the (VkBuffer ...[staging]) which exceeds the VkBuffer total size of 43648 bytes" (`VUID-vkCmdCopyBufferToImage-pRegions-00171`), stage 4 (run b24). 270336 is that offset plus level 1's 8192.
+A: Level 1 starts at 262144, past the 43648 bytes. The layer reports the copy, "pRegions[1] is trying to copy 270336 bytes to/from the (VkBuffer ...[staging]) which exceeds the VkBuffer total size of 43648 bytes" (`VUID-vkCmdCopyBufferToImage-pRegions-00171`), stage 4 (run b24). 270336 is that offset plus level 1's 8192.
 Q: The device without `textureCompressionBC`?
 A: The same picture, and the layer said nothing (run b25): this GPU has the feature. No valid-usage rule of the 1.4.357 registry names it (its `validusage.json`); asked for, it keeps the framework's choice of GPU to those that have the BC formats. Checked only by reading.
 Q: The rates left as the stone's own, not a quarter as large?
 A: A level two coarser, the grain blurred: rgb(162, 98, 60) where rgb(125, 72, 40) is due, 8 of 10 (run b02). With the stone's column and row swapped, every tessera shows another stone, 4 of 10 (run b06). With `texture()`, stage 3 stops (run b07).
 
-**Also required.** The encoder's edge cases: a block's two colours are its texels' largest and smallest in each
-channel; `To565` puts red in the top 5 bits and blue in the low 5, and `From565` repeats each channel's bits below
-themselves; the larger colour, as a number, goes first, or the block is read in three colours and black; texel
-4y + x gets the code of the nearest of the four colours, by the sum of squared differences. A level whose blocks are
-not `LevelBytes` of it is a failure of `Setup`. The next level is made from this level's texels, not from its blocks,
-and the region before the blocks are appended. `textureCompressionBC` in `MakeDevice`. The README's log line. The
-sampler linear both ways, clamped to the edge. `resolve.frag`: set 0, binding 1 a `sampler2D` `atlas`, the stone read
-at the triangle's first index, its origin (stone mod 4, stone / 4) times 0.25.
+**Also required.** The encoder's edge cases:
+
+- a block's two colours are its texels' largest and smallest in each channel;
+- `To565` puts red in the top 5 bits and blue in the low 5, and `From565` repeats each channel's bits below
+  themselves;
+- the larger colour, as a number, goes first, or the block is read in three colours and black;
+- texel 4y + x gets the code of the nearest of the four colours, by the sum of squared differences.
+
+A level whose blocks are not `LevelBytes` of it is a failure of `Setup`. The next level is made from this level's
+texels, not from its blocks, and the region before the blocks are appended. `textureCompressionBC` in `MakeDevice`.
+The README's log line. The sampler linear both ways, clamped to the edge. `resolve.frag`: set 0, binding 1 a
+`sampler2D` `atlas`, the stone read at the triangle's first index, its origin (stone mod 4, stone / 4) times 0.25.
 
 **Write** the step `"atlas"`, `To565`, `From565` and `EncodeBc1`, binding 1 in `MakeIds`, and the atlas sample in
 `resolve.frag`.
@@ -891,8 +915,8 @@ copper tessera, comes out greyish, rgb(115, 105, 114), where rgb(125, 72, 40) is
 
 ## Step 17 · Kept inside its stone {think sim=17}
 
-`resolve.frag`, finished: before it samples, the second pass clamps the coordinate half a texel of the level it reads
-inside the stone's part of the atlas, so the linear filter never reads a texel of the stone beside it.
+`resolve.frag`, finished. Before it samples, the second pass clamps the coordinate half a texel of the level it reads
+inside the stone's part of the atlas. So the linear filter never reads a texel of the stone beside it.
 
 **The maths, whole.** A linear sample at a coordinate blends the four texels round it: half a texel each way, so at a
 stone's edge two of them are the next stone's. The sampler blends two levels, and the coarser has the larger texels.
@@ -939,8 +963,12 @@ The clamp holds the level at 0 or more.
 @end
 
 **Write** in `resolve.frag` the constant `kLastLevel`, 4, then λ, the inset and the clamped coordinate, and sample
-there. Its edge cases: λ from the longer of the two [[moved]] rates; rounded up, not down; held between 0 and 4; the
-clamp round the stone's part, origin to origin plus 0.25, not round the whole atlas.
+there. Its edge cases:
+
+- λ from the longer of the two [[moved]] rates;
+- rounded up, not down;
+- held between 0 and 4;
+- the clamp round the stone's part, origin to origin plus 0.25, not round the whole atlas.
 
 @byhand
 Q: No inset, Step 16's state?
@@ -968,10 +996,10 @@ RunApps.bat 96
 ```
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
-course's [[reference]] framework in place of yours. In a window, `RunApps.bat 96a window` and `RunApps.bat 96b window`:
-both finished apps were run here in a window, each capture checked against its spec, and App A once more, without a
-window, with its option `--taps 4`, four samples at most (`renders/window.out`; lines 3 and 12 are the framework's own
-log line as it makes the instance):
+course's [[reference]] framework in place of yours. In a window, `RunApps.bat 96a window` and `RunApps.bat 96b window`.
+Both finished apps were run here in a window, each capture checked against its spec. App A was run once more, without
+a window, with its option `--taps 4`, four samples at most (`renders/window.out`). Lines 3 and 12 are the framework's
+own log line as it makes the instance:
 
 @terminal renders/window.out 1-15
 

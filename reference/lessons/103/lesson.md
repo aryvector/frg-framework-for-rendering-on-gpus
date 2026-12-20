@@ -15,16 +15,16 @@ One fixit from Lesson 102, about ten minutes. A colleague's CPU copy of the rate
 # Before you start
 
 @outcome
-Coverage that counts a pixel when a triangle overlaps any part of its square, not only its centre: what voxelising a
-mesh (finding the cells of a 3D grid, its *voxels*, that it passes through), binning lights to tiles and occlusion tests
-need. Measured first, on the course's GPU: three triangles over a 32 by 32 grid, covered by the separating [[axis]]
-test, by the GPU's own rasterizer, and by two shortcuts, each against a check by another method. Then two apps on your
+Coverage that counts a pixel when a triangle overlaps any part of its square, not only its centre. Voxelising a mesh
+(finding the cells of a 3D grid, its *voxels*, that it passes through), binning lights to tiles and occlusion tests
+need it. Measured first, on the course's GPU: three triangles over a 32 by 32 grid, covered by the separating [[axis]]
+test, by the GPU's own rasterizer and by two shortcuts. Each is checked against another method. Then two apps on your
 framework. App A lays three thin wires on a grid of cells and counts, with atomic adds, every cell each wire touches.
 App B draws a fan of slivers twice, side by side: the ordinary rasterizer's coverage, every cell once, and the
 conservative one, every sliver that touches a cell. Each app uses the GPU's own conservative mode when the GPU offers
 it, and an emulation of it when not, and says which.
 
-**Time:** about three hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about three hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -48,7 +48,7 @@ some line, an *[[axis]]*, separates them: their shadows on that line do not over
 together are the triangle's bounding box against the square. The other three are the *normals* of the triangle's three
 edges, each a direction at a right angle to its edge (Step 8 works them out). For an edge, the square is wholly
 outside when even its corner furthest along the edge's *inward* normal, the one pointing into the triangle, is
-outside; which corner that is can be read off the normal's signs. When no [[axis]] separates them, they overlap.
+outside. The normal's signs say which corner that is. When no [[axis]] separates them, they overlap.
 
 @figure sat
 
@@ -63,12 +63,16 @@ Radeon RX 9070 XT, does: Step 4 says what that changes.
 Three triangles over a grid of 32 by 32 pixels: a needle at most 0.6 of a pixel high, an ordinary triangle, and a
 spike. The needle's corners go round the other way from the other two's (Step 8 says why that matters). Their 18
 numbers are `renders/triangles.txt`, packed as floats into `renders/triangles.bin`. A program in plain Vulkan, built
-with cl (MSVC 19.51), ran on the course's GPU, lavapipe (llvmpipe, a software GPU), with validation layer 1.4.357; it is
-not in your copy, because it holds Step 8's test. It covers each triangle alone and the three together three ways: each
-triangle clipped to each square on the CPU in double precision, a square covered when something with an area is left
-(the method the test is checked against); the separating [[axis]] test in a compute shader; and the GPU's rasterizer
-drawing the triangles. Its own messenger collects what the layer reports and lets every call go on; "the layer:
-nothing" under a method means the layer reported nothing while that method ran. Everything it printed is
+with cl (MSVC 19.51), ran on the course's GPU, lavapipe (llvmpipe, a software GPU), with validation layer 1.4.357. It is
+not in your copy, because it holds Step 8's test. It covers each triangle alone and the three together three ways:
+
+- each triangle clipped to each square on the CPU in double precision, a square covered when something with an area is
+  left (the method the test is checked against)
+- the separating [[axis]] test in a compute shader
+- the GPU's rasterizer drawing the triangles.
+
+The program's own messenger collects what the layer reports and lets every call go on; "the layer: nothing" under a
+method means the layer reported nothing while that method ran. Everything it printed is
 `renders/make.out`:
 
 @terminal renders/make.out 1-12
@@ -90,17 +94,17 @@ centre taken within half a pixel of every edge, instead of a corner tested for e
 
 With the edges alone, 19 pixels too many, every one outside the triangles and past one of their corners. Some are far
 past: the farthest, (10, 6), is 9.22 pixels from the spike whose edges took it. Past a sharp corner, each edge's line
-is passed by a different corner of the square, so each line has some corner of the square on its inner side, and
+is passed by a different corner of the square. So each line has some corner of the square on its inner side, and
 still no point of the square is in the triangle. The box rules those squares out.
 
 With the centre within half a pixel, 14 missed along slanted edges: a square's corner is up to 0.707 of a pixel from
-its centre along a diagonal, so a triangle can cut the corner while its edges stay more than half a pixel from the
+its centre along a diagonal. So a triangle can cut the corner while its edges stay more than half a pixel from the
 centre.
 
 @terminal renders/make.out 24-27
 
 The centre tested in the shader, as an edge test against the square's middle, covered 83 pixels, 0 differing from
-the rasterizer's: on these three triangles, the rasterizer covered exactly the pixels the centre test did.
+the rasterizer's. On these three triangles, the rasterizer covered exactly the pixels the centre test did.
 
 @details Deeper: two of the 19 depend on rounding
 The same edges-only test on the CPU in double takes 19 pixels with the floats of `triangles.bin` and 17 with the
@@ -112,9 +116,9 @@ them across it.
 ## Step 4 · Two paths, and two apps {background}
 
 The extension is there on some GPUs and not on others. The report of your GPU you sent (its gpuinfo file; no run here
-used that GPU) lists `VK_EXT_conservative_rasterization`, revision 1, with `primitiveOverestimationSize` 0.0: the size
-in pixels by which the GPU grows each triangle at its edges beyond the rule, here none. The course's GPU, lavapipe, does
-not list the extension. So both apps of this lesson ask for the extension as optional, and take one of two paths:
+used that GPU) lists `VK_EXT_conservative_rasterization`, revision 1, with `primitiveOverestimationSize` 0.0. The GPU
+grows each triangle at its edges by that many pixels beyond the rule, here none. The course's GPU, lavapipe, does not
+list the extension. So both apps of this lesson ask for the extension as optional, and take one of two paths:
 
 @figure paths
 
@@ -122,7 +126,7 @@ not list the extension. So both apps of this lesson ask for the extension as opt
   `VkPipelineRasterizationConservativeStateCreateInfoEXT`, on its rasterization state's chain, mode
   `VK_CONSERVATIVE_RASTERIZATION_MODE_OVERESTIMATE_EXT`. The triangles are drawn as they are, and the rasterizer makes
   a fragment for every pixel each one touches.
-- **The emulation.** The rasterizer only makes fragments where it covers a centre, so each triangle is drawn as a bigger
+- **The emulation.** The rasterizer only makes fragments where it covers a centre. So each triangle is drawn as a bigger
   one: a right triangle whose two short sides are twice the box's, the box grown first by a pixel on every side. Its
   fragments reach every pixel the real triangle could touch. The fragment shader then runs Step 1's test against the
   real triangle, whose corners it is handed, and throws away every pixel the triangle does not overlap:
@@ -223,16 +227,16 @@ caught. `renders/greencells.out` and `renders/wirepixels.out` count what some of
 | `Apps/103a/Source/` (new) | `main.cpp`, `Voxeliser.hpp`, `Voxeliser.cpp`; in `Shaders/`, `cells.vert`, `cells.frag`, `show.vert`, `show.frag`, `wire.vert`, `wire.frag` | 7 to 12 |
 | `Apps/103b/Source/` (new) | `main.cpp`, `Slivers.hpp`, `Slivers.cpp`; in `Shaders/`, `fan.vert`, `count.frag`, `show.vert`, `show.frag`, `wire.frag` | 13 to 17 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its option, its checks, and a block of
-code to copy, the wires for App A and the fan for App B, which the checks depend on to the last float and which this
-lesson is not about) and `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from
-your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
-`ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each app also uses two
-older lessons, where it needs them:
+Given: each app's `README.md` (the whole assignment) and `expected.spec` (the checks). The README says what the app
+draws, its numbers, its option and its checks. It also holds a block of code to copy, the wires for App A and the fan
+for App B. The checks depend on that code to the last float, and this lesson is not about it. Each app is a class of
+yours in `namespace Apps`, derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11
+to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` is the
+one line that runs it. Each app also uses two older lessons, where it needs them:
 
-- App A uses [Lesson 22](lesson:22) (a triangle strip: its triangles made from its points with `PrimitiveCount` and
-  `PrimitiveVertices`, and drawn with a strip topology) and [Lesson 57](lesson:57) (an atomic add: many fragments add
-  to one cell at the same moment, here in a storage image).
+- App A uses [Lesson 22](lesson:22) (a triangle strip, its triangles made from its points with `PrimitiveCount` and
+  `PrimitiveVertices`, and drawn with a strip topology). It also uses [Lesson 57](lesson:57) (an atomic add: many
+  fragments add to one cell at the same moment, here in a storage image).
 - App B uses [Lesson 25](lesson:25) (a sample on an edge two triangles share is covered by exactly one of them) and
   [Lesson 23](lesson:23) (polygon mode LINE, and the `fillModeNonSolid` feature it needs).
 
@@ -261,14 +265,22 @@ storage images, the extension asked for but not required, and one log line sayin
 the whole target to (0.055, 0.063, 0.090), leaves it in `FinalLayout()`, and submits once.
 
 `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) runs named steps in order and stops at the first that fails,
-returning its error. An option of the app's own is declared in the constructor: `AddChoiceOption` (`Framework/App.hpp`;
-[Lesson 37](lesson:37#step-17), Step 17 parses it) takes the name `"conservative"`, a line for `--help`, the table of
-words `auto` and `emulate` with their `Mode`, the member it writes before `Setup`, and the default `"auto"`. `emulate`
-lets you run the emulation on a GPU that has the mode, and compare.
+returning its error. An option of the app's own is declared in the constructor. `AddChoiceOption` (`Framework/App.hpp`;
+[Lesson 37](lesson:37#step-17), Step 17 parses it) takes:
 
-A `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) says what the device needs: `GraphicsOperations()` a
-queue that can draw, `Require` of `&VkPhysicalDeviceFeatures::fragmentStoresAndAtomics` a feature it must have (Step
-8's fragment shader adds into a storage image), and `OptionalExtension` an extension it takes when the GPU offers it.
+- the name `"conservative"` and a line for `--help`
+- the table of words `auto` and `emulate` with their `Mode`
+- the member it writes before `Setup`, and the default `"auto"`.
+
+`emulate` lets you run the emulation on a GPU that has the mode, and compare.
+
+A `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) says what the device needs:
+
+- `GraphicsOperations()`, a queue that can draw
+- `Require` of `&VkPhysicalDeviceFeatures::fragmentStoresAndAtomics`, a feature it must have (Step 8's fragment shader
+  adds into a storage image)
+- `OptionalExtension`, an extension it takes when the GPU offers it.
+
 `CreateDevice` ([Lesson 37](lesson:37#step-16), Step 16) chooses a GPU with everything the set requires and makes the
 device. After it, the app's `Features()` (`Framework/App.hpp`) is the set as `CreateDevice` applied it, and its
 `IsExtensionEnabled` ([Lesson 10](lesson:10#step-37), Step 37) answers whether the device has the extension.
@@ -408,12 +420,23 @@ separate them, and the cell overlaps the triangle.
 1 << 16 = 65536: bits 16 to 23, the third byte.
 @end
 
-**Write** `cells.vert` and `cells.frag` as the README declares them: version 450; set 0, binding 1, the `readonly`
-`std430` block `Triangles` of `vec2 v[]`; set 0, binding 0, `cells`, an `r32ui` `uimage2D`; the push block `Cells` of
-`uint emulated` and `uint wire`; the three `flat` `vec2` corners at locations 0, 1 and 2 in both. In `cells.frag`, a
-function `Overlaps(a, b, c, lo, hi)`. Its edge cases: a touch is no overlap (`<=` wherever an equal must say apart);
-the box first, then the edges; the normals times the sign; the furthest corner; and, only when `emulated` is not 0, the
-grown triangle and the test. The fragment's cell is `ivec2(gl_FragCoord.xy)`.
+**Write** `cells.vert` and `cells.frag` as the README declares them:
+
+- version 450
+- set 0, binding 1, the `readonly` `std430` block `Triangles` of `vec2 v[]`
+- set 0, binding 0, `cells`, an `r32ui` `uimage2D`
+- the push block `Cells` of `uint emulated` and `uint wire`
+- the three `flat` `vec2` corners at locations 0, 1 and 2 in both.
+
+In `cells.frag`, a function `Overlaps(a, b, c, lo, hi)`. Its edge cases:
+
+- a touch is no overlap (`<=` wherever an equal must say apart)
+- the box first, then the edges
+- the normals times the sign
+- the furthest corner
+- only when `emulated` is not 0, the grown triangle and the test.
+
+The fragment's cell is `ivec2(gl_FragCoord.xy)`.
 
 @byhand
 Q: The cell (4, 18) only touches the triangle. What does your test say, and what would `<` instead of `<=` in the edge test change on the course's checks?
@@ -421,9 +444,9 @@ A: No overlap: the dot product for edge c to a is exactly 0 at the corner (5, 18
 Q: The box left out. Which checks fail?
 A: Squares past a sharp corner are taken, as in Step 3: three checks fail on cells too bright (the cell crossed off its centre, the green wire, the shared cell), 4 of 7 (run a04).
 Q: The test stopped at the box?
-A: Cell (49, 9), inside the box of a blue triangle yet its square 2.11 cells from that triangle, is lit: "A cell inside a triangle's box that no wire touches stays empty" fails, 6 of 7 (run a03).
+A: Cell (49, 9) is lit, inside the box of a blue triangle yet its square 2.11 cells from that triangle. "A cell inside a triangle's box that no wire touches stays empty" fails, 6 of 7 (run a03).
 Q: The sign of the area left out?
-A: The green wire's normals all point out of its triangles, so a square passes only where it reaches past all three edges of a triangle at once. Of the 140 cells green alone in the [[reference]] picture, 51 are left (`renders/greencells.out`), and cell (29, 22) is dark: "The green wire, wound the other way round, is counted too" and the shared cell fail, 5 of 7 (run a05).
+A: The green wire's normals all point out of its triangles, so a square passes only where it reaches past all three edges of a triangle at once. Of the 140 cells green alone in the [[reference]] picture, 51 are left (`renders/greencells.out`), and cell (29, 22) is dark. "The green wire, wound the other way round, is counted too" and the shared cell fail, 5 of 7 (run a05).
 Q: The square's corner nearest the outside tested, not the furthest along the normal?
 A: Only cells wholly inside a triangle pass, and a wire 0.3 of a cell wide holds none: the six checks of lit cells fail, 1 of 7 (run a06).
 Q: Emulated, the triangle drawn as it is, not grown?
@@ -448,7 +471,7 @@ Your vertex shader knows which corner of its triangle it is. How, from `gl_Verte
 
 The wires, as the README gives them, and two buffers made from them: every wire's points in a vertex buffer, and every
 wire's triangles, three corners each, in a storage buffer. A strip of n points makes n - 2 triangles, each sharing two
-points with the one before ([Lesson 22](lesson:22#step-2), Step 2), and every second one turned round so that all go
+points with the one before ([Lesson 22](lesson:22#step-2), Step 2). Every second one is turned round so that all go
 round one way ([Lesson 22](lesson:22#step-3), Step 3). Your `PrimitiveCount` ([Lesson 22](lesson:22#step-8), Step 8)
 gives the count, and `PrimitiveVertices` ([Lesson 22](lesson:22#step-9), Step 9) the points of triangle t, in the
 order the GPU's input assembly takes them:
@@ -463,9 +486,13 @@ auto t1 = Rasterizer::PrimitiveVertices(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP, n,
 
 @figure strip
 
-**The contract.** A second step of `Setup`, `"wires"`: the points of the three strips, one wire after another, in a
-vertex buffer; the corners of every triangle, as `PrimitiveVertices` orders them, in a storage buffer; for each wire its
-first point, its point count, its first triangle and its triangle count. It logs "the wires: 170 points, 164
+**The contract.** A second step of `Setup`, `"wires"`:
+
+- the points of the three strips, one wire after another, in a vertex buffer
+- the corners of every triangle, as `PrimitiveVertices` orders them, in a storage buffer
+- for each wire its first point, its point count, its first triangle and its triangle count.
+
+It logs "the wires: 170 points, 164
 triangles"; a buffer that cannot be made comes back as its error.
 
 Two buffers, because two readers. The cells pass reads whole triangles by index (Step 8's vertex shader); the wires
@@ -507,7 +534,7 @@ triangle?
 ## Step 10 · The cells pass {think sim=10}
 
 The cells image, its set, the cells pipeline, and each frame's cells pass: every wire's triangles drawn into a rendering
-of 64 by 64 pixels, one a cell, with no image at all. The shader's atomic adds are its whole output. A count, and a
+of 64 by 64 pixels, one a cell, with no image. The shader's atomic adds are its whole output. A count, and a
 wire's draw, by numbers:
 
 ```
@@ -529,11 +556,14 @@ the triangle buffer; `"cells pipeline"` builds Step 8's pipeline. A target small
 The image: `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19) with usage storage (the shader adds) and transfer
 destination (the clear). Adding to it atomically is a format feature, and one Vulkan 1.4.357 requires of every device
 for this format (the table "Mandatory Format Support: 32-bit Components"): there is nothing to ask. The set:
-`DescriptorSetLayoutBuilder` ([Lesson 30](lesson:30#step-14), Step 14) builds its [[layout]], binding 0 a storage image
-for the fragment stage and binding 1 a storage buffer for the vertex stage; `DescriptorAllocatorBuilder`
-([Lesson 30](lesson:30#step-18), Step 18) an allocator of one set, whose `Allocate` gives the set; `DescriptorWriter`
-([Lesson 31](lesson:31#step-11), Step 11) collects the two writes, the image's view in `VK_IMAGE_LAYOUT_GENERAL` and
-the whole triangle buffer, and its `Update` ([Lesson 31](lesson:31#step-13), Step 13) puts them in.
+
+- `DescriptorSetLayoutBuilder` ([Lesson 30](lesson:30#step-14), Step 14) builds its [[layout]], binding 0 a storage
+  image for the fragment stage and binding 1 a storage buffer for the vertex stage
+- `DescriptorAllocatorBuilder` ([Lesson 30](lesson:30#step-18), Step 18) an allocator of one set, whose `Allocate`
+  gives the set
+- `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Step 11) collects the two writes, the image's view in
+  `VK_IMAGE_LAYOUT_GENERAL` and the whole triangle buffer, and its `Update` ([Lesson 31](lesson:31#step-13), Step 13)
+  puts them in.
 
 A rendering with no image. A pipeline needs a colour attachment ([Lesson 21](lesson:21#step-15), Step 15's
 `AddColorAttachment`); this pass writes none, so the rendering gives its attachment the view `VK_NULL_HANDLE`, and the
@@ -552,7 +582,7 @@ storage image is used in. The move between the two is also the barrier between t
 [Lesson 26](lesson:26#step-3)'s table (Step 3), its masks make every later stage's memory accesses wait for the
 transfer's writes. No run here leaves it out: checked only by reading. Each wire is one draw of its own triangles,
 pushed `emulated` (1 when `gpuConservative_` is false) and its number through the pipeline's push constant range
-([Lesson 21](lesson:21#step-20), Step 20); `gl_VertexIndex` counts from the draw's first vertex, so Step 8's index
+([Lesson 21](lesson:21#step-20), Step 20). `gl_VertexIndex` counts from the draw's first vertex, so Step 8's index
 finds the wire's own triangles.
 
 @byhand
@@ -561,7 +591,7 @@ A: Stage 4 (run a17). The validation layer (1.4.357) reports every draw of the p
 Q: The builder's default cull mode left in?
 A: Emulated, every grown triangle is a back face, and not one cell is counted: 7 cells not dark, each only under a wire's line (`renders/wirepixels.out`); six checks fail, 1 of 7 (run a18). With your GPU's mode the triangles are drawn as they are, and the default would cull the wires that go round one way: not run.
 Q: The counts not cleared each frame?
-A: The spec runs 2 frames, so the second frame's adds land on the first's: one blue triangle shows as two, 55 91 189 where 44 71 144 is expected, and six checks fail, 1 of 7 (run a14).
+A: The spec runs 2 frames, so the second frame's adds land on the first's. One blue triangle shows as two, 55 91 189 where 44 71 144 is expected, and six checks fail, 1 of 7 (run a14).
 Q: `emulated` pushed 0 on the course's GPU?
 A: The pipeline without the state is the ordinary rasterizer: the cells whose centre a wire covers, few for a ribbon 0.3 wide; six checks fail, 1 of 7 (run a01).
 Q: The conservative state chained without asking whether the device has the extension?
@@ -604,10 +634,12 @@ glm::ivec3 bytes = Bytes(one);                                       // 129, 43,
 glm::vec3 line = glm::mix(one, kGrid, 0.6f);                         // 70, 38, 49 as bytes: 60 % towards the grid, on row 8 y
 ```
 
-**The contract.** A step `"show pipeline"`; each frame, after the cells pass, a barrier, then one rendering of the
-target with one triangle over it, whose fragment shader shows pixel (px, py) as cell (px / 8, py / 8): the background,
-plus each wire's colour times 0.30 + 0.175 × min(n, 4) for its count n, every eighth row and column 60 % towards the
-grid's colour, each channel at most 1.
+**The contract.** A step `"show pipeline"`. Each frame, after the cells pass, a barrier, then one rendering of the
+target with one triangle over it. Its fragment shader shows pixel (px, py) as cell (px / 8, py / 8):
+
+- the background, plus each wire's colour times 0.30 + 0.175 × min(n, 4) for its count n
+- every eighth row and column 60 % towards the grid's colour
+- each channel at most 1.
 
 `show.vert` is plumbing: corners (-1, -1), (3, -1) and (-1, 3) from the two lowest bits of `gl_VertexIndex`, one
 triangle over the whole target, no vertex buffer. `show.frag` reads the cell with `imageLoad` and takes wire w's byte
@@ -654,7 +686,7 @@ cell is 8 pixels.
 Q: The wires' pipeline with a list topology?
 A: The wires are drawn with gaps: "The wire itself is drawn whole, as a strip" reads 171 53 64, the cell with no line over it, 6 of 7 (run a10).
 Q: The wires' pipeline with the builder's default cull mode?
-A: The red and blue wires' triangles are back faces here, and their lines all but vanish: 11 pixels of line over red cells where the finished app has 1020, none over blue where it has 930. The green wire's line is whole, 1332 pixels in both (`renders/wirepixels.out`). The same check fails, 6 of 7 (run a19).
+A: The red and blue wires' triangles are back faces here. Their lines all but vanish: 11 pixels of line over red cells where the finished app has 1020, none over blue where it has 930. The green wire's line is whole, 1332 pixels in both (`renders/wirepixels.out`). The same check fails, 6 of 7 (run a19).
 
 **Write** `wire.vert`, `wire.frag` (the colour 1.0, 0.97, 0.88, alpha 0.55), `MakeWirePipeline`, and the wires' draws.
 
@@ -664,7 +696,7 @@ A: The red and blue wires' triangles are back faces here, and their lines all bu
 
 ## Step 13 · App B: the app, and a device that draws lines {quick sim=13}
 
-App B's first form: as App A's Step 7, with `Slivers` for `Voxeliser`, and the maps' background:
+App B's first form is App A's Step 7, with `Slivers` for `Voxeliser`, and the maps' background:
 
 ```
 VkClearColorValue background{{0.050f, 0.055f, 0.075f, 1.f}};   // the maps' background
@@ -697,9 +729,9 @@ glm::vec2 wrong = fragment - glm::vec2{32.f, 0.f};           // (12.5, 12.5): wi
 
 @figure shared
 
-**The contract.** `"fan"` puts the README's 144 corners in a storage buffer and logs the number of slivers;
+**The contract.** `"fan"` puts the README's 144 corners in a storage buffer and logs the number of slivers.
 `"coverage"` makes a 64 by 32 image of `VK_FORMAT_R16_SFLOAT`, a nearest sampler clamped to the edge, and a set of the
-two (the image to sample, the fan to read); `"count pipelines"` builds the count pipeline, blending by adding. Each
+two (the image to sample, the fan to read). `"count pipelines"` builds the count pipeline, blending by adding. Each
 frame, one rendering of the coverage image, cleared to 0, its left map drawn with viewport and scissor 32 by 32 at
 (0, 0), pushed origin (0, 0) and `emulated` 0.
 
@@ -715,8 +747,8 @@ leaves it with `discard`: a fragment that returns without writing its output sti
 the shader never wrote. Checked only by reading: run b04 stops at stage 3, before any picture.
 
 The left map is the ordinary rasterizer. The slivers share their edges, every corner the same float wherever it is
-used, so the rule for a sample on a shared edge ([Lesson 25](lesson:25#step-4), Step 4) gives every cell centre inside
-the fan to exactly one sliver: one count each, no gap, nothing twice. The sampler: `SamplerBuilder`
+used. So the rule for a sample on a shared edge ([Lesson 25](lesson:25#step-4), Step 4) gives every cell centre inside
+the fan to exactly one sliver. One count each, no gap, nothing twice. The sampler: `SamplerBuilder`
 ([Lesson 26](lesson:26#step-24), Step 24); the set as Step 10's, binding 0 a combined image sampler in
 `VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL`.
 
@@ -728,7 +760,7 @@ A: The count is 1 wherever anything was drawn: "Four slivers touch this cell, an
 Q: Each sliver widened by 1 % at its rim, to close gaps? Narrowed by 1 %?
 A: Widened, the centres on a shared edge are counted twice, teal (b06); narrowed, not at all, the background (b07). Both checks of a shared edge fail, 3 of 5. Lesson 25's rule already leaves no gap between the slivers.
 Q: `count.frag`'s cell not taken less `origin`?
-A: The right map's cells are tested as cells 32 to 63 of the fan, which reaches no further than 28.5: no cell of the right map gets a count (`renders/wirepixels.out`), and the check of four slivers fails, 4 of 5 (run b12).
+A: The right map's cells are tested as cells 32 to 63 of the fan, which reaches no further than 28.5. So no cell of the right map gets a count (`renders/wirepixels.out`), and the check of four slivers fails, 4 of 5 (run b12).
 
 **Also required.** `MakeFan` copied from the README, public and static: every corner one of 49 points, the same floats
 wherever used, which the shared-edge rule needs. Checked only by reading.
@@ -767,7 +799,7 @@ glm::ivec3 four = Bytes(kCounts[4 - 1]);                       // 250, 199, 64: 
 ```
 
 **The contract.** A step `"show pipeline"` as App A's. Each frame, the coverage image from `COLOR_ATTACHMENT_OPTIMAL`
-to `SHADER_READ_ONLY_OPTIMAL`, then one rendering of the target: rows 128 to 383 show the maps, 256 by 256 each, a cell
+to `SHADER_READ_ONLY_OPTIMAL`, then one rendering of the target. Rows 128 to 383 show the maps, 256 by 256 each, a cell
 the colour of its count (`kCounts`: none, 1, 2, 3, 4, or 5 and more), the grid lines as App A's.
 
 `texelFetch` reads one texel exactly, no filtering; its red channel is the count as a float, rounded with
@@ -795,8 +827,8 @@ diagonal edge two of the four share, so the left map counts it once.
 
 **The contract.** With the GPU's mode, `MakeCountPipelines` also builds a second pipeline, the count pipeline with the
 conservative state (Step 10's way); without it, it builds no second. Each frame, after the left map, in the same
-rendering: viewport and scissor 32 by 32 at (32, 0), origin (32, 0), and the slivers drawn with the conservative
-pipeline pushed `emulated` 0, or with the count pipeline pushed 1.
+rendering: viewport and scissor 32 by 32 at (32, 0), and origin (32, 0). The slivers are drawn with the
+conservative pipeline pushed `emulated` 0, or with the count pipeline pushed 1.
 
 The GPU's mode is for the count pipeline's triangles only. Your GPU's `conservativePointAndLineRasterization` is
 false, and a line or point topology must then leave the mode off
@@ -808,7 +840,7 @@ A: Cell (12, 12) counts 1, blue: "Four slivers touch this cell, and it counts fo
 Q: The test stopped at the box?
 A: More than four slivers' boxes hold cell (12, 12): it shows the colour of 5 and more, and the same check fails (run b03).
 Q: The viewport left at (0, 0), the origin still (32, 0)?
-A: The right map's draw lands on the left map's texels and tests them as cells -32 to -1: no cell of the right map gets a count, the left map is as it was (`renders/wirepixels.out`), and the check of four slivers fails (run b13).
+A: The right map's draw lands on the left map's texels and tests them as cells -32 to -1. No cell of the right map gets a count, the left map is as it was (`renders/wirepixels.out`), and the check of four slivers fails (run b13).
 
 **Write** the second pipeline and the right map's draw.
 
@@ -895,9 +927,9 @@ Apps\103b\Build\app.exe --conservative emulate
 ```
 
 @box At work
-A renderer voxelises a scene for global illumination by drawing each triangle with conservative rasterization into a
-3D image, one fragment a voxel it touches, with atomic operations where many triangles share a voxel: App A's grid in
-three dimensions. Light and decal binning do the same in 2D with tiles for pixels, and occlusion culling rasterizes
+A renderer voxelises a scene for global illumination: App A's grid in three dimensions. It draws each triangle with
+conservative rasterization into a 3D image, one fragment a voxel it touches, with atomic operations where many
+triangles share a voxel. Light and decal binning do the same in 2D with tiles for pixels, and occlusion culling rasterizes
 occluders conservatively, underestimated, so that a hidden object is never one that shows through a gap. Where the
 extension is missing, an emulation like App A's does the same job, at the price of the grown triangles' extra
 fragments.

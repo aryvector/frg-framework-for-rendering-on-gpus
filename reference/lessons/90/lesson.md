@@ -16,15 +16,19 @@ in the shader.
 # Before you start
 
 @outcome
-Two apps in which nothing that is drawn exists before the frame runs, on your framework, and `RunApps` checks both.
-App A is a bunny of eleven spheres, cut into 198 meshlets: a task shader tests each meshlet against the [[view]] and
-launches a mesh workgroup only for those worth drawing, and the mesh shader writes each one's vertices and triangles,
+Two apps in which nothing drawn exists before the frame runs, on your framework, and `RunApps` checks both.
+App A is a bunny of eleven spheres, cut into 198 meshlets. A task shader tests each meshlet against the [[view]] and
+launches a mesh workgroup only for those worth drawing. The mesh shader writes each one's vertices and triangles,
 every triangle in a colour of its own. App B is a meadow of 81 920 plots in the wind: a task shader decides how much
 detail each plot is worth at its distance, and a mesh shader makes every blade of grass. Measured first, on the
-course's GPU: sixteen meshlets culled by one task workgroup; a mesh shader that takes its slot for its meshlet; a
-launch of every meshlet, not of the survivors; and each [[barrier]] left out, five runs each.
+course's GPU:
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then thirteen steps over two
+- sixteen meshlets culled by one task workgroup;
+- a mesh shader that takes its slot for its meshlet;
+- a launch of every meshlet, not of the survivors;
+- each [[barrier]] left out, five runs each.
+
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then thirteen steps over two
 apps, each run.
 
 @figure route
@@ -39,8 +43,8 @@ Lesson 89's mesh pipeline had a mesh workgroup for every meshlet, launched by `v
 stage, the call launches task workgroups instead, and each task workgroup launches mesh workgroups itself:
 `EmitMeshTasksEXT(x, y, z)`, called once, by every invocation, with the same count. Before it, the task shader writes a
 payload, a `taskPayloadSharedEXT` variable that every mesh workgroup it launches can read. So a task workgroup can test
-its meshlets, as Lesson 85's compute shader tested objects, put the survivors' numbers in the payload, and launch one
-mesh workgroup for each: mesh workgroup k draws the meshlet in slot k.
+its meshlets, as Lesson 85's compute shader tested objects. It can put the survivors' numbers in the payload and
+launch one mesh workgroup for each: mesh workgroup k draws the meshlet in slot k.
 
 @figure task
 
@@ -74,17 +78,17 @@ Each [[barrier]] left out, five runs each; then the count set to 0 by every invo
 
 @terminal renders/make.out 13-41
 
-The course's GPU's subgroups are 8 invocations (case 1). Without the [[barrier]] before the launch, the count was read
-as 2 in every run: meshlets 5 and 6 are tested by the first 8 invocations, 9 and 10 by the second 8, which had not
-counted yet when the count was read. Without the [[barrier]] after the count was set to 0, every run was right. With
-every invocation setting it to 0 and no [[barrier]] after it, 9 and 10 were drawn and 5 and 6 lost, every run: the
-second 8 set the count back to 0 after the first 8 had counted 5 and 6. With every invocation setting it and the
+On the course's GPU, subgroups are 8 invocations (case 1). Without the [[barrier]] before the launch, the count was
+read as 2 in every run. Meshlets 5 and 6 are tested by the first 8 invocations, 9 and 10 by the second 8, which had
+not counted yet when the count was read. Without the [[barrier]] after the count was set to 0, every run was right.
+With every invocation setting it to 0 and no [[barrier]] after it, 9 and 10 were drawn and 5 and 6 lost, every run.
+The second 8 set the count back to 0 after the first 8 had counted 5 and 6. With every invocation setting it and the
 [[barrier]] kept, every run was right: the [[barrier]] after the 0 is what keeps a late 0 from wiping a count. The layer
 reported no error for any of them.
 
 Each missing [[barrier]] leaves a race: two invocations touch the count with nothing to order them, and Vulkan leaves
 the result undefined. What a GPU does then depends on how it runs a workgroup's invocations. Every run here came out as
-if this one ran the 8 that hold invocation 0 first (the order itself was not observed), which would be why one
+if this one ran the 8 that hold invocation 0 first (the order itself was not observed). That would be why one
 invocation setting the 0 with no [[barrier]] after it came out right in every run. App A's task shader has 32
 invocations, four subgroups of 8, and the same two [[barriers]]; Step 5 leaves each out of the finished app, and then
 [[moves]] the 0 to the last invocation. A run that comes out right says nothing of the next GPU: both [[barriers]] stay.
@@ -110,8 +114,8 @@ the vertices, for a reason Step 9 shows with numbers; a mesh shader has outputs 
 
 What is culled is, by its nature, not in the picture. So each mesh workgroup also lights one cell of a map in the
 corner, its meshlet's: a row for each task workgroup, a cell for each meshlet. The cell's colour says how many mesh
-workgroups its task workgroup launched, from a dull blue for few to amber for all 32: that is what tells culling in
-the task shader from launching every meshlet and throwing some away later. The finished [[reference]] app, from its log
+workgroups its task workgroup launched, from a dull blue for few to amber for all 32. That colour tells culling in the
+task shader from launching every meshlet and throwing some away later. The finished [[reference]] app, from its log
 and its picture (`renders/appvariants.out`, of which more in Step 5):
 
 @terminal renders/appvariants.out 1-18
@@ -121,19 +125,19 @@ six meshlets are the last of the hind foot, keeps none and launches nothing.
 
 **App B, a meadow in the wind.** A field of 320 by 256 plots of grass, each half a metre square: 81 920 plots, 160 m by
 128 m, seen from the middle of its south edge. One task workgroup is one plot. It asks whether the plot is in the
-[[view]], with App A's test, and then how far away it is, because a blade 40 m away is narrower than a pixel and does
-not need seven vertices:
+[[view]] (App A's test), then how far away it is, because a blade 40 m away is narrower than a pixel and does not need
+seven vertices:
 
 @figure field
 
-A plot's task workgroup launches 4, 2 or 1 mesh workgroups by that level of detail, and each mesh workgroup makes 16
-blades out of nothing but the plot's number: a hash of the number gives every blade its place, its height and its
+A plot's task workgroup launches 4, 2 or 1 mesh workgroups by that level of detail. Each mesh workgroup makes 16
+blades out of nothing but the plot's number. A hash of the number gives every blade its place, its height and its
 shade, the same every frame. Past 56 m a plot is one mesh workgroup that makes the ground and no grass; outside the
-[[view]] it launches nothing at all. The wind is a gust that crosses the field, a wave of the place and the time, and
+[[view]] it launches nothing. The wind is a gust that crosses the field, a wave of the place and the time, and
 the time comes from a uniform buffer the app writes every frame ([Lesson 30](lesson:30)). A map in the corner, one
 pixel for every second plot each way, shows each plot's level.
 
-And 81 920 task workgroups are more than one [[axis]] of a launch holds (Lesson 89, Step 2): `SplitGroupCount`
+81 920 task workgroups are more than one [[axis]] of a launch holds (Lesson 89, Step 2). So `SplitGroupCount`
 (Lesson 89, Step 9) spreads them over two rows (Step 17), and each workgroup makes its plot's number from its place in
 both. The [[reference]] app's log and three of its picture's regions, which Step 5 explains:
 
@@ -142,10 +146,10 @@ both. The [[reference]] app's log and three of its picture's regions, which Step
 ## Step 5 · Measured: what each mistake looks like {background}
 
 Each finished app changed one way at a time, each run as `RunApps` runs it, with the [[reference]] framework and the
-validation layer 1.4.357 (the mistakes are `renders/variants/*.patch`; every line of what was said is in
-`renders/appvariants.out`). Four of App A's changes are races between a workgroup's invocations, and one of App B's
-is a race with the GPU itself: each of those five was run five times, and every run that left a picture had it put to
-the same checks.
+validation layer 1.4.357. The mistakes are `renders/variants/*.patch`; every line of what was said is in
+`renders/appvariants.out`. Four of App A's changes are races between a workgroup's invocations, and one of App B's is
+a race with the GPU itself. Each of those five was run five times, and every run that left a picture had it put to the
+same checks.
 
 A crash shows in `RunApps` as an exit code: -1073741819 is 0xC0000005, an access violation, a read or a write of
 memory the program does not own.
@@ -206,8 +210,8 @@ memory the program does not own.
 
 The lessons are those each mistake belongs to: this lesson's (90), and the older ones the apps use.
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4. Eight mistakes pass, each for a reason measured and said
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+by a check of the picture, at stage 3, or at stage 4. Eight mistakes pass, each for a reason measured and said
 where the code is written. One is the x [[axis]] not capped (b24). Two are one mistake, made in both apps: the launch
 worked out from the mesh limits (a22, b23). Two are races that this GPU happens to win every time: the [[barrier]]
 after the count's 0 (a07), and the uniform buffer written after the frame is submitted (b17). And three draw what no
@@ -217,16 +221,16 @@ triangle (b04).
 
 The [[barriers]] once more, now with 32 invocations in four subgroups. Run a06 is Step 3's first case: a workgroup's
 first 8 invocations reach the launch before the other 24 have counted. Run a07 passes, as its like did in Step 3, and
-run a10 shows what that is worth: with the 0 written by invocation 31, in the last subgroup, the same missing
-[[barrier]] crashed the app in four of five runs, and in the fifth drew what a09 draws. Why it crashes was not
+run a10 shows what that is worth. With the 0 written by invocation 31, in the last subgroup, the same missing
+[[barrier]] crashed the app in four of five runs. In the fifth it drew what a09 draws. Why it crashes was not
 measured; likely the invocations before it counted on from whatever the shared memory held, and `atomicAdd` then
 handed out slots far past the payload's 32. `RunApps` can check that a [[barrier]] is there (stage 3), not that both
 are.
 
 At stage 4 the layer names the rule that was broken. Your framework's messenger answers the layer with `VK_FALSE`, so
-a reported call still goes on to the driver, and what the driver then does with it is its own affair (the tests'
-messenger answers `VK_TRUE`, and there the layer stops the call). Three of these runs end in a crash after the
-layer's report (a21, b11, b15), and one crashes with no report at all (a10). Two more are stopped by your framework
+a reported call still goes on to the driver. What the driver then does with it is its own affair. The tests'
+messenger answers `VK_TRUE`, and there the layer stops the call. Three of these runs end in a crash after the
+layer's report (a21, b11, b15), and one crashes with no report (a10). Two more are stopped by your framework
 before the call that would fail: the stages by `ValidateMeshStages` (a24), and the set's [[layout]] by its allocator
 (b13).
 
@@ -239,21 +243,23 @@ before the call that would fail: the stages by `ValidateMeshStages` (a24), and t
 | `Apps/90a/Source/` (new) | `main.cpp`, `Bunny.hpp`, `Bunny.cpp`, `Shaders/bunny.task`, `Shaders/bunny.mesh`, `Shaders/bunny.frag` | 7 to 12 |
 | `Apps/90b/Source/` (new) | `main.cpp`, `Meadow.hpp`, `Meadow.cpp`, `Shaders/meadow.task`, `Shaders/meadow.mesh`, `Shaders/meadow.frag` | 13 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks, and a block
-of GLSL to copy, which the checks depend on to the number and which this lesson is not about: for App A the bunny's
-spheres with `GridPoint`, `MeshletBound`, `Tint` and `kLight`; for App B the field's numbers, its colours and
-`Random`) and `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your
-framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what it draws, its
+numbers, its options, its checks, and a block of GLSL to copy. The checks depend on that block to the number;
+this lesson is not about it. For App A, the bunny's spheres with `GridPoint`, `MeshletBound`, `Tint` and `kLight`; for App
+B, the field's numbers, its colours and `Random`. Each app is a class of yours in `namespace Apps`, derived from your
+framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses,
 `ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each app also uses two
 older lessons, where it needs them:
 
-- App A uses [Lesson 89](lesson:89) (what a mesh pipeline needs before it is made: its stages checked, `maintenance4`
-  when the SPIR-V needs it, the stages its push constants are for, a launch within the limits, and nothing done past
-  the last meshlet) and [Lesson 22](lesson:22) (a triangle's three vertices in order, which decides its front face and
-  its normal; and the provoking vertex, which is why a triangle's colour cannot go through shared vertices).
-- App B uses [Lesson 30](lesson:30) (a uniform buffer behind a set: a set layout that agrees with the shaders' block
-  in type, binding and stages, a pool, a set written before it is used) and [Lesson 89](lesson:89) again (a launch
-  spread over two [[axes]], and a workgroup's number made from its place in both).
+- App A uses [Lesson 89](lesson:89) for what a mesh pipeline needs before it is made. That is its stages checked,
+  `maintenance4` when the SPIR-V needs it, the stages its push constants are for, a launch within the limits, and
+  nothing done past the last meshlet. It also uses [Lesson 22](lesson:22): a triangle's three vertices in order, which
+  decides its front face and its normal, and the provoking vertex, which is why a triangle's colour cannot go through
+  shared vertices.
+- App B uses [Lesson 30](lesson:30) for a uniform buffer behind a set. That is a set layout that agrees with the
+  shaders' block in type, binding and stages, a pool, a set written before it is used. It uses
+  [Lesson 89](lesson:89) again for a launch spread over two [[axes]], and a workgroup's number made from its place in
+  both.
 
 `RunApps.bat 90` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 90a` runs only App A. Run `RunApps.bat 90a` before writing
@@ -280,8 +286,8 @@ leaves it in `FinalLayout()`, and submits once.
 The background is stored as rgb(14, 17, 24), the colour the checks read wherever nothing is drawn. `RunSteps`
 ([Lesson 37](lesson:37#step-11), Step 11) runs named steps in order and stops at the first that fails. A
 `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) asks for a queue family that can draw with
-`GraphicsOperations()`, for an extension with `RequireExtension`, and for a feature with `Require`, given the member;
-the framework then chooses a GPU that has them all ([Lesson 37](lesson:37#step-15), Step 15). The task and mesh stages
+`GraphicsOperations()`, for an extension with `RequireExtension`, and for a feature with `Require`, given the member.
+The framework then chooses a GPU that has them all ([Lesson 37](lesson:37#step-15), Step 15). The task and mesh stages
 are the extension's, each with a feature of its own (Lesson 89, Step 1), and the course's GPU has both (Lesson 89,
 Step 2). The frame starts with the target in `UNDEFINED`. `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14)
 [[moves]] it to `TRANSFER_DST_OPTIMAL`, the layout `vkCmdClearColorImage` writes in
@@ -317,19 +323,20 @@ workgroup for each.
 **The maths, whole.** The workgroup's number is its place in the launch on both [[axes]],
 `gl_WorkGroupID.x + gl_WorkGroupID.y × gl_NumWorkGroups.x` (Lesson 89, Step 2): this launch is one row of 7, but
 `SplitGroupCount` may spread a launch over rows on another GPU. Invocation `gl_LocalInvocationIndex`, 0 to 31, tests
-meshlet 32 × the workgroup's number + its index. Seven workgroups of 32 are 224 invocations for 198 meshlets, and an
+meshlet 32 × the workgroup's number + its index. Seven workgroups of 32 are 224 invocations for 198 meshlets. An
 invocation at or past the count (it comes with the push constants) keeps nothing, before anything is read for it: the
 scene has no sphere 11 (Lesson 89, Step 9).
 
 **The test.** `MeshletBound` (the README's) gives a sphere round the meshlet: the block's middle point, and the distance
 from it to the farthest of its four corners. A clip position is inside the [[view]] when x and y are each between -w
-and w ([Lesson 24](lesson:24#step-2), Step 2). x is the matrix's first row times the point, w its fourth, so "w + x is
-not negative", the left side's test, is the fourth row plus the first, times (x, y, z, 1): four numbers that make a
-plane. The right side is the fourth row minus the first; the top and the bottom, the fourth plus and minus the second.
-In GLSL a matrix is indexed by column, so `transpose(m)[k]` is row k. A plane's value at a point, divided by the length
-of its first three numbers, is the point's distance from that side in the world's units, positive inside. A sphere is
-out of the [[view]] when its centre is further outside one side than its radius: the distance is below minus the
-radius. The centre alone is the wrong test: Lesson 85, Step 2 measured it culling objects that were partly in.
+and w ([Lesson 24](lesson:24#step-2), Step 2). Here x is the matrix's first row times the point, w its fourth.
+So "w + x is not negative", the left side's test, is the fourth row plus the first, times (x, y, z, 1): four numbers
+that make a plane. The right side is the fourth row minus the first; the top and the bottom, the fourth plus and minus
+the second. In GLSL a matrix is indexed by column, so `transpose(m)[k]` is row k. A plane's value at a point, divided
+by the length of its first three numbers, is the point's distance from that side in the world's units, positive
+inside. A sphere is out of the [[view]] when its centre is further outside one side than its radius: the distance is
+below minus the radius. The centre alone is the wrong test: Lesson 85, Step 2 measured it culling objects that were
+partly in.
 
 @figure sides
 
@@ -339,8 +346,8 @@ radius. The centre alone is the wrong test: Lesson 85, Step 2 measured it cullin
 ([Lesson 85](lesson:85#step-12), Step 12): a number no other invocation gets, the meshlet's **slot**. The invocation
 writes its meshlet's number into the payload there. A second `barrier()`: every meshlet kept is counted and written
 before anyone reads the count (Step 3). Then every invocation, outside any `if`, calls `EmitMeshTasksEXT(kept, 1u, 1u)`.
-One invocation, and meshlet 0 against the right side, worked on the CPU with the README's `MeshletBound` and a function
-SideDistance, one side's plane at a point, divided by its length (the app's matrix, with the defaults):
+One invocation, and meshlet 0 against the right side, worked on the CPU with the README's `MeshletBound`, the app's
+matrix and the defaults. A function SideDistance gives one side's plane at a point, divided by its length:
 
 ```
 uint32_t group = 4, invocation = 5;                         // the fifth task workgroup's sixth invocation
@@ -385,18 +392,26 @@ The count before its own 1.
 3: the count was 3. Invocation 25 writes its meshlet at slot 3, and the count is 4.
 @end
 
-**Write** `bunny.task` as the README declares it: `#version 460`, `GL_EXT_mesh_shader` required, local size 32, the
-push-constant block `View` (a `mat4`, then a `uint`), a payload struct of one array of 32 `uint` declared
-`taskPayloadSharedEXT`, a `shared uint`, and the README's scene copied as it is. Its edge cases: a meshlet at or past
-the count keeps nothing, tested before `MeshletBound` is called; a meshlet whose sphere is not whole outside any side is
-kept, even when its centre is outside; the count is 0 before anyone adds, and complete before anyone reads it; every
-invocation launches, with the count, not 32.
+**Write** `bunny.task` as the README declares it:
+
+- `#version 460`, `GL_EXT_mesh_shader` required, local size 32;
+- the push-constant block `View` (a `mat4`, then a `uint`);
+- a payload struct of one array of 32 `uint` declared `taskPayloadSharedEXT`;
+- a `shared uint`;
+- the README's scene copied as it is.
+
+Its edge cases:
+
+- a meshlet at or past the count keeps nothing, tested before `MeshletBound` is called;
+- a meshlet whose sphere is not whole outside any side is kept, even when its centre is outside;
+- the count is 0 before anyone adds, and complete before anyone reads it;
+- every invocation launches, with the count, not 32.
 
 @byhand
 Q: The meshlet taken from the invocation's number alone?
 A: Every workgroup tests meshlets 0 to 31: 26 cells of the map's first row are lit and none of any other, and the head is not drawn, 3 of 7 (run a13).
 Q: No test against the count?
-A: 224 numbers are tested, and the scene has no sphere for number 207: on the course's GPU a meshlet was kept and drawn for it all the same, and its cell, the sixteenth of the map's last row, is lit, 6 of 7 (run a14). What a shader reads past the end of `kSpheres` is not defined.
+A: 224 numbers are tested, and the scene has no sphere for number 207. On the course's GPU a meshlet was kept and drawn for it all the same. Its cell, the sixteenth of the map's last row, is lit, 6 of 7 (run a14). What a shader reads past the end of `kSpheres` is not defined.
 Q: The centre alone tested, the radius ignored?
 A: 141 meshlets kept, not 157; meshlet 0, whose centre is 0.074 outside, is gone from the picture's right edge, 5 of 7 (run a04).
 Q: A plain `kept++` in place of `atomicAdd`?
@@ -406,7 +421,7 @@ A: In each of five runs every workgroup launched what its first 8 invocations ha
 Q: No `barrier()` after the 0?
 A: 7 of 7 in each of five runs (run a07), as in Step 3: a race this GPU won every time. Stage 3 finds an `OpControlBarrier` as long as either is there, so this one is checked only by reading. Step 5's run a10 moves the 0 to invocation 31.
 Q: `EmitMeshTasksEXT(32u, 1u, 1u)`?
-A: The bunny is right, but the fifth workgroup's cells are the colour of a full launch, 6 of 7 (run a02): slots 16 to 31 were never written, and Step 2 measured such mesh workgroups drawing meshlet 0.
+A: The bunny is right, but the fifth workgroup's cells are the colour of a full launch, 6 of 7 (run a02). Slots 16 to 31 were never written, and Step 2 measured such mesh workgroups drawing meshlet 0.
 
 @nudge
 Which invocations must set the count to 0, and what must the others wait for before they add to it?
@@ -417,28 +432,33 @@ Which invocations must set the count to 0, and what must the others wait for bef
 @mine
 
 @seen Stage 3 passes: the task shader launches, takes its slots from `atomicAdd` and has a [[barrier]]. The app runs
-and draws its background alone, which is all that two of the seven checks expect.
+and draws its background alone, which is all two of the seven checks expect.
 
 ## Step 9 · The mesh shader and the fragment shader {think sim=9}
 
 Two new files, `Shaders/bunny.mesh` and `Shaders/bunny.frag`. A mesh workgroup, one invocation, reads which meshlet
-it draws from the payload and writes that meshlet as a small mesh: its 25 vertices, and its 28 or 32 triangles, each
+it draws from the payload. It writes that meshlet as a small mesh: its 25 vertices, and its 28 or 32 triangles, each
 with a colour of its own, the meshlet's tint for now. The fragment shader gives every pixel of a triangle that
 triangle's colour.
 
 **The maths, whole.** A mesh workgroup's number, `gl_WorkGroupID.x`, is a slot: slot k holds the k-th meshlet kept
 (Step 2 measured the mesh shader that took k for the meshlet). From meshlet m come its sphere, m / 18, its block,
 m % 18, and the block's first stack, (block / 6) × 4, and first slice, (block % 6) × 4. Vertex v, 0 to 24, is the
-block's point at row v / 5 and column v % 5: `GridPoint` (the README's) gives it in the world, and times the matrix it
+block's point at row v / 5 and column v % 5. `GridPoint` (the README's) gives it in the world, and times the matrix it
 is the vertex's position. The points in the world are kept in a global array of 25: Step 11 needs them for the light.
 
-A square at row qi and column qj of the block has four corners: a at qi × 5 + qj, the top left; b = a + 5, below a;
-d = a + 1, right of a; c = b + 1, below d. Its two triangles are (a, b, d) and (d, b, c): each goes round
-counter-clockwise seen from outside the sphere, which makes it a front face ([Lesson 08](lesson:8#step-4), Step 4
-teaches it, and [Lesson 22](lesson:22#step-3), Step 3 uses it; Step 10's pipeline culls back faces). A square is named
-by the stack of its top edge. On stack 0 that edge's points are all the pole, so a and d are one point and (a, b, d)
-is no triangle; a square on stack 11 has its bottom edge on stack 12, the other pole, and no (d, b, c). So a block that
-touches a pole has 28 triangles, and any other 32.
+A square at row qi and column qj of the block has four corners:
+
+- a at qi × 5 + qj, the top left;
+- b = a + 5, below a;
+- d = a + 1, right of a;
+- c = b + 1, below d.
+
+Its two triangles are (a, b, d) and (d, b, c). Each goes round counter-clockwise seen from outside the sphere, which
+makes it a front face. [Lesson 08](lesson:8#step-4), Step 4 teaches it, and [Lesson 22](lesson:22#step-3), Step 3
+uses it; Step 10's pipeline culls back faces. A square is named by the stack of its top edge. On stack 0 that edge's
+points are all the pole, so a and d are one point and (a, b, d) is no triangle. A square on stack 11 has its bottom
+edge on stack 12, the other pole, and no (d, b, c). So a block that touches a pole has 28 triangles, and any other 32.
 
 `SetMeshOutputsEXT(25u, triangles)` says how many vertices and triangles this workgroup writes, before any is written
 (Lesson 89, Step 1); `layout(triangles, max_vertices = 25, max_primitives = 32) out` at the top says the most any
@@ -489,25 +509,34 @@ a = qi × 5 + qj; b = a + 5; c = b + 1.
 a = 18, b = 23, c = 24: the block's last vertex, its bottom right point.
 @end
 
-**Write** `bunny.mesh` as the README declares it: `#version 460`, the extension required, local size 1, the output
-[[layout]] `triangles` with `max_vertices = 25, max_primitives = 32`, the same `View` block and payload as the task
-shader, the output `perprimitiveEXT out vec3 pColour[]` at location 0, the README's scene without `MeshletBound`, and
-`Tint`. Its edge cases: the meshlet is the payload's entry at `gl_WorkGroupID.x`; `SetMeshOutputsEXT` comes before any
-output is written, with 28 for a block at a pole; a square on stack 0 has no (a, b, d), one on stack 11 no (d, b, c).
+**Write** `bunny.mesh` as the README declares it:
+
+- `#version 460`, the extension required, local size 1;
+- the output [[layout]] `triangles` with `max_vertices = 25, max_primitives = 32`;
+- the same `View` block and payload as the task shader;
+- the output `perprimitiveEXT out vec3 pColour[]` at location 0;
+- the README's scene without `MeshletBound`, and `Tint`.
+
+Its edge cases:
+
+- the meshlet is the payload's entry at `gl_WorkGroupID.x`;
+- `SetMeshOutputsEXT` comes before any output is written, with 28 for a block at a pole;
+- a square on stack 0 has no (a, b, d), one on stack 11 no (d, b, c).
+
 And `bunny.frag`, plumbing: `#version 460`, the extension required (`perprimitiveEXT` is its word), the input
 `perprimitiveEXT in vec3 pColour` at location 0, the colour out with alpha 1.
 
 @byhand
 Q: The workgroup's number taken as the meshlet?
-A: Every task workgroup's mesh workgroups draw meshlets 0, 1, 2 and on, up to 31, the body's and the haunch's, and only the map's first row is lit, all 32 cells of it: 3 of 7 (run a01).
+A: Every task workgroup's mesh workgroups draw meshlets 0, 1, 2 and on, up to 31, the body's and the haunch's. Only the map's first row is lit, all 32 cells of it: 3 of 7 (run a01).
 Q: `SetMeshOutputsEXT` never called?
-A: Nothing is drawn, not one cell of the map: 2 of 7 (run a16). The SPIR-V extension `SPV_EXT_mesh_shader`, in the SPIR-V registry's text (not in the SDK: checked only by reading), says of `OpSetMeshOutputsEXT`: "Behavior is undefined if there is any control flow path to an output write that is not preceded by this instruction", so nothing drawn is only what this GPU did.
+A: Nothing is drawn, not one cell of the map: 2 of 7 (run a16). The SPIR-V extension `SPV_EXT_mesh_shader` is in the SPIR-V registry's text, not in the SDK, so this is checked only by reading. It says of `OpSetMeshOutputsEXT`: "Behavior is undefined if there is any control flow path to an output write that is not preceded by this instruction". So nothing drawn is only what this GPU did.
 Q: 32 triangles told for every block?
 A: 7 of 7 (run a17). A block at a pole writes 28, and the other 4 are triangles of whatever the memory held; on this GPU they drew nothing a check reads. Checked only by reading.
 Q: Each triangle's last two vertices swapped?
-A: Every outer face is culled as a back face: the head's two pixels the checks read are rgb(21, 126, 77) and rgb(17, 103, 63), where rgb(140, 63, 34) and rgb(109, 49, 26) are due, 4 of 7 (run a31). What shows there instead was not measured.
+A: Every outer face is culled as a back face. The head's two pixels the checks read are rgb(21, 126, 77) and rgb(17, 103, 63), where rgb(140, 63, 34) and rgb(109, 49, 26) are due, 4 of 7 (run a31). What shows there instead was not measured.
 Q: The colour a `flat` output of the vertices, written at each triangle's first vertex?
-A: Each of the two triangles the checks read shows the colour of the square to its right, rgb(109, 49, 26) where rgb(140, 63, 34) is due, and rgb(77, 35, 19) where rgb(109, 49, 26) is: 5 of 7 (run a30).
+A: Each of the two triangles the checks read shows the colour of the square to its right. That is rgb(109, 49, 26) where rgb(140, 63, 34) is due, and rgb(77, 35, 19) where rgb(109, 49, 26) is: 5 of 7 (run a30).
 Q: `bunny.frag` without its `#extension` line?
 A: glslang 16.4.0, the SDK's, refuses it at the input's line: `ERROR: noext.frag:4: '' :  syntax error, unexpected IN, expecting COMMA or SEMICOLON` (`renders/glsl.out`, case 1).
 
@@ -523,11 +552,17 @@ For the square on stack 0, which two of a, b, d are the same point?
 
 ## Step 10 · The pipeline, the launch, and the draw {think sim=10}
 
-Five more steps of `Setup`, two options, and a frame that draws. `"shaders"` compiles the task and the mesh shader
-before there is a device; `"device"` asks for `maintenance4` when their SPIR-V needs it; `"depth"` makes a depth image;
-`"pipeline"` checks the stages and builds the pipeline; `"launch"` works out the task workgroups one draw launches;
-`"camera"` makes the matrix. The launch, the stages and the push, by numbers, with your Lesson 89 functions and the
-course's GPU's limits (65 536 task workgroups on each [[axis]]):
+Five more steps of `Setup`, two options, and a frame that draws.
+
+- `"shaders"` compiles the task and the mesh shader before there is a device;
+- `"device"` asks for `maintenance4` when their SPIR-V needs it;
+- `"depth"` makes a depth image;
+- `"pipeline"` checks the stages and builds the pipeline;
+- `"launch"` works out the task workgroups one draw launches;
+- `"camera"` makes the matrix.
+
+The launch, the stages and the push, by numbers, with your Lesson 89 functions and the limits of the course's GPU
+(65 536 task workgroups on each [[axis]]):
 
 ```
 uint32_t groups = (198 + 32 - 1) / 32;                          // 7 task workgroups: 224 invocations for 198 meshlets
@@ -553,30 +588,30 @@ matrix and the count pushed, and launches `launch_`.
 | `"launch"` | `launch_`, after the limits are checked and `vkCmdDrawMeshTasksEXT` is found | `QueryMeshSupport`, `SplitGroupCount` (Lesson 89, Steps 7 and 9) |
 | `"camera"` | `view_`: the matrix, and the count 198 | `Common::Perspective` and `Common::LookAt` (`Common/Maths.hpp`) |
 
-The shaders come first because, compiled for Vulkan 1.3, a task or mesh shader declares its workgroup size with
-`LocalSizeId`, which needs `maintenance4` (Lesson 89, Step 4), and nothing in the GLSL says so; the [[reference]] app
-logs "maintenance4 on". The stages are checked before the pipeline because Lesson 89, Step 3 measured a task shader
-with no mesh shader crashing inside pipeline creation, and a vertex stage beside a mesh shader being made and drawn:
-either way it is a pipeline the Vulkan specification forbids. The pipeline has no vertex input: there are no vertices
-until the mesh shader makes them. `View` is the struct the shaders' block reads, a `glm::mat4` `viewProjection` then a
-`uint32_t` `meshletCount`; the same stage flags go to `vkCmdPushConstants`. `vkCmdDrawMeshTasksEXT` is the
-extension's command, so the framework loaded it with the device: `Functions()` holds it, and its `Require` says plainly
-if it is missing ([Lesson 10](lesson:10#step-38), Step 38). The camera is the README's, aimed left of the bunny, which
-puts its back past the right edge.
+The shaders come first because a task or mesh shader compiled for Vulkan 1.3 declares its workgroup size with
+`LocalSizeId`, which needs `maintenance4` (Lesson 89, Step 4). Nothing in the GLSL says so; the [[reference]] app logs
+"maintenance4 on". The stages are checked before the pipeline because of what Lesson 89, Step 3 measured. A task
+shader with no mesh shader crashed inside pipeline creation, and a vertex stage beside a mesh shader was made and
+drawn. Either way it is a pipeline the Vulkan specification forbids. The pipeline has no vertex input: there are no
+vertices until the mesh shader makes them. `View` is the struct the shaders' block reads, a `glm::mat4`
+`viewProjection` then a `uint32_t` `meshletCount`; the same stage flags go to `vkCmdPushConstants`.
+`vkCmdDrawMeshTasksEXT` is the extension's command, so the framework loaded it with the device: `Functions()` holds
+it, and its `Require` says plainly if it is missing ([Lesson 10](lesson:10#step-38), Step 38). The camera is the
+README's, aimed left of the bunny, which puts its back past the right edge.
 
 @details Deeper: the frame, in order
 The target goes to `COLOR_ATTACHMENT_OPTIMAL` and the depth image, through its depth aspect, to
-`DEPTH_ATTACHMENT_OPTIMAL`; `vkCmdBeginRendering` takes both, cleared; then the pipeline, the viewport and scissor, the
-push and the launch; then the rendering ends, and the target goes to `FinalLayout()`.
+`DEPTH_ATTACHMENT_OPTIMAL`. `vkCmdBeginRendering` takes both, cleared; then the pipeline, the viewport and scissor,
+the push and the launch. Then the rendering ends, and the target goes to `FinalLayout()`.
 @end
 
 @byhand
 Q: `maintenance4` never asked for?
-A: The layer reports both shader modules, "vkCreateShaderModule(): shader [VK_SHADER_STAGE_TASK_BIT_EXT] OpExecutionMode LocalSizeId is used but maintenance4 feature was not enabled.", and the mesh shader's the same; the run ends with code 1, and stage 4 stops (run a20).
+A: The layer reports both shader modules, "vkCreateShaderModule(): shader [VK_SHADER_STAGE_TASK_BIT_EXT] OpExecutionMode LocalSizeId is used but maintenance4 feature was not enabled.", and the mesh shader's the same. The run ends with code 1, and stage 4 stops (run a20).
 Q: The stages said to hold a vertex shader too?
 A: `ValidateMeshStages` returns "a vertex shader beside a task or mesh shader (VUID-VkGraphicsPipelineCreateInfo-pStages-02095)": `Setup` fails at `"pipeline"`, exit code 1, and no pipeline is made (run a24).
 Q: The push-constant range, and the push, for `VERTEX`?
-A: The layer reports the task and the mesh stage at the pipeline, each "is using push constants, but VkPipelineLayout ... doesn't set any with" its stage, and then the app crashes, exit code -1073741819: stage 4 stops (run a21).
+A: The layer reports the task and the mesh stage at the pipeline, each "is using push constants, but VkPipelineLayout ... doesn't set any with" its stage. Then the app crashes, exit code -1073741819: stage 4 stops (run a21).
 Q: `SplitGroupCount` given `false`, the mesh limits?
 A: 7 of 7 (run a22): this GPU's task and mesh limits are the same (Lesson 89, Step 2). Checked only by reading.
 Q: One task workgroup launched, not seven?
@@ -588,7 +623,7 @@ A: 7 of 7 (run a34): no check reads a pixel where a sphere drawn later covers a 
 
 **Also required.** The options `--pan` (0) and `--turn` (-15) with `AddOption`. `View`'s order, the matrix then the
 count: the task shader finds the count at byte 64. `"launch"` returns `NotSupported` for a launch of 0 on x, and for a
-GPU that allows fewer than 25 vertices or 32 triangles a mesh workgroup: keep those two numbers as constants of
+GPU that allows fewer than 25 vertices or 32 triangles a mesh workgroup. Keep those two numbers as constants of
 `Bunny.cpp`, here `kMeshVertices` and `kMeshTriangles`, which Step 12 raises. The course's GPU allows 256 of each
 (`renders/numbers.out`) and launches 7 on x, so both refusals are checked only by reading.
 
@@ -612,15 +647,15 @@ two checks that expect the background still pass; the others wait for the light 
 light that facet gets. The spheres come out cut like gems.
 
 **The maths, whole.** Two edges of a triangle, from its first point to its second and from its first to its third, lie
-in its facet; their cross product stands at right angles to both, so to the facet, and made of length 1 it is the
-facet's normal. Which of the facet's two sides it points to is the order's doing: for a triangle that goes
-counter-clockwise seen from outside, it points out of the sphere, and with the edges in the other order, in. That is
-the order that already makes the triangle a front face (Lesson 22, Step 3), so Step 9's triangles are right for both.
-`kLight` (the README's) is the way to the light, of length 1. The dot product of the normal and `kLight` is 1 for a
-facet that faces the light and 0 or less for one turned away. The colour is the tint times (0.25 + 0.75 × the larger
-of that dot product and 0): a quarter of the tint for a facet in the shade, up to the whole tint in the light; once a
-triangle, into Step 9's per-primitive output. One facet worked on the CPU, a square of the page with a at its top
-left, b below a and d to its right:
+in its facet. Their cross product stands at right angles to both, so to the facet; made of length 1, it is the facet's
+normal. Which of the facet's two sides it points to is the order's doing. For a triangle that goes counter-clockwise
+seen from outside, it points out of the sphere; with the edges in the other order, in. That is the order that already
+makes the triangle a front face (Lesson 22, Step 3), so Step 9's triangles are right for both. `kLight` (the README's)
+is the way to the light, of length 1. The dot product of the normal and `kLight` is 1 for a facet that faces the light
+and 0 or less for one turned away. The colour is the tint times (0.25 + 0.75 × the larger of that dot product and 0):
+a quarter of the tint in the shade, up to the whole tint in the light. It goes into Step 9's per-primitive output,
+once a triangle. One facet worked on the CPU, a square of the page with a at its top left, b below a and d to its
+right:
 
 ```
 glm::vec3 a{0.f, 1.f, 0.f}, b{0.f, 0.f, 0.f}, d{1.f, 1.f, 0.f};  // a square's top left, the point below it, the one right of it
@@ -677,8 +712,8 @@ three checks of the triangles' colours pass. The map is still missing.
 
 ## Step 12 · The map {think sim=12}
 
-`Shaders/bunny.mesh` once more, and the two constants of `Bunny.cpp` (Step 10): every mesh workgroup also lights its
-meshlet's cell of the map in the top left corner, in a colour that says how many mesh workgroups its task workgroup
+`Shaders/bunny.mesh` once more, and the two constants of `Bunny.cpp` (Step 10). Every mesh workgroup also lights its
+meshlet's cell of the map in the top left corner. Its colour says how many mesh workgroups its task workgroup
 launched. What is culled cannot be seen, so what is kept says so: a cell that stays dark is a meshlet no mesh workgroup
 was launched for. Meshlet 130's cell:
 
@@ -698,8 +733,8 @@ vertices and 34 triangles, is in the output [[layout]], in `SetMeshOutputsEXT` a
 The cell is the meshlet's, not the slot's: column `meshlet % 32`, row `meshlet / 32`, so a row is one task workgroup's
 32 meshlets in order. Cells are 5 pixels square, one every 6, from pixel (12, 12): cell m's top left corner is pixel
 (12 + 6 × column, 12 + 6 × row). The map is not in the world, so its corners are written straight in clip space, which
-runs from -1 to 1 over the picture's 512 pixels: pixel p is at p / 256 - 1 ([Lesson 24](lesson:24#step-5), Step 5),
-and with z 0 and w 1 the cell lies at depth 0, nearer than anything the camera sees. The pipeline culls back faces,
+runs from -1 to 1 over the picture's 512 pixels. Pixel p is at p / 256 - 1 ([Lesson 24](lesson:24#step-5), Step 5).
+With z 0 and w 1 the cell lies at depth 0, nearer than anything the camera sees. The pipeline culls back faces,
 the map's too: on the screen y grows downwards, and top left, bottom left, bottom right goes round counter-clockwise,
 as does top left, bottom right, top right.
 
@@ -715,7 +750,7 @@ A: The amber whole: 0.86 × 255 = 219.3, stored as 219, so rgb(255, 219, 89), ea
 Q: The top edge of row 6's cells, in clip space?
 A: (12 + 6 × 6) / 256 - 1 = 48 / 256 - 1 = -0.8125. That row stays dark: workgroup 6 keeps nothing.
 Q: Culling [[moved]] into the mesh shader: every meshlet launched, an empty mesh for each one out of [[view]]?
-A: The bunny's checks pass and the same 157 cells are lit (its map in `renders/appvariants.out`, the [[reference]] app's in `renders/numbers.out`), but every lit cell is rgb(255, 219, 89), the fifth row's 16 with the rest: 6 of 7 (run a05). Only the launch's size tells where the culling was done.
+A: The bunny's checks pass and the same 157 cells are lit (its map in `renders/appvariants.out`, the [[reference]] app's in `renders/numbers.out`). But every lit cell is rgb(255, 219, 89), the fifth row's 16 with the rest: 6 of 7 (run a05). Only the launch's size tells where the culling was done.
 Q: Both triangles clockwise?
 A: Every cell is culled as a back face, and the map is gone: 5 of 7 (run a35).
 Q: The [[layout]] left at 25 and 32?
@@ -787,11 +822,11 @@ change. One buffer is enough because the framework has waited for the frame befo
 frames in flight it would take a buffer for each slot ([Lesson 37](lesson:37#step-2), Step 2).
 
 @details Need a reminder? The buffer and the set
-`HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a buffer the CPU writes, with the usage you give it;
+`HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a buffer the CPU writes, with the usage you give it.
 `Write` ([Lesson 15](lesson:15#step-15), Step 15) copies bytes in, and `Flush` ([Lesson 16](lesson:16#step-13), Step
-13) makes them the GPU's on memory that is not coherent. `DescriptorSetLayoutBuilder` (Lesson 30, Steps 11 and 14),
-`DescriptorAllocatorBuilder` with `Allocate` (Lesson 30, Steps 17 and 18) and `DescriptorWriter`
-([Lesson 31](lesson:31#step-11), Steps 11 to 13) make a set layout, a set that holds nothing yet, and its contents.
+13) makes them the GPU's on memory that is not coherent. `DescriptorSetLayoutBuilder` (Lesson 30, Steps 11 and 14)
+makes a set layout. `DescriptorAllocatorBuilder` with `Allocate` (Lesson 30, Steps 17 and 18) makes a set that holds
+nothing yet. `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Steps 11 to 13) makes its contents.
 @end
 
 @figure uniform
@@ -806,9 +841,9 @@ A: The layer reports the mesh shader's block at the pipeline (`VUID-VkGraphicsPi
 Q: A storage buffer in the set layout?
 A: Your framework's allocator refuses the set before Vulkan sees it, "one set of this [[layout]] needs 1 storage buffer descriptors, and a pool holds 0", and `Setup` fails at `"scene"` (run b13).
 Q: The set never written?
-A: The layer reports the draw, "is being used in draw but has never been updated" (`VUID-vkCmdDrawMeshTasksEXT-None-08114`), ten times and then no more (ten is the layer's limit for one message), and stage 4 stops (run b12).
+A: The layer reports the draw, "is being used in draw but has never been updated" (`VUID-vkCmdDrawMeshTasksEXT-None-08114`), ten times and then no more. Ten is the layer's limit for one message. Stage 4 stops (run b12).
 Q: The time written in `Setup` alone?
-A: Every frame draws with time 0: at frame 10 the part of the meadow the last check reads is as calm as at frame 0, a mean of 0.297 where 0.459 is due, 7 of 8 (run b10).
+A: Every frame draws with time 0. At frame 10 the part of the meadow the last check reads is as calm as at frame 0, a mean of 0.297 where 0.459 is due, 7 of 8 (run b10).
 Q: The time written after the frame's `Submit`?
 A: 8 of 8, in each of five runs (run b17): the write landed before the GPU read the buffer, a race won here every time. Checked only by reading.
 
@@ -841,10 +876,10 @@ is, whether the plot is in the [[view]], and, if it is, its level of detail from
 mesh workgroups that make the plot.
 
 **The maths, whole.** The launch of Step 17 has two rows, so the plot's number is the workgroup's place on both
-[[axes]], `gl_WorkGroupID.x + gl_WorkGroupID.y × gl_NumWorkGroups.x` (Lesson 89, Step 2), and a number of 81 920 or more
-launches nothing (Lesson 89, Step 9). `PlotCorner` (the README's) gives plot n's north-west corner on the ground, (x,
-z); the middle is a quarter of a metre further each way. The test is App A's `InView` (Step 8) with this app's matrix,
-on a sphere round the plot and its grass: its centre the middle, 0.3 m above the ground, its radius 1 m.
+[[axes]], `gl_WorkGroupID.x + gl_WorkGroupID.y × gl_NumWorkGroups.x` (Lesson 89, Step 2). A number of 81 920 or
+more launches nothing (Lesson 89, Step 9). `PlotCorner` (the README's) gives plot n's north-west corner on the
+ground, (x, z); the middle is a quarter of a metre further each way. The test is App A's `InView` (Step 8) with this
+app's matrix, on a sphere round the plot and its grass: its centre the middle, 0.3 m above the ground, its radius 1 m.
 
 @details Deeper: why a radius of 1 m
 The sphere holds the half-metre square and, in the default wind, every blade that leans out of it: the tallest is 0.58 m
@@ -854,7 +889,7 @@ leave the sphere: a plot just out of the [[view]] could then drop blades that le
 
 **The level.** The distance over the ground from the middle to the camera's place (x, z) gives it: under 8 m, 0; under
 24 m, 1; under 56 m, 2; beyond, 3. The payload holds what the mesh workgroups need, the plot's number and its level, two
-`uint`s; it is the same for all of them, and each tells itself apart by its own number. The launch is the level: 4 mesh
+`uint`s; it is the same for all, and each tells itself apart by its own number. The launch is the level: 4 mesh
 workgroups at level 0, 2 at level 1, 1 at level 2, and 1 at level 3, for the ground alone. Out of the [[view]], 0.
 Every task workgroup calls `EmitMeshTasksEXT`, with 0 when it launches nothing. The plot at the camera's feet:
 
@@ -891,11 +926,18 @@ Which level is under 24 m?
 Level 1, and 4 >> 1 = 2: 32 blades.
 @end
 
-**Write** `meadow.task` as the README declares it: `#version 460`, the extension required, local size 1, the uniform
-block `Scene` at set 0, binding 0, with the types of Step 14's struct, a payload of two `uint`s, `plot` and `lod`,
-declared `taskPayloadSharedEXT`, the README's field, and `InView` as App A's. Its edge cases: a number at or past
-`kPlots` launches nothing; a plot out of the [[view]] launches nothing; every task workgroup calls `EmitMeshTasksEXT`,
-outside every `if`, with 0 for nothing.
+**Write** `meadow.task` as the README declares it:
+
+- `#version 460`, the extension required, local size 1;
+- the uniform block `Scene` at set 0, binding 0, with the types of Step 14's struct;
+- a payload of two `uint`s, `plot` and `lod`, declared `taskPayloadSharedEXT`;
+- the README's field, and `InView` as App A's.
+
+Its edge cases:
+
+- a number at or past `kPlots` launches nothing;
+- a plot out of the [[view]] launches nothing;
+- every task workgroup calls `EmitMeshTasksEXT`, outside every `if`, with 0 for nothing.
 
 @byhand
 Q: The plot's number from `gl_WorkGroupID.x` alone?
@@ -925,23 +967,24 @@ Where must `EmitMeshTasksEXT` sit, so that every task workgroup reaches it?
 
 ## Step 16 · The mesh shader: the ground and the map {think sim=16}
 
-Two new files, `Shaders/meadow.mesh` and `Shaders/meadow.frag`. The mesh shader, in its first form, makes no grass yet:
-the first mesh workgroup of a plot makes the plot's square of ground and, for every second plot each way, its pixel of
-the map, coloured by the plot's level. The fragment shader gives each pixel the colour its triangle's vertices blend to.
+Two new files, `Shaders/meadow.mesh` and `Shaders/meadow.frag`. The mesh shader, in its first form, makes no grass
+yet. The first mesh workgroup of a plot makes the plot's square of ground and, for every second plot each way, its
+pixel of the map, coloured by the plot's level. The fragment shader gives each pixel the colour its triangle's
+vertices blend to.
 
 **The maths, whole.** A plot of level 0 has four mesh workgroups, numbered 0 to 3 by `gl_WorkGroupID.x`; the ground and
 the map's pixel are made once a plot, by the first. `SetMeshOutputsEXT` comes before anything is written: 4 vertices
 and 2 triangles for the ground if this is the first workgroup, 4 and 2 more if it also makes the map's pixel, else
-none: a workgroup may write nothing, `SetMeshOutputsEXT(0u, 0u)`. Vertices and triangles are written in order, so two
+none. A workgroup may write nothing, `SetMeshOutputsEXT(0u, 0u)`. Vertices and triangles are written in order, so two
 global counters say where the next goes: `Vertex` writes a point in the world, `Triangle` three vertex numbers, and
 Step 18's blades use the same two.
 
 **The haze.** A vertex's colour is mixed towards the sky's by its distance d from the camera, 1 - exp(-0.00035 d²):
-none at the camera's feet, a third at 34 m, nearly all at 128 m, so the far ground melts into the sky.
+none at the camera's feet, a third at 34 m, nearly all at 128 m. So the far ground melts into the sky.
 
-**The map.** 320 by 256 pixels would cover a third of the picture, so it shows every second plot each way, 160 by 128:
-plot (column, row), both even, is pixel (16 + column / 2, 16 + row / 2), written straight in clip space at depth 0,
-as App A's cell (Step 12), in `kLodColour` of its level and with no haze: `Corner`. The colour here is an output of
+**The map.** 320 by 256 pixels would cover a third of the picture, so it shows every second plot each way, 160 by 128.
+Plot (column, row), both even, is pixel (16 + column / 2, 16 + row / 2). It is written straight in clip space at depth
+0, as App A's cell (Step 12), in `kLodColour` of its level and with no haze: `Corner`. The colour here is an output of
 the vertices, not of the triangles: a blade shades from its root to its tip, and the fragment shader gets the blend.
 The plot at the camera's feet:
 
@@ -970,11 +1013,22 @@ Its column is 161.
 4: the ground. 161 is odd, so it has no pixel of the map.
 @end
 
-**Write** `meadow.mesh` in its first form as the README declares it: `#version 460`, the extension required, local size
-1, the output [[layout]] `triangles` with `max_vertices = 120, max_primitives = 84` (what Step 18's fullest workgroup
-writes), the same block and payload as the task shader, the output `vColour` at location 0, the README's field, colours
-and `Random`, `Haze`, `Vertex`, `Corner` and `Triangle`. Its edge cases: `SetMeshOutputsEXT` once, before any output;
-the ground and the pixel by the first workgroup alone; the pixel only for even columns and rows; no haze on the map.
+**Write** `meadow.mesh` in its first form as the README declares it:
+
+- `#version 460`, the extension required, local size 1;
+- the output [[layout]] `triangles` with `max_vertices = 120, max_primitives = 84` (what Step 18's fullest workgroup
+  writes);
+- the same block and payload as the task shader;
+- the output `vColour` at location 0;
+- the README's field, colours and `Random`, `Haze`, `Vertex`, `Corner` and `Triangle`.
+
+Its edge cases:
+
+- `SetMeshOutputsEXT` once, before any output;
+- the ground and the pixel by the first workgroup alone;
+- the pixel only for even columns and rows;
+- no haze on the map.
+
 And `meadow.frag`, plumbing: `#version 460`, `vColour` in at location 0, the colour out with alpha 1.
 
 @byhand
@@ -983,7 +1037,7 @@ A: `RunApps` stops at stage 3: "The mesh shader says how many vertices and trian
 Q: The ground made by all four workgroups of a plot?
 A: A near plot's ground drawn four times over in one place looks like one. Checked only by reading.
 Q: Which pixels do the map's checks read?
-A: Five, each to within 2 (`Apps/90b/expected.spec`): (96, 143) at level 0, (96, 127) at level 1 (plot (160, 222): 16 + 222 / 2 = 127), (96, 105) at level 2, (96, 55) at level 3, and (26, 136), plot (20, 240) far outside the [[view]], which stays the sky.
+A: Five, each to within 2 (`Apps/90b/expected.spec`). They are (96, 143) at level 0, (96, 127) at level 1 (plot (160, 222): 16 + 222 / 2 = 127), (96, 105) at level 2 and (96, 55) at level 3. The fifth, (26, 136), is plot (20, 240) far outside the [[view]], which stays the sky.
 
 @nudge
 `column / 2u` is a division of `uint`s: which plot's pixel would plot 161 land on, and why does that rule out odd
@@ -1001,8 +1055,8 @@ which is what the one check of a plot outside the [[view]] expects.
 
 Four more steps of `Setup` and a frame that draws. `"shaders"`, `"depth"` and `"pipeline"` are App A's (Step 10), with
 this app's three shaders, no face culled, and the set's [[layout]] in place of push constants. `"launch"` spreads 81 920
-task workgroups, one a plot, over the [[axes]] of one launch. The launch, with your Lesson 89 function and the course's
-GPU's limits:
+task workgroups, one a plot, over the [[axes]] of one launch. The launch, with your Lesson 89 function and the limits
+of the course's GPU:
 
 ```
 uint32_t axis = std::min(limits.maxTaskWorkGroupCount[0], 65535u);  // 65535: this GPU's 65536, lowered to what Vulkan promises
@@ -1018,21 +1072,21 @@ sky.
 
 Vulkan promises every GPU with task shaders 65 535 task workgroups on each [[axis]] (the Required Limits table gives
 `maxTaskWorkGroupCount` the minimum (65535,65535,65535)). A GPU may report more and not deliver it (Deeper, below).
-So the app trusts the x [[axis]] only as far as Vulkan promises, in a copy, so that its log still says what the GPU
+So the app trusts the x [[axis]] only as far as Vulkan promises, in a copy, so its log still says what the GPU
 reports. `SplitGroupCount` (Lesson 89, Step 9) returns the fewest rows that hold the
 count: 81 920 over 65 535, rounded up, is 2 rows, and 81 920 over 2 is 40 960 across. Every GPU gets these same two
 rows. The pipeline is Step 10's with no face culled, since a blade is seen from both sides, and Step 14's set
-[[layout]] in place of the push constants: `AddDescriptorSetLayout` ([Lesson 30](lesson:30#step-16), Step 16) gives
-the pipeline's [[layout]] what it expects at set 0, and the frame binds the set there with `vkCmdBindDescriptorSets`.
+[[layout]] in place of the push constants. `AddDescriptorSetLayout` ([Lesson 30](lesson:30#step-16), Step 16) gives
+the pipeline's [[layout]] what it expects at set 0. The frame binds the set there with `vkCmdBindDescriptorSets`.
 Then one call, `vkCmdDrawMeshTasksEXT`, the same every frame: which plots are drawn, and how finely, is decided on the
 GPU.
 
 @figure launch
 
 @details Deeper: what one GPU did with its own figure
-The learner's AMD Radeon RX 9070 XT ("AMD proprietary driver, 26.10.1 (LLPC)", 24 November) reports 4 294 967 295,
-and a row of 81 920 ran only workgroups 0 to 16 383 there (`renders/meshlaunch-rx9070xt.out`, the maintainers' probe;
-every shape tried with no [[axis]] past 65 535 ran in full, two rows of 40 960 among them). 81 920 - 65 536 is 16 384:
+The learner's AMD Radeon RX 9070 XT ("AMD proprietary driver, 26.10.1 (LLPC)", 24 November) reports 4 294 967 295.
+A row of 81 920 ran only workgroups 0 to 16 383 there (`renders/meshlaunch-rx9070xt.out`, the maintainers' probe).
+Every shape tried with no [[axis]] past 65 535 ran in full, two rows of 40 960 among them. 81 920 - 65 536 is 16 384:
 the driver behaves as if it kept only the low 16 bits of the count.
 @end
 
@@ -1040,7 +1094,7 @@ the driver behaves as if it kept only the low 16 bits of the count.
 Q: All 81 920 on x?
 A: The layer reports the draw, "groupCountX (81920), must be less than or equal to VkPhysicalDeviceMeshShaderPropertiesEXT::maxTaskWorkGroupCount[0] (65536)" (`VUID-vkCmdDrawMeshTasksEXT-TaskEXT-07322`), ten times in the 11 frames and then no more, and stage 4 stops (run b21).
 Q: No cap, on this GPU?
-A: 8 of 8 (run b24): `SplitGroupCount` gives the same two rows from 65 536. Without the cap the learner's AMD GPU drew the sky and part of the map, and 7 of the 8 checks failed (the learner's run, 24 November; its capture checks 1 of 8 here too, `renders/amd90.out`). Checked here only by reading: the capped app has not run on a hardware GPU.
+A: 8 of 8 (run b24): `SplitGroupCount` gives the same two rows from 65 536. Without the cap the learner's AMD GPU drew the sky and part of the map, and 7 of the 8 checks failed (the learner's run, 24 November). Its capture checks 1 of 8 here too (`renders/amd90.out`). Checked here only by reading: the capped app has not run on a hardware GPU.
 Q: `SplitGroupCount` given `false`?
 A: 8 of 8 (run b23), as run a22 in Step 10. Checked only by reading.
 Q: `maintenance4` never asked for?
@@ -1070,15 +1124,16 @@ of the ground alone. Five of the eight checks pass, all of them the map's.
 
 ## Step 18 · The blades {think sim=18}
 
-`Shaders/meadow.mesh` again: the grass. Each mesh workgroup makes 16 blades of its plot, a strip of 3, 2 or 1 pieces
-by the plot's level, narrowing to a point, bent the way the wind blows, dark at its root and light at its tip. Nothing
-stores a blade: everything about it comes from the plot's number and its own. No wind yet: this step's air is still.
+`Shaders/meadow.mesh` again: the grass. Each mesh workgroup makes 16 blades of its plot. Each is a strip of 3, 2 or 1
+pieces by the plot's level, narrowing to a point, bent the way the wind blows, dark at its root and light at its tip.
+Nothing stores a blade: everything about it comes from the plot's number and its own. No wind yet: this step's air is
+still.
 
 **The maths, whole.** `Random` (the README's hash) turns a number into a value from 0 to 1, always the same for the
-same number. A blade's seed is (plot × 64 + blade) × 4: four numbers of its own, for its place in the plot (x and z),
-its height, 0.28 + 0.30 × the third, and its shade, 0.80 + 0.40 × the fourth. Workgroup g makes blades 16 g to
+same number. A blade's seed is (plot × 64 + blade) × 4: four numbers of its own. They give its place in the plot (x
+and z), its height, 0.28 + 0.30 × the third, and its shade, 0.80 + 0.40 × the fourth. Workgroup g makes blades 16 g to
 16 g + 15, so a plot of level 0 gets 64 different blades. A piece is two vertices and the tip one more: 3 pieces at
-level 0, 2 at level 1, 1 at level 2, so 7, 5 or 3 vertices and 5, 3 or 1 triangles a blade, and at level 3 no blade.
+level 0, 2 at level 1, 1 at level 2. So 7, 5 or 3 vertices and 5, 3 or 1 triangles a blade, and at level 3 no blade.
 The blade is widened by 1 + 0.8 × the level, so the meadow does not thin out with distance. `SetMeshOutputsEXT` now
 gets the blades' share plus Step 16's: 16 times a blade's vertices, 16 times its triangles.
 
@@ -1086,7 +1141,7 @@ The shape. Up the blade, t goes from 0 at the root to 1 at the tip: piece s is a
 the height times t and leans by the bend times t², little near the ground, most at the tip. The bend is the wind's
 direction on the ground times the lean, the height × (0.15 + 0.75 × strength × gust), with the gust 0 for now. The
 piece's two vertices sit half a width to each side of the middle, across the line from the camera, so the blade shows
-its face: the half width is 0.011 × the widening, narrowed by 1 - 0.6 t. The colour goes from `kRoot` at the ground to
+its face. The half width is 0.011 × the widening, narrowed by 1 - 0.6 t. The colour goes from `kRoot` at the ground to
 the tip's, `kTip` × the shade × (0.75 + 0.65 × strength × gust). Each piece but the last is a [[quad]] to the next
 piece's two vertices, two triangles; the last piece and the tip are one.
 
@@ -1132,7 +1187,7 @@ from the blade's first vertex, kept before any is written.
 
 @byhand
 Q: Every workgroup making blades 0 to 15?
-A: A plot of level 0 has the same 16 blades four times over, and the picture is the one of a single workgroup a plot, to the last digit of its regions' means: 6 of 8 (run b06).
+A: A plot of level 0 has the same 16 blades four times over. The picture is the one of a single workgroup a plot, to the last digit of its regions' means: 6 of 8 (run b06).
 Q: One piece a blade, whatever the level?
 A: 8 of 8 (run b04): the near blades are straight where they should curve, and no check reads a blade's shape. Checked only by reading.
 Q: Another hash that scatters as well?
@@ -1155,15 +1210,15 @@ that check passes; the two that need the wind do not.
 ## Step 19 · The wind {think sim=19}
 
 `Shaders/meadow.mesh` one last time: the gust. A function gives the gust at a blade's place and this frame's time, from
-0 to 1, and `Blade` uses it in place of 0: a blade in the gust leans further and its tip is lighter.
+0 to 1. `Blade` uses it in place of 0: a blade in the gust leans further and its tip is lighter.
 
 **The maths, whole.** The gust is a sine wave of how far the blade's place lies along the wind's direction,
-`dot(windDirection, place)` metres, 12 m from crest to crest: places in a line across the wind are in the gust together.
-Taking the time × π off the wave's angle [[moves]] the crests downwind: half a wave a second. Half of the sine plus a
-half is 0 in the calm and 1 at the crest: gust = 0.5 + 0.5 sin(dot × 2π / 12 - time × π). Step 18's two formulas
-already use it: the lean grows from 0.15 of the height to 0.9, and the tip's colour from 0.75 of its shade to 1.4. The
-shader has no clock: it reads the block's time, which the app wrote before the frame (Step 14). One place, at frames 0
-and 10:
+`dot(windDirection, place)` metres, 12 m from crest to crest. Places in a line across the wind are in the gust
+together. Taking the time × π off the wave's angle [[moves]] the crests downwind: half a wave a second. Half of the
+sine plus a half is 0 in the calm and 1 at the crest: gust = 0.5 + 0.5 sin(dot × 2π / 12 - time × π). Step 18's two
+formulas already use it: the lean grows from 0.15 of the height to 0.9, and the tip's colour from 0.75 of its shade to
+1.4. The shader has no clock: it reads the block's time, which the app wrote before the frame (Step 14). One place, at
+frames 0 and 10:
 
 ```
 glm::vec2 wind{std::cos(glm::radians(20.f)), std::sin(glm::radians(20.f))};  // the default wind's direction
@@ -1231,7 +1286,7 @@ hazard (`renders/window.out`):
 
 @terminal renders/window.out
 
-Two things in these runs are this GPU's, and may differ on yours. Its subgroups are 8 invocations, and the runs of
+Two things in these runs are this GPU's, and may differ on yours. Its subgroups are 8 invocations. The runs of
 Steps 3 and 5 came out as if it ran a workgroup's subgroups one after another, the first first: the races of Step 5 may
 fall another way elsewhere. And one mesh workgroup may write 256 vertices and 256 triangles here
 (`renders/numbers.out`), more than either app asks for: 29 and 34, and 120 and 84.
@@ -1241,11 +1296,11 @@ meshlets; App B's, `--strength 0`, `--strength 2 --direction 100` and `--frames 
 ran here with the validation layer 1.4.357 on, and it reported no error and no hazard (`renders/numbers.out`).
 
 @box At work
-Renderers that draw by meshlets give each task workgroup a group of them, one an invocation, and test each against the
-frustum, against the cone of its triangles' normals (Lesson 91), and, with Lesson 86's pyramid, against what is in
+Renderers that draw by meshlets give each task workgroup a group of them, one an invocation. They test each against
+the frustum, against the cone of its triangles' normals (Lesson 91), and, with Lesson 86's pyramid, against what is in
 front. The survivors' numbers go in the payload, and one call draws the scene: the CPU never sees which meshlets were
-drawn. Fine detail such as grass can be made the way App B makes its blades: a task shader picks the detail a patch
-is worth, and a mesh shader makes the geometry, so that none of it is ever stored.
+drawn. Fine detail such as grass can be made the way App B makes its blades. A task shader picks the detail a patch
+is worth, and a mesh shader makes the geometry, so none of it is ever stored.
 @end
 
 # Where this shows up next

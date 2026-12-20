@@ -97,10 +97,10 @@ read after the frame finds only that frame's times.</p></details>
 
   13 of 13 passing.</code></pre></div>
 <p>Two more kinds of query, which count instead of timing: an occlusion query counts how much of a draw was seen, and a
-pipeline statistics query counts what each stage of the pipeline did. Measured first, on the course's GPU; then
+pipeline statistics query counts what each stage of the pipeline did. Measured first, on the course's GPU. Then
 <code>Queries.cpp</code>: the order of the statistics, a pool of either kind, occlusion culling's decision, recording and reading
 the queries, and a copy of their answers made on the GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then five steps, each
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then five steps, each
 tested.</p>
 <div class="fig"><!-- diagram:l81-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -250,7 +250,7 @@ a 64 x 64 target, depth cleared to 1, tested LESS; each draw in its own query:
   <text x="20" y="292" text-anchor="start" font-size="12" fill="#2D3748">with 4 samples a pixel, every count was 4 times as large: a query counts samples, not pixels</text>
 </svg></div>
 <p>Case 1 names the GPU, the layer and the compiler, then the two features this lesson needs: the course's GPU has
-both. Cases 2 and 3: each count is the pixels a draw covered and won the depth test: 1024 for the square in front, 0
+both. Cases 2 and 3 count the pixels each draw covered and won the depth test: 1024 for the square in front, 0
 behind it, 512 for the half not behind it, 0 off the target. With four samples a pixel every count was four times as
 large: a query counts samples.</p>
 <p>One new word: <strong><code>PRECISE</code></strong>, <code>VK_QUERY_CONTROL_PRECISE_BIT</code>, a flag given to <code>vkCmdBeginQuery</code> that asks for the
@@ -268,8 +268,8 @@ implementations may only return zero or one".</p></details>
 <div class="bite" id="step-3" data-title="Step 3 · Measured: what a statistics query counts">
 <h3><span class="num">Step 3</span>Measured: what a statistics query counts</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Seven statistics asked for, around three draws of a square made of two triangles, six vertices each: one in front, one
-behind it, and one 64 by 64 square of which only a 16 by 16 corner is on the target. Then two statistics around a
+<p>Seven statistics asked for, around three draws of a square of two triangles, six vertices each. One square is in
+front, one behind it, and one 64 by 64, with only a 16 by 16 corner on the target. Then two statistics around a
 dispatch of 8 groups of 64 invocations (a group and an invocation as in <a href="55-compute-pipelines.html#step-2">Lesson 55</a>, Step 2):</p>
 <pre><code>pipeline statistics, each draw two triangles from six vertices:
 4. three draws:
@@ -461,9 +461,9 @@ VUID-vkCmdEndQuery-None-01923
 <div class="bite" id="step-5" data-title="Step 5 · What the framework decides">
 <h3><span class="num">Step 5</span>What the framework decides</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Steps 7 to 11 write one part each, as the figure at the top of the page shows: the statistics' order, the pools,
-occlusion culling's decision, recording and reading, and the copy on the GPU. Occlusion culling reads last frame's
-answers while it records this frame:</p>
+<p>Steps 7 to 11 write one part each, as the figure at the top shows: the statistics' order, the pools, occlusion
+culling's decision, recording and reading, and the copy on the GPU. Occlusion culling reads last frame's answers while
+it records this frame:</p>
 <div class="fig"><!-- diagram:l81-culling -->
 <svg viewBox="0 0 760 340" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l81-culling" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -565,7 +565,7 @@ const char* name = StatisticName(VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVO
 <p><strong>The contract.</strong> <code>StatisticsCount</code> is the number of bits set in the flags. <code>StatisticIndex</code> is nothing when the flags
 do not hold the statistic, and otherwise the number of the flags' bits below the statistic's own. <code>StatisticName</code> gives
 each of the eleven statistics the name in Step 3's table, word for word, and any other value <code>"unknown"</code>.</p>
-<p>More cases, each a test's (the six statistics are those the tests ask of a draw: bits 0, 1, 2, 5, 6 and 7):</p>
+<p>More cases, each a test's. The six statistics are those the tests ask of a draw (bits 0, 1, 2, 5, 6 and 7):</p>
 <table>
 <thead>
 <tr>
@@ -649,14 +649,16 @@ const char* StatisticName(VkQueryPipelineStatisticFlagBits statistic) noexcept
 <div class="bite" id="step-8" data-title="Step 8 · The pools">
 <h3><span class="num">Step 8</span>The pools</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;QueryPool&gt; CreateOcclusion(const Devices::Device&amp; device, uint32_t count);   static Core::Result&lt;QueryPool&gt; CreateStatistics(const Devices::Device&amp; device, uint32_t count, VkQueryPipelineStatisticFlags statistics);</code></div>
-<p>A <code>QueryPool</code> owns one Vulkan query pool, of occlusion queries or of statistics queries. <code>CreateOcclusion</code> makes one
+<p>A <code>QueryPool</code> owns one Vulkan query pool, of occlusion or of statistics queries. <code>CreateOcclusion</code> makes one
 of <code>count</code> occlusion queries, each writing one value; <code>CreateStatistics</code> one of <code>count</code> statistics queries, each
 writing one value a statistic. Their companions: the pool's deleter, <code>Handle</code>, <code>Count</code> and <code>ValuesPerQuery</code>.</p>
-<p>Its shape is Lesson 80's <code>GpuTimer</code> (<a href="80-timestamp-queries.html#step-9">Lesson 80</a>, Step 9): the pool in a <code>UniqueHandle</code> (<a href="01-unique-handle.html#step-5">Lesson
-01</a>, Step 5), whose deleter, <code>PoolDeleter</code>, keeps the device's handle (<code>Device::Handle()</code>, <a href="10-error-handling.html#step-28">Lesson
-10</a>, Step 28) in its member <code>owner</code>; a private constructor that only the <code>Create</code> functions use; a
-<code>Result</code> (<a href="10-error-handling.html#step-2">Lesson 10</a>, Step 2) as the answer. One thing is new: <code>vkGetPhysicalDeviceFeatures</code> fills a
-<code>VkPhysicalDeviceFeatures</code> with the features of a GPU, here <code>device.PhysicalHandle()</code>, the GPU the device was made on.</p>
+<p>Its shape is Lesson 80's <code>GpuTimer</code> (<a href="80-timestamp-queries.html#step-9">Lesson 80</a>, Step 9):
+- the pool in a <code>UniqueHandle</code> (<a href="01-unique-handle.html#step-5">Lesson 01</a>, Step 5), whose deleter, <code>PoolDeleter</code>, keeps the device's
+  handle (<code>Device::Handle()</code>, <a href="10-error-handling.html#step-28">Lesson 10</a>, Step 28) in its member <code>owner</code>
+- a private constructor that only the <code>Create</code> functions use
+- a <code>Result</code> (<a href="10-error-handling.html#step-2">Lesson 10</a>, Step 2) as the answer.</p>
+<p>One thing is new: <code>vkGetPhysicalDeviceFeatures</code> fills a <code>VkPhysicalDeviceFeatures</code> with the features of a GPU, here
+<code>device.PhysicalHandle()</code>, the GPU the device was made on.</p>
 <p>With <code>device</code> an FRG device made with both features, and <code>two</code> Step 7's two statistics:</p>
 <pre><code>Result&lt;QueryPool&gt; occlusion = QueryPool::CreateOcclusion(device, 4u);
                                           // occlusion: 4 occlusion queries; Count() 4, ValuesPerQuery() 1
@@ -668,9 +670,9 @@ Result&lt;QueryPool&gt; none = QueryPool::CreateOcclusion(device, 0u);
 <p><strong>The contract.</strong> <code>CreateOcclusion</code>: 0 queries is <code>InvalidArgument</code>, "a pool of 0 queries"; otherwise a pool of
 <code>count</code> occlusion queries, each writing 1 value. <code>CreateStatistics</code>: 0 queries is <code>InvalidArgument</code> too, no statistics
 is <code>InvalidArgument</code>, "a statistics query of no statistics", and a GPU without <code>pipelineStatisticsQuery</code> is
-<code>FeatureUnsupported</code>; otherwise a pool of <code>count</code> queries of those statistics, each writing <code>StatisticsCount</code> of them.</p>
+<code>FeatureUnsupported</code>. Otherwise a pool of <code>count</code> queries of those statistics, each writing <code>StatisticsCount</code> of them.</p>
 <p>More cases: Vulkan forbids a pool of 0 queries (<code>VUID-VkQueryPoolCreateInfo-queryCount-02763</code>), and a query of no
-statistics counts nothing: both are refused before Vulkan is called. A failed <code>vkCreateQueryPool</code> is
+statistics counts nothing, so both are refused before Vulkan is called. A failed <code>vkCreateQueryPool</code> is
 <code>VulkanCallFailed</code> with "vkCreateQueryPool" and its result. Each pool keeps the pool, the device's handle, its type, the
 count and the values a query: Step 10 needs all five. The deleter calls <code>vkDestroyQueryPool</code> only when it holds both a
 pool and a device.</p>
@@ -849,19 +851,21 @@ of occlusion queries. <code>Read</code>: one <code>vkGetQueryPoolResults</code> 
 <code>ValuesPerQuery() + 1</code> words; each entry is the query's values when its availability is not 0, and nothing otherwise.</p>
 <p>More cases:
 - A query not below <code>Count()</code>: <code>Begin</code> asserts "Begin: a query past the pool's last", <code>End</code> "End: a query past the
-  pool's last", and nothing is recorded (Vulkan forbids it: <code>VUID-vkCmdBeginQuery-query-00802</code>,
+  pool's last", and nothing is recorded, since Vulkan forbids it (<code>VUID-vkCmdBeginQuery-query-00802</code>,
   <code>VUID-vkCmdEndQuery-query-00810</code>).
 - <code>precise</code> on a statistics pool, which must not have the flag (Step 4, 00800): <code>Begin</code> asserts "Begin: PRECISE asked
-  of a statistics query", then begins the query without the flag, so the <code>End</code> after it is no second mistake.
+  of a statistics query", then begins the query without the flag. So the <code>End</code> after it is no second mistake.
 - <code>VK_SUCCESS</code> and <code>VK_NOT_READY</code> (some queries have no answer yet) are both answers;
   any other result is <code>VulkanCallFailed</code> with "vkGetQueryPoolResults" and the result.</p>
 <p><code>Begin</code> cannot ask whether the device was made with <code>occlusionQueryPrecise</code>: that is the caller's part, as in Step 8.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>stats.Begin(cb, 2u)</code> on this pool of 2, recorded and never submitted. What happens?</p><details><summary>The answer</summary><p>One assertion, "Begin: a query past the pool's last", and nothing is recorded: the layer, which checks each command as it is recorded, says nothing.</p></details></li><li><p><code>stats.Begin(cb, 0u, true)</code>, then <code>stats.End(cb, 0u)</code>?</p><details><summary>The answer</summary><p>One assertion, at <code>Begin</code>, "Begin: PRECISE asked of a statistics query"; the query begins without the flag, so the layer says nothing and <code>End</code> asserts nothing. A <code>Begin</code> that passes the flag on anyway draws <code>VUID-vkCmdBeginQuery-queryType-00800</code> from the layer (1.4.357), and the test of the bugs fails ("10 begin: precise on statistics passed").</p></details></li><li><p><code>VK_NOT_READY</code> treated as an error. What is <code>r</code>?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>: query 1 has no answer, so the call returns <code>VK_NOT_READY</code>. Two tests fail ("10 read: not ready an error").</p></details></li><li><p>In the read of <code>stats</code>, which word is query 1's availability?</p><details><summary>The answer</summary><p>Word 5: 3 words a query, so query 1's are words 3 to 5, its availability last.</p></details></li><li><p><code>Read</code> right after a submission of <code>stats.Reset(cb)</code> alone?</p><details><summary>The answer</summary><p>Two entries, both nothing: every query reset, none ended. A <code>Read</code> that ignores the availability gives both an answer ("10 read: availability ignored").</p></details></li></ol></div>
-<p><strong>Also required.</strong> Checked only by reading, because every test passes without them on the course's GPU: no <code>WAIT</code> (a
-read that waits returned here even for a query never begun: "10 read: waits (passes)"); <code>PRECISE</code> passed when an
-occlusion query asks for it (every count here was exact without it, Step 2: "10 begin: precise never (passes)"); no
-flag otherwise; and the failure of <code>vkGetQueryPoolResults</code> (no test makes it fail). One entry a query, no more: one too
-many is caught ("10 read: one entry too many").</p>
+<p><strong>Also required.</strong> Checked only by reading, because every test passes without them on the course's GPU:
+- no <code>WAIT</code> (a read that waits returned here even for a query never begun: "10 read: waits (passes)")
+- <code>PRECISE</code> passed when an occlusion query asks for it (every count here was exact without it, Step 2: "10 begin:
+  precise never (passes)")
+- no flag otherwise
+- the failure of <code>vkGetQueryPoolResults</code> (no test makes it fail).</p>
+<p>One entry a query, no more: one too many is caught ("10 read: one entry too many").</p>
 <p><strong>Write</strong> <code>Reset</code>, <code>Begin</code>, <code>End</code> and <code>Read</code>.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>How many 64-bit words does one query take in <code>Read</code>'s buffer, and which of them says whether it has an answer?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Under a handler that lets the program go on, what must <code>Begin</code> do after the assertion for a query past the last?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Profiling/Queries.cpp</code></p><pre><code>void QueryPool::Reset(VkCommandBuffer cmd) const
 {
@@ -942,8 +946,8 @@ Result&lt;void&gt; ran = ImmediateSubmit(device, pool, [&amp;](VkCommandBuffer c
 <code>vkCmdCopyQueryPoolResults</code> of the queries from <code>firstQuery</code>, to the buffer from <code>offset</code>, a stride of <code>ResultStride()</code>,
 64-bit, with availability and <code>WAIT</code>. Four mistakes are bugs: each broken rule is reported with <code>FRG_ASSERT</code>, and then
 nothing is recorded.</p>
-<p>The four, each a rule of Vulkan, and the test's eight calls on an occlusion pool of 2 queries (16 bytes a query), with
-<code>room</code> a buffer of 64 bytes, <code>small</code> one of 24, both with <code>TRANSFER_DST</code>, and <code>storage</code> one of 64 without it:</p>
+<p>The four, each a rule of Vulkan, and the test's eight calls on an occlusion pool of 2 queries (16 bytes a query).
+<code>room</code> is a buffer of 64 bytes, <code>small</code> one of 24, both with <code>TRANSFER_DST</code>, and <code>storage</code> one of 64 without it:</p>
 <table>
 <thead>
 <tr>
@@ -1000,14 +1004,14 @@ call asserts once.</p>
 <details><summary>Deeper: the reference&#x27;s messages, and the caller&#x27;s part</summary><p>The reference's four messages: "RecordCopyResults: no query, or a query past the pool's last", "RecordCopyResults: an
 offset that is not a multiple of 8", "RecordCopyResults: the results do not fit in the buffer from the offset",
 "RecordCopyResults: a buffer made without VK_BUFFER_USAGE_TRANSFER_DST_BIT". The test counts the assertions, not their
-words. The caller's part: each query copied must have an answer coming from commands that run before the copy: ended
-earlier in the command buffer, or in one submitted before it (<code>VUID-vkCmdCopyQueryPoolResults-None-08752</code>). The copy is
-recorded outside rendering (<code>VUID-vkCmdCopyQueryPoolResults-renderpass</code>). Whatever reads the words next waits for the
-copy through a barrier from <code>VK_PIPELINE_STAGE_2_COPY_BIT</code>, <code>VK_ACCESS_2_TRANSFER_WRITE_BIT</code>: the pool cannot know what
-reads next.</p></details>
+words. The caller's part: each query copied must have an answer from commands that run before the copy. Each must be
+ended earlier in the command buffer, or in one submitted before it (<code>VUID-vkCmdCopyQueryPoolResults-None-08752</code>). The
+copy is recorded outside rendering (<code>VUID-vkCmdCopyQueryPoolResults-renderpass</code>). Whatever reads the words next waits
+for the copy through a barrier from <code>VK_PIPELINE_STAGE_2_COPY_BIT</code>, <code>VK_ACCESS_2_TRANSFER_WRITE_BIT</code>: the pool cannot
+know what reads next.</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p><code>RecordCopyResults(cb, words, 8u, 1u)</code> of an occlusion pool of 4, as the copy's test does. Which queries, and which bytes?</p><details><summary>The answer</summary><p>Queries 1 to 3, three of them, at 16 bytes each: bytes 8 to 56.</p></details></li><li><p><code>RecordCopyResults(cb, storage, 4u)</code>?</p><details><summary>The answer</summary><p>Two assertions, the offset's and the buffer's, and nothing recorded: all four answers are worked out before any is reported.</p></details></li><li><p>The fit written as <code>offset + bytes &lt;= size</code>. An offset of 18446744073709551608 (2^64 − 8, a multiple of 8), one query of 16 bytes, <code>room</code>?</p><details><summary>The answer</summary><p>The sum wraps round to 8, which is not above 64, so that fit passes, and the copy reaches Vulkan. Asking <code>offset &lt;= size</code> first, then <code>bytes &lt;= size - offset</code>, gives the assertion. No test makes an offset that large: checked only by reading.</p></details></li><li><p>A copy from query 0 in place of <code>firstQuery</code>. What do bytes 8 to 56 of the copy's test hold?</p><details><summary>The answer</summary><p>Queries 0 to 2, not 1 to 3, so the test that compares the copy with <code>Read</code> fails ("11 copy: from query 0" in <a href="renders/81/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li></ol></div>
-<p><strong>Also required.</strong> <code>WAIT</code>: on the course's GPU the copy without it passes the test all the same ("11 copy: no wait
-(passes)"): checked only by reading. <code>noexcept</code> on <code>ResultStride</code>, as in the header.</p>
+<p><strong>Also required.</strong> <code>WAIT</code>, checked only by reading: on the course's GPU the copy without it passes the test all the
+same ("11 copy: no wait (passes)"). <code>noexcept</code> on <code>ResultStride</code>, as in the header.</p>
 <p><strong>Write</strong> <code>ResultStride</code> and <code>RecordCopyResults</code>.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which of the four answers means nothing when the range is outside the pool?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>offset + bytes</code> can wrap. What can you compare first, so that a subtraction cannot?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Profiling/Queries.cpp</code></p><pre><code>VkDeviceSize QueryPool::ResultStride() const noexcept
 {
@@ -1074,9 +1078,9 @@ Nine of this lesson's tests need a GPU with <code>pipelineStatisticsQuery</code>
 skipped, and say so.</p>
 <details><summary>Deeper: how the GPU tests record</summary><p>The tests of the bugs record into a command buffer they never submit: a mistake that reaches Vulkan is reported by the
 layer as it is recorded, and the GPU never runs it. The tests' messenger returns <code>VK_TRUE</code>, so the layer also stops
-each call it reports. The test of a query never begun reads on a thread of its own: a <code>Read</code> that waits would fail that
-one test after 10 seconds ("Read had not returned after 10 seconds") on a GPU that keeps the promise to wait, instead
-of stopping every test after it. The copy's test runs with synchronization validation, so its barriers are checked too.</p></details>
+each call it reports. The test of a query never begun reads on a thread of its own. So on a GPU that keeps the promise
+to wait, a <code>Read</code> that waits would fail that one test after 10 seconds ("Read had not returned after 10 seconds"). It
+would stop no test after it. The copy's test runs with synchronization validation, so its barriers are checked too.</p></details>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>41 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of Steps 7 to
 11, were run through <code>TestEngine.bat 81</code> (<a href="renders/81/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/81/mutations.out"><code>renders/mutations.out</code></a>). 36 are caught. The five
 marked "(passes)" pass: they are the rules the steps call checked only by reading. One caught run

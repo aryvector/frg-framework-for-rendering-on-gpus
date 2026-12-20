@@ -16,14 +16,14 @@ tests, and where they start.
 # Before you start
 
 @outcome
-The first time the GPU culls: it decides, object by object, which objects are drawn at all. You build that twice, on
-your framework, and `RunApps` checks both. App A is an asteroid belt round a planet: a compute shader tests the
+The first time the GPU culls: it decides, object by object, which objects are drawn. You build that twice, on
+your framework, and `RunApps` checks both. App A is an asteroid belt round a planet. A compute shader tests the
 bounding sphere of each of 512 rocks against the planes of the camera's volume, writes a draw command for each rock it
-keeps, and counts them; one `vkCmdDrawIndexedIndirectCount` draws as many as it counted, and a tally along the bottom
-shows the count. App B is a forest in autumn, culled the same way, with a map in the corner: every tree from above, in
-its own colours if the culling kept it and grey if it did not.
+keeps, and counts them. One `vkCmdDrawIndexedIndirectCount` draws as many as it counted, and a tally along the bottom
+shows the count. App B is a forest in autumn, culled the same way. A map in the corner shows every tree from above, in
+its own colours if the culling kept it and grey if not.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -35,16 +35,16 @@ apps, each run.
 ## Step 1 · Culling on the GPU {background}
 
 **Culling** leaves out what cannot be seen. Done on the CPU, it decides every draw before recording it. Done on the
-GPU, nothing is decided until the frame runs: a compute shader tests each object and, for each one it keeps, writes a
+GPU, nothing is decided until the frame runs. A compute shader tests each object. For each one it keeps, it writes a
 draw command (Lesson 82) into a buffer and adds 1 to a count in another. `vkCmdDrawIndirectCount`
 ([Lesson 83](lesson:83#step-4), Step 4) then reads the count and draws that many commands. The CPU records the same
 few commands every frame, however many objects are kept.
 
 @figure frame
 
-Three things make it work, and Steps 2 to 4 measure each: the **test**, which decides what is kept; the **slot**, the
-place in the commands' buffer that `atomicAdd` gives each kept object, so that many invocations write commands at once
-without two taking one place; and the **order**: the count set to 0 before the shader adds to it, and the barriers
+Three things make it work, and Steps 2 to 4 measure each. The **test** decides what is kept. The **slot** is the place
+in the commands' buffer that `atomicAdd` gives each kept object, so that many invocations write commands at once
+without two taking one place. The **order** is the count set to 0 before the shader adds to it, and the barriers
 between the fill, the shader and the draw.
 
 ## Step 2 · Measured: three tests {background}
@@ -60,15 +60,15 @@ picture says which objects were drawn. The program is `renders/measure85.cpp`, p
 @figure tests
 
 The circle kept 32. Its test is the distance from the centre to the region's nearest point, the centre clamped between
-the region's corners, against the radius. The centre alone kept 16: every object across an edge was culled, though
-part of its circle is in the region; in a renderer, an object that vanishes while some of it is still on the screen.
+the region's corners, against the radius. The centre alone kept 16. Every object across an edge was culled, though
+part of its circle is in the region. In a renderer, such an object vanishes while some of it is still on the screen.
 The centre against the region grown by the radius kept 36: the four diagonal objects too, whose circles stop short of
 the region's corners. That test never culls what can be seen, so it is safe; it only draws a few objects more.
 
 ## Step 3 · Measured: the slot and the count {background}
 
-Case 1 again, with the commands' first [[instances]] printed; then the slot written as the first [[instance]] instead of
-the object; then three frames with the count never set back to 0; and last, every object given a slot and a command,
+Case 1 again, with the commands' first [[instances]] printed. Then the slot written as the first [[instance]] instead
+of the object. Then three frames with the count never set back to 0. Last, every object given a slot and a command,
 the culled ones an [[instance]] count of 0, as [Lesson 82](lesson:82#step-4), Step 4's shader wrote its commands:
 
 @terminal renders/make.out 3-5
@@ -78,12 +78,12 @@ the culled ones an [[instance]] count of 0, as [Lesson 82](lesson:82#step-4), St
 @terminal renders/make.out 94-104
 
 Each kept object took the next slot from `atomicAdd`; here the slots came in the objects' order, 10, 11, 12 and on,
-though nothing in Vulkan promises an order, and the draw needs none. With the slot as the first [[instance]], 32 objects
-were drawn, the right number in the wrong places: the vertex shader places object `gl_InstanceIndex`, and slots 0 to 31
-are objects 0 to 31, the top half of the grid. Without the fill, the count went 32, 64, 96: the shader only adds. The
-picture stayed right here only because the objects did not move: slots 0 to 63 held the same commands twice, and the
-draw read no more than its `maxDrawCount` of 64. In the third frame the shader's slots were 64 to 95, past the end of a
-buffer of 64 commands: writes there Vulkan does not define without robustness (Lesson 78).
+though nothing in Vulkan promises an order, and the draw needs none. With the slot as the first [[instance]], 32
+objects were drawn: the right number in the wrong places. The vertex shader places object `gl_InstanceIndex`, and
+slots 0 to 31 are objects 0 to 31, the top half of the grid. Without the fill, the count went 32, 64, 96: the shader
+only adds. The picture stayed right here only because the objects did not move: slots 0 to 63 held the same commands
+twice, and the draw read no more than its `maxDrawCount` of 64. In the third frame the shader's slots were 64 to 95,
+past the end of a buffer of 64 commands: writes there Vulkan does not define without robustness (Lesson 78).
 
 With every object given a command, the picture was case 1's, but the count was 64: the draw read 64 commands to draw
 32 objects. That is right, and it is what Lesson 82, Step 4 did; but then the count is always the number of objects.
@@ -101,8 +101,8 @@ reports the apps of this lesson would get (validation layer 1.4.357):
 With both barriers, nothing was reported (case 6). Without the barrier to the draw (case 7), the layer reported the
 draw's read of the commands after the shader's write, and its read of the count after the fill's. Without the barrier
 after the fill (case 8), it reported the shader's read of the count, at the dispatch. With the fill after the dispatch
-(case 11), it reported the fill's write after the shader's read, and the draw's read after the fill; and here the
-picture showed it too: the fill set the count back to 0 after the shader had counted, and no object was drawn.
+(case 11), it reported the fill's write after the shader's read, and the draw's read after the fill. Here the picture
+showed it too: the fill set the count back to 0 after the shader had counted, and no object was drawn.
 
 In cases 6 to 10 the picture had case 1's objects every time: the course's GPU runs one command after another, so a
 missing barrier shows only in the layer's report. There is a picture in every case because the program's own
@@ -124,13 +124,13 @@ limit is the GPU's, read before any device is made, so it does not change with t
 13 comes back to this.
 
 @details Deeper: the fill's stage, `writeonly`, and the layer without its setting
-Case 9 is the barrier after the fill from `CLEAR` instead of `ALL_TRANSFER`, and it passes. The specification
-says a fill "is treated as a 'transfer' operation for the purposes of synchronization barriers" (the page for
-`vkCmdFillBuffer`), and `CLEAR` "specifies the execution of clear commands", the specification's chapter that
-`vkCmdFillBuffer` is in (both checked only by reading the specification); the layer's reports name the fill's write "at
-VK_PIPELINE_STAGE_2_CLEAR_BIT". So a barrier from `CLEAR` covers it. `ALL_TRANSFER` is the copy, blit, resolve and
-clear stages together, with the copy of acceleration structures (the registry, `vk.xml`: `renders/specquotes.out`), so
-it covers the fill whichever of them a tool counts it in; the apps use it.
+Case 9 is the barrier after the fill from `CLEAR` instead of `ALL_TRANSFER`, and it passes. The specification says a
+fill "is treated as a 'transfer' operation for the purposes of synchronization barriers" (the page for
+`vkCmdFillBuffer`). And `CLEAR` "specifies the execution of clear commands", the specification's chapter that
+`vkCmdFillBuffer` is in (both checked only by reading the specification). The layer's reports name the fill's write
+"at VK_PIPELINE_STAGE_2_CLEAR_BIT". So a barrier from `CLEAR` covers it. `ALL_TRANSFER` is the copy, blit, resolve and
+clear stages together, with the copy of acceleration structures (the registry, `vk.xml`: `renders/specquotes.out`). So
+it covers the fill whichever of them a tool counts it in. The apps use it.
 
 Case 10 is case 7 with the commands' binding declared without `writeonly`: the same two reports. The layer goes by the
 shader's instructions, a store into the commands, and `writeonly` changes nothing it reports. And in case 7 the count's
@@ -138,8 +138,8 @@ report names the fill as the count's last writer, though the shader's `atomicAdd
 not count that add as a write. Its silence is no proof that a barrier is there.
 
 The program's first run is the same program without the setting (`renders/make.out`, lines 60 to 89). There every
-report is the draw's read of the count after the fill's write: the layer counted no access a shader makes through its
-descriptors, so the commands, which only the shader writes, are in none of them, and case 8 is reported only at the
+report is the draw's read of the count after the fill's write. The layer counted no access a shader makes through its
+descriptors. So the commands, which only the shader writes, are in none of them, and case 8 is reported only at the
 draw. The layer's whole messages are in `renders/words.out`.
 @end
 
@@ -171,7 +171,7 @@ far p is inside the plane, in the world's units, negative when it is outside.
 @figure planes
 
 An object is tested by a sphere round it: a centre and a radius. The sphere is wholly outside a plane when its centre
-is more than its radius outside, that is, when the distance is less than minus the radius. Outside any one plane, the
+is more than its radius outside: when the distance is less than minus the radius. Outside any one plane, the
 object is culled; otherwise it is kept. This is Step 2's third test, the region grown by the radius: a sphere near a
 corner of the volume can be outside the volume and still inside every plane's reach, and it is kept. The test never
 culls what can be seen, and it costs six dot products: each plane's sum above is the dot product of (a, b, c) with p,
@@ -197,8 +197,8 @@ seed. Rock 0 drifts past the lens, nearer than the near plane; rock 1 lies acros
 beyond the far plane.
 
 Each frame, a compute shader runs one invocation a rock: Step 5's test of the rock's sphere against five planes, the
-near plane left out because the pipeline draws with depth clamp; and for a rock it keeps, Step 3's slot from the
-count, and an indexed draw command there. One `vkCmdDrawIndexedIndirectCount` then draws as many commands as the
+near plane left out because the pipeline draws with depth clamp. For a rock it keeps, it takes Step 3's slot from the
+count and writes an indexed draw command there. One `vkCmdDrawIndexedIndirectCount` then draws as many commands as the
 shader counted. The planet is drawn by a draw of the CPU's own. Along the bottom, a tally: a bar one pixel long for
 each rock kept, drawn by a vertex shader that reads the count.
 
@@ -207,11 +207,11 @@ each rock kept, drawn by a vertex shader that reads the count.
 Culling to the camera leaves out only what is not in the picture, so the picture cannot show whether it happened: the
 tally does. The scene's viewport is the 480 rows above it, and the camera's aspect is that viewport's.
 
-**App B is a forest.** 512 trees round a clearing, mountains far behind with snow on their tops, and a camera that sees
-a wedge of it. The trees are culled as the rocks are, against all six planes, and drawn by the same kind of call. In
-the corner, a map: the same forest from straight above, through a second, orthographic camera. The ground is drawn
-darker where the main camera's planes leave it out; every tree is drawn as a grey dot; then the trees the culling kept
-are drawn again, by the very commands the culling wrote, in their own colours. A coloured dot is a tree that will be
+**App B is a forest.** 512 trees round a clearing, mountains far behind with snow on their tops, and a camera that
+sees a wedge of it. The trees are culled as the rocks are, against all six planes, and drawn by the same kind of call.
+In the corner, a map: the same forest from straight above, through a second, orthographic camera. The ground is drawn
+darker where the main camera's planes leave it out, and every tree is drawn as a grey dot. Then the trees the culling
+kept are drawn again, by the commands the culling wrote, in their own colours. A coloured dot is a tree that will be
 drawn; a grey one was culled.
 
 @figure frame_b
@@ -219,14 +219,14 @@ drawn; a grey one was culled.
 Two older lessons make App B's picture. Every [[surface]] takes its two colours from one table of materials, by a slot
 number, and the slots come from [Lesson 41](lesson:41#step-1)'s `BindlessIndexAllocator`. Each frame is a season, and
 the checks read the third frame, autumn. And the depth buffer is reversed (Lesson 43): 1 at the near plane, 0.1 from
-the camera, and 0 at the far one, 500 away, so that each mountain's snow, a triangle 0.03 in front of its rock and more
+the camera, and 0 at the far one, 500 away. So each mountain's snow, a triangle 0.03 in front of its rock and more
 than 400 from the camera, is told apart from the rock.
 
 @image 85a-step-14.png,85b-step-19.png App A (left): the planet, the rocks the culling kept, and the tally, 236 pixels long. App B (right): the forest in autumn, and its map: the wedge the camera sees, the kept trees in colour, the culled ones grey.
 
-**What should the counts be?** `renders/model.py` is a model of both scenes on the CPU, written apart from the apps:
-each README's objects from the seed, each camera's matrix, Step 5's planes and test, and the same test done wrong in
-the ways Step 7 measures in the apps:
+**What should the counts be?** `renders/model.py` is a model of both scenes on the CPU, written apart from the apps.
+It has each README's objects from the seed, each camera's matrix, Step 5's planes and test, and the same test done
+wrong in the ways Step 7 measures in the apps:
 
 @terminal renders/model.out
 
@@ -240,8 +240,8 @@ The model keeps 236 rocks and 142 trees. The two finished apps, each run as `Run
 ## Step 7 · Measured: what each mistake looks like {background}
 
 Each finished app was changed one way at a time, and each change was run as `RunApps` runs it, with the course's
-reference framework in place of yours: 67 mistakes, each a patch in `renders/variants/`; what `RunApps` printed is in
-`renders/appvariants.out`. A mistake shows in one of four places.
+reference framework in place of yours. Each of the 67 mistakes is a patch in `renders/variants/`. What `RunApps`
+printed is in `renders/appvariants.out`. A mistake shows in one of four places.
 
 - **Stage 3**, before the app runs: `RunApps` looks for `OpAtomicIAdd` in the compiled culling shader, so a count
   read and written back without `atomicAdd` stops there.
@@ -330,9 +330,9 @@ the code is written.
 | b33 | 43 | the projection reversed, the clear and the test not | 142 | stage 5, 3 of 10 | seven: the map's three trees, the birches, the maples, the pine, the snow |
 
 The lessons are those each mistake belongs to: this lesson's (85), and the older ones the apps use. Every check of
-both apps fails for at least one mistake aimed at it. Runs a05, b25 and b27 are races, and could differ from run to run
-(`renders/appvariants.out` holds three runs of each; here all three gave the same result): in a05 the order in which the
-invocations took their slots decides which rocks stay themselves, and in b25 and b27 the CPU's write of the next
+both apps fails for at least one mistake aimed at it. Runs a05, b25 and b27 are races, and could differ from run to
+run. `renders/appvariants.out` holds three runs of each, and here all three gave the same result. In a05 the order in
+which the invocations took their slots decides which rocks stay themselves. In b25 and b27 the CPU's write of the next
 season's colours races the GPU's read of the row.
 @end
 
@@ -345,16 +345,16 @@ season's colours races the GPU's read of the row.
 | `Apps/85a/Source/` (new) | `main.cpp`, `Belt.hpp`, `Belt.cpp`, `Shaders/rock.vert`, `Shaders/rock.frag`, `Shaders/cull.comp`, `Shaders/tally.vert`, `Shaders/tally.frag` | 9 to 14 |
 | `Apps/85b/Source/` (new) | `main.cpp`, `Forest.hpp`, `Forest.cpp`, `Shaders/land.vert`, `Shaders/land.frag`, `Shaders/cull.comp` | 15 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, the scene with every number, the options, the
-checks, and the blocks of code that make the scene, to copy as they are: the checks depend on them) and
-`expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what it draws, the
+scene with every number, the options, the checks, and the blocks of code that make the scene. Copy those blocks as
+they are: the checks depend on them. Each app is a class of yours in `namespace Apps`, derived from your framework's
+`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses,
 `ExecuteIteration` records and submits one frame, `Cleanup` runs once after the last, and `main.cpp` runs the class.
 The meshes, the matrices and the random numbers come from the framework's Common module (`Common/Shapes.hpp`,
 `Common/Maths.hpp`, `Common/CpuRandom.hpp`), which is shipped with it and has no lesson. App A also uses
 [Lesson 83](lesson:83) (a pool of meshes, and indexed commands that each name a mesh's place in it) and
-[Lesson 24](lesson:24) (the view volume, the viewport and depth clamp); App B uses [Lesson 41](lesson:41) (slots handed
-out by `BindlessIndexAllocator`) and [Lesson 43](lesson:43) (reversed depth).
+[Lesson 24](lesson:24) (the view volume, the viewport and depth clamp). App B uses [Lesson 41](lesson:41) (slots
+handed out by `BindlessIndexAllocator`) and [Lesson 43](lesson:43) (reversed depth).
 
 `RunApps.bat 85` runs both apps, App A then App B, each through the five stages of [Lesson 56](lesson:56#step-6),
 Step 6; `RunApps.bat 85a` runs App A alone. Run `RunApps.bat 85a` before writing anything:
@@ -403,7 +403,7 @@ cannot be copied.
 
 ## Step 10 · The pool, the rocks, and 513 draws {think sim=10}
 
-Five more steps of `Setup`, `"pool"`, `"rocks"`, `"depth"`, `"set"` and `"scene"`, the option `--seed`, and a frame that
+Five more steps of `Setup`, `"pool"`, `"rocks"`, `"depth"`, `"set"` and `"scene"`, and the option `--seed`. A frame
 draws the planet and every rock, each by a `vkCmdDrawIndexed` of its own: the CPU's way, which Step 13 replaces. The
 pool and the camera, by numbers:
 
@@ -415,13 +415,13 @@ float aspect = 512.f / 480.f;                   // 1.067: the scene's viewport, 
 ```
 
 **The contract.** `"pool"` puts the README's four meshes one after another into one vertex buffer and one index buffer
-and keeps each one's `Shape`; `"rocks"` refuses a target that is not 512 by 512 (`InvalidArgument`) and puts
+and keeps each one's `Shape`. `"rocks"` refuses a target that is not 512 by 512 (`InvalidArgument`) and puts
 `MakeBelt(seed)`'s 513 objects into a storage buffer. Each frame draws the planet, then rocks 0 to 511, each with its
 shape's three numbers and its own number as the first [[instance]], through a viewport of 512 by 480, depth tested.
 
-A `Shape` is the three numbers a draw needs to find one mesh in the pool ([Lesson 83](lesson:83#step-3), Step 3): how
-many indices it has, the index it starts at, and the vertex offset added to each of its indices, which count from the
-mesh's own first vertex. Both running sums grow as the meshes are appended:
+A `Shape` is the three numbers a draw needs to find one mesh in the pool ([Lesson 83](lesson:83#step-3), Step 3). They
+are the mesh's index count, its first index, and the vertex offset added to each of its indices, which count from its
+own first vertex. Both running sums grow as the meshes are appended:
 
 | Shape | Mesh | Index count | First index | Vertex offset |
 |---|---|---|---|---|
@@ -430,19 +430,19 @@ mesh's own first vertex. Both running sums grow as the meshes are appended:
 | 2, a shard | `MakeSphere(1.f, 4u, 2u)` | 24 | 228 | 78 |
 | 3, the planet | `MakeSphere(1.f, 48u, 24u)` | 6624 | 252 | 93 |
 
-A draw names its object by its first [[instance]]: with one [[instance]], `gl_InstanceIndex` is the first [[instance]]
+A draw names its object by its first [[instance]]. With one [[instance]], `gl_InstanceIndex` is the first [[instance]]
 ([Lesson 08](lesson:08#step-2), Step 2), and `rock.vert` reads that object's entry of the table, a storage buffer at
 binding 0. Step 13 depends on this: a command the GPU writes can carry a first [[instance]], and nothing else of its
-own. The set is a [[layout]] of storage buffers ([Lesson 30](lesson:30#step-11), Step 11), an allocator with room for
-four (Steps 12 and 14 fill the other three; [Lesson 30](lesson:30#step-18), Step 18), and the set written with the
-rocks ([Lesson 31](lesson:31#step-11), Step 11). The camera is `Common::Perspective` times `Common::LookAt`, pushed
-once; the viewport maps clip coordinates' -1 to 1 onto its 512 by 480 pixels ([Lesson 24](lesson:24#step-5), Step 5),
-so the projection's aspect is that viewport's. A `D32_SFLOAT` depth buffer cleared to 1 with the test `LESS`
-([Lesson 21](lesson:21#step-19), Step 19) lets the planet hide the far side of the belt, in whatever order the rocks are
-drawn. `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a buffer holding given data in one call.
+own. The set is a [[layout]] of storage buffers ([Lesson 30](lesson:30#step-11), Step 11) and an allocator with room
+for four (Steps 12 and 14 fill the other three; [Lesson 30](lesson:30#step-18), Step 18). It is written with the rocks
+([Lesson 31](lesson:31#step-11), Step 11). The camera is `Common::Perspective` times `Common::LookAt`, pushed once;
+the viewport maps clip coordinates' -1 to 1 onto its 512 by 480 pixels ([Lesson 24](lesson:24#step-5), Step 5), so the
+projection's aspect is that viewport's. A `D32_SFLOAT` depth buffer cleared to 1 with the test `LESS`
+([Lesson 21](lesson:21#step-19), Step 19) lets the planet hide the far side of the belt, in whatever order the rocks
+are drawn. `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a buffer holding given data in one call.
 
 The two shaders are plumbing, given in the README. `rock.vert` places a vertex at the centre plus the radius times
-the turned mesh position (the README's `Spin`; the planet, shape 3, is not turned) through the camera's matrix, and
+the turned mesh position (the README's `Spin`; the planet, shape 3, is not turned), through the camera's matrix. It
 passes on the turned normal, the mesh's own y, and, `flat`, the colour and the shape. `rock.frag` lights the colour
 with the README's sun, a planet's colour first multiplied by its bands.
 
@@ -502,10 +502,10 @@ float depth0 = std::clamp(clip0.z / clip0.w, 0.f, 1.f);                       //
 **The contract.** The device requires the `depthClamp` feature, and the scene's pipeline clamps depth. Rocks 0 and 1
 are then drawn whole.
 
-Rock 0's z is below 0: outside the volume's 0 <= z, nearer than the near plane, and its radius, 0.14, is less than
+Rock 0's z is below 0: outside the volume's 0 <= z, nearer than the near plane. And its radius, 0.14, is less than
 its distance from that plane, so the rasteriser clips all of it away. Rock 1's centre is on the near plane, and the
-nearer part of every face is clipped. Depth clamp ([Lesson 24](lesson:24#step-6), Step 6) turns that clipping off: a
-primitive is drawn whole, and each fragment's depth is clamped to the viewport's range, 0 to 1, so rock 0 is drawn at
+nearer part of every face is clipped. Depth clamp ([Lesson 24](lesson:24#step-6), Step 6) turns that clipping off. A
+primitive is drawn whole, and each fragment's depth is clamped to the viewport's range, 0 to 1. So rock 0 is drawn at
 depth 0, in front of everything. The device's `depthClamp` feature lets a pipeline do it, and
 `GraphicsPipelineBuilder::SetDepthClamp` ([Lesson 21](lesson:21#step-17), Step 17) makes this pipeline do it. From now
 on the rasteriser draws what is nearer than the near plane, so Step 12's test must not cull there.
@@ -536,17 +536,18 @@ draws all 512; this step's result is a line in the log.
 
 **The maths, whole.** The planes come from Step 5's table. `glm::transpose` turns the matrix's columns into rows, so
 `rows[3]` of the transpose is row 3. Five planes: row 3 plus row 0, row 3 less row 0, row 3 plus row 1, row 3 less row
-1, and row 3 less row 2, the far plane; not row 2, the near plane, since Step 11 draws what is nearer. Each is divided
+1, and row 3 less row 2, the far plane. Not row 2, the near plane, since Step 11 draws what is nearer. Each is divided
 by the length of its first three numbers, so that `dot(plane.xyz, centre) + plane.w` is how far the centre is inside
 it. The CPU works them out once and pushes them: `vec4 planes[5]`, 80 bytes.
 
 The shader runs one invocation a rock: 8 groups of 64 (`DispatchFor`, [Lesson 55](lesson:55#step-9), Step 9), and
 `gl_GlobalInvocationID.x` is the rock. A rock whose sum is less than minus its radius for any plane is culled: its
-invocation returns and writes nothing. A rock that is kept adds 1 to the count with `atomicAdd`, which returns the count
-as it was, as one step no other invocation can come between ([Lesson 57](lesson:57#step-8), Step 8): that number is
-the rock's **slot**, and no other rock gets it. At that slot it writes a `VkDrawIndexedIndirectCommand`, 20 bytes: its
-shape's index count, 1 [[instance]], its shape's first index and vertex offset, and its own number as the first
-[[instance]], which is how `rock.vert` finds it. The shapes' four `Shape`s are a table the shader reads at binding 1.
+invocation returns and writes nothing. A rock that is kept adds 1 to the count with `atomicAdd`, as one step no other
+invocation can come between ([Lesson 57](lesson:57#step-8), Step 8). The add returns the count as it was: that number
+is the rock's **slot**, and no other rock gets it. At that slot it writes a `VkDrawIndexedIndirectCommand`, 20 bytes:
+its shape's index count, 1 [[instance]], its shape's first index and vertex offset, and its own number as the first
+[[instance]]. That last number is how `rock.vert` finds it. The shapes' four `Shape`s are a table the shader reads at
+binding 1.
 
 One rock, worked on the CPU with the reference's `Common::` functions and the README's `MakeBelt`:
 
@@ -599,11 +600,22 @@ The slots are 0 to 235; each command is 20 bytes.
 235 × 20 = 4700. The buffer holds 512 commands, 10240 bytes, so a count of 512 still fits.
 @end
 
-**Write** `cull.comp`: local size 64; the README's `Rock`, a `Shape` of four `uint`-sized members, and a `Command` of
-`VkDrawIndexedIndirectCommand`'s five; the rocks at binding 0 and the shapes at 1, `readonly`; the commands at 2,
-`writeonly`; the count at 3; the five planes as the push constant block. Its edge cases: an invocation whose rock is
-512 or more returns; a rock outside any one plane by more than its radius returns before it touches the count; the
-slot is what `atomicAdd` returns; the command goes at that slot, never at the rock's own number.
+**Write** `cull.comp`:
+
+- local size 64;
+- the README's `Rock`, a `Shape` of four `uint`-sized members, and a `Command` of `VkDrawIndexedIndirectCommand`'s
+  five;
+- the rocks at binding 0 and the shapes at 1, `readonly`;
+- the commands at 2, `writeonly`;
+- the count at 3;
+- the five planes as the push constant block.
+
+Its edge cases:
+
+- an invocation whose rock is 512 or more returns;
+- a rock outside any one plane by more than its radius returns before it touches the count;
+- the slot is what `atomicAdd` returns;
+- the command goes at that slot, never at the rock's own number.
 
 **The contract.** `"cull"` checks the dispatch against the device's limits (`ValidateDispatch`,
 [Lesson 55](lesson:55#step-11), Step 11), returns `NotSupported` with the first problem it lists, and builds the
@@ -677,11 +689,11 @@ std::vector<std::string> one = ValidateIndirectDraw(10240, usage, 0, 512, 20, 20
 names: from offset 0, the count from offset 0, at most 512, 20 bytes apart.
 
 `vkCmdDrawIndexedIndirectCount` ([Lesson 83](lesson:83#step-4), Step 4) reads a count from one buffer, then that many
-commands from another, each `stride` bytes after the one before, and draws each as `vkCmdDrawIndexed` would with its
-five numbers; it never reads more than its `maxDrawCount`. `drawIndirectCount` (Vulkan 1.2) is the call itself.
+commands from another, each `stride` bytes after the one before. It draws each as `vkCmdDrawIndexed` would with its
+five numbers, and never reads more than its `maxDrawCount`. `drawIndirectCount` (Vulkan 1.2) is the call itself.
 `drawIndirectFirstInstance` allows a first [[instance]] other than 0, and every command here has its rock's number
-there. `multiDrawIndirect` is asked for though no rule of this call names it (Step 4, case 12): a GPU without it has a
-`maxDrawIndirectCount` of 1, and Lesson 82's `ValidateIndirectDraw`, written for `vkCmdDrawIndexedIndirect`, the call
+there. `multiDrawIndirect` is asked for though no rule of this call names it (Step 4, case 12). A GPU without it has a
+`maxDrawIndirectCount` of 1. And Lesson 82's `ValidateIndirectDraw`, written for `vkCmdDrawIndexedIndirect`, the call
 without a count, refuses 512 draws without it.
 
 `QueryIndirectLimits` ([Lesson 82](lesson:82#step-7), Step 7) reads what the GPU allows; keep each of its two features
@@ -744,9 +756,9 @@ What changed is not in the picture: the frame records one call where it recorded
 
 ## Step 14 · The tally {quick sim=14}
 
-Two shaders, `tally.vert` and `tally.frag`, a step of `Setup`, `"tally"`, and one more draw at the end of the rendering:
-along the bottom 32 rows, a strip, and on it a bar one pixel long for each rock the culling kept. The bar's far corner,
-for a count of 236:
+Two shaders, `tally.vert` and `tally.frag`, a step of `Setup`, `"tally"`, and one more draw at the end of the
+rendering. Along the bottom 32 rows, a strip, and on it a bar one pixel long for each rock the culling kept.
+The bar's far corner, for a count of 236:
 
 ```
 glm::vec2 from{0.f, 488.f}, size{236.f, 16.f};       // the bar: from (0, 488), the count long, 16 high
@@ -754,14 +766,17 @@ glm::vec2 corner = from + glm::vec2(1.f, 1.f) * size;  // (236, 504): the unit s
 glm::vec2 clip = corner / 256.f - 1.f;                 // (-0.078, 0.969): a pixel over 256, less 1
 ```
 
-**The contract.** One draw of 6 vertices and 2 [[instances]] through the whole target's viewport: [[instance]] 0 the
-strip, 512 by 32 from (0, 480), `20242C`; [[instance]] 1 the bar from (0, 488), 16 high and the count long, `FFB000`.
+**The contract.** One draw of 6 vertices and 2 [[instances]] through the whole target's viewport:
+
+- [[instance]] 0, the strip, 512 by 32 from (0, 480), `20242C`;
+- [[instance]] 1, the bar from (0, 488), 16 high and the count long, `FFB000`.
+
 The barrier after the dispatch also makes the vertex shader's read of the count wait.
 
 The count is the one thing that says the culling happened, and that it happened once. `tally.vert` reads it from
-binding 3, which gains the vertex stage, and picks a corner of a unit square, two triangles, by `gl_VertexIndex`; the
-target is 512 wide and high, so a pixel over 256, less 1, is in clip coordinates. The scene was drawn through 480 rows:
-`Frame::SetViewportAndScissor` ([Lesson 37](lesson:37#step-12), Step 12) sets both back to the whole target. A
+binding 3, which gains the vertex stage, and picks a corner of a unit square, two triangles, by `gl_VertexIndex`. The
+target is 512 wide and high, so a pixel over 256, less 1, is in clip coordinates. The scene was drawn through 480
+rows: `Frame::SetViewportAndScissor` ([Lesson 37](lesson:37#step-12), Step 12) sets both back to the whole target. A
 barrier's second half covers only the accesses it names, so the barrier after the dispatch gains the vertex stage's
 storage read beside the draw's. The tally's pipeline has no depth test and no depth write, but it is used in a
 rendering that has a depth attachment, so it names the depth format.
@@ -807,8 +822,8 @@ Nothing of App A is reused: another folder, another class, `Apps::Forest` in `So
 
 ## Step 16 · The forest, whole, with depth reversed {think sim=16}
 
-Five more steps of `Setup`, `"pool"`, `"trees"`, `"depth"`, `"set"` and `"land"`, the option `--seed`, two shaders,
-`land.vert` and `land.frag`, and a frame that draws the land and then all 512 trees as the [[instances]] of one draw.
+Five more steps of `Setup`, `"pool"`, `"trees"`, `"depth"`, `"set"` and `"land"`, the option `--seed`, and two
+shaders, `land.vert` and `land.frag`. A frame draws the land and then all 512 trees as the [[instances]] of one draw.
 The colours are stand-ins for now, one for each kind of [[surface]]: Step 17 brings the materials. Depth, standard and
 reversed, by numbers:
 
@@ -821,26 +836,30 @@ glm::vec4 rock = standard * glm::vec4(0.f, 0.f, -400.f, 1.f);             // dep
 glm::vec4 snow = standard * glm::vec4(0.f, 0.f, -399.97f, 1.f);           // 0.03 nearer: the same float, 0.99995005
 ```
 
-**The contract.** `"pool"` puts the README's tree and then its land into one vertex buffer and one index buffer;
-`"trees"` refuses a target that is not 512 by 512 and puts `MakeForest(seed)`'s 513 objects into a storage buffer;
-the depth buffer is `D32_SFLOAT`. Each frame clears depth to 0, tests `GREATER`, and draws the land as object 512, then
+**The contract.** `"pool"` puts the README's tree and then its land into one vertex buffer and one index buffer.
+`"trees"` refuses a target that is not 512 by 512 and puts `MakeForest(seed)`'s 513 objects into a storage buffer. The
+depth buffer is `D32_SFLOAT`. Each frame clears depth to 0, tests `GREATER`, and draws the land as object 512, then
 the tree mesh in 512 [[instances]] from 0.
 
-Two [[surfaces]] 0.03 apart, 400 from the camera, get the same 32-bit float under standard depth: a depth buffer stores
-a + b / d for a distance d ([Lesson 43](lesson:43#step-1), Step 1), and almost all its range is used up close to the
-near plane. Each mountain's snow is such a [[surface]], 0.03 in front of its rock. Reversed, the far depths are small
-numbers, where floats are dense ([Lesson 43](lesson:43#step-2), Step 2): 5.001e-05 for the rock and 5.003e-05 for the
-snow. Reversed depth is three changes ([Lesson 43](lesson:43#step-6), Step 6): the projection given the far plane
-where the near one goes, so that depth 1 is near and 0 is far; the depth buffer cleared to 0, the far plane now; the
-test turned round, `GREATER`. And a float buffer, `D32_SFLOAT`: the gain is the floats' density near 0, which a
-fixed-point buffer does not have ([Lesson 43](lesson:43#step-3), Step 3).
+Two [[surfaces]] 0.03 apart, 400 from the camera, get the same 32-bit float under standard depth. A depth buffer
+stores a + b / d for a distance d ([Lesson 43](lesson:43#step-1), Step 1), and almost all its range is used up close
+to the near plane. Each mountain's snow is such a [[surface]], 0.03 in front of its rock. Reversed, the far depths are
+small numbers, where floats are dense ([Lesson 43](lesson:43#step-2), Step 2): 5.001e-05 for the rock and 5.003e-05
+for the snow. Reversed depth is three changes ([Lesson 43](lesson:43#step-6), Step 6):
+
+- the projection given the far plane where the near one goes, so that depth 1 is near and 0 is far;
+- the depth buffer cleared to 0, the far plane now;
+- the test turned round, `GREATER`.
+
+And a float buffer, `D32_SFLOAT`: the gain is the floats' density near 0, which a fixed-point buffer does not have
+([Lesson 43](lesson:43#step-3), Step 3).
 
 Every tree is the same mesh, so one `vkCmdDrawIndexed` of 512 [[instances]] draws them all, and `gl_InstanceIndex`,
 from the first [[instance]], 0, to 511, is the tree. The land is object 512: a "tree" of height and spread 1 at the
-origin, drawn with first [[instance]] 512, its first index 54 and vertex offset 42 (the tree's 54 indices and 42
+origin. It is drawn with first [[instance]] 512, its first index 54 and vertex offset 42 (the tree's 54 indices and 42
 vertices come before it). `land.vert` is plumbing from the README: the position is the foot plus the mesh position
-times (height × spread, height, height × spread), the normal divided by that same vector, `uv.y` passed on as how far
-up, and `uv.x` as what the vertex is, `flat`. `land.frag` picks a stand-in colour by what the vertex is.
+times (height × spread, height, height × spread), and the normal divided by that same vector. It passes on `uv.y` as
+how far up, and `uv.x` as what the vertex is, `flat`. `land.frag` picks a stand-in colour by what the vertex is.
 
 @byhand
 Q: Standard depth, cleared to 1, `LESS_OR_EQUAL`?
@@ -854,7 +873,7 @@ A: The farthest surface wins every pixel: seven checks fail, the pine's and the 
 Q: Reversed depth in `X8_D24_UNORM_PACK32`, or in `D16_UNORM`?
 A: The snow's check fails, each alone (runs b35 and b34); standard depth in 24 bits, the same (run b36).
 
-**Also required.** The land drawn with first [[instance]] 512, the trees with 512 [[instances]] from 0: no run of this
+**Also required.** The land drawn with first [[instance]] 512, the trees with 512 [[instances]] from 0. No run of this
 app changes it (App A's run a43 is the same mistake there), so it is checked only by reading. The README's meshes,
 forest and camera as they are: every check reads a pixel of this scene.
 
@@ -893,8 +912,8 @@ std::optional<uint32_t> later = slots.Acquire();      // 5: free again
 
 **The contract.** `AddMaterial` takes a slot from the allocator, writes the two colours into that row and no other,
 and returns the slot, or `OutOfMemory` when the table is full. Each frame begins with `EndFrame`, is recorded with the
-slots as they are, and after `Submit` calls `TurnSeason` for the next frame's season: a material whose colours change
-gives its slot back and takes a new one.
+slots as they are, and after `Submit` calls `TurnSeason` for the next frame's season. There, a material whose colours
+change gives its slot back and takes a new one.
 
 [Lesson 41](lesson:41#step-1), Step 1: everything a draw may need is in one table, bound once, and the draw is told a
 row's number. Here a row is two colours, and the numbers are eight push constants, one for each use: bark, pine,
@@ -906,10 +925,10 @@ looks up that use's slot, and hands it on, `flat`; `land.frag` mixes the row's t
 `Submit` hands the frame to the GPU and returns; the framework waits for it only after `ExecuteIteration` has returned
 ([Lesson 37](lesson:37#step-19), Step 19). The app uses that time to make the next season ready, while the GPU still
 reads the old rows. So a slot given back must not be handed out at once ([Lesson 41](lesson:41#step-3), Step 3's slot
-reused too early): `Release` ([Lesson 41](lesson:41#step-10), Step 10) makes it wait, and `EndFrame`
+reused too early). `Release` ([Lesson 41](lesson:41#step-10), Step 10) makes it wait, and `EndFrame`
 ([Lesson 41](lesson:41#step-11), Step 11) frees it once the frame that read it is over. 12 rows are enough: 8 in use,
-and up to 3 waiting (`renders/slots.out` follows the first three frames; the finished app ran nine frames, round the
-year and into spring again, with no error: `renders/options.out`, `--frames 9`).
+and up to 3 waiting. `renders/slots.out` follows the first three frames. The finished app ran nine frames, round the
+year and into spring again, with no error (`renders/options.out`, `--frames 9`).
 
 @figure slots
 
@@ -918,7 +937,7 @@ Q: The shader takes the use's own number, 0 to 7, as the slot?
 A: A number in a push constant is only a number: the row it names holds whatever was last written there. Nine of the ten
 checks fail (run b20).
 Q: A season's new slot not kept, the old one still pushed?
-A: The next change gives that old slot back a second time; `Release` refuses it, and the app ends with "a slot given
+A: The next change gives that old slot back a second time. `Release` refuses it, and the app ends with "a slot given
 back that was not in use", exit code 1 at stage 4 (run b21).
 Q: The new colours written into the row just given back?
 A: Seven checks fail, the season's three and four of the map's, whose colours come from the same table (run b22). Never
@@ -957,15 +976,15 @@ pines; `--frames 1` is spring, `--frames 4` winter. The reference app after this
 
 ## Step 18 · The culling, and one call for the trees {think sim=18}
 
-`Shaders/cull.comp` for App B, new, and in `Forest.cpp` the six planes in a buffer, the commands and their count, the
-set's bindings 2, 3 and 4, a step of `Setup`, `"cull"`, the three features of Step 13, and in the frame a fill, a
-dispatch and one `vkCmdDrawIndexedIndirectCount` in place of the draw of 512 [[instances]]. It is Steps 12 and 13 again,
-for trees: the second time, you know where each piece goes.
+`Shaders/cull.comp` for App B, new. In `Forest.cpp`, the six planes in a buffer, the commands and their count, the
+set's bindings 2, 3 and 4, a step of `Setup`, `"cull"`, and the three features of Step 13. In the frame, a fill, a
+dispatch and one `vkCmdDrawIndexedIndirectCount` in place of the draw of 512 [[instances]]. It is Steps 12 and 13
+again, for trees: the second time, you know where each piece goes.
 
 **The maths, whole.** No depth clamp here, so the volume is all of Step 5's table: six planes, row 2 among them. With
 depth reversed, row 2 is the far plane and row 3 less row 2 the near one; the test needs neither name. The planes go
-into a small storage buffer, not push constants: Step 19's fragment shader reads them too, and the push block is 96
-bytes already (the matrix and eight slots), with more to come in Step 19; six `vec4` more would make at least 192, and
+into a small storage buffer, not push constants. Step 19's fragment shader reads them too, and the push block is 96
+bytes already (the matrix and eight slots), with more to come in Step 19. Six `vec4` more would make at least 192, and
 a device has to allow only 128 (`maxPushConstantsSize`).
 
 A tree's table entry has a foot, a height and a spread. Its sphere's centre is the foot raised by half the height,
@@ -1009,9 +1028,16 @@ A `vec4` is four 4-byte floats.
 6 × 16 = 96 bytes, at binding 2, read by the culling and by Step 19's fragment shader.
 @end
 
-**Write** `cull.comp` for the trees: local size 64; the README's `Tree` and the `Command`; the trees at binding 0 and
-the planes at binding 2, `readonly`; the commands at 3, `writeonly`; the count at 4; one `uint` pushed, the tree's
-index count. Its edge cases: as Step 12's, with six planes from the buffer and the sphere worked out from the tree.
+**Write** `cull.comp` for the trees:
+
+- local size 64;
+- the README's `Tree` and the `Command`;
+- the trees at binding 0 and the planes at binding 2, `readonly`;
+- the commands at 3, `writeonly`;
+- the count at 4;
+- one `uint` pushed, the tree's index count.
+
+Its edge cases: as Step 12's, with six planes from the buffer and the sphere worked out from the tree.
 Binding 1 is the materials', for the fragment shader: the culling's bindings are 0, 2, 3 and 4.
 
 **The contract.** `"cull"` makes the planes' buffer, the commands and the count, checks the dispatch and the call
@@ -1035,13 +1061,13 @@ Q: The slot as the command's first instance?
 A: Four checks fail, two of the map's and the birches' and the maples' (run b03). The count read and written back:
 `RunApps` stops at stage 3 (run b14).
 Q: No fill?
-A: The third frame's count is 426, three times 142; the draw reads the same 142 commands three times over and the
-picture is right: no check of this app sees it, only the log (run b04). App A's tally catches the same mistake (run
+A: The third frame's count is 426, three times 142. The draw reads the same 142 commands three times over and the
+picture is right. No check of this app sees it, only the log (run b04). App A's tally catches the same mistake (run
 a08).
 Q: No barrier between the culling and the draw?
 A: Stage 4 stops on a hazard at `vkCmdDrawIndexedIndirectCount` (run b05).
 
-**Also required.** The three features and the checks of the dispatch and the call: no run of this app leaves one out
+**Also required.** The three features and the checks of the dispatch and the call. No run of this app leaves one out
 (App A's runs a34, a37 and a41 do), so here they are checked only by reading.
 
 @nudge
@@ -1059,9 +1085,13 @@ Step 19.
 ## Step 19 · The map: what the culling kept, from above {think sim=19}
 
 A second camera, a second rendering in each frame, and three more push constants. In the 200 by 200 pixels from
-(304, 8), the forest from straight above: the ground, darker where the main camera's planes leave it out; all 512 trees
-as grey dots; and over them, in their own colours, the trees the culling kept, drawn by the same commands as in the
-picture. The map's camera, by numbers:
+(304, 8), the forest from straight above:
+
+- the ground, darker where the main camera's planes leave it out;
+- all 512 trees as grey dots;
+- over them, in their own colours, the trees the culling kept, drawn by the same commands as in the picture.
+
+The map's camera, by numbers:
 
 ```
 glm::mat4 overhead = Orthographic(-150.f, 150.f, -150.f, 150.f, 200.f, 1.f) * LookAt({0.f, 100.f, 0.f}, {0.f, 0.f, 0.f}, {0.f, 0.f, -1.f});
@@ -1071,21 +1101,30 @@ float crown = 0.3f * (5.5f / 0.3f) * 200.f / 300.f;          // 3.67: a crown's 
 ```
 
 **The contract.** After the picture, a second rendering keeps the colour and clears the depth to 0, through the map's
-rectangle, with three draws: the land, its ground darkened by 0.55 outside the six planes; all 512 trees in the
-culled material; then the kept trees, by the same `vkCmdDrawIndexedIndirectCount` as the picture's. The depth test is
-now `GREATER_OR_EQUAL`.
+rectangle, with three draws:
 
-The picture cannot show what was culled: a culled tree is simply not in it. A second camera that sees everything
-can. `Common::Orthographic` looks straight down on the forest's 300 by 300 units, given its depth range the other way
-round, 200 then 1, as reversed as the main camera's; -z, the main camera's way ahead, is up the map. A coloured dot
-must mean "the culling kept this tree", not "the CPU thinks it would", so the map's coloured trees are drawn by the very
-commands and count the GPU wrote. A kept tree's coloured copy lands exactly on its grey copy, at the same depth: with
-`GREATER` it would lose to itself, so the test becomes `GREATER_OR_EQUAL`.
+- the land, its ground darkened by 0.55 outside the six planes;
+- all 512 trees in the culled material;
+- then the kept trees, by the same `vkCmdDrawIndexedIndirectCount` as the picture's.
 
-The three push constants: the dot's radius, which, when above 0, makes every crown that radius and the colours flat
-(the material's high colour, no sunlight); grey, which, when 1, gives every crown and trunk the culled material's slot;
-and wedge, which, when 1, asks `land.frag` to test the ground's point in the world against Step 18's six planes, the
-same sum as the culling's, and darken it if it is outside any. What stays bright is the ground the camera can see, and
+The depth test is now `GREATER_OR_EQUAL`.
+
+The picture cannot show what was culled: a culled tree is not in it. A second camera that sees everything can.
+`Common::Orthographic` looks straight down on the forest's 300 by 300 units, given its depth range the other way
+round, 200 then 1, as reversed as the main camera's. Up the map is -z, the main camera's way ahead. A coloured dot
+must mean "the culling kept this tree", not "the CPU thinks it would", so the map's coloured trees are drawn by the
+commands and count the GPU wrote. A kept tree's coloured copy lands exactly on its grey copy, at the same depth:
+with `GREATER` it would lose to itself, so the test becomes `GREATER_OR_EQUAL`.
+
+The three push constants:
+
+- the dot's radius, which, when above 0, makes every crown that radius and the colours flat (the material's high
+  colour, no sunlight);
+- grey, which, when 1, gives every crown and trunk the culled material's slot;
+- wedge, which, when 1, asks `land.frag` to test the ground's point in the world against Step 18's six planes, the
+  same sum as the culling's, and darken it if it is outside any.
+
+What stays bright is the ground the camera can see, and
 a coloured dot outside it is a tree whose sphere reaches in. The second rendering loads the colour, clears its own
 depth to 0, and sets the map's rectangle as viewport and scissor ([Lesson 24](lesson:24#step-5), Step 5).
 
@@ -1136,24 +1175,27 @@ spec, with no error and no hazard in the log (`renders/window.out`):
 @terminal renders/window.out
 
 The expected colours of both [[specs]] are the reference apps' on this GPU. A check of the tally or of the map reads a
-flat colour to within 3 of 255; a check of a rock or of a tree reads a lit [[surface]], to within 8, at a pixel chosen
-away from an edge; the planet's to within 10, the snow's to within 6; App B's ground in the picture to within 3. They
-were run only on this GPU: a GPU that puts an edge one pixel elsewhere should still pass, but that has not been tried.
+flat colour to within 3 of 255. A check of a rock or of a tree reads a lit [[surface]], to within 8, at a pixel chosen
+away from an edge. The planet's to within 10, the snow's to within 6, App B's ground in the picture to
+within 3. They were run only on this GPU: a GPU that puts an edge one pixel elsewhere should still pass, but
+that has not been tried.
 
 Then try the options. App A: `--seed 7`, another belt; the tally's length is the log's count. App B: `--frames 1` is
 spring, `--frames 4` winter, and `--seed 7` another forest. Each was run here on the finished apps
 (`renders/options.out`): exit code 0, and no error. With `--seed 7` the belt kept 256 rocks and the tally was 256
-pixels long. The pixel of the birch that a check reads was rgb(126, 173, 76) at `--frames 1`, green; rgb(197, 157,
-41) at `--frames 3`, gold; and rgb(131, 123, 117) at `--frames 4`, bare, with the ground's pixel rgb(204, 210, 215),
-snow.
+pixels long. The pixel of the birch that a check reads was:
+
+- rgb(126, 173, 76) at `--frames 1`, green;
+- rgb(197, 157, 41) at `--frames 3`, gold;
+- rgb(131, 123, 117) at `--frames 4`, bare, with the ground's pixel rgb(204, 210, 215), snow.
 
 @box At work
-Renderers cull a whole scene this way, usually with a count of tens of thousands: one compute pass tests every
-object's bounds against the camera's planes and writes a command for each object it keeps, with a first [[instance]]
-that finds the object's data. The test rarely stops at the planes: Lesson 86 asks a second question, is the object
-hidden behind something nearer; in a renderer that test usually sits in this same shader, after the planes, and its
-verdict goes into the same count. A map like App B's is a debugging tool most engines have, often with the camera's
-planes frozen while the camera itself flies on, so that what the cull leaves out can be looked at from outside. And
+Renderers cull a whole scene this way, usually with a count of tens of thousands. One compute pass tests every
+object's bounds against the camera's planes. It writes a command for each object it keeps, with a first [[instance]]
+that finds the object's data. The test rarely stops at the planes. Lesson 86 asks a second question: is the object
+hidden behind something nearer? In a renderer that test usually sits in this same shader, after the planes, and its
+verdict goes into the same count. A map like App B's is a debugging tool most engines have. Often the camera's planes
+are frozen while the camera itself flies on, so that what the cull leaves out can be looked at from outside. And
 the materials of a culled scene are picked by number for the reason App B's are: when the GPU decides what is drawn,
 the CPU cannot bind a material between draws.
 @end

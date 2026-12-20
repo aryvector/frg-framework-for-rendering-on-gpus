@@ -17,11 +17,12 @@ late. Before you open a hint, say what the batcher's `start[m]` holds when the c
 @outcome
 Images a frame draws into and reads back: sized from the output, made with every use they will have, and sharing memory
 when their passes do not meet. Measured first, on the course's GPU: a frame of two passes at an odd size, its target
-rounded up and down, read with `texelFetch` and with a sampler; the target made without one of its uses, and handed over
-without its barrier; the memory a deferred frame's targets need, and what an image finds in memory another image wrote.
-Then `RenderTargets.cpp`: sizes, usage, a plan for sharing memory, and its check. 16 tests, one of which needs a GPU.
+rounded up and down, read with `texelFetch` and with a sampler. The target made without one of its uses, and handed
+over without its barrier. The memory a deferred frame's targets need, and what an image finds in memory another image
+wrote. Then `RenderTargets.cpp`: sizes, usage, a plan for sharing memory, and its check. 16 tests, one of which needs a
+GPU.
 
-**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+**Time:** about two and a half hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each
 tested.
 
 @figure route
@@ -33,8 +34,8 @@ tested.
 ## Step 1 · Targets {background}
 
 **What it is for.** Many frames are drawn in more than one pass. [Lesson 65](lesson:65#step-1), Step 1, called a
-*pass* one piece of a frame's work: one pass draws the scene's colours into an image, and a later pass reads that image
-to work out the picture on the screen. An image one pass draws into and a later pass reads is a **render target**, or
+*pass* one piece of a frame's work. One pass draws the scene's colours into an image, and a later pass reads it to work
+out the picture on the screen. An image one pass draws into and a later pass reads is a **render target**, or
 a *target* for short.
 
 **Where it sits.** The frame ends in the *output*, the image the window shows. A target sits between passes, and three
@@ -68,8 +69,9 @@ A frame of two passes, numbered from 0 as in Step 1. Pass 0 draws into the targe
 pixel (x, y) reading texel (x / 2, y / 2) with `texelFetch`, which reads the texel at the whole-number address it is
 given. Half of 127 is 63.5: the target rounded up is 64 texels wide, rounded down 63. Then the output at 128, and the
 target read with a *sampler* instead ([Lesson 26](lesson:26#step-10), Step 10: an object that says how a shader reads
-an image), at coordinates from 0 to 1: *nearest*, the one texel a coordinate lies in ([Lesson 28](lesson:28#step-1),
-Step 1), and *clamped*, a coordinate past the edge reading the edge texel ([Lesson 27](lesson:27#step-4), Step 4).
+an image), at coordinates from 0 to 1. The sampler is *nearest*, the one texel a coordinate lies in
+([Lesson 28](lesson:28#step-1), Step 1), and *clamped*, a coordinate past the edge reading the edge texel
+([Lesson 27](lesson:27#step-4), Step 4).
 
 A program of the course's maintainers (not in your copy) printed `renders/make.out`; the specification's words for each
 rule the layer reported are in `renders/words.out`. It ran on the course's GPU, lavapipe (llvmpipe, a GPU in software;
@@ -89,8 +91,8 @@ With the sampler nothing was black, and 7104 pixels read a texel one off: the pi
 
 @details Deeper: why 7104 with the sampler
 Coordinates from 0 to 1 spread the 63 texels over the 127 pixels: each texel 127 / 63 pixels wide, where `texelFetch`
-made it 2. The left half still lands on its own texels; from column 64 on, every second column is a texel short, and
-from row 64 on, every second row: 32 columns and 32 rows, and 127 × 127 less 95 × 95 is 7104.
+made it 2. The left half still lands on its own texels. From column 64 on, every second column is a texel short, and
+from row 64 on, every second row: 32 columns and 32 rows. 127 × 127 less 95 × 95 is 7104.
 @end
 
 ## Step 3 · Measured: usage and the hand-over {background}
@@ -110,8 +112,8 @@ reports go on to the driver; the tests' messenger stops it instead:
 @terminal renders/make.out 25-44
 
 Without `SAMPLED`, the layer reported `VUID-VkWriteDescriptorSet-descriptorType-00337` at the descriptor write, far from
-where the image was made, and then the program crashed with exception 0xC0000005, an access violation: the program
-touched memory it does not own. A use left out of the usage is found late.
+where the image was made. Then the program crashed with exception 0xC0000005, an access violation: it touched memory
+it does not own. A use left out of the usage is found late.
 
 Without the hand-over, the picture was right on this GPU, every pixel. The layer reported one rule broken,
 `VUID-vkCmdDraw-imageLayout-00344`: "If an image descriptor is accessed by a shader, the VkImageLayout must match the
@@ -150,7 +152,7 @@ starts in pass 2: the lighting can share with either. Put into the first free sl
 8294400 bytes.
 
 The history loads in pass 3 what it wrote the frame before. In case 9, an image bound to memory another image wrote
-found that image's contents there, every pixel; the specification (1.4.357) promises nothing better ("writes via one
+found that image's contents there, every pixel. The specification (1.4.357) promises nothing better ("writes via one
 alias make the contents of memory partially or completely undefined to the other alias"). So if the history shared its
 slot, next frame it would read what its sharer wrote.
 
@@ -201,8 +203,8 @@ VkExtent2D s = ResolveExtent(shadow, {640u, 480u});  // s: 2048 by 1024
 ```
 
 **The contract.** An absolute target is its own width and height. A relative one is each [[axis]] of the output
-times the scale, the product in `float`, rounded up for `Up` and down for `Down` to a whole number, and never below
-1: an image of 0 pixels cannot be made ("`extent.width` must be greater than `0`", and the same for the height:
+times the scale, the product in `float`, rounded up for `Up` and down for `Down` to a whole number. It is never below
+1: an image of 0 pixels cannot be made ("`extent.width` must be greater than `0`", and the same for the height,
 `VUID-VkImageCreateInfo-extent-00944` and `-00945`).
 
 @details Need a reminder? std::ceil and std::floor
@@ -235,7 +237,7 @@ std::vector<uint32_t> b = TargetsToRecreate(sizes, {128u, 128u}, {130u, 130u}); 
 std::vector<uint32_t> c = TargetsToRecreate(sizes, {128u, 128u}, {128u, 130u});   // c: 0, 1: the heights change
 ```
 
-**The contract.** A target is listed when its width or its height for the new output differs from that for the old.
+**The contract.** A target is listed when its width or height for the new output differs from that for the old.
 The same output twice lists none; the absolute target is never listed.
 
 @byhand
@@ -377,7 +379,7 @@ A: 0, 1. Target 0 opens slot 0, busy until 3; target 1, first used in pass 0, fi
 Q: A version that lets a target into a slot busy until its first pass, not only before it. The first row?
 A: 0, 0: both in slot 0, live together in pass 2. "Targets used in one pass never share" fails ("9 plan: same pass shares").
 Q: A version that takes the last free slot, not the first. Where does Step 4's lighting go, and which test fails?
-A: Into slot 1, the normal's, and the frame takes 50284800 bytes: a plan that is safe, and smaller. The test of Step 4's frame fails, and two of Step 10's; all three wait for `ValidateAliases`, so no test that runs at this step fails, and the mistake shows only once Step 10 is written ("9 plan: the last free slot").
+A: Into slot 1, the normal's, and the frame takes 50284800 bytes: a plan that is safe, and smaller. The test of Step 4's frame fails, and two of Step 10's. All three wait for `ValidateAliases`, so no test that runs at this step fails. The mistake shows only once Step 10 is written ("9 plan: the last free slot").
 Q: A version that writes each slot at the target's place in the sorted order, not at its own number. The fourth row?
 A: 0, 1, 1: target 1's slot written first, at place 0. "Targets out of order are placed by first use" fails ("9 plan: slot by place in the order").
 
@@ -450,7 +452,7 @@ Step 4's plan itself gives no line.
 
 @byhand
 Q: In the slot-7 row, target 2 is the depth, live in passes 0 to 3 beside the other five targets. Why no line about them?
-A: Its slot does not exist, so there is no slot to compare lives in: after the total, the check stops (a stop checked only by reading: Also required, below).
+A: Its slot does not exist, so there is no slot to compare lives in. After the total, the check stops (checked only by reading; see Also required, below).
 Q: The history row: the history (pass 3) and the albedo (passes 0 to 1) never meet. Why is target 0 named?
 A: The history reads, in pass 3, what it held last frame. The albedo writes slot 0 in pass 0 of this frame, before that read, so what the history finds is not its own. Any other target in its slot writes over it, whether their lives meet or not.
 Q: A version that reports a pair only when the larger first pass is below the smaller last pass. The occlusion row?
@@ -460,7 +462,7 @@ A: Slot 5 passes as a slot, and the check reads `slotBytes[5]`, one past the end
 
 **Also required.** After a slot past the slots, the total is still compared, and then nothing more. No test has a
 wrong total beside such a slot, and in the tests that target is alone in its slot, so nothing more would be said
-either way: this is checked only by reading your code ("10 check: no stop after a target past the slots (passes)"
+either way. This is checked only by reading your code ("10 check: no stop after a target past the slots (passes)"
 passes every test).
 
 **Write** `ValidateAliases`.
@@ -512,7 +514,7 @@ On the GPU: images placed by the plan in [[shared memory]] each keep what they h
 skipped, and says so.
 
 @details Deeper: how the tests themselves were tested
-33 wrong versions of the course's reference engine's code for this lesson, each one mistake against a rule of
+33 wrong versions of the code for this lesson in the course's reference engine, each one mistake against a rule of
 Steps 7 to 10, were run through `TestEngine.bat 94` (`renders/mutations.py`; its output, `renders/mutations.out`).
 32 fail at least one test. The one marked "(passes)" passes all 16: the check going on after a target placed past
 the slots, which Step 10 calls checked only by reading.

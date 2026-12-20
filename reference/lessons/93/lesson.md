@@ -17,13 +17,13 @@ make, and so what share of its lanes the report should give the scene.
 
 @outcome
 One instanced draw per mesh, made on the GPU from the objects culling kept, and a CPU [[reference]] to check it against.
-Measured first, on the course's GPU: one compute workgroup that counts 32 visible objects of three meshes, gives each
-mesh its range, and places the objects; the same with every range one count late; every range at 0; a barrier left out;
-and a barrier that reaches one of the two stages where the draw reads the shader's writes. Then `DrawGeneration.cpp`:
-the [[reference]], a check that needs nothing to compare against, and a comparison of the GPU's draws with the
+Measured first, on the course's GPU: one compute workgroup counts 32 visible objects of three meshes, gives each mesh
+its range, and places the objects. The same with every range one count late, every range at 0, a barrier left out, and
+a barrier that reaches one of the two stages where the draw reads the shader's writes. Then `DrawGeneration.cpp`: the
+[[reference]], a check that needs nothing to compare against, and a comparison of the GPU's draws with the
 [[reference]]'s.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -64,8 +64,8 @@ is a counting sort, with the mesh as the key.
 @figure phases
 
 **On the GPU.** One workgroup does all three phases, one invocation per object. The counts and the cursors are in
-[[shared memory]] ([Lesson 57](lesson:57#step-1), Step 1), and each invocation adds to its mesh's with `atomicAdd`
-([Lesson 57](lesson:57#step-8), Step 8: an add that no other invocation's access to the same value can come between).
+[[shared memory]] ([Lesson 57](lesson:57#step-1), Step 1). Each invocation adds to its mesh's with `atomicAdd`
+([Lesson 57](lesson:57#step-8), Step 8), an add that no other invocation's access to the same value can come between.
 Invocation 0 alone works out the starts, writes the commands, and writes their number, 3, as the count of draws. Each
 phase reads what the one before wrote, so the shader's `barrier()` stands between them ([Lesson 57](lesson:57#step-3),
 Step 3).
@@ -83,11 +83,11 @@ the device feature `drawIndirectFirstInstance`, and several commands in one call
 
 64 objects on Lesson 85's 8 by 8 grid, object i of mesh i % 3, kept when its bounds, a circle of radius 0.15, touch
 the region from -0.5 to 0.5. One workgroup of 64 invocations generates the draws. One `vkCmdDrawIndirectCount` draws
-them into a 64 by 64 picture, the shape from the command and the colour from the object, so the picture says which
-object was drawn with which shape (`renders/measure93.cpp`, built and run by `renders/make.py`; its output is
-`renders/make.out`, the layer's messages in full `renders/words.out`). Validation layer 1.4.357 on lavapipe (llvmpipe, a
-software GPU; Vulkan 1.4.318). The program's messenger listens for validation errors only and returns `VK_FALSE`, so a
-call the layer reports still runs. "the layer: nothing" means no validation error:
+them into a 64 by 64 picture, the shape from the command and the colour from the object. So the picture says which
+object was drawn with which shape. The program is `renders/measure93.cpp`, built and run by `renders/make.py`; its
+output is `renders/make.out`, the layer's messages in full `renders/words.out`. Validation layer 1.4.357 on lavapipe
+(llvmpipe, a software GPU; Vulkan 1.4.318). The program's messenger listens for validation errors only and returns
+`VK_FALSE`, so a call the layer reports still runs. "the layer: nothing" means no validation error:
 
 @terminal renders/make.out 1-22
 
@@ -126,8 +126,8 @@ more, its centre at y 1.125 or more (arithmetic; no run looked where).
 
 ## Step 4 · Measured: ranges at 0, and the barriers {background}
 
-Every `firstInstance` left at 0; the `barrier()` between counting and the prefix sum left out, five runs; then, with the
-layer's synchronization validation, the barrier after the dispatch to both stages, then to one of them:
+Every `firstInstance` left at 0. The `barrier()` between counting and the prefix sum left out, five runs. Then, with
+the layer's synchronization validation, the barrier after the dispatch to both stages, then to one of them:
 
 @terminal renders/make.out 55-101
 
@@ -146,8 +146,8 @@ unordered, of the commands and of the count of draws: two reports. The program's
 on, and the picture was right both times on this GPU.
 
 @details Deeper: what the layer says, and the setting it needs
-The rest of case 9's report says which barrier was missing (`renders/words.out`, each handle printed as 0x..., since a
-handle changes from run to run): "The current synchronization allows VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT accesses at
+Case 9's report is in `renders/words.out`, each handle printed as 0x..., since a handle changes from run to run. The
+rest of it says which barrier was missing: "The current synchronization allows VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT accesses at
 VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT, but to prevent this hazard, it must allow VK_ACCESS_2_SHADER_STORAGE_READ_BIT
 accesses at VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT."
 
@@ -196,7 +196,7 @@ from this lesson's answer with the mistake put in; in your own file the report n
   `KeepSlot`, so command m is mesh m and the number of commands is known before anything runs; only for meshes with a
   visible object with `Compact`. Nothing at all when a visible object has no mesh.
 - **The check**, with nothing to compare against: each command's vertices a mesh's, its range inside the list and no
-  one else's, its objects of its mesh; every slot in a range; every visible object in the list once.
+  one else's, its objects of its mesh. Every slot in a range. Every visible object in the list once.
 -  **The comparison** of a GPU's draws with the [[reference]]'s: the commands exactly, field by field; each range's
   objects as a collection, in any order (Step 2).
 
@@ -240,8 +240,8 @@ GeneratedDraws c = GenerateInstancedDraws(visible, meshOf, meshes, EmptyMeshes::
 
 **The contract.** Every visible object is checked first: one whose number is at or past the size of `meshOfObject`, or
 whose mesh is at or past the size of `meshes`, gives an empty `GeneratedDraws`. Otherwise one command per mesh, in the
-order of `meshes`, as `{vertexCount, count, firstVertex, start}`, the start the exclusive prefix sum (`Compact` leaves
-out a count of 0); the list as long as the visible objects, each mesh's range holding its objects in the order given.
+order of `meshes`, as `{vertexCount, count, firstVertex, start}`, the start the exclusive prefix sum. `Compact` leaves
+out a count of 0. The list is as long as the visible objects, each mesh's range holding its objects in the order given.
 
 More cases, each a test's, on the tests' scene (Step 2's 64 objects):
 
@@ -310,11 +310,16 @@ std::vector<std::string> lines = ValidateGeneratedDraws(d, visible, meshOf, mesh
 Each slot has an owner, the first command whose range reaches it. Slot 1 already had command 0 when command 1 reached
 it; its object, 0, is a triangle in the quads' range. No range reaches slot 3.
 
-**The contract.** Command by command: its mesh, the first whose `firstVertex` and `vertexCount` are both the command's,
-else a "no mesh's" line and the next command; its range's end, `firstInstance + instanceCount` in 64 bits, past the
-list: a "past the list's" line and the next command; then each slot of the range: owned already (the overlap line,
-naming the first owner), and its object past the objects or of another mesh. Then each run of slots no command owns,
-one line a run. Last, by object in increasing number: in the list but not visible, visible but not in the list, or in
+**The contract.** Command by command:
+
+- its mesh, the first whose `firstVertex` and `vertexCount` are both the command's, else a "no mesh's" line and the
+  next command;
+- its range's end, `firstInstance + instanceCount` in 64 bits, past the list: a "past the list's" line and the next
+  command;
+- then each slot of the range: owned already (the overlap line, naming the first owner), and its object past the
+  objects or of another mesh.
+
+Then each run of slots no command owns, one line a run. Last, by object in increasing number: in the list but not visible, visible but not in the list, or in
 the list more than once.
 
 More cases, each a test's input:
@@ -474,11 +479,11 @@ On the GPU: the generator's draws agree with the [[reference]]; the inclusive su
 so.
 
 @details Deeper: what these tests catch
-Of 36 small changes to the [[reference]] FRG's code for this lesson, 34 were seen by these tests
-(`renders/mutations.py`, run with cl; its output `renders/mutations.out`, 19 tests in each run: the 15 here and the 4
-of TestCraft.cpp, linked into every run). 31 fail a test. The inclusive sum fails some tests first (nine in this
+Of 36 small changes to the [[reference]] FRG's code for this lesson, 34 were seen by these tests. The script is
+`renders/mutations.py`, run with cl, and its output `renders/mutations.out`. Each run has 19 tests: the 15 here and the
+4 of TestCraft.cpp, linked into every run. 31 fail a test. The inclusive sum fails some tests first (nine in this
 run, four in the run before it, five in Step 5's), then ends the program with 0xC0000374, as in Step 5. Two read past
-the end of a vector and are built as `sanitize` mode builds, which stops at the read: Step 8's object number left
+the end of a vector. They are built as `sanitize` mode builds, which stops at the read: Step 8's object number left
 unchecked (object 70 of 64), and Step 10's range read past a list cut to 30.
 
 The same two built normally: Step 10's fails its test, which got lines it did not expect from what lay past the list
@@ -488,9 +493,9 @@ decides. The other one missed is a range's end added up in 32 bits (Step 9): no 
 @end
 
 @box At work
-A renderer that draws from the GPU keeps a CPU [[reference]] like this one beside it, and in its tests reads the GPU's
-draws back and compares them, for scenes chosen to have empty meshes, full meshes and objects at every edge of the
-region. At scale the phases split: many workgroups count, one sums, many place, each phase its own dispatch with a
+A renderer that draws from the GPU keeps a CPU [[reference]] like this one beside it. Its tests read the GPU's draws
+back and compare them, for scenes chosen to have empty meshes, full meshes and objects at every edge of the region.
+At scale the phases split: many workgroups count, one sums, many place, each phase its own dispatch with a
 barrier between, since a `barrier()` in a shader reaches only its own workgroup. The [[reference]] does not change.
 @end
 

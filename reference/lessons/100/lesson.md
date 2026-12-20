@@ -107,10 +107,10 @@ Recorded, never submitted, the layer watching:
 
 @terminal renders/make.out 50-78
 
-- **Not set.** A draw with a dynamic state that has no value is an error, one VUID a state: 07840 the cull mode, 07841
-  the front face, 07842 to 07845 the topology, depth test, depth write and compare op, 07831 and 07832 the viewport and
-  the scissor. Each one's rule says the `vkCmdSet...` "must have been called and not subsequently [[invalidated]] in
-  the current command buffer prior to this drawing command". The layer's message for the cull mode:
+- **Not set.** A draw with a dynamic state that has no value is an error. Each state has its own VUID: 07840 the cull
+  mode, 07841 the front face, 07842 to 07845 the topology, depth test, depth write and compare op, 07831 and 07832 the
+  viewport and the scissor. Each one's rule says the `vkCmdSet...` "must have been called and not subsequently
+  [[invalidated]] in the current command buffer prior to this drawing command". The layer's message for the cull mode:
 
 @terminal renders/words.out 13-14
 
@@ -124,9 +124,9 @@ Recorded, never submitted, the layer watching:
 @terminal renders/words.out 59-63
 
 @details Deeper: what the layer reported, and when
-The layer (1.4.357) reported the front face only once the cull mode culled (BACK: 07841; NONE: nothing). It reported the
-depth write and compare op in the one case that set the depth test on; no case here sets it off. The registry's 07844
-and 07845 hold only when "the current value of depthTestEnable is VK_TRUE".
+The layer (1.4.357) reported the front face only once the cull mode culled (07841 with BACK, nothing with NONE). It
+reported the depth write and compare op in the one case that set the depth test on; no case here sets it off. The
+registry's 07844 and 07845 hold only when "the current value of depthTestEnable is VK_TRUE".
 With nothing set, it read the topology as a point list and added 10748, about a point list drawn by a vertex shader
 that writes no point size.
 @end
@@ -226,7 +226,7 @@ Each of Step 12's commands needs one of three things (`VUID-vkCmdSetCullMode-Non
 command): the `extendedDynamicState` feature, the `shaderObject` feature, or an instance made for Vulkan 1.3 or later.
 FRG's instance always is: it refuses to start below 1.3 ([Lesson 05](lesson:5#step-1), Step 1). The specification also
 forbids using a physical device in a command of a core version that device does not support (Vulkan-Docs 1.4.357, "Valid
-Usage for Newer Core Versions"), so the device's own version is the question left.
+Usage for Newer Core Versions"). So the device's own version is the question left.
 @end
 
 **Write** `QueryDynamicState`, the first function of `DynamicState.cpp`.
@@ -280,8 +280,8 @@ A: That it mirrors: its row 0 becomes 0 1 0, and the determinant -1. The rotatio
 Q: A version that returns whether x's scale, `m[0]`, is negative. Which three rows go wrong?
 A: Scaled by 1, 2, -0.5 and x and y exchanged, judged no mirror (their `m[0]` is 1 and 0), and the half turn, judged a mirror. The same test fails ("mirrors: sign of x only").
 
-**Also required.** `noexcept` on both definitions, as the header declares them: a promise that the function cannot
-throw, written on the definition as on the declaration. cl refuses a definition without it (MSVC 19.51):
+**Also required.** `noexcept` on both definitions, as on the header's declarations. It is a promise that the function
+cannot throw. Without it, cl refuses a definition (MSVC 19.51):
 `error C2382: 'FRG::Pipelines::Mirrors': redefinition; different exception specifications`.
 
 @details Need a reminder? std::span with a fixed size
@@ -304,8 +304,10 @@ set, not their values.
 
 Before a draw come Step 5's question (has every dynamic state a value?) and Step 4's (was a state set since the bind
 that this pipeline fixes?). Each forgets at its own moment, so the header keeps a list for each, beside `bound_` and
-`dynamic_`: `valid_`, the states set in this command buffer and not made invalid since; `sinceBind_`, those set
-since the pipeline was bound.
+`dynamic_`:
+
+- `valid_`, the states set in this command buffer and not made invalid since;
+- `sinceBind_`, those set since the pipeline was bound.
 
 @figure tracker_record
 
@@ -335,7 +337,7 @@ bound" alone when none is; otherwise one line for each dynamic state missing fro
 `sinceBind_` the pipeline fixes, in those two forms.
 
 A state is named by its enumerator for the eight Step 5 measured, and its missing line ends with the VUID the layer gave
-it; any other state is "dynamic state" and its number, with no VUID. Further cases, each a test's but the last:
+it. Any other state is "dynamic state" and its number, with no VUID. Further cases, each a test's but the last:
 
 | What the tracker saw | `CheckDraw()` |
 |---|---|
@@ -367,7 +369,7 @@ for each listed value and another for the rest.
 @details Deeper: what the record does not check
 It knows no values, so it cannot check Step 6's 07500, a topology of another class: the header leaves that to the
 caller who sets one. Nor can it see that the depth test is off, when 07844 and 07845 ask nothing of the depth write and
-the compare op: it asks for every dynamic state of the pipeline, more than the layer did in Step 5, and a caller that
+the compare op. So it asks for every dynamic state of the pipeline, more than the layer did in Step 5. A caller that
 draws with Step 12's `RecordDrawState` sets all six anyway.
 @end
 
@@ -418,7 +420,7 @@ stencil test's commands and notes the five states of `StencilStateDynamics()`. F
 
 @byhand
 Q: The same stencil state, recorded with a tracker bound to the six only. What does `CheckDraw` give?
-A: Five 08608 lines, one for each stencil state, each named by its number: dynamic state 1000267010 (the stencil test enable), 1000267011 (the stencil op), 6, 7 and 8 (the compare mask, the write mask, the [[reference]]). The pipeline has the stencil states static.
+A: Five 08608 lines, one for each stencil state. Each is named by its number: dynamic state 1000267010 (the stencil test enable), 1000267011 (the stencil op), 6, 7 and 8 (the compare mask, the write mask, the [[reference]]). The pipeline has the stencil states static.
 Q: A version that never tells the tracker. What does the trace's last comment become?
 A: Six lines, 07840 to 07845, though all six were recorded. "One pipeline draws an object and its mirror image with the same faces culled" fails, as it checks the tracker after its draws, and so does the stencil test ("record: tracker not told").
 Q: A version that leaves out the stencil call. The first row?
@@ -470,16 +472,19 @@ so.
 @details Deeper: how the tests themselves were tested
 36 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 9 to 12,
 were run through `TestEngine.bat 100` (`renders/mutations.py`, `renders/mutations.out`). 31 fail at least one test.
-The other 5 break rules no test of this lesson can see, and the steps say "checked only by reading" at each: the
-structures asked for without the extension, a ninth state's name, what comes with "no pipeline is bound", and the two
-orders.
+The other 5 break rules no test of this lesson can see, and the steps say "checked only by reading" at each:
+
+- the structures asked for without the extension;
+- a ninth state's name;
+- what comes with "no pipeline is bound";
+- the two orders.
 @end
 
 @box At work
-Engines that draw many materials keep their pipeline counts down this way: culling for two-sided materials,
-the front face for mirrored [[instances]], depth for overlays and decals are set per draw, and the pipelines differ
-only where the shaders do. A GPU that cannot change a state cheaply may compile [[variants]] behind the scenes; that
-is how drivers are described, not something measured here, where nothing was timed.
+Engines that draw many materials keep their pipeline counts down this way. Culling for two-sided materials, the front
+face for mirrored [[instances]] and depth for overlays and decals are set per draw. The pipelines differ only where
+the shaders do. A GPU that cannot change a state cheaply may compile [[variants]] behind the scenes; that is how
+drivers are described, not something measured here, where nothing was timed.
 @end
 
 # Where this shows up next

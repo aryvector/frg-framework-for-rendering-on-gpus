@@ -17,10 +17,10 @@ they draw the wrong meshlets. Before you open a hint, say which slot of the payl
 @outcome
 A model cut into meshlets, and the meshlets that face entirely away left out before one vertex of theirs is made.
 Measured first, on the course's GPU: sixteen patches of eight triangles, drawn by the rasterizer, which says which
-pixels of each face the camera; then, worked out on the CPU, each patch's normal cone and what the cone test decides,
+pixels of each face the camera. Then, worked out on the CPU, each patch's normal cone and what the cone test decides,
 and the same mesh cut into meshlets of two sizes. Then `Meshlets.cpp`: the cut, its check, and the cone.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -62,7 +62,7 @@ vector of length 1. A triangle's normal comes from its corners p0, p1, p2. The
 is the normal. [Lesson 115](lesson:115#step-16), Step 16, uses it again, to find a camera's right and up.
 
 Sixteen patches of eight triangles, one in each cell of a 4 by 4 grid, looked at along (0, 0, 1). A faces the camera;
-B faces away; C is turned 50 degrees about the vertical [[axis]], still toward the camera; D is turned 130, away; E has
+B faces away. C is turned 50 degrees about the vertical [[axis]], still toward the camera; D is turned 130, away. E has
 six triangles facing away and two facing the camera, turned 30 degrees each way.
 
 Re-explained from [Lesson 08](lesson:08#step-4), Step 4: the order a triangle's corners come in on the screen is its
@@ -117,14 +117,14 @@ normal is within the half-angle a of the [[axis]], so all of them face away when
 of the [[view]]: when `dot(axis, view)` is above cos(90 - a). The cosine of 90 degrees minus an angle is the sine of
 the angle (cos 60 and sin 30 are both 0.5), so the cutoff is sin(a). The program has the cosine c, and sin(a) is
 `sqrt(1 - c * c)`, as a sine squared plus its cosine squared is 1. With a half-angle of 90 degrees or more, 90 - a
-leaves no angle to be under: no [[view]] can show that every triangle faces away, and the cutoff is 1, the most a dot
+leaves no angle to be under: no [[view]] can show that every triangle faces away. The cutoff is then 1, the most a dot
 of two vectors of length 1 can be.
 
-The test takes one direction for the whole mesh, as Step 2's camera looked along (0, 0, 1) everywhere; a perspective
+The test takes one direction for the whole mesh, as Step 2's camera looked along (0, 0, 1) everywhere. A perspective
 camera looks at each meshlet along a direction of its own, which this lesson does not test.
 
 The table is worked out on the CPU, from the same triangles, by the program's own copy of the cone that Step 9 asks of
-you; what is measured is that it agrees with Step 2's pixels. Its last column is the same test with the sine taken
+you. What is measured is that it agrees with Step 2's pixels. Its last column is the same test with the sine taken
 whatever the half-angle:
 
 @terminal renders/make.out 11-27
@@ -150,9 +150,9 @@ out less.
 ## Step 5 · What the framework decides {background}
 
 - **The cut**: triangles in order, a new meshlet when the next would pass either limit, each meshlet's map of local
-  indices starting empty; nothing at all for limits a byte cannot index, or too small for one triangle.
-- **The check of a cut**: every meshlet within its limits and its ranges within the build's arrays, every local index
-  within its own list, every vertex within the mesh, and the triangles given back exactly; each problem said with its
+  indices starting empty. Nothing for limits a byte cannot index, or too small for one triangle.
+- **The check of a cut**: every meshlet within its limits, its ranges within the build's arrays, every local index
+  within its own list, every vertex within the mesh, and the triangles given back exactly. Each problem said with its
   numbers, and nothing read past an array.
 - **The cone**: the [[axis]], the cutoff, 1 whenever the normals span a hemisphere or more, or cancel out; and the test,
   strictly greater, so a meshlet edge-on is kept.
@@ -185,9 +185,12 @@ The report writes `Vec3` for `std::array<float, 3>`, the type in Step 9's two si
 ## Step 7 · The cut {think sim=7} `MeshletBuild BuildMeshlets(const std::vector<uint32_t>& indices, uint32_t maxVertices, uint32_t maxTriangles);`
 
 `BuildMeshlets` cuts an index list into meshlets, as Step 1 cut the strip. It returns a `MeshletBuild`, given in the
-header: `meshlets`, each a `Meshlet` of four numbers, `vertexOffset` and `vertexCount` into `vertices`,
-`triangleOffset` and `triangleCount` into `triangles`, counted in triangles; `vertices`, every meshlet's own list of
-mesh vertices, one list after another; and `triangles`, three local indices a triangle, one byte each.
+header:
+
+- `meshlets`, each a `Meshlet` of four numbers: `vertexOffset` and `vertexCount` into `vertices`, `triangleOffset` and
+  `triangleCount` into `triangles`, counted in triangles.
+- `vertices`, every meshlet's own list of mesh vertices, one list after another.
+- `triangles`, three local indices a triangle, one byte each.
 
 One new thing: the open meshlet's *map*, from mesh vertex to local index. After meshlet 0 of the strip it holds 0 to 0,
 2 to 1, 1 to 2, 3 to 3, 4 to 4 and 5 to 5. Meshlet 1's map starts empty, so vertex 4 gets local index 0 there.
@@ -275,8 +278,8 @@ p = ValidateMeshlets(b, strip, 10u, 64u, 4u);                           // p: tw
 **The contract.** One line per problem: each meshlet's limits, ranges, local indices and vertices, then the triangles
 given back against `indices`; none for a right build. A meshlet with a range past its array is read no further.
 
-The words of each line are in the header's "What to check". More cases, each a test's (the trace's two meshlets, or the
-strip cut at 64 and 124 into one meshlet of 10 vertices and 8 triangles):
+The words of each line are in the header's "What to check". More cases, each a test's (the two meshlets of the trace,
+or the strip cut at 64 and 124 into one meshlet of 10 vertices and 8 triangles):
 
 | The build, changed | The lines, in order |
 |---|---|
@@ -301,7 +304,7 @@ A: "meshlet 0: 6 vertices, more than 4" and "meshlet 1: 6 vertices, more than 4"
 Q: Meshlet 1's `vertexOffset` set to 4294967295, the sum taken in 32 bits. What happens?
 A: 4294967295 + 6 wraps round to 5, under 12, so the range looks right and the walk reads far past `vertices`. In 64 bits it is 4294967301: "meshlet 1: 6 vertices from 4294967295, past the build's 12". No test has offsets that large: checked only by reading.
 Q: A meshlet out of range read anyway, with no `continue`. What does the ranges test see?
-A: The test gives the arrays spare room, so the read stays in memory the vector owns and nothing crashes; the line "the meshlets hold 4 triangles, the mesh 8" is missing, and the test says "meshlet 1 was read, though its triangles pass the build's" (`renders/keep_ranges_unchecked.txt`). The read is still past the vector's size, which C++ does not define.
+A: The test gives the arrays spare room, so the read stays in memory the vector owns and nothing crashes. The line "the meshlets hold 4 triangles, the mesh 8" is missing, and the test says "meshlet 1 was read, though its triangles pass the build's" (`renders/keep_ranges_unchecked.txt`). The read is still past the vector's size, which C++ does not define.
 
 **Write** `ValidateMeshlets`.
 
@@ -329,8 +332,8 @@ A triangle lost, or two indices swapped, passes every check of one meshlet. What
 `ComputeCone` takes one meshlet's triangle normals, each of length 1, and returns its `NormalCone`: Step 3's [[axis]],
 and the `cutoff` that `ConeCulled` compares with. `ConeCulled` says whether the meshlet faces entirely away along
 `viewDir`, a direction from the camera into the scene. The header's default `NormalCone`, [[axis]] (0, 0, 1) and
-cutoff 1, is the cone that cannot be tested: a dot of two vectors of length 1 is at most 1 (in exact arithmetic: the
-Deeper box below has a rounded case).
+cutoff 1, is the cone that cannot be tested: a dot of two vectors of length 1 is at most 1. That holds in exact
+arithmetic; the Deeper box below has a rounded case.
 
 ```
 std::vector<std::array<float, 3>> flat = {{0, 0, 1}, {0, 0, 1}};   // two triangles facing away
@@ -448,7 +451,7 @@ caught: a bad local index left out of the triangles given back, which no test te
 @end
 
 @box At work
-Meshlet builders in use, such as the meshoptimizer library's, do more than walk the triangles in order: they choose each
+Meshlet builders in use, such as the meshoptimizer library's, do more than walk the triangles in order. They choose each
 next triangle to keep a meshlet's vertices shared and its normals close, so the cones stay narrow. The cone test then
 usually runs in the task shader beside a frustum test and an occlusion test, each meshlet's bounds and cone uploaded
 beside its vertex and triangle ranges.

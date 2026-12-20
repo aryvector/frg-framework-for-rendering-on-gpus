@@ -20,7 +20,7 @@ Measured first, on the course's GPU: a frame of five compute passes, planned, ea
 run; then the same plan with an output's life ending at its last write. Then `FramePlan.cpp`: the passes that run, the
 plan, and a check of the plan that works its lives out again.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -36,9 +36,9 @@ needs and how long each resource lives; Lesson 94 put targets in memory by their
 one plan for the frame, and adds what only the whole frame knows.
 
 **Where it sits.** A *pass* is one piece of a frame's work, and a *resource* an image or buffer it reads or writes,
-named by a number ([Lesson 65](lesson:65#step-1), Step 1). In FRG a pass is a `PassDescription`: a name and a list of
-`ResourceUse`, each a resource's number and an `Access`: `Read`, `Write`, or `ReadWrite` (reads what is there and
-writes back, as blending does). This lesson's frame, five compute passes:
+named by a number ([Lesson 65](lesson:65#step-1), Step 1). In FRG a pass is a `PassDescription`, a name and a list of
+`ResourceUse`. Each entry is a resource's number and an `Access`: `Read`, `Write`, or `ReadWrite` (reads what is there
+and writes back, as blending does). This lesson's frame, five compute passes:
 
 ```
 std::vector<PassDescription> frame = {
@@ -71,13 +71,12 @@ legend kept. The measuring program plans it with its own copy of this lesson's p
 side-effect pass and no history; the lines "the order" and "slots" are what that copy worked out. A *slot* is a block
 of memory that resources whose lives do not meet use in turn ([Lesson 65](lesson:65#step-5), Step 5). The memory is
 shared for real: one allocation a slot, each image bound at offset 0 of its slot's. Then the passes run, each a
-*dispatch* of its compute shader ([Lesson 55](lesson:55#step-1), Step 1), with a barrier after each: a command that
-makes the next dispatch wait for the writes before it ([Lesson 26](lesson:26#step-2), Step 2). Then the scene is read
-back.
+*dispatch* of its compute shader ([Lesson 55](lesson:55#step-1), Step 1). A barrier follows each: a command that makes
+the next dispatch wait for the writes before it ([Lesson 26](lesson:26#step-2), Step 2). Then the scene is read back.
 
-Validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), its synchronization validation on
-([Lesson 26](lesson:26#step-2), Step 2: it reports a hazard where nothing orders a read or write after an earlier
-write), shader reads and writes included. The program's own messenger takes the layer's errors only and lets each
+Validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), its synchronization validation on,
+shader reads and writes included. It reports a hazard where nothing orders a read or write after an earlier write
+([Lesson 26](lesson:26#step-2), Step 2). The program's own messenger takes the layer's errors only and lets each
 reported call go on; "the layer: nothing" means no error (`renders/measure98.cpp`, built and run by
 `renders/make.py`; its output is `renders/make.out`):
 
@@ -88,7 +87,7 @@ the scene and the legend, both outputs, live to the end. No two of the four can 
 scene came out right: in each of its 16384 pixels, no channel more than 1 away (of 0 to 255) from what the combine
 pass should write.
 
-262144 bytes over four slots is 65536 an image: 128 × 128 pixels × 4 bytes (arithmetic: the program prints only the
+262144 bytes over four slots is 65536 an image: 128 × 128 pixels × 4 bytes (arithmetic; the program prints only the
 totals). This was not run on a real GPU, which may ask for more bytes an image.
 
 ## Step 3 · Measured: an output dead at its last write {background}
@@ -116,9 +115,9 @@ it: a "must" broken, with no error from layer 1.4.357 for that either.
 @end
 
 The same program with the barrier after each pass left out (`renders/control.out`) got, in each case, two reports from
-layer 1.4.357, both `SYNC-HAZARD-READ-AFTER-WRITE`, at a dispatch that reads an image an earlier dispatch wrote;
+layer 1.4.357, both `SYNC-HAZARD-READ-AFTER-WRITE`, at a dispatch that reads an image an earlier dispatch wrote.
 `renders/control.words.out` keeps the first one's words: "READ_AFTER_WRITE hazard detected". So the layer sees a
-missing barrier, and only a check of the plan can say this plan is wrong.
+missing barrier, and only a check of the plan can say it is wrong.
 
 ## Step 4 · The walk back, one rule again, one new {background}
 
@@ -140,7 +139,7 @@ The debug pass reads the gradient, which is needed, and is still culled: only a 
 
 The rule again: writes out first, then reads in. It decides one case, a pass that declares a read and a write of one
 resource: an in-place [[filter]], such as a blur of the lit image into itself. Out first, then in, and the lit image is
-needed from before the blur, so the pass that made it runs; the other way round, that pass is culled and the blur reads
+needed from before the blur, so the pass that made it runs. The other way round, that pass is culled and the blur reads
 an image nothing wrote:
 
 @figure walk
@@ -184,8 +183,8 @@ std::vector<uint32_t> forced = LivePasses(frame, {3u, 4u}, {2u});   // forced: 0
 std::vector<uint32_t> none = LivePasses(frame, {}, {});             // none: empty. nothing kept, nothing forced
 ```
 
-**The contract.** From the last pass back, the set starting as `outputs`: a pass is live when it is in
-`sideEffectPasses` or writes a resource in the set; a live pass takes out its `Write`s, then puts in its `Read`s and
+**The contract.** From the last pass back, the set starting as `outputs`, a pass is live when it is in
+`sideEffectPasses` or writes a resource in the set. A live pass takes out its `Write`s, then puts in its `Read`s and
 `ReadWrite`s. The live passes' numbers come back in declaration order; with none, an empty list.
 
 More cases, each a test's:
@@ -436,9 +435,9 @@ On the GPU: images placed by the frame's plan keep the outputs the passes wrote 
 so.
 
 @details Deeper: what these tests catch
-Of 37 small changes to the [[reference]] FRG's code for this lesson, one aimed at each rule of Steps 7 to 9 or more, all
-37 were seen by these tests (`renders/mutations.py`, run with cl; its output `renders/mutations.out`, 21 tests in each
-run: the 17 here and the 4 of TestCraft.cpp, linked into every run). The two that go on past a plan of the wrong
+Of 37 small changes to the [[reference]] FRG's code for this lesson, one or more aimed at each rule of Steps 7 to 9,
+these tests saw all 37 (`renders/mutations.py`, run with cl). Its output is `renders/mutations.out`; each run had 21
+tests: the 17 here and the 4 of TestCraft.cpp, linked into every run. The two that go on past a plan of the wrong
 shape are Step 9's: built normally, a test failed; built as `sanitize` mode builds, AddressSanitizer stopped the run.
 Left unchecked, a pass of the order that the frame lacks is read past the end of the passes: its test is reported
 as `CRASHED`, and the run goes on.

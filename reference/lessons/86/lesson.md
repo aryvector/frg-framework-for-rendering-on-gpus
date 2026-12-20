@@ -16,16 +16,15 @@ the second frame on. Before you open a hint, say what the culling shader does to
 
 @outcome
 Culling what is on the screen but hidden behind something nearer, twice over, on your framework, and `RunApps` checks
-both. App A draws a wall, builds a pyramid of the wall's depth with a compute shader, each level a quarter of the one
-below, and asks it about every building of a city behind the wall, with at most four reads a building: is anything here
-farther than this building's nearest point? The buildings it culls are drawn as red stripes through the wall. App B asks
-the rasteriser about the same city: each building is drawn inside two occlusion queries, coloured by the share of its
-samples that are seen, and skipped on the GPU when none is. Measured first, on the course's GPU: a pyramid that
-keeps the
-farthest depth of each four texels and one that keeps the nearest; which level a test reads; the comparison turned
-round; and the barriers between the levels left out.
+both. App A draws a wall and builds a pyramid of the wall's depth with a compute shader, each level a quarter of the
+one below. It asks the pyramid about every building of a city behind the wall, with at most four reads a building: is
+anything here farther than this building's nearest point? The buildings it culls are drawn as red stripes through the
+wall. App B asks the rasteriser about the same city: each building is drawn inside two occlusion queries, coloured by
+the share of its samples seen, and skipped on the GPU when none is. Measured first, on the course's GPU: a pyramid
+that keeps the farthest depth of each four texels, and one that keeps the nearest. Then which level a test reads, the
+comparison turned round, and the barriers between the levels left out.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -40,22 +39,28 @@ Lesson 85 left out what is off the screen. Most of what a dense scene hides is o
 a wall, a hill, a building. The depth buffer knows what is in front, but an object that covers a large part of the
 screen covers thousands of its texels: thousands of reads to test one object, every frame.
 
-A **depth pyramid** answers with a few reads. Level 0 is the depth buffer; each texel of level 1 stands for 2 by 2
+A **depth pyramid** answers with a few reads. Level 0 is the depth buffer. Each texel of level 1 stands for 2 by 2
 texels of level 0, each of level 2 for 2 by 2 of level 1, and so on to one texel. Lesson 29 made a mip level from the
-one below by averaging four texels; here each texel keeps one of the four depths instead, because an average of a near
+one below by averaging four texels. Here each texel keeps one of the four depths instead, because an average of a near
 depth and a far one is a depth nothing is at. Which of the four it keeps is Step 2's measurement.
 
-An object is then tested at one level: the finest at which its rectangle covers no more than two texels each way,
-so at most four reads. It is culled when it is behind every depth those texels hold.
+An object is then tested at one level: the finest at which its rectangle covers at most two texels each way, so at
+most four reads. It is culled when it is behind every depth those texels hold.
 
 Steps 2 to 4 measure a small pyramid, in a program of plain Vulkan (`renders/measure86.cpp`). One workgroup builds the
-whole pyramid in its shared memory, from a 32 by 32 depth buffer the shader makes itself: an **occluder** (a nearer
-thing whose depth hides what is behind it) at depth 0.3 over texels 8 to 23, with a hole of 2 by 2 texels in its
-middle, and the far plane, 1.0, around it. Six objects are tested: A
-and E behind the occluder, B in front of it, C behind it but partly over the hole, D in the open, and F behind the
-occluder just beside the hole. C is placed so that the first of the texels its test reads holds only the occluder (Step
-3); F so that every texel it covers is occluder, while the texels of its level take in the hole beside it (Steps 2 and
-3). The program's shader, in order:
+whole pyramid in its shared memory, from a 32 by 32 depth buffer the shader makes itself. The buffer holds an
+**occluder** (a nearer thing whose depth hides what is behind it) at depth 0.3 over texels 8 to 23, with a hole of 2
+by 2 texels in its middle. The far plane, 1.0, is around it. Six objects are tested:
+
+- A and E behind the occluder;
+- B in front of it;
+- C behind it but partly over the hole;
+- D in the open;
+- F behind the occluder just beside the hole.
+
+C is placed so that the first texel its test reads holds only the occluder (Step 3). F is placed so that every texel
+it covers is occluder, while the texels of its level take in the hole beside it (Steps 2 and 3). The program's shader,
+in order:
 
 @figure shader
 
@@ -76,14 +81,14 @@ and the occluder is nearer. The six objects against each pyramid:
 
 Against the farthest, A and E were culled and the other four kept. Against the nearest, C was culled as well, though
 it can be seen through the hole, and so was F. A region with any far depth in it has something visible through it,
-and only the farthest of its depths says so: culling with it may keep an object that is hidden, and never culls one
-that is seen. F is the first: it is hidden, every texel it covers is the occluder's, but two of its four level-1 texels
-stand for 2 by 2 texels that take in the hole beside it, and so hold 1.0, the farthest of the four. It is kept.
+and only the farthest of its depths says so. Culling with the farthest may keep a hidden object, and never culls one
+that is seen. F is the first. It is hidden: every texel it covers is the occluder's. But two of its four level-1
+texels stand for 2 by 2 texels that take in the hole beside it, and so hold 1.0, the farthest of the four. It is kept.
 
 ## Step 3 · Measured: which level, and which way round {background}
 
-Every object tested at the top level, then at level 0, reading every texel it covers; then the comparison turned
-round; and last, one texel read at the right level, the rectangle's first, instead of every texel it covers there:
+Every object tested at the top level, then at level 0, reading every texel it covers. Then the comparison turned
+round. Last, one texel read at the right level, the rectangle's first, instead of every texel it covers there:
 
 @terminal renders/make.out 46-69
 
@@ -96,7 +101,7 @@ nothing is behind that. At level 0, every texel an object covers, up to 16 reads
 answer, and the other five verdicts were Step 2's. So the pyramid's level gave the same answer as the exact test for
 five objects, for a quarter of the reads, and for F kept what the exact test culls: never the other way. Turned round,
 every verdict was the opposite one: the occluded objects drawn and the visible ones culled. With one texel read, C was
-culled: of its four texels at level 1, two take in the hole and hold 1.0, but the first, (6, 7), stands for texels 12
+culled. Of its four texels at level 1, two take in the hole and hold 1.0. But the first, (6, 7), stands for texels 12
 and 13 across and 14 and 15 down, all occluder, and holds 0.3. The other five verdicts were right: F's first texel, (8,
 7), takes in the hole, and each of the other objects' texels at level 1 holds one depth.
 
@@ -109,29 +114,32 @@ that had any:
 
 @terminal renders/make.out 70-149
 
-The counts changed from run to run in both cases, and they change again each time the program is run: this page shows
+The counts changed from run to run in both cases, and change again each time the program is run: this page shows
 one run on this machine. A texel read before another invocation had written it read 0 (shown as 0), the nearest depth
 there is, or another value (shown as ?), whatever the shared memory held. With no barrier at all (case 8), B, in
 front of the occluder, and C, seen through the hole, read 0, which hides everything, and were culled. With the barrier
-after level 0 only (case 7), level 1 was right at the end of the run (0 texels wrong), yet the tests read it before it
-was finished: B read 0 and was culled, and A and E, behind the occluder, read values that are no depth at all, which
-hide nothing, and were kept. Shared memory starts undefined, so on another GPU such a read may give anything.
+after level 0 only (case 7), level 1 was right at the end of the run (0 texels wrong). Yet the tests read it before it
+was finished. B read 0 and was culled, and A and E, behind the occluder, read values that are no depth, which hide
+nothing, and were kept. Shared memory starts undefined, so on another GPU such a read may give anything.
 
 The validation layer, 1.4.357, reported nothing: each case ends with "the layer: nothing", the count of reports that
 reached the program's own messenger, which lets every call go on (it answers `VK_FALSE`). This program runs the layer
 with its default checks, synchronization validation off. Step 6's runs a20 and a25 leave [[barriers]] out of the app's
-tree with synchronization validation on (`RunApps` turns it on): a20 fails a check of the picture in each of its three
-runs, a25 in two of its three, and the layer reports nothing in any of them. The likely reason, not measured: a
+tree with synchronization validation on (`RunApps` turns it on). a20 fails a check of the picture in each of its three
+runs, a25 in two of its three. The layer reports nothing in any of them. The likely reason, not measured: a
 `barrier()` is the shader's own, inside one dispatch, and the layer's synchronization checks look at commands, not
-inside a shader. So a run that comes out right does not show that the [[barriers]] are there: only reading the shader
+inside a shader. So a run that comes out right does not show the [[barriers]] are there: only reading the shader
 does.
 
 ## Step 5 · Two apps: one city, asked twice {background}
 
-Both apps draw the same scene, given in their READMEs: a wall 5 high with a gate in it, seen from in front, and a city
-of 24 buildings: 22 behind the wall, a palace far behind those, and a sentry box in front, beside the gate. The ground
-and the wall are the occluders: drawn first, their depth is what hides a building or does not. Both apps answer one
-question for every building, can any of it be seen?, and each draws what it found.
+Both apps draw the same scene, given in their READMEs:
+
+- a wall 5 high with a gate in it, seen from in front;
+- a city of 24 buildings: 22 behind the wall, a palace far behind those, and a sentry box in front, beside the gate.
+
+The ground and the wall are the occluders: drawn first, their depth is what hides a building or does not. Both apps
+answer one question for every building, can any of it be seen?, and each draws what it found.
 
 **App A asks a pyramid.** A renderer's pyramid differs from the one Steps 2 to 4 measured in three ways, and App A has
 all three.
@@ -140,8 +148,8 @@ all three.
   half the one before), `R32_SFLOAT`, one depth a texel. A shader writes a level through a view of that level alone,
   and reads any level by its number.
 - **It is too large for one workgroup.** Level 0 is 256 by 256 texels, half the depth buffer each way. So every group of
-  8 by 8 invocations makes one 8 by 8 piece of a level from the image below it, and then, by a tree in its shared
-  memory ([Lesson 58](lesson:58#step-2), Step 2), the 4 by 4, 2 by 2 and 1 by 1 pieces of the next three levels over
+  8 by 8 invocations makes one 8 by 8 piece of a level from the image below it. Then, by a tree in its shared memory
+  ([Lesson 58](lesson:58#step-2), Step 2), it makes the 4 by 4, 2 by 2 and 1 by 1 pieces of the next three levels over
   the same ground. One dispatch makes four levels; a second, which reads the last of them, makes four more: 256 down
   to 2.
 - **What it tests is a box in a scene.** A building's rectangle on the screen and its nearest depth come from the eight
@@ -149,33 +157,38 @@ all three.
 
 @figure frame_a
 
-The test itself is Step 3's: the finest level at which the rectangle spans at most two texels each way, every texel it
-touches there, and culled when the building's nearest depth is behind the farthest depth read. Three buildings show
-what that does on this picture:
+The test itself is Step 3's: the finest level at which the rectangle spans at most two texels each way, and every
+texel it touches there. A building is culled when its nearest depth is behind the farthest depth read. Three buildings
+show what that does on this picture:
 
 @figure rectangles
 
-The rectangles, levels and depths in the figure are worked out by `renders/model.py` (Python with numpy), a model of
-the scene on the CPU
-written apart from the apps: a ray through each pixel's centre for the occluders' depth, the pyramid of the farthest
-depths, and Step 3's test. Its whole answer, then what the finished App A logged (everything the comparison
+The rectangles, levels and depths in the figure are worked out by `renders/model.py` (Python with numpy). It is a
+model of the scene on the CPU, written apart from the apps:
+
+- a ray through each pixel's centre for the occluders' depth;
+- the pyramid of the farthest depths;
+- Step 3's test.
+
+Its whole answer, then what the finished App A logged (everything the comparison
 printed is in `renders/versus.out`):
 
 @terminal renders/versus.out 1-32
 
 The pyramid on the GPU gave the model's verdict for every building: 18 kept, and the same six culled. On the picture,
-the buildings it kept are drawn with the depth test, so the wall hides of them what it hides; the six it culled are
+the buildings it kept are drawn with the depth test, so the wall hides of them what it hides. The six it culled are
 drawn as red stripes with no depth test, through the wall, so every verdict can be seen. Three panels along the bottom
 show levels 2, 4 and 6 of the pyramid.
 
 **App B asks the rasteriser.** The same occluders are drawn first. Then each building is drawn twice, each draw alone
 inside an occlusion query ([Lesson 81](lesson:81#step-2), Step 2): once tested against the occluders' depth, once not
-tested at all. Neither draw writes anything. The first query counts the building's samples that are seen, the second
+tested. Neither draw writes anything. The first query counts the building's samples seen, the second
 all its samples, and the two together say what share of it is seen. Two readers use the counts. The CPU reads them at
 the start of the next frame ([Lesson 81](lesson:81#step-10), Step 10) and colours each building, and its tile on a
 heat map, by that share. The GPU copies the first count into a predicate in the same frame
-([Lesson 84](lesson:84#step-10), Step 10), and each building's draw, and its tile's, is inside a condition on it: a
-building of which no sample is seen is skipped, and drawn as blue stripes instead, inside the same condition inverted.
+([Lesson 84](lesson:84#step-10), Step 10). Each building's draw, and its tile's, is inside a condition on that
+predicate. A building of which no sample is seen is skipped, and drawn as blue stripes instead, inside the same
+condition inverted.
 
 @figure frame_b
 
@@ -186,7 +199,7 @@ building of which no sample is seen is skipped, and drawn as blue stripes instea
 @terminal renders/versus.out 33-38
 
 The pyramid culled 6 buildings; the queries found 10 with no sample seen. The four between, buildings 0, 1, 13 and 19,
-are hidden, and the pyramid kept them: each is tested at a level whose texels take in something far, the sky above the
+are hidden, and the pyramid kept them. Each is tested at a level whose texels take in something far: the sky above the
 wall for 0 and 1 (the figure's amber rectangle is building 1), the gate beside them for 13 and 19. That is Step 2's
 object F at the size of a city. The pyramid's test is **conservative**: it may keep what is hidden, and it never culls
 what is seen. All 14 buildings the queries saw are among the 18 the pyramid kept.
@@ -199,16 +212,16 @@ With the wall 9 high, the same two apps (`--wall 9`):
 
 Four of the five towers (4, 7, 12 and 17) are hidden now; the tallest, 20, still shows above the wall. The queries
 see 10 buildings. The pyramid still keeps 17. A tower's rectangle reaches from the ground to above where the wall used
-to end, so it is tested at level 7, where a texel is 256 pixels wide, and those texels still take in the sky above the
+to end, so it is tested at level 7. There a texel is 256 pixels wide, and those texels still take in the sky above the
 taller wall. Only building 0 changed its verdict. The model agrees with the pyramid, building by building, and with the
-queries: its counts are the pixels of each building a ray through the pixel's centre finds, and the queries' counts
-are those, to within one sample.
+queries. Its counts are the pixels of each building a ray through the pixel's centre finds; the queries' counts are
+those, to within one sample.
 
 What each way costs. The pyramid is three dispatches whatever the number of buildings, and at most four reads a
 building; what it gives up is the buildings it cannot prove hidden. The queries are exact for the depth they were
 tested against, and cost a draw a building (here two, for the share; a renderer draws the building's bounding box,
-once); the CPU has their answer a frame late, and the GPU can use it in the same frame only as a predicate, which skips
-the draw's work on the GPU and not the recording of it. Neither app lets one building hide another: both test against
+once). The CPU has their answer a frame late. The GPU can use it in the same frame only as a predicate, which skips
+the draw's work on the GPU, not the recording of it. Neither app lets one building hide another: both test against
 the ground and the wall alone, so both answers are about the same depth buffer.
 
 ## Step 6 · Measured: how a mistake shows {background}
@@ -280,11 +293,16 @@ tile.
 The Lesson column says which lesson each mistake belongs to: this one (86), or an older one the apps use; run a17 is
 Lesson 55's rounding of the groups. Every check of both apps fails for at least one mistake aimed at it.
 
-Six mistakes pass, and nothing the learner runs catches them: the farthest corner's depth (a07: no building of this
-scene stands across the wall), no barrier between the two dispatches (a11), `levels[k]` (a14: a rule of the SPIR-V the
-layer does not check here), the mipmap mode linear (a35: every level asked for is a whole number), no `PRECISE` (b10:
-the course's GPU counts exactly either way), and the buildings outside any condition (b38: a hidden building is hidden
-whether its draw is skipped or not). Each is said again where its code is written.
+Six mistakes pass, and nothing the learner runs catches them:
+
+- the farthest corner's depth (a07: no building of this scene stands across the wall);
+- no barrier between the two dispatches (a11);
+- `levels[k]` (a14: a rule of the SPIR-V the layer does not check here);
+- the mipmap mode linear (a35: every level asked for is a whole number);
+- no `PRECISE` (b10: the course's GPU counts exactly either way);
+- the buildings outside any condition (b38: a hidden building is hidden whether its draw is skipped or not).
+
+Each is said again where its code is written.
 
 The three mistakes of the shared memory, a20, a22 and a25, are races: what an invocation reads depends on which
 invocations of its group got there first. Each was run three times, the last two at the end of the output. a20 failed
@@ -305,22 +323,26 @@ culled buildings are App B's ten hidden ones. That is what the pyramid's four re
 | `Apps/86a/Source/` (new) | `main.cpp`, `Rampart.hpp`, `Rampart.cpp`, `Shaders/scene.vert`, `Shaders/scene.frag`, `Shaders/pyramid.comp`, `Shaders/panel.vert`, `Shaders/panel.frag`, `Shaders/cull.comp` | 8 to 13 |
 | `Apps/86b/Source/` (new) | `main.cpp`, `Lookout.hpp`, `Lookout.cpp`, `Shaders/scene.vert`, `Shaders/scene.frag`, `Shaders/tile.vert`, `Shaders/tile.frag` | 14 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, the scene with every number, the options, the
-checks, and one block of code to copy, the table of the 24 buildings, which the checks depend on) and `expected.spec`
-(the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
-one frame, `Cleanup` runs once after the last, and `main.cpp` is the one line that runs it. The scene's meshes and
+Given, for each app:
+
+- `README.md`, the whole assignment: what it draws, the scene with every number, the options, the checks, and one
+  block of code to copy, the table of the 24 buildings, which the checks depend on;
+- `expected.spec`, the checks.
+
+Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+one frame, and `Cleanup` runs once after the last. `main.cpp` is the one line that runs it. The scene's meshes and
 matrices come from the framework's Common module (`Common/Shapes.hpp`, `Common/Maths.hpp`), which is shipped with it
 and has no lesson. Each app also uses two older lessons, where it needs them:
 
-- App A uses [Lesson 58](lesson:58) (a reduction by a tree in shared memory, a `barrier()` after every step: here the
-  tree keeps the farthest of four depths, and each of its steps is a level of the pyramid) and
-  [Lesson 29](lesson:29) (a chain of levels, each half the one before; a level read by its number with `textureLod`,
-  through a sampler that does not clamp the level away).
-- App B uses [Lesson 81](lesson:81) (occlusion queries: a pool, each query begun and ended round one draw, with
-  `PRECISE`; read a frame later, with each query's availability; `IsVisible`) and [Lesson 84](lesson:84) (conditional
-  rendering: a predicate copied on the GPU from a query's count, and draws inside a condition on it, as it is and
-  inverted).
+- App A uses [Lesson 58](lesson:58): a reduction by a tree in shared memory, a `barrier()` after every step. Here the
+  tree keeps the farthest of four depths, and each of its steps is a level of the pyramid. It also uses
+  [Lesson 29](lesson:29): a chain of levels, each half the one before; a level read by its number with `textureLod`,
+  through a sampler that does not clamp the level away.
+- App B uses [Lesson 81](lesson:81), occlusion queries: a pool, each query begun and ended round one draw, with
+  `PRECISE`; read a frame later, with each query's availability; `IsVisible`. It also uses [Lesson 84](lesson:84),
+  conditional rendering: a predicate copied on the GPU from a query's count, and draws inside a condition on it, as it
+  is and inverted.
 
 `RunApps.bat 86` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 86a` runs App A alone. Run it before writing anything:
@@ -346,9 +368,9 @@ once.
 The framework owns the command line, the log, the device, the target and the frame loop. `main.cpp` hands the class
 to `FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and `ExecuteIteration` once a frame,
 then `Cleanup` ([Lesson 37](lesson:37#step-21), Step 21). `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) runs
-named steps in order and logs the first that fails; the first is `CreateDevice` ([Lesson 37](lesson:37#step-16), Step
-16), given a `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) that asks for a queue family that can draw.
-The target is in `UNDEFINED` at the start of every frame, so what it held is gone; `TransitionImage`
+named steps in order and logs the first that fails. First comes `CreateDevice` ([Lesson 37](lesson:37#step-16),
+Step 16), given a `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) that asks for a queue family that can
+draw. The target is in `UNDEFINED` at the start of every frame, so what it held is gone. `TransitionImage`
 ([Lesson 26](lesson:26#step-14), Step 14) [[moves]] it to a layout a clear may write in, and works out the barrier from
 the two layouts. `FinalLayout()` is the layout the framework captures the target from.
 
@@ -391,10 +413,10 @@ glm::vec4 wall = camera * glm::vec4(0.f, 2.2f, 0.5f, 1.f);    // the wall's fron
 float wallDepth = wall.z / wall.w;                            // 0.7677: less than 0.8926, nearer
 ```
 
-**The contract.** `"city"` returns `InvalidArgument` unless the target is 512 by 512 and `--wall` is from 3.5 to 12,
-then makes the boxes', the cube's vertices' and its indices' buffers and the matrix; `"depth"` a `D32_SFLOAT` image of
-the target's size; `"city set"` the set, the boxes at binding 0; `"scene pipelines"` the pipeline. Each frame draws all
-37 boxes, depth cleared to 1, tested `LESS` and written.
+**The contract.** `"city"` returns `InvalidArgument` unless the target is 512 by 512 and `--wall` is from 3.5 to 12.
+Then it makes the buffers of the boxes, the cube's vertices and its indices, and the matrix. `"depth"` makes a
+`D32_SFLOAT` image of the target's size; `"city set"` the set, the boxes at binding 0; `"scene pipelines"` the
+pipeline. Each frame draws all 37 boxes, depth cleared to 1, tested `LESS` and written.
 
 `Perspective` times `LookAt` (`Common/Maths.hpp`) is the camera: 50 degrees, which `Perspective` takes in radians,
 near 4, far 48. Depth comes out 0 at the near plane and 1 at the far one, and `Perspective` turns y over, so up in the
@@ -402,14 +424,17 @@ world is up on the target. The vertex shader reads box `gl_InstanceIndex` ([Less
 the buffer: one draw of 37 [[instances]], each the same cube. The draw takes a count and a first [[instance]] from the
 start, because Step 10 draws the occluders and the buildings apart.
 
-The pieces, each from its lesson: `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a buffer holding given
-data in one call; `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19) the depth image with its view; a
-`DescriptorAllocatorBuilder` ([Lesson 30](lesson:30#step-17), Step 17), a set [[layout]] and `DescriptorWriter`
-([Lesson 31](lesson:31#step-11), Step 11) the set; `GraphicsPipelineBuilder` ([Lesson 21](lesson:21#step-14), Steps 14
-to 24) the pipeline, with the depth test of [Lesson 21](lesson:21#step-19), Step 19. The fragment shader is the
-README's:
-the box's colour times the light on its face, and on a building's walls a grid of windows; the alpha of a box's colour
-says whether it is a building.
+The pieces, each from its lesson:
+
+- `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19) makes a buffer holding given data in one call;
+- `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19) the depth image with its view;
+- a `DescriptorAllocatorBuilder` ([Lesson 30](lesson:30#step-17), Step 17), a set [[layout]] and `DescriptorWriter`
+  ([Lesson 31](lesson:31#step-11), Step 11) the set;
+- `GraphicsPipelineBuilder` ([Lesson 21](lesson:21#step-14), Steps 14 to 24) the pipeline, with the depth test of
+  [Lesson 21](lesson:21#step-19), Step 19.
+
+The fragment shader is the README's: the box's colour times the light on its face, and on a building's walls a grid of
+windows. The alpha of a box's colour says whether it is a building.
 
 | Box | What | Its alpha |
 |---|---|---|
@@ -428,7 +453,7 @@ A: Nothing is drawn: no depth is less than 0. Steps 10 and 12 read this depth, s
 
 **Also required.** The allocator with room for three sets (this one and Step 10's two), and in each set two
 `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER`, one `VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER` and four
-`VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, each named with `SetDescriptorsPerSet`: Steps 10 to 12 fill them, and the builder
+`VK_DESCRIPTOR_TYPE_STORAGE_IMAGE`, each named with `SetDescriptorsPerSet`. Steps 10 to 12 fill them, and the builder
 allows one storage image a set unless it is told. Attributes 0 and 1 only, the cube's position and normal: its texture
 coordinate is not read (checked only by reading). The target and the depth buffer in their attachment layouts while
 they are drawn into, the target left in `FinalLayout()`. The option `"wall"`, 5 by default, added in the constructor.
@@ -464,12 +489,12 @@ drawn here for one group:
 
 At step k, for k = 1, 2, 3, the stride is 2 to the power k - 1: 1, 2, 4. The invocations whose cell is a multiple of
 twice the stride each way keep the farthest of their own slot and the slots a stride to the right, 8 strides below,
-and both, write it back into their slot, and write it into level k at their texel shifted right by k. After step 1,
-16 values are a 4 by 4 piece of the next level; after step 2, 4 values; after step 3, one. In Lesson 58 only the
-last value mattered, so the strides could run from large to small; here each
-step's values are a level, so each step must leave the farthest of a square, 2, 4, then 8 texels wide. Each step reads
-slots other invocations wrote in the step before, so a `barrier()` follows the first write and every step, outside the
-`if`: every invocation of the group must reach the same `barrier()` ([Lesson 57](lesson:57#step-3), Step 3).
+and both. They write it back into their slot, and into level k at their texel shifted right by k. After step 1, 16
+values are a 4 by 4 piece of the next level; after step 2, 4 values; after step 3, one. In Lesson 58 only the last
+value mattered, so the strides could run from large to small. Here each step's values are a level, so each step must
+leave the farthest of a square, 2, 4, then 8 texels wide. Each step reads slots other invocations wrote in the step
+before, so a `barrier()` follows the first write and every step. It stands outside the `if`: every invocation of the
+group must reach the same `barrier()` ([Lesson 57](lesson:57#step-3), Step 3).
 
 The two dispatches. The first reads the depth buffer, 512 wide, and writes levels 0 to 3, 256 to 32 wide: 32 by 32
 groups. The second reads level 3 and writes levels 4 to 7, 16 to 2 wide: 2 by 2 groups. Level 7, 2 by 2, is the last:
@@ -522,31 +547,41 @@ Level 4 is 16 by 16.
 @end
 
 **Write** `pyramid.comp` as the README declares it: local size 8 by 8; `source`, a `sampler2D`, at binding 0; `levels`,
-four `writeonly` `image2D` of format `r32f`, at binding 1; a `shared` array of 64 floats. Its edge cases: the farthest,
-never the nearest, in the first read and in every step; all four slots of each step; the strides 1, 2, 4; a
-`barrier()` after the first write and after every step, outside the `if`; each image of `levels` named by a constant
-index (below).
+four `writeonly` `image2D` of format `r32f`, at binding 1; a `shared` array of 64 floats. Its edge cases:
+
+- the farthest, never the nearest, in the first read and in every step;
+- all four slots of each step;
+- the strides 1, 2, 4;
+- a `barrier()` after the first write and after every step, outside the `if`;
+- each image of `levels` named by a constant index (below).
 
 An array of storage images may be indexed by a number worked out as the shader runs only if the device has the feature
-`shaderStorageImageArrayDynamicIndexing` on and the compiled shader declares the capability that goes with it, which
-the GLSL compiler does not do for this shader. So step k cannot write `levels[k]`: a small function writes level 1, 2
-or 3 through a constant index in each of its three branches.
+`shaderStorageImageArrayDynamicIndexing` on. The compiled shader must also declare the capability that goes with it;
+the GLSL compiler does not, for this shader. So step k cannot write `levels[k]`: a small function writes level
+1, 2 or 3 through a constant index in each of its three branches.
 
-**The contract.** `"pyramid"` makes the image, 256 by 256, `R32_SFLOAT`, 8 levels, storage and sampled; a view of each
-level; a sampler, nearest, nearest, clamp to edge; a set [[layout]] of a combined image sampler at binding 0 and four
-storage images at binding 1, for the compute stage; two sets; and the pipeline, or `NotSupported` with the first problem
-of the dispatch's check. Each frame draws the occluders alone, builds the pyramid between two renderings, then draws
+**The contract.** `"pyramid"` makes:
+
+- the image, 256 by 256, `R32_SFLOAT`, 8 levels, storage and sampled;
+- a view of each level;
+- a sampler, nearest, nearest, clamp to edge;
+- a set [[layout]] of a combined image sampler at binding 0 and four storage images at binding 1, for the compute
+  stage;
+- two sets;
+- the pipeline, or `NotSupported` with the first problem of the dispatch's check.
+
+Each frame draws the occluders alone, builds the pyramid between two renderings, then draws
 the buildings.
 
 `ImageBuilder`'s `SetMipLevels` ([Lesson 26](lesson:26#step-16), Step 16) gives the image its levels;
 `MipLevelCount` ([Lesson 26](lesson:26#step-12), Step 12) would say 9 for 256, and this chain stops one short. A
-storage image in a shader is one level, so each level is written through a view of it alone: `ImageView::Create`
+storage image in a shader is one level, so each level is written through a view of it alone. `ImageView::Create`
 ([Lesson 48](lesson:48#step-12), Step 12) makes a view of a range of an image someone else owns. The image's own view,
 made with it, holds all eight: Steps 11 and 12 read through that one. The first set holds the depth buffer's view in
-`SHADER_READ_ONLY_OPTIMAL` and the views of levels 0 to 3 in `GENERAL`; the second, the view of level 3 in `GENERAL`
+`SHADER_READ_ONLY_OPTIMAL` and the views of levels 0 to 3 in `GENERAL`. The second holds level 3's view in `GENERAL`
 and the views of levels 4 to 7. `ValidateDispatch` and `SharedMemoryFits` ([Lesson 55](lesson:55#step-11), Step 11)
-check the larger dispatch and the tree's 256 bytes against `QueryComputeLimits` ([Lesson 55](lesson:55#step-10), Step
-10) before anything is recorded.
+check the larger dispatch and the tree's 256 bytes against `QueryComputeLimits` ([Lesson 55](lesson:55#step-10),
+Step 10) before anything is recorded.
 
 | In the frame | Why |
 |---|---|
@@ -564,9 +599,9 @@ A: A row of every two is left out: "Level 2 keeps the gate's top row" and "Level
 Q: A stride of 1 at every step?
 A: The tower right of the gate is culled: its check and "Level 6 keeps the gate" fail, 10 of 12 (run a24).
 Q: No `barrier()` at all? The barrier inside the `if`?
-A: None at all: stage 3 stops, "The tree's steps wait for each other" finds no `OpControlBarrier` (run a21). Inside the `if`, where only the keepers reach it, is undefined behaviour ([Lesson 57](lesson:57#step-3), Step 3): here every building is culled and nine checks fail (run a22), where Lesson 58, Step 3 measured the same mistake in its tree passing every check.
+A: None at all: stage 3 stops, "The tree's steps wait for each other" finds no `OpControlBarrier` (run a21). Inside the `if`, where only the keepers reach it, is undefined behaviour ([Lesson 57](lesson:57#step-3), Step 3). Here every building is culled and nine checks fail (run a22), where Lesson 58, Step 3 measured the same mistake in its tree passing every check.
 Q: `levels[k]` with the loop's k?
-A: The shader still compiles, to SPIR-V that declares only `OpCapability Shader` (`renders/capability.out`), and so breaks "If the StorageImageArrayDynamicIndexing capability is not declared, and an instruction accesses memory through a storage image, the storage image through which that memory is accessed must be determined by constant integral expressions" (`VUID-StandaloneSpirv-StorageImageArrayDynamicIndexing-10130`). All 12 checks pass and the layer says nothing (run a14): checked only by reading.
+A: The shader still compiles, to SPIR-V that declares only `OpCapability Shader` (`renders/capability.out`). So it breaks "If the StorageImageArrayDynamicIndexing capability is not declared, and an instruction accesses memory through a storage image, the storage image through which that memory is accessed must be determined by constant integral expressions" (`VUID-StandaloneSpirv-StorageImageArrayDynamicIndexing-10130`). All 12 checks pass and the layer says nothing (run a14): checked only by reading.
 Q: The image made with one level? Every level's view a view of level 0?
 A: One level: `Setup` stops at `"pyramid"`, `ImageView::Create` refusing the view of level 1, and stage 4 shows exit code 1 (run a32). Every view of level 0: every building is culled and ten checks fail, 2 of 12 (run a33).
 Q: The depth buffer left in its attachment layout for the dispatch? The pyramid never moved to `GENERAL`?
@@ -626,7 +661,7 @@ A: The GPU chooses the level from how fast the coordinate changes: three checks 
 Q: The sampler's range of levels set to 0 to 0?
 A: Every read is clamped to level 0 ([Lesson 29](lesson:29#step-6), Step 6): the same three fail (run a31).
 Q: The filter linear? The mipmap mode linear?
-A: Linear filter: a texel is blended with its neighbour, a depth nothing is at, and three checks fail, "The third panel shows whole texels of level 6" among them (run a34). Linear mipmap mode: all 12 pass, because every level asked for is a whole number (run a35): checked only by reading.
+A: Linear filter: a texel is blended with its neighbour, a depth nothing is at, and three checks fail, "The third panel shows whole texels of level 6" among them (run a34). Linear mipmap mode: all 12 pass, because every level asked for is a whole number (run a35); checked only by reading.
 Q: The pyramid left in `GENERAL` for its readers?
 A: Stage 4 fails on the test's dispatch, "Cannot use VkImage ...[pyramid] ... with specific layout VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ... that doesn't match the previous known layout VK_IMAGE_LAYOUT_GENERAL" (`VUID-vkCmdDispatch-imageLayout-00344`) (run a16).
 Q: The third panel's pixel (382, 452), in a texel whose farthest depth is the wall's, 0.7677: which colour?
@@ -650,16 +685,16 @@ A new shader, `cull.comp`, the lesson's second half, and a step of `Setup`, `"te
 
 **The maths, whole.** Each corner of the building's box, centre plus or minus each half size, goes through the
 camera's matrix and is divided by its w: x and y from -1 to 1, and the depth. Its pixel is `(ndc.xy × 0.5 + 0.5) ×
-512`. The rectangle is the least and the greatest pixel of the eight; the building's **nearest depth** is the least of
+512`. The rectangle is the least and the greatest pixel of the eight. The building's **nearest depth** is the least of
 the eight depths, because the question is whether any of it can be in front of what is there.
 
-A texel of level 0 is two pixels wide: the rectangle's first and last texels are its pixels over 2, rounded down,
-kept from 0 to 255, since
-a box may reach past the picture's edge. A texel of level l is the texel of level 0 shifted right by l. The level is
-the finest at which the last texel, shifted, is at most one more than the first, across and down: the rectangle then
-touches at most 2 by 2 texels (Step 3). At level 7 the pyramid is 2 by 2, so the search always ends. The farthest of
-every texel the rectangle touches there, read with `texelFetch` through the pyramid's own view, is the farthest depth
-anywhere under it; reading only the first would miss what the others take in (Step 3's object C). The building is
+A texel of level 0 is two pixels wide: the rectangle's first and last texels are its pixels over 2, rounded down. They
+are kept from 0 to 255, since a box may reach past the picture's edge. A texel of level l is the texel of level 0
+shifted right by l. The level is the finest at which the last texel, shifted, is at most one more than the first,
+across and down: the rectangle then touches at most 2 by 2 texels (Step 3). At level 7 the pyramid is 2 by 2, so the
+search always ends. The farthest of every texel the rectangle touches there, read with `texelFetch` through the
+pyramid's own view, is the farthest depth anywhere under it. Reading only the first would miss what the others take
+in (Step 3's object C). The building is
 culled when its nearest depth is greater than that farthest: behind everything there.
 
 Building 11, the house right of the gate, worked on the CPU with the same arithmetic (`renders/versus.out` has every
@@ -707,10 +742,15 @@ How many groups, then how many invocations?
 @end
 
 **Write** `cull.comp` as the README declares it: local size 16; `Boxes` at binding 0, `Verdicts`, an array of `uint`, at
-binding 1, `pyramid`, a `sampler2D`, at binding 2; the matrix as a push constant. Its edge cases: an invocation of 24
-or more returns; the building is box 13 plus its number; the nearest corner's depth, not the farthest; the texels kept
-from 0 to 255; the finest level of two texels, never one; every texel from the first to the last, both included;
-culled only when the nearest depth is greater than the farthest.
+binding 1, `pyramid`, a `sampler2D`, at binding 2; the matrix as a push constant. Its edge cases:
+
+- an invocation of 24 or more returns;
+- the building is box 13 plus its number;
+- the nearest corner's depth, not the farthest;
+- the texels kept from 0 to 255;
+- the finest level of two texels, never one;
+- every texel from the first to the last, both included;
+- culled only when the nearest depth is greater than the farthest.
 
 **The contract.** `"test"` makes a host-visible buffer of 24 zeros with storage usage, writes it at the city set's
 binding 1, works out the groups with `DispatchFor`, and builds the compute pipeline. Each frame, after the pyramid, it
@@ -726,18 +766,18 @@ the 24 from its mapping, and logs them.
 Q: Every building tested at the top level?
 A: Nothing is culled: the two checks of the stripes fail, 10 of 12 (run a02).
 Q: The level where the rectangle spans one texel, not two?
-A: A rectangle that crosses the middle of the picture spans two texels at every level up to 7, so the search goes on to level 8, which the image does not have: 19 of the 24 are tested there, and every one is culled on this GPU. The other five, 3, 5, 16, 18 and 23, are tested at levels 5 and 6, and 5, 16 and 18, all hidden, are culled: 22 in all, and four checks fail (run a05).
+A: A rectangle that crosses the middle of the picture spans two texels at every level up to 7. So the search goes on to level 8, which the image does not have. Of the 24, 19 are tested there, and every one is culled on this GPU. The other five, 3, 5, 16, 18 and 23, are tested at levels 5 and 6, and 5, 16 and 18, all hidden, are culled: 22 in all, and four checks fail (run a05).
 Q: Level 0 with every texel under the rectangle?
 A: Exact, hundreds of reads: "A hidden hall the pyramid cannot prove hidden is kept" fails; its ten culled are App B's ten hidden (run a06).
 Q: The first texel alone?
 A: Building 8, seen through the gate, is culled: its first texel at level 5 is all wall. Its check fails, 11 of 12 (run a03).
 Q: The comparison turned round? The farthest corner's depth?
-A: Turned round: every verdict is the opposite one, six checks fail (run a04). The farthest corner: every verdict here is the same, because no building of this scene stands across the wall (run a07): checked only by reading.
+A: Turned round: every verdict is the opposite one, six checks fail (run a04). The farthest corner: every verdict here is the same, because no building of this scene stands across the wall (run a07); checked only by reading.
 Q: One group in place of `DispatchFor`'s two? No barrier to the vertex shader?
 A: One group: buildings 16 to 23 keep the 0 their verdicts were made with, and the sentry box and the palace fail, 10 of 12 (run a17). No barrier: stage 4 fails on "READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_VERTEX_BIT reads VkBuffer ...[verdicts], which was previously written by vkCmdDispatch." (run a15).
 
-**Also required.** The return past the last building: without it, invocations 24 to 31 read boxes and write verdicts
-that are not there; no run here left it out: checked only by reading.
+**Also required.** The return past the last building. Without it, invocations 24 to 31 read boxes and write verdicts
+that are not there. No run here left it out: checked only by reading.
 
 **Write** `cull.comp`, the step `"test"`, the dispatch with its barriers, and `Cleanup`.
 
@@ -784,9 +824,9 @@ below 3, the stripes' colour; elsewhere `discard`.
 Q: Why draw the stripes before the kept buildings?
 A: A kept building in front covers the stripes of a culled one behind it. No check reads such a pixel in this scene: checked only by reading.
 Q: The stripes drawn with the depth test on?
-A: The wall hides them: "A house behind the wall is culled" and "A small shed far behind is culled at a finer level", which read a stripe's pixel through the wall at (446, 250) and (16, 280), would read the wall. No run here made the mistake: checked only by reading.
+A: The wall hides them. "A house behind the wall is culled" and "A small shed far behind is culled at a finer level" read a stripe's pixel through the wall at (446, 250) and (16, 280); they would read the wall. No run here made the mistake: checked only by reading.
 
-**Also required.** A building drawn in exactly one of the two draws, by its verdict: every check of a verdict reads a
+**Also required.** A building drawn in exactly one of the two draws, by its verdict. Every check of a verdict reads a
 culled building's stripe, a kept one's colour, or the wall where a kept, hidden building would have stripes.
 
 **Write** the verdicts' read in `scene.vert`, the stripes in `scene.frag`, the second pipeline, and the two draws.
@@ -834,7 +874,7 @@ glm::vec3 blue = Colour::FromHex(0x3C6FB0).AsVec3() * light;          // (0.177,
 ```
 
 **The contract.** `"city"` refuses the target and the wall as Step 9 does, keeps the 37 boxes in a vector member, the
-buildings in grey, and makes the three buffers and the matrix; `"scene"` makes the depth image, a set of the boxes at
+buildings in grey, and makes the three buffers and the matrix. `"scene"` makes the depth image, a set of the boxes at
 binding 0 for the vertex stage, and the pipeline, front face counter-clockwise, cull mode back. Each frame draws all 37.
 
 From Step 16 on, this app changes the buildings' colours every frame, so the vector of boxes stays a member and the
@@ -879,14 +919,14 @@ bool none = IsVisible(std::optional<uint64_t>(0), 1);        // false: 0 samples
 ```
 
 **The contract.** `"queries"` makes a pool of 48 occlusion queries and two pipelines that write nothing, one tested,
-one not. Each frame from frame 1 first reads the counts, colours each building, and writes the colours; then resets
-the pool before the rendering, and in it brackets building b's tested draw with query 2b and its untested one with
+one not. Each frame from frame 1 first reads the counts, colours each building, and writes the colours. Then it resets
+the pool before the rendering. There it brackets building b's tested draw with query 2b and its untested one with
 query 2b + 1, both `PRECISE`.
 
 An occlusion query counts the samples of its draws that pass the depth test ([Lesson 81](lesson:81#step-2), Step 2).
-`QueryPool::CreateOcclusion` ([Lesson 81](lesson:81#step-8), Step 8) makes the pool; `Reset`, `Begin`, `End` and
-`Read` are Lesson 81's Step 10: a query is reset outside the rendering before it is begun, and `Read` returns each
-query's values, or nothing when it is not available, without waiting. Frame k reads before it records anything:
+`QueryPool::CreateOcclusion` ([Lesson 81](lesson:81#step-8), Step 8) makes the pool. `Reset`, `Begin`, `End` and
+`Read` are Lesson 81's Step 10. A query is reset outside the rendering before it is begun. `Read` returns each query's
+values, or nothing when it is not available, without waiting. Frame k reads before it records anything:
 frame k - 1 recorded the queries, and the framework has waited for its fence. Frame 0 reads nothing: its buildings
 stay grey. Without `PRECISE` a query promises only zero or not zero; with it, the device must be made with
 `occlusionQueryPrecise` ([Lesson 81](lesson:81#step-4), Step 4). `IsVisible` ([Lesson 81](lesson:81#step-9), Step 9) of
@@ -915,7 +955,7 @@ A: The second query counts nothing, no share can be worked out, no building is h
 Q: The probe writing depth?
 A: The palace, behind every other building, counts fewer samples: its tile, the faint tower's and the tower's own colour fail, 6 of 9 (run b02).
 Q: No `PRECISE`? `PRECISE` without the feature?
-A: Without: all nine pass, the course's GPU counts exactly either way (run b10): checked only by reading. Without the feature: stage 4 fails, the layer reporting `Begin` ten times, its limit, "flags includes VK_QUERY_CONTROL_PRECISE_BIT, but occlusionQueryPrecise feature was not enabled" (`VUID-vkCmdBeginQuery-queryType-00800`) (run b11).
+A: Without: all nine pass, the course's GPU counts exactly either way (run b10); checked only by reading. Without the feature: stage 4 fails, the layer reporting `Begin` ten times, its limit, "flags includes VK_QUERY_CONTROL_PRECISE_BIT, but occlusionQueryPrecise feature was not enabled" (`VUID-vkCmdBeginQuery-queryType-00800`) (run b11).
 Q: No reset?
 A: Stage 4 fails: the layer reports `Begin` ten times, "query not reset. After query pool creation, each query must be reset (with vkCmdResetQueryPool or vkResetQueryPool) before it is used. Queries must also be reset between uses." (`VUID-vkCmdBeginQuery-None-00807`) (run b12).
 Q: Never read? Worked out and never written?
@@ -963,10 +1003,9 @@ set's [[layout]]. Each frame, after the buildings, it draws 6 vertices from [[in
 of 24 [[instances]] from [[instance]] 0, the tiles.
 
 As the panels of Step 11 needed no vertices: six corners from `gl_VertexIndex`, two triangles, and the rectangle from
-`gl_InstanceIndex` ([Lesson 08](lesson:8#step-2), Step 2): tile b at column b % 6, row b / 6, 56 by 24 pixels, in box
-13 + b's colour as stored, without the light. Instance 24 is the board, the README's (60, 368) to (452, 504): 392 by
-136, 8 pixels round the tiles. A pixel p of a 512
-target is at `p / 256 - 1` in x and in y.
+`gl_InstanceIndex` ([Lesson 08](lesson:8#step-2), Step 2). Tile b: column b % 6, row b / 6, 56 by 24 pixels, in
+box 13 + b's colour as stored, without the light. Instance 24 is the board, the README's (60, 368) to (452, 504): 392
+by 136, 8 pixels round the tiles. A pixel p of a 512 target is at `p / 256 - 1` in x and in y.
 
 @byhand
 Q: Which tile does the check at (416, 452) read?
@@ -982,7 +1021,7 @@ A: It covers them. The checks read the tiles' middles; not measured that way rou
 @mine
 
 @seen The heat map: 14 tiles from violet to pale yellow, and 10 in cold blue, the hidden buildings'. Six checks pass.
-Three remain: a hidden building's tile must not be drawn at all, and the two of the stripes.
+Three remain: a hidden building's tile must not be drawn, and the two of the stripes.
 
 ## Step 18 · The GPU decides: predicates and conditions {think sim=18}
 
@@ -1000,9 +1039,13 @@ std::vector<std::string> bad = ValidatePredicate(VK_BUFFER_USAGE_CONDITIONAL_REN
 ```
 
 **The contract.** `"predicates"` checks every building's place with `ValidatePredicate`, returns `InvalidArgument` with
-the first problem, makes the buffer, and loads the commands. Each frame ends the rendering after the probes, copies
-each count seen into its predicate, and in a second rendering draws each building's stripes inside its condition
-inverted, the building inside its condition, the board, and each tile inside its condition.
+the first problem, makes the buffer, and loads the commands. Each frame ends the rendering after the probes and copies
+each count seen into its predicate. A second rendering draws:
+
+- each building's stripes inside its condition inverted;
+- the building inside its condition;
+- the board;
+- each tile inside its condition.
 
 `ValidatePredicate` ([Lesson 84](lesson:84#step-8), Step 8) is asked before the buffer is made, with the copy named.
 The two commands are an extension's, `VK_EXT_conditional_rendering`, and the barrier to the condition's read needs its
@@ -1011,7 +1054,7 @@ The two commands are an extension's, `VK_EXT_conditional_rendering`, and the bar
 `RecordPredicateFromOcclusion` ([Lesson 84](lesson:84#step-10), Step 10) records the copy of one query's count as 32
 bits, waiting for it on the GPU, and the barrier from the copy's write to the condition's read. A copy is not a command
 of a rendering, so the rendering that held the probes ends first, and a second one, begun with `LOAD`, keeps the wall
-and its depth. The stripes are a fourth pipeline of the scene's: no depth test, no depth write, colour written; the
+and its depth. The stripes are a fourth pipeline of the scene's: no depth test, no depth write, colour written. The
 fragment shader draws them in mode 1, as App A's did in its mode 2, in pale blue `(0.30, 0.70, 0.95)`.
 
 The stripes and the missing tile are how the picture shows what the GPU decided: a skipped draw of a hidden building
@@ -1024,11 +1067,11 @@ A: The app's own `ValidatePredicate` stops `Setup`, exit code 1 (run b36).
 Q: Every count copied to offset 0?
 A: Stage 4 fails on a hazard: "WRITE_AFTER_WRITE hazard detected. vkCmdCopyQueryPoolResults writes to dstBuffer ...[predicates], which was previously written by another vkCmdCopyQueryPoolResults command." (run b32).
 Q: The device without the extension? With it, without the feature?
-A: Without the extension: the layer reports the buffer's usage, "requires the extensions VK_EXT_conditional_rendering" (`VUID-VkBufferCreateInfo-None-09499`), and the framework's messenger lets the call through; then `Load` stops `Setup` with `FeatureUnsupported`, "the device was made without VK_EXT_conditional_rendering" (run b34). Without the feature: the layer reports the copies' barrier ten times, "dstStageMask includes VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT when the device does not have conditionalRendering feature enabled" (`VUID-VkMemoryBarrier2-dstStageMask-03931`) (run b35).
+A: Without the extension: the layer reports the buffer's usage, "requires the extensions VK_EXT_conditional_rendering" (`VUID-VkBufferCreateInfo-None-09499`), and the framework's messenger lets the call through. Then `Load` stops `Setup` with `FeatureUnsupported`, "the device was made without VK_EXT_conditional_rendering" (run b34). Without the feature: the layer reports the copies' barrier ten times, "dstStageMask includes VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT when the device does not have conditionalRendering feature enabled" (`VUID-VkMemoryBarrier2-dstStageMask-03931`) (run b35).
 Q: The copies recorded before the first rendering ended? No copy at all?
-A: Inside: stage 4 fails, "It is invalid to issue this call inside an active render pass instance begun with vkCmdBeginRendering" (`VUID-vkCmdCopyQueryPoolResults-renderpass`), with the barriers' errors: the layer reported 40 (run b37). No copy: the predicates hold what the buffer's memory held, 0 on this GPU: every building is skipped and striped, six checks fail (run b33).
+A: Inside: stage 4 fails, "It is invalid to issue this call inside an active render pass instance begun with vkCmdBeginRendering" (`VUID-vkCmdCopyQueryPoolResults-renderpass`), with the barriers' errors. The layer reported 40 (run b37). No copy: the predicates hold what the buffer's memory held, 0 on this GPU. Every building is skipped and striped, six checks fail (run b33).
 Q: The tiles outside any condition? The stripes' condition not inverted? The buildings outside any condition?
-A: Tiles: the hidden buildings' tiles are drawn, cold blue, "A hidden building's tile is not drawn" fails alone (run b30). Not inverted: the stripes fall on the seen buildings, the three checks of the stripes fail (run b31). Buildings: all nine pass (run b38): the wall hides them either way. That condition saves the GPU's work, not a pixel: checked only by reading.
+A: Tiles: the hidden buildings' tiles are drawn, cold blue, "A hidden building's tile is not drawn" fails alone (run b30). Not inverted: the stripes fall on the seen buildings, the three checks of the stripes fail (run b31). Buildings: all nine pass (run b38); the wall hides them either way. That condition saves the GPU's work, not a pixel: checked only by reading.
 
 **Also required.** Every `Begin` with its `End` inside the same rendering: "If conditional rendering was made active
 within a subpass it must be ended in the same subpass" (`VUID-vkCmdEndConditionalRenderingEXT-None-01987`), and a
@@ -1062,25 +1105,23 @@ both finished apps ran so here, each capture checked against its spec, with noth
 @terminal renders/window.out
 
 The expected colours of both [[specs]] are the reference apps' on this GPU. Every check reads a flat colour, to within 3
-of 255, at a pixel chosen away from an edge; a GPU that puts an edge of a box one pixel elsewhere should still pass, but
-no other GPU was tried.
+of 255, at a pixel chosen away from an edge. A GPU that puts an edge of a box one pixel elsewhere should still pass,
+but no other GPU was tried.
 
 Then play. App A: `--wall 9`, and `--wall 3.5`; `--first_level 0`, where the first panel is level 0 itself. App B:
-`--wall 9` beside App A's, `--threshold 1000`, and `--frames 1`, where no query has answered yet: its log has no
-`frame` line.
-Each of these was run here on the finished apps (`renders/options.out`): no error, and an option out of its range
-refused with `InvalidArgument`.
+`--wall 9` beside App A's, `--threshold 1000`, and `--frames 1`, where no query has answered yet. Its log has no
+`frame` line. Each of these was run here on the finished apps (`renders/options.out`): no error, and an option out of
+its range refused with `InvalidArgument`.
 
 @box At work
 A renderer builds the pyramid from the depth it has: often last frame's, [[moved]] to this frame's camera, or this
-frame's
-after drawing what was visible last frame, and then tests everything else against it and draws what passes. The
-single pass that makes several levels through shared memory is how AMD's FidelityFX Single Pass Downsampler makes a
-whole chain in one dispatch. The test is usually a part of the culling shader of Lesson 85, after the frustum's planes,
-and its verdict goes into the draw's count, not into a vertex shader. With reverse-Z (Lesson 43), 1 is near and the
-farthest of four is the smallest: the same pyramid with `min`. Occlusion queries are older and exact; engines keep them
-for a few large things whose answer may come a frame late, and for measuring, as App B does, how much of something is
-seen.
+frame's after drawing what was visible last frame. It then tests everything else against the pyramid and draws what
+passes. The single pass that makes several levels through shared memory is how AMD's FidelityFX Single Pass
+Downsampler makes a whole chain in one dispatch. The test is usually a part of the culling shader of Lesson 85, after
+the frustum's planes, and its verdict goes into the draw's count, not into a vertex shader. With reverse-Z (Lesson 43),
+1 is near and the farthest of four is the smallest: the same pyramid with `min`. Occlusion queries are older and exact;
+engines keep them for a few large things whose answer may come a frame late, and for measuring, as App B does, how
+much of something is seen.
 @end
 
 # Where this shows up next

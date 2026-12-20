@@ -21,7 +21,7 @@ call; how many draws it makes, and of what, is in GPU memory, where a compute sh
 the course's GPU: what the validation layer checks of such a call, commands a shader writes, and the CPU's cost. Then
 `IndirectCommands.cpp`: the device's limits, the rules of a call as a check, and commands that identify themselves.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -53,7 +53,7 @@ records it. The four, in that order, are one **command**, a `VkDrawIndirectComma
 
 One call of `vkCmdDrawIndirect` can read many commands. The **offset** is the byte where the first one starts: at an
 offset of 8, command 0 is bytes 8 to 23. The **stride** is the bytes from the start of one command to the start of
-the next, so command k starts at offset + k × stride: at a stride of 16, command 2 starts at byte 8 + 2 × 16 = 40.
+the next. So command k starts at offset + k × stride: at a stride of 16, command 2 starts at byte 8 + 2 × 16 = 40.
 `drawCount` is how many commands the call reads.
 
 @figure layout
@@ -82,12 +82,12 @@ in Vulkan-Docs 1.4.357 by `renders/specquotes.py` (`renders/specquotes.out`).
 
 ## Step 2 · Measured: sixteen draws from one call {background}
 
-A 64 by 64 target. Draw i is an 8 by 8 square placed by `gl_InstanceIndex` at (16 (i % 4), 16 (i / 4)), its red channel
-i + 1, so the picture says which draw put each pixel there. Sixteen commands in one buffer, one `vkCmdDrawIndirect` of
-16 (`renders/measure82.cpp`, run by `renders/make.py`; its output is `renders/make.out`). It ran on the course's GPU,
-lavapipe (llvmpipe (LLVM 21.1.7, 256 bits), a GPU in software), with validation layer 1.4.357. Its messenger (the
-function the layer calls with each report, [Lesson 10](lesson:10#step-9), Step 9) returns `VK_FALSE`, so a reported call
-goes on.
+A 64 by 64 target. Draw i is an 8 by 8 square, placed by `gl_InstanceIndex` at (16 (i % 4), 16 (i / 4)). Its red
+channel is i + 1, so the picture says which draw put each pixel there. Sixteen commands in one buffer, one
+`vkCmdDrawIndirect` of 16 (`renders/measure82.cpp`, run by `renders/make.py`; its output is `renders/make.out`). It
+ran on the course's GPU, lavapipe (llvmpipe (LLVM 21.1.7, 256 bits), a GPU in software), with validation layer
+1.4.357. Its messenger (the function the layer calls with each report, [Lesson 10](lesson:10#step-9), Step 9) returns
+`VK_FALSE`, so a reported call goes on.
 
 @terminal renders/make.out 1-18
 
@@ -104,8 +104,8 @@ the broken rule, and the sixteen squares were still drawn.
 
 @details Deeper: what case 4b reported
 The rule's VUID (Step 3 says what a VUID is): VUID-VkDrawIndirectCommand-firstInstance-00501, "If the
-drawIndirectFirstInstance feature is not enabled, firstInstance must be 0", 6 times in all (the program prints each
-kind of report once, then the count). Why 6, when 15 of the commands have a `firstInstance` that is not 0, was not
+drawIndirectFirstInstance feature is not enabled, firstInstance must be 0", 6 times in all. The program prints each
+kind of report once, then the count. Why 6, when 15 of the commands have a `firstInstance` that is not 0, was not
 looked into.
 @end
 
@@ -131,8 +131,8 @@ below).
 The program writes each 16-byte command at offset + k × stride, only while it fits, into a buffer of zeros. Cases 5,
 6 and 9 drew their commands; case 6 asked for only 15, because at an offset of 2 a 16th would not fit in the 256
 bytes. Case 7b drew nothing: its one command did not fit, and a command of zeros has 0 vertices. Case 8's commands
-were written 12 bytes apart, so each one's last 4 bytes, its `firstInstance`, were overwritten by the next one's
-`vertexCount`, 6: commands 0 to 14 drew on square 6 and command 15 on square 15, 2 squares in all.
+were written 12 bytes apart. So the last 4 bytes of each, its `firstInstance`, were overwritten by the next one's
+`vertexCount`, 6. Commands 0 to 14 drew on square 6 and command 15 on square 15, 2 squares in all.
 
 Case 7's 16th command lay wholly past the end of the 240 bytes, so its four numbers were whatever bytes came after the
 buffer, which nothing promises. The program runs each case in a process of its own and gives it 60 seconds. In four runs
@@ -166,14 +166,14 @@ The culled eight drew nothing. Without the barrier the course's GPU drew the sam
 llvmpipe had finished the shader's writes before it read the commands. A missing barrier showed only in the layer's
 synchronization validation (Lesson 26, Step 2: the part of the layer that reports two accesses nothing orders). It
 reported the transfer's hazard (case 12), `SYNC-HAZARD-READ-AFTER-WRITE`, but not the compute shader's (cases 11 and
-11b): layer 1.4.357 counts a shader's reads and writes through its descriptors only with the setting
-`syncval_shader_accesses_heuristic` on, off by default and on in your framework ([Lesson 37](lesson:37#step-14), Step
+11b). Layer 1.4.357 counts a shader's reads and writes through its descriptors only with the setting
+`syncval_shader_accesses_heuristic` on: off by default, on in your framework ([Lesson 37](lesson:37#step-14), Step
 14). With it on (cases 10b to 11d), the barrier gave no report and its absence a hazard: the barrier the commands
 need is from the compute shader's write to the indirect read.
 
 @details Deeper: the report's words, and `writeonly`
 The words are in `renders/words.out`, where the program prints each handle as 0x..., because a handle changes from run
-to run: the draw "reads indirect VkBuffer 0x..., which was previously written by vkCmdDispatch", a read
+to run. The draw "reads indirect VkBuffer 0x..., which was previously written by vkCmdDispatch", a read
 (`VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT`) at `VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT` after a write
 (`VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT`) at `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT`. With the setting on, the layer
 reported the hazard whether the buffer was declared `writeonly` or not (cases 11c and 11d): the qualifier changed
@@ -326,7 +326,7 @@ A: Five, in the table's order: 02709, 02710, 02718, 00476 (18 is not a multiple 
 Q: The size compared with "at most" instead of "smaller than". What is `a`?
 A: One problem, "a buffer of 256 bytes, 256 needed (VUID-vkCmdDrawIndirect-drawCount-00488)": a buffer of exactly the bytes needed is valid. The size test fails, and so does the GPU test, which checks its own call first ("8 size: strict").
 Q: Every stride compared with 20, the indexed command's size, whatever the command. Which of `a` to `d` changes?
-A: `a`, `b` and `c`: each has a stride of 16, now below 20, and each gets a problem ending `drawCount-00476)`: `a` has 1 problem, `b` and `c` 2 each. `d` stays at its 1: its commands are 20 bytes. Five tests fail, "A correct call has no problem" among them ("8 correct: stride against 20 always" in `renders/mutations.out`).
+A: `a`, `b` and `c`. Each has a stride of 16, now below 20, and gets a problem ending `drawCount-00476)`. So `a` has 1 problem, `b` and `c` 2 each. `d` stays at its 1: its commands are 20 bytes. Five tests fail, "A correct call has no problem" among them ("8 correct: stride against 20 always" in `renders/mutations.out`).
 
 **Also required.** The words before the VUID are yours: the tests read only the VUID, with its `)`, and, in the 02719
 problem, the name `maxDrawIndirectCount`. An indexed call's problems must not contain `vkCmdDrawIndirect-`: a test
@@ -363,8 +363,8 @@ case 4).
 @details Deeper: the specification on InstanceIndex, and commands a shader writes
 "InstanceIndex begins at the firstInstance parameter to vkCmdDraw or vkCmdDrawIndexed or at the firstInstance member
 of a structure consumed by vkCmdDrawIndirect or vkCmdDrawIndexedIndirect". Of what this
-lesson measured, only the layer's GPU-assisted validation (Step 2) read the commands in a buffer, and it was run only
-on commands the CPU wrote, not on commands a shader wrote (Step 4).
+lesson measured, only the layer's GPU-assisted validation (Step 2) read the commands in a buffer. It was run only on
+commands the CPU wrote, not on those a shader wrote (Step 4).
 @end
 
 ```
@@ -386,7 +386,7 @@ Q: Step 2's case 3, sixteen commands of `firstInstance` 0, given to `FirstInstan
 A: Nothing: 0 is allowed without the feature. Case 3's picture, one square for sixteen draws, breaks no rule of Vulkan's. Only the picture shows the mistake.
 
 **Also required.** The last test puts `BuildSelfIdentifyingDraws(16u, 6u)` in a buffer of `INDIRECT_BUFFER` usage,
-checks the call with Steps 7 and 8, draws it with one `vkCmdDrawIndirect` of 16, and expects each draw's colour on
+checks the call with Steps 7 and 8, and draws it with one `vkCmdDrawIndirect` of 16. It expects each draw's colour on
 exactly 64 pixels, its 8 by 8 square, with no validation error. It needs a GPU with both features and a limit of at
 least 16; elsewhere it is skipped, and says so.
 
@@ -443,8 +443,8 @@ the course's GPU, which has both features: `multiDrawIndirect` read from `drawIn
 @end
 
 @box At work
-GPU-driven renderers build on this: a compute pass culls a scene's objects and writes one command for each that
-survives, and one indirect call draws them all, so the CPU's cost no longer grows with the scene. With Vulkan 1.2's
+GPU-driven renderers build on this. A compute pass culls a scene's objects and writes one command for each that
+survives. One indirect call draws them all, so the CPU's cost no longer grows with the scene. With Vulkan 1.2's
 `drawIndirectCount` the count itself can come from a buffer too, so the culling pass decides how many draws there are.
 @end
 

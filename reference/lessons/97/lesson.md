@@ -17,15 +17,15 @@ the sampler takes its level from.
 
 @outcome
 Two apps about what a deferred frame stores, on your framework, and `RunApps` checks both. App A draws one tray of
-faceted gems through two deferred [[pipelines]] side by side, at four samples a pixel: a [[G-buffer]], whose first pass
-writes what each sample's [[surface]] is, 12 bytes, and a [[visibility buffer]], whose first pass writes which triangle,
-4. Above, each lit from what it stored; below, what it stored, and a bar of its bytes. App B draws a hammered copper
-ball whose normal is stored four ways at once, from 8 bytes down to 2, lights it from each, and measures the angle each
-packing costs. Measured first: on the course's GPU, the fragments each first pass shades, back to front and front to
-back, and the triangles a small block of pixels holds; and, on the CPU with Lesson 49's conversions, how far two 8-bit
-or two 16-bit numbers turn a normal.
+faceted gems through two deferred [[pipelines]] side by side, at four samples a pixel. A [[G-buffer]]'s first pass
+writes what each sample's [[surface]] is, 12 bytes; a [[visibility buffer]]'s writes which triangle, 4. Above, each
+lit from what it stored; below, what it stored, and a bar of its bytes. App B draws a hammered copper ball whose normal
+is stored four ways at once, from 8 bytes down to 2, lights it from each, and measures the angle each packing costs.
+Measured first, on the course's GPU: the fragments each first pass shades, back to front and front to back, and the
+triangles a small block of pixels holds. And on the CPU with Lesson 49's conversions: how far two 8-bit or two 16-bit
+numbers turn a normal.
 
-**Time:** about three and a half hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over
+**Time:** about three and a half hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps over
 two apps, each run.
 
 @figure route
@@ -44,7 +44,7 @@ test, what the [[surface]] is: its colour in an RGBA8 target, 4 bytes, and its n
 second pass reads those 12 bytes at every pixel and lights it. A [[visibility buffer]]'s first pass writes only which
 triangle, an R32UI [[id]], 4 bytes (Lesson 95); its second pass reads the [[id]], and from it whatever the [[surface]]
 needs. This lesson counts rather than times: the course's GPU runs on the CPU, and its times would say nothing of a
-GPU's; what it reports exactly is how many fragments each first pass shaded, and from those and the formats, the bytes.
+GPU's. What it reports exactly is how many fragments each first pass shaded, and from those and the formats, the bytes.
 
 With several samples a pixel (Lesson 45) every one of those targets holds a texel for each sample, and the bytes are
 multiplied by the sample count: Step 3. One pixel at one sample, from the formats' sizes: the [[G-buffer]] writes 4 + 8
@@ -54,22 +54,23 @@ multiplied by the sample count: Step 3. One pixel at one sample, from the format
 
 ## Step 2 · Measured: the rectangles, two orders {background}
 
-Four overlapping rectangles, grey at the back, then red, green, blue; a depth test, `LESS`; the [[G-buffer]]'s
-[[pipeline]] in the left half of a 256 by 128 picture, the [[visibility buffer]]'s in the right; each first pass inside
-a statistics query of fragment shader invocations (Lesson 81). Everything the program printed is in `renders/make.out`:
+Four overlapping rectangles, grey at the back, then red, green, blue, with a depth test, `LESS`. The [[G-buffer]]'s
+[[pipeline]] draws the left half of a 256 by 128 picture, the [[visibility buffer]]'s the right. Each first pass
+inside a statistics query of fragment shader invocations (Lesson 81). Everything the program printed is in
+`renders/make.out`:
 
 @terminal renders/make.out 1-15
 
 Back to front, every fragment passed the depth test as it came, nearer than all before it: 28144 shaded for 13456
 pixels covered, through both [[pipelines]] alike. Front to back, the course's GPU shaded 13456, exactly the pixels
 covered: a fragment behind one already drawn was rejected before its shader ran. No pixel of the two halves was more
-than 3 apart in a channel (the [[G-buffer]] stores the colour in 8 bits before it lights it, the resolve does not: a
-cause checked only by reading).
+than 3 apart in a channel. The [[G-buffer]] stores the colour in 8 bits before it lights it, the resolve does not: a
+cause checked only by reading.
 
 The program's shader gives grey the normal (0, 0, -1), red (0.5, 0, -0.866), green (-0.5, 0.3, -0.812) and blue
-(0, -0.6, -0.8). Stored in RGBA8 UNORM, an unsigned format, a negative component is kept as 0 (Lesson 49, Step 3):
-grey's and blue's normals become (0, 0, 0), green's (0, 0.3, 0), each shorter than 0.5, which the lighting pass takes
-for nothing drawn. Of the 13456 pixels covered, 11632 were black. Red's becomes (0.5, 0, 0), just long enough, and
+(0, -0.6, -0.8). Stored in RGBA8 UNORM, an unsigned format, a negative component is kept as 0 (Lesson 49, Step 3).
+The normals of grey and blue become (0, 0, 0), green's (0, 0.3, 0). Each is shorter than 0.5, which the lighting pass
+takes for nothing drawn. Of the 13456 pixels covered, 11632 were black. Red's becomes (0.5, 0, 0), just long enough, and
 was lit dimly.
 
 @details Deeper: the program, and another GPU's counts
@@ -93,8 +94,8 @@ same fragments, 12 bytes against 4.
 These are the targets' bytes only: the depth target, D32, is alike for both [[pipelines]] and left out of both.
 
 @details Deeper: what else a second pass reads
-A [[visibility buffer]]'s second pass also reads what the [[id]] stands for: Lesson 95's read each pixel's triangle,
-three indices and three positions; App A's reads one entry of a table, 32 bytes a triangle, which every pixel of the
+A [[visibility buffer]]'s second pass also reads what the [[id]] stands for. Lesson 95's read each pixel's triangle,
+three indices and three positions. App A's reads one entry of a table, 32 bytes a triangle, which every pixel of the
 triangle shares. How much of that a GPU's caches hold is the GPU's, and is not counted here.
 @end
 
@@ -105,12 +106,12 @@ a triangle covers. App A's targets are 256 by 256 at 4 samples; what it logs of 
 @terminal renders/appvariants.out 8-9
 
 The [[G-buffer]] is 48 bytes a pixel, the [[ids]] 16. A hardware resolve (Lesson 45, Step 5) cannot shrink them before
-they are read: averaging two normals gives a direction neither [[surface]] has, and the average of two [[ids]] is the
+they are read. Averaging two normals gives a direction neither [[surface]] has, and the average of two [[ids]] is the
 [[id]] of some third triangle. So the second pass reads every sample, lights each, and averages the lit colours: the
 whole 3145728 bytes a frame for the [[G-buffer]], 1048576 for the [[visibility buffer]].
 
-A shader reads a multisampled target through a sampler type of its own: `sampler2DMS` (`usampler2DMS` for an integer
-format), and `texelFetch(target, texel, sample)`, whose third argument is the sample's number, not a mip level: a
+A shader reads a multisampled target through a sampler type of its own, `sampler2DMS` (`usampler2DMS` for an integer
+format), and `texelFetch(target, texel, sample)`. Its third argument is the sample's number, not a mip level: a
 multisampled image has one level, and nothing filters it. This is new in this lesson: Lesson 45's samples were resolved
 into an image of one sample before anything read them.
 
@@ -118,8 +119,8 @@ into an image of one sample before anything read them.
 
 A [[visibility buffer]]'s second pass reads, for each triangle in a block of pixels, what its [[id]] stands for: the
 more triangles a block holds, the more it reads. The [[visibility buffer]] read back, the distinct triangles in each 8
-by 8 block of its half: 1.4 for the rectangles, 33.9 for a grid of 64 by 64 quads, 8192 triangles (the rectangles' in
-Step 2's first case; the grid's here):
+by 8 block of its half: 1.4 for the rectangles, 33.9 for a grid of 64 by 64 quads, 8192 triangles. The rectangles are
+Step 2's first case; the grid's here:
 
 @terminal renders/make.out 16-19
 
@@ -136,18 +137,18 @@ takes the direction to a point of a square. One direction, (0.6, 0, -0.8), worke
 
 1. **Onto the octahedron.** Divide the normal by |x| + |y| + |z|, here 1.4: (0.429, 0, -0.571). The point lies on the
    octahedron |x| + |y| + |z| = 1, in the same direction.
-2. **Seen from above.** Where z is 0 or more, x and y are kept: the upper half of the octahedron, seen from above, is
+2. **Seen from above.** Where z is 0 or more, x and y are kept. Seen from above, the upper half of the octahedron is
    the diamond |x| + |y| ≤ 1 inside the square from -1 to 1. z is not stored: it is 1 - |x| - |y|.
 3. **The lower half, folded out.** Here z is below 0. The four lower triangles fold outwards, each over its outer edge,
-   into the square's four corners: x becomes (1 - |y|) with x's sign, y becomes (1 - |x|) with y's sign, a sign of 0
-   counting as plus: (1, 0.571). Now |x| + |y| is above 1, which is how the decoding knows.
+   into the square's four corners. Folded, x becomes (1 - |y|) with x's sign, y becomes (1 - |x|) with y's sign, a sign
+   of 0 counting as plus: (1, 0.571). Now |x| + |y| is above 1, which is how the decoding knows.
 4. **Back.** z = 1 - |x| - |y| is -0.571, below 0, so the same fold on the two numbers gives (0.429, 0) back; made unit
    length, (0.6, 0, -0.8) again.
 
 @figure oct
 
-Both numbers run from -1 to 1, and a UNORM target holds 0 to 1 (Lesson 49, Step 3; Step 2 above measured what happens
-to a negative number): Step 16 takes them into that range, and Step 17 back.
+Both numbers run from -1 to 1, and a UNORM target holds 0 to 1 (Lesson 49, Step 3). Step 2 above measured what happens to a
+negative number. Step 16 takes them into that range, and Step 17 back.
 
 How much does it cost? App B measures it on the CPU: 100000 directions spread over the sphere, each encoded, rounded
 as the format stores it with Lesson 49's conversions, decoded, and compared with the direction it started as. The worst
@@ -156,17 +157,18 @@ angle of each way, as the reference app logs it (`renders/appvariants.out`):
 @terminal renders/appvariants.out 18-21
 
 At the same 4 bytes, two 16-bit octahedral numbers turn a normal by 0.0036 degrees at worst, x, y and z in 8 bits by
-0.3777: about a hundred times nearer. Two things differ, and no run here tells their shares apart: each 16-bit number
-has 257 times finer steps, and every pair of numbers is a direction, where most triples of 8-bit numbers are not unit
+0.3777: about a hundred times nearer. Two things differ, and no run here tells their shares apart. Each 16-bit number
+has 257 times finer steps. Every pair of numbers is a direction, where most triples of 8-bit numbers are not unit
 vectors and the fourth byte holds nothing. Two 8-bit numbers, 2 bytes, turn it by 0.9269 degrees: a quarter of the
-16-bit floats' bytes, for under a degree. Whether a degree shows depends on what is lit with it, and a sharp glint
-follows the normal most closely: App B's ball is polished so that a turned normal shows (Step 19 tries duller ones).
+16-bit floats' bytes, for under a degree. Whether a degree shows depends on what is lit with it. A sharp glint follows
+the normal most closely: App B's ball is polished so that a turned normal shows (Step 19 tries duller ones).
 
 @details Deeper: the CPU's numbers and the GPU's
 These are the CPU's numbers for what each format holds, from Lesson 49's functions; the targets themselves were not
-read back. Lesson 49, Step 5 compared those functions with what the course's GPU writes: the same for 8-bit UNORM, a
-step apart for 1 of 2000 16-bit values, and for 16-bit floats the GPU rounded towards zero where the functions round to
-the nearest, both allowed. So a GPU's own worst angle for the 16-bit floats may be a little larger than the bar's.
+read back. Lesson 49, Step 5 compared those functions with what the course's GPU writes. They were the same for 8-bit
+UNORM, and a step apart for 1 of 2000 16-bit values. For 16-bit floats the GPU rounded towards zero where the
+functions round to the nearest, both allowed. So a GPU's own worst angle for the 16-bit floats may be a little larger
+than the bar's.
 @end
 
 ## Step 6 · Two apps: a tray of gems, a copper ball {background}
@@ -176,26 +178,26 @@ the nearest, both allowed. So a GPU's own worst angle for the 16-bit floats may 
 **App A, a tray of gems.** Seven faceted gems, 218 triangles, each triangle a facet with one normal and one colour (the
 README gives the tray: the checks read its pixels). The tray is drawn twice into targets of half the output's size, 256
 by 256, at 4 samples a pixel: once into a [[G-buffer]] of albedo and normal, once into a [[visibility buffer]] of
-[[ids]]. Each [[pipeline]] then draws a column of the picture. Its upper half is the tray lit: the [[G-buffer]]'s
-lighting pass reads each sample's albedo and normal; the [[visibility buffer]]'s resolve reads each sample's [[id]] and
+[[ids]]. Each [[pipeline]] then draws a column of the picture. Its upper half is the tray lit. The [[G-buffer]]'s
+lighting pass reads each sample's albedo and normal. The [[visibility buffer]]'s resolve reads each sample's [[id]] and
 looks the triangle's facet up in a table, the same table the [[G-buffer]]'s first pass wrote from. The two halves agree
-within a level (`renders/halves.out`). Its lower half is what was stored, as colours, the normals on the left and the
-[[ids]] on the right, each triangle a colour of its own: a gem's flat table is one colour in the normals and a fan of
-triangles in the [[ids]] (a fan: triangles that all share one corner and spread out from it, as `BuildGems` cuts each
-table). Under it, a bar of the bytes a pixel, cut at every sample: 48 against 16.
+within a level (`renders/halves.out`). Its lower half is what was stored, as colours: the normals on the left, the
+[[ids]] on the right, each triangle a colour of its own. A gem's flat table is one colour in the normals and a fan of
+triangles in the [[ids]]. In a fan, triangles all share one corner and spread out from it, as `BuildGems` cuts each
+table. Under it, a bar of the bytes a pixel, cut at every sample: 48 against 16.
 
 **App B, a copper ball.** A ball with rows of hammered dents. The dents are not in the mesh: the README gives each
 dent's normal in tangent space, and the first pass turns it into the world with Lesson 33's frame, worked out from
 derivatives. That one normal is written to four targets at once, four ways (Step 5), beside an albedo whose alpha
-says "something is here". The second pass draws four panels, the ball lit from each target, with a sharp glint, so
-that a turned normal shows; under each panel, the bar of the normal's bytes and the bar of its worst angle, which the
-app measures on the CPU with Lesson 49's conversions.
+says "something is here". The second pass draws four panels, the ball lit from each target, with a sharp glint so
+that a turned normal shows. Under each panel are two bars: the normal's bytes, and its worst angle, which the app
+measures on the CPU with Lesson 49's conversions.
 
 ## Step 7 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the reference framework and
-validation layer 1.4.357 on the course's GPU (each mistake is a patch in `renders/variants/`; what each run printed is
-in `renders/appvariants.out`). Each run's messenger is FRG's own, which logs what the layer reports and lets the call go
+validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`; what each run printed is
+in `renders/appvariants.out`. Each run's messenger is FRG's own, which logs what the layer reports and lets the call go
 on (the tests' messenger would stop the call). So a mistake shows in one of three ways:
 
 - **Stage 3** stops: a shader the spec checks is missing an instruction it looks for.
@@ -269,7 +271,7 @@ matters, and the hint) and with at most ten of the log's lines of errors and war
 | b26 | 26 | no hand-over | stage 4 | validation errors and hazards at the draw |
 | b27 | 94 | the five targets' usage without `Sampled` | stage 4, exit code -1073741819 | validation errors at the set's writes, then a crash |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are
 caught: by a check of the picture, at stage 3, or at stage 4. The lower half's patch that b20 and b24 change lies on a
 dent's wall, so it reads the frame as well as the fold. Lesson 26's rows are the barriers, the layouts and the
 sampler. They change no pixel on this GPU: compared channel by channel, the captures of a22, a23, a24 and b26 are
@@ -285,19 +287,19 @@ identical to the reference's (`renders/captures.out`). Stage 4 is their check, a
 | `Apps/97a/Source/` (new) | `main.cpp`, `Gems.hpp`, `Gems.cpp`; in `Shaders/`: `gems.vert`, `gbuffer.frag`, `vis.frag`, `fullscreen.vert`, `lighting.frag`, `resolve.frag` | 9 to 13 |
 | `Apps/97b/Source/` (new) | `main.cpp`, `Copper.hpp`, `Copper.cpp`; in `Shaders/`: `ball.vert`, `pack.frag`, `screen.vert`, `show.frag` | 14 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks, and a block
-to copy, the tray of gems for App A and the dents' tangent-space normal for App B, which the checks depend on to the
-pixel and which this lesson is not about) and `expected.spec` (the checks). Each app is a class of yours in
-`namespace Apps`, derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup`
-makes what every frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs
-it. Each app also uses two older lessons, where it needs them:
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what it draws, its
+numbers, its options, its checks, and a block to copy. The block is the tray of gems for App A and the dents'
+tangent-space normal for App B. The checks depend on it to the pixel; this lesson is not about it. Each app is a class
+of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to
+21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` is the one
+line that runs it. Each app also uses two older lessons, where needed:
 
-- App A uses [Lesson 94](lesson:94) (render targets: `ResolveExtent` for their size, `RequiredUsage` and `ValidateUses`
-  for their usage) and [Lesson 45](lesson:45) (several samples a pixel: `ChooseSampleCount` for the count every
-  attachment's format allows, and what the samples cost).
-- App B uses [Lesson 49](lesson:49) (what a format's bits hold: `FloatToUnorm` and `UnormToFloat`,
-  `FloatToSmallFloat` and `SmallFloatToFloat`) and [Lesson 33](lesson:33) (tangent space: T, B and N from derivatives,
-  B's sign worked out).
+- App A uses [Lesson 94](lesson:94) for render targets: `ResolveExtent` for their size, `RequiredUsage` and
+  `ValidateUses` for their usage. It uses [Lesson 45](lesson:45) for several samples a pixel: `ChooseSampleCount` for
+  the count every attachment's format allows, and what the samples cost.
+- App B uses [Lesson 49](lesson:49) for what a format's bits hold: `FloatToUnorm` and `UnormToFloat`,
+  `FloatToSmallFloat` and `SmallFloatToFloat`. It uses [Lesson 33](lesson:33) for tangent space: T, B and N from
+  derivatives, B's sign worked out.
 
 `RunApps.bat 97` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 97a` runs only App A. Run `RunApps.bat 97a` before writing
@@ -377,9 +379,9 @@ second?
 
 ## Step 10 · The targets: their size, their samples, their uses, their bytes {think sim=10}
 
-One more step of `Setup`, `"targets"`, and an option, `--samples`: the four images both first passes draw into, the
+One more step of `Setup`, `"targets"`, and an option, `--samples`. The four images both first passes draw into: the
 [[G-buffer]]'s albedo and normal, the [[visibility buffer]]'s [[ids]], and one depth target, all one size and one sample
-count; and what a pixel of each [[pipeline]] costs. By numbers, for the default output of 512 by 512:
+count. And what a pixel of each [[pipeline]] costs. By numbers, for the default output of 512 by 512:
 
 ```
 FrameGraph::TargetSize relative{FrameGraph::TargetSize::Mode::RelativeToOutput};
@@ -393,9 +395,9 @@ Gems::Counts v{4, id};                                                // 4 bytes
 uint32_t all = g.samples * g.bytesPerSample * extent.width * extent.height;  // 3145728: the G-buffer, in all
 ```
 
-**The contract.** `"targets"` makes the four images, `ResolveExtent` of half the output, each with the count
-`ChooseSampleCount` gives for the four formats and `--samples` (4), and each with the usage of its uses; it keeps
-`gCounts_` and `vCounts_`, the two `Counts` the second passes will be pushed, and logs the README's three lines.
+**The contract.** `"targets"` makes the four images, `ResolveExtent` of half the output. Each has the count
+`ChooseSampleCount` gives for the four formats and `--samples` (4), and the usage of its uses. It keeps `gCounts_` and
+`vCounts_`, the two `Counts` the second passes will be pushed, and logs the README's three lines.
 
 | `--samples`, or the GPU | `Setup` |
 |---|---|
@@ -436,17 +438,17 @@ A: "The [[visibility buffer]]'s bar stops at 16 bytes" fails, 17 of 18 (run a07)
 Q: The count taken from the device's limits instead of from `ChooseSampleCount`?
 A: The integer limit is 1 here, so the count is 1, and `Setup` fails with the words of the table's third row: stage 4, exit code 1 (run a13).
 Q: That, and a count of 1 not refused?
-A: The targets are made with 1 sample, and the layer reports each at the draw that reads it, the image "created with VK_SAMPLE_COUNT_1_BIT, but OpTypeImage has marked it as multisampled" (`VUID-RuntimeSpirv-samples-08726`): stage 4 stops (run a25).
+A: The targets are made with 1 sample. The layer reports each at the draw that reads it, the image "created with VK_SAMPLE_COUNT_1_BIT, but OpTypeImage has marked it as multisampled" (`VUID-RuntimeSpirv-samples-08726`): stage 4 stops (run a25).
 Q: `Sampled` left out of the colour targets' uses?
 A: The layer reports each write of a target into a set, "references an image which was not created with VK_IMAGE_USAGE_SAMPLED_BIT" (`VUID-VkWriteDescriptorSet-descriptorType-00337`), and each hand-over to `SHADER_READ_ONLY_OPTIMAL` (`VUID-VkImageMemoryBarrier2-oldLayout-01211`): stage 4 stops (run a19).
 Q: The depth target made with the colour targets' uses?
-A: The layer reports the image where it is made, "returned VK_ERROR_FORMAT_NOT_SUPPORTED" (`D32_SFLOAT` cannot be a colour attachment), then its view, the barrier and both renderings that use it, 5 errors; FRG's messenger lets each call go on, and stage 4 stops (run a21).
+A: The layer reports the image where it is made, "returned VK_ERROR_FORMAT_NOT_SUPPORTED" (`D32_SFLOAT` cannot be a colour attachment), then its view, the barrier and both renderings that use it, 5 errors. FRG's messenger lets each call go on, and stage 4 stops (run a21).
 Q: The normal in `R8G8B8A8_UNORM`?
 A: The facet at (34, 163) is 115 159 255 where 16 42 117 is expected, the normals shown below are wrong, and the bar ends at 32 bytes: 6 checks fail (run a01). App B stores a normal in 4 bytes and in 2 without losing its sign.
 Q: The targets at scale 1, the output's whole size?
 A: The left column's draw, its viewport as wide as the targets, covers the whole picture: the [[G-buffer]]'s tray, lit, at the output's size. No lower half and no bar is drawn, (130, 50) is velvet, and 16 of the 18 checks fail (run a20; `renders/captures.out` counts no pixel of the track's colour, where the reference has 3712).
 Q: The count pushed to the shaders as 1?
-A: The shaders then light one sample and draw one sample's part of each bar: the two checks of the edge and both bars' "counts N bytes a sample, four times" fail, while both "stops at" checks pass: 14 of 18 (run a15).
+A: The shaders then light one sample and draw one sample's part of each bar. The two checks of the edge and both bars' "counts N bytes a sample, four times" fail, while both "stops at" checks pass: 14 of 18 (run a15).
 
 **Also required.** `Gems::Counts`, two `uint32_t`, `samples` and `bytesPerSample`, 8 bytes (a `static_assert`: the
 shaders' push block); the option `--samples`, 4 at first; the README's three log lines, word for word.
@@ -499,7 +501,7 @@ device's `geometryShader` feature, though no geometry shader runs (Lesson 95, St
 attachment: the pipeline's first colour format and the rendering's first attachment are the albedo's, the second the
 normal's. 0, the value the [[id]] target is cleared to, stays "nothing here" (Lesson 95, Step 3).
 
-`"facets"` puts `facets_`, whole, in a set at binding 0 for the fragment stage: a set [[layout]]
+`"facets"` puts `facets_`, whole, in a set at binding 0 for the fragment stage. It takes a set [[layout]]
 ([Lesson 30](lesson:30#step-11), Step 11), a set from an allocator ([Lesson 30](lesson:30#step-18), Step 18) and a
 `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Step 11). `"first passes"` builds the two pipelines with
 `GraphicsPipelineBuilder` ([Lesson 21](lesson:21#step-14), Steps 14 to 24). They differ only in the fragment shader and
@@ -509,22 +511,22 @@ follows from the table above and from Step 10's targets.
 @figure frame_a
 
 The frame is as the figure orders it. Between the two renderings the depth target, which both share, gets a barrier
-from `DEPTH_ATTACHMENT_OPTIMAL` to itself: a move to the same layout is valid ([Lesson 26](lesson:26#step-13), Step 13),
-and that `TransitionImage` then records only the wait is checked only by reading. Each rendering clears its colour
+from `DEPTH_ATTACHMENT_OPTIMAL` to itself. A move to the same layout is valid ([Lesson 26](lesson:26#step-13), Step 13).
+That `TransitionImage` then records only the wait is checked only by reading. Each rendering clears its colour
 targets to 0, which stays "nothing here", and its depth to 1. The colour targets' samples are stored (`STORE`): the
 second passes read them. Depth is needed only while a pass runs (`DONT_CARE`).
 
 @byhand
 Q: The device made without `geometryShader`?
-A: The layer reports both fragment shaders' modules where they are made, "SPIR-V Capability Geometry was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::geometryShader)" (`VUID-VkShaderModuleCreateInfo-pCode-08740`); FRG's messenger lets them be made, the frame is drawn, and stage 4 stops on the two errors (run a09).
+A: The layer reports both fragment shaders' modules where they are made, "SPIR-V Capability Geometry was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::geometryShader)" (`VUID-VkShaderModuleCreateInfo-pCode-08740`). FRG's messenger lets them be made, the frame is drawn, and stage 4 stops on the two errors (run a09).
 Q: `gbuffer.frag`'s two outputs the other way round?
 A: The normal goes into the 8-bit target and the albedo into the float one: the turquoise table at (215, 174) is 24 26 247, and 6 checks fail (run a02).
 Q: `vis.frag` writes the number without the 1?
 A: The resolve, which takes 1 off, lands one triangle early everywhere, and triangle 0 is lost: 5 checks fail (run a03).
 Q: No depth test?
-A: The gems are drawn in the README's order, not from the back. Where the red gem's edge lies behind the diamond the pixel keeps the triangle drawn last, the red gem's, 41 5 10 for 165 179 194, and both checks "The nearer gem hides the farther" fail (run a10).
+A: The gems are drawn in the README's order, not from the back. Where the red gem's edge lies behind the diamond, the pixel keeps the triangle drawn last, the red gem's: 41 5 10 for 165 179 194. Both checks "The nearer gem hides the farther" fail (run a10).
 Q: `SetSampleCount` left out of both pipelines?
-A: The layer reports each attachment at the draw, the image "created with an image sample count (VK_SAMPLE_COUNT_4_BIT) which does not match" the pipeline's `VK_SAMPLE_COUNT_1_BIT` (`VUID-vkCmdDraw-multisampledRenderToSingleSampled-07285` for a colour attachment, `-07286` for the depth), and stage 4 stops (run a14).
+A: The layer reports each attachment at the draw, the image "created with an image sample count (VK_SAMPLE_COUNT_4_BIT) which does not match" the pipeline's `VK_SAMPLE_COUNT_1_BIT` (`VUID-vkCmdDraw-multisampledRenderToSingleSampled-07285` for a colour attachment, `-07286` for the depth). Stage 4 stops (run a14).
 Q: The colour targets' store operation `DONT_CARE`?
 A: All 18 checks pass on the course's GPU, which keeps the samples anyway (run a17). Checked only by reading: "the contents within the render area are not needed after rendering, and may be discarded" (the specification, `VK_ATTACHMENT_STORE_OP_DONT_CARE`).
 Q: No barrier on the depth target between the two passes?
@@ -561,10 +563,10 @@ Two new shaders, `Shaders/fullscreen.vert` and `Shaders/lighting.frag`, and in `
 sample: above, it lights each sample and averages; below, it shows what is stored, and the bar of its bytes.
 
 **The maths, whole.** One triangle covers a column: `fullscreen.vert` makes the corners (-1, -1), (3, -1) and (-1, 3)
-from `gl_VertexIndex`, with no vertex buffer (Lesson 95's full-screen triangle), and the viewport is the column, x from
-0, the targets' width, the target's whole height. A fragment's `gl_FragCoord` is its pixel in the whole target; the
-pixel modulo the targets' size, `textureSize`, is the texel, in either half and either column; a pixel whose y is
-below the targets' height is in the upper half.
+from `gl_VertexIndex`, with no vertex buffer (Lesson 95's full-screen triangle). The viewport is the column: x from 0,
+the targets' width, the target's whole height. A fragment's `gl_FragCoord` is its pixel in the whole target. The pixel
+modulo the targets' size, `textureSize`, is the texel, in either half and either column. A pixel whose y is below the
+targets' height is in the upper half.
 
 Upper half: for each of the samples the app pushes, `texelFetch(target, texel, s)` of the albedo and of the normal
 (Step 3). A cleared sample's normal is 0 and every facet's is 1 long, so a normal whose length squared is below 0.25
@@ -575,10 +577,14 @@ wrong (Step 3).
 @figure samples
 
 Lower half: sample 0's normal as a colour, the velvet if it is that short, else made unit length, times 0.5 plus 0.5.
-Over it, where the texel's y is 224 to 239 and its x is 8 to 247, the bar: with `along` = x - 8 and `perSample` = 4 ×
-`bytesPerSample` (4 pixels a byte), the bar's colour where `along` is below `perSample` × `samples` and `along` modulo
-`perSample` is not 0, a one-pixel gap where each sample's part starts; else the track. One pixel, an edge and the
-bar, worked on the CPU with the README's `Shade`:
+Over it, where the texel's y is 224 to 239 and its x is 8 to 247, the bar. With `along` = x - 8 and `perSample` = 4 ×
+`bytesPerSample` (4 pixels a byte):
+
+- the bar's colour where `along` is below `perSample` × `samples` and `along` modulo `perSample` is not 0, a one-pixel
+  gap where each sample's part starts;
+- else the track.
+
+One pixel, an edge and the bar, worked on the CPU with the README's `Shade`:
 
 ```
 glm::ivec2 size{256, 256};                                       // textureSize of a target
@@ -628,13 +634,20 @@ Every sample is lit, then the four are averaged.
 
 **Write** `fullscreen.vert`, plumbing: the full-screen triangle above. And `lighting.frag` as the README declares it
 (its two `sampler2DMS` targets, its push block of `samples` and `bytesPerSample`, the velvet, the constants and
-`Shade`). Its edge cases: a sample whose normal's length squared is below 0.25 adds the velvet;
-every sample is lit, then the sum divided by the count; the lower half shows sample 0 alone; the bar's gap at the start
-of each sample's part.
+`Shade`). Its edge cases:
 
-In `Gems.cpp`, `"lighting"`: a nearest sampler (`SamplerBuilder`, [Lesson 26](lesson:26#step-10)), which a combined
-image sampler needs even though `texelFetch` filters nothing; the set of the albedo and the normal, from Step 11's
-allocator; and a pipeline with `CullMode::None`, since the triangle's corners run the way the builder's default culls.
+- a sample whose normal's length squared is below 0.25 adds the velvet;
+- every sample is lit, then the sum divided by the count;
+- the lower half shows sample 0 alone;
+- the bar's gap at the start of each sample's part.
+
+In `Gems.cpp`, `"lighting"`:
+
+- a nearest sampler (`SamplerBuilder`, [Lesson 26](lesson:26#step-10)), which a combined image sampler needs even
+  though `texelFetch` filters nothing;
+- the set of the albedo and the normal, from Step 11's allocator;
+- and a pipeline with `CullMode::None`, since the triangle's corners run the way the builder's default culls.
+
 Step 13's pipeline differs only in its shader and set: one function makes both. In the frame, inside the target's
 rendering, the left column's draw, with `gCounts_`.
 
@@ -642,7 +655,7 @@ rendering, the left column's draw, with `gCounts_`.
 Q: The two targets declared `sampler2D`?
 A: The layer reports each at the draw, the image "created with VK_SAMPLE_COUNT_4_BIT, but OpTypeImage has marked it as single-sampled" (`VUID-RuntimeSpirv-samples-08725`), and stage 4 stops (run a18).
 Q: The sampler linear?
-A: Step 13's set uses this sampler for `R32_UINT`, which cannot be filtered: the layer reports the [[id]] target at the draw, its sampler "set to use VK_FILTER_LINEAR", where the view's format, `VK_FORMAT_R32_UINT`, lacks `VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT` (`VUID-vkCmdDraw-magFilter-04553`), and stage 4 stops (run a24).
+A: Step 13's set uses this sampler for `R32_UINT`, which cannot be filtered. The layer reports the [[id]] target at the draw, its sampler "set to use VK_FILTER_LINEAR", where the view's format, `VK_FORMAT_R32_UINT`, lacks `VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT` (`VUID-vkCmdDraw-magFilter-04553`). Stage 4 stops (run a24).
 Q: Every sample lit, the test for nothing drawn left out?
 A: A cleared sample's normal is 0, which has no direction, and GLSL leaves `normalize` of a zero vector undefined. On the course's GPU the pixel at (2, 2) came out black, 0 0 0 for 9 5 18, and "Where no gem is, the [[G-buffer]]'s column is velvet" fails (run a05).
 Q: The albedos and normals averaged first, then lit once?
@@ -667,7 +680,7 @@ The column is half the target's width. What must be set before its draw, and how
 
 A new shader, `Shaders/resolve.frag`, and in `Gems.cpp` the last step of `Setup`, `"resolve"`, and the right column
 drawn. The resolve reads the [[id]] of every sample, finds each triangle's facet in the storage buffer, lights it as
-the lighting pass does, and averages; below, sample 0's [[id]] as a colour of its own, and the bar.
+the lighting pass does, and averages. Below, sample 0's [[id]] as a colour of its own, and the bar.
 
 **The maths, whole.** All the [[visibility buffer]] kept of a sample is which triangle. Everything else is looked up:
 the [[id]] less 1 is the triangle's place in the facets, the same buffer `gbuffer.frag` wrote from. A facet is 32 bytes,
@@ -676,11 +689,11 @@ declares a `usampler2DMS`, and `texelFetch` returns unsigned integers: the [[id]
 
 An [[id]] of 0 is the value the target was cleared to: the velvet. The test comes before the 1 is taken off: 0 less 1,
 unsigned, is 4294967295, a place far outside the buffer. `Shade` and its constants are the lighting pass's, so the two
-columns' upper halves agree within a level (Step 6); that the level is the [[G-buffer]]'s rounding, the albedo to 8 bits
-and the normal to 16-bit floats where the facets are 32-bit floats, is checked only by reading.
+columns' upper halves agree within a level (Step 6). That level is the [[G-buffer]]'s rounding, the albedo to 8 bits
+and the normal to 16-bit floats where the facets are 32-bit floats: checked only by reading.
 
 The lower half shows sample 0's [[id]] through the README's `IdColour`, which multiplies it by 2654435761 and takes
-three bytes of the product: neighbouring triangles get unrelated colours, and the picture shows every triangle the
+three bytes of the product. Neighbouring triangles get unrelated colours, and the picture shows every triangle the
 [[G-buffer]]'s normals cannot tell apart, the fans of a gem's table among them. One sample's [[id]], never the mean:
 [Lesson 45](lesson:45#step-5), Step 5 resolved integers with `SAMPLE_ZERO` for the same reason. The bar is the
 lighting pass's, in this column's colour. By numbers:
@@ -729,9 +742,12 @@ glm::vec3 next = IdColour(2u);           // (243, 110, 60) / 255: triangle 1's, 
 
 **Write** `resolve.frag` as the README declares it (the [[ids]] as a `usampler2DMS`, the facets as `gbuffer.frag`'s
 buffer, the lighting pass's push block, velvet, constants and `Shade`, this column's bar colour and `IdColour`). Its
-edge cases: an [[id]] of 0 adds the velvet,
-tested before the 1 is taken off; the facet is at the [[id]] less 1; every sample's triangle is lit, then the sum
-divided by the count; the lower half shows sample 0's [[id]] alone.
+edge cases:
+
+- an [[id]] of 0 adds the velvet, tested before the 1 is taken off;
+- the facet is at the [[id]] less 1;
+- every sample's triangle is lit, then the sum divided by the count;
+- the lower half shows sample 0's [[id]] alone.
 
 In `Gems.cpp`, `"resolve"`: its set, the [[ids]] with Step 12's sampler and `facets_`, and its pipeline from Step 12's
 function; in the frame, the right column after the left, with `vCounts_`.
@@ -742,7 +758,7 @@ A: The shader reads facet 4294967295, far outside the buffer, where what a read 
 Q: The facet read at the [[id]] itself?
 A: Every pixel takes the next triangle's facet; the last triangle's [[id]], 218, reads facet 218, one past the table's end. The blue gem's facet at (290, 163) is 3 8 23 for 16 42 117, and 3 checks fail (run a04).
 Q: Sample 0's triangle alone lit?
-A: The pixel at (449, 183), across an edge, is the table's colour, 91 230 237, where the blend 54 158 164 is expected, and that check fails (run a12): the edge is as jagged as with one sample a pixel, and the other three samples' [[ids]] were stored for nothing.
+A: The pixel at (449, 183), across an edge, is the table's colour, 91 230 237, where the blend 54 158 164 is expected, and that check fails (run a12). The edge is as jagged as with one sample a pixel, and the other three samples' [[ids]] were stored for nothing.
 Q: The lower half shows the mean of the samples' [[ids]]?
 A: At (322, 450), across the edge between two triangles, the mean is another triangle's number and the pixel is 249 252 96 for 161 5 8: "An [[id]] is never averaged" fails (run a16).
 Q: `Shade` changed on one side only?
@@ -761,7 +777,7 @@ The facets are at binding 0 in `gbuffer.frag`. Which binding does this shader's 
 ## Step 14 · App B: the app, the ball, and five targets {think sim=14}
 
 App B's first form: a device that can draw, a ball, and the five targets its first pass will draw into, an albedo and
-the normal four ways; each frame, for now, clears the target to the night. By numbers:
+the normal four ways. Each frame, for now, clears the target to the night. By numbers:
 
 ```
 Common::Mesh ball = Common::MakeSphere(1.f, 64, 32);   // vertices: 33 rows of 65; indices: no triangle at a pole
@@ -772,10 +788,14 @@ uint32_t oct8 = Formats::FindFormat(kWays[2].format)->blockBytes;    // 2: two 8
 uint32_t oct16 = Formats::FindFormat(kWays[3].format)->blockBytes;   // 4: two 16-bit numbers
 ```
 
-**The contract.** `Setup` runs `"device"`, `"ball"` and `"targets"`: the ball turned and in a vertex and an index
-buffer, the camera's matrix and `--dimples` (28) in `scene_`, and five targets of half the output's size, each drawn
-into and then read. Each frame clears the target to the night, (0.020, 0.030, 0.050), leaves it in `FinalLayout()`,
-and submits once. `--dimples` below 2 fails, `InvalidArgument` (`renders/options.out`).
+**The contract.** `Setup` runs `"device"`, `"ball"` and `"targets"`:
+
+- the ball turned and in a vertex and an index buffer;
+- the camera's matrix and `--dimples` (28) in `scene_`;
+- and five targets of half the output's size, each drawn into and then read.
+
+Each frame clears the target to the night, (0.020, 0.030, 0.050), leaves it in `FinalLayout()`, and submits once.
+`--dimples` below 2 fails, `InvalidArgument` (`renders/options.out`).
 
 `kWays` is the README's table of the four ways, one `Way` each: a name, a format, whether its two numbers are
 octahedral, and the bits of each number (0 for 16-bit floats). The panels, the bindings, the bars and Step 18's
@@ -789,12 +809,12 @@ measurement all read it in this order:
 | 3 | octahedral in 16 bits | `VK_FORMAT_R16G16_UNORM` | yes | 16 |
 
 The device, the class and `main.cpp` start as App A's (Step 9); this device needs no feature beyond drawing.
-`Common::MakeSphere` (`Common/Shapes.hpp`) returns a `Mesh`: vertices with a position, a normal and a uv, and indices;
-u runs once round the ball, v from pole to pole, and the dents will sit in a grid of uv. Every vertex's position and
-normal are turned by `glm::rotate` of 0.6 radians about the line from the origin to the camera, so that the rows of
-dents run aslant on the screen: where u grows is then not where the screen's x grows, and Step 15's frame cannot be
+`Common::MakeSphere` (`Common/Shapes.hpp`) returns a `Mesh`: vertices with a position, a normal and a uv, and indices.
+In uv, u runs once round the ball, v from pole to pole, and the dents will sit in a grid of uv. Every vertex's position
+and normal are turned by `glm::rotate` of 0.6 radians about the line from the origin to the camera, so that the rows of
+dents run aslant on the screen. Where u grows is then not where the screen's x grows, and Step 15's frame cannot be
 right by accident. The camera, `Common::Perspective` of 35 degrees, aspect 1, near 1, far 10, times `Common::LookAt`
-from (3.6, 1.1, 0.9) to the origin, stands mostly along +x: the ball's left side on the screen has normals with z above
+from (3.6, 1.1, 0.9) to the origin, stands mostly along +x. On the screen, the ball's left side has normals with z above
 0, its right side below, and the octahedral fold (Step 5) treats the two differently. The targets: `ResolveExtent` of
 half the output, as App A's, one sample, usage `RequiredUsage` of `ColourWrite` and `Sampled`.
 
@@ -809,7 +829,7 @@ Q: `Sampled` left out of the targets' usage?
 A: The layer reports each of the five writes into the set (`VUID-VkWriteDescriptorSet-descriptorType-00337`), and the app then crashes, exit code -1073741819: stage 4 stops (run b27).
 
 **Also required.** `Copper::Scene`, a `glm::mat4` `viewProjection` then a `float` `dimples`, 68 bytes (a
-`static_assert`: the shaders' push block); a normal turned by the same rotation as its position (a rotation takes a
+`static_assert`: the shaders' push block). A normal turned by the same rotation as its position (a rotation takes a
 sphere's normals with its points: checked only by reading).
 
 **Write** `main.cpp`, `Copper.hpp` and `Copper.cpp`, up to the targets.
@@ -838,7 +858,7 @@ plain way: the copper and an alpha of 1 in the albedo, x, y, z as they are in th
 packed ways.
 
 The normal is a dent's. The README's `Hammered` takes the uv and returns a normal in tangent space: x where u grows, y
-where v grows, z out of the [[surface]]; a dent is a shallow bowl in each cell of uv, and outside the bowls it returns
+where v grows, z out of the [[surface]]. A dent is a shallow bowl in each cell of uv, and outside the bowls it returns
 (0, 0, 1). Tangent space is not the world, and the mesh brings no tangents: the frame is
 [Lesson 33](lesson:33#step-10)'s, Step 10. N is the interpolated normal made unit length. dP/du and dP/dv come from the
 derivatives of the world position and of uv, across (`dFdx`) and down (`dFdy`), solved together and divided by `det`.
@@ -862,7 +882,7 @@ glm::vec3 n = glm::normalize(tn.x * T + tn.y * B + tn.z * N);              // (0
 (`Hammered` here is the README's, with the push block's `dimples` as its second argument.)
 
 **The contract.** `pack.frag` writes the copper (0.95, 0.64, 0.54), alpha 1, at location 0 and the dent's normal in
-the world, w 1, at location 1; each frame draws the ball into the five targets and hands them to the second pass.
+the world, w 1, at location 1. Each frame draws the ball into the five targets and hands them to the second pass.
 
 `ball.vert` is plumbing: it hands the world position, the normal and the uv on to `pack.frag` (the ball's vertices are
 already in the world) and places the vertex with the matrix. Both shaders declare the push block `Scene`.
@@ -916,8 +936,8 @@ formats do the rounding.
 
 **The maths, whole.** A UNORM target holds a number from 0 to 1, in 8 or 16 bits (Lesson 49, Step 3). A component of a
 unit vector runs from -1 to 1: it goes in times 0.5 plus 0.5, and Step 17 takes it back. The float target needs no such
-step: a 16-bit float has a sign. x, y, z in 8 bits: the third number is redundant, and the fourth byte holds nothing;
-four bytes.
+step: a 16-bit float has a sign. The third number of x, y, z in 8 bits is redundant, and the fourth byte holds
+nothing: four bytes.
 
 Octahedral: Step 5's encoding, with one trap. The fold's sign is a choice between 1 and -1, with 0 counted as plus:
 GLSL's `sign` returns 0 for 0, and a fold multiplied by 0 would lose x or y. The same two numbers, taken to 0..1, go to
@@ -967,15 +987,19 @@ straight up.
 @end
 
 **Write** in `pack.frag` the outputs at locations 2, 3 and 4, as the README declares them: a `vec4` and two `vec2`, and
-a function `OctEncode` from a `vec3` to a `vec2`. Its edge cases: the division comes first; the fold only where z is
-below 0, each number from the other's size; a sign of 0 counts as plus; each number written times 0.5 plus 0.5, to
-both octahedral outputs; and x, y, z to location 2 times 0.5 plus 0.5, with w 1.
+a function `OctEncode` from a `vec3` to a `vec2`. Its edge cases:
+
+- the division comes first;
+- the fold only where z is below 0, each number from the other's size;
+- a sign of 0 counts as plus;
+- each number written times 0.5 plus 0.5, to both octahedral outputs;
+- and x, y, z to location 2 times 0.5 plus 0.5, with w 1.
 
 @byhand
 Q: x, y, z written to location 2 as they are?
 A: What Step 17 reads back and takes to -1..1 points elsewhere: the pixel at (408, 119) is 15 10 8 for 148 99 84, and "A UNORM target holds 0 to 1" fails (run b10).
 Q: No division by |x| + |y| + |z|?
-A: Only on the octahedron is z equal to 1 - |x| - |y|, which is how the decoding gets it back: the pixel at (90, 324) is 105 71 60 for 184 124 105, and 5 checks fail (run b04).
+A: Only on the octahedron is z equal to 1 - |x| - |y|, which is how the decoding gets it back. The pixel at (90, 324) is 105 71 60 for 184 124 105, and 5 checks fail (run b04).
 Q: The fold left out?
 A: A normal with z below 0 is stored as its mirror image above: (0.6, 0, -0.8) as (0.429, 0), as (0.6, 0, 0.8) is. The dent's shadowed wall far round the ball is 0.476 for 0.135; both checks of the lower half fail (run b01).
 Q: The fold without the swap, x to 1 - |x| and y to 1 - |y|?
@@ -998,13 +1022,13 @@ Work (0.6, 0, -0.8) through your function by hand: do you get (1, 0.571)?
 ## Step 17 · The second pass: four panels {think sim=17}
 
 Two new shaders, `Shaders/screen.vert` and `Shaders/show.frag`, and in `Copper.cpp` one more step of `Setup`, `"second
-pass"`, an option, `--shine`, and a frame that draws the picture: four panels, in each the ball lit from the normal as
-one target holds it, decoded that target's way.
+pass"`, an option, `--shine`, and a frame that draws the picture. Four panels, in each the ball lit from the
+normal as one target holds it, decoded that target's way.
 
-**The maths, whole.** Which panel and which texel, as App A's Step 12: the pixel modulo the targets' size is the texel;
-the pixel's x divided by the width, plus twice its y divided by the height, is the panel, 0 to 3, in `kWays`' order.
+**The maths, whole.** Which panel and which texel, as App A's Step 12. The pixel modulo the targets' size is the texel.
+The pixel's x divided by the width, plus twice its y divided by the height, is the panel, 0 to 3, in `kWays`' order.
 The three UNORM normal targets cannot say "nothing": a cleared one decodes to a direction like any other, and the
-float one's 0 has no direction at all. The albedo's alpha does: 1 where the first pass drew, 0 where the clear stayed.
+float one's 0 has no direction. The albedo's alpha does: 1 where the first pass drew, 0 where the clear stayed.
 
 Four ways back. Panel 0: x, y, z as stored. Panel 1: each times 2 less 1. Panels 2 and 3: the two numbers, each times 2
 less 1, through `OctDecode`, Step 5's last item. Every way ends by making the vector unit length: rounding has taken it
@@ -1051,15 +1075,21 @@ x / 256 + 2 × (y / 256), in whole numbers.
 128 / 255 = 0.50196; × 2 - 1 = 0.0039. Not 0: 0.5 lies between two of 8 bits' 256 values.
 @end
 
-**Write** `screen.vert`, App A's `fullscreen.vert` under this name. And `show.frag` as the README declares it (five
-`sampler2D`, the albedo and then the four ways' targets; the push block `Bars`; the night, the constants and
-`Shade`), with a function `OctDecode` from a `vec2` to a `vec3`. Its edge cases: an albedo whose alpha is below 0.5
-is the night; panel 1's numbers times 2 less 1; panels 2 and 3 through `OctDecode`, the fold only where z is below 0;
-every normal made unit length before it is lit.
+**Write** `screen.vert`, App A's `fullscreen.vert` under this name. And `show.frag` as the README declares it: five
+`sampler2D` (the albedo, then the four ways' targets), the push block `Bars`, the night, the constants and `Shade`. And
+a function `OctDecode` from a `vec2` to a `vec3`. Its edge cases:
 
-In `Copper.cpp`, `"second pass"`: `bars_.shine` from `--shine` (300); the set of the five targets with a nearest
-sampler, from an allocator of its own; a pipeline as Step 12's, its push range a `Bars` (36 bytes, a `static_assert`);
-in the frame, inside the rendering, the full-screen triangle's draw.
+- an albedo whose alpha is below 0.5 is the night;
+- panel 1's numbers times 2 less 1;
+- panels 2 and 3 through `OctDecode`, the fold only where z is below 0;
+- every normal made unit length before it is lit.
+
+In `Copper.cpp`, `"second pass"`:
+
+- `bars_.shine` from `--shine` (300);
+- the set of the five targets with a nearest sampler, from an allocator of its own;
+- a pipeline as Step 12's, its push range a `Bars` (36 bytes, a `static_assert`);
+- in the frame, inside the rendering, the full-screen triangle's draw.
 
 @byhand
 Q: Every pixel lit, the alpha's test left out?
@@ -1092,7 +1122,7 @@ The fold in `OctDecode` reads x and y as they came in, not after z is known. Why
 ## Step 18 · The measurement, and the bars {think sim=18}
 
 The last step of `Setup`, `"measure"`, with an option, `--directions`; and in `show.frag` the two bars under each
-panel. `Measure` works out on the CPU how far each way turns a normal at worst: it takes many directions, puts each
+panel. `Measure` works out on the CPU how far each way turns a normal at worst. It takes many directions, puts each
 through the way's encoding, the format's rounding and the decoding, and keeps the largest angle between what went in
 and what came out. By numbers, with Lesson 49's conversions:
 
@@ -1105,7 +1135,7 @@ double cost = AngleBetween(n, Stored(n, kWays[2]));                  // 0.315 de
 ```
 
 **The contract.** `"measure"` tries `--directions` (100000) directions of the README's spiral against each way of
-`kWays`, keeps each way's worst angle in degrees and its format's bytes in `bars_`, and logs a line for each, the
+`kWays`. It keeps each way's worst angle in degrees and its format's bytes in `bars_`, and logs a line for each, the
 angle with four decimals. `--directions` of 0 fails, `InvalidArgument` (`renders/options.out`).
 
 | Function | Takes | Returns |
@@ -1119,7 +1149,7 @@ A direction goes through exactly what a pixel's normal goes through: encoded as 
 format stores it, decoded as `show.frag` does (the figure). The encoding and the decoding are written again in C++, in
 doubles (`OctEncode` on a `glm::dvec3`, `OctDecode` on a `glm::dvec2`), so that the only loss measured is the
 format's. `FloatToUnorm` gives the stored number for a float from 0 to 1, rounded to the nearest, and `UnormToFloat`
-what a shader reads back ([Lesson 49](lesson:49#step-9), Step 9); `FloatToSmallFloat` and `SmallFloatToFloat` do the
+what a shader reads back ([Lesson 49](lesson:49#step-9), Step 9). `FloatToSmallFloat` and `SmallFloatToFloat` do the
 same for a small float of the bits they are given ([Lesson 49](lesson:49#step-10), Step 10). The directions are the
 README's spiral from one pole to the other, the golden angle between one and the next, which covers the sphere with no
 pole favoured.
@@ -1131,10 +1161,13 @@ in a thousand million, and a `float` just below 1 is 1 less 6 parts in a hundred
 is the angle's sine, which is as large as the angle itself: `atan2` of it and the dot product, in doubles, is right at
 every angle.
 
-Then the bars, in `show.frag`, where the texel's x is 8 to 247, with `along` = x - 8: at y 228 to 235 the bytes bar,
-its colour where `along` is below 16 × the way's `bytes` (16 pixels a byte); at y 240 to 247 the angle bar, its colour
-where `along` is below 200 × the way's `worst` (200 pixels a degree); the track elsewhere in both. The README gives the
-three colours.
+Then the bars, in `show.frag`, where the texel's x is 8 to 247, with `along` = x - 8:
+
+- at y 228 to 235 the bytes bar, its colour where `along` is below 16 × the way's `bytes` (16 pixels a byte);
+- at y 240 to 247 the angle bar, its colour where `along` is below 200 × the way's `worst` (200 pixels a degree);
+- the track elsewhere in both.
+
+The README gives the three colours.
 
 @byhand
 Q: With the defaults the app logs 0.0215, 0.3777, 0.9269 and 0.0036 degrees (Step 5). How long is the angle bar of x, y, z in 8 bits, and of octahedral in 16 bits?
@@ -1142,7 +1175,7 @@ A: 200 × 0.3777 = 75.5: `along` 0 to 75, 76 pixels. 200 × 0.0036 = 0.72: `alon
 Q: 100 directions in place of 100000?
 A: 0.7115 degrees for the third way, where 100000 find 0.9269: the worst direction is rare, and a short search misses it (the reference app's run, `renders/window.out`, under `97b --directions 100`).
 Q: The fold left out of the CPU's encoding?
-A: Every direction of the lower half comes back as its mirror image: the two octahedral ways' worst angles are 179.4488 and 179.4869 degrees, and "Octahedral in 8 bits: the bar stops at 0.93 degrees" fails, the bar across the whole track (run b08).
+A: Every direction of the lower half comes back as its mirror image. The two octahedral ways' worst angles are 179.4488 and 179.4869 degrees, and "Octahedral in 8 bits: the bar stops at 0.93 degrees" fails, the bar across the whole track (run b08).
 Q: The 8-bit x, y, z rounded to 16 bits?
 A: A worst angle of 0.0015 degrees for 0.3777, and "x, y, z in 8 bits: the worst angle is 0.38 degrees" fails (run b13).
 Q: The fraction cut off where the format rounds?
@@ -1152,7 +1185,7 @@ A: Every negative number is held at 0: the worst angles are 89.8871 and 179.2313
 Q: The 16-bit float converted as if it had no sign?
 A: Every negative component comes back 0: the worst angle is 89.9999 degrees, and "16-bit floats: the bar stops at 0.02 degrees" fails (run b16).
 Q: The angle from `acos` of the dot product, in floats?
-A: The 16-bit octahedral way's worst angle comes out 0.0000 for 0.0036, its bar's one pixel is gone, and "Octahedral in 16 bits: an angle too small for acos" fails; the 16-bit floats' comes out 0.0198 for 0.0215 (run b09).
+A: The 16-bit octahedral way's worst angle comes out 0.0000 for 0.0036, its bar's one pixel is gone, and "Octahedral in 16 bits: an angle too small for acos" fails. The 16-bit floats' comes out 0.0198 for 0.0215 (run b09).
 Q: Components counted in place of bytes?
 A: 4, 4, 2, 2 for 8, 4, 2, 4: the checks of the first and fourth targets' bars fail (run b17).
 
@@ -1193,19 +1226,19 @@ both finished apps ran so here, each capture checked against its spec, with noth
 @terminal renders/window.out 1-12
 
 Then play. App A: `--seed 5` turns the gems another way; look at the lower right panel, the [[ids]], for the fans of
-the tables. App B: `--shine` is the glint's sharpness: try 2000 and 20, and compare the four glints at full size;
+the tables. App B: `--shine` is the glint's sharpness. Try 2000 and 20, and compare the four glints at full size.
 `--dimples 12` makes larger dents; `--directions 100` finds smaller worst angles (Step 18).
 
 @details Deeper: what another GPU may do differently
-Three things here are the course's GPU's own, and no other GPU was run. App A's edge checks read pixels whose four
+Three things here hold for the course's GPU only, and no other GPU was run. App A's edge checks read pixels whose four
 samples straddle an edge. Vulkan fixes where the samples sit inside a pixel only on a GPU that reports
-`standardSampleLocations` (the course's does); on any other they sit where that GPU puts them, and those two checks
+`standardSampleLocations` (the course's does). On any other they sit where that GPU puts them, and those two checks
 allow 8 levels. App A needs `R32_UINT` at 4 samples, which the course's GPU offers though its limit for integer
 formats is 1: a GPU that offers only 1 ends `Setup` with the error Step 10 writes. And `ChooseSampleCount` asks for the
-counts each format can be drawn with, while App A's targets are also read by a shader: an image's counts are those
-that every one of its uses allows (Lesson 45, Step 4), so a GPU that draws `R32_UINT` at 4 samples but samples integer
+counts each format can be drawn with, while App A's targets are also read by a shader. An image's counts are those
+that every one of its uses allows (Lesson 45, Step 4). So a GPU that draws `R32_UINT` at 4 samples but samples integer
 formats at 1 only (its `sampledImageIntegerSampleCounts`; the course's GPU offers 1 and 4) cannot have these targets
-at 4 samples, and `Setup` does not end with Step 10's words there. App B's angle bars are the CPU's, the same
+at 4 samples. There, `Setup` does not end with Step 10's words. App B's angle bars are the CPU's, the same
 everywhere, but its panels are the GPU's rounding (Step 5). The last lines of `renders/window.out` are what the
 course's GPU reports of these limits:
 

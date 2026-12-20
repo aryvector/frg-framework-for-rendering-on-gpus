@@ -17,11 +17,11 @@ happen to a query before each time it is written.
 
 @outcome
 Two more kinds of query, which count instead of timing: an occlusion query counts how much of a draw was seen, and a
-pipeline statistics query counts what each stage of the pipeline did. Measured first, on the course's GPU; then
+pipeline statistics query counts what each stage of the pipeline did. Measured first, on the course's GPU. Then
 `Queries.cpp`: the order of the statistics, a pool of either kind, occlusion culling's decision, recording and reading
 the queries, and a copy of their answers made on the GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then five steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then five steps, each
 tested.
 
 @figure route
@@ -76,7 +76,7 @@ A 64 by 64 target, its depth cleared to 1 and tested `LESS`, one draw a query (`
 @figure squares
 
 Case 1 names the GPU, the layer and the compiler, then the two features this lesson needs: the course's GPU has
-both. Cases 2 and 3: each count is the pixels a draw covered and won the depth test: 1024 for the square in front, 0
+both. Cases 2 and 3 count the pixels each draw covered and won the depth test: 1024 for the square in front, 0
 behind it, 512 for the half not behind it, 0 off the target. With four samples a pixel every count was four times as
 large: a query counts samples.
 
@@ -95,8 +95,8 @@ implementations may only return zero or one".
 
 ## Step 3 · Measured: what a statistics query counts {background}
 
-Seven statistics asked for, around three draws of a square made of two triangles, six vertices each: one in front, one
-behind it, and one 64 by 64 square of which only a 16 by 16 corner is on the target. Then two statistics around a
+Seven statistics asked for, around three draws of a square of two triangles, six vertices each. One square is in
+front, one behind it, and one 64 by 64, with only a 16 by 16 corner on the target. Then two statistics around a
 dispatch of 8 groups of 64 invocations (a group and an invocation as in [Lesson 55](lesson:55#step-2), Step 2):
 
 @terminal renders/make.out 21-35
@@ -163,9 +163,9 @@ layer.
 
 ## Step 5 · What the framework decides {background}
 
-Steps 7 to 11 write one part each, as the figure at the top of the page shows: the statistics' order, the pools,
-occlusion culling's decision, recording and reading, and the copy on the GPU. Occlusion culling reads last frame's
-answers while it records this frame:
+Steps 7 to 11 write one part each, as the figure at the top shows: the statistics' order, the pools, occlusion
+culling's decision, recording and reading, and the copy on the GPU. Occlusion culling reads last frame's answers while
+it records this frame:
 
 @figure culling
 
@@ -209,7 +209,7 @@ const char* name = StatisticName(VK_QUERY_PIPELINE_STATISTIC_COMPUTE_SHADER_INVO
 do not hold the statistic, and otherwise the number of the flags' bits below the statistic's own. `StatisticName` gives
 each of the eleven statistics the name in Step 3's table, word for word, and any other value `"unknown"`.
 
-More cases, each a test's (the six statistics are those the tests ask of a draw: bits 0, 1, 2, 5, 6 and 7):
+More cases, each a test's. The six statistics are those the tests ask of a draw (bits 0, 1, 2, 5, 6 and 7):
 
 | The call | Result | Why |
 |---|---|---|
@@ -250,15 +250,18 @@ Which number has exactly the bits below a statistic's bit set, and how do you ke
 
 ## Step 8 · The pools {think sim=8} `static Core::Result<QueryPool> CreateOcclusion(const Devices::Device& device, uint32_t count);   static Core::Result<QueryPool> CreateStatistics(const Devices::Device& device, uint32_t count, VkQueryPipelineStatisticFlags statistics);`
 
-A `QueryPool` owns one Vulkan query pool, of occlusion queries or of statistics queries. `CreateOcclusion` makes one
+A `QueryPool` owns one Vulkan query pool, of occlusion or of statistics queries. `CreateOcclusion` makes one
 of `count` occlusion queries, each writing one value; `CreateStatistics` one of `count` statistics queries, each
 writing one value a statistic. Their companions: the pool's deleter, `Handle`, `Count` and `ValuesPerQuery`.
 
-Its shape is Lesson 80's `GpuTimer` ([Lesson 80](lesson:80#step-9), Step 9): the pool in a `UniqueHandle` ([Lesson
-01](lesson:1#step-5), Step 5), whose deleter, `PoolDeleter`, keeps the device's handle (`Device::Handle()`, [Lesson
-10](lesson:10#step-28), Step 28) in its member `owner`; a private constructor that only the `Create` functions use; a
-`Result` ([Lesson 10](lesson:10#step-2), Step 2) as the answer. One thing is new: `vkGetPhysicalDeviceFeatures` fills a
-`VkPhysicalDeviceFeatures` with the features of a GPU, here `device.PhysicalHandle()`, the GPU the device was made on.
+Its shape is Lesson 80's `GpuTimer` ([Lesson 80](lesson:80#step-9), Step 9):
+- the pool in a `UniqueHandle` ([Lesson 01](lesson:1#step-5), Step 5), whose deleter, `PoolDeleter`, keeps the device's
+  handle (`Device::Handle()`, [Lesson 10](lesson:10#step-28), Step 28) in its member `owner`
+- a private constructor that only the `Create` functions use
+- a `Result` ([Lesson 10](lesson:10#step-2), Step 2) as the answer.
+
+One thing is new: `vkGetPhysicalDeviceFeatures` fills a `VkPhysicalDeviceFeatures` with the features of a GPU, here
+`device.PhysicalHandle()`, the GPU the device was made on.
 
 With `device` an FRG device made with both features, and `two` Step 7's two statistics:
 
@@ -274,10 +277,10 @@ Result<QueryPool> none = QueryPool::CreateOcclusion(device, 0u);
 **The contract.** `CreateOcclusion`: 0 queries is `InvalidArgument`, "a pool of 0 queries"; otherwise a pool of
 `count` occlusion queries, each writing 1 value. `CreateStatistics`: 0 queries is `InvalidArgument` too, no statistics
 is `InvalidArgument`, "a statistics query of no statistics", and a GPU without `pipelineStatisticsQuery` is
-`FeatureUnsupported`; otherwise a pool of `count` queries of those statistics, each writing `StatisticsCount` of them.
+`FeatureUnsupported`. Otherwise a pool of `count` queries of those statistics, each writing `StatisticsCount` of them.
 
 More cases: Vulkan forbids a pool of 0 queries (`VUID-VkQueryPoolCreateInfo-queryCount-02763`), and a query of no
-statistics counts nothing: both are refused before Vulkan is called. A failed `vkCreateQueryPool` is
+statistics counts nothing, so both are refused before Vulkan is called. A failed `vkCreateQueryPool` is
 `VulkanCallFailed` with "vkCreateQueryPool" and its result. Each pool keeps the pool, the device's handle, its type, the
 count and the values a query: Step 10 needs all five. The deleter calls `vkDestroyQueryPool` only when it holds both a
 pool and a device.
@@ -405,10 +408,10 @@ of occlusion queries. `Read`: one `vkGetQueryPoolResults` of every query, 64-bit
 
 More cases:
 - A query not below `Count()`: `Begin` asserts "Begin: a query past the pool's last", `End` "End: a query past the
-  pool's last", and nothing is recorded (Vulkan forbids it: `VUID-vkCmdBeginQuery-query-00802`,
+  pool's last", and nothing is recorded, since Vulkan forbids it (`VUID-vkCmdBeginQuery-query-00802`,
   `VUID-vkCmdEndQuery-query-00810`).
 - `precise` on a statistics pool, which must not have the flag (Step 4, 00800): `Begin` asserts "Begin: PRECISE asked
-  of a statistics query", then begins the query without the flag, so the `End` after it is no second mistake.
+  of a statistics query", then begins the query without the flag. So the `End` after it is no second mistake.
 - `VK_SUCCESS` and `VK_NOT_READY` (some queries have no answer yet) are both answers;
   any other result is `VulkanCallFailed` with "vkGetQueryPoolResults" and the result.
 
@@ -426,11 +429,14 @@ A: Word 5: 3 words a query, so query 1's are words 3 to 5, its availability last
 Q: `Read` right after a submission of `stats.Reset(cb)` alone?
 A: Two entries, both nothing: every query reset, none ended. A `Read` that ignores the availability gives both an answer ("10 read: availability ignored").
 
-**Also required.** Checked only by reading, because every test passes without them on the course's GPU: no `WAIT` (a
-read that waits returned here even for a query never begun: "10 read: waits (passes)"); `PRECISE` passed when an
-occlusion query asks for it (every count here was exact without it, Step 2: "10 begin: precise never (passes)"); no
-flag otherwise; and the failure of `vkGetQueryPoolResults` (no test makes it fail). One entry a query, no more: one too
-many is caught ("10 read: one entry too many").
+**Also required.** Checked only by reading, because every test passes without them on the course's GPU:
+- no `WAIT` (a read that waits returned here even for a query never begun: "10 read: waits (passes)")
+- `PRECISE` passed when an occlusion query asks for it (every count here was exact without it, Step 2: "10 begin:
+  precise never (passes)")
+- no flag otherwise
+- the failure of `vkGetQueryPoolResults` (no test makes it fail).
+
+One entry a query, no more: one too many is caught ("10 read: one entry too many").
 
 **Write** `Reset`, `Begin`, `End` and `Read`.
 
@@ -475,8 +481,8 @@ Result<void> ran = ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) {
 64-bit, with availability and `WAIT`. Four mistakes are bugs: each broken rule is reported with `FRG_ASSERT`, and then
 nothing is recorded.
 
-The four, each a rule of Vulkan, and the test's eight calls on an occlusion pool of 2 queries (16 bytes a query), with
-`room` a buffer of 64 bytes, `small` one of 24, both with `TRANSFER_DST`, and `storage` one of 64 without it:
+The four, each a rule of Vulkan, and the test's eight calls on an occlusion pool of 2 queries (16 bytes a query).
+`room` is a buffer of 64 bytes, `small` one of 24, both with `TRANSFER_DST`, and `storage` one of 64 without it:
 
 | The call | The rule it breaks | Assertions |
 |---|---|---|
@@ -496,11 +502,11 @@ call asserts once.
 The reference's four messages: "RecordCopyResults: no query, or a query past the pool's last", "RecordCopyResults: an
 offset that is not a multiple of 8", "RecordCopyResults: the results do not fit in the buffer from the offset",
 "RecordCopyResults: a buffer made without VK_BUFFER_USAGE_TRANSFER_DST_BIT". The test counts the assertions, not their
-words. The caller's part: each query copied must have an answer coming from commands that run before the copy: ended
-earlier in the command buffer, or in one submitted before it (`VUID-vkCmdCopyQueryPoolResults-None-08752`). The copy is
-recorded outside rendering (`VUID-vkCmdCopyQueryPoolResults-renderpass`). Whatever reads the words next waits for the
-copy through a barrier from `VK_PIPELINE_STAGE_2_COPY_BIT`, `VK_ACCESS_2_TRANSFER_WRITE_BIT`: the pool cannot know what
-reads next.
+words. The caller's part: each query copied must have an answer from commands that run before the copy. Each must be
+ended earlier in the command buffer, or in one submitted before it (`VUID-vkCmdCopyQueryPoolResults-None-08752`). The
+copy is recorded outside rendering (`VUID-vkCmdCopyQueryPoolResults-renderpass`). Whatever reads the words next waits
+for the copy through a barrier from `VK_PIPELINE_STAGE_2_COPY_BIT`, `VK_ACCESS_2_TRANSFER_WRITE_BIT`: the pool cannot
+know what reads next.
 @end
 
 @byhand
@@ -513,8 +519,8 @@ A: The sum wraps round to 8, which is not above 64, so that fit passes, and the 
 Q: A copy from query 0 in place of `firstQuery`. What do bytes 8 to 56 of the copy's test hold?
 A: Queries 0 to 2, not 1 to 3, so the test that compares the copy with `Read` fails ("11 copy: from query 0" in `renders/mutations.out`).
 
-**Also required.** `WAIT`: on the course's GPU the copy without it passes the test all the same ("11 copy: no wait
-(passes)"): checked only by reading. `noexcept` on `ResultStride`, as in the header.
+**Also required.** `WAIT`, checked only by reading: on the course's GPU the copy without it passes the test all the
+same ("11 copy: no wait (passes)"). `noexcept` on `ResultStride`, as in the header.
 
 **Write** `ResultStride` and `RecordCopyResults`.
 
@@ -566,9 +572,9 @@ skipped, and say so.
 @details Deeper: how the GPU tests record
 The tests of the bugs record into a command buffer they never submit: a mistake that reaches Vulkan is reported by the
 layer as it is recorded, and the GPU never runs it. The tests' messenger returns `VK_TRUE`, so the layer also stops
-each call it reports. The test of a query never begun reads on a thread of its own: a `Read` that waits would fail that
-one test after 10 seconds ("Read had not returned after 10 seconds") on a GPU that keeps the promise to wait, instead
-of stopping every test after it. The copy's test runs with synchronization validation, so its barriers are checked too.
+each call it reports. The test of a query never begun reads on a thread of its own. So on a GPU that keeps the promise
+to wait, a `Read` that waits would fail that one test after 10 seconds ("Read had not returned after 10 seconds"). It
+would stop no test after it. The copy's test runs with synchronization validation, so its barriers are checked too.
 @end
 
 @details Deeper: how the tests themselves were tested

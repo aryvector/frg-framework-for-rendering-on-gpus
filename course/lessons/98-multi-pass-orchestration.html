@@ -83,7 +83,7 @@ gives RGBA8 SNORM no colour attachment).</p></details>
 Measured first, on the course's GPU: a frame of five compute passes, planned, each image bound to its slot's memory and
 run; then the same plan with an output's life ending at its last write. Then <code>FramePlan.cpp</code>: the passes that run, the
 plan, and a check of the plan that works its lives out again.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
 tested.</p>
 <div class="fig"><!-- diagram:l98-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -124,9 +124,9 @@ tested.</p>
 needs and how long each resource lives; Lesson 94 put targets in memory by their lives. This lesson joins the two into
 one plan for the frame, and adds what only the whole frame knows.</p>
 <p><strong>Where it sits.</strong> A <em>pass</em> is one piece of a frame's work, and a <em>resource</em> an image or buffer it reads or writes,
-named by a number (<a href="65-the-render-graph-part-one.html#step-1">Lesson 65</a>, Step 1). In FRG a pass is a <code>PassDescription</code>: a name and a list of
-<code>ResourceUse</code>, each a resource's number and an <code>Access</code>: <code>Read</code>, <code>Write</code>, or <code>ReadWrite</code> (reads what is there and
-writes back, as blending does). This lesson's frame, five compute passes:</p>
+named by a number (<a href="65-the-render-graph-part-one.html#step-1">Lesson 65</a>, Step 1). In FRG a pass is a <code>PassDescription</code>, a name and a list of
+<code>ResourceUse</code>. Each entry is a resource's number and an <code>Access</code>: <code>Read</code>, <code>Write</code>, or <code>ReadWrite</code> (reads what is there
+and writes back, as blending does). This lesson's frame, five compute passes:</p>
 <pre><code>std::vector&lt;PassDescription&gt; frame = {
     {&quot;gradient&quot;, {{0u, Access::Write}}},
     {&quot;mask&quot;,     {{1u, Access::Write}}},
@@ -181,12 +181,11 @@ legend kept. The measuring program plans it with its own copy of this lesson's p
 side-effect pass and no history; the lines "the order" and "slots" are what that copy worked out. A <em>slot</em> is a block
 of memory that resources whose lives do not meet use in turn (<a href="65-the-render-graph-part-one.html#step-5">Lesson 65</a>, Step 5). The memory is
 shared for real: one allocation a slot, each image bound at offset 0 of its slot's. Then the passes run, each a
-<em>dispatch</em> of its compute shader (<a href="55-compute-pipelines.html#step-1">Lesson 55</a>, Step 1), with a barrier after each: a command that
-makes the next dispatch wait for the writes before it (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2). Then the scene is read
-back.</p>
-<p>Validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), its synchronization validation on
-(<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2: it reports a hazard where nothing orders a read or write after an earlier
-write), shader reads and writes included. The program's own messenger takes the layer's errors only and lets each
+<em>dispatch</em> of its compute shader (<a href="55-compute-pipelines.html#step-1">Lesson 55</a>, Step 1). A barrier follows each: a command that makes
+the next dispatch wait for the writes before it (<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2). Then the scene is read back.</p>
+<p>Validation layer 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), its synchronization validation on,
+shader reads and writes included. It reports a hazard where nothing orders a read or write after an earlier write
+(<a href="26-images-and-layouts.html#step-2">Lesson 26</a>, Step 2). The program's own messenger takes the layer's errors only and lets each
 reported call go on; "the layer: nothing" means no error (<a href="renders/98/measure98.cpp"><code>renders/measure98.cpp</code></a>, built and run by
 <a href="renders/98/make.py"><code>renders/make.py</code></a>; its output is <a href="renders/98/make.out"><code>renders/make.out</code></a>):</p>
 <pre><code>five compute passes on 128 x 128 RGBA8 storage images;
@@ -203,7 +202,7 @@ the outputs the scene and the legend; synchronization validation on, shader acce
 the scene and the legend, both outputs, live to the end. No two of the four can share: four slots, 262144 bytes. The
 scene came out right: in each of its 16384 pixels, no channel more than 1 away (of 0 to 255) from what the combine
 pass should write.</p>
-<p>262144 bytes over four slots is 65536 an image: 128 × 128 pixels × 4 bytes (arithmetic: the program prints only the
+<p>262144 bytes over four slots is 65536 an image: 128 × 128 pixels × 4 bytes (arithmetic; the program prints only the
 totals). This was not run on a real GPU, which may ask for more bytes an image.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: an output dead at its last write</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
@@ -234,9 +233,9 @@ subresources must have its layout transitioned from VK_IMAGE_LAYOUT_UNDEFINED to
 rule. The program took the scene from <code>VK_IMAGE_LAYOUT_GENERAL</code> to <code>VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL</code> and copied
 it: a "must" broken, with no error from layer 1.4.357 for that either.</p></details>
 <p>The same program with the barrier after each pass left out (<a href="renders/98/control.out"><code>renders/control.out</code></a>) got, in each case, two reports from
-layer 1.4.357, both <code>SYNC-HAZARD-READ-AFTER-WRITE</code>, at a dispatch that reads an image an earlier dispatch wrote;
+layer 1.4.357, both <code>SYNC-HAZARD-READ-AFTER-WRITE</code>, at a dispatch that reads an image an earlier dispatch wrote.
 <a href="renders/98/control.words.out"><code>renders/control.words.out</code></a> keeps the first one's words: "READ_AFTER_WRITE hazard detected". So the layer sees a
-missing barrier, and only a check of the plan can say this plan is wrong.</p>
+missing barrier, and only a check of the plan can say it is wrong.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · The walk back, one rule again, one new</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -298,7 +297,7 @@ what it reads (<code>Read</code> or <code>ReadWrite</code>). A pass that is not 
 <p>The debug pass reads the gradient, which is needed, and is still culled: only a write makes a pass needed.</p>
 <p>The rule again: writes out first, then reads in. It decides one case, a pass that declares a read and a write of one
 resource: an in-place <span class="no-term">filter</span>, such as a blur of the lit image into itself. Out first, then in, and the lit image is
-needed from before the blur, so the pass that made it runs; the other way round, that pass is culled and the blur reads
+needed from before the blur, so the pass that made it runs. The other way round, that pass is culled and the blur reads
 an image nothing wrote:</p>
 <div class="fig"><!-- diagram:l98-walk -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -443,8 +442,8 @@ live passes. Step 1's frame, run:</p>
 std::vector&lt;uint32_t&gt; forced = LivePasses(frame, {3u, 4u}, {2u});   // forced: 0 1 2 3 4. debug a side-effect pass
 std::vector&lt;uint32_t&gt; none = LivePasses(frame, {}, {});             // none: empty. nothing kept, nothing forced
 </code></pre>
-<p><strong>The contract.</strong> From the last pass back, the set starting as <code>outputs</code>: a pass is live when it is in
-<code>sideEffectPasses</code> or writes a resource in the set; a live pass takes out its <code>Write</code>s, then puts in its <code>Read</code>s and
+<p><strong>The contract.</strong> From the last pass back, the set starting as <code>outputs</code>, a pass is live when it is in
+<code>sideEffectPasses</code> or writes a resource in the set. A live pass takes out its <code>Write</code>s, then puts in its <code>Read</code>s and
 <code>ReadWrite</code>s. The live passes' numbers come back in declaration order; with none, an empty list.</p>
 <p>More cases, each a test's:</p>
 <table>
@@ -886,9 +885,9 @@ TestEngine.bat 98 upto
 </table>
 <p><strong>Done when</strong> all 17 pass, and <code>TestEngine.bat 98 upto</code> passes too. One needs a GPU; elsewhere it is skipped, and says
 so.</p>
-<details><summary>Deeper: what these tests catch</summary><p>Of 37 small changes to the <span class="no-term">reference</span> FRG's code for this lesson, one aimed at each rule of Steps 7 to 9 or more, all
-37 were seen by these tests (<a href="renders/98/mutations.py"><code>renders/mutations.py</code></a>, run with cl; its output <a href="renders/98/mutations.out"><code>renders/mutations.out</code></a>, 21 tests in each
-run: the 17 here and the 4 of TestCraft.cpp, linked into every run). The two that go on past a plan of the wrong
+<details><summary>Deeper: what these tests catch</summary><p>Of 37 small changes to the <span class="no-term">reference</span> FRG's code for this lesson, one or more aimed at each rule of Steps 7 to 9,
+these tests saw all 37 (<a href="renders/98/mutations.py"><code>renders/mutations.py</code></a>, run with cl). Its output is <a href="renders/98/mutations.out"><code>renders/mutations.out</code></a>; each run had 21
+tests: the 17 here and the 4 of TestCraft.cpp, linked into every run. The two that go on past a plan of the wrong
 shape are Step 9's: built normally, a test failed; built as <code>sanitize</code> mode builds, AddressSanitizer stopped the run.
 Left unchecked, a pass of the order that the frame lacks is read past the end of the passes: its test is reported
 as <code>CRASHED</code>, and the run goes on.</p></details>

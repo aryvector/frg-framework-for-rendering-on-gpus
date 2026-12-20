@@ -21,7 +21,7 @@ course's GPU: where a shader puts each member, under std430 and std140, and what
 the padding the shader expects. Then `GpuScene.cpp`: the [[layout]] a shader uses, how many records a buffer holds for
 it, and every way a C++ struct disagrees. 16 tests, two of which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
+**Time:** about two hours. Ten minutes of warm-up, thirty-five of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -64,9 +64,14 @@ model of such a record.
 
 ## Step 2 · Measured: where the shader puts each member {background}
 
-[Lesson 56](lesson:56#step-9), Step 9, gave the rules a storage buffer's block uses, std430: a `float` or a `uint`
-takes 4 bytes, a `vec2` 8 and starts on a multiple of 8, a `vec4` 16 and starts on a multiple of 16, and a `vec3` 12
-but starts on a multiple of 16. Here they are measured, member by member.
+[Lesson 56](lesson:56#step-9), Step 9, gave the rules a storage buffer's block uses, std430:
+
+- a `float` or a `uint` takes 4 bytes;
+- a `vec2` takes 8 and starts on a multiple of 8;
+- a `vec4` takes 16 and starts on a multiple of 16;
+- a `vec3` takes 12 but starts on a multiple of 16.
+
+Here they are measured, member by member.
 
 A shader writes a marker, 1000 plus the member's number, into each member of element 1 of an array of a struct, and
 the program finds each marker in the buffer. Element 1's first byte is the stride; each marker's byte, less that, is
@@ -104,16 +109,16 @@ and the one with a `vec4` is 16-aligned anyway.
 
 ## Step 4 · Measured: records written by C++ {background}
 
-Four records written from C++, read by a shader that takes each one's translation, radius and material, and its
-array's `length()`, GLSL's count of an unsized array's elements. First with the padding that makes the C++ struct 96
-bytes, then without it, 92:
+Four records written from C++, read by a shader that takes each one's translation, radius and material, and `length()`
+of the array, GLSL's count of an unsized array's elements. First with the padding that makes the C++ struct 96 bytes,
+then without it, 92:
 
 @terminal renders/make.out 39-53
 
 @figure record
 
-With the padding, every record was read right. Without it, object 0 was right and object 1 was read from 4 bytes on:
-its material came back as 1065353216, which is 0x3F800000: the 32 bits of the `float` 1.0, the first value of the next
+With the padding, every record was read right. Without it, object 0 was right and object 1 was read from 4 bytes on.
+Its material came back as 1065353216 (0x3F800000): the 32 bits of the `float` 1.0, the first value of the next
 record's transform, read as a whole number. Object 2 was 8 bytes on. And `length()` was 3: 368 bytes hold three records
 of 96, so the shader's fourth element was never read. The layer reported no error in either run: nothing checks this
 while the program runs. In this scene a material of 1065353216 can only be a `float`'s bits.
@@ -359,7 +364,7 @@ one they are skipped, and say so.
 @details Deeper: how the tests themselves were tested
 27 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of
 Steps 7 to 9, were run through `TestEngine.bat 88` (`renders/mutations.py`, `renders/mutations.out`).
-All 27 fail at least one test: in 26 a check fails, and in the 27th, Step 8 without its size-0 check, the
+All 27 fail at least one test. In 26 a check fails, and in the 27th, Step 8 without its size-0 check, the
 empty-struct test crashes:
 
 @terminal renders/keep_zero_guard.txt 22-34
@@ -367,9 +372,9 @@ empty-struct test crashes:
 
 @box At work
 GPU-driven renderers keep the scene in a few such buffers, read by the first [[instance]] or an index in a command. A
-pass that needs one field still reads whole cache lines, the fixed-size blocks memory is read in, mostly filled with
-other fields, so records are often split by who reads them: the bounds in one tight array for culling, transforms and
-materials in others for what survives (none of this is measured here). Each such struct is worth checking against
+pass that needs one field still reads whole cache lines (the fixed-size blocks memory is read in), mostly filled with
+other fields. So records are often split by who reads them: the bounds in one tight array for culling, transforms and
+materials in others for what survives. None of this is measured here. Each such struct is worth checking against
 what the shader declares, as `ObjectRecord` is here: its size by a `static_assert`, its offsets by a test through
 `CompareLayout`.
 @end

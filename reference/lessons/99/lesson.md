@@ -17,12 +17,12 @@ comes after it, is taken out.
 # Before you start
 
 @outcome
-A renderer's shader features as a key of bits, with the rules between them: which keys are valid, which keys are the
-same pipeline, and the data that tells one compiled shader which [[variant]] it is. Measured first, on the course's GPU:
+A renderer's shader features as a key of bits, with the rules between them: which keys are valid, which are the same
+pipeline. Also the data that tells one compiled shader which [[variant]] it is. Measured first, on the course's GPU:
 what a shader sees when that data is right, numbered wrong, or packed as C++ `bool`s. Then `PipelineVariants.cpp`: the
 rules, one pipeline per canonical key, and the constants. 16 tests, one of which needs a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -33,8 +33,8 @@ rules, one pipeline per canonical key, and the constants. 16 tests, one of which
 ## Step 1 · One shader, many pipelines {background}
 
 **What it is for.** A material can have a normal map or not, be alpha-tested or not, receive shadows or not. One shader
-can carry every feature's code and test each feature as it runs, on every pixel; or each combination gets a pipeline
-of its own, made from one compiled shader told, when each pipeline is made, which features it has.
+can carry every feature's code and test each feature as it runs, on every pixel. Or each combination gets a pipeline
+of its own. All are made from one compiled shader, told which features it has when each pipeline is made.
 
 **Where it sits.** Lesson 21, Step 12, taught the tool. A *specialization constant* is a constant in a shader whose
 value the pipeline chooses when it is built. A `Specialization` holds the values in `data` and one *map entry* per
@@ -50,8 +50,8 @@ VkSpecializationInfo info = spec.Info();
     // dataSize 4: in bytes, not values; pData spec.data.data()
 ```
 
-Its value is fixed when the pipeline is made, so a driver's compiler can treat it as a constant like any other and
-decide a branch on it before the shader runs; nothing here measures what lavapipe's compiler does with it.
+Its value is fixed when the pipeline is made. So a driver's compiler can treat it as a constant like any other, and
+decide a branch on it before the shader runs. Nothing here measures what lavapipe's compiler does with it.
 Lesson 55's `ComputePipelineBuilder::SetSpecialization` hands a `Specialization` to a compute pipeline.
 
 **One key, by numbers.** A **key** names a combination: bit i on means feature i on. This lesson's renderer has eight
@@ -61,8 +61,8 @@ features, so 2^8 = 256 keys. Tangents (bit 1) and fog (bit 6) on, the rest off, 
 
 Three kinds of rule bind the features, one at a time:
 
-- A feature **needs** another: a normal map is read along the [[surface]]'s tangents (the directions along it
-  in which the texture's u and v grow: Lesson 33, Step 3), so normal map without tangents is no material.
+- A feature **needs** another: a normal map is read along the [[surface]]'s tangents, the directions along it in
+  which the texture's u and v grow (Lesson 33, Step 3). So normal map without tangents is no material.
 - Two features **exclude** each other: here a material's fragments are alpha-tested (kept whole or dropped) or
   alpha-blended (mixed with what is behind them), never both.
 - A feature matters **only with** another: soft shadows soften shadows that are there, so without shadows they
@@ -94,11 +94,11 @@ and a pipeline is made whatever it says. Asked for tangents and fog:
 
 @terminal renders/make.out 1-9
 
-Case 1 saw what was asked. In case 2 each value went to the constant after its own: [[id]] 0, normal map, got nothing
-and kept its default, off, and the last value went to [[id]] 8, which the shader does not declare. The layer said
-nothing, even listening to warnings and information as well (`renders/all.out`): the specification (1.4.357,
-`renders/spec-1.4.357.txt`) says an entry whose [[id]] is no constant of the shader "does not affect the behavior of
-the pipeline".
+Case 1 saw what was asked. In case 2 each value went to the constant after its own. Normal map, [[id]] 0, got nothing
+and kept its default, off. The last value went to [[id]] 8, which the shader does not declare. The layer said nothing,
+even listening to warnings and information as well (`renders/all.out`). The specification (1.4.357,
+`renders/spec-1.4.357.txt`) says why: an entry whose [[id]] is no constant of the shader "does not affect the behavior
+of the pipeline".
 
 A GLSL `bool` constant is a SPIR-V boolean, and Vulkan requires its data to be a `VkBool32`'s size, four bytes
 (`VUID-VkSpecializationMapEntry-constantID-00776`). A C++ `bool` is one byte:
@@ -321,8 +321,8 @@ VkSpecializationInfo info = s.Info();
 // info: mapEntryCount 8, dataSize 32, pMapEntries s.entries.data(), pData s.data.data()
 ```
 
-**The contract.** One entry and one value per feature, in the features' order: entry i fills constant i with the four
-bytes at offset 4 x i, and value i is `VK_TRUE` when bit i of the key is on, `VK_FALSE` when it is off.
+**The contract.** One entry and one value per feature, in the features' order. Entry i fills constant i with the four
+bytes at offset 4 x i. Value i is `VK_TRUE` when bit i of the key is on, `VK_FALSE` when it is off.
 
 @byhand
 Q: Entry 6 and value 6, for this key?
@@ -337,8 +337,8 @@ Q: A version that makes entries only for the features that are on?
 A: Two entries for eight values. Three tests fail: the [[ids]], the four bytes, and the info ("8 spec: entries only for features that are on").
 
 **Also required.** The offset is a `uint32_t`, and `i * sizeof(VkBool32)` a `size_t`: inside braces that is a
-narrowing conversion, which C++ does not allow. cl, MSVC 19.51, builds it without a word at TestEngine's warning level,
-/W3, so the cast that says the conversion is meant is checked only by reading.
+narrowing conversion, which C++ does not allow. At TestEngine's warning level, /W3, cl (MSVC 19.51) builds it without
+a word. So the cast that says the conversion is meant is checked only by reading.
 
 **Write** `SpecializationFor`.
 

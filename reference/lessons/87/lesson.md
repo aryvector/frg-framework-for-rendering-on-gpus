@@ -16,12 +16,12 @@ object seen through a window. Before you open a hint, say which of two depths is
 
 @outcome
 The vertices a draw makes, written into a buffer as the GPU makes them: `VK_EXT_transform_feedback`. Measured first,
-on the course's GPU: what a capture writes for each kind of draw, what a buffer too small keeps, a capture continued
-and drawn again from a count the GPU wrote itself, and the rules as the validation layer checks them. Then
+on the course's GPU: what a capture writes for each kind of draw, and what a buffer too small keeps. A capture
+continued and drawn again from a count the GPU wrote itself. The rules as the validation layer checks them. Then
 `TransformFeedback.cpp`: what the device supports, the counting, the rules as a check, the commands, and the barrier
 after a capture.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then five steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then five steps, each tested.
 
 @figure route
 
@@ -33,8 +33,8 @@ after a capture.
 
 **What it is for.** A vertex shader's outputs normally live only until the rasterizer has used them. **Transform
 feedback** writes them into a buffer as well, vertex after vertex, as the GPU makes them. Translation [[layers]] use it
-to carry OpenGL's and Direct3D's versions of the same thing over to Vulkan, and tests use it to read exactly what the
-GPU's vertex stage produced.
+to carry the same thing from OpenGL and Direct3D over to Vulkan, and tests use it to read exactly what the GPU's
+vertex stage produced.
 
 **Where it sits.** Between the vertex shader and the rasterizer, after the vertices are cut into points, lines and
 triangles ([Lesson 22](lesson:22#step-1), Step 1: primitive assembly):
@@ -117,8 +117,8 @@ compare them. Stream 1's query said 0 and 0: nothing went to it.
 
 ## Step 4 · Measured: a capture continued, and drawn again {background}
 
-Two captures into one buffer, each in its own rendering: 6 vertices, the end writing its byte count to the counter;
-then 3 more (vertices 6 to 8), begun from that counter, or begun without it:
+Two captures into one buffer, each in its own rendering. First 6 vertices, the end writing its byte count to the
+counter. Then 3 more (vertices 6 to 8), begun from that counter, or without it:
 
 @terminal renders/make.out 44-59
 
@@ -146,7 +146,7 @@ The barrier before the draw by byte count, four ways, synchronization validation
 
 @terminal renders/make.out 93-110
 
-All four drew the same 9 vertices and the layer said nothing, even with no barrier at all. Step 13 names both reads
+All four drew the same 9 vertices and the layer said nothing, even with no barrier. Step 13 names both reads
 of the counter all the same, because the specification says the draw reads it.
 
 @details Deeper: the specification on the counter and its two reads
@@ -154,13 +154,13 @@ The barrier between an end and a resumed begin: "a [[pipeline barrier]] is requi
 vkCmdEndTransformFeedbackEXT and vkCmdBeginTransformFeedbackEXT, with VK_PIPELINE_STAGE_TRANSFORM_FEEDBACK_BIT_EXT as
 the source and destination stages, VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_WRITE_BIT_EXT as the source access and
 VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_READ_BIT_EXT as the destination access". The counter's value is "the byte offset
-from the start of the transform feedback buffer binding where the next vertex data would be written"; for the draw,
+from the start of the transform feedback buffer binding where the next vertex data would be written". For the draw,
 `counter` stands for `*counterBufferPtr`, and "The effective firstVertex is zero". Among the accesses,
 `VK_ACCESS_TRANSFORM_FEEDBACK_COUNTER_READ_BIT_EXT` is a counter "read when vkCmdBeginTransformFeedbackEXT executes";
 `VK_ACCESS_INDIRECT_COMMAND_READ_BIT` is "indirect command data read as part of an indirect build, trace, drawing or
 dispatching command", which the draw by byte count is. All from Vulkan-Docs 1.4.357. The last case of section 6
-above: drawn from the counter at byte 4 with a `counterOffset` of 16 and the vertices bound from byte 32, the draw
-read 8 vertices, 1 to 8: the 8 is the offset's doing, the start at vertex 1 the vertex buffer's binding.
+above was drawn from the counter at byte 4, with a `counterOffset` of 16 and the vertices bound from byte 32. It read
+8 vertices, 1 to 8. The offset gave the 8, and the vertex buffer's binding the start at vertex 1.
 @end
 
 ## Step 5 · Measured: the rasterizer on and off {background}
@@ -175,7 +175,7 @@ that only captures needs no fragment shader and no attachment, and its rendering
 and the layer said nothing.
 
 @details Deeper: the one report, VUID 06179
-For the pipeline that discards, layer 1.4.357 reported `VUID-vkCmdDraw-colorAttachmentCount-06179`, in its own words
+For the pipeline that discards, layer 1.4.357 reported `VUID-vkCmdDraw-colorAttachmentCount-06179`. In its own words,
 "Currently bound VkPipeline 0x880000000088 was created with VkPipelineRenderingCreateInfo::colorAttachmentCount (0)
 which must be equal to VkRenderingInfo::colorAttachmentCount (1)" (`renders/words.out`; the handle's number may differ
 from run to run). The program made that pipeline for one colour attachment, and the layer counted none. The
@@ -192,14 +192,14 @@ process of its own, so a case the driver could not survive would end only itself
 @terminal renders/make.out 123-164
 
 - **The binding** (`vkCmdBindTransformFeedbackBuffersEXT`): the buffer's usage (02360); the offset a multiple of 4
-  (02359) and below the buffer's size (02358); a size that runs past the buffer's end (02363, for 512 bytes in 256 as
-  well as for 200 from offset 100); the binding below `maxTransformFeedbackBuffers` (02356, and 02357 for the first
-  binding plus the count).
+  (02359) and below the buffer's size (02358). A size that runs past the buffer's end (02363, for 512 bytes in 256 and
+  for 200 from offset 100). The binding below `maxTransformFeedbackBuffers` (02356, and 02357 for the first binding
+  plus the count).
 - **A counter buffer**: its own usage (02372), and room for its 4 bytes (02378).
 - **The order**: begun once (02367), ended only while capturing (02375), nothing bound while capturing (02365), only
-  inside a rendering (the two `renderpass` rules), and the rendering not ended while capturing (06781, though the
-  layer's message for it does not name the capture: "vkCmdEndRendering(): in a render pass instance that was not begun
-  in this command buffer.").
+  inside a rendering (the two `renderpass` rules), and the rendering not ended while capturing (06781). The layer's
+  message for that rule, though, does not name the capture: "vkCmdEndRendering(): in a render pass instance that was
+  not begun in this command buffer.".
 - **A pipeline that captures nothing**, begun while it was bound: 04128. **The draw by byte count**: a stride above
   `maxTransformFeedbackBufferDataStride` (02289), a counter offset not a multiple of 4 (04568).
 - **No report**: a capture with no buffer bound, which the specification allows ("Any XfbBuffer emitted that does not
@@ -246,9 +246,9 @@ the `frg` folder before writing anything. All 10 tests wait, for fourteen functi
 ## Step 9 · What the device supports {quick sim=9} `TransformFeedbackSupport QueryTransformFeedback(VkPhysicalDevice physical);`
 
 `QueryTransformFeedback` says what a GPU offers of transform feedback, as `QueryConditionalRendering` did for
-conditional rendering ([Lesson 84](lesson:84#step-7), Step 7): whether it has the extension and, only if it has, the
-extension's two features, three limits and two properties. `TransformFeedbackSupport`, given, holds them; its
-defaults, false and 0, mean "none". It cannot fail.
+conditional rendering ([Lesson 84](lesson:84#step-7), Step 7). This lesson's function says whether the GPU has the
+extension and, only then, the extension's two features, three limits and two properties. `TransformFeedbackSupport`, given, holds them;
+its defaults, false and 0, mean "none". It cannot fail.
 
 Re-explained from Lessons 78 and 84: `vkEnumerateDeviceExtensionProperties`, called once for the count and once more
 to fill a list that long, gives every extension the GPU has. An extension's features come in a structure put in the
@@ -278,10 +278,10 @@ that.
 Q: The stride read from `maxTransformFeedbackBufferSize`. What is `s.maxBufferDataStride`?
 A: 4294967295, the size's limit cut to 32 bits, where the test expects 512 ("9 support: stride from the buffer size" in `renders/mutations.out`).
 Q: The features' structure without its `sType`. What do the two features read?
-A: Both false, though the GPU has both; the limits are still right. The support's test fails on the comparison, and the three tests that capture are skipped, "the GPU lacks transform feedback, its queries or its draw": 6 of 7 passing ("9 support: feature structure without its sType"). Layer 1.4.357 reported nothing in that run (`renders/keep/9_support_feature_structure_without_its_sType.txt`).
+A: Both false, though the GPU has both; the limits are still right. The support's test fails on the comparison. The three tests that capture are skipped, "the GPU lacks transform feedback, its queries or its draw": 6 of 7 passing ("9 support: feature structure without its sType"). Layer 1.4.357 reported nothing in that run (`renders/keep/9_support_feature_structure_without_its_sType.txt`).
 
 **Also required.** Checked only by reading, because the course's GPU has the extension, both features and both
-properties, so every test passes without them (`renders/mutations.out`, "(passes)"): the structures asked for only
+properties. So every test passes without them (`renders/mutations.out`, "(passes)"): the structures asked for only
 with the extension, `geometryStreams` read from its own field, and `draw` from its own. No validation error while the
 test runs: it listens to the layer and fails on any.
 
@@ -298,8 +298,12 @@ test runs: it listens to the layer and fails on any.
 
 ## Step 10 · Counting what a capture writes {think sim=10} `uint32_t CapturedVerticesPerPrimitive(VkPrimitiveTopology topology) noexcept;   VkDeviceSize CapturedBytes(VkPrimitiveTopology topology, uint32_t vertexCount, uint32_t stride) noexcept;   uint32_t PrimitivesThatFit(VkPrimitiveTopology topology, VkDeviceSize room, uint32_t stride) noexcept;   uint32_t ByteCountVertices(uint32_t counterValue, uint32_t counterOffset, uint32_t vertexStride) noexcept;`
 
-Four counts, no Vulkan call: how many vertices one captured primitive is written as; how many bytes a capture of a
-draw writes; how many whole primitives fit in a buffer; and how many vertices a draw by byte count draws.
+Four counts, no Vulkan call:
+
+- how many vertices one captured primitive is written as
+- how many bytes a capture of a draw writes
+- how many whole primitives fit in a buffer
+- how many vertices a draw by byte count draws.
 
 They rest on Lesson 22's `PrimitiveCount(topology, vertexCount)` ([Lesson 22](lesson:22#step-8), Step 8): the
 primitives a draw of that many vertices makes. A list rounds down (7 vertices, 2 triangles), a strip or a fan shares
@@ -344,7 +348,7 @@ A: 0, "nothing fits", where the answer is `0xFFFFFFFF`: 2^40 cut to its low 32 b
 Q: `ByteCountVertices(144u, 160u, 16u)` without the comparison before the subtraction?
 A: 268435455: 144 − 160 wraps to 4294967280, over 16. The test of the formula fails ("10 byte count: no max").
 Q: `PrimitivesThatFit` without the guard for a primitive of 0 bytes, asked for a stride of 0?
-A: A division by zero. TestEngine shows "A capture's bytes in 64 bits, and how many whole primitives fit" as `CRASHED`, with doctest's words for a division by zero, "Divide by zero error", and the run stops there: "2 of 10 passing.   7 not run: the run stopped at the crash." (`renders/keep/10_fit_no_guard_for_a_primitive_of_0_bytes.txt`).
+A: A division by zero. TestEngine shows "A capture's bytes in 64 bits, and how many whole primitives fit" as `CRASHED`, with doctest's words for a division by zero, "Divide by zero error". The run stops there: "2 of 10 passing.   7 not run: the run stopped at the crash." (`renders/keep/10_fit_no_guard_for_a_primitive_of_0_bytes.txt`).
 
 **Also required.** `noexcept` on all four, as in the header: MSVC 19.51 refuses a definition without it, "error C2382:
 'PerPrimitive': redefinition; different exception specifications" (a small function of the same shape).
@@ -373,7 +377,7 @@ In `ByteCountVertices`, what must you know about the two numbers before you subt
 ## Step 11 · The rules of a capture buffer {quick sim=11} `std::vector<std::string> ValidateCaptureBuffer(const TransformFeedbackSupport& support, uint32_t binding, VkBufferUsageFlags usage, VkDeviceSize bufferSize, VkDeviceSize offset, VkDeviceSize size);`
 
 `ValidateCaptureBuffer` checks one capture binding before it is recorded: a buffer of `bufferSize` bytes made with
-`usage`, bound at `binding`, from `offset`, `size` bytes (`VK_WHOLE_SIZE`: to the end), on a device with `support`'s
+`usage`, bound at `binding`, from `offset`, `size` bytes (`VK_WHOLE_SIZE`, to the end), on a device with `support`'s
 limits. It returns one string for each rule broken, each ending with its VUID in parentheses, as Lesson 84's
 `ValidatePredicate` did ([Lesson 84](lesson:84#step-8), Step 8). Every rule is checked: one problem at a time would
 hide the next.
@@ -389,8 +393,13 @@ std::vector<std::string> bad = ValidateCaptureBuffer(s, 4u, VK_BUFFER_USAGE_STOR
 //      a multiple of 4) and 02358 (258 is past 256 bytes)
 ```
 
-**The contract.** One problem for each of: the binding not below `maxBuffers`; the usage without the bit; the offset
-not a multiple of 4; the offset not below `bufferSize`; a size, not `VK_WHOLE_SIZE`, that runs past the end.
+**The contract.** One problem for each of:
+
+- the binding not below `maxBuffers`
+- the usage without the bit
+- the offset not a multiple of 4
+- the offset not below `bufferSize`
+- a size, not `VK_WHOLE_SIZE`, that runs past the end.
 
 Each VUID is `VUID-vkCmdBindTransformFeedbackBuffersEXT-` followed by `firstBinding-02356`, `pBuffers-02360`,
 `pOffsets-02359`, `pOffsets-02358`, and for the size two names:
@@ -415,8 +424,8 @@ A: No problem, where 02358 is due: "less than the size", so an offset at the ver
 Q: A return after the first problem. How many problems in `bad`?
 A: 1, the binding's, where the test expects 4 ("11 rule: stops at the first problem").
 
-**Also required.** The words before each VUID say what is wrong, with its numbers: the tests look only for the VUIDs,
-so a message without its numbers passes ("11 rule: no numbers in the text (passes)"): checked only by reading.
+**Also required.** The words before each VUID say what is wrong, with its numbers. The tests look only for the VUIDs,
+so a message without its numbers passes ("11 rule: no numbers in the text (passes)"). Checked only by reading.
 
 **Write** `ValidateCaptureBuffer`.
 
@@ -432,17 +441,18 @@ and a `std::string` into a new `std::string`; `problems.push_back(text)` adds it
 ## Step 12 · The commands {quick sim=12} `static Core::Result<TransformFeedback> Load(const Devices::Device& device);   void Bind(VkCommandBuffer cmd, uint32_t binding, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size = VK_WHOLE_SIZE) const;   void Begin(VkCommandBuffer cmd, VkBuffer resumeFrom = VK_NULL_HANDLE, VkDeviceSize resumeOffset = 0u) const;   void End(VkCommandBuffer cmd, VkBuffer counter = VK_NULL_HANDLE, VkDeviceSize counterOffset = 0u) const;   void BeginQuery(VkCommandBuffer cmd, VkQueryPool pool, uint32_t query, uint32_t stream = 0u) const;   void EndQuery(VkCommandBuffer cmd, VkQueryPool pool, uint32_t query, uint32_t stream = 0u) const;   void DrawByteCount(VkCommandBuffer cmd, VkBuffer counter, VkDeviceSize counterOffset, uint32_t vertexStride, uint32_t bytesBefore = 0u) const;`
 
 The Vulkan library does not export the extension's six commands: `vkGetDeviceProcAddr`, given the device's handle
-and a command's name, returns a pointer to it, or null on a device made without the extension, as
-`ConditionalRendering::Load` found its two ([Lesson 84](lesson:84#step-9), Step 9). `Load` finds all six; each member
-function records one, with the parts FRG always passes the same way filled in.
+and a command's name, returns a pointer to it, or null on a device made without the extension.
+`ConditionalRendering::Load` found its two this way ([Lesson 84](lesson:84#step-9), Step 9). `Load` finds all six;
+each member function records one, with the parts FRG always passes the same way filled in.
 
-Vulkan's calls take arrays (of bindings, of counter buffers); FRG passes one, and keeps one counter, for binding 0:
-it says where binding 0's capture got to, which is all a resume or a draw by byte count needs (Step 4). With `device`
-made with the extension, `plain` without, `pool` a command pool, `queries` a pool of one stream query, reset first,
-`out` 256 bytes and `counter` 16, each byte 0xFF; inside a rendering with a pipeline of `capture.vert` bound, and Step
-13's barrier after it. `ImmediateSubmit(device, pool, record)` ([Lesson 15](lesson:15#step-16), Step 16) records one
-command buffer from `pool` by calling `record` with it, submits it and waits for the GPU to finish it; its
-`Result<void>` is success, or the error that stopped it:
+Vulkan's calls take arrays (of bindings, of counter buffers). FRG passes one, and keeps one counter, for binding 0.
+That counter says where binding 0's capture got to, which is all a resume or a draw by byte count needs (Step 4).
+
+With `device` made with the extension, `plain` without, `pool` a command pool, `queries` a pool of one stream query,
+reset first, `out` 256 bytes and `counter` 16, each byte 0xFF. The capture runs inside a rendering with a pipeline of
+`capture.vert` bound, and Step 13's barrier after it. `ImmediateSubmit(device, pool, record)`
+([Lesson 15](lesson:15#step-16), Step 16) records one command buffer from `pool` by calling `record` with it, submits
+it and waits for the GPU to finish it. Its `Result<void>` is success, or the error that stopped it:
 
 ```
 Result<TransformFeedback> none = TransformFeedback::Load(plain);   // none: FeatureUnsupported
@@ -559,8 +569,8 @@ A: The third: `TRANSFORM_FEEDBACK` to `TRANSFORM_FEEDBACK`, `TRANSFORM_FEEDBACK_
 Q: Why "outside any rendering" in this course?
 A: Inside a rendering begun with `vkCmdBeginRendering`, a barrier may name only framebuffer-space stages, the fragment shader, the fragment tests and the colour attachment output (`VUID-vkCmdPipelineBarrier2-srcStageMask-09556` in the 1.4.357 registry; the list is Vulkan-Docs 1.4.357's). The capture's stage, the indirect draw's and the host's are not among them, so the barrier goes after the rendering ends, as in the trace.
 
-**Also required.** Every reader and the source are checked only by reading: with any one left out, or with no source
-at all, every test passes here ("13 barrier: ..." lines marked "(passes)"). The three tests that capture need the
+**Also required.** Every reader and the source are checked only by reading: with any one left out, or with no source,
+every test passes here ("13 barrier: ..." lines marked "(passes)"). The three tests that capture need the
 function only to exist, and run it after every capture.
 
 **Write** `RecordCaptureBarrier`.
@@ -631,19 +641,24 @@ skip was seen here.
 47 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 9 to 13,
 were run through `TestEngine.bat 87` (`renders/mutations.py`, `renders/mutations.out`). 37 are caught: 36 by a failing
 test, and one, Step 10's missing guard against a division by 0, by the crash that stopped the run. The ten marked
-"(passes)" pass, each a rule the steps call checked only by reading: three of Step 9's (the structures asked for
-without the extension, `draw` read from the queries' field, `geometryStreams` from the other feature's), Step 11's
-message without its numbers, and six of Step 13's (the barrier with no source, or without its counter read, its
-indirect read, its vertex read, a second capture's writes or the host's read). The kept runs' log lines name
-`Reference.cpp`, the file the reference engine's code was in; in your own run they name your own files.
+"(passes)" pass, each a rule the steps call checked only by reading:
+
+- three of Step 9's (the structures asked for without the extension, `draw` read from the queries' field,
+  `geometryStreams` from the other feature's)
+- Step 11's message without its numbers
+- six of Step 13's (the barrier with no source, or without its counter read, its indirect read, its vertex read, a
+  second capture's writes or the host's read).
+
+The kept runs' log lines name `Reference.cpp`, the file the reference engine's code was in; in your own run they name
+your own files.
 @end
 
 @box At work
 The extension says of itself: "The primary purpose of the functionality exposed by this extension is to support
 translation [[layers]] from other 3D APIs", and "Unless this is needed for translation, it is recommended that developers
-use alternative techniques of using the GPU to process and capture vertex data": a compute shader writes any buffer it
+use alternative techniques of using the GPU to process and capture vertex data". A compute shader writes any buffer it
 likes. So it is used in translation [[layers]], which carry OpenGL's transform feedback and Direct3D's stream output
-over to Vulkan, and in the tests of drivers and of those [[layers]], where a capture is the exact record of what the
+over to Vulkan, and in the tests of drivers and of those [[layers]]. There a capture is the exact record of what the
 vertex stage produced, to compare with a CPU's.
 @end
 

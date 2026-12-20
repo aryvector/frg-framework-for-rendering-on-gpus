@@ -360,10 +360,10 @@ value set, not the pipeline's. The result is undefined: another GPU may draw som
   both set in one command buffer, drawn in the next
     the layer: VUID-vkCmdDraw-None-07840</code></pre>
 <ul>
-<li><strong>Not set.</strong> A draw with a dynamic state that has no value is an error, one VUID a state: 07840 the cull mode, 07841
-  the front face, 07842 to 07845 the topology, depth test, depth write and compare op, 07831 and 07832 the viewport and
-  the scissor. Each one's rule says the <code>vkCmdSet...</code> "must have been called and not subsequently <span class="no-term">invalidated</span> in
-  the current command buffer prior to this drawing command". The layer's message for the cull mode:</li>
+<li><strong>Not set.</strong> A draw with a dynamic state that has no value is an error. Each state has its own VUID: 07840 the cull
+  mode, 07841 the front face, 07842 to 07845 the topology, depth test, depth write and compare op, 07831 and 07832 the
+  viewport and the scissor. Each one's rule says the <code>vkCmdSet...</code> "must have been called and not subsequently
+  <span class="no-term">invalidated</span> in the current command buffer prior to this drawing command". The layer's message for the cull mode:</li>
 </ul>
 <pre><code>  VUID-vkCmdDraw-None-07840, the layer's own words: vkCmdDraw(): VK_DYNAMIC_STATE_CULL_MODE state is dynamic, but the command buffer never called vkCmdSetCullMode.
 VkPipelineRasterizationStateCreateInfo::rasterizerDiscardEnable was VK_FALSE in the last bound graphics pipeline.</code></pre>
@@ -380,9 +380,9 @@ VkPipelineRasterizationStateCreateInfo::rasterizerDiscardEnable was VK_FALSE in 
   VUID-vkCmdDraw-None-07840, the layer's own words: vkCmdDraw(): VK_DYNAMIC_STATE_CULL_MODE state is dynamic, but the command buffer never called vkCmdSetCullMode.
 VkPipelineRasterizationStateCreateInfo::rasterizerDiscardEnable was VK_FALSE in the last bound graphics pipeline.
  (There was a call to vkCmdBindPipeline with VkPipeline 0x260000000026 that didn't have VK_DYNAMIC_STATE_CULL_MODE and invalidated the prior vkCmdSetCullMode call).</code></pre>
-<details><summary>Deeper: what the layer reported, and when</summary><p>The layer (1.4.357) reported the front face only once the cull mode culled (BACK: 07841; NONE: nothing). It reported the
-depth write and compare op in the one case that set the depth test on; no case here sets it off. The registry's 07844
-and 07845 hold only when "the current value of depthTestEnable is VK_TRUE".
+<details><summary>Deeper: what the layer reported, and when</summary><p>The layer (1.4.357) reported the front face only once the cull mode culled (07841 with BACK, nothing with NONE). It
+reported the depth write and compare op in the one case that set the depth test on; no case here sets it off. The
+registry's 07844 and 07845 hold only when "the current value of depthTestEnable is VK_TRUE".
 With nothing set, it read the topology as a point list and added 10748, about a point list drawn by a vertex shader
 that writes no point size.</p></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · Measured: five more states at draw time</a><button type="button" data-step="step-5">Mark this step done</button></div>
@@ -553,7 +553,7 @@ structure, each with its own <code>sType</code> (<a href="06-device-and-features
 command): the <code>extendedDynamicState</code> feature, the <code>shaderObject</code> feature, or an instance made for Vulkan 1.3 or later.
 FRG's instance always is: it refuses to start below 1.3 (<a href="05-instance.html#step-1">Lesson 05</a>, Step 1). The specification also
 forbids using a physical device in a command of a core version that device does not support (Vulkan-Docs 1.4.357, "Valid
-Usage for Newer Core Versions"), so the device's own version is the question left.</p></details>
+Usage for Newer Core Versions"). So the device's own version is the question left.</p></details>
 <p><strong>Write</strong> <code>QueryDynamicState</code>, the first function of <code>DynamicState.cpp</code>.</p>
 <details><summary>Compare with mine</summary><p class="code-file"><code>src/Pipelines/DynamicState.cpp</code></p><pre><code>DynamicStateSupport QueryDynamicState(VkPhysicalDevice physical)
 {
@@ -690,8 +690,8 @@ returns <code>modelFront</code> when the transform does not mirror, and the othe
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The rotation of the table. Read its rows <code>a b c</code>, <code>d e f</code>, <code>g h i</code>, and work out the determinant.</p><details><summary>The answer</summary><p>0 -1 0, 1 0 0, 0 0 1. The determinant is 0 - (-1)(1 x 1 - 0) + 0 = 1: no mirror.</p></details></li><li><p>A version that reads row 0 as <code>m[0]</code>, <code>m[1]</code>, <code>m[2]</code>, the first column. What does it say of the rotation?</p><details><summary>The answer</summary><p>That it mirrors: its row 0 becomes 0 1 0, and the determinant -1. The rotation and the exchange of x and y differ only in the sign of <code>m[4]</code>, and this version never reads it. "A transform mirrors when the determinant of its upper 3 x 3 is negative" fails ("mirrors: one column wrong").</p></details></li><li><p>A version that returns whether x's scale, <code>m[0]</code>, is negative. Which three rows go wrong?</p><details><summary>The answer</summary><p>Scaled by 1, 2, -0.5 and x and y exchanged, judged no mirror (their <code>m[0]</code> is 1 and 0), and the half turn, judged a mirror. The same test fails ("mirrors: sign of x only").</p></details></li></ol></div>
-<p><strong>Also required.</strong> <code>noexcept</code> on both definitions, as the header declares them: a promise that the function cannot
-throw, written on the definition as on the declaration. cl refuses a definition without it (MSVC 19.51):
+<p><strong>Also required.</strong> <code>noexcept</code> on both definitions, as on the header's declarations. It is a promise that the function
+cannot throw. Without it, cl refuses a definition (MSVC 19.51):
 <code>error C2382: 'FRG::Pipelines::Mirrors': redefinition; different exception specifications</code>.</p>
 <details><summary>Need a reminder? std::span with a fixed size</summary><p><code>std::span&lt;const float, 16&gt;</code> is a <span class="no-term">view</span> of 16 floats someone else owns: a <code>std::array&lt;float, 16&gt;</code> converts to it, and
 it is indexed as the array is, <code>transform[4]</code>.</p></details>
@@ -726,8 +726,11 @@ state; <code>CheckDraw</code> says what is wrong with a draw recorded now, one s
 set, not their values.</p>
 <p>Before a draw come Step 5's question (has every dynamic state a value?) and Step 4's (was a state set since the bind
 that this pipeline fixes?). Each forgets at its own moment, so the header keeps a list for each, beside <code>bound_</code> and
-<code>dynamic_</code>: <code>valid_</code>, the states set in this command buffer and not made invalid since; <code>sinceBind_</code>, those set
-since the pipeline was bound.</p>
+<code>dynamic_</code>:</p>
+<ul>
+<li><code>valid_</code>, the states set in this command buffer and not made invalid since;</li>
+<li><code>sinceBind_</code>, those set since the pipeline was bound.</li>
+</ul>
 <div class="fig"><!-- diagram:l100-record -->
 <svg viewBox="0 0 760 186" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l100-record" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -770,7 +773,7 @@ empties <code>sinceBind_</code>; a set adds its state to <code>valid_</code> and
 bound" alone when none is; otherwise one line for each dynamic state missing from <code>valid_</code>, then one for each state of
 <code>sinceBind_</code> the pipeline fixes, in those two forms.</p>
 <p>A state is named by its enumerator for the eight Step 5 measured, and its missing line ends with the VUID the layer gave
-it; any other state is "dynamic state" and its number, with no VUID. Further cases, each a test's but the last:</p>
+it. Any other state is "dynamic state" and its number, with no VUID. Further cases, each a test's but the last:</p>
 <table>
 <thead>
 <tr>
@@ -817,7 +820,7 @@ number (passes)").</p>
 for each listed value and another for the rest.</p></details>
 <details><summary>Deeper: what the record does not check</summary><p>It knows no values, so it cannot check Step 6's 07500, a topology of another class: the header leaves that to the
 caller who sets one. Nor can it see that the depth test is off, when 07844 and 07845 ask nothing of the depth write and
-the compare op: it asks for every dynamic state of the pipeline, more than the layer did in Step 5, and a caller that
+the compare op. So it asks for every dynamic state of the pipeline, more than the layer did in Step 5. A caller that
 draws with Step 12's <code>RecordDrawState</code> sets all six anyway.</p></details>
 <p><strong>Write</strong> the three functions, with <span class="no-term">helpers</span> of your own in an unnamed namespace above them (<code>namespace { ... }</code>:
 what is in it only this file can see).</p>
@@ -936,7 +939,7 @@ stencil test's commands and notes the five states of <code>StencilStateDynamics(
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The same stencil state, recorded with a tracker bound to the six only. What does <code>CheckDraw</code> give?</p><details><summary>The answer</summary><p>Five 08608 lines, one for each stencil state, each named by its number: dynamic state 1000267010 (the stencil test enable), 1000267011 (the stencil op), 6, 7 and 8 (the compare mask, the write mask, the <span class="no-term">reference</span>). The pipeline has the stencil states static.</p></details></li><li><p>A version that never tells the tracker. What does the trace's last comment become?</p><details><summary>The answer</summary><p>Six lines, 07840 to 07845, though all six were recorded. "One pipeline draws an object and its mirror image with the same faces culled" fails, as it checks the tracker after its draws, and so does the stencil test ("record: tracker not told").</p></details></li><li><p>A version that leaves out the stencil call. The first row?</p><details><summary>The answer</summary><p>Five lines, each "dynamic state N is dynamic in the bound pipeline and has no value set": the stencil's values were never recorded. "A stencil state set at draw time masks the next draw" fails ("record: stencil never recorded").</p></details></li><li><p>A version that takes the depth write from <code>state.depthTest</code>. Which of Step 6's cases does the tests' write-off draw turn into?</p><details><summary>The answer</summary><p>Write on, as in Step 6's "write on, LESS for both": the farther triangle fails against the nearer one. "One pipeline draws ..." fails (<a href="renders/100/mutations.out"><code>renders/mutations.out</code></a>, "record: depth write from the test"). The tracker keeps no values, so no trace here can show it.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The same stencil state, recorded with a tracker bound to the six only. What does <code>CheckDraw</code> give?</p><details><summary>The answer</summary><p>Five 08608 lines, one for each stencil state. Each is named by its number: dynamic state 1000267010 (the stencil test enable), 1000267011 (the stencil op), 6, 7 and 8 (the compare mask, the write mask, the <span class="no-term">reference</span>). The pipeline has the stencil states static.</p></details></li><li><p>A version that never tells the tracker. What does the trace's last comment become?</p><details><summary>The answer</summary><p>Six lines, 07840 to 07845, though all six were recorded. "One pipeline draws an object and its mirror image with the same faces culled" fails, as it checks the tracker after its draws, and so does the stencil test ("record: tracker not told").</p></details></li><li><p>A version that leaves out the stencil call. The first row?</p><details><summary>The answer</summary><p>Five lines, each "dynamic state N is dynamic in the bound pipeline and has no value set": the stencil's values were never recorded. "A stencil state set at draw time masks the next draw" fails ("record: stencil never recorded").</p></details></li><li><p>A version that takes the depth write from <code>state.depthTest</code>. Which of Step 6's cases does the tests' write-off draw turn into?</p><details><summary>The answer</summary><p>Write on, as in Step 6's "write on, LESS for both": the farther triangle fails against the nearer one. "One pipeline draws ..." fails (<a href="renders/100/mutations.out"><code>renders/mutations.out</code></a>, "record: depth write from the test"). The tracker keeps no values, so no trace here can show it.</p></details></li></ol></div>
 <p>No test depends on the order of <code>DrawStateDynamics</code>, so the order is checked only by reading your code ("dynamics:
 another order (passes)").</p>
 <details><summary>Need a reminder? std::optional</summary><p><code>std::optional&lt;T&gt;</code> (<code>&lt;optional&gt;</code>) is either empty or holds one <code>T</code>. <code>if (x)</code> asks whether it holds one, and <code>*x</code> is
@@ -994,13 +997,17 @@ TestEngine.bat 100 upto
 so.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>36 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of Steps 9 to 12,
 were run through <code>TestEngine.bat 100</code> (<a href="renders/100/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/100/mutations.out"><code>renders/mutations.out</code></a>). 31 fail at least one test.
-The other 5 break rules no test of this lesson can see, and the steps say "checked only by reading" at each: the
-structures asked for without the extension, a ninth state's name, what comes with "no pipeline is bound", and the two
-orders.</p></details>
-<div class="box"><span class="box-title">At work</span><p>Engines that draw many materials keep their pipeline counts down this way: culling for two-sided materials,
-the front face for mirrored <span class="no-term">instances</span>, depth for overlays and decals are set per draw, and the pipelines differ
-only where the shaders do. A GPU that cannot change a state cheaply may compile <span class="no-term">variants</span> behind the scenes; that
-is how drivers are described, not something measured here, where nothing was timed.</p></div>
+The other 5 break rules no test of this lesson can see, and the steps say "checked only by reading" at each:</p>
+<ul>
+<li>the structures asked for without the extension;</li>
+<li>a ninth state's name;</li>
+<li>what comes with "no pipeline is bound";</li>
+<li>the two orders.</li>
+</ul></details>
+<div class="box"><span class="box-title">At work</span><p>Engines that draw many materials keep their pipeline counts down this way. Culling for two-sided materials, the front
+face for mirrored <span class="no-term">instances</span> and depth for overlays and decals are set per draw. The pipelines differ only where
+the shaders do. A GPU that cannot change a state cheaply may compile <span class="no-term">variants</span> behind the scenes; that is how
+drivers are described, not something measured here, where nothing was timed.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>
 </div>
 
