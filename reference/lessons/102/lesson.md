@@ -16,16 +16,16 @@ Before you open a hint, say how many parts one pipeline library can hold.
 
 @outcome
 Two apps that shade coarsely where it does not show, on your framework, and `RunApps` checks both. App A lights a
-cobbled street at night with one lamp: each frame a compute shader decides, tile by tile, from the lamp's beam (a 1D
-image), that the pool of light is shaded at full rate and the dark at 2 by 2, and writes the decision into a rate image.
-App B draws a mandala at four samples a pixel, at full rate in the middle and coarser ring by ring outwards, its rates
-made once on the CPU, its ground and its three rings four slices of one buffer. Each app has two paths: a GPU that
-offers `VK_KHR_fragment_shading_rate` applies the rates itself; elsewhere the fragment shader emulates them. The
-course's GPU has no such extension, so every run here is emulated, and the checks read only what the Vulkan
-specification promises, so that your GPU's path is judged by the same checks. Measured first, on the course's GPU: how
-coarse is too coarse, the rates decided over a frame of four quadrants, and each mistake of that decision.
+cobbled street at night with one lamp. Each frame a compute shader reads the lamp's beam (a 1D image) and decides each
+tile's rate: full rate in the pool of light, 2 by 2 in the dark. It writes them into a rate image. App B draws a
+mandala at four samples a pixel, at full rate in the middle and coarser ring by ring outwards, rates made once on the
+CPU. Its ground and three rings are four slices of one buffer. Each app has two paths: a GPU that offers
+`VK_KHR_fragment_shading_rate` applies the rates itself; elsewhere the fragment shader emulates them. The course's GPU
+has no such extension, so every run here is emulated. The checks read only what the Vulkan specification promises, so
+your GPU's path is judged by them too. Measured first, on the course's GPU: how coarse is too coarse, the rates
+decided over a frame of four quadrants, and each mistake of that decision.
 
-**Time:** about three hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about three hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -67,29 +67,32 @@ can and on one that cannot.
 @figure budget
 
 **The error one rate allows.** A fragment area gives each of its pixels the colour worked out at its centre. So in an
-area of size s, a pixel's centre is up to (s - 1) / 2 pixels from that point, each way: at 2 by 2, the top left pixel's
-centre is half a pixel left of the area's centre and half a pixel above it; at 4 by 4, one and a half each way.
+area of size s, a pixel's centre is up to (s - 1) / 2 pixels from that point, each way. At 2 by 2, the top left
+pixel's centre is half a pixel left of and above the area's centre. At 4 by 4, one and a half each way.
 
 **The step, measured on the frame before.** Where the colour changes by at most a *step* from one pixel to the next,
-a pixel is then wrong by at most that distance times the step. The step is a difference of **luminance**, a colour's
+a pixel is wrong by at most that distance times the step. The step is a difference of **luminance**, a colour's
 brightness as one number: 0.2126 of its red, 0.7152 of its green and 0.0722 of its blue; for a grey it is the grey
 itself. A tile's step is the largest difference between a pixel and its neighbour to the right or below, a pair
 counting only when both pixels are in the tile. It is measured on the previous frame: the rates are decided before
-this frame is shaded, so this frame's colours do not exist yet.
+this frame is shaded, so its colours do not exist yet.
 
-**The budget.** With at most two levels of an 8-bit colour, 2/255, a tile may take 4 by 4 when its step is at most
-(2/255) / 1.5, 2 by 2 when it is at most (2/255) / 0.5, and otherwise full rate.
+**The budget.** With at most two levels of an 8-bit colour, 2/255, a tile may take:
+
+- 4 by 4 when its step is at most (2/255) / 1.5;
+- 2 by 2 when it is at most (2/255) / 0.5;
+- otherwise full rate.
 
 The frame, 128 by 128, is four quadrants: a flat colour; a grey gradient across, 0.2 to 0.6; horizontal stripes two
 pixels high; and vertical stripes two pixels wide. The gradient's neighbouring pixels differ by 1 or 2 levels, its 0.4
-over 63 pixels rounded to 8 bits: a step of 2/255, 0.0078, over the 4 by 4 limit and under the 2 by 2 one. The stripes
-change by 0.6 at every edge. And one thing more, a **speck**: a single black pixel at (47, 23) in the flat quadrant, the
-last pixel, row 7 and column 7, of tile (5, 2). A frame can hold a speck so small, a bird far off in a flat sky or a
-crack in a wall, and a tile that holds one must stay at full rate, or the speck is lost.
+over 63 pixels rounded to 8 bits. So its step is 2/255, 0.0078: over the 4 by 4 limit and under the 2 by 2 one. The
+stripes change by 0.6 at every edge. And one thing more, a **speck**: a single black pixel at (47, 23) in the flat
+quadrant, the last pixel, row 7 and column 7, of tile (5, 2). A frame can hold a speck this small: a bird far off in a
+flat sky, or a crack in a wall. A tile that holds one must stay at full rate, or the speck is lost.
 
 @details Deeper: a colour that changes both ways
 The rule takes a colour that changes only across, or only down. One that changes both ways can be wrong by up to one
-and a half steps across plus one and a half down at 4 by 4, twice as much, and a frame of diagonal gradients would need
+and a half steps across plus one and a half down at 4 by 4, twice as much. A frame of diagonal gradients would need
 the limits halved. Each quadrant of this frame changes one way, or not at all.
 @end
 
@@ -126,16 +129,16 @@ which changes only across, took 4 by 4 and came out up to 3 levels off: over the
 @details Deeper: three more mistakes, and the speck
 @terminal renders/make.out 29-46
 
-Compared past the tile's edge, every tile whose neighbour to the right or below is another quadrant's saw that
-quadrant's pixels: 15 flat tiles and 8 of the gradient's at full rate, with the speck's 16 of the flat quadrant's, 10816
-invocations instead of 9532, for a picture hardly better (the most 1 level off in both). And with the sizes written as
-they are, `(4 << 2) | 4` is 20, which the specification decodes as 2 by 1, and the gradient's `(2 << 2) | 2` is 10, 4
-by 4: up to 3 levels off. Full rate written as `(1 << 2) | 1` is 5, 2 by 2. In `make.out`'s case 5, the line "by
-quadrant, over 2 levels: 3, 1024, 0, 0; the most: 204, 3, 0, 0" says 3 pixels of the flat quadrant went over the
-budget, the worst 204 off. The speck is the last pixel of a 2 by 2 area, whose centre, (47, 23), is the speck's
-corner, where the scene is black; so the area's three other pixels turn black too, and the flat colour's blue is 204.
-The stripes' 5 is 2 by 2 as well, which on this frame happens to cover each stripe exactly, two pixels wide from an
-even pixel: there, nothing but the codes says the rule is wrong.
+Compared past the tile's edge, every tile whose neighbour to the right or below is in another quadrant saw that
+quadrant's pixels. So 15 flat tiles and 8 of the gradient's went to full rate; with the speck's, 16 of the flat
+quadrant's. That is 10816 invocations instead of 9532, for a picture hardly better (the most 1 level off in both). And
+with the sizes written as they are, `(4 << 2) | 4` is 20, which the specification decodes as 2 by 1, and the
+gradient's `(2 << 2) | 2` is 10, 4 by 4: up to 3 levels off. Full rate written as `(1 << 2) | 1` is 5, 2 by 2. In
+`make.out`'s case 5, the line "by quadrant, over 2 levels: 3, 1024, 0, 0; the most: 204, 3, 0, 0" says 3 pixels of the
+flat quadrant went over the budget. The worst is 204 off. The speck is the last pixel of a 2 by 2 area. The area's
+centre, (47, 23), is the speck's corner, where the scene is black. So the area's three other pixels turn black too;
+the flat colour's blue is 204. The stripes' 5 is 2 by 2 as well. On this frame that happens to cover each stripe
+exactly, two pixels wide from an even pixel. There, nothing but the codes says the rule is wrong.
 
 Case 6 leaves out every pair that starts from the tile's last row or last column (the pair's left or upper pixel);
 `make.out` calls it loops over the tile stopped at 7:
@@ -152,13 +155,13 @@ the two rules apart.
 ## Step 5 · Two apps, and two ways to apply a rate {background}
 
 Steps 2 to 4 decided the rates from the frame before. The two apps decide from what they know before they draw. App A
-draws a street at night under one lamp: where the lamp's light falls the stones are bright and finely grained, and in
-the dark there is little to see, so a compute shader works out each tile's rate from the light, every frame. App B
-draws what a headset would show: the eye looks at the middle, so the middle is shaded at full rate and the rings around
-it more coarsely, with rates worked out once, on the CPU. Both write Step 1's codes into a **rate image** of
+draws a street at night under one lamp. Where the lamp's light falls the stones are bright and finely grained; in the
+dark there is little to see. So a compute shader works out each tile's rate from the light, every frame. App B draws
+what a headset would show. The eye looks at the middle, so the middle is shaded at full rate and the rings around it
+more coarsely, with rates worked out once, on the CPU. Both write Step 1's codes into a **rate image** of
 `VK_FORMAT_R8_UINT`, one texel for each tile of 8 by 8 pixels. 8 by 8 is the only texel size your GPU takes: its
-smallest and its largest are both 8 by 8. That, and every other number of your GPU on this page, is from a report of
-your card's Vulkan capabilities, not from a run here: `vulkaninfo` prints the same fields on your PC
+smallest and its largest are both 8 by 8. Every number of your GPU on this page comes from a report of your card's
+Vulkan capabilities, not from a run here. `vulkaninfo` prints the same fields on your PC
 (`minFragmentShadingRateAttachmentTexelSize` and `maxFragmentShadingRateAttachmentTexelSize` for these two).
 
 @figure paths
@@ -166,9 +169,9 @@ your card's Vulkan capabilities, not from a run here: `vulkaninfo` prints the sa
 **The GPU's path.** On a GPU with the extension, the rendering names the rate image as its shading rate attachment, and
 the rasterizer runs the fragment shader once for each fragment area. Step 13 writes it; it cannot run here.
 
-**The other path.** On a GPU without the extension, the fragment shader does the rasterizer's part itself: each pixel
-reads its tile's code, works out the fragment area it would be in, laid from the target's corner, and shades at that
-area's centre, so that every pixel of an area gets one colour. The picture is the coarse one; the work is not saved,
+**The other path.** On a GPU without the extension, the fragment shader does the rasterizer's part itself. Each pixel
+reads its tile's code, works out its fragment area, laid from the target's corner, and shades at that area's centre.
+So every pixel of an area gets one colour. The picture is the coarse one; the work is not saved,
 since the shader still runs once for every pixel. That is how everything in this lesson was run. Each app looks at the
 device it was given, takes the GPU's path when it can, and logs which: "rates: applied by the GPU" or "rates: emulated
 in the fragment shader". The option `--vrs emulate` takes the emulation on any GPU, so on yours you can run both.
@@ -196,9 +199,9 @@ in the fragment shader". The option `--vrs emulate` takes the emulation on any G
   (`VUID-VkGraphicsPipelineCreateInfo-pDynamicState-04502`).
 - The rate used "must be one of the rates returned by vkGetPhysicalDeviceFragmentShadingRatesKHR", and any other is
   clamped to one of them. The apps use 1 by 1, 2 by 1 and 2 by 2, and "Implementations must support at least the
-  following shading rates": 2 by 2 and 2 by 1 at one sample and at four, and 1 by 1. So none of the apps' rates is ever
-  changed into another, on any GPU with the extension, App B's four samples included. A 4 by 4 would be: your GPU's
-  largest fragment is 2 by 2.
+  following shading rates". Those are 2 by 2 and 2 by 1 at one sample and at four, and 1 by 1. So none of the apps'
+  rates is ever changed into another, on any GPU with the extension, App B's four samples included. A 4 by 4 would be:
+  your GPU's largest fragment is 2 by 2.
 @end
 
 **What a check can rely on.** One set of checks has to judge both paths, so each reads only what the specification
@@ -214,15 +217,15 @@ every colour from it and interpolate nothing.
   `gl_FragCoord`.
 - Not where an area starts: the specification makes fragments "for any fragment area groups of pixels" and does not say
   which pixels group together. The emulation lays them from the target's corner; the checked pixels were chosen so that
-  every check still passes wherever an area starts. Measured: each finished app built with the emulation's areas
-  started one pixel to the right, one pixel down, and both, and run as `RunApps` runs it; all nine checks of App A and
+  every check still passes wherever an area starts. Measured: each finished app was built with the emulation's areas
+  started one pixel to the right, one pixel down, and both, and run as `RunApps` runs it. All nine checks of App A and
   all seven of App B pass each time (`renders/starts.out`).
 - Not with sample shading: "If any of the following conditions are met, C_xy' is set to {1,1} by the implementation: If
   Sample Shading is enabled." Neither app turns it on.
 
 Where the inputs are interpolated: the specification goes on, "The position is further constrained as follows". With one
 sample a pixel, it puts the point "at the center of the fragment area" only on a device whose limit
-`sampleLocationSampleCounts` does not include one sample; where it does, the point "must be at the position of the
+`sampleLocationSampleCounts` does not include one sample. Where it does, the point "must be at the position of the
 sample being shaded". Your RX 9070 XT's report lists 1, 2, 4 and 8 samples in that limit, so on your GPU it is the
 second case: not the area's centre. That is why the apps take every colour from `gl_FragCoord`.
 @end
@@ -251,8 +254,8 @@ App B's rings, the counts its own log line gives (Step 15; the line is kept in `
 ## Step 6 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the [[reference]] framework and
-validation layer 1.4.357 on the course's GPU, so with the rates emulated (each mistake is a patch in
-`renders/variants/`; what each run printed is in `renders/appvariants.out`). Each run's messenger is FRG's own, which
+validation layer 1.4.357 on the course's GPU. So the rates were emulated. The mistakes are patches in
+`renders/variants/`, their output in `renders/appvariants.out`. Each run's messenger is FRG's own, which
 logs what the layer reports and lets the call go on. So a mistake shows in one of three ways:
 
 - **Stage 3** stops: a shader the spec checks is missing an instruction it looks for.
@@ -302,8 +305,8 @@ The lesson is the one each mistake belongs to: this lesson's (102), or an older 
 | b13 | 32 | a plain uniform buffer, bound with an offset | stage 4, exit code 1 | the app's own `ValidateDynamicOffsets` |
 | b14 | 32 | the stride the slice's size, not rounded to the alignment | passes, 7 of 7 | none |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4.
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+by a check of the picture, at stage 3, or at stage 4.
 @end
 
 # Part 2 · Where the code goes
@@ -315,19 +318,19 @@ caught: by a check of the picture, at stage 3, or at stage 4.
 | `Apps/102a/Source/` (new) | `main.cpp`, `Spotlight.hpp`, `Spotlight.cpp`, `Shaders/rates.comp`, `Shaders/street.vert`, `Shaders/street.frag` | 8 to 13 |
 | `Apps/102b/Source/` (new) | `main.cpp`, `Mandala.hpp`, `Mandala.cpp`, `Shaders/petal.vert`, `Shaders/petal.frag` | 14 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks, and for App A
-the beam and the stones' hash to copy, which the checks depend on to the level and which this lesson is not about) and
-`expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
-`ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each app also uses two
-older lessons, where it needs them:
+Given: each app's `README.md` and `expected.spec` (the checks). The README is the whole assignment: what the app
+draws, its numbers, options and checks. For App A it also gives the beam and the stones' hash to copy, which the
+checks depend on to the level; this lesson is not about them. Each app is a class of yours in `namespace Apps`,
+derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what
+every frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each
+app also uses two older lessons, where it needs them:
 
-- App A uses [Lesson 09](lesson:9) (Blinn-Phong: the lamp's light on each stone, the normal unit length, the highlight
-  from the halfway vector, added after the stone's colour) and [Lesson 48](lesson:48) (a 1D image: the lamp's beam, 256
-  texels read from 0 to 1, its view 1D, filled by a copy of its one level).
-- App B uses [Lesson 45](lesson:45) (four samples a pixel, averaged into the target when the rendering ends) and
-  [Lesson 32](lesson:32) (dynamic offsets: one buffer of four slices, one set bound four times, each draw with its own
-  offset).
+- App A uses [Lesson 09](lesson:9), Blinn-Phong: the lamp's light on each stone, the normal unit length, the highlight
+  from the halfway vector, added after the stone's colour. It also uses [Lesson 48](lesson:48), a 1D image: the lamp's
+  beam, 256 texels read from 0 to 1, its view 1D, filled by a copy of its one level.
+- App B uses [Lesson 45](lesson:45), four samples a pixel, averaged into the target when the rendering ends. It also
+  uses [Lesson 32](lesson:32), dynamic offsets: one buffer of four slices, one set bound four times, each draw with
+  its own offset.
 
 `RunApps.bat 102` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 102a` runs only App A. Run `RunApps.bat 102a` before writing
@@ -353,21 +356,21 @@ to the night, leaves it in `FinalLayout()`, and submits once.
 
 `main.cpp` hands the class to `FRG::Framework::Run`, which makes it, parses the options, calls `Setup` once and
 `ExecuteIteration` once a frame ([Lesson 37](lesson:37#step-21), Step 21). The lamp's place is two options of the app's
-own, `--lamp_x` (300) and `--lamp_y` (228): `AddOption` ([Lesson 37](lesson:37#step-17), Step 17), called in the
-constructor, takes a name, a line of help and the variable, whose value now is the default. `RunSteps`
-([Lesson 37](lesson:37#step-11), Step 11) runs named steps in order and logs the first that fails; a
+own, `--lamp_x` (300) and `--lamp_y` (228). In the constructor, `AddOption` ([Lesson 37](lesson:37#step-17), Step 17)
+takes a name, a line of help and the variable, whose value now is the default. `RunSteps`
+([Lesson 37](lesson:37#step-11), Step 11) runs named steps in order and logs the first that fails. A
 `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) with `GraphicsOperations()` asks for a queue that can draw,
 and `CreateDevice` makes the device from it.
 
-The target is in `UNDEFINED` at the start of every frame. `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14)
-[[moves]] it to `TRANSFER_DST_OPTIMAL`, where `vkCmdClearColorImage` may write ("imageLayout must be
-VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL",
-`VUID-vkCmdClearColorImage-imageLayout-01394`), over its one level and one layer; then to its `FinalLayout()`, where
-the framework captures it. Step 11 draws the street in its place.
+The target is in `UNDEFINED` at the start of every frame. From there `TransitionImage`
+([Lesson 26](lesson:26#step-14), Step 14) [[moves]] it to `TRANSFER_DST_OPTIMAL`, where `vkCmdClearColorImage` may
+write ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or
+VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), over its one level and one layer. Then to
+its `FinalLayout()`, where the framework captures it. Step 11 draws the street in its place.
 
 **Also required.** The class `Apps::Spotlight` in `Source/Spotlight.hpp` and `Source/Spotlight.cpp`, and `main.cpp`
-only running it (the README's names: stage 2 builds every `.cpp` of `Source/`). `lamp_x` and `lamp_y` floats, 300 and
-228 by default: every pixel the checks read was worked out for the lamp there. One `Submit` a frame
+only running it, by the README's names: stage 2 builds every `.cpp` of `Source/`. Floats `lamp_x` and
+`lamp_y`, 300 and 228 by default: every pixel the checks read was worked out for the lamp there. One `Submit` a frame
 (`Framework/App.hpp` refuses a second). All checked only by reading: no run here changed them.
 
 **Write** `main.cpp`, `Spotlight.hpp` and `Spotlight.cpp`.
@@ -389,7 +392,7 @@ Which layout may `vkCmdClearColorImage` write in, and from which one does the fr
 
 The lamp's light is brightest on its beam's [[axis]] and falls to nothing at the edge of its pool. The README gives the
 curve, `Beam(u)`, with u from 0 on the [[axis]] to 1 at the pool's edge. "A 1D image is a lookup table: a colour ramp, a
-falloff curve" ([Lesson 48](lesson:48#step-1), Step 1): the curve is worked out once on the CPU into 256 texels, and
+falloff curve" ([Lesson 48](lesson:48#step-1), Step 1). The curve is worked out once on the CPU into 256 texels, and
 every shader reads it with one sampled read. A coordinate from 0 to 1 spans the 256 texels, so texel i holds the curve
 at its centre, u = (i + 0.5) / 256, as a byte:
 
@@ -404,16 +407,16 @@ VkBufferImageCopy region = Resources::MakeBufferImageCopy(builder.Desc(), 0u, 0u
 ```
 
 **The contract.** A second step of `Setup`, `"beam"`, makes the 1D image of the curve at its 256 texels' centres, in
-`SHADER_READ_ONLY_OPTIMAL`, and the sampler it is read through, and logs "beam: a 1D image of 256 texels".
+`SHADER_READ_ONLY_OPTIMAL`, and its sampler. It logs "beam: a 1D image of 256 texels".
 
 @details Deeper: the tools the step uses
 A failure of any of them comes back as it was. `ImageBuilder` ([Lesson 26](lesson:26#step-16), Step 16) describes the
 image: `SetType` of `VK_IMAGE_TYPE_1D`, 256 by 1, `R8_UNORM`, usage sampled and transfer destination. The view it makes
-follows the image's type: `ViewTypeFor` of its description is 1D, which the shaders' `sampler1D` needs.
-`MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), Step 11) gives the copy's region from the same description, so
+follows the image's type: `ViewTypeFor` of its description is 1D, which the shaders' `sampler1D` needs. The copy's
+region comes from the same description, through `MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), Step 11). So
 keep the builder in a variable and take its `Desc()` before `Build`. The bytes go into a staging buffer with
-`HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19), and `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16)
-records the image to `TRANSFER_DST_OPTIMAL`, the copy, then `SHADER_READ_ONLY_OPTIMAL`, and waits: the staging buffer
+`HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19). `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16)
+records the image to `TRANSFER_DST_OPTIMAL`, the copy, then `SHADER_READ_ONLY_OPTIMAL`, and waits. The staging buffer
 may go when it returns. The sampler ([Lesson 26](lesson:26#step-24), Step 24) is linear between texels, the nearest
 level (there is one), clamped to the edge.
 @end
@@ -423,8 +426,8 @@ Q: What does texel 200 hold?
 A: 100: u = 200.5 / 256 = 0.783, where the beam is 0.394 of its light.
 Q: A shader reads the beam at u = 1, or past it. What does it get?
 A: 0: clamped to the edge, every read from texel 255's centre on is the last texel, no light. The builder's own address
-mode is repeat (`Resources/Sampler.hpp`, `SamplerDesc`), which wraps past the last texel to the first: at u = 1 a linear
-read would be halfway between texel 255's 0 and texel 0's 255, half the [[axis]]'s light at the pool's edge
+mode is repeat (`Resources/Sampler.hpp`, `SamplerDesc`), which wraps past the last texel to the first. At u = 1 a
+linear read would be halfway between texel 255's 0 and texel 0's 255, so half the [[axis]]'s light at the pool's edge
 (arithmetic). No run here left the sampler at repeat: checked only by reading.
 Q: The beam made a 2D image of 256 by 1, with the shaders still reading a `sampler1D`?
 A: Stage 4 stops (run a17). The layer (1.4.357) reports at the dispatch and the draw that the beam's "VkImageViewType is
@@ -463,11 +466,11 @@ dispatch is the tiles over 8, rounded up, each way: the rounding [Lesson 55](les
 does. A target whose tiles are not a multiple of 8 leaves invocations past the image's edge, so each first asks
 `imageSize` and returns if it is past it, either way.
 
-Which light decides a tile? The beam never rises as u grows, so the most light any pixel of the tile gets is at the
-tile's point nearest the lamp's foot (the point of the street under the lamp): the foot clamped to the tile's square,
-from its corner, the tile times 8, to that plus 8. A tile the pool only touches is decided by that point, and stays at
-full rate where its pixels are lit. u is the distance from that point to the foot over the pool's radius, 210, and the
-light is the beam's red read at u, at level 0. Then three rates, as Step 1's codes:
+Which light decides a tile? The beam never rises as u grows. So the brightest point of a tile is the one nearest the
+lamp's foot (the point of the street under the lamp). It is the foot clamped to the
+tile's square, from its corner, the tile times 8, to that plus 8. A tile the pool only touches is decided by that
+point, and stays at full rate where its pixels are lit. Its u is the distance from that point to the foot over the
+pool's radius, 210, and the light is the beam's red read at u, at level 0. Then three rates, as Step 1's codes:
 
 | The light | The rate | The code |
 |---|---|---|
@@ -527,9 +530,12 @@ tiles are 8 groups exactly.
 
 **Write** `rates.comp` as the README declares it: local size 8 by 8, the rate image at binding 0 (`r8ui`, `writeonly
 uimage2D`), the beam at binding 1 (`sampler1D`), and the push-constant block `Lamp` (`vec2 foot`, `float height`,
-`float radius`). Its edge cases: an invocation past `imageSize` either way returns before it reads or writes; the light
-is taken at the tile's nearest point, not its centre; a light of exactly 0.30 is full rate and exactly 0.04 is 2 by 1;
-every other tile gets one `imageStore` of its code.
+`float radius`). Its edge cases:
+
+- an invocation past `imageSize` either way returns before it reads or writes;
+- the light is taken at the tile's nearest point, not its centre;
+- a light of exactly 0.30 is full rate and exactly 0.04 is 2 by 1;
+- every other tile gets one `imageStore` of its code.
 
 In `Spotlight.cpp`, the device requires `shaderStorageImageExtendedFormats` and asks for `ComputeOperations()` too;
 three more steps of `Setup`, `"rate image"`, `"set"` and `"pipelines"`; and each frame, the decision before the clear.
@@ -540,16 +546,16 @@ The feature: a GPU that has it promises storage-image support for `R8_UINT`. The
 - `"rate image"`: the target's width and height over 8, rounded up, logged as "rate image: 64 x 64 tiles"; an image of
   that size, `VK_FORMAT_R8_UINT`, usage storage.
 - `"set"`: binding 0 a storage image, binding 1 a combined image sampler, each for the compute and the fragment stage,
-  since the street reads them too, the beam from Step 11 on and the rate image from Step 12 on
-  ([Lesson 31](lesson:31#step-11), Step 11, for the writes): the rate image's view in `GENERAL`, the beam's view and
+  since the street reads them too. It reads the beam from Step 11 on and the rate image from Step 12 on. The set's
+  writes, as in [Lesson 31](lesson:31#step-11), Step 11, name the rate image's view in `GENERAL`, the beam's view and
   sampler in `SHADER_READ_ONLY_OPTIMAL`.
 - `"pipelines"`: `ComputePipelineBuilder` ([Lesson 55](lesson:55#step-13), Step 13) of `rates.comp`, with the set's
-  [[layout]] and a push constant range of the 16-byte `Lamp`, a public struct of four floats: `x`, `y`, `height` (260)
-  and `radius` (210).
+  [[layout]] and a push constant range of the 16-byte `Lamp`, a public struct. Its four floats are `x`, `y`, `height`
+  (260) and `radius` (210).
 
-Each frame, first, a barrier [[moves]] the rate image from `UNDEFINED` to `GENERAL`, where a storage image is written,
-from no stage to the compute shader's storage writes: what it held is dropped, and every tile is written again. Then the
-pipeline, the set, the lamp pushed, the dispatch, and the night's clear as before.
+Each frame, first, a barrier [[moves]] the rate image from `UNDEFINED` to `GENERAL`, where a storage image is written.
+The barrier is from no stage to the compute shader's storage writes. What the image held is dropped, and every tile is
+written again. Then the pipeline, the set, the lamp pushed, the dispatch, and the night's clear as before.
 @end
 
 @byhand
@@ -596,9 +602,9 @@ In GLSL, an unsigned constant is written with a `u`. What does `imageStore` of a
 ## Step 11 · The street, at full rate {think sim=11}
 
 Two new shaders, `Shaders/street.vert` and `Shaders/street.frag`, and a second pipeline: each frame draws the street
-over the whole target in place of the night's clear. `street.frag` works everything out at one point,
-`ShadingPoint()`, which for now returns `gl_FragCoord.xy`, the pixel's own centre. One pixel on a stone, worked on the
-CPU:
+over the whole target in place of the night's clear. The fragment shader, `street.frag`, works everything out at one
+point, `ShadingPoint()`, which for now returns `gl_FragCoord.xy`, the pixel's own centre. One pixel on a stone, worked
+on the CPU:
 
 ```
 glm::vec2 p{385.5f, 357.5f};                              // pixel (385, 357)'s centre: its shading point, for now
@@ -621,10 +627,10 @@ The stones are rows of cells 32 pixels high, every other row shifted by half a c
 centre is a domed stone, outside it the mortar. A dome of height `6 (1 - r² / 14²)` slopes by `-2 x 6 x local / 14²`,
 so its normal is `(2 x 6 x local / 14², 1)` made unit length ([Lesson 09](lesson:9#step-4), Step 4: only unit vectors
 give cosines). Each stone's shade comes from the README's integer hash of its cell, the same on every GPU. The light
-is Blinn-Phong ([Lesson 09](lesson:9#step-7), Step 7): `L` to the lamp at its height, `V` straight up (the camera looks
-down), `H = normalize(L + V)`, and `(moon + max(N . L, 0) x light) x albedo + pow(max(N . H, 0), 32) x light x 0.5`,
-the light being the lamp's colour times the beam at u. The albedo is multiplied by `1 + 0.3 Grain(p)`: at full rate a
-fine chequer. Step 12 is where it tells the rate.
+is Blinn-Phong ([Lesson 09](lesson:9#step-7), Step 7): `L` to the lamp at its height, `V` straight up (the camera
+looks down), `H = normalize(L + V)`, and `(moon + max(N . L, 0) x light) x albedo + pow(max(N . H, 0), 32) x light x
+0.5`. There, light is the lamp's colour times the beam at u. The albedo is multiplied by `1 + 0.3 Grain(p)`: at
+full rate a fine chequer. Step 12 is where it tells the rate.
 
 `street.vert` makes the corners (-1, -1), (-1, 3) and (3, -1) from `gl_VertexIndex`: one triangle that covers every
 pixel, no vertex buffer.
@@ -730,7 +736,7 @@ How many across, how many down?
 3, the height from bits 0 and 1; the point is the area's centre, never its corner.
 
 In `Spotlight.cpp`, after the dispatch, a barrier on the rate image, in `GENERAL`, from the compute shader's writes to
-the fragment shader's reads ([Lesson 68](lesson:68#step-1), Steps 1 and 2: what is made available, and who waits).
+the fragment shader's reads. Steps 1 and 2 of [Lesson 68](lesson:68#step-1) say what is made available, and who waits.
 
 @byhand
 Q: The code's width and height swapped when it is read?
@@ -770,30 +776,36 @@ VkExtent2D kept = Combine(VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, first, 
 (`Combine(op, a, b)` is the specification's combine of two rates: KEEP gives `a`, REPLACE gives `b`.)
 
 **The contract.** A step `"rates"`, right after `"device"`, takes the GPU's path when `--vrs` is `auto` and the device
-has the extension, `attachmentFragmentShadingRate` and rate image texels of 8 by 8, and logs which path, and why.
+has the extension, `attachmentFragmentShadingRate` and 8 by 8 rate image texels. It logs which path, and why.
 
 @details Deeper: the GPU's path, piece by piece
 The log line is "rates: applied by the GPU (VK_KHR_fragment_shading_rate), tiles of 8 x 8" or "rates: emulated in the
-fragment shader (why)". On the GPU's path the rate image is also a shading rate attachment, the street's pipeline takes
-the attachment's rate, `street.frag` is built with `DEVICE_RATES` defined, and each frame hands the rate image to the
-rasterizer; elsewhere nothing changes.
+fragment shader (why)". On the GPU's path:
+
+- the rate image is also a shading rate attachment;
+- the street's pipeline takes the attachment's rate;
+- `street.frag` is built with `DEVICE_RATES` defined;
+- each frame hands the rate image to the rasterizer.
+
+Elsewhere nothing changes.
 
 - **Asked for, not required.** `OptionalExtension` and `Optional` ([Lesson 06](lesson:6#step-16), Step 16) let the
   framework choose a GPU without them; `Features().IsExtensionEnabled()` and `IsEnabled()`
   ([Lesson 10](lesson:10#step-37), Step 37) say, after the device is made, what it has. The option is
   `AddChoiceOption` of an enum `Rates` (`Auto`, `Emulate`) with the table `"auto"` and `"emulate"`.
 - **8 by 8, or not at all.** The device's smallest and largest rate image texels are in
-  `VkPhysicalDeviceFragmentShadingRatePropertiesKHR`, read through `vkGetPhysicalDeviceProperties2` with it chained: if
-  8 by 8 is outside them, the app emulates, and says why.
+  `VkPhysicalDeviceFragmentShadingRatePropertiesKHR`, read through `vkGetPhysicalDeviceProperties2` with it chained.
+  If 8 by 8 is outside them, the app emulates, and says why.
 - **One shader, two builds.** On the GPU's path `gl_FragCoord` is already the area's centre (Step 5), so
   `ShadingPoint()` returns `gl_FragCoord.xy`. Built with `DEVICE_RATES` defined, `street.frag` is that; without, it is
   Step 12's emulation. `AddShader` takes a file, a stage and defines.
 - **The pipeline.** Made with `VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR`, and a
-  `VkPipelineFragmentShadingRateStateCreateInfoKHR` chained to it: its own rate 1 by 1, combiners KEEP then REPLACE.
-  `AddExtensionStruct` keeps only the structure's address, and `Build` reads it later: keep it a member.
+  `VkPipelineFragmentShadingRateStateCreateInfoKHR` chained to it, which sets its own rate 1 by 1, and combiners KEEP
+  then REPLACE. `AddExtensionStruct` keeps only the structure's address, and `Build` reads it later. So keep the
+  structure a member.
 - **The rate image, handed over.** Usage `FRAGMENT_SHADING_RATE_ATTACHMENT` as well as storage. After the dispatch, the
   barrier goes to the stage `FRAGMENT_SHADING_RATE_ATTACHMENT`, the access `FRAGMENT_SHADING_RATE_ATTACHMENT_READ`, the
-  layout `FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR`, in place of Step 12's; the rendering names the rate image's
+  layout `FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR`, in place of Step 12's. The rendering names the rate image's
   view in a `VkRenderingFragmentShadingRateAttachmentInfoKHR`, in that layout, with texels of 8 by 8, in its `pNext`.
 @end
 
@@ -809,11 +821,11 @@ A: The pipeline's 1 by 1 is kept (the trace's last line), so the picture is full
 fail on your GPU. REPLACE needs `attachmentFragmentShadingRate`
 (`VUID-VkGraphicsPipelineCreateInfo-pDynamicState-04502`). Not run here.
 Q: The usage, the layout, the texel size, the flag: what if one is missing?
-A: Each is a rule of the GPU's path (Step 5's Deeper box): the usage (`-06148`), the layout (`-06147`), texels within
-the device's (`-06150`, `-06151`: the app checks them in `"rates"`), and the flag (`VUID-vkCmdDraw-imageView-06183`).
-`R8_UINT` with the attachment usage needs the feature
-(`VUID-VkImageViewCreateInfo-attachmentFragmentShadingRate-12386`), and the barrier's stage too
-(`VUID-VkImageMemoryBarrier2-dstStageMask-07316`): so all of it is done only on the GPU's path. Not run here.
+A: Each is a rule of the GPU's path (Step 5's Deeper box). They are the usage (`-06148`), the layout (`-06147`),
+texels within the device's (`-06150`, `-06151`; the app checks them in `"rates"`), and the flag
+(`VUID-vkCmdDraw-imageView-06183`). The feature is needed for `R8_UINT` with the attachment usage
+(`VUID-VkImageViewCreateInfo-attachmentFragmentShadingRate-12386`), and for the barrier's stage
+(`VUID-VkImageMemoryBarrier2-dstStageMask-07316`). So all of it is done only on the GPU's path. Not run here.
 Q: `street.frag` left as the emulation on the GPU's path?
 A: The GPU has shaded each area at its centre already; the emulation would work out a centre from the pixel and read a
 rate image that is now an attachment. Both builds compile and pass `spirv-val` here (`renders/shaders.out`, Step 19);
@@ -847,15 +859,15 @@ VkRenderingAttachmentInfo colour = Rasterizer::MakeResolvingColorAttachment(samp
 (`samplesView` is the view of the image of four samples a pixel, `targetView` the target's.)
 
 **The contract.** `Setup` runs `"device"`, as App A's, then `"samples"`: four samples a pixel, or `NotSupported` if the
-target's format cannot be drawn with four, which the framework logs before it ends the run with code 1. Each frame
+target's format cannot be drawn with four. The framework logs that before it ends the run with code 1. Each frame
 clears the samples, resolves them into the target, leaves it in `FinalLayout()`, and submits once.
 
 @details Deeper: the tools the step uses
 `ChooseSampleCount` ([Lesson 45](lesson:45#step-13), Step 13) gives the highest count, at most the one wanted, that
-every attachment's format can be drawn with: here the one format `TargetFormat()`. Anything but 4 is refused: the checks
-read edges blended from four samples. The samples' image is an `ImageBuilder` of the target's size and format,
-`SetSamples` of 4, usage colour attachment; nothing reads it but the resolve. `MakeResolvingColorAttachment`
-([Lesson 45](lesson:45#step-15), Step 15) makes the attachment above; both images go to `COLOR_ATTACHMENT_OPTIMAL`
+every attachment's format can be drawn with: here the one format `TargetFormat()`. Anything but 4 is refused: the
+checks read edges blended from four samples. The samples' image is an `ImageBuilder` of the target's size and format,
+`SetSamples` of 4, usage colour attachment. Nothing reads it but the resolve. The attachment above comes from
+`MakeResolvingColorAttachment` ([Lesson 45](lesson:45#step-15), Step 15). Both images go to `COLOR_ATTACHMENT_OPTIMAL`
 for the rendering, then the target to its `FinalLayout()`. The log line is "4 samples a pixel, resolved into the
 target".
 @end
@@ -898,14 +910,19 @@ uint8_t coarse = RateCode(2u, 2u);                                        // 5: 
 float d = std::hypot((31 + 0.5f) * 8.f - 256.f, (20 + 0.5f) * 8.f - 256.f);  // 92.1: tile (31, 20), 1 x 1
 ```
 
-**The contract.** A step `"rate image"` gives each tile a code by its centre's distance from the target's centre
-(nearer than 100 pixels, 1 by 1; nearer than 180, 2 by 1; the rest 2 by 2), logs how many tiles have each, copies the
-codes into an `R8_UINT` image, and makes the sampler the shader will read it through. A failure comes back as it was.
+**The contract.** A step `"rate image"` gives each tile a code by its centre's distance from the target's centre:
+
+- nearer than 100 pixels, 1 by 1;
+- nearer than 180, 2 by 1;
+- the rest 2 by 2.
+
+It logs how many tiles have each, copies the codes into an `R8_UINT` image, and makes the sampler the shader reads it
+through. A failure comes back as it was.
 
 @details Deeper: the step, piece by piece
 Of a power of two, the logarithm is the count of zero bits below its one bit: `std::countr_zero`. The codes go row
 after row, `codes[ty * width + tx]`, as the copy reads a tightly packed buffer. The log line is "rate image: 64 x 64
-tiles, 484 at 1 x 1, 1092 at 2 x 1, 2520 at 2 x 2". The upload is App A's beam's: one region from
+tiles, 484 at 1 x 1, 1092 at 2 x 1, 2520 at 2 x 2". The upload is as for App A's beam: one region from
 `MakeBufferImageCopy`, a staging buffer from `HostBuffer`, `ImmediateSubmit` with `TRANSFER_DST_OPTIMAL`, the copy,
 then `SHADER_READ_ONLY_OPTIMAL`, the layout its reader needs (Step 17). The image's usage is transfer destination and
 sampled. The sampler is of nearest texels, clamped to the edge: the shader reads with `texelFetch`, which filters
@@ -918,7 +935,7 @@ A: Its centre, (252, 84), is 172.0 from the middle: under 180, so 2 by 1, code 4
 Q: The sizes written as they are, `(w << 2) | h`?
 A: 1 by 1 becomes 5, 2 by 2, and the middle loses its grain: four checks fail (run b01).
 Q: The height's logarithm in bits 2 and 3?
-A: 2 by 1 becomes 1 by 2: two checks fail, the middle ring's and gold's (run b04).
+A: 2 by 1 becomes 1 by 2: two checks fail, on the middle ring and on gold (run b04).
 Q: Every tile 1 by 1?
 A: The middle ring and the outside keep their grain: four checks fail (run b02).
 
@@ -952,28 +969,33 @@ std::vector<std::string> problems = Descriptors::ValidateDynamicOffsets(bindings
 ```
 
 (`bindings` is the set's one binding, a `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC`; `limits` a device's, with
-`minUniformBufferOffsetAlignment` 16, the course's GPU's and yours.)
+`minUniformBufferOffsetAlignment` 16 on the course's GPU and yours.)
 
-**The contract.** Three more steps, `"slices"`, `"set"` and `"pipeline"`: the README's four slices one stride apart in
-a uniform buffer, one set of a dynamic uniform buffer with every offset checked first, a pipeline at the image's sample
-count. Each frame draws the ground and the three rings, each bound with its slice's offset.
+**The contract.** Three more steps:
+
+- `"slices"`: the README's four slices one stride apart in a uniform buffer;
+- `"set"`: one set of a dynamic uniform buffer, with every offset checked first;
+- `"pipeline"`: a pipeline at the image's sample count.
+
+Each frame draws the ground and the three rings, each bound with its slice's offset.
 
 @details Deeper: the step, piece by piece
 The first step logs "slices: 4 of 32 bytes, 32 apart".
 
-- **The slices** ([Lesson 32](lesson:32#step-10), Step 10). `struct Slice { glm::vec4 colour; glm::vec4 shape; }`,
-  public in `Mandala`, 32 bytes in std140 and in C++, with a `static_assert` that it is. `DynamicStride` rounds the
-  slice's size up to the device's `minUniformBufferOffsetAlignment`; slice k is copied at k times the stride.
+- **The slices** ([Lesson 32](lesson:32#step-10), Step 10). A `struct Slice { glm::vec4 colour; glm::vec4 shape; }`,
+  public in `Mandala`, is 32 bytes in std140 and in C++, with a `static_assert` that it is. The stride comes from
+  `DynamicStride`: the slice's size rounded up to the device's `minUniformBufferOffsetAlignment`. Slice k is copied at
+  k times the stride.
 - **One set, bound four times.** Binding 0 is a `VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC` for the vertex and
-  fragment stages, written once with the buffer and a range of one slice. `ValidateDynamicOffsets`
-  ([Lesson 32](lesson:32#step-11), Step 11) checks each offset in `Setup`, each problem a `Failed` of
-  `InvalidArgument`; `BindDescriptorSet` ([Lesson 32](lesson:32#step-12), Step 12) binds with one.
+  fragment stages, written once with the buffer and a range of one slice. In `Setup`, `ValidateDynamicOffsets`
+  ([Lesson 32](lesson:32#step-11), Step 11) checks each offset, each problem a `Failed` of `InvalidArgument`. The set
+  is bound with one offset through `BindDescriptorSet` ([Lesson 32](lesson:32#step-12), Step 12).
 - **Petals from numbers.** A ring's petal is 12 slices along it, two triangles each, 72 vertices; `petal.vert` makes
   each corner from `gl_VertexIndex` (which slice, which corner) and `gl_InstanceIndex` (which petal), as the README
   gives it. A ring is a draw of 72 vertices and one [[instance]] a petal; the ground (petals 0) is one triangle of 3.
-- **Colour from the point.** `petal.frag` works out, from `ShadingPoint()` alone, the angle round the centre, which
-  petal's middle line it is nearest, how far across the petal it is, and how far out, as the README gives it. Nothing
-  is interpolated (Step 5). The grain, as App A's.
+- **Colour from the point.** `petal.frag` works everything out from `ShadingPoint()` alone, as the README gives it.
+  It finds the angle round the centre, which petal's middle line the point is nearest, how far across the petal it
+  is, and how far out. Nothing is interpolated (Step 5). The grain, as App A's.
 - **The pipeline.** Both shaders, `CullMode::None`, the target's format, `SetSampleCount` of the image's 4, the set's
   [[layout]], and a push constant range of a `glm::vec2`, the target's centre, for the vertex and fragment stages.
 @end
@@ -983,7 +1005,7 @@ Q: Binding 0 a plain `UNIFORM_BUFFER`, still bound with an offset?
 A: `ValidateDynamicOffsets` stops `Setup`: "dynamic offsets: 1 given, 0 needed, one per dynamic descriptor
 (VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)", and stage 4 stops with exit code 1 (run b13).
 Q: The descriptor written with `VK_WHOLE_SIZE` as its range?
-A: Stage 4 stops (run b12): the layer (1.4.357) reports each bind with an offset but 0, "vkCmdBindDescriptorSets():
+A: Stage 4 stops (run b12). The layer (1.4.357) reports each bind with an offset but 0, "vkCmdBindDescriptorSets():
 pDynamicOffsets[0] is 32, but must be zero since the buffer descriptor's range is VK_WHOLE_SIZE in descriptorSet #0
 binding #0 descriptor[0]." (`VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715`), then 64 and 96.
 Q: Every draw bound with the offset 0? The offsets in the reverse order?
@@ -1024,9 +1046,9 @@ the angle from the nearest petal's middle line?
 
 ## Step 17 · The rates, emulated {quick sim=17}
 
-App A's emulation, read another way. App A's rate image was a storage image, read with `imageLoad`; this one was
-copied in once and is a sampled image, read with `texelFetch`, which takes integer texel coordinates and a level and
-filters nothing. One pixel of the middle ring:
+App A's emulation, read another way. App A's rate image was a storage image, read with `imageLoad`. This one was
+copied in once and is a sampled image, read with `texelFetch`, which takes integer texel coordinates and a level
+and filters nothing. One pixel of the middle ring:
 
 ```
 glm::vec2 frag{256.5f, 100.5f};                             // gl_FragCoord of pixel (256, 100)
@@ -1039,9 +1061,9 @@ glm::vec2 point = (glm::floor(frag / size) + 0.5f) * size;   // (257, 100.5): pi
 (Tile (32, 12)'s centre, (260, 100), is 156.1 from the middle: under 180, so 2 by 1.)
 
 **The contract.** The set gains binding 1, the rate image and its nearest sampler for the fragment stage, in
-`SHADER_READ_ONLY_OPTIMAL`; `ShadingPoint()` reads its tile's code with `texelFetch` (a `usampler2D`) and returns the
-centre of its fragment area, as App A's. Each pixel's four samples all take that colour: inside a petal all four
-agree, on an edge the resolve blends the petal's with the ground's.
+`SHADER_READ_ONLY_OPTIMAL`. Each pixel's `ShadingPoint()` reads its tile's code with `texelFetch` (a `usampler2D`) and
+returns the centre of its fragment area, as App A's. Each pixel's four samples all take that colour: inside a petal
+all four agree, on an edge the resolve blends the petal's with the ground's.
 
 @byhand
 Q: The code read with `texture()` at the tile's centre?
@@ -1061,10 +1083,16 @@ shaded at full rate, and four checks fail (run b03).
 
 ## Step 18 · The rates, applied by the GPU {quick sim=18}
 
-App B's path for a GPU that applies the rates, as App A's Step 13: the option `--vrs`, the extension and the feature
-optional, the step `"rates"` with its log line, the pipeline's flag and combiners, `petal.frag` built with
-`DEVICE_RATES`, and the rendering naming the rate image. Four samples a pixel and a coarse rate together, by
-numbers:
+App B's path for a GPU that applies the rates, as App A's Step 13:
+
+- the option `--vrs`;
+- the extension and the feature optional;
+- the step `"rates"` with its log line;
+- the pipeline's flag and combiners;
+- `petal.frag` built with `DEVICE_RATES`;
+- the rendering naming the rate image.
+
+Four samples a pixel and a coarse rate together, by numbers:
 
 ```
 uint32_t samples = 4u;                // App B's samples a pixel
@@ -1072,16 +1100,21 @@ uint32_t covered = 2u * 2u * samples; // 16: one 2 x 2 fragment covers 16 sample
 bool fits = covered <= 32u;           // true: your GPU's maxFragmentShadingRateCoverageSamples is 32
 ```
 
-**The contract.** As App A's Step 13, and: on the GPU's path the rate image's usage adds the attachment usage to
-`SAMPLED`, the copy leaves it in `FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR`, and binding 1 is not written;
-elsewhere it is as at Step 17.
+**The contract.** As App A's Step 13, and on the GPU's path:
+
+- the rate image's usage adds the attachment usage to `SAMPLED`;
+- the copy leaves it in `FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR`;
+- binding 1 is not written.
+
+Elsewhere it is as at Step 17.
 
 @details Deeper: why no barrier, and why `SAMPLED` stays
 Here nothing writes the rate image after its copy, and one thing reads it: the GPU, or the shader. So the copy leaves
-it in the layout of its one reader, and no barrier is needed in the frames. The usage keeps `SAMPLED` on both paths:
-the rendering names the rate image by its view, and `Image::Create` ([Lesson 26](lesson:26#step-19), Step 19) makes a
-view only when the usage has one of six (sampled, storage, colour attachment, depth and stencil attachment, transient
-attachment, input attachment), which the attachment usage is not. "Implementations must support at least the
+it in the layout of its one reader, and no barrier is needed in the frames. The usage keeps `SAMPLED` on both paths,
+since the rendering names the rate image by its view. A view is made by `Image::Create`
+([Lesson 26](lesson:26#step-19), Step 19) only when the usage has one of six (sampled, storage, colour attachment,
+depth and stencil attachment, transient attachment, input attachment). The attachment usage is not one of them.
+"Implementations must support at least the
 following shading rates": 2 by 2 and 2 by 1 at four samples (Step 5). Your GPU's
 `maxFragmentShadingRateRasterizationSamples` is 16 samples a pixel, "the maximum sample rate supported when a fragment
 covers multiple pixels".
@@ -1117,17 +1150,19 @@ RunApps.bat 102
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
 course's [[reference]] framework in place of yours, every time with the rates emulated: the course's GPU has no
-`VK_KHR_fragment_shading_rate`. The GPU's path of either app has not been run. What was checked of it here: both
-apps build with it (it is the same C++); `street.frag` and `petal.frag` built with `DEVICE_RATES` defined, and every
-other shader, compile and pass `spirv-val`; and every rule of Steps 13 and 18 is quoted from the specification
-(1.4.357):
+`VK_KHR_fragment_shading_rate`. The GPU's path of either app has not been run. What was checked of it here:
+
+- both apps build with it (it is the same C++);
+- `street.frag` and `petal.frag` built with `DEVICE_RATES` defined, and every other shader, compile and pass
+  `spirv-val`;
+- every rule of Steps 13 and 18 is quoted from the specification (1.4.357):
 
 @terminal renders/shaders.out
 
 On your GPU, an RX 9070 XT, both apps should log "rates: applied by the GPU (VK_KHR_fragment_shading_rate), tiles of 8 x
-8" and pass the same checks. Then run each with `--vrs emulate` and compare the two pictures: they should be the same,
-pixel for pixel or within a level or two (where a GPU starts its fragment areas, and how it rounds, are its own). If a
-check fails on the GPU's path and passes emulated, the GPU's path is what to look at: Step 13's By hand.
+8" and pass the same checks. Then run each with `--vrs emulate` and compare the two pictures. They should match pixel
+for pixel, or within a level or two: where a GPU starts its fragment areas, and how it rounds, are its own. If a
+check fails on the GPU's path and passes emulated, look at the GPU's path: Step 13's By hand.
 
 In a window, `RunApps.bat 102a window` and `RunApps.bat 102b window`; both finished apps ran so here, each capture
 checked against its spec, with nothing from the validation layer (1.4.357; `renders/window.out`):
@@ -1138,11 +1173,10 @@ Then play: `--lamp_x 120 --lamp_y 400` [[moves]] App A's lamp, and its pool of f
 
 @box At work
 A renderer chooses its rates from whatever says detail will not be seen: little light, as App A's street, or motion,
-or depth of field, or the edge of a lens, as App B's mandala, which is how headsets with eye tracking shade around
-where the eye looks. The rate image is often written each frame by a compute pass like App A's, from the frame before
-(Part 1's measure, the step between neighbours). And it keeps a fallback, as these apps do: a GPU without the extension
-draws the same frame at full rate, or emulates the rate where the coarse look matters, as the apps here do to be
-checked.
+or depth of field, or the edge of a lens, as App B's mandala. Headsets with eye tracking shade that way, around where
+the eye looks. The rate image is often written each frame by a compute pass like App A's, from the frame before
+(Part 1's measure, the step between neighbours). And it keeps a fallback: a GPU without the extension
+draws the same frame at full rate, or emulates the rate where the coarse look matters, as these apps do to be checked.
 @end
 
 # Where this shows up next

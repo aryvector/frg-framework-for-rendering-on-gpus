@@ -108,15 +108,15 @@ Lesson 102b · Variable rate shading: a foveated mandala
   All five stages passed for app 102b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
 <p>Two apps that shade coarsely where it does not show, on your framework, and <code>RunApps</code> checks both. App A lights a
-cobbled street at night with one lamp: each frame a compute shader decides, tile by tile, from the lamp's beam (a 1D
-image), that the pool of light is shaded at full rate and the dark at 2 by 2, and writes the decision into a rate image.
-App B draws a mandala at four samples a pixel, at full rate in the middle and coarser ring by ring outwards, its rates
-made once on the CPU, its ground and its three rings four slices of one buffer. Each app has two paths: a GPU that
-offers <code>VK_KHR_fragment_shading_rate</code> applies the rates itself; elsewhere the fragment shader emulates them. The
-course's GPU has no such extension, so every run here is emulated, and the checks read only what the Vulkan
-specification promises, so that your GPU's path is judged by the same checks. Measured first, on the course's GPU: how
-coarse is too coarse, the rates decided over a frame of four quadrants, and each mistake of that decision.</p>
-<p><strong>Time:</strong> about three hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+cobbled street at night with one lamp. Each frame a compute shader reads the lamp's beam (a 1D image) and decides each
+tile's rate: full rate in the pool of light, 2 by 2 in the dark. It writes them into a rate image. App B draws a
+mandala at four samples a pixel, at full rate in the middle and coarser ring by ring outwards, rates made once on the
+CPU. Its ground and three rings are four slices of one buffer. Each app has two paths: a GPU that offers
+<code>VK_KHR_fragment_shading_rate</code> applies the rates itself; elsewhere the fragment shader emulates them. The course's GPU
+has no such extension, so every run here is emulated. The checks read only what the Vulkan specification promises, so
+your GPU's path is judged by them too. Measured first, on the course's GPU: how coarse is too coarse, the rates
+decided over a frame of four quadrants, and each mistake of that decision.</p>
+<p><strong>Time:</strong> about three hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.</p>
 <div class="fig"><!-- diagram:l102-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -333,24 +333,28 @@ can and on one that cannot.</p>
   <text x="20" y="192" text-anchor="start" font-size="11" fill="#2D3748">a pixel, is that many steps off. Two levels, 2/255, is the budget: 1.5 pixels at 4 x 4, half a pixel at 2 x 2.</text>
 </svg></div>
 <p><strong>The error one rate allows.</strong> A fragment area gives each of its pixels the colour worked out at its centre. So in an
-area of size s, a pixel's centre is up to (s - 1) / 2 pixels from that point, each way: at 2 by 2, the top left pixel's
-centre is half a pixel left of the area's centre and half a pixel above it; at 4 by 4, one and a half each way.</p>
+area of size s, a pixel's centre is up to (s - 1) / 2 pixels from that point, each way. At 2 by 2, the top left
+pixel's centre is half a pixel left of and above the area's centre. At 4 by 4, one and a half each way.</p>
 <p><strong>The step, measured on the frame before.</strong> Where the colour changes by at most a <em>step</em> from one pixel to the next,
-a pixel is then wrong by at most that distance times the step. The step is a difference of <strong>luminance</strong>, a colour's
+a pixel is wrong by at most that distance times the step. The step is a difference of <strong>luminance</strong>, a colour's
 brightness as one number: 0.2126 of its red, 0.7152 of its green and 0.0722 of its blue; for a grey it is the grey
 itself. A tile's step is the largest difference between a pixel and its neighbour to the right or below, a pair
 counting only when both pixels are in the tile. It is measured on the previous frame: the rates are decided before
-this frame is shaded, so this frame's colours do not exist yet.</p>
-<p><strong>The budget.</strong> With at most two levels of an 8-bit colour, 2/255, a tile may take 4 by 4 when its step is at most
-(2/255) / 1.5, 2 by 2 when it is at most (2/255) / 0.5, and otherwise full rate.</p>
+this frame is shaded, so its colours do not exist yet.</p>
+<p><strong>The budget.</strong> With at most two levels of an 8-bit colour, 2/255, a tile may take:</p>
+<ul>
+<li>4 by 4 when its step is at most (2/255) / 1.5;</li>
+<li>2 by 2 when it is at most (2/255) / 0.5;</li>
+<li>otherwise full rate.</li>
+</ul>
 <p>The frame, 128 by 128, is four quadrants: a flat colour; a grey gradient across, 0.2 to 0.6; horizontal stripes two
 pixels high; and vertical stripes two pixels wide. The gradient's neighbouring pixels differ by 1 or 2 levels, its 0.4
-over 63 pixels rounded to 8 bits: a step of 2/255, 0.0078, over the 4 by 4 limit and under the 2 by 2 one. The stripes
-change by 0.6 at every edge. And one thing more, a <strong>speck</strong>: a single black pixel at (47, 23) in the flat quadrant, the
-last pixel, row 7 and column 7, of tile (5, 2). A frame can hold a speck so small, a bird far off in a flat sky or a
-crack in a wall, and a tile that holds one must stay at full rate, or the speck is lost.</p>
+over 63 pixels rounded to 8 bits. So its step is 2/255, 0.0078: over the 4 by 4 limit and under the 2 by 2 one. The
+stripes change by 0.6 at every edge. And one thing more, a <strong>speck</strong>: a single black pixel at (47, 23) in the flat
+quadrant, the last pixel, row 7 and column 7, of tile (5, 2). A frame can hold a speck this small: a bird far off in a
+flat sky, or a crack in a wall. A tile that holds one must stay at full rate, or the speck is lost.</p>
 <details><summary>Deeper: a colour that changes both ways</summary><p>The rule takes a colour that changes only across, or only down. One that changes both ways can be wrong by up to one
-and a half steps across plus one and a half down at 4 by 4, twice as much, and a frame of diagonal gradients would need
+and a half steps across plus one and a half down at 4 by 4, twice as much. A frame of diagonal gradients would need
 the limits halved. Each quadrant of this frame changes one way, or not at all.</p></details>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the rates</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
@@ -1218,16 +1222,16 @@ which changes only across, took 4 by 4 and came out up to 3 levels off: over the
     fragment shader invocations at these rates: 4336 of 16384
     emulated: 3715 of 16384 pixels unlike the frame, 1027 over 2 levels, the most 204
     by quadrant, over 2 levels: 3, 1024, 0, 0; the most: 204, 3, 0, 0
-    the layer: nothing</code></pre><p>Compared past the tile's edge, every tile whose neighbour to the right or below is another quadrant's saw that
-quadrant's pixels: 15 flat tiles and 8 of the gradient's at full rate, with the speck's 16 of the flat quadrant's, 10816
-invocations instead of 9532, for a picture hardly better (the most 1 level off in both). And with the sizes written as
-they are, <code>(4 &lt;&lt; 2) | 4</code> is 20, which the specification decodes as 2 by 1, and the gradient's <code>(2 &lt;&lt; 2) | 2</code> is 10, 4
-by 4: up to 3 levels off. Full rate written as <code>(1 &lt;&lt; 2) | 1</code> is 5, 2 by 2. In <code>make.out</code>'s case 5, the line "by
-quadrant, over 2 levels: 3, 1024, 0, 0; the most: 204, 3, 0, 0" says 3 pixels of the flat quadrant went over the
-budget, the worst 204 off. The speck is the last pixel of a 2 by 2 area, whose centre, (47, 23), is the speck's
-corner, where the scene is black; so the area's three other pixels turn black too, and the flat colour's blue is 204.
-The stripes' 5 is 2 by 2 as well, which on this frame happens to cover each stripe exactly, two pixels wide from an
-even pixel: there, nothing but the codes says the rule is wrong.</p>
+    the layer: nothing</code></pre><p>Compared past the tile's edge, every tile whose neighbour to the right or below is in another quadrant saw that
+quadrant's pixels. So 15 flat tiles and 8 of the gradient's went to full rate; with the speck's, 16 of the flat
+quadrant's. That is 10816 invocations instead of 9532, for a picture hardly better (the most 1 level off in both). And
+with the sizes written as they are, <code>(4 &lt;&lt; 2) | 4</code> is 20, which the specification decodes as 2 by 1, and the
+gradient's <code>(2 &lt;&lt; 2) | 2</code> is 10, 4 by 4: up to 3 levels off. Full rate written as <code>(1 &lt;&lt; 2) | 1</code> is 5, 2 by 2. In
+<code>make.out</code>'s case 5, the line "by quadrant, over 2 levels: 3, 1024, 0, 0; the most: 204, 3, 0, 0" says 3 pixels of the
+flat quadrant went over the budget. The worst is 204 off. The speck is the last pixel of a 2 by 2 area. The area's
+centre, (47, 23), is the speck's corner, where the scene is black. So the area's three other pixels turn black too;
+the flat colour's blue is 204. The stripes' 5 is 2 by 2 as well. On this frame that happens to cover each stripe
+exactly, two pixels wide from an even pixel. There, nothing but the codes says the rule is wrong.</p>
 <p>Case 6 leaves out every pair that starts from the tile's last row or last column (the pair's left or upper pixel);
 <code>make.out</code> calls it loops over the tile stopped at 7:</p><pre><code>6. the loops stopped at 7: the tile's last row and column left out
     flat:               10 (4 x 4) x 64
@@ -1249,13 +1253,13 @@ the two rules apart.</p></details>
 <h3><span class="num">Step 5</span>Two apps, and two ways to apply a rate</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Steps 2 to 4 decided the rates from the frame before. The two apps decide from what they know before they draw. App A
-draws a street at night under one lamp: where the lamp's light falls the stones are bright and finely grained, and in
-the dark there is little to see, so a compute shader works out each tile's rate from the light, every frame. App B
-draws what a headset would show: the eye looks at the middle, so the middle is shaded at full rate and the rings around
-it more coarsely, with rates worked out once, on the CPU. Both write Step 1's codes into a <strong>rate image</strong> of
+draws a street at night under one lamp. Where the lamp's light falls the stones are bright and finely grained; in the
+dark there is little to see. So a compute shader works out each tile's rate from the light, every frame. App B draws
+what a headset would show. The eye looks at the middle, so the middle is shaded at full rate and the rings around it
+more coarsely, with rates worked out once, on the CPU. Both write Step 1's codes into a <strong>rate image</strong> of
 <code>VK_FORMAT_R8_UINT</code>, one texel for each tile of 8 by 8 pixels. 8 by 8 is the only texel size your GPU takes: its
-smallest and its largest are both 8 by 8. That, and every other number of your GPU on this page, is from a report of
-your card's Vulkan capabilities, not from a run here: <code>vulkaninfo</code> prints the same fields on your PC
+smallest and its largest are both 8 by 8. Every number of your GPU on this page comes from a report of your card's
+Vulkan capabilities, not from a run here. <code>vulkaninfo</code> prints the same fields on your PC
 (<code>minFragmentShadingRateAttachmentTexelSize</code> and <code>maxFragmentShadingRateAttachmentTexelSize</code> for these two).</p>
 <div class="fig"><!-- diagram:l102-paths -->
 <svg viewBox="0 0 760 262" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -1283,9 +1287,9 @@ your card's Vulkan capabilities, not from a run here: <code>vulkaninfo</code> pr
 </svg></div>
 <p><strong>The GPU's path.</strong> On a GPU with the extension, the rendering names the rate image as its shading rate attachment, and
 the rasterizer runs the fragment shader once for each fragment area. Step 13 writes it; it cannot run here.</p>
-<p><strong>The other path.</strong> On a GPU without the extension, the fragment shader does the rasterizer's part itself: each pixel
-reads its tile's code, works out the fragment area it would be in, laid from the target's corner, and shades at that
-area's centre, so that every pixel of an area gets one colour. The picture is the coarse one; the work is not saved,
+<p><strong>The other path.</strong> On a GPU without the extension, the fragment shader does the rasterizer's part itself. Each pixel
+reads its tile's code, works out its fragment area, laid from the target's corner, and shades at that area's centre.
+So every pixel of an area gets one colour. The picture is the coarse one; the work is not saved,
 since the shader still runs once for every pixel. That is how everything in this lesson was run. Each app looks at the
 device it was given, takes the GPU's path when it can, and logs which: "rates: applied by the GPU" or "rates: emulated
 in the fragment shader". The option <code>--vrs emulate</code> takes the emulation on any GPU, so on yours you can run both.</p>
@@ -1312,9 +1316,9 @@ in the fragment shader". The option <code>--vrs emulate</code> takes the emulati
   (<code>VUID-VkGraphicsPipelineCreateInfo-pDynamicState-04502</code>).</li>
 <li>The rate used "must be one of the rates returned by vkGetPhysicalDeviceFragmentShadingRatesKHR", and any other is
   clamped to one of them. The apps use 1 by 1, 2 by 1 and 2 by 2, and "Implementations must support at least the
-  following shading rates": 2 by 2 and 2 by 1 at one sample and at four, and 1 by 1. So none of the apps' rates is ever
-  changed into another, on any GPU with the extension, App B's four samples included. A 4 by 4 would be: your GPU's
-  largest fragment is 2 by 2.</li>
+  following shading rates". Those are 2 by 2 and 2 by 1 at one sample and at four, and 1 by 1. So none of the apps'
+  rates is ever changed into another, on any GPU with the extension, App B's four samples included. A 4 by 4 would be:
+  your GPU's largest fragment is 2 by 2.</li>
 </ul></details>
 <p><strong>What a check can rely on.</strong> One set of checks has to judge both paths, so each reads only what the specification
 promises. The one point it pins down at every rate is <code>gl_FragCoord</code>, the centre of the fragment, so both apps take
@@ -1328,15 +1332,15 @@ every colour from it and interpolate nothing.</p>
   <code>gl_FragCoord</code>.</li>
 <li>Not where an area starts: the specification makes fragments "for any fragment area groups of pixels" and does not say
   which pixels group together. The emulation lays them from the target's corner; the checked pixels were chosen so that
-  every check still passes wherever an area starts. Measured: each finished app built with the emulation's areas
-  started one pixel to the right, one pixel down, and both, and run as <code>RunApps</code> runs it; all nine checks of App A and
+  every check still passes wherever an area starts. Measured: each finished app was built with the emulation's areas
+  started one pixel to the right, one pixel down, and both, and run as <code>RunApps</code> runs it. All nine checks of App A and
   all seven of App B pass each time (<a href="renders/102/starts.out"><code>renders/starts.out</code></a>).</li>
 <li>Not with sample shading: "If any of the following conditions are met, C_xy' is set to {1,1} by the implementation: If
   Sample Shading is enabled." Neither app turns it on.</li>
 </ul>
 <p>Where the inputs are interpolated: the specification goes on, "The position is further constrained as follows". With one
 sample a pixel, it puts the point "at the center of the fragment area" only on a device whose limit
-<code>sampleLocationSampleCounts</code> does not include one sample; where it does, the point "must be at the position of the
+<code>sampleLocationSampleCounts</code> does not include one sample. Where it does, the point "must be at the position of the
 sample being shaded". Your RX 9070 XT's report lists 1, 2, 4 and 8 samples in that limit, so on your GPU it is the
 second case: not the area's centre. That is why the apps take every colour from <code>gl_FragCoord</code>.</p></details>
 <p>How can a picture show a rate? Both apps multiply their colours by a <strong>grain</strong> finer than a pixel, +1 or -1 at a
@@ -2007,8 +2011,8 @@ App A: pixels of reference-a.png more than 2 levels from the rule worked out in 
 <h3><span class="num">Step 6</span>Measured: how a mistake shows</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the <span class="no-term">reference</span> framework and
-validation layer 1.4.357 on the course's GPU, so with the rates emulated (each mistake is a patch in
-<a href="renders/102/variants/"><code>renders/variants/</code></a>; what each run printed is in <a href="renders/102/appvariants.out"><code>renders/appvariants.out</code></a>). Each run's messenger is FRG's own, which
+validation layer 1.4.357 on the course's GPU. So the rates were emulated. The mistakes are patches in
+<a href="renders/102/variants/"><code>renders/variants/</code></a>, their output in <a href="renders/102/appvariants.out"><code>renders/appvariants.out</code></a>. Each run's messenger is FRG's own, which
 logs what the layer reports and lets the call go on. So a mistake shows in one of three ways:</p>
 <ul>
 <li><strong>Stage 3</strong> stops: a shader the spec checks is missing an instruction it looks for.</li>
@@ -2263,8 +2267,8 @@ build steps' By hand answers name each run; the table has all of them.</p>
 </tr>
 </tbody>
 </table>
-<p>Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4.</p></details>
+<p>Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+by a check of the picture, at stage 3, or at stage 4.</p></details>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Two apps, and their files</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -2295,19 +2299,19 @@ caught: by a check of the picture, at stage 3, or at stage 4.</p></details>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its options, its checks, and for App A
-the beam and the stones' hash to copy, which the checks depend on to the level and which this lesson is not about) and
-<code>expected.spec</code> (the checks). Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
-<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses,
-<code>ExecuteIteration</code> records and submits one frame, and <code>main.cpp</code> is the one line that runs it. Each app also uses two
-older lessons, where it needs them:</p>
+<p>Given: each app's <code>README.md</code> and <code>expected.spec</code> (the checks). The README is the whole assignment: what the app
+draws, its numbers, options and checks. For App A it also gives the beam and the stones' hash to copy, which the
+checks depend on to the level; this lesson is not about them. Each app is a class of yours in <code>namespace Apps</code>,
+derived from your framework's <code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what
+every frame uses, <code>ExecuteIteration</code> records and submits one frame, and <code>main.cpp</code> is the one line that runs it. Each
+app also uses two older lessons, where it needs them:</p>
 <ul>
-<li>App A uses <a href="09-lighting-from-scratch.html">Lesson 09</a> (Blinn-Phong: the lamp's light on each stone, the normal unit length, the highlight
-  from the halfway vector, added after the stone's colour) and <a href="48-image-types-in-use.html">Lesson 48</a> (a 1D image: the lamp's beam, 256
-  texels read from 0 to 1, its view 1D, filled by a copy of its one level).</li>
-<li>App B uses <a href="45-multisampling-and-resolve.html">Lesson 45</a> (four samples a pixel, averaged into the target when the rendering ends) and
-  <a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html">Lesson 32</a> (dynamic offsets: one buffer of four slices, one set bound four times, each draw with its own
-  offset).</li>
+<li>App A uses <a href="09-lighting-from-scratch.html">Lesson 09</a>, Blinn-Phong: the lamp's light on each stone, the normal unit length, the highlight
+  from the halfway vector, added after the stone's colour. It also uses <a href="48-image-types-in-use.html">Lesson 48</a>, a 1D image: the lamp's
+  beam, 256 texels read from 0 to 1, its view 1D, filled by a copy of its one level.</li>
+<li>App B uses <a href="45-multisampling-and-resolve.html">Lesson 45</a>, four samples a pixel, averaged into the target when the rendering ends. It also
+  uses <a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html">Lesson 32</a>, dynamic offsets: one buffer of four slices, one set bound four times, each draw with
+  its own offset.</li>
 </ul>
 <p><code>RunApps.bat 102</code> runs both apps, App A and then App B, each through the five stages of
 <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>, Step 6; <code>RunApps.bat 102a</code> runs only App A. Run <code>RunApps.bat 102a</code> before writing
@@ -2336,19 +2340,19 @@ long blue = std::lround(night.float32[2] * 255.f);    // 13
 to the night, leaves it in <code>FinalLayout()</code>, and submits once.</p>
 <p><code>main.cpp</code> hands the class to <code>FRG::Framework::Run</code>, which makes it, parses the options, calls <code>Setup</code> once and
 <code>ExecuteIteration</code> once a frame (<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Step 21). The lamp's place is two options of the app's
-own, <code>--lamp_x</code> (300) and <code>--lamp_y</code> (228): <code>AddOption</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17), called in the
-constructor, takes a name, a line of help and the variable, whose value now is the default. <code>RunSteps</code>
-(<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs named steps in order and logs the first that fails; a
+own, <code>--lamp_x</code> (300) and <code>--lamp_y</code> (228). In the constructor, <code>AddOption</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17)
+takes a name, a line of help and the variable, whose value now is the default. <code>RunSteps</code>
+(<a href="37-frame-pacing.html#step-11">Lesson 37</a>, Step 11) runs named steps in order and logs the first that fails. A
 <code>DeviceFeatureSet</code> (<a href="06-device-and-features.html#step-16">Lesson 06</a>, Step 16) with <code>GraphicsOperations()</code> asks for a queue that can draw,
 and <code>CreateDevice</code> makes the device from it.</p>
-<p>The target is in <code>UNDEFINED</code> at the start of every frame. <code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14)
-<span class="no-term">moves</span> it to <code>TRANSFER_DST_OPTIMAL</code>, where <code>vkCmdClearColorImage</code> may write ("imageLayout must be
-VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL",
-<code>VUID-vkCmdClearColorImage-imageLayout-01394</code>), over its one level and one layer; then to its <code>FinalLayout()</code>, where
-the framework captures it. Step 11 draws the street in its place.</p>
+<p>The target is in <code>UNDEFINED</code> at the start of every frame. From there <code>TransitionImage</code>
+(<a href="26-images-and-layouts.html#step-14">Lesson 26</a>, Step 14) <span class="no-term">moves</span> it to <code>TRANSFER_DST_OPTIMAL</code>, where <code>vkCmdClearColorImage</code> may
+write ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or
+VK_IMAGE_LAYOUT_GENERAL", <code>VUID-vkCmdClearColorImage-imageLayout-01394</code>), over its one level and one layer. Then to
+its <code>FinalLayout()</code>, where the framework captures it. Step 11 draws the street in its place.</p>
 <p><strong>Also required.</strong> The class <code>Apps::Spotlight</code> in <code>Source/Spotlight.hpp</code> and <code>Source/Spotlight.cpp</code>, and <code>main.cpp</code>
-only running it (the README's names: stage 2 builds every <code>.cpp</code> of <code>Source/</code>). <code>lamp_x</code> and <code>lamp_y</code> floats, 300 and
-228 by default: every pixel the checks read was worked out for the lamp there. One <code>Submit</code> a frame
+only running it, by the README's names: stage 2 builds every <code>.cpp</code> of <code>Source/</code>. Floats <code>lamp_x</code> and
+<code>lamp_y</code>, 300 and 228 by default: every pixel the checks read was worked out for the lamp there. One <code>Submit</code> a frame
 (<code>Framework/App.hpp</code> refuses a second). All checked only by reading: no run here changed them.</p>
 <p><strong>Write</strong> <code>main.cpp</code>, <code>Spotlight.hpp</code> and <code>Spotlight.cpp</code>.</p>
 <details><summary>Need a reminder? std::move, and a type that cannot be copied</summary><p><code>std::move(x)</code> hands <code>x</code>'s contents to whatever takes it; <code>x</code> is left valid, but is not used again. A type that owns
@@ -2451,7 +2455,7 @@ private:
 <div class="bite-meta"><span class="chip quick">quick</span></div>
 <p>The lamp's light is brightest on its beam's <span class="no-term">axis</span> and falls to nothing at the edge of its pool. The README gives the
 curve, <code>Beam(u)</code>, with u from 0 on the <span class="no-term">axis</span> to 1 at the pool's edge. "A 1D image is a lookup table: a colour ramp, a
-falloff curve" (<a href="48-image-types-in-use.html#step-1">Lesson 48</a>, Step 1): the curve is worked out once on the CPU into 256 texels, and
+falloff curve" (<a href="48-image-types-in-use.html#step-1">Lesson 48</a>, Step 1). The curve is worked out once on the CPU into 256 texels, and
 every shader reads it with one sampled read. A coordinate from 0 to 1 spans the 256 texels, so texel i holds the curve
 at its centre, u = (i + 0.5) / 256, as a byte:</p>
 <pre><code>long axis = std::lround(Beam((0 + 0.5f) / 256.f) * 255.f);       // 255: texel 0, full light on the beam's axis
@@ -2463,19 +2467,19 @@ VkImageViewType view = Resources::ViewTypeFor(builder.Desc());                  
 VkBufferImageCopy region = Resources::MakeBufferImageCopy(builder.Desc(), 0u, 0u, 1u);  // 256 x 1 x 1 texels, from byte 0
 </code></pre>
 <p><strong>The contract.</strong> A second step of <code>Setup</code>, <code>"beam"</code>, makes the 1D image of the curve at its 256 texels' centres, in
-<code>SHADER_READ_ONLY_OPTIMAL</code>, and the sampler it is read through, and logs "beam: a 1D image of 256 texels".</p>
+<code>SHADER_READ_ONLY_OPTIMAL</code>, and its sampler. It logs "beam: a 1D image of 256 texels".</p>
 <details><summary>Deeper: the tools the step uses</summary><p>A failure of any of them comes back as it was. <code>ImageBuilder</code> (<a href="26-images-and-layouts.html#step-16">Lesson 26</a>, Step 16) describes the
 image: <code>SetType</code> of <code>VK_IMAGE_TYPE_1D</code>, 256 by 1, <code>R8_UNORM</code>, usage sampled and transfer destination. The view it makes
-follows the image's type: <code>ViewTypeFor</code> of its description is 1D, which the shaders' <code>sampler1D</code> needs.
-<code>MakeBufferImageCopy</code> (<a href="48-image-types-in-use.html#step-11">Lesson 48</a>, Step 11) gives the copy's region from the same description, so
+follows the image's type: <code>ViewTypeFor</code> of its description is 1D, which the shaders' <code>sampler1D</code> needs. The copy's
+region comes from the same description, through <code>MakeBufferImageCopy</code> (<a href="48-image-types-in-use.html#step-11">Lesson 48</a>, Step 11). So
 keep the builder in a variable and take its <code>Desc()</code> before <code>Build</code>. The bytes go into a staging buffer with
-<code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19), and <code>ImmediateSubmit</code> (<a href="15-buffers-and-staging.html#step-16">Lesson 15</a>, Step 16)
-records the image to <code>TRANSFER_DST_OPTIMAL</code>, the copy, then <code>SHADER_READ_ONLY_OPTIMAL</code>, and waits: the staging buffer
+<code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19). <code>ImmediateSubmit</code> (<a href="15-buffers-and-staging.html#step-16">Lesson 15</a>, Step 16)
+records the image to <code>TRANSFER_DST_OPTIMAL</code>, the copy, then <code>SHADER_READ_ONLY_OPTIMAL</code>, and waits. The staging buffer
 may go when it returns. The sampler (<a href="26-images-and-layouts.html#step-24">Lesson 26</a>, Step 24) is linear between texels, the nearest
 level (there is one), clamped to the edge.</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>What does texel 200 hold?</p><details><summary>The answer</summary><p>100: u = 200.5 / 256 = 0.783, where the beam is 0.394 of its light.</p></details></li><li><p>A shader reads the beam at u = 1, or past it. What does it get?</p><details><summary>The answer</summary><p>0: clamped to the edge, every read from texel 255's centre on is the last texel, no light. The builder's own address
-mode is repeat (<code>Resources/Sampler.hpp</code>, <code>SamplerDesc</code>), which wraps past the last texel to the first: at u = 1 a linear
-read would be halfway between texel 255's 0 and texel 0's 255, half the <span class="no-term">axis</span>'s light at the pool's edge
+mode is repeat (<code>Resources/Sampler.hpp</code>, <code>SamplerDesc</code>), which wraps past the last texel to the first. At u = 1 a
+linear read would be halfway between texel 255's 0 and texel 0's 255, so half the <span class="no-term">axis</span>'s light at the pool's edge
 (arithmetic). No run here left the sampler at repeat: checked only by reading.</p></details></li><li><p>The beam made a 2D image of 256 by 1, with the shaders still reading a <code>sampler1D</code>?</p><details><summary>The answer</summary><p>Stage 4 stops (run a17). The layer (1.4.357) reports at the dispatch and the draw that the beam's "VkImageViewType is
 VK_IMAGE_VIEW_TYPE_2D but the OpTypeImage has (Dim = 1D) and (Arrayed = 0)" (<code>VUID-vkCmdDispatch-viewType-07752</code>,
 <code>VUID-vkCmdDraw-viewType-07752</code>).</p></details></li><li><p>A 1D image given a 2D view?</p><details><summary>The answer</summary><p>The same two, and before them, at the view: "pCreateInfo-&gt;viewType (VK_IMAGE_VIEW_TYPE_2D) is not compatible with
@@ -2648,11 +2652,11 @@ into the rate image. Nothing reads it yet: the street is Step 11's.</p>
 dispatch is the tiles over 8, rounded up, each way: the rounding <a href="55-compute-pipelines.html#step-9">Lesson 55</a>'s <code>DispatchFor</code> (Step 9)
 does. A target whose tiles are not a multiple of 8 leaves invocations past the image's edge, so each first asks
 <code>imageSize</code> and returns if it is past it, either way.</p>
-<p>Which light decides a tile? The beam never rises as u grows, so the most light any pixel of the tile gets is at the
-tile's point nearest the lamp's foot (the point of the street under the lamp): the foot clamped to the tile's square,
-from its corner, the tile times 8, to that plus 8. A tile the pool only touches is decided by that point, and stays at
-full rate where its pixels are lit. u is the distance from that point to the foot over the pool's radius, 210, and the
-light is the beam's red read at u, at level 0. Then three rates, as Step 1's codes:</p>
+<p>Which light decides a tile? The beam never rises as u grows. So the brightest point of a tile is the one nearest the
+lamp's foot (the point of the street under the lamp). It is the foot clamped to the
+tile's square, from its corner, the tile times 8, to that plus 8. A tile the pool only touches is decided by that
+point, and stays at full rate where its pixels are lit. Its u is the distance from that point to the foot over the
+pool's radius, 210, and the light is the beam's red read at u, at level 0. Then three rates, as Step 1's codes:</p>
 <table>
 <thead>
 <tr>
@@ -2982,9 +2986,13 @@ float atCentre = Sample(glm::distance(lo + 4.f, foot) / 210.f);  // 0.290: under
 tiles are 8 groups exactly.</p></div></details></div>
 <p><strong>Write</strong> <code>rates.comp</code> as the README declares it: local size 8 by 8, the rate image at binding 0 (<code>r8ui</code>, <code>writeonly
 uimage2D</code>), the beam at binding 1 (<code>sampler1D</code>), and the push-constant block <code>Lamp</code> (<code>vec2 foot</code>, <code>float height</code>,
-<code>float radius</code>). Its edge cases: an invocation past <code>imageSize</code> either way returns before it reads or writes; the light
-is taken at the tile's nearest point, not its centre; a light of exactly 0.30 is full rate and exactly 0.04 is 2 by 1;
-every other tile gets one <code>imageStore</code> of its code.</p>
+<code>float radius</code>). Its edge cases:</p>
+<ul>
+<li>an invocation past <code>imageSize</code> either way returns before it reads or writes;</li>
+<li>the light is taken at the tile's nearest point, not its centre;</li>
+<li>a light of exactly 0.30 is full rate and exactly 0.04 is 2 by 1;</li>
+<li>every other tile gets one <code>imageStore</code> of its code.</li>
+</ul>
 <p>In <code>Spotlight.cpp</code>, the device requires <code>shaderStorageImageExtendedFormats</code> and asks for <code>ComputeOperations()</code> too;
 three more steps of <code>Setup</code>, <code>"rate image"</code>, <code>"set"</code> and <code>"pipelines"</code>; and each frame, the decision before the clear.</p>
 <details><summary>Deeper: the three steps, and the frame</summary><p>The feature: a GPU that has it promises storage-image support for <code>R8_UINT</code>. The steps, after the beam:</p>
@@ -2992,16 +3000,16 @@ three more steps of <code>Setup</code>, <code>"rate image"</code>, <code>"set"</
 <li><code>"rate image"</code>: the target's width and height over 8, rounded up, logged as "rate image: 64 x 64 tiles"; an image of
   that size, <code>VK_FORMAT_R8_UINT</code>, usage storage.</li>
 <li><code>"set"</code>: binding 0 a storage image, binding 1 a combined image sampler, each for the compute and the fragment stage,
-  since the street reads them too, the beam from Step 11 on and the rate image from Step 12 on
-  (<a href="31-descriptor-writes.html#step-11">Lesson 31</a>, Step 11, for the writes): the rate image's view in <code>GENERAL</code>, the beam's view and
+  since the street reads them too. It reads the beam from Step 11 on and the rate image from Step 12 on. The set's
+  writes, as in <a href="31-descriptor-writes.html#step-11">Lesson 31</a>, Step 11, name the rate image's view in <code>GENERAL</code>, the beam's view and
   sampler in <code>SHADER_READ_ONLY_OPTIMAL</code>.</li>
 <li><code>"pipelines"</code>: <code>ComputePipelineBuilder</code> (<a href="55-compute-pipelines.html#step-13">Lesson 55</a>, Step 13) of <code>rates.comp</code>, with the set's
-  <span class="no-term">layout</span> and a push constant range of the 16-byte <code>Lamp</code>, a public struct of four floats: <code>x</code>, <code>y</code>, <code>height</code> (260)
-  and <code>radius</code> (210).</li>
+  <span class="no-term">layout</span> and a push constant range of the 16-byte <code>Lamp</code>, a public struct. Its four floats are <code>x</code>, <code>y</code>, <code>height</code>
+  (260) and <code>radius</code> (210).</li>
 </ul>
-<p>Each frame, first, a barrier <span class="no-term">moves</span> the rate image from <code>UNDEFINED</code> to <code>GENERAL</code>, where a storage image is written,
-from no stage to the compute shader's storage writes: what it held is dropped, and every tile is written again. Then the
-pipeline, the set, the lamp pushed, the dispatch, and the night's clear as before.</p></details>
+<p>Each frame, first, a barrier <span class="no-term">moves</span> the rate image from <code>UNDEFINED</code> to <code>GENERAL</code>, where a storage image is written.
+The barrier is from no stage to the compute shader's storage writes. What the image held is dropped, and every tile is
+written again. Then the pipeline, the set, the lamp pushed, the dispatch, and the night's clear as before.</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The rate image made <code>R8_UNORM</code>, the shaders still <code>r8ui</code>?</p><details><summary>The answer</summary><p>Stage 4 stops (run a09). The layer (1.4.357) reports at the dispatch and at the draw: "the storage image descriptor
 [VkDescriptorSet 0x120000000012, Set 0, Binding 0, Index 0, variable "rates"] requires UINT component type, but bound
 descriptor format is VK_FORMAT_R8_UNORM." (<code>VUID-vkCmdDispatch-format-07753</code>, <code>VUID-vkCmdDraw-format-07753</code>).</p></details></li><li><p>The device asked for without <code>shaderStorageImageExtendedFormats</code>?</p><details><summary>The answer</summary><p>All nine checks pass (run a12): the course's GPU has storage on <code>R8_UINT</code> either way, and "Enabling or disabling the
@@ -3361,9 +3369,9 @@ Lesson 102a · Variable rate shading: a street under a lamp
 <h3><span class="num">Step 11</span>The street, at full rate</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>Two new shaders, <code>Shaders/street.vert</code> and <code>Shaders/street.frag</code>, and a second pipeline: each frame draws the street
-over the whole target in place of the night's clear. <code>street.frag</code> works everything out at one point,
-<code>ShadingPoint()</code>, which for now returns <code>gl_FragCoord.xy</code>, the pixel's own centre. One pixel on a stone, worked on the
-CPU:</p>
+over the whole target in place of the night's clear. The fragment shader, <code>street.frag</code>, works everything out at one
+point, <code>ShadingPoint()</code>, which for now returns <code>gl_FragCoord.xy</code>, the pixel's own centre. One pixel on a stone, worked
+on the CPU:</p>
 <pre><code>glm::vec2 p{385.5f, 357.5f};                              // pixel (385, 357)'s centre: its shading point, for now
 float row = std::floor(p.y / 32.f);                       // 11: an odd row, shifted half a cell across
 glm::vec2 q{p.x + 16.f, p.y};                             // (401.5, 357.5)
@@ -3381,10 +3389,10 @@ target in one rendering, then leaves the target in <code>FinalLayout()</code>.</
 centre is a domed stone, outside it the mortar. A dome of height <code>6 (1 - r² / 14²)</code> slopes by <code>-2 x 6 x local / 14²</code>,
 so its normal is <code>(2 x 6 x local / 14², 1)</code> made unit length (<a href="09-lighting-from-scratch.html#step-4">Lesson 09</a>, Step 4: only unit vectors
 give cosines). Each stone's shade comes from the README's integer hash of its cell, the same on every GPU. The light
-is Blinn-Phong (<a href="09-lighting-from-scratch.html#step-7">Lesson 09</a>, Step 7): <code>L</code> to the lamp at its height, <code>V</code> straight up (the camera looks
-down), <code>H = normalize(L + V)</code>, and <code>(moon + max(N . L, 0) x light) x albedo + pow(max(N . H, 0), 32) x light x 0.5</code>,
-the light being the lamp's colour times the beam at u. The albedo is multiplied by <code>1 + 0.3 Grain(p)</code>: at full rate a
-fine chequer. Step 12 is where it tells the rate.</p>
+is Blinn-Phong (<a href="09-lighting-from-scratch.html#step-7">Lesson 09</a>, Step 7): <code>L</code> to the lamp at its height, <code>V</code> straight up (the camera
+looks down), <code>H = normalize(L + V)</code>, and <code>(moon + max(N . L, 0) x light) x albedo + pow(max(N . H, 0), 32) x light x
+0.5</code>. There, light is the lamp's colour times the beam at u. The albedo is multiplied by <code>1 + 0.3 Grain(p)</code>: at
+full rate a fine chequer. Step 12 is where it tells the rate.</p>
 <p><code>street.vert</code> makes the corners (-1, -1), (-1, 3) and (3, -1) from <code>gl_VertexIndex</code>: one triangle that covers every
 pixel, no vertex buffer.</p>
 <details><summary>Deeper: the pipeline, and the frame</summary><p>The pipeline is a <code>GraphicsPipelineBuilder</code> (<a href="21-pipeline-builder.html#step-14">Lesson 21</a>, Steps 14 to 24)
@@ -3816,7 +3824,7 @@ float grain = Grain(point);                                             // -0.5:
 <code>imageLoad</code> at the pixel's tile. Its edge cases: code 0 gives the pixel's own centre; the width comes from bits 2 and
 3, the height from bits 0 and 1; the point is the area's centre, never its corner.</p>
 <p>In <code>Spotlight.cpp</code>, after the dispatch, a barrier on the rate image, in <code>GENERAL</code>, from the compute shader's writes to
-the fragment shader's reads (<a href="68-barriers-stages-access-masks.html#step-1">Lesson 68</a>, Steps 1 and 2: what is made available, and who waits).</p>
+the fragment shader's reads. Steps 1 and 2 of <a href="68-barriers-stages-access-masks.html#step-1">Lesson 68</a> say what is made available, and who waits.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The code's width and height swapped when it is read?</p><details><summary>The answer</summary><p>The 2 by 1 tiles shade as 1 by 2, and "At the edge of the light" fails (run a07).</p></details></li><li><p>The area's corner, <code>floor(p / size) x size</code>, in place of its centre?</p><details><summary>The answer</summary><p>At full rate every pixel is shaded at its corner, a whole number, where the grain is 0: seven checks fail (run a05).</p></details></li><li><p>The code read, and the pixel's own centre used anyway?</p><details><summary>The answer</summary><p>The dark keeps its grain: three checks fail (run a04).</p></details></li><li><p>The barrier left out?</p><details><summary>The answer</summary><p>Stage 4 stops (run a08). The layer (1.4.357, with synchronization validation, which FRG turns on) reports:
 "vkCmdDraw(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_FRAGMENT_BIT reads VkImageView
 0xf000000000f, which was previously written by vkCmdDispatch."</p></details></li></ol></div>
@@ -4161,39 +4169,45 @@ VkExtent2D kept = Combine(VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, first, 
 </code></pre>
 <p>(<code>Combine(op, a, b)</code> is the specification's combine of two rates: KEEP gives <code>a</code>, REPLACE gives <code>b</code>.)</p>
 <p><strong>The contract.</strong> A step <code>"rates"</code>, right after <code>"device"</code>, takes the GPU's path when <code>--vrs</code> is <code>auto</code> and the device
-has the extension, <code>attachmentFragmentShadingRate</code> and rate image texels of 8 by 8, and logs which path, and why.</p>
+has the extension, <code>attachmentFragmentShadingRate</code> and 8 by 8 rate image texels. It logs which path, and why.</p>
 <details><summary>Deeper: the GPU&#x27;s path, piece by piece</summary><p>The log line is "rates: applied by the GPU (VK_KHR_fragment_shading_rate), tiles of 8 x 8" or "rates: emulated in the
-fragment shader (why)". On the GPU's path the rate image is also a shading rate attachment, the street's pipeline takes
-the attachment's rate, <code>street.frag</code> is built with <code>DEVICE_RATES</code> defined, and each frame hands the rate image to the
-rasterizer; elsewhere nothing changes.</p>
+fragment shader (why)". On the GPU's path:</p>
+<ul>
+<li>the rate image is also a shading rate attachment;</li>
+<li>the street's pipeline takes the attachment's rate;</li>
+<li><code>street.frag</code> is built with <code>DEVICE_RATES</code> defined;</li>
+<li>each frame hands the rate image to the rasterizer.</li>
+</ul>
+<p>Elsewhere nothing changes.</p>
 <ul>
 <li><strong>Asked for, not required.</strong> <code>OptionalExtension</code> and <code>Optional</code> (<a href="06-device-and-features.html#step-16">Lesson 06</a>, Step 16) let the
   framework choose a GPU without them; <code>Features().IsExtensionEnabled()</code> and <code>IsEnabled()</code>
   (<a href="10-error-handling.html#step-37">Lesson 10</a>, Step 37) say, after the device is made, what it has. The option is
   <code>AddChoiceOption</code> of an enum <code>Rates</code> (<code>Auto</code>, <code>Emulate</code>) with the table <code>"auto"</code> and <code>"emulate"</code>.</li>
 <li><strong>8 by 8, or not at all.</strong> The device's smallest and largest rate image texels are in
-  <code>VkPhysicalDeviceFragmentShadingRatePropertiesKHR</code>, read through <code>vkGetPhysicalDeviceProperties2</code> with it chained: if
-  8 by 8 is outside them, the app emulates, and says why.</li>
+  <code>VkPhysicalDeviceFragmentShadingRatePropertiesKHR</code>, read through <code>vkGetPhysicalDeviceProperties2</code> with it chained.
+  If 8 by 8 is outside them, the app emulates, and says why.</li>
 <li><strong>One shader, two builds.</strong> On the GPU's path <code>gl_FragCoord</code> is already the area's centre (Step 5), so
   <code>ShadingPoint()</code> returns <code>gl_FragCoord.xy</code>. Built with <code>DEVICE_RATES</code> defined, <code>street.frag</code> is that; without, it is
   Step 12's emulation. <code>AddShader</code> takes a file, a stage and defines.</li>
 <li><strong>The pipeline.</strong> Made with <code>VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR</code>, and a
-  <code>VkPipelineFragmentShadingRateStateCreateInfoKHR</code> chained to it: its own rate 1 by 1, combiners KEEP then REPLACE.
-  <code>AddExtensionStruct</code> keeps only the structure's address, and <code>Build</code> reads it later: keep it a member.</li>
+  <code>VkPipelineFragmentShadingRateStateCreateInfoKHR</code> chained to it, which sets its own rate 1 by 1, and combiners KEEP
+  then REPLACE. <code>AddExtensionStruct</code> keeps only the structure's address, and <code>Build</code> reads it later. So keep the
+  structure a member.</li>
 <li><strong>The rate image, handed over.</strong> Usage <code>FRAGMENT_SHADING_RATE_ATTACHMENT</code> as well as storage. After the dispatch, the
   barrier goes to the stage <code>FRAGMENT_SHADING_RATE_ATTACHMENT</code>, the access <code>FRAGMENT_SHADING_RATE_ATTACHMENT_READ</code>, the
-  layout <code>FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR</code>, in place of Step 12's; the rendering names the rate image's
+  layout <code>FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR</code>, in place of Step 12's. The rendering names the rate image's
   view in a <code>VkRenderingFragmentShadingRateAttachmentInfoKHR</code>, in that layout, with texels of 8 by 8, in its <code>pNext</code>.</li>
 </ul></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Run with <code>--vrs emulate</code> on the course's GPU. What does the log say?</p><details><summary>The answer</summary><p>"rates: emulated in the fragment shader (--vrs emulate)", and all nine checks pass (run <span class="no-term">reference</span>-a-emulate).
 Without the option, the reason is "VK_KHR_fragment_shading_rate not offered" (run <span class="no-term">reference</span>-a).</p></details></li><li><p>The extension and the feature required, not optional?</p><details><summary>The answer</summary><p>The framework would choose no GPU here at all, where the app must still run, emulated. No run here made them
 required: checked only by reading.</p></details></li><li><p>Combiners KEEP both times?</p><details><summary>The answer</summary><p>The pipeline's 1 by 1 is kept (the trace's last line), so the picture is full rate everywhere and "In the dark" would
 fail on your GPU. REPLACE needs <code>attachmentFragmentShadingRate</code>
-(<code>VUID-VkGraphicsPipelineCreateInfo-pDynamicState-04502</code>). Not run here.</p></details></li><li><p>The usage, the layout, the texel size, the flag: what if one is missing?</p><details><summary>The answer</summary><p>Each is a rule of the GPU's path (Step 5's Deeper box): the usage (<code>-06148</code>), the layout (<code>-06147</code>), texels within
-the device's (<code>-06150</code>, <code>-06151</code>: the app checks them in <code>"rates"</code>), and the flag (<code>VUID-vkCmdDraw-imageView-06183</code>).
-<code>R8_UINT</code> with the attachment usage needs the feature
-(<code>VUID-VkImageViewCreateInfo-attachmentFragmentShadingRate-12386</code>), and the barrier's stage too
-(<code>VUID-VkImageMemoryBarrier2-dstStageMask-07316</code>): so all of it is done only on the GPU's path. Not run here.</p></details></li><li><p><code>street.frag</code> left as the emulation on the GPU's path?</p><details><summary>The answer</summary><p>The GPU has shaded each area at its centre already; the emulation would work out a centre from the pixel and read a
+(<code>VUID-VkGraphicsPipelineCreateInfo-pDynamicState-04502</code>). Not run here.</p></details></li><li><p>The usage, the layout, the texel size, the flag: what if one is missing?</p><details><summary>The answer</summary><p>Each is a rule of the GPU's path (Step 5's Deeper box). They are the usage (<code>-06148</code>), the layout (<code>-06147</code>),
+texels within the device's (<code>-06150</code>, <code>-06151</code>; the app checks them in <code>"rates"</code>), and the flag
+(<code>VUID-vkCmdDraw-imageView-06183</code>). The feature is needed for <code>R8_UINT</code> with the attachment usage
+(<code>VUID-VkImageViewCreateInfo-attachmentFragmentShadingRate-12386</code>), and for the barrier's stage
+(<code>VUID-VkImageMemoryBarrier2-dstStageMask-07316</code>). So all of it is done only on the GPU's path. Not run here.</p></details></li><li><p><code>street.frag</code> left as the emulation on the GPU's path?</p><details><summary>The answer</summary><p>The GPU has shaded each area at its centre already; the emulation would work out a centre from the pixel and read a
 rate image that is now an attachment. Both builds compile and pass <code>spirv-val</code> here (<a href="renders/102/shaders.out"><code>renders/shaders.out</code></a>, Step 19);
 neither ran on a GPU with the extension.</p></details></li></ol></div>
 <p><strong>Write</strong> the option, the step <code>"rates"</code>, and the GPU's path in <code>MakeRateImage</code>, <code>MakePipelines</code>, <code>ExecuteIteration</code>
@@ -4670,13 +4684,13 @@ them into the target: nothing is drawn yet, so the frame is black. The attachmen
 </code></pre>
 <p>(<code>samplesView</code> is the view of the image of four samples a pixel, <code>targetView</code> the target's.)</p>
 <p><strong>The contract.</strong> <code>Setup</code> runs <code>"device"</code>, as App A's, then <code>"samples"</code>: four samples a pixel, or <code>NotSupported</code> if the
-target's format cannot be drawn with four, which the framework logs before it ends the run with code 1. Each frame
+target's format cannot be drawn with four. The framework logs that before it ends the run with code 1. Each frame
 clears the samples, resolves them into the target, leaves it in <code>FinalLayout()</code>, and submits once.</p>
 <details><summary>Deeper: the tools the step uses</summary><p><code>ChooseSampleCount</code> (<a href="45-multisampling-and-resolve.html#step-13">Lesson 45</a>, Step 13) gives the highest count, at most the one wanted, that
-every attachment's format can be drawn with: here the one format <code>TargetFormat()</code>. Anything but 4 is refused: the checks
-read edges blended from four samples. The samples' image is an <code>ImageBuilder</code> of the target's size and format,
-<code>SetSamples</code> of 4, usage colour attachment; nothing reads it but the resolve. <code>MakeResolvingColorAttachment</code>
-(<a href="45-multisampling-and-resolve.html#step-15">Lesson 45</a>, Step 15) makes the attachment above; both images go to <code>COLOR_ATTACHMENT_OPTIMAL</code>
+every attachment's format can be drawn with: here the one format <code>TargetFormat()</code>. Anything but 4 is refused: the
+checks read edges blended from four samples. The samples' image is an <code>ImageBuilder</code> of the target's size and format,
+<code>SetSamples</code> of 4, usage colour attachment. Nothing reads it but the resolve. The attachment above comes from
+<code>MakeResolvingColorAttachment</code> (<a href="45-multisampling-and-resolve.html#step-15">Lesson 45</a>, Step 15). Both images go to <code>COLOR_ATTACHMENT_OPTIMAL</code>
 for the rendering, then the target to its <code>FinalLayout()</code>. The log line is "4 samples a pixel, resolved into the
 target".</p></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>One sample a pixel, drawn straight into the target?</p><details><summary>The answer</summary><p>The petal's edge pixel (136, 62) is all ground, and "A petal's edge is a blend of its samples" fails (run b15).</p></details></li><li><p>The resolve taking sample 0 in place of the average?</p><details><summary>The answer</summary><p>Stage 4 stops (run b06). The layer (1.4.357) reports at the rendering: "vkCmdBeginRendering():
@@ -4818,17 +4832,22 @@ uint8_t wide = RateCode(2u, 1u);                                          // 4: 
 uint8_t coarse = RateCode(2u, 2u);                                        // 5: 4, ORed with 1
 float d = std::hypot((31 + 0.5f) * 8.f - 256.f, (20 + 0.5f) * 8.f - 256.f);  // 92.1: tile (31, 20), 1 x 1
 </code></pre>
-<p><strong>The contract.</strong> A step <code>"rate image"</code> gives each tile a code by its centre's distance from the target's centre
-(nearer than 100 pixels, 1 by 1; nearer than 180, 2 by 1; the rest 2 by 2), logs how many tiles have each, copies the
-codes into an <code>R8_UINT</code> image, and makes the sampler the shader will read it through. A failure comes back as it was.</p>
+<p><strong>The contract.</strong> A step <code>"rate image"</code> gives each tile a code by its centre's distance from the target's centre:</p>
+<ul>
+<li>nearer than 100 pixels, 1 by 1;</li>
+<li>nearer than 180, 2 by 1;</li>
+<li>the rest 2 by 2.</li>
+</ul>
+<p>It logs how many tiles have each, copies the codes into an <code>R8_UINT</code> image, and makes the sampler the shader reads it
+through. A failure comes back as it was.</p>
 <details><summary>Deeper: the step, piece by piece</summary><p>Of a power of two, the logarithm is the count of zero bits below its one bit: <code>std::countr_zero</code>. The codes go row
 after row, <code>codes[ty * width + tx]</code>, as the copy reads a tightly packed buffer. The log line is "rate image: 64 x 64
-tiles, 484 at 1 x 1, 1092 at 2 x 1, 2520 at 2 x 2". The upload is App A's beam's: one region from
+tiles, 484 at 1 x 1, 1092 at 2 x 1, 2520 at 2 x 2". The upload is as for App A's beam: one region from
 <code>MakeBufferImageCopy</code>, a staging buffer from <code>HostBuffer</code>, <code>ImmediateSubmit</code> with <code>TRANSFER_DST_OPTIMAL</code>, the copy,
 then <code>SHADER_READ_ONLY_OPTIMAL</code>, the layout its reader needs (Step 17). The image's usage is transfer destination and
 sampled. The sampler is of nearest texels, clamped to the edge: the shader reads with <code>texelFetch</code>, which filters
 nothing, but a combined image sampler still needs a sampler.</p></details>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Tile (31, 10)?</p><details><summary>The answer</summary><p>Its centre, (252, 84), is 172.0 from the middle: under 180, so 2 by 1, code 4.</p></details></li><li><p>The sizes written as they are, <code>(w &lt;&lt; 2) | h</code>?</p><details><summary>The answer</summary><p>1 by 1 becomes 5, 2 by 2, and the middle loses its grain: four checks fail (run b01).</p></details></li><li><p>The height's logarithm in bits 2 and 3?</p><details><summary>The answer</summary><p>2 by 1 becomes 1 by 2: two checks fail, the middle ring's and gold's (run b04).</p></details></li><li><p>Every tile 1 by 1?</p><details><summary>The answer</summary><p>The middle ring and the outside keep their grain: four checks fail (run b02).</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Tile (31, 10)?</p><details><summary>The answer</summary><p>Its centre, (252, 84), is 172.0 from the middle: under 180, so 2 by 1, code 4.</p></details></li><li><p>The sizes written as they are, <code>(w &lt;&lt; 2) | h</code>?</p><details><summary>The answer</summary><p>1 by 1 becomes 5, 2 by 2, and the middle loses its grain: four checks fail (run b01).</p></details></li><li><p>The height's logarithm in bits 2 and 3?</p><details><summary>The answer</summary><p>2 by 1 becomes 1 by 2: two checks fail, on the middle ring and on gold (run b04).</p></details></li><li><p>Every tile 1 by 1?</p><details><summary>The answer</summary><p>The middle ring and the outside keep their grain: four checks fail (run b02).</p></details></li></ol></div>
 <p><strong>Also required.</strong> The rate image in <code>SHADER_READ_ONLY_OPTIMAL</code> after the copy, the layout Step 17's set names.
 Checked only by reading.</p>
 <p><strong>Write</strong> <code>RateCode</code> and the step <code>"rate image"</code>.</p>
@@ -5038,30 +5057,35 @@ std::array&lt;uint32_t, 1&gt; gold{static_cast&lt;uint32_t&gt;(2u * stride)};   
 std::vector&lt;std::string&gt; problems = Descriptors::ValidateDynamicOffsets(bindings, gold, limits);  // none
 </code></pre>
 <p>(<code>bindings</code> is the set's one binding, a <code>VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC</code>; <code>limits</code> a device's, with
-<code>minUniformBufferOffsetAlignment</code> 16, the course's GPU's and yours.)</p>
-<p><strong>The contract.</strong> Three more steps, <code>"slices"</code>, <code>"set"</code> and <code>"pipeline"</code>: the README's four slices one stride apart in
-a uniform buffer, one set of a dynamic uniform buffer with every offset checked first, a pipeline at the image's sample
-count. Each frame draws the ground and the three rings, each bound with its slice's offset.</p>
+<code>minUniformBufferOffsetAlignment</code> 16 on the course's GPU and yours.)</p>
+<p><strong>The contract.</strong> Three more steps:</p>
+<ul>
+<li><code>"slices"</code>: the README's four slices one stride apart in a uniform buffer;</li>
+<li><code>"set"</code>: one set of a dynamic uniform buffer, with every offset checked first;</li>
+<li><code>"pipeline"</code>: a pipeline at the image's sample count.</li>
+</ul>
+<p>Each frame draws the ground and the three rings, each bound with its slice's offset.</p>
 <details><summary>Deeper: the step, piece by piece</summary><p>The first step logs "slices: 4 of 32 bytes, 32 apart".</p>
 <ul>
-<li><strong>The slices</strong> (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#step-10">Lesson 32</a>, Step 10). <code>struct Slice { glm::vec4 colour; glm::vec4 shape; }</code>,
-  public in <code>Mandala</code>, 32 bytes in std140 and in C++, with a <code>static_assert</code> that it is. <code>DynamicStride</code> rounds the
-  slice's size up to the device's <code>minUniformBufferOffsetAlignment</code>; slice k is copied at k times the stride.</li>
+<li><strong>The slices</strong> (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#step-10">Lesson 32</a>, Step 10). A <code>struct Slice { glm::vec4 colour; glm::vec4 shape; }</code>,
+  public in <code>Mandala</code>, is 32 bytes in std140 and in C++, with a <code>static_assert</code> that it is. The stride comes from
+  <code>DynamicStride</code>: the slice's size rounded up to the device's <code>minUniformBufferOffsetAlignment</code>. Slice k is copied at
+  k times the stride.</li>
 <li><strong>One set, bound four times.</strong> Binding 0 is a <code>VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC</code> for the vertex and
-  fragment stages, written once with the buffer and a range of one slice. <code>ValidateDynamicOffsets</code>
-  (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#step-11">Lesson 32</a>, Step 11) checks each offset in <code>Setup</code>, each problem a <code>Failed</code> of
-  <code>InvalidArgument</code>; <code>BindDescriptorSet</code> (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#step-12">Lesson 32</a>, Step 12) binds with one.</li>
+  fragment stages, written once with the buffer and a range of one slice. In <code>Setup</code>, <code>ValidateDynamicOffsets</code>
+  (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#step-11">Lesson 32</a>, Step 11) checks each offset, each problem a <code>Failed</code> of <code>InvalidArgument</code>. The set
+  is bound with one offset through <code>BindDescriptorSet</code> (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html#step-12">Lesson 32</a>, Step 12).</li>
 <li><strong>Petals from numbers.</strong> A ring's petal is 12 slices along it, two triangles each, 72 vertices; <code>petal.vert</code> makes
   each corner from <code>gl_VertexIndex</code> (which slice, which corner) and <code>gl_InstanceIndex</code> (which petal), as the README
   gives it. A ring is a draw of 72 vertices and one <span class="no-term">instance</span> a petal; the ground (petals 0) is one triangle of 3.</li>
-<li><strong>Colour from the point.</strong> <code>petal.frag</code> works out, from <code>ShadingPoint()</code> alone, the angle round the centre, which
-  petal's middle line it is nearest, how far across the petal it is, and how far out, as the README gives it. Nothing
-  is interpolated (Step 5). The grain, as App A's.</li>
+<li><strong>Colour from the point.</strong> <code>petal.frag</code> works everything out from <code>ShadingPoint()</code> alone, as the README gives it.
+  It finds the angle round the centre, which petal's middle line the point is nearest, how far across the petal it
+  is, and how far out. Nothing is interpolated (Step 5). The grain, as App A's.</li>
 <li><strong>The pipeline.</strong> Both shaders, <code>CullMode::None</code>, the target's format, <code>SetSampleCount</code> of the image's 4, the set's
   <span class="no-term">layout</span>, and a push constant range of a <code>glm::vec2</code>, the target's centre, for the vertex and fragment stages.</li>
 </ul></details>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Binding 0 a plain <code>UNIFORM_BUFFER</code>, still bound with an offset?</p><details><summary>The answer</summary><p><code>ValidateDynamicOffsets</code> stops <code>Setup</code>: "dynamic offsets: 1 given, 0 needed, one per dynamic descriptor
-(VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)", and stage 4 stops with exit code 1 (run b13).</p></details></li><li><p>The descriptor written with <code>VK_WHOLE_SIZE</code> as its range?</p><details><summary>The answer</summary><p>Stage 4 stops (run b12): the layer (1.4.357) reports each bind with an offset but 0, "vkCmdBindDescriptorSets():
+(VUID-vkCmdBindDescriptorSets-dynamicOffsetCount-00359)", and stage 4 stops with exit code 1 (run b13).</p></details></li><li><p>The descriptor written with <code>VK_WHOLE_SIZE</code> as its range?</p><details><summary>The answer</summary><p>Stage 4 stops (run b12). The layer (1.4.357) reports each bind with an offset but 0, "vkCmdBindDescriptorSets():
 pDynamicOffsets[0] is 32, but must be zero since the buffer descriptor's range is VK_WHOLE_SIZE in descriptorSet #0
 binding #0 descriptor[0]." (<code>VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715</code>), then 64 and 96.</p></details></li><li><p>Every draw bound with the offset 0? The offsets in the reverse order?</p><details><summary>The answer</summary><p>The ground four times, all seven checks fail (run b10); reversed, every check fails too (run b11).</p></details></li><li><p>The stride the slice's size, not rounded to the alignment?</p><details><summary>The answer</summary><p>All seven pass (run b14): 32 is already a multiple of 16, the alignment of both the course's GPU and yours. A slice
 of 40 bytes would need a stride of 48. Checked only by reading here.</p></details></li><li><p>The pipeline left at one sample, the image at four?</p><details><summary>The answer</summary><p>Stage 4 stops (run b07): the layer (1.4.357) reports at every draw that
@@ -5480,9 +5504,9 @@ Lesson 102b · Variable rate shading: a foveated mandala
 <div class="bite" id="step-17" data-title="Step 17 · The rates, emulated">
 <h3><span class="num">Step 17</span>The rates, emulated</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App A's emulation, read another way. App A's rate image was a storage image, read with <code>imageLoad</code>; this one was
-copied in once and is a sampled image, read with <code>texelFetch</code>, which takes integer texel coordinates and a level and
-filters nothing. One pixel of the middle ring:</p>
+<p>App A's emulation, read another way. App A's rate image was a storage image, read with <code>imageLoad</code>. This one was
+copied in once and is a sampled image, read with <code>texelFetch</code>, which takes integer texel coordinates and a level
+and filters nothing. One pixel of the middle ring:</p>
 <pre><code>glm::vec2 frag{256.5f, 100.5f};                             // gl_FragCoord of pixel (256, 100)
 glm::ivec2 texel = glm::ivec2(frag) / 8;                     // (32, 12): texelFetch's coordinates, at level 0
 uint32_t code = 4u;                                          // what Step 15 wrote there: the middle ring, 2 x 1
@@ -5491,9 +5515,9 @@ glm::vec2 point = (glm::floor(frag / size) + 0.5f) * size;   // (257, 100.5): pi
 </code></pre>
 <p>(Tile (32, 12)'s centre, (260, 100), is 156.1 from the middle: under 180, so 2 by 1.)</p>
 <p><strong>The contract.</strong> The set gains binding 1, the rate image and its nearest sampler for the fragment stage, in
-<code>SHADER_READ_ONLY_OPTIMAL</code>; <code>ShadingPoint()</code> reads its tile's code with <code>texelFetch</code> (a <code>usampler2D</code>) and returns the
-centre of its fragment area, as App A's. Each pixel's four samples all take that colour: inside a petal all four
-agree, on an edge the resolve blends the petal's with the ground's.</p>
+<code>SHADER_READ_ONLY_OPTIMAL</code>. Each pixel's <code>ShadingPoint()</code> reads its tile's code with <code>texelFetch</code> (a <code>usampler2D</code>) and
+returns the centre of its fragment area, as App A's. Each pixel's four samples all take that colour: inside a petal
+all four agree, on an edge the resolve blends the petal's with the ground's.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The code read with <code>texture()</code> at the tile's centre?</p><details><summary>The answer</summary><p>Stage 3 stops (run b05): "The emulation reads its tile's rate with texelFetch" looks for <code>OpImageFetch</code>.</p></details></li><li><p>The code read at the pixel, not its tile?</p><details><summary>The answer</summary><p>Most pixels read outside the 64 by 64 image, which holds no rate for them; here the middle ring and the outside were
 shaded at full rate, and four checks fail (run b03).</p></details></li></ol></div>
 <p><strong>Write</strong> binding 1 in <code>"set"</code> (the allocator one combined image sampler more) and <code>ShadingPoint()</code> in <code>petal.frag</code>.</p>
@@ -5820,22 +5844,33 @@ Lesson 102b · Variable rate shading: a foveated mandala
 <div class="bite" id="step-18" data-title="Step 18 · The rates, applied by the GPU">
 <h3><span class="num">Step 18</span>The rates, applied by the GPU</h3>
 <div class="bite-meta"><span class="chip quick">quick</span></div>
-<p>App B's path for a GPU that applies the rates, as App A's Step 13: the option <code>--vrs</code>, the extension and the feature
-optional, the step <code>"rates"</code> with its log line, the pipeline's flag and combiners, <code>petal.frag</code> built with
-<code>DEVICE_RATES</code>, and the rendering naming the rate image. Four samples a pixel and a coarse rate together, by
-numbers:</p>
+<p>App B's path for a GPU that applies the rates, as App A's Step 13:</p>
+<ul>
+<li>the option <code>--vrs</code>;</li>
+<li>the extension and the feature optional;</li>
+<li>the step <code>"rates"</code> with its log line;</li>
+<li>the pipeline's flag and combiners;</li>
+<li><code>petal.frag</code> built with <code>DEVICE_RATES</code>;</li>
+<li>the rendering naming the rate image.</li>
+</ul>
+<p>Four samples a pixel and a coarse rate together, by numbers:</p>
 <pre><code>uint32_t samples = 4u;                // App B's samples a pixel
 uint32_t covered = 2u * 2u * samples; // 16: one 2 x 2 fragment covers 16 samples
 bool fits = covered &lt;= 32u;           // true: your GPU's maxFragmentShadingRateCoverageSamples is 32
 </code></pre>
-<p><strong>The contract.</strong> As App A's Step 13, and: on the GPU's path the rate image's usage adds the attachment usage to
-<code>SAMPLED</code>, the copy leaves it in <code>FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR</code>, and binding 1 is not written;
-elsewhere it is as at Step 17.</p>
+<p><strong>The contract.</strong> As App A's Step 13, and on the GPU's path:</p>
+<ul>
+<li>the rate image's usage adds the attachment usage to <code>SAMPLED</code>;</li>
+<li>the copy leaves it in <code>FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR</code>;</li>
+<li>binding 1 is not written.</li>
+</ul>
+<p>Elsewhere it is as at Step 17.</p>
 <details><summary>Deeper: why no barrier, and why `SAMPLED` stays</summary><p>Here nothing writes the rate image after its copy, and one thing reads it: the GPU, or the shader. So the copy leaves
-it in the layout of its one reader, and no barrier is needed in the frames. The usage keeps <code>SAMPLED</code> on both paths:
-the rendering names the rate image by its view, and <code>Image::Create</code> (<a href="26-images-and-layouts.html#step-19">Lesson 26</a>, Step 19) makes a
-view only when the usage has one of six (sampled, storage, colour attachment, depth and stencil attachment, transient
-attachment, input attachment), which the attachment usage is not. "Implementations must support at least the
+it in the layout of its one reader, and no barrier is needed in the frames. The usage keeps <code>SAMPLED</code> on both paths,
+since the rendering names the rate image by its view. A view is made by <code>Image::Create</code>
+(<a href="26-images-and-layouts.html#step-19">Lesson 26</a>, Step 19) only when the usage has one of six (sampled, storage, colour attachment,
+depth and stencil attachment, transient attachment, input attachment). The attachment usage is not one of them.
+"Implementations must support at least the
 following shading rates": 2 by 2 and 2 by 1 at four samples (Step 5). Your GPU's
 <code>maxFragmentShadingRateRasterizationSamples</code> is 16 samples a pixel, "the maximum sample rate supported when a fragment
 covers multiple pixels".</p></details>
@@ -6306,10 +6341,13 @@ Lesson 102b · Variable rate shading: a foveated mandala
 </code></pre>
 <p><strong>Done when</strong> both apps pass all five stages. Each step's What you see now comes from <code>RunApps</code> run here with the
 course's <span class="no-term">reference</span> framework in place of yours, every time with the rates emulated: the course's GPU has no
-<code>VK_KHR_fragment_shading_rate</code>. The GPU's path of either app has not been run. What was checked of it here: both
-apps build with it (it is the same C++); <code>street.frag</code> and <code>petal.frag</code> built with <code>DEVICE_RATES</code> defined, and every
-other shader, compile and pass <code>spirv-val</code>; and every rule of Steps 13 and 18 is quoted from the specification
-(1.4.357):</p>
+<code>VK_KHR_fragment_shading_rate</code>. The GPU's path of either app has not been run. What was checked of it here:</p>
+<ul>
+<li>both apps build with it (it is the same C++);</li>
+<li><code>street.frag</code> and <code>petal.frag</code> built with <code>DEVICE_RATES</code> defined, and every other shader, compile and pass
+  <code>spirv-val</code>;</li>
+<li>every rule of Steps 13 and 18 is quoted from the specification (1.4.357):</li>
+</ul>
 <pre><code>rates.comp: compiled, spirv-val ok
 street.vert: compiled, spirv-val ok
 street.frag: compiled, spirv-val ok
@@ -6319,9 +6357,9 @@ street.frag with DEVICE_RATES: compiled, spirv-val ok
 petal.frag with DEVICE_RATES: compiled, spirv-val ok
 glslangValidator: Glslang Version: 11:16.4.0; spirv-val: SPIRV-Tools v2026.3 v2026.3.rc1-0-gb707790a</code></pre>
 <p>On your GPU, an RX 9070 XT, both apps should log "rates: applied by the GPU (VK_KHR_fragment_shading_rate), tiles of 8 x
-8" and pass the same checks. Then run each with <code>--vrs emulate</code> and compare the two pictures: they should be the same,
-pixel for pixel or within a level or two (where a GPU starts its fragment areas, and how it rounds, are its own). If a
-check fails on the GPU's path and passes emulated, the GPU's path is what to look at: Step 13's By hand.</p>
+8" and pass the same checks. Then run each with <code>--vrs emulate</code> and compare the two pictures. They should match pixel
+for pixel, or within a level or two: where a GPU starts its fragment areas, and how it rounds, are its own. If a
+check fails on the GPU's path and passes emulated, look at the GPU's path: Step 13's By hand.</p>
 <p>In a window, <code>RunApps.bat 102a window</code> and <code>RunApps.bat 102b window</code>; both finished apps ran so here, each capture
 checked against its spec, with nothing from the validation layer (1.4.357; <a href="renders/102/window.out"><code>renders/window.out</code></a>):</p>
 <pre><code>==== 102a --window
@@ -6340,11 +6378,10 @@ lines of ERROR or of a hazard in the log: 0
   7 of 7 passing.</code></pre>
 <p>Then play: <code>--lamp_x 120 --lamp_y 400</code> <span class="no-term">moves</span> App A's lamp, and its pool of full rate <span class="no-term">moves</span> with it.</p>
 <div class="box"><span class="box-title">At work</span><p>A renderer chooses its rates from whatever says detail will not be seen: little light, as App A's street, or motion,
-or depth of field, or the edge of a lens, as App B's mandala, which is how headsets with eye tracking shade around
-where the eye looks. The rate image is often written each frame by a compute pass like App A's, from the frame before
-(Part 1's measure, the step between neighbours). And it keeps a fallback, as these apps do: a GPU without the extension
-draws the same frame at full rate, or emulates the rate where the coarse look matters, as the apps here do to be
-checked.</p></div>
+or depth of field, or the edge of a lens, as App B's mandala. Headsets with eye tracking shade that way, around where
+the eye looks. The rate image is often written each frame by a compute pass like App A's, from the frame before
+(Part 1's measure, the step between neighbours). And it keeps a fallback: a GPU without the extension
+draws the same frame at full rate, or emulates the rate where the coarse look matters, as these apps do to be checked.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-19">Mark this step done</button></div>
 </div>
 

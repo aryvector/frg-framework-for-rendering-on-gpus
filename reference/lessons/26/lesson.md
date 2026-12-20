@@ -17,12 +17,12 @@ does.
 
 @outcome
 Images: their memory, the layouts they [[move]] between, and the barriers that [[move]] them. Then images made for real, with
-a view, borrowed images, samplers checked against Vulkan's rules and the device, and two tools later lessons use all
-the time: a memory barrier whose two halves you name, and an image read back to the CPU in one call.
+a view, borrowed images, and samplers checked against Vulkan's rules and the device. Last, two tools later lessons use
+often: a memory barrier whose two halves you name, and an image read back to the CPU in one call.
 
-**Time:** about three and a half hours, in two or three sittings: the warm-up and Steps 1 to 15 (images, layouts,
-barriers), then Steps 16 to 27 (images and samplers made for real, two more barriers, a read-back). Step 15 is a good
-place to stop.
+**Time:** about three and a half hours, in two or three sittings. First the warm-up and Steps 1 to 15 (images,
+layouts, barriers), then Steps 16 to 27 (images and samplers made for real, two more barriers, a read-back). Step 15
+is a good place to stop.
 
 @figure route
 
@@ -33,7 +33,7 @@ place to stop.
 ## Step 1 · An image is not a buffer {background}
 
 **What it is for.** A texture a shader reads, the picture a draw writes into, a depth [[buffer]]: each is an *image*.
-[Lesson 18, Step 5](lesson:18#step-5) called an image Vulkan's object for a picture the GPU draws into or reads, and
+[Lesson 18, Step 5](lesson:18#step-5) called an image Vulkan's object for a picture the GPU draws into or reads.
 [Lesson 11, Step 1](lesson:11#step-1) said that, like a buffer, it has no memory of its own: device memory is bound to it.
 
 **Where it sits.** A buffer is bytes in a row. An image is a grid of *texels*: a texel is one element of an image, as
@@ -66,16 +66,20 @@ as a buffer does (Lesson 15, Step 3). On the course's GPU:
 @terminal renders/make.out 1-9
 
 Read the first two columns. A 1 x 1 image of one byte asks for 256 bytes. A 16 x 16 image of 4-byte texels asks for
-exactly its 1024, and the same with its four smaller levels for 2304, more than the 1364 bytes of its texels
+1024, exactly its size. With its four smaller levels it asks for 2304, more than the 1364 bytes of its texels
 (1024 + 256 + 64 + 16 + 4). The rest of each line is Step 9's.
 
 A second difference is the
 {{layout|image-layout|image layout,layout,layouts|How an image's memory is arranged for what is about to be done with it: written by a copy, sampled, drawn into, presented. Each mip level and layer of an image is in one layout at a time, and a barrier moves it to the next.}}.
 Each mip level and [[layer]] of an image is in one layout at a time, chosen for what is done with it next:
-`TRANSFER_DST_OPTIMAL` to be written by a copy, `TRANSFER_SRC_OPTIMAL` to be read by one, `SHADER_READ_ONLY_OPTIMAL`
-to be sampled, `COLOR_ATTACHMENT_OPTIMAL` to be drawn into. A just-made image is `UNDEFINED`, its contents meaning
-nothing yet (or `PREINITIALIZED`, for a LINEAR image the CPU fills first: Step 16). Every command that uses an image
-names the layout it expects, and the image must be in it.
+
+- `TRANSFER_DST_OPTIMAL` to be written by a copy
+- `TRANSFER_SRC_OPTIMAL` to be read by one
+- `SHADER_READ_ONLY_OPTIMAL` to be sampled
+- `COLOR_ATTACHMENT_OPTIMAL` to be drawn into
+
+A just-made image is `UNDEFINED`, its contents meaning nothing yet (or `PREINITIALIZED`, for a LINEAR image the CPU
+fills first: Step 16). Every command that uses an image names the layout it expects, and the image must be in it.
 
 @figure upload
 
@@ -83,8 +87,8 @@ names the layout it expects, and the image must be in it.
 
 **What it is for.** A GPU may run the commands of a command buffer at the same time, and finish them in any order,
 unless something orders them. (A *command buffer*, [Lesson 15, Step 4](lesson:15#step-4): a list of commands written
-down for the GPU; a queue runs it, and a fence tells the CPU when it has finished.) The specification (version
-1.4.357) says "In the absence of explicit synchronization or implicit ordering guarantees, action commands may overlap
+down for the GPU; a queue runs it, and a fence tells the CPU when it has finished.) The specification
+(1.4.357) says "In the absence of explicit synchronization or implicit ordering guarantees, action commands may overlap
 execution or execute out of order". So a copy out of an image may start while the copy into it is still writing.
 
 **Where it sits.** A
@@ -92,10 +96,14 @@ execution or execute out of order". So a copy out of an image may start while th
 is a command recorded between two others that makes the second wait for the first. The barrier that [[moves]] an image
 to its next layout is the same command: one barrier says both.
 
-**One image, by numbers.** 256 texels copied into an image, the image [[moved]] to `TRANSFER_SRC_OPTIMAL`, the texels
-copied out again, three times, each with a different barrier in the middle: the framework's (this lesson's), one that
-names no source at all, and one that names the copy's stage but not its write. With the validation layer as every test
-so far has run it:
+**One image, by numbers.** 256 texels are copied into an image, the image is [[moved]] to `TRANSFER_SRC_OPTIMAL`, and
+the texels are copied out again. Three runs, each with a different barrier in the middle:
+
+- the framework's (this lesson's)
+- one that names no source
+- one that names the copy's stage but not its write
+
+With the validation layer as every test so far has run it:
 
 @terminal renders/make.out 13-18
 
@@ -111,21 +119,21 @@ a write, and nothing ordered it after the copy's write. The texels came back rig
 happened to schedule the work; a GPU that overlaps the two may read half-copied data. On this machine synchronization
 validation is the only way to see the bug, so this lesson's GPU tests of barriers turn it on.
 
-Every `renders/make.out` block on this page comes from the maintainer's measuring program, run on the course's GPU,
-Mesa's lavapipe on Windows 11 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software that runs on the CPU), with
-validation layer 1.4.357; each `validation:` line is the name the layer gives its message. Two messengers matter. The
-tests' own stops each call the layer reports: the layer skips it, and it returns `VK_ERROR_VALIDATION_FAILED_EXT`.
-FRG's own, the one an app has, lets the call go on. The program uses FRG's, so that every command runs as written,
-unless its line says the tests' messenger is on:
+Every `renders/make.out` block on this page comes from the maintainer's measuring program, run on the course's GPU
+with validation layer 1.4.357. That GPU is Mesa's lavapipe on Windows 11 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a
+software GPU on the CPU). Each `validation:` line is the name the layer gives its message. Two messengers
+matter. The tests' own stops each call the layer reports: the layer skips it, and it returns
+`VK_ERROR_VALIDATION_FAILED_EXT`. FRG's own, the one an app has, lets the call go on. The program uses FRG's, so
+every command runs as written, unless its line says the tests' messenger is on:
 
 @terminal renders/make.out 106-106
 
 @details Deeper: what synchronization validation tracks
-[Lesson 109, Step 2](lesson:109#step-2) measured what layer 1.4.357 tracks: the accesses a command makes itself (a copy,
-a fill, an attachment's load and store) always, and the reads and writes a shader makes only with its setting
-`syncval_shader_accesses_heuristic` on. The tests turn it on whenever
-they turn synchronization validation on, and so does the framework's `App` ([Lesson 37](lesson:37#step-14)). None of
-this page's hazards is a shader's access, so the setting should not change them; they were measured with it on.
+[Lesson 109, Step 2](lesson:109#step-2) measured what layer 1.4.357 tracks. It always tracks the accesses a command
+makes itself (a copy, a fill, an attachment's load and store). It tracks the reads and writes a shader makes only with
+its setting `syncval_shader_accesses_heuristic` on. The tests turn it on whenever they turn synchronization validation
+on, and so does the framework's `App` ([Lesson 37](lesson:37#step-14)). None of this page's hazards is a shader's
+access, so the setting should not change them; they were measured with it on.
 @end
 
 ## Step 3 · The two halves of a barrier {background}
@@ -166,12 +174,12 @@ The stages are a graphics queue's: a queue without graphics has no VERTEX_SHADER
 ## Step 4 · Why the table says what it says {background}
 
 Five rows need a reason each. The *fragment tests* are where the GPU compares each pixel's depth with what the depth
-image holds (EARLY_ when it can do that before the fragment shader, LATE_ when it cannot); *rendering* is the stretch
-of a command buffer whose draws write into images named as *attachments* (Lesson 21: the images a draw writes into),
-and [Lesson 36](lesson:36) records it in full.
+image holds (EARLY_ when it can do that before the fragment shader, LATE_ when it cannot). *Rendering* is the stretch
+of a command buffer whose draws write into images named as *attachments* (Lesson 21: the images a draw writes into).
+[Lesson 36](lesson:36) records it in full.
 
 **A read has nothing to make available.** An image last sampled or copied from leaves no write behind, so the source
-access is NONE; the stage is still named, so that the reads finish before the layout changes under them.
+access is NONE. The stage is still named, so the reads finish before the layout changes under them.
 
 **A colour attachment is read as well as written.** Rendering that loads what is there (`VK_ATTACHMENT_LOAD_OP_LOAD`),
 or blends with it, reads it. A barrier into `COLOR_ATTACHMENT_OPTIMAL` with only the write in its destination access,
@@ -189,16 +197,16 @@ The layer's message names the write it found unordered: the image "was previousl
 pass instance (vkCmdEndRendering) by the attachment storeOp", at `VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT`.
 
 **A depth image that is only read is read two ways.** In the two read-only depth layouts, a later pass may test
-against it and a shader may sample it (a shadow map), so both halves name the fragment tests and the three shader
+against it and a shader may sample it (a shadow map). So both halves name the fragment tests and the three shader
 stages. As the source the row names a write all the same: rendering that stores the attachment
-(`VK_ATTACHMENT_STORE_OP_STORE`) writes it at LATE_FRAGMENT_TESTS even in a read-only layout, and the table cannot know
+(`VK_ATTACHMENT_STORE_OP_STORE`) writes it at LATE_FRAGMENT_TESTS even in a read-only layout. The table cannot know
 which store was used. A wait too many after sampling, never one too few.
 
 **Presenting is waited for by a semaphore.** A *semaphore* is a signal from one piece of GPU work to another
 ([Lesson 36](lesson:36) teaches it with the swapchain, the images a window shows). The frame's submit signals one when
 its work is done, and the present waits on it. A barrier into `PRESENT_SRC_KHR` names no access, because the present
-makes the image visible itself; it names COLOR_ATTACHMENT_OUTPUT, the stage the frame wrote the image at, which keeps
-the change before the semaphore's signal whether the signal is at COLOR_ATTACHMENT_OUTPUT or at ALL_COMMANDS
+makes the image visible itself. It names COLOR_ATTACHMENT_OUTPUT, the stage the frame wrote the image at, which keeps the
+change before the semaphore's signal, whether the signal is at COLOR_ATTACHMENT_OUTPUT or ALL_COMMANDS
 ([Lesson 36, Step 7](lesson:36#step-7)).
 
 @details Deeper: the specification's note on this barrier
@@ -208,8 +216,8 @@ performs automatic visibility operations). To achieve this, the dstAccessMask me
 should be 0, and the dstStageMask parameter should be VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT." In synchronization2's
 terms that destination stage is NONE: BOTTOM_OF_PIPE is "equivalent to VK_PIPELINE_STAGE_2_NONE in the second scope".
 [Lesson 36, Step 7](lesson:36#step-7) ran that destination of NONE, and layer 1.4.357 reported nothing. That is enough
-when the semaphore is signalled at ALL_COMMANDS, as FRG's frames are: that stage is "all operations performed by all
-commands", so the signal's first scope holds every command before it, the barrier's layout change among them. A
+when the semaphore is signalled at ALL_COMMANDS, as FRG's frames are. ALL_COMMANDS is "all operations performed by all
+commands". So the signal's first scope holds every command before it, the barrier's layout change among them. A
 program that signals at COLOR_ATTACHMENT_OUTPUT needs the change ordered before that stage, so the table names
 COLOR_ATTACHMENT_OUTPUT, which is right with either signal. The layer's silence is not what shows it; the
 specification's text is.
@@ -234,7 +242,7 @@ both. An image of five mip levels [[moved]] with level 0 only, then cleared on e
 
 Levels 1 to 4 are still `UNDEFINED`, one error each, at the submit. Each message reads "expects VkImage ...
 (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in layout
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED"; layer 1.4.357 files it
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED". Layer 1.4.357 files it
 under `VUID-vkCmdDraw-None-09600`, a draw's rule, although the command is a clear. `ImmediateSubmit` returns
 `ValidationFailed`, its answer when the layer reported an error during the submit
 ([Lesson 15, Step 16](lesson:15#step-16)). A depth image [[moved]] through the colour aspect:
@@ -262,13 +270,17 @@ synchronization validation does not report it missing:
 
 @terminal renders/make.out 25-26
 
-That barrier is the first link of Lesson 16, Step 4's chain, which makes the GPU's writes readable by the CPU: a
-memory barrier from the writes' stage to `VK_PIPELINE_STAGE_2_HOST_BIT` with `VK_ACCESS_2_HOST_READ_BIT`, recorded
-after the writes; then the fence and the CPU's wait on it; then, in memory that is not coherent, the invalidate. A
-fence alone says the work has run, not that its writes are visible to the CPU, and coherent memory removes the
+That barrier is the first link of Lesson 16, Step 4's chain, which makes the GPU's writes readable by the CPU:
+
+- a memory barrier from the writes' stage to `VK_PIPELINE_STAGE_2_HOST_BIT` with `VK_ACCESS_2_HOST_READ_BIT`,
+  recorded after the writes
+- then the fence and the CPU's wait on it
+- then, in memory that is not coherent, the invalidate
+
+A fence alone says the work has run, not that its writes are visible to the CPU, and coherent memory removes the
 invalidate, not the barrier. This lesson writes it, `RecordHostReadBarrier` (Step 15). No test here can see it
-missing: the only check of it is the test of `MakeHostReadBarrier`'s fields. That a GPU with caches of its own needs it
-is the specification's word, not a measurement.
+missing: only the test of `MakeHostReadBarrier`'s fields checks it. That a GPU with caches of its own needs it is the
+specification's word, not a measurement.
 
 ## Step 7 · Views {background}
 
@@ -278,11 +290,11 @@ messenger:
 @terminal renders/make.out 10-12
 
 Shaders and attachments never use an image directly, but through an
-{{image view|image-view|image view,view,views|How a shader or an attachment sees an image: which format, which type (2D, a 2D array, a cube), which mip levels and layers, which aspect, and which channel each channel reads.}}:
-its *type* (2D, a 2D array, a cube, 3D), its format, which levels, [[layers]] and aspect it sees, and a *swizzle*, which
-channel each of its channels reads. An image made only for copies can have no view. The course's GPU's driver made one
-anyway (0 is `VK_SUCCESS`), and only the layer said it was invalid. With the tests' messenger on, the call is skipped:
--1000011001, `VK_ERROR_VALIDATION_FAILED_EXT`, and no view:
+{{image view|image-view|image view,view,views|How a shader or an attachment sees an image: which format, which type (2D, a 2D array, a cube), which mip levels and layers, which aspect, and which channel each channel reads.}}.
+A view names its *type* (2D, a 2D array, a cube, 3D), its format, and which levels, [[layers]] and aspect it sees. Its
+*swizzle* says which channel each of its channels reads. An image made only for copies can have no view. The driver of
+the course's GPU made one anyway (0 is `VK_SUCCESS`), and only the layer said it was invalid. With the tests'
+messenger on, the call is skipped, returns -1000011001, `VK_ERROR_VALIDATION_FAILED_EXT`, and makes no view:
 
 @terminal renders/make.out 97-98
 
@@ -313,8 +325,8 @@ linear resource (a buffer, or a LINEAR image) and an OPTIMAL image in one block 
 
 The allocator knows nothing of tiling, so the image keeps the rule itself, in `ImageMemoryShape` (Step 18). On the
 course's GPU a page is 64 bytes (Step 1's second line), and every image already asks for whole pages of 64. At a
-granularity of 1024 (an example: the course's GPU has no such page), the last two columns of Step 1's measurement
-change:
+granularity of 1024 (an example; the course's GPU has no such page), the last two columns of Step 1's
+measurement change:
 
 @terminal renders/make.out 3-9
 
@@ -362,9 +374,13 @@ the setter, as `GraphicsPipelineBuilder::Build` refuses the features of Lessons 
 | `frg/src/Resources/Sampler.cpp` (new) | the sampler's description, its rules, `Sampler` | 22 to 24 |
 | `frg/src/Sync/Sync.cpp` (yours, from Lesson 15) | `RecordMemoryBarrier`, `MakeBufferBarrier`, `RecordBufferBarrier` | 25 |
 
-The two new files start as `frg/src/README.md` shows: the module's `Pch.hpp`, the file's own header and the headers it
-uses, a `using namespace` line for each other module it names (`FRG::Core`, `FRG::Devices`, and in `Image.cpp`
-`FRG::GpuMemory`), then the definitions inside `namespace FRG::Resources`.
+The two new files start as `frg/src/README.md` shows:
+
+- the module's `Pch.hpp`
+- the file's own header and the headers it uses
+- a `using namespace` line for each other module it names (`FRG::Core`, `FRG::Devices`, and in `Image.cpp`
+  `FRG::GpuMemory`)
+- the definitions inside `namespace FRG::Resources`
 
 The barriers come first: they are free functions, tested on images made by hand before the framework's `Image` exists.
 Run `TestEngine.bat 26` before writing anything. All 34 tests wait:
@@ -377,10 +393,14 @@ The list goes on: 70 functions. Four more come in the steps, which nothing the t
 and `Sampler::Create`, which only the builders call, and the image's two deleters. Seventy-four in all.
 
 Every GPU trace on this page ran on the course's GPU with validation layer 1.4.357, under the tests' messenger. In
-them `instance` and `device` are an `Instance` and the `Device` made from it, `allocator` Lesson 11's `MemoryAllocator`,
-and `pool` a `CommandPool` on the graphics queue's family, as the tests' kit gives each GPU test; Steps
-14, 15, 25 and 26 have synchronization validation on. `MakeBuffer(size, usage)` is Lesson 15's helper (a
-`BufferBuilder` with that size and usage, host-cached memory, then `Build` and `Value()`), and `Words(buffer, n)` reads
+them, as the tests' kit gives each GPU test:
+
+- `instance` and `device` are an `Instance` and the `Device` made from it
+- `allocator` is Lesson 11's `MemoryAllocator`
+- `pool` is a `CommandPool` on the graphics queue's family
+
+Steps 14, 15, 25 and 26 have synchronization validation on. `MakeBuffer(size, usage)` is Lesson 15's helper (a
+`BufferBuilder` with that size and usage, host-cached memory, then `Build` and `Value()`). `Words(buffer, n)` reads
 the first `n` 32-bit words of a host-visible buffer.
 
 # Part 3 · Build it
@@ -456,8 +476,8 @@ BarrierMasks bad = ComputeBarrierMasks(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 the new, with `valid` true. A new layout of `UNDEFINED` or `PREINITIALIZED` gives `valid` false, every mask NONE.
 
 Further cases: every row of Step 3's table, both columns. The tests compare each mask with `==`, so a bit too many
-fails as a bit too few does: the source half of twelve old layouts, each [[moved]] into `TRANSFER_DST_OPTIMAL`, and the
-destination half of ten new ones, each [[moved]] out of it.
+fails as a bit too few does. They check the source half of twelve old layouts, each [[moved]] into
+`TRANSFER_DST_OPTIMAL`, and the destination half of ten new ones, each [[moved]] out of it.
 
 @byhand
 Q: `PRESENT_SRC_KHR` to `COLOR_ATTACHMENT_OPTIMAL`: what is the source half?
@@ -513,11 +533,12 @@ VkImageMemoryBarrier2 refused = MakeImageBarrier(image, VK_IMAGE_ASPECT_COLOR_BI
     // every mask NONE: ComputeBarrierMasks calls this move not valid
 ```
 
-Recorded, with synchronization validation on. `image.image` is an 8 x 8 `R8G8B8A8_UNORM` image made by hand, with
-copy usage, just made; `down` is a 256-byte buffer, `MakeBuffer(256u, VK_BUFFER_USAGE_TRANSFER_DST_BIT)`; `blue`,
-`level0` and `region` are the clear colour, level 0 as a range, and level 0 as a copy region; `HostReadBarrierByHand(cb)`
-records Step 6's barrier, which
-`RecordHostReadBarrier` (Step 15) will record:
+Recorded, with synchronization validation on:
+
+- `image.image` is an 8 x 8 `R8G8B8A8_UNORM` image made by hand, with copy usage, just made
+- `down` is a 256-byte buffer, `MakeBuffer(256u, VK_BUFFER_USAGE_TRANSFER_DST_BIT)`
+- `blue`, `level0` and `region` are the clear colour, level 0 as a range, and level 0 as a copy region
+- `HostReadBarrierByHand(cb)` records Step 6's barrier, which `RecordHostReadBarrier` (Step 15) will record
 
 ```
 Result<void> ran = ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) {   // recorded here; runs at the submit
@@ -532,17 +553,18 @@ Result<void> ran = ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) {   // 
 // ran: success. down: 64 words, each 0xFFFF0000 (bytes 0, 0, 255, 255). Synchronization validation: no report
 ```
 
-**The contract.** The barrier holds Step 13's masks, both layouts, the image, the range given (or all of it, through the
-aspect given), both families ignored. `TransitionImage` records it, or for a refused move asserts and records nothing.
+**The contract.** The barrier holds Step 13's masks, both layouts, the image and the range given (or all of it,
+through the aspect given), both families ignored. `TransitionImage` records it, or for a refused move asserts and
+records nothing.
 
-`AssertionFailed` ([Lesson 05, Step 18](lesson:5#step-18)) reports a bug: it logs it at Critical and calls the assert
-handler, which stops the program by default; the tests install one that counts and returns, so the function returns
+`AssertionFailed` ([Lesson 05, Step 18](lesson:5#step-18)) reports a bug. It logs it at Critical and calls the assert
+handler, which stops the program by default. The tests install one that counts and returns, so the function returns
 after it. `vkCmdPipelineBarrier2` takes a `VkDependencyInfo`, which holds arrays of memory, buffer and image barriers:
 here an array of one image barrier.
 
-The tests also move a depth image through the depth aspect, clear it and load it as an attachment, and clear
-every level of a five-level chain under one whole-image barrier (Step 5's chain, with nothing left behind), all with
-no report; and one level of a chain alone, with level 0 cleared after it, still in `TRANSFER_DST_OPTIMAL`.
+The tests also move a depth image through the depth aspect, clear it and load it as an attachment. They clear every
+level of a five-level chain under one whole-image barrier (Step 5's chain, with nothing left behind). Both run with no
+report. And they move one level of a chain alone, with level 0 cleared after it, still in `TRANSFER_DST_OPTIMAL`.
 
 @byhand
 Q: A range form that [[moves]] the whole image whatever range it is given. What does `part.subresourceRange` hold?
@@ -775,9 +797,9 @@ A `VkImageSubresourceRange` is five numbers. Which are counts, and where do the 
 
 ## Step 18 · An image's memory {quick sim=18} `MemoryShape ImageMemoryShape(const VkMemoryRequirements& requirements, VkDeviceSize bufferImageGranularity, VkImageTiling tiling) noexcept;`
 
-Step 9's rule: a buffer or a LINEAR image and an OPTIMAL image in one memory block must not share a page of
-`bufferImageGranularity` bytes. Here it is as arithmetic. A `VkMemoryRequirements` is what the driver says an image needs: a size, an alignment
-and the memory types it may use. A `MemoryShape` is a size and an alignment, what to ask the allocator for.
+Step 9's rule, as arithmetic: a buffer or a LINEAR image and an OPTIMAL image in one memory block must not share a
+page of `bufferImageGranularity` bytes. A `VkMemoryRequirements` is what the driver says an image needs: a size, an
+alignment and the memory types it may use. A `MemoryShape` is a size and an alignment, what to ask the allocator for.
 
 ```
 VkMemoryRequirements small{256u, 64u, 0x1u};    // 256 bytes at a multiple of 64: Step 1's 1 x 1 image
@@ -814,10 +836,10 @@ A: The rounding divides by 0, which C++ leaves undefined. No test gives 0, so th
 
 ## Step 19 · An image, for real {think sim=19} `static Core::Result<Image> Create(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const ImageDesc& desc);   ~Image();   Image(Image&& other) noexcept;   Image& operator=(Image&& other) noexcept;   VkImage Handle() const noexcept;   VkImageView View() const noexcept;   VkFormat Format() const noexcept;   VkExtent2D Extent() const noexcept;   VkImageUsageFlags Usage() const noexcept;   VkSampleCountFlagBits Samples() const noexcept;   bool IsBorrowed() const noexcept;   Core::Result<Image> Build(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator) const;`
 
-`Image::Create` is Lesson 15's `Buffer::Create` ([Step 14](lesson:15#step-14)) for an image, with a view: it makes the
-image, gives it memory from Lesson 11's allocator in Step 18's shape, binds it, and makes a view of all of it when the
-usage allows one. `Image` owns all three. `ImageBuilder::Build` is `Create` with the builder's description, after one
-check of its own. `allocator.Stats()` ([Lesson 11, Step 13](lesson:11#step-13)) counts the live allocations.
+`Image::Create` is Lesson 15's `Buffer::Create` ([Step 14](lesson:15#step-14)) for an image, with a view. It makes the
+image, gives it memory from Lesson 11's allocator in Step 18's shape, binds it, then makes a view of all of it when
+the usage allows one. `Image` owns all three. `ImageBuilder::Build` is `Create` with the builder's description, after
+one check of its own. `allocator.Stats()` ([Lesson 11, Step 13](lesson:11#step-13)) counts the live allocations.
 
 ```
 Image texture = ImageBuilder().SetExtent(8u, 8u).AddUsage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)
@@ -901,8 +923,8 @@ A move takes nine members. Which two of the source's must be cleared so that its
 One more test starts passing here, with nothing of yours to write: `MakeDepthTarget`, given in
 `Resources/DepthTarget.hpp`, makes the depth image every app that tests depth needs, with your `ImageBuilder`,
 `AspectFromFormat` and `TransitionImage`. It calls `SetAspect(VK_IMAGE_ASPECT_DEPTH_BIT)` after `SetFormat`, so that a
-format with depth and stencil gets a view of depth alone: a view a shader samples must have one aspect
-(`VUID-VkDescriptorImageInfo-imageView-01976`), and with that call taken out its test fails
+format with depth and stencil gets a view of depth alone. A view a shader samples must have one aspect
+(`VUID-VkDescriptorImageInfo-imageView-01976`). With that call taken out, its test fails
 (`renders/mutations.out`, "19 given: DepthTarget without SetAspect(DEPTH)").
 
 @seen Twenty-two: images with their views written and read back, a copy-only one with none, a storage image and a
@@ -913,7 +935,7 @@ and the given depth target.
 
 Someone else may own a `VkImage`: the swapchain owns the images a window shows (Lesson 36), and hands the same ones out
 again and again. `Image::Wrap` lets the framework use such an image as its own, and never destroys it. `owner` stands
-for the other owner; `ClearToBlue(image, layout)` clears level 0 of an image to blue and leaves it in `layout`, with
+for the other owner. `ClearToBlue(image, layout)` clears level 0 of an image to blue and leaves it in `layout`, with
 one `ImmediateSubmit`.
 
 ```
@@ -938,7 +960,10 @@ A: `false`, though the image is not destroyed (the trace's clear after it runs w
 Q: Why must the image never be destroyed here?
 A: A swapchain's images belong to it: destroying one is invalid (VUID-vkDestroyImage-image-04882), and the swapchain then hands out a dead image.
 
-**Also required.** A failed `vkCreateImageView`: logged once, returned as `VulkanCallFailed`. `Extent()`: read by no test.
+**Also required.**
+
+- A failed `vkCreateImageView`: logged once, returned as `VulkanCallFailed`.
+- `Extent()`: read by no test.
 
 **Write** `Image::Wrap`, in `Image.cpp`.
 
@@ -949,9 +974,9 @@ A: A swapchain's images belong to it: destroying one is invalid (VUID-vkDestroyI
 ## Step 21 · Two more rows, and two setters {quick sim=21} `DeviceBuilder& SetSamplerAnisotropy(bool enabled);   DeviceBuilder& SetImageCubeArray(bool enabled);`
 
 Two Vulkan 1.0 features: `samplerAnisotropy` (Step 10) and `imageCubeArray` (Step 7). As for Lesson 25's
-`SetDepthBiasClamp` (Lesson 25, Step 11), the setter records the request in the builder's description, and a row in
-Lesson 23's table of Vulkan 1.0 features (Lesson 23, Step 10) makes it real: each row says where the feature lives in
-`DeviceFeatures` and in `VkPhysicalDeviceFeatures`, and its name, and the table's functions check it against the GPU,
+`SetDepthBiasClamp` (Lesson 25, Step 11), the setter records the request in the builder's description. A row in
+Lesson 23's table of Vulkan 1.0 features (Lesson 23, Step 10) makes it real. Each row says where the feature lives in
+`DeviceFeatures` and in `VkPhysicalDeviceFeatures`, and its name. The table's functions check it against the GPU,
 enable it and report it in `EnabledFeatures()`.
 
 ```
@@ -1002,8 +1027,8 @@ std::vector<std::string> problems = ValidateSampler(builder.Desc());
 **The contract.** The create info is the description in Vulkan's enums, with `anisotropyEnable` true exactly when
 `maxAnisotropy` is above 1. `ValidateSampler` gives nothing for normalised coordinates, else one message per rule broken.
 
-The six rules, each broken alone from a description that breaks none (Nearest filters and mipmapping, LODs 0 to 0, U
-clamped to the edge, V to the border, W left at Repeat), give exactly one message:
+A description that breaks none of the six rules has Nearest filters and mipmapping, LODs 0 to 0, U clamped to the
+edge, V to the border and W left at Repeat. Each rule broken alone gives exactly one message:
 
 | Broken | Message's VUID |
 |---|---|
@@ -1109,8 +1134,8 @@ Result<Sampler> texel = SamplerBuilder().SetUnnormalizedCoordinates(true).Build(
 **The contract.** `Create` makes the sampler from Step 22's create info, owns it, names it and logs one Debug line.
 `Build` refuses a broken rule (`InvalidArgument`), then a missing need (`FeatureUnsupported`), one error listing all.
 
-On a device made with `SetSamplerAnisotropy(true)`, the course's GPU's limit is 16, and an anisotropy of 8 is built
-with no report.
+On a device made with `SetSamplerAnisotropy(true)`, the limit of the course's GPU is 16, and an anisotropy of 8 is
+built with no report.
 
 @byhand
 Q: A version that asks the device first. What does a sampler with unnormalised coordinates and an anisotropy of 8 give on this device?
@@ -1133,7 +1158,7 @@ device without it.
 ## Step 25 · One memory barrier, and one on a buffer's bytes {quick sim=25} `void RecordMemoryBarrier(VkCommandBuffer commandBuffer, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess);   VkBufferMemoryBarrier2 MakeBufferBarrier(VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess) noexcept;   void RecordBufferBarrier(VkCommandBuffer commandBuffer, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess);`
 
 Not every barrier [[moves]] an image. Work that writes a buffer and work that reads it need only the order between them:
-Step 15's memory barrier, with all four masks the caller's, since there is no layout to work them out from.
+Step 15's memory barrier. All four masks are the caller's: there is no layout to work them out from.
 
 @figure membarrier
 
@@ -1156,8 +1181,8 @@ Result<void> ran = ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) {
 ```
 
 Often the order is needed on some bytes of one buffer only: a compute pass writes an indirect-draw buffer, and the draw
-reads it. A `VkBufferMemoryBarrier2` names the buffer, an offset and a size (`VK_WHOLE_SIZE`: to its end), with the
-same four masks:
+reads it. A `VkBufferMemoryBarrier2` names the buffer, an offset and a size (`VK_WHOLE_SIZE` means to its end), with
+the same four masks:
 
 ```
 VkBuffer fake = reinterpret_cast<VkBuffer>(uintptr_t{0x42});   // a made-up handle
@@ -1198,10 +1223,11 @@ buffer.
 
 ## Step 26 · Reading an image back {think sim=26} `Core::Result<std::vector<std::byte>> ReadBack(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, Commands::CommandPool& pool, VkImage image, VkImageLayout layout, VkExtent2D extent, uint32_t bytesPerTexel = 4u);`
 
-Lesson 16, Step 4's whole chain, for an image, in one call: the image [[moved]] to where a copy can read it, copied into a
-buffer the CPU can see, [[moved]] back, the host-read barrier, the wait, the invalidate, the bytes. It reads level 0,
-[[layer]] 0, through the colour aspect, rows of `extent.width` texels of `bytesPerTexel` bytes, tightly packed, top row
-first. The image is in `layout` when `ReadBack` is called, and in `layout` again when it returns.
+Lesson 16, Step 4's whole chain, for an image, in one call. The image is [[moved]] to where a copy can read it, copied
+into a buffer the CPU can see, and [[moved]] back. Then the host-read barrier, the wait, the invalidate, the bytes.
+It reads level 0, [[layer]] 0, through the colour aspect, rows of `extent.width` texels of `bytesPerTexel`
+bytes, tightly packed, top row first. The image is in `layout` when `ReadBack` is called, and in `layout` again when
+it returns.
 
 ```
 Image image = ImageBuilder().SetExtent(4u, 4u)
@@ -1219,12 +1245,16 @@ Result<std::vector<std::byte>> second = ReadBack(device, allocator, pool, image.
 **The contract.** The bytes are level 0, layer 0, colour, rows packed, copied through a `HostCached` buffer; the image
 ends in the layout it began in. A failure of the buffer, the submit or the invalidate comes back as it was.
 
-The pieces, each from an earlier step: `BufferBuilder` (Lesson 15, Step 10) makes the buffer; `vkCmdCopyImageToBuffer`
-reads an image in `TRANSFER_SRC_OPTIMAL` or `GENERAL` (VUID-vkCmdCopyImageToBuffer-srcImageLayout-01397) into a buffer made with
-`TRANSFER_DST` usage (dstBuffer-00191); a `VkBufferImageCopy` with a row length and image height of 0 means rows
-packed; `ImmediateSubmit` ([Lesson 15, Step 16](lesson:15#step-16)) records through the function you give it, submits
-and waits; the buffer's `Invalidate()` ([Lesson 16, Step 13](lesson:16#step-13)) makes the GPU's writes visible in
-memory that is not coherent, and `MappedData()` is where its bytes are.
+The pieces, each from an earlier step:
+
+- `BufferBuilder` (Lesson 15, Step 10) makes the buffer.
+- `vkCmdCopyImageToBuffer` reads an image in `TRANSFER_SRC_OPTIMAL` or `GENERAL`
+  (VUID-vkCmdCopyImageToBuffer-srcImageLayout-01397) into a buffer made with `TRANSFER_DST` usage (dstBuffer-00191).
+- A `VkBufferImageCopy` with a row length and image height of 0 means rows packed.
+- `ImmediateSubmit` ([Lesson 15, Step 16](lesson:15#step-16)) records through the function you give it, submits and
+  waits.
+- The buffer's `Invalidate()` ([Lesson 16, Step 13](lesson:16#step-13)) makes the GPU's writes visible in memory that
+  is not coherent, and `MappedData()` is where its bytes are.
 
 @byhand
 Q: A version that never [[moves]] the image back. What does the second read in the trace give?
@@ -1324,10 +1354,11 @@ once, and tested once.
 
 @details An ownership transfer between queue families
 An image used by two queue families (a transfer queue that uploads, a graphics queue that samples) with EXCLUSIVE
-sharing must be handed over: a release barrier on the first queue and an acquire barrier on the second, with the same
-two family indices and the same layouts, ordered by a semaphore between the two submissions. The release half has no
-destination masks and the acquire half no source masks. `BuildOwnershipTransfer` in `Image.hpp` builds both halves from
-the barrier table; it is optional, tested by `TestEngine.bat bonus`, and Lesson 59 is the lesson about several queues.
+sharing must be handed over. It takes a release barrier on the first queue and an acquire barrier on the second, with
+the same two family indices and the same layouts. A semaphore between the two submissions orders them. The release
+half has no destination masks and the acquire half no source masks. `BuildOwnershipTransfer` in `Image.hpp` builds
+both halves from the barrier table. It is optional, tested by `TestEngine.bat bonus`. Lesson 59 is the lesson about
+several queues.
 @end
 
 @details Why the framework does not remember an image's layout

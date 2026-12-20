@@ -16,16 +16,17 @@ holds exactly.
 # Before you start
 
 @outcome
-A path that waits to hit a small lamp by chance rarely does. **Next event estimation** turns it round: at every point of
-a path, choose a point on the lamp, ask with a **shadow ray** whether it can be seen, and weigh it by maths day
+A path that waits to hit a small lamp by chance rarely does. **Next event estimation** turns it round. At every point
+of a path, choose a point on the lamp, ask with a **shadow ray** whether it can be seen, and weigh it by maths day
 [M21](maths:21)'s change of measure. Measured first, on the course's GPU, with a program in plain Vulkan: a floor under
 a small lamp, 21 times closer to the exact values than **BRDF sampling** for the same 16 samples. Then two apps of
 yours on your framework, checked by `RunApps`. App A is a Cornell box with a small lamp in its ceiling, path traced
-twice side by side and averaged over frames: speckled white dots by brute force on the left, a smooth room by next event
-estimation on the right. App B hangs 64 little coloured lamps over a floor, 48 lit at a time and changing every frame,
-kept in a table of recycled slots; each sample chooses one lamp, uniformly on the left and by its power on the right.
+twice side by side and averaged over frames. The left, by brute force, is speckled white dots; the right, by next
+event estimation, a smooth room. App B hangs 64 little coloured lamps over a floor, 48 lit at a time and changing
+every frame, kept in a table of recycled slots. Each sample chooses one lamp: uniformly on the left, by its power on
+the right.
 
-**Time:** about four hours: ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, fifty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -36,11 +37,11 @@ apps, each run.
 
 ## Step 1 · A small lamp {background}
 
-This part measures the idea on the simplest scene there is, with a program in plain Vulkan (not in your copy; what it
-printed is in `renders/make.out`), before your two apps take it into a box and under many lamps. The floor is matte,
-albedo 0.5, and the only light is a square lamp, side 0.5, emission 8, at height 1 and facing down.
+This part measures the idea on the simplest scene there is, with a program in plain Vulkan, not in your copy;
+`renders/make.out` holds what it printed. Your two apps then take it into a box and under many lamps. The
+floor is matte, albedo 0.5, and the only light is a square lamp, side 0.5, emission 8, at height 1 and facing down.
 The camera looks straight down at x and z from -1 to 1, from a height of 0.5, below the lamp; each half of the 256 by
-128 image shows that same square of floor. One more thing is in the scene, for the shadow rays: a small **plate** at
+128 image shows that same square of floor. For the shadow rays the scene also holds a small **plate** at
 height 0.51, x and z from 0.34 to 0.62, between the floor's corner at (1, 1) and the lamp. The cameras start below it
 and look down, so it never shows; only its shadow does, black around the corner at (0.98, 0.98).
 
@@ -48,19 +49,19 @@ and look down, so it never shows; only its shadow does, black around the corner 
 
 The light a floor point sends up is `albedo x emission x F`, where `F` is the **form factor**: the share of a
 cosine-weighted hemisphere the lamp covers, seen from that point. It has an exact formula for a point and a rectangle,
-so every pixel's exact value is known: 0.294 at pixel (64, 64), half a pixel from the point under the lamp's centre,
-0.040 at pixel (2, 2), and 0.037 in the corners, pixel (0, 0) among them (without the plate).
+so every pixel's exact value is known. Without the plate, it is 0.294 at pixel (64, 64), half a pixel from the point
+under the lamp's centre; 0.040 at pixel (2, 2); 0.037 in the corners, pixel (0, 0) among them.
 Where the plate hides part of the lamp, the exact value is that less the part hidden, summed over the lamp
-(`renders/make.out`, lines 11 and 12): 0 in its full shadow, nine pixels at a half's corner nearest the plate, (126,
-126) among them, and darker by more than one step of 8-bit colour in 1,190 pixels; 0.1345 averaged over a half. The two
-pixels measured below, (64, 64) and (2, 2) of a half, under the lamp and near the opposite corner, are out of its
-shadow.
+(`renders/make.out`, lines 11 and 12). It is 0 in the plate's full shadow: nine pixels at a half's corner nearest
+the plate, (126, 126) among them. It is darker by more than one step of 8-bit colour in 1,190 pixels, and 0.1345
+averaged over a half. The two pixels measured below, (64, 64) and (2, 2) of a half, under the lamp and near the
+opposite corner, are out of its shadow.
 
-**BRDF sampling** draws each direction from the BRDF's own shape, as Lesson 137 drew from its glossy lobe; a matte
-BRDF's shape is the cosine, so here that is a cosine-weighted bounce, Lesson 134's, and it adds the lamp's light only if
-the bounce hits the lamp. The chance that it does is `F` itself: 7.35% under the lamp's centre, 1.0% at (2, 2). A hit
+**BRDF sampling** draws each direction from the BRDF's own shape, as Lesson 137 drew from its glossy lobe. A matte
+BRDF's shape is the cosine, so here it is a cosine-weighted bounce, Lesson 134's, which adds the lamp's light only if
+it hits the lamp. The chance that it does is `F` itself: 7.35% under the lamp's centre, 1.0% at (2, 2). A hit
 brings back `f x L_e x cos(theta) / pdf`, which for cosine-weighted directions is `albedo x emission`, 4; a miss brings
-back 0. The average is right, but it is made of a few 4s among many 0s.
+back 0. The average is right, but made of a few 4s among many 0s.
 
 ## Step 2 · Choosing a point on the lamp {background}
 
@@ -68,8 +69,8 @@ Next event estimation turns it round: instead of hoping a direction finds the la
 over its area, and look at it.
 
 - **The pdf**: a point uniform over the lamp has `p_A = 1 / area` per unit of area. The estimate needs a pdf per unit of
-  solid angle, and maths day [M21](maths:21) converts one into the other: `p_omega = p_A x d^2 / cos(theta')`, `d` the
-  distance to the point and `theta'` the angle at the lamp between its normal and the way back to the floor.
+  solid angle. Maths day [M21](maths:21) converts one into the other: `p_omega = p_A x d^2 / cos(theta')`. `d` is
+  the distance to the point, and `theta'` the angle at the lamp between its normal and the way back to the floor.
 - **The sample**: `f x L_e x cos(theta) / p_omega`, which is `f x L_e x cos(theta) x cos(theta') x area / d^2`.
 - **The shadow ray**: the lamp counts only if nothing is in the way, so a ray query from the floor point towards the
   lamp point, stopped just short of it.
@@ -78,10 +79,10 @@ over its area, and look at it.
 
 @figure samples
 
-Worked out from the formulas (the program sums them over the lamp; lines 3 to 10 of `renders/make.out`), under the
-lamp's centre one sample of BRDF sampling spreads by 1.04 and one of next event estimation by 0.0146, 71 times less:
-every sample lands on the lamp, and only `d` and the two cosines vary, from 0.252 at the lamp's corners to 0.318 at its
-centre. At (2, 2) it is 35 times less:
+The program works these out from the formulas, summed over the lamp (lines 3 to 10 of `renders/make.out`). Under the
+lamp's centre, one sample of BRDF sampling spreads by 1.04, one of next event estimation by 0.0146, 71 times less.
+Every sample lands on the lamp, and only `d` and the two cosines vary, so a sample comes out from 0.252 at the
+lamp's corners to 0.318 at its centre. At (2, 2) it is 35 times less:
 
 @terminal renders/make.out 3-10
 
@@ -89,9 +90,9 @@ centre. At (2, 2) it is 35 times less:
 
 ## Step 3 · Measured: the two halves, and other random numbers {background}
 
-Part 1's shader (not in your copy: Step 13 is where you write its weight): one bounce, 256 by 128, 16 samples a pixel
-and then 256; each half's mean and spread taken as `RunApps`' checks take a region's, and each half against the exact
-values, pixel by pixel (everything the program printed is in `renders/make.out`):
+Part 1's shader, not in your copy (Step 13 writes its weight), runs one bounce, 256 by 128, 16 samples a pixel and
+then 256. Each half's mean and spread are taken as `RunApps`' checks take a region's, and each half set against
+the exact values, pixel by pixel. Everything the program printed is in `renders/make.out`:
 
 @terminal renders/make.out 1-2
 
@@ -100,38 +101,43 @@ values, pixel by pixel (everything the program printed is in `renders/make.out`)
 @image 140-given.png,140-many.png Left: 16 samples a pixel, as Part 1's shader writes it. Right: 256 samples a pixel. In each, BRDF sampling on the left, next event estimation on the right.
 
 Both halves averaged close to the exact 0.1345: 0.1368 and 0.1345. But at 16 samples the left half was off the exact
-values by 0.180 a pixel (root mean square), with 66 pixels white, where four or more of the 16 bounces hit; the pixel
-right under the lamp, (64, 64), came out 0, as happens there 29.5% of the time (`renders/make.out`, line 8): 16 bounces
-and none hit. The right half was off by 0.0084, 21 times closer, and its pixel under the lamp, (192, 64), was 74,
-against the exact 74.9; in the plate's full shadow, (254, 126), it was 0, as it must be. With 256 samples the left half
-was still off by 0.0454, five times further than the right half at 16.
+values by 0.180 a pixel (root mean square), with 66 pixels white, where four or more of the 16 bounces hit. The
+pixel right under the lamp, (64, 64), came out 0, as happens there 29.5% of the time (`renders/make.out`, line 8): 16
+bounces and none hit. The right half was off by 0.0084, 21 times closer. Its pixel under the lamp, (192, 64), was
+74, against the exact 74.9; in the plate's full shadow, (254, 126), 0, as it must be. With 256 samples the
+left half was still off by 0.0454, five times further than the right half at 16.
 
-The validation layer, 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), reported nothing in any run: the
+The validation layer, 1.4.357 on lavapipe (llvmpipe, a software GPU; Vulkan 1.4.318), reported nothing in any run. The
 program's own messenger listens to its errors, core checks only (no synchronization validation), and lets every call go
 on, so a report would have shown under the case it came from. The exact values alone spread by 0.0666 across the half
-(`renders/make.out`, line 4), the real fall-off of light from under the lamp to the corners: nearly all of the right
-half's spread, 0.0671, is that fall-off.
+(`renders/make.out`, line 4): the real fall-off of light from under the lamp to the corners. Nearly all of the right
+half's spread, 0.0671, is that.
 
 Your shaders will not draw this program's random numbers, so a check of a noisy picture is a range, and the range must
 hold for any correct shader. A check that read a single pixel would stray far more than one that reads a region. The
-same program measured it, with Part 1's shader changed only in where its numbers come from: 100 other frames of Lesson
-139's `PixelRng`, 100 seeds of Lesson 136's generator, and the program's own numbers rounded down and up to 8 bits,
-since the specification (1.4.357) lets a conversion to 8 bits return "one of the two unsigned binary integer values with
-exactly b bits which are closest" and only says it should round to nearest ([Lesson 49](lesson:49#step-3), Step 3); and,
-for the plate's pixel, the shader without its shadow ray in 100 frames (every run's values are in
-`renders/streams.out`). The summary sets each value against a range a check of it could be given (its "check"), to show
-how much room such a range would leave. None of them is a check of your apps, which read regions of their own (Step 6):
+same program measured it, with Part 1's shader changed only in where its numbers come from:
+
+- 100 other frames of Lesson 139's `PixelRng`;
+- 100 seeds of Lesson 136's generator;
+- the program's own numbers rounded down and up to 8 bits, since the specification (1.4.357) only says a conversion
+  to 8 bits should round to nearest ([Lesson 49](lesson:49#step-3), Step 3). It lets one return "one of the two
+  unsigned binary integer values with exactly b bits which are closest";
+- for the plate's pixel, the shader without its shadow ray, in 100 frames.
+
+Every run's values are in `renders/streams.out`. The summary sets each value against a range a check of it could be
+given (its "check"), to show how much room such a range would leave. None of them is a check of your apps, which read
+regions of their own (Step 6):
 
 @terminal renders/streams.out 208-212
 
 @terminal renders/streams.out 332-348
 
-Over the 200 streams pixel (192, 64) came out from 72 to 78 and pixel (130, 2) from 9 to 13, each straying about one
-step of 8-bit colour from run to run (sd 0.97 and 0.76), with their means, 75.0 and 10.4, more than 4.5 such steps from
-either end of the trial ranges 69 to 81 and 5 to 15. Pixel (254, 126), in the plate's full shadow, was 0 in
-every run and every rounding: every shadow ray there is blocked, and an estimate of 0 stores 0 whichever way a GPU
-rounds. Without a shadow ray it came out 8 to 11 (block D), far outside the trial range 0 to 3. Rounding down or up
-[[moved]] each pixel by at most one step and each mean by at most 0.002.
+Over the 200 streams, pixel (192, 64) came out from 72 to 78 and pixel (130, 2) from 9 to 13, each straying about
+one step of 8-bit colour between runs (sd 0.97 and 0.76). Their means, 75.0 and 10.4, were more than 4.5 such
+steps from either end of the trial ranges 69 to 81 and 5 to 15. Pixel (254, 126), in the plate's full shadow,
+was 0 in every run and every rounding: every shadow ray there is blocked, and an estimate of 0 stores 0 whichever
+way a GPU rounds. Without a shadow ray it came out 8 to 11 (block D), far outside the trial range 0 to 3. Rounding
+down or up [[moved]] each pixel by at most one step and each mean by at most 0.002.
 
 ## Step 4 · Measured: five mistakes {background}
 
@@ -145,15 +151,15 @@ rounds. Without a shadow ray it came out 8 to 11 (block D), far outside the tria
 | d where d squared belongs | mean 0.1616; (130, 2) 18 |
 | the lamp's area left out | mean 0.5311; 1,285 pixels white |
 
-- **Counted twice**: each sample is a next event and, now and then, a bounce that hits the lamp, and each of the two
-  averages the exact value on its own: together, about twice it, 0.2690. Measured 0.2667, with 152 pixels white, clipped
-  at 1.
+- **Counted twice**: each sample is a next event and, now and then, a bounce that hits the lamp. Each of the two
+  averages the exact value on its own, so together about twice it, 0.2690. Measured 0.2667, with 152 pixels
+  white, clipped at 1.
 - **The shadow ray to the lamp itself**: a ray that reaches the lamp finds the lamp, and calls the point shadowed.
   Whether the hit at exactly `d` counts falls to rounding; measured, the half lost 9% of its light, 0.1227.
-- **cos(theta') left out, or d for d squared**: the same mistake here, because the lamp is at height 1: `cos(theta')` is
-  `1 / d`, so both leave out one factor of `1 / d`, which is below 1: the weight comes out too large. Under the lamp `d`
-  is near 1 and (192, 64) came out 75, within a step of the exact 74.9, as Part 1's shader's 74 is; far from it the
-  pixel (130, 2) came out 18, not 10.
+- **cos(theta') left out, or d for d squared**: the same mistake here, because the lamp is at height 1.
+  Then `cos(theta')` is `1 / d`, so both leave out one factor of `1 / d`, below 1: the weight comes out too large.
+  Under the lamp `d` is near 1 and (192, 64) came out 75, within a step of the exact 74.9, as is the 74 of Part 1's
+  shader. Far from it, the pixel (130, 2) came out 18, not 10.
 - **The area left out**: `p_A` taken as 1, where the lamp's area is 0.25: everything four times too bright.
 
 Four more changes, and what each did to the halves (`renders/make.out`, the shadow ray's own row among them):
@@ -164,8 +170,8 @@ Four more changes, and what each did to the halves (`renders/make.out`, the shad
   out 9 where it must be 0. Everywhere else nothing stands between the floor and the lamp, and the right half's mean
   came out 0.1363, because the plate's shadow is only 1,190 pixels.
 - **The lamp point from one random number**: the points then lie on the lamp's diagonal only, a pdf that is not 1 /
-  area; on a lamp this small and square the diagonal's average comes out close to the square's: the right half 0.1334,
-  off the exact values by 0.0096 against 0.0084.
+  area. On a lamp this small and square, the diagonal's average comes out close to the square's: the right half
+  0.1334, off the exact values by 0.0096 against 0.0084.
 - **The floor point not offset**: some rays found the floor they leave, and the right half lost 2% of its light,
   0.1314 against 0.1345. How often a ray finds the [[surface]] it leaves differs from scene to scene and from GPU to
   GPU: App A's ceiling, Step 7, lost nearly all its light this way.
@@ -175,15 +181,20 @@ Four more changes, and what each did to the halves (`renders/make.out`, the shad
 
 ## Step 5 · Two apps: a small lamp in a box, and many little lamps {background}
 
-Steps 1 to 4 measured one lamp over one floor, with a program in plain Vulkan. Now two apps of yours, on your
-framework, take the idea to a whole room and to many lights.
+Steps 1 to 4 measured one lamp over one floor. Now two apps of yours, on your framework, take the idea to a whole room
+and to many lights.
 
-**App A, a small lamp in a Cornell box.** A box 2 high, its inside x and z from -1 to 1, open at the front: a white
-floor, ceiling and back wall, a red wall on the left and a green one on the right, a white ball and a blue ball, and one
-small square lamp, 0.4 wide, just under the ceiling, facing down. Two [[views]] of the same box side by side, 512 by
-256, each pixel a path traced with ray queries from a compute shader ([Lesson 126](lesson:126#step-1), Step 1): from the
-camera's point, a cosine-weighted bounce, and from where it lands another, up to 2 bounces, each passing on the
-albedo of the [[surface]] it leaves (Lesson 134's loop, [Lesson 134](lesson:134#step-1), Step 1).
+**App A, a small lamp in a Cornell box.** A box 2 high, its inside x and z from -1 to 1, open at the front:
+
+- a white floor, ceiling and back wall;
+- a red wall on the left and a green one on the right;
+- a white ball and a blue ball;
+- one small square lamp, 0.4 wide, just under the ceiling, facing down.
+
+Two [[views]] of the same box side by side, 512 by 256, each pixel a path traced with ray queries from a compute
+shader ([Lesson 126](lesson:126#step-1), Step 1). From the camera's point it takes a cosine-weighted bounce, and from
+where that lands another, up to 2 bounces. Each passes on the albedo of the [[surface]] it leaves (Lesson 134's loop,
+[Lesson 134](lesson:134#step-1), Step 1).
 
 - On the **left**, **brute force**, Part 1's BRDF sampling: a bounce that hits the lamp's face adds the lamp's light,
   and nothing else does. The lamp covers a small part of the sky of every point, so the left half is white dots on
@@ -197,12 +208,12 @@ Both halves are averaged over 16 frames in a 32-bit float image, by [Lesson 138]
 (Step 1 there). The first 4 frames are a **preview**, 1 bounce, direct light only, as a renderer shows something at
 once; then the full paths start, and the average must be thrown away ([Lesson 138](lesson:138#step-3), Step 3).
 
-**App B, many little lamps.** A grey floor with three white balls under 64 lamps hung in a grid of 8 by 8, each a small
-square facing down, of five colours; one in seven is ten times as bright as the rest. Seen from straight above, twice
-side by side, 512 by 256; the lamps, which face down, are drawn as small squares of their colour. 48 are lit at a time,
-kept in a table of recycled slots, and every frame one column goes out and another lights up (Step 17). Each pixel's
-light is estimated with **one lamp a sample**, chosen **uniformly** on the left and **in proportion to its power** on
-the right (Steps 18 and 19).
+**App B, many little lamps.** A grey floor with three white balls under 64 lamps hung in a grid of 8 by 8, each a
+small square facing down, of five colours. One in seven is ten times as bright as the rest. Seen from straight
+above, twice side by side, 512 by 256; the lamps, which face down, are drawn as small squares of their colour. 48 are
+lit at a time, kept in a table of recycled slots, and every frame one column goes out and another lights up
+(Step 17). Each pixel's light is estimated with **one lamp a sample**, chosen **uniformly** on the left and
+**in proportion to its power** on the right (Steps 18 and 19).
 
 @image 140-reference-a.png,140-reference-b.png The two finished apps, as `RunApps` captures them, each 512 by 256: App A after 16 frames, and App B after 4.
 
@@ -210,16 +221,18 @@ the right (Steps 18 and 19).
 
 Step 3 said a check of a noisy picture is a range. Both apps take a `--seed`, mixed into every pixel's random numbers.
 Each finished app was built once against the course's [[reference]] framework and run as `RunApps` runs it, with the
-seeds 1 to 20 and with its default, 140; each region check is read as `RunApps` reads it (every run is in
-`renders/seeds.out`, each value with its check's range):
+seeds 1 to 20 and its default, 140. Each region check is read as `RunApps` reads it. Every run is in
+`renders/seeds.out`, each value with its check's range:
 
 @terminal renders/seeds.out 1-3
 
 @terminal renders/seeds.out 23-25
 
 Over the 21 runs of each app every region stayed inside its range. The nearest any value came to an end of its range,
-in plain distance: App A's ceiling grain, 0.0380 against at most 0.048; App B's strip under column 2, left, 0.1331 and
-0.1369 against 0.115 to 0.155.
+in plain distance:
+
+- App A's ceiling grain, 0.0380 against at most 0.048;
+- App B's strip under column 2, left, 0.1331 and 0.1369 against 0.115 to 0.155.
 
 @details Deeper: every region over the 21 seeds
 | App | The region (its check) | Lowest | Highest | Its range |
@@ -313,13 +326,13 @@ changes App A, b.. App B.
 | `Apps/140a/Source/` (new) | `main.cpp`, `SmallLamp.hpp`, `SmallLamp.cpp`, `Shaders/box.comp` | 9 to 14 |
 | `Apps/140b/Source/` (new) | `main.cpp`, `ManyLamps.hpp`, `ManyLamps.cpp`, `Shaders/lamps.comp` | 15 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each README gives its shader's first lines and every constant: the set, the push
-constants and the scene's numbers are the contract between the shader and its app, and the numbers the checks read the
-picture by. App B's README also gives the two structs the shader reads, the lamps and the list.
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec` (the checks). Each README gives its shader's first lines and every constant. The set, the push
+constants and the scene's numbers are the contract between the shader and its app, and the numbers the checks read
+the picture by. App B's README also gives the two structs the shader reads, the lamps and the list.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Both trace with ray queries from a compute shader, as
 [Lesson 126](lesson:126)'s apps did, and both draw their random numbers with [Lesson 139](lesson:139)'s PCG, ported to
 GLSL.
@@ -334,8 +347,8 @@ anything:
 
 ## Step 9 · App A: the app, and a device that can trace {quick sim=9}
 
-App A's first form runs: four options, a device that can build acceleration structures and ask ray queries, and a
-frame that clears the whole target to a dark grey until Step 11 draws:
+App A's first form runs, with four options, a device that can build acceleration structures and ask ray queries,
+and a frame that clears the whole target to a dark grey until Step 11 draws:
 
 ```
 VkClearColorValue grey{{0.1f, 0.1f, 0.1f, 1.f}};                         // a dark grey, until Step 11 draws
@@ -347,23 +360,27 @@ VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // le
 `FinalLayout()`, and submits once.
 
 The options are the README's table. `AddOption` names an option without its dashes, gives it a line of help and the
-variable it is read into; the framework parses the command line after the constructor and before `Setup`
+variable it is read into. The framework parses the command line after the constructor and before `Setup`
 ([Lesson 37](lesson:37#step-17), Step 17). The checks run with the defaults.
 
-The device is the one Lesson 126's apps made ([Lesson 126](lesson:126#step-8), Step 8): a `DeviceFeatureSet` with
-`ComputeOperations()`, a queue family that can dispatch; the extensions `VK_KHR_acceleration_structure` for the
-structures, `VK_KHR_ray_query` for the queries, and `VK_KHR_deferred_host_operations`, which the first requires; the
-features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its inputs by
-address. Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw
+The device is the one Lesson 126's apps made ([Lesson 126](lesson:126#step-8), Step 8):
+
+- a `DeviceFeatureSet` with `ComputeOperations()`, a queue family that can dispatch;
+- the extensions `VK_KHR_acceleration_structure` for the structures, `VK_KHR_ray_query` for the queries, and
+  `VK_KHR_deferred_host_operations`, which the first requires;
+- the features `accelerationStructure`, `rayQuery` and Vulkan 1.2's `bufferDeviceAddress`, since a build reads its
+  inputs by address.
+
+Drawing, on by default, stays asked for: Step 11's blit needs a queue that can draw
 (`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). A device that cannot be made comes back from `Setup` as an error, which
 the framework logs before it ends the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21). Lesson 126 measured
 the device without `rayQuery`: the layer reports the shader's module and stage 4 stops
 ([Lesson 126](lesson:126#step-6), Step 6, its run a19).
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
 to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in ("imageLayout must be VK_IMAGE_LAYOUT_SHARED_PRESENT_KHR,
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`), and
-after the clear to `FinalLayout()`, the layout the framework captures it from.
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL or VK_IMAGE_LAYOUT_GENERAL", `VUID-vkCmdClearColorImage-imageLayout-01394`).
+After the clear it goes to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::SmallLamp`, final, in `Source/SmallLamp.hpp` and `Source/SmallLamp.cpp`, `main.cpp`
 only running it (the README's names; `RunApps` builds every `.cpp` of `Source/`). The seed's default is not checked:
@@ -383,10 +400,10 @@ call its setters, then move it into the function that keeps it.
 
 ## Step 10 · The box: a square and a ball, eight instances {think sim=10}
 
-`Setup` gains a step `"scene"`: two bottom levels, a square 2 wide facing +y (`Common::MakePlane(2, 1)`) and a ball of
-radius 1 (`Common::MakeSphere(1, 64, 32)`), and one top level of eight [[instances]], the five walls, the lamp and
-the two balls, each the square or the ball under the transform of the README's table and with its custom index, 0
-to 7. The back wall and the lamp, as their transforms take the square:
+`Setup` gains a step `"scene"`: two bottom levels, a square 2 wide facing +y (`Common::MakePlane(2, 1)`) and a ball
+of radius 1 (`Common::MakeSphere(1, 64, 32)`), and one top level of eight [[instances]]. They are the five walls,
+the lamp and the two balls, each the square or the ball under the transform of the README's table, with its custom
+index, 0 to 7. The back wall and the lamp, as their transforms take the square:
 
 ```
 const glm::mat4 one{1.f};
@@ -399,20 +416,25 @@ glm::vec4 lampCorner = lamp * glm::vec4{1.f, 0.f, 1.f, 1.f};  // (0.2, 1.98, 0.2
 ```
 
 `glm::rotate(m, angle, axis)` returns `m` times a turn, and `glm::translate` and `glm::scale` the same with a [[move]]
-and a scale. A product acts on a point from the right, so the turn written last acts first: the square is turned about
+and a scale. A product acts on a point from the right, so the turn written last acts first. The square is turned about
 its own centre, then [[moved]] into place. `glm::mat4` keeps its 16 floats column by column, and `AsInstanceDesc` takes
-them in that order: `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) packs them into the record's rows.
+them in that order. `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) packs them into the record's rows.
 
 **The contract.** `"scene"` builds the two bottom levels and one top level of eight records, the README's table in its
 order, each with its custom index, and logs `the box: 8 instances, a lamp 0.4 square at height 1.98, a top level of N
 bytes`. A mesh `ValidateTriangles` finds a problem in, or a record `MakeInstance` refuses, ends it with
 `InvalidArgument`; a failed build is returned as it was.
 
-Each mesh is built as Lesson 126's App A built its plane and sphere ([Lesson 126](lesson:126#step-9), Step 9): its
-vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address; a
-`TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
-`ValidateTriangles`; `DescribeTriangles`; and `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10), which
-builds it and waits, so the buffers can be locals. The shader learns what a ray met from the committed [[instance]]'s
+Each mesh is built as Lesson 126's App A built its plane and sphere ([Lesson 126](lesson:126#step-9), Step 9):
+
+- its vertices and indices in two `HostBuffer`s with the usages build input, read only, and shader device address;
+- a `TriangleMeshDesc` of their addresses, the counts and a stride of 32 bytes, `sizeof(Common::Vertex3D)`;
+- `ValidateTriangles`;
+- `DescribeTriangles`;
+- `BuildBottomLevel` ([Lesson 118](lesson:118#step-10), Step 10), which builds it and waits, so the buffers can be
+  locals.
+
+The shader learns what a ray met from the committed [[instance]]'s
 custom index: each wall's normal and colour, the lamp, a ball's centre.
 
 @byhand
@@ -462,30 +484,31 @@ float t = (-1.f - 3.5f) / view.z;                                         // 4.5
 glm::vec3 hit = glm::vec3{0.f, 1.f, 3.5f} + t * view;                      // (0.554, 1.480, -1): on the back wall
 ```
 
-The pixel's x within its half, `x mod 256`, gives both halves one [[view]] of the box: from `kEye`, (0, 1, 3.5), along
--z, the pixel's centre from -1 to 1 times `kTanHalf`, 0.42, the tangent of half the angle of [[view]]. Image rows count
-down from the top, so y is turned round. `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) rounds the groups of 8
-by 8 up, and `ValidateDispatch` ([Lesson 55](lesson:55#step-11), Step 11) checks them against `QueryComputeLimits`.
+The pixel's x within its half, `x mod 256`, gives both halves one [[view]] of the box: from `kEye`,
+(0, 1, 3.5), along -z. The pixel's centre runs from -1 to 1 times `kTanHalf`, 0.42, the tangent of half the angle of
+[[view]]. Image rows count down from the top, so y is turned round. `DispatchFor` ([Lesson 55](lesson:55#step-9),
+Step 9) rounds the groups of 8 by 8 up, and `ValidateDispatch` ([Lesson 55](lesson:55#step-11), Step 11) checks
+them against `QueryComputeLimits`.
 
 **The contract.** `"images"` refuses a width that is not twice the height, and 0 samples or bounces, with
-`InvalidArgument`, then makes the picture; `"pipeline"` makes the set (the picture at binding 0, the top level at 2),
+`InvalidArgument`, then makes the picture. `"pipeline"` makes the set (the picture at binding 0, the top level at 2),
 the groups, logged, and the pipeline from `Shaders/box.comp` with the 24 bytes of `Push`. Each frame pushes its index,
 the seed, the samples, the bounces, a weight of 1 and a reset of 1, dispatches, and blits the picture onto the target.
 
 The picture is the target's size, `R8G8B8A8_UNORM`, storage and transfer-source usage, written in `GENERAL`. A
-compute shader writes through a storage image, and with `--window` the target is a swapchain image, made for drawing
-and copying only ([Lesson 37](lesson:37#step-16), Step 16): so the shader writes a picture of the app's own and a blit,
+compute shader writes through a storage image. With `--window`, the target is a swapchain image, made for drawing and
+copying only ([Lesson 37](lesson:37#step-16), Step 16). So the shader writes a picture of the app's own, and a blit,
 `VK_FILTER_NEAREST`, puts it on the target pixel for pixel. Binding 1 waits for Step 14's average. `Push` is the
 README's block, `frame`, `seed`, `samples`, `bounces`, a `float` `weight` and `reset`; the weight and the reset matter
 from Step 14.
 
 `box.comp` starts with the README's first lines and constants, but for the average's binding, `kPi` and the lamp's
-size, which later steps add. Its `Trace(o, d, tmax, out t)` is the one function every ray of the app will use: a query
-from `o` along `d`, opaque, cull mask 0xFF, tMin 0, walked with `rayQueryProceedEXT` until it returns false
-([Lesson 126](lesson:126#step-11), Step 11); nothing committed gives -1 and `t` = `tmax`, else the committed custom
-index and distance. `Describe(index, p)` turns what was met into a `Surface`: the point, its normal into the box, its
-albedo, as the README lists them. `main` traces each pixel's camera ray to 100: the lamp is `kLampLight`, a
-[[surface]] its albedo, nothing black; stored with each channel at most 1, alpha 1.
+size, which later steps add. Its `Trace(o, d, tmax, out t)` is the one function every ray of the app will use. It
+sends a query from `o` along `d`, opaque, cull mask 0xFF, tMin 0, walked with `rayQueryProceedEXT` until it returns
+false ([Lesson 126](lesson:126#step-11), Step 11). Nothing committed gives -1 and `t` = `tmax`; else, the committed
+custom index and distance. `Describe(index, p)` turns what was met into a `Surface`: the point, its normal into the
+box, its albedo, as the README lists them. `main` traces each pixel's camera ray to 100. The lamp is `kLampLight`, a
+[[surface]] its albedo, nothing black, stored with each channel at most 1, alpha 1.
 
 @byhand
 Q: Pixel (165, 95), in the left half?
@@ -536,21 +559,21 @@ uint32_t frameArg = 3u + 65536u * 140u;                    // 9175043: frame 3, 
 `through` is the path's throughput ([Lesson 134](lesson:134#step-1), Step 1), the share it keeps of light that reaches
 it: 1 at the camera's point, times each albedo it leaves. A cosine-weighted bounce has the pdf `cos(theta) / pi`, so
 a matte [[surface]]'s `f x cos(theta) / pdf` is `albedo / pi x cos(theta) / (cos(theta) / pi)`: the albedo
-([Lesson 135](lesson:135#step-2), Step 2). The direction is a point of the unit disc, the square root of a first
-number from its centre and at the angle 2 pi times a second, lifted onto the hemisphere about +z and turned to stand on
-the normal by Duff and others' basis, as Lesson 136's App A did ([Lesson 136](lesson:136#step-12), Step 12). The lamp
-faces down, so a bounce adds its light only if it meets it from below, the direction's y above 0.
+([Lesson 135](lesson:135#step-2), Step 2). The direction is a point of the unit disc: the square root of a first
+number from its centre, at the angle 2 pi times a second. It is lifted onto the hemisphere about +z, then turned to
+stand on the normal by Duff and others' basis, as Lesson 136's App A did ([Lesson 136](lesson:136#step-12),
+Step 12). The lamp faces down, so a bounce adds its light only if it meets it from below, the direction's y above 0.
 
-Each pixel draws its own numbers: Lesson 139's PCG as the README gives it in GLSL, `PixelRng(x, y, width, frame)`, the
-stream of one pixel in one frame ([Lesson 139](lesson:139#step-10), Step 10), with the frame argument the frame's index
-plus 65,536 times the seed. Every ray from a [[surface]] starts at `OffsetRayOrigin(p, n)`
+Each pixel draws its own numbers, by Lesson 139's PCG as the README gives it in GLSL. `PixelRng(x, y, width, frame)`
+gives the stream of one pixel in one frame ([Lesson 139](lesson:139#step-10), Step 10), with the frame argument the
+frame's index plus 65,536 times the seed. Every ray from a [[surface]] starts at `OffsetRayOrigin(p, n)`
 ([Lesson 129](lesson:129#step-8), Step 8), ported to GLSL as Lesson 132's apps port it
 ([Lesson 132](lesson:132#step-12), Step 12), with tMin 0.
 
-**The contract.** Each pixel whose camera ray met a [[surface]] averages `samples` paths: up to `bounces` times, a
-direction about the normal from the offset origin, the throughput times the albedo, a ray to 100; nothing met ends the
-path, the lamp met from below adds the throughput times `kLampLight` and ends it, anything else and the path goes on
-from there. A camera ray that meets the lamp is still `kLampLight`.
+**The contract.** Each pixel whose camera ray met a [[surface]] averages `samples` paths. Up to `bounces` times: a
+direction about the normal from the offset origin, the throughput times the albedo, a ray to 100. Nothing met ends
+the path. The lamp met from below adds the throughput times `kLampLight` and ends it. Anything else and the path
+goes on from there. A camera ray that meets the lamp is still `kLampLight`.
 
 @byhand
 Q: A path leaves the red wall, then the white floor, then meets the lamp from below. What does it add?
@@ -596,10 +619,10 @@ count the lamp.
 - A point on the lamp, uniform over its square: x and z each `-kLampHalf + 2 kLampHalf u`, a number u of its own for
   each, at `kLampHeight`. Its pdf per unit of area is `1 / kLampArea`.
 - The way to it from the offset origin: `toLamp`, its squared length `d2`, its length `d`, its direction `w`.
-- The two cosines: `cos(theta) = n . w` at the [[surface]], and `cos(theta') = w.y` at the lamp, whose normal is -y: the
-  way back, -w, against it. In Part 1 the lamp was above every point and faced it. Here the ceiling around the lamp is
-  above the lamp's face, so `cos(theta')` is below 0 there, and a ball's underside faces away from the lamp, so
-  `cos(theta)` is below 0. Either 0 or below: the lamp lights nothing there.
+- The two cosines: `cos(theta) = n . w` at the [[surface]], and `cos(theta') = w.y` at the lamp, whose normal is -y;
+  the way back, -w, against it. In Part 1 the lamp was above every point and faced it. Here the ceiling around the
+  lamp is above the lamp's face, so `cos(theta')` is below 0 there, and a ball's underside faces away from the lamp,
+  so `cos(theta)` is below 0. Either 0 or below: the lamp lights nothing there.
 - The pdf per unit of solid angle, `d^2 / (cos(theta') x area)`, and the sample, Step 2's:
   `albedo / pi x kLampLight x cos(theta) x cos(theta') x kLampArea / d^2`.
 - The shadow ray, [Lesson 129](lesson:129#step-10)'s (Step 10 there): from the offset origin along `w`, tMax
@@ -659,10 +682,10 @@ Dividing by d^2 and by d differ by one factor of d.
 @end
 
 **Write** in `box.comp`: `kLampHalf`, `kLampHeight` and `kLampArea` as the README gives them; `LampSeen()`, given a
-`Surface` and the stream, the next event's sample; in `main`, `nee` when the pixel's x is at least half the width, the
-next event added on the right before each bounce, and the lamp met by a bounce counted on the left only. Its edge
+`Surface` and the stream, the next event's sample. In `main`: `nee` when the pixel's x is at least half the width,
+the next event added on the right before each bounce, and the lamp met by a bounce counted on the left only. Its edge
 cases: either cosine 0 or below gives 0; the shadow ray from the offset origin, not the point, and its `tmax` short of
-`d`, not 100; `LampSeen` draws two numbers, so it takes the stream `inout`.
+`d`, not 100. `LampSeen` draws two numbers, so it takes the stream `inout`.
 
 @byhand
 Q: Next event estimation in the left half too?
@@ -717,12 +740,12 @@ lit only by bounced light, is black in the preview: kept in the average, it woul
 
 Every frame reads what the frame before wrote. Frame 0 takes the average from `UNDEFINED`, whatever it held; every
 later frame needs a barrier from the compute shader's storage writes to its storage reads and writes,
-`RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25). And the first frame of an average replaces it: the
+`RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25). The first frame of an average replaces it: the
 weight is then 1, but `before + (estimate - before) x 1` is the estimate only when `before` is a small finite number.
 
 **The contract.** `"images"` also makes the average, the target's size, `R32G32B32A32_SFLOAT`, storage, at binding 1.
-Each frame's bounces are 1 before `--preview_frames` and `--bounces` after; its key, of the target's extent and those
-bounces, gives the push's weight and reset, and a reset is logged as `frame K: the average starts over, B bounce(s)`.
+Each frame's bounces are 1 before `--preview_frames` and `--bounces` after. Its key, of the target's extent and those
+bounces, gives the push's weight and reset. A reset is logged as `frame K: the average starts over, B bounce(s)`.
 `box.comp` stores the average, the estimate on a reset, and the average, clamped, in the picture.
 
 @byhand
@@ -735,7 +758,7 @@ A: The ceiling's grain 0.1075, three times the averaged 0.0343 (run a12); 0.0625
 Q: The reset ignored: the average read and [[moved]] by the weight 1, as on any other frame?
 A: All five stages pass, every value the same (run a15): the fresh image held small finite numbers here. From `UNDEFINED` it may hold anything: `before` 1e8 rounds the estimate 0.5 away to 0, and a NaN stays NaN. Checked only by reading.
 Q: No barrier between one frame's writes and the next frame's reads?
-A: All five stages pass, every value the same, and the layer, 1.4.357, with the synchronization checks your framework turns on by default (`--sync_validation`, [Lesson 37](lesson:37#step-14), Step 14), logged nothing (run a17: its block in `renders/appvariants.out` holds no ERROR or WARNING line, as b10's holds its error): the framework waits for each frame's fence before the next frame begins ([Lesson 37](lesson:37#step-19), Step 19), so no two frames' work overlap. Checked only by reading.
+A: All five stages pass, every value the same. The layer, 1.4.357, logged nothing, with the synchronization checks your framework turns on by default (`--sync_validation`, [Lesson 37](lesson:37#step-14), Step 14). Run a17's block in `renders/appvariants.out` holds no ERROR or WARNING line, as b10's holds its error. The layer is silent because the framework waits for each frame's fence before the next frame begins ([Lesson 37](lesson:37#step-19), Step 19), so no two frames' work overlap. Checked only by reading.
 
 **Also required.** The average in 32-bit floats: an 8-bit history stops getting better and drifts
 ([Lesson 138](lesson:138#step-5), Step 5). The key's camera and scene version stay at their defaults: nothing here
@@ -785,28 +808,28 @@ glm::vec3 eye{at.x, 5.f, at.y};                                            // 5 
 float pixelWidth = 4.f / 256.f;                                            // 0.015625: the floor one pixel covers
 ```
 
-Each half sees x and z from -2 to 2 (`kHalfView`), so the columns of lamps, 0.5 apart, are 32 pixels apart, and the
+Each half sees x and z from -2 to 2 (`kHalfView`), so the columns of lamps, 0.5 apart, are 32 pixels apart. The
 checks' regions are places on the floor: the strips under columns 2 and 6, and the floor near the bright lamp of
 fixture 45. The lamps are not in the scene: no ray of this app needs to meet one. The camera looks down on them from
 above, where they are unlit, and the shadow rays stop short of them; a lamp in the scene would stand in the way of
 other lamps' shadow rays.
 
 **The contract.** `"scene"` builds the floor, `MakePlane(8, 1)`, custom index 0, and the ball, `MakeSphere(1, 48, 24)`,
-scaled to 0.2 at the README's three places, custom indices 1 to 3; `"buffers"` checks the size and samples as App A
-and makes the picture; `"pipeline"` the set (the picture at 0, the scene at 1), the groups and the pipeline with the 20
-bytes of `Push`. Each frame pushes its index, the seed, the samples, a count of 0 and a total of 0, dispatches and
-blits.
+scaled to 0.2 at the README's three places, custom indices 1 to 3. `"buffers"` checks the size and samples as App A
+and makes the picture. `"pipeline"` makes the set (the picture at 0, the scene at 1), the groups and the pipeline with
+the 20 bytes of `Push`. Each frame pushes its index, the seed, the samples, a count of 0 and a total of 0, dispatches
+and blits.
 
 `lamps.comp` starts with the README's first lines and constants, but for the struct `Lamp`, the table, the list and
-`kPi`, and has App A's `Trace`. Its `main`: `at`, then a ray from (at.x, 5, at.y) straight down, tMax 10; nothing met,
-black; else the point, its normal (+y for the floor, from `kBalls[index - 1]` for a ball) and its albedo, stored flat
-for now.
+`kPi`, and has App A's `Trace`. Its `main`: `at`, then a ray from (at.x, 5, at.y) straight down, tMax 10. Nothing met
+gives black; else the point, its normal (+y for the floor, from `kBalls[index - 1]` for a ball) and its
+albedo, stored flat for now.
 
 @byhand
 Q: Column 6's centre line, x = 1.25: which edge between pixels of the left half lies under it?
 A: The edge between 207 and 208: (1.25 / 2 + 1) / 2 x 256 = 208. In the right half, the edge between 463 and 464; the check's strip, 454 to 474, is round it.
 Q: Ball 1, at (-1, 0.2, 0.5): where in the left half is its top?
-A: Where four pixels meet, 63 and 64 across, 159 and 160 down: x (-1 / 2 + 1) / 2 x 256 = 64 and y (0.5 / 2 + 1) / 2 x 256 = 160, each the edge between two pixels.
+A: Where four pixels meet, 63 and 64 across, 159 and 160 down. For x, (-1 / 2 + 1) / 2 x 256 = 64 and for y, (0.5 / 2 + 1) / 2 x 256 = 160, each the edge between two pixels.
 Q: The lamps added to the scene?
 A: Each camera ray would meet a lamp's unlit back, and each lamp would block other lamps' shadow rays: a different picture from the one the checks were measured on. No run here made the change: checked only by reading.
 
@@ -827,13 +850,17 @@ Step 10's two lambdas and Step 11's set and blit: which of them change, and how?
 
 ## Step 17 · The lamps' table: slots handed out and taken back {think sim=17}
 
-The lamps, and the table the shader reads them from. [Lesson 41](lesson:41#step-1)'s idea (Step 1 there): the shader
-reads a lamp by its **slot** in one table, bound once, and a list tells it which slots hold the lamps lit now. Every
-frame one column goes out and another lights up. Lesson 41's `BindlessIndexAllocator` decides the slots: `Acquire`
-gives a free slot, or nothing when there is none; `Release` gives one back, and says false if it was not handed out;
-`EndFrame`, once a frame after its last `Release`, lets a slot given back be handed out again once the frames in flight
-have passed ([Lesson 41](lesson:41#step-2), Step 2; the three functions are its Steps 9 to 11). The first two
-frames, worked on the CPU:
+The lamps, and the table the shader reads them from, by [Lesson 41](lesson:41#step-1)'s idea (Step 1 there). The
+shader reads a lamp by its **slot** in one table, bound once, and a list tells it which slots hold the lamps lit now.
+Lesson 41's `BindlessIndexAllocator` decides the slots
+([Lesson 41](lesson:41#step-2), Step 2; the three functions are its Steps 9 to 11):
+
+- `Acquire` gives a free slot, or nothing when there is none.
+- `Release` gives one back, and says false if it was not handed out.
+- `EndFrame`, once a frame after its last `Release`, lets a slot given back be handed out again once the frames in
+  flight have passed.
+
+The first two frames, worked on the CPU:
 
 ```
 Descriptors::BindlessIndexAllocator slots{56u, 1u};      // 56 slots; one given back waits 1 frame
@@ -848,7 +875,7 @@ std::optional<uint32_t> next = slots.Acquire();          // 48: column 6's first
 uint32_t waiting = slots.Pending();                      // 8: slots 0 to 7 wait until frame 1 ends
 ```
 
-Your framework keeps one frame in flight ([Lesson 37](lesson:37#step-19), Step 19), so the allocator is told 1, and the
+Your framework keeps one frame in flight ([Lesson 37](lesson:37#step-19), Step 19), so the allocator is told 1. The
 table holds the lamps lit plus those changed in a frame times 1: 48 + 8 = 56 ([Lesson 41](lesson:41#step-5), Step 5).
 The schedule: frame 0 lights columns 0 to 5; every later frame k puts out column `(k - 1) mod 8`, then lights column
 `(k + 5) mod 8`.
@@ -856,7 +883,7 @@ The schedule: frame 0 lights columns 0 to 5; every later frame k puts out column
 @figure slots
 
 **The contract.** `slots_` is `BindlessIndexAllocator(kLit + kChanged x 1, 1)`. `LightColumn` gives each of a column's
-8 lamps a slot and writes the README's lamp into the table there; `DarkenColumn` gives each slot back; `WriteList`
+8 lamps a slot and writes the README's lamp into the table there. `DarkenColumn` gives each slot back. `WriteList`
 writes every lit fixture's slot, in order, and the running total of their weights over the total. Each frame follows
 the schedule, writes the list, logs `frame K: 48 lamps lit, P slots waiting`, pushes the count and the total, and after
 its `Submit` calls `EndFrame`.
@@ -865,9 +892,9 @@ A lamp with no slot to take ends the frame with `OutOfMemory`, `the lamp table i
 `Release` refuses, with `InvalidArgument`. The table, `slots_.Capacity()` zeroed `Lamp`s, and the list, one
 `LightList`, are host buffers with storage usage, at bindings 2 and 3, logged as `a lamp table of 56 slots for 48
 lamps lit and 8 changed a frame`. The CPU writes both through their mappings, so it flushes them
-([Lesson 16](lesson:16#step-13), Step 13). A lamp put out leaves its bytes in its slot: nothing reads them, since the
-list no longer names the slot. `lamps.comp` reads the table and the list: a pixel right under a lit lamp's square shows
-the lamp's light over its largest channel.
+([Lesson 16](lesson:16#step-13), Step 13). A lamp put out leaves its bytes in its slot. Nothing reads them, since the
+list no longer names the slot. `lamps.comp` reads the table and the list. A pixel right under a lit lamp's square
+shows the lamp's light over its largest channel.
 
 @byhand
 Q: Frame 2 puts out column 1 and lights column 7. Which slots does column 7 take?
@@ -877,7 +904,7 @@ A: Frame 1 finds no slot for lamp 6, column 6's first: `OutOfMemory`, and stage 
 Q: `EndFrame` never called?
 A: No slot given back is handed out again: frame 1 takes 48 to 55, the last never used, and frame 2 finds no slot for lamp 7 (run b10).
 Q: The list taken as slots 0 to 47?
-A: On the last frame it names slots 16 to 23, column 2's, put out, and leaves out 48 to 55, column 6's: the strip under column 2 0.3302, under column 6 0.1817; "The lamps put out are out" and "The lamps lit in recycled slots shine" fail, 3 of 7 (run b08, pictured in Step 7).
+A: On the last frame it names slots 16 to 23, column 2's, put out, and leaves out 48 to 55, column 6's. The strip under column 2 comes out 0.3302, under column 6 0.1817. "The lamps put out are out" and "The lamps lit in recycled slots shine" fail, 3 of 7 (run b08, pictured in Step 7).
 Q: A lamp put out gives its slot back but stays in the list?
 A: Column 2 still shines: 0.3134, 5 of 7 (run b09).
 Q: 0 frames in flight: a slot given back handed out again at once?
@@ -887,7 +914,7 @@ A: All five stages pass, every value the same (run b12): this framework waits fo
 The flush: this GPU's host memory is coherent, so nothing here shows a missing flush; checked only by reading.
 
 **Write** `kFixtures`, `kLit`, `kChanged` and `kNone`, `Lamp`, `LightList`, `FixtureLamp()`, `LightColumn()`,
-`DarkenColumn()` and `WriteList()`, the members `table_`, `list_`, `slots_` and `slotOf_`, the buffers in
+`DarkenColumn()` and `WriteList()`, and the members `table_`, `list_`, `slots_` and `slotOf_`. Add the buffers in
 `"buffers"`, bindings 2 and 3, the frame's schedule, and in `lamps.comp` the table, the list and the lamps drawn.
 
 @details Need a reminder? std::optional
@@ -917,9 +944,9 @@ term comes up `p` of the time and counts `1 / p` times over.
 
 - Uniformly, `p` is `1 / count`: the entry `min(floor(u x count), count - 1)` of the list, for a number u from 0 to
   just under 1. The `min` keeps a u that rounds up to 1 inside the list.
-- The lamp is `table.lamp[list.slot[entry]]`. Inside it, a point uniform over its square, x and z each the centre's
-  plus `(2u - 1) x halfSide`, a number u of its own for each: the pdf `1 / area`, with `area` four times the half side
-  squared, 0.01 for every lamp here.
+- The lamp is `table.lamp[list.slot[entry]]`. Inside it, a point uniform over its square: x and z each the centre's
+  plus `(2u - 1) x halfSide`, a number u of its own for each. The pdf is `1 / area`, with `area` four times the half
+  side squared, 0.01 for every lamp here.
 - The next event, as Step 13: from `OffsetRayOrigin(p, n)`, `d`, `w`, the two cosines (nothing if either is 0 or
   below), the shadow ray to `d x (1 - 1e-4)`, and `albedo / pi x light x cos(theta) x cos(theta') x area / d^2`, now
   over the chance as well.
@@ -928,7 +955,7 @@ term comes up `p` of the time and counts `1 / p` times over.
 @figure choose
 
 One sample, worked on the CPU, at the point under pixel (148, 192), in the region near the bright lamp of fixture 45,
-on the last frame (lamp 45's light (120, 90, 54) from the README's formula):
+on the last frame. Lamp 45's light, (120, 90, 54), is from the README's formula:
 
 ```
 uint32_t count = 48u;                                                  // lamps in the list
@@ -970,8 +997,9 @@ Four times the half side squared.
 takes away.
 @end
 
-**Write** in `lamps.comp`: `kPi`, Lesson 139's PCG and `OffsetRayOrigin()` as in App A; `Choose()`, given a number and
-an `out` chance, the slot of the entry chosen uniformly; and in `main`, in place of Step 16's flat colour, the samples.
+**Write** in `lamps.comp`: `kPi`, Lesson 139's PCG and `OffsetRayOrigin()` as in App A, and `Choose()`. Given a
+number and an `out` chance, it gives the slot of the entry chosen uniformly. In `main`, the samples, in place of
+Step 16's flat colour.
 Its edge cases: the `min` on the entry; a sample whose cosines or shadow ray give nothing goes on to the next
 (`continue`); every sample divided by its own lamp's chance.
 
@@ -998,14 +1026,15 @@ App A's `LampSeen` is most of the loop. Which of its numbers now come from the t
 `lamps.comp`: the right half chooses its lamps in proportion to their power, as [Lesson 137](lesson:137#step-17) drew
 a texel in proportion to its light (Step 17 there).
 
-**The maths, whole.** Each lamp's **weight** is its power as the choice weighs it: its brightness, `0.2126 r + 0.7152 g
-+ 0.0722 b` of its light, times its area. The CPU writes, each frame, the running total of the lit lamps' weights over
-their total, `cdf`, ending at exactly 1, and the total itself as `push.total` (Step 17).
+**The maths, whole.** Each lamp's **weight** is its power as the choice weighs it: its brightness,
+`0.2126 r + 0.7152 g + 0.0722 b` of its light, times its area. The CPU writes, each frame, the running total of the
+lit lamps' weights over their total, `cdf`, ending at exactly 1, and the total itself as `push.total` (Step 17).
 
 - A number u from 0 to just under 1 falls in one step of the running total: the first entry whose `cdf` is above u.
   That entry's lamp is chosen, and the step's width, its weight over the total, is its chance.
-- The first entry above u is found by a binary search: `lo` 0 and `hi` the last entry; while `lo` is below `hi`, `mid`
-  is their mean rounded down; if u is below `cdf[mid]`, `hi` becomes `mid`, else `lo` becomes `mid + 1`. Each pass
+- The first entry above u is found by a binary search. `lo` starts at 0, `hi` at the last entry. While `lo` is
+  below `hi`, `mid` is their mean rounded down. If u is below `cdf[mid]`, `hi` becomes `mid`, else `lo` becomes
+  `mid + 1`. Each pass
   halves the range, so 48 entries take at most 6.
 - Divided by its own chance, a bright lamp, chosen often, counts little each time; a dim one, chosen rarely, much. Every
   lamp's term is still averaged once over: the two halves agree on the mean, and differ in grain.
@@ -1061,10 +1090,10 @@ Each pass at least halves the entries left; how many halvings bring 48 to 1?
 6: 48, 24, 12, 6, 3, 2, 1. Some numbers take 5.
 @end
 
-**Write** in `lamps.comp`: `Choose()` given whether to choose by power, uniformly as before or by the search, the
-chance the lamp's `weight` over `push.total`; and `byPower` in `main` when the pixel's x is at least half the width.
-Its edge cases: the chance read from the table's lamp at the slot of entry `lo`; u exactly on a step goes to the next
-entry; the last `cdf` is 1, so every u below 1 finds an entry.
+**Write** in `lamps.comp`: `Choose()`, given whether to choose by power, uniformly as before or by the search, the
+chance the lamp's `weight` over `push.total`. In `main`, `byPower` when the pixel's x is at least half the width.
+Its edge cases: the chance read from the table's lamp at the slot of entry `lo`, and u exactly on a step goes to the
+next entry. The last `cdf` is 1, so every u below 1 finds an entry.
 
 @byhand
 Q: The right half's lamps chosen uniformly too?
@@ -1072,7 +1101,7 @@ A: Its grain 0.2052: "Lamps chosen by power leave less grain" fails, 6 of 7 (run
 Q: Chosen by power, but divided by `1 / count`?
 A: The bright lamp, chosen far more often than 1 time in 48, counts each time as if it were that rare: the region near it 0.9994, nearly white, 4 of 7 (run b02).
 Q: The running totals not divided by the total?
-A: They end at 8.25, and every u below 1 falls in one of the first five entries, fixtures 0, 3, 4, 5 and 6 of row 0, far from the region: 0.0121, 4 of 7 (run b03).
+A: They end at 8.25, and every u below 1 falls in one of the first five entries: fixtures 0, 3, 4, 5 and 6 of row 0, far from the region. The region comes out 0.0121, 4 of 7 (run b03).
 Q: The left half's lamps chosen by power too?
 A: Its grain 0.1084: "Lamps chosen uniformly leave more grain" fails, 6 of 7 (run b13).
 
