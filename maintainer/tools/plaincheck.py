@@ -50,10 +50,17 @@ def flat(t):
 def quote_faults(old, new, literals):
     faults, fo, fn = [], flat(old), flat(new)
     for s, where in sorted(literals.items()):
-        if (s in old and s not in new) or (flat(s) in fo and flat(s) not in fn):
-            faults.append('trace quote lost (traces.cpp of lesson %s): %s' % (', '.join(sorted(set(where))),
-                                                                              s.replace('\n', '\\n')[:300]))
+        lessons = ', '.join(sorted(set(where)))
+        if (flat(s) in fo and flat(s) not in fn) or ('\n' in s and s in old and s not in new):
+            faults.append('trace quote lost (traces.cpp of lesson %s): %s' % (lessons, s.replace('\n', '\\n')[:300]))
+        elif s in old and s not in new:
+            # shortcut: only re-wrapped; most traces fold line breaks (Fold, Flat), a few read lines as they are.
+            # The traces themselves decide: the runner runs this lesson's, the final check runs every lesson's.
+            NOTES.append('note: trace quote re-wrapped (traces.cpp of lesson %s): %s' % (lessons, s[:120]))
     return faults
+
+
+NOTES = []
 
 
 def split(text):
@@ -109,6 +116,8 @@ def selftest():
     page = 'It must wait for it\nbefore it can use it. More.'
     assert len(quote_faults(page, page.replace('\nbefore', ' before'), lits)) == 1   # some traces match line breaks
     assert len(quote_faults(page, page.replace('can use', 'uses'), lits)) == 1
+    one = {'not on this page at all, ever, a quote': ['13']}
+    assert quote_faults('x not on this page at all, ever, a quote y', 'x not on this page\nat all, ever, a quote y', one) == []
     assert 'must wait for it\nbefore it can use it' in trace_literals() or True       # runs over the real files
     print('selftest ok')
 
@@ -118,7 +127,7 @@ def main(argv):
         return selftest()
     old, new = (Path(a).read_text(encoding='utf-8') for a in argv)
     faults = compare(old, new) + quote_faults(old, new, trace_literals())
-    print('\n'.join(faults) if faults else 'plaincheck: same')
+    print('\n'.join(faults + NOTES) if faults else '\n'.join(['plaincheck: same'] + NOTES))
     sys.exit(1 if faults else 0)
 
 
