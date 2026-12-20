@@ -80,10 +80,10 @@ its faces, inside it.</p></details>
 
   20 of 20 passing.</code></pre></div>
 <p>The shader binding table, laid out by the device's own rules: its limits read, the regions planned, the plan checked
-at its real address, each group's handle written into its record, the regions handed to the trace. Measured first, on
+at its real address. Each group's handle written into its record, the regions handed to the trace. Measured first, on
 the course's GPU: Lesson 114's three arrows, each drawn by the hit group its instance's record offset names, then the
 table changed one way at a time. Then <code>ShaderBindingTable.cpp</code>, in four steps.</p>
-<p><strong>Time:</strong> about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+<p><strong>Time:</strong> about two and a half hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each
 tested.</p>
 <div class="fig"><!-- diagram:l123-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -184,8 +184,8 @@ address". Both quotes are Vulkan-Docs 1.4.357's (<a href="renders/123/spec.out">
 <div class="bite" id="step-2" data-title="Step 2 · Measured: the table as planned">
 <h3><span class="num">Step 2</span>Measured: the table as planned</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Lesson 114's three arrows through Lesson 120's camera and sky: five groups (ray generation, the sky miss, and three
-triangles hit groups that colour red, green and blue), the <span class="no-term">instances</span> at record offsets 0, 1 and 2, and the table
+<p>Lesson 114's three arrows through Lesson 120's camera and sky. Five groups: ray generation, the sky miss, and three
+triangles hit groups that colour red, green and blue. The <span class="no-term">instances</span> at record offsets 0, 1 and 2, and the table
 laid out by the rules. <a href="renders/123/measure123.cpp"><code>renders/measure123.cpp</code></a>, run by <a href="renders/123/make.py"><code>renders/make.py</code></a>, measured it with validation layer 1.4.357
 on lavapipe (llvmpipe, a software GPU), as <code>make.py</code>'s first lines say. <a href="renders/123/make.out"><code>renders/make.out</code></a> has the results it printed,
 and <a href="renders/123/words.out"><code>renders/words.out</code></a> the specification's words for each rule the layer named. Its messenger answers <code>VK_FALSE</code> and
@@ -242,16 +242,16 @@ hit region at 64, three records of 32, to byte 160. The 276 arrow pixels are 93 
   <line x1="488.0" y1="182" x2="488.0" y2="116" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l123-doubled)"/>
   <text x="496.0" y="188" text-anchor="start" font-size="11" fill="#2D3748">offset 2 reads byte 192: past the end</text>
 </svg></div>
-<p>Traced at twice the stride, the record offsets count in steps of 64: the second arrow read the third record and came
-out blue, all 90 of its pixels; the third read at byte 192 of the table, 32 past its end, and its 93 pixels went to
+<p>Traced at twice the stride, the record offsets count in steps of 64. The second arrow read the third record and came
+out blue, all 90 of its pixels. The third read at byte 192 of the table, 32 past its end, and its 93 pixels went to
 the sky. What lies there is not defined; this GPU ran no hit group for it. The layer reported the region running
 past its buffer, <code>VUID-VkStridedDeviceAddressRegionKHR-size-04631</code>. One description of the <span class="no-term">layout</span>, used to write
 the table and to trace it, keeps the two strides the same.</p>
 <details><summary>Deeper: what the layer said of the doubled stride</summary><p>The hit region the trace was given starts at byte 64 of the table and is 192 bytes long. The buffer is 192 bytes too,
-and the table sits inside it (16 bytes in, in that run), so the region runs out of it: "The
-pHitShaderBindingTable-&gt;size (192) - 1 does not fit in any buffer", against the rule "all addresses between
-deviceAddress and deviceAddress + size - 1 must be in the buffer device address range of the same buffer" (layer
-1.4.357, its whole message in <a href="renders/123/full.out"><code>renders/full.out</code></a>; the addresses in it are that run's).</p></details>
+and the table sits inside it (16 bytes in, in that run), so the region runs out of it. The layer
+said "The pHitShaderBindingTable-&gt;size (192) - 1 does not fit in any buffer". The region broke the rule "all addresses
+between deviceAddress and deviceAddress + size - 1 must be in the buffer device address range of the same buffer".
+The layer was 1.4.357; its whole message is in <a href="renders/123/full.out"><code>renders/full.out</code></a>, and the addresses in it are that run's.</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: three rules the picture does not show</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -334,16 +334,16 @@ drew the right picture.</p>
   <text x="20" y="168" text-anchor="start" font-size="11" fill="#2D3748">Left in the table: the front half of handles 0 and 1, all of handle 2. A record&#x27;s handle is not whole.</text>
 </svg></div>
 <p>A stride of 16 is a multiple of this GPU's handle alignment, so no stride rule forbids it, and the layer has no VUID
-for it; but each 32-byte handle, written 16 bytes after the one before, covers that one's back half. The specification
+for it. But each 32-byte handle, written 16 bytes after the one before, covers that one's back half. The specification
 forbids that in its text only (Deeper). The hit region's size is 64, to the end of the last handle, so the overlap is
 the only mistake measured. The picture was right and the layer reported no error; why was not measured, and nothing
-promises it on another GPU. Filling refuses two groups or more written closer
-together than a handle, and takes one group alone (<a href="renders/123/cases.out"><code>renders/cases.out</code></a>, case 7).</p>
+promises it on another GPU. Filling refuses two groups or more written closer together than a handle, and takes one
+group alone (<a href="renders/123/cases.out"><code>renders/cases.out</code></a>, case 7).</p>
 <details><summary>Deeper: the specification&#x27;s words, and the region&#x27;s size</summary><p>"Each entry in the shader binding table consists of shaderGroupHandleSize bytes of data", as
-<code>vkGetRayTracingShaderGroupHandlesKHR</code> gave them or all zeros, and "The application must organize the contents of the
+<code>vkGetRayTracingShaderGroupHandlesKHR</code> gave them or all zeros. And "The application must organize the contents of the
 shader binding table's memory in a way that application of the indexing rules will lead to correct records"
-(Vulkan-Docs 1.4.357, <a href="renders/123/spec.out"><code>renders/spec.out</code></a>). Three records of 16 would be 48 bytes, and the last handle, bytes 32 to 63
-of the region, would break "All data accessed must be less than pHitShaderBindingTable-&gt;size bytes from the base
+(Vulkan-Docs 1.4.357, <a href="renders/123/spec.out"><code>renders/spec.out</code></a>). Three records of 16 would be 48 bytes. The last handle, bytes 32 to 63 of
+the region, would break "All data accessed must be less than pHitShaderBindingTable-&gt;size bytes from the base
 address" as well.</p></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · What the framework decides</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
@@ -351,7 +351,7 @@ address" as well.</p></details>
 <div class="bite" id="step-6" data-title="Step 6 · What the framework decides">
 <h3><span class="num">Step 6</span>What the framework decides</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The framework reads the limits and turns a planned region into what the trace takes (Step 8), plans the table
+<p>The framework reads the limits and turns a planned region into what the trace takes (Step 8). It plans the table
 (Step 9), checks the plan at the table's real address (Step 10) and fills it (Step 11).</p>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
@@ -380,7 +380,7 @@ address" as well.</p></details>
 </table>
 <p>The file's functions go in the module's namespace, <code>FRG::RayTracing</code>, which <code>ShaderBindingTable.hpp</code> declares them
 in. The file starts with the module's <code>Pch.hpp</code>, then <code>RayTracing/ShaderBindingTable.hpp</code>, and needs no <code>using
-namespace</code> line: it uses only its own module's types, Vulkan's and the standard library's.</p>
+namespace</code> line. It uses only types from its own module, Vulkan and the standard library.</p>
 <p><code>ShaderBindingTable.hpp</code> is given, with <code>SbtLimits</code>, <code>SbtRegion</code>, <code>SbtLayout</code>, <code>HitRecordIndex</code> (written there: it is
 <code>constexpr</code>) and the sentences <code>ValidateSbt</code> gives. Run <code>TestEngine.bat 123</code> before writing anything. One test passes,
 the formula's; 19 wait:</p>
@@ -455,8 +455,8 @@ VkStridedDeviceAddressRegionKHR c = StridedRegion(callable, 0x10000);   // c: 0,
 </code></pre>
 <p><strong>The contract.</strong> <code>QuerySbtLimits</code> returns the device's <code>shaderGroupHandleSize</code>, <code>shaderGroupHandleAlignment</code>,
 <code>shaderGroupBaseAlignment</code> and <code>maxShaderGroupStride</code>, each in its field. <code>StridedRegion</code> returns the table's address
-plus the region's offset, its stride and its size; a region of size 0 gives three zeros (an unused region's address
-is "zero if the region is unused": Vulkan-Docs 1.4.357, <a href="renders/123/spec.out"><code>renders/spec.out</code></a>).</p>
+plus the region's offset, its stride and its size. A region of size 0 gives three zeros: an unused region's address
+is "zero if the region is unused" (Vulkan-Docs 1.4.357, <a href="renders/123/spec.out"><code>renders/spec.out</code></a>).</p>
 <p><strong>Also required.</strong> <code>StridedRegion</code> is <code>noexcept</code>, as the header declares it. Without it, cl (MSVC 19.51) refuses the
 definition: "error C2382: 'FRG::RayTracing::StridedRegion': redefinition; different exception specifications"
 (<a href="renders/123/mutations.out"><code>renders/mutations.out</code></a>, "8 strided: noexcept dropped (does not build)"). Step 9 rounds sizes up to multiples of the
@@ -615,7 +615,7 @@ std::vector&lt;std::string&gt; off = ValidateSbt(plan, course, 0x10010);
 </code></pre>
 <p>The empty callable region gets no sentence: it has no address to judge (Step 8).</p>
 <p><strong>The contract.</strong> Every rule the plan breaks at <code>tableAddress</code>, one header sentence each, region by region in the
-regions' order, then ray generation's size; a handle size of 0 gives only "shaderGroupHandleSize is 0: the limits were
+regions' order, then ray generation's size. A handle size of 0 gives only "shaderGroupHandleSize is 0: the limits were
 never read".</p>
 <p>Each case changes the trace's <code>plan</code> (or the limits) one way, placed at <code>0x10000</code> unless the row says otherwise:</p>
 <table>
@@ -666,12 +666,16 @@ never read".</p>
 </table>
 <p>The check knows no buffer, so it asks Step 3's rule of the table: a region ending past <code>totalSize</code> is said, one ending
 exactly there is not.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version stops at the first sentence. What does <code>off</code> hold?</p><details><summary>The answer</summary><p>One sentence, the ray generation region's. A reader fixes it and is told about the miss region next time.</p></details></li><li><p><code>PlanSbt(course, 1, 1, 0)</code> with ray generation's stride 16, the hit stride 40 and the hit size 400, at <code>0x10010</code>. How many sentences, and in what order?</p><details><summary>The answer</summary><p>Six: the ray generation, miss and hit regions 16 bytes past; the hit stride 40 not a multiple; "the hit region ends at byte 464, past the table's 96"; the ray generation size 32 not its stride 16.</p></details></li><li><p>A version takes the remainder of the region's offset alone, not of the table's address plus it. What does <code>off</code> hold?</p><details><summary>The answer</summary><p>Nothing: every planned offset is a multiple of 32. Step 4's three VUIDs go unsaid.</p></details></li><li><p>A version says a region is past the table when its end is at <code>totalSize</code> or beyond. What does <code>placed</code> hold?</p><details><summary>The answer</summary><p>"the hit region ends at byte 160, past the table's 160 (VUID-VkStridedDeviceAddressRegionKHR-size-04631)": the hit region ends exactly where the table does.</p></details></li></ol></div>
-<details><summary>Deeper: what the check cannot judge</summary><p><code>ValidateSbt</code> knows no buffer and no <span class="no-term">instance</span>, so three kinds of rule of the same command are not its to judge:
-that each region's address comes from a buffer made with <code>VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR</code> (VUIDs 03681,
-03684, 03688 and 03692); that a stride is no larger than that buffer
-(<code>VUID-VkStridedDeviceAddressRegionKHR-size-04632</code>); and Step 1's rule that every record a ray reads lies within its
-region's size, which depends on the <span class="no-term">instances</span>' record offsets. The layer named 04631 for Step 3's region, a rule
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version stops at the first sentence. What does <code>off</code> hold?</p><details><summary>The answer</summary><p>One sentence, the ray generation region's. A reader fixes it and is told about the miss region next time.</p></details></li><li><p><code>PlanSbt(course, 1, 1, 0)</code> with ray generation's stride 16, the hit stride 40 and the hit size 400, at <code>0x10010</code>. How many sentences, and in what order?</p><details><summary>The answer</summary><p>Six. The ray generation, miss and hit regions 16 bytes past; the hit stride 40 not a multiple. Then "the hit region ends at byte 464, past the table's 96"; the ray generation size 32 not its stride 16.</p></details></li><li><p>A version takes the remainder of the region's offset alone, not of the table's address plus it. What does <code>off</code> hold?</p><details><summary>The answer</summary><p>Nothing: every planned offset is a multiple of 32. Step 4's three VUIDs go unsaid.</p></details></li><li><p>A version says a region is past the table when its end is at <code>totalSize</code> or beyond. What does <code>placed</code> hold?</p><details><summary>The answer</summary><p>"the hit region ends at byte 160, past the table's 160 (VUID-VkStridedDeviceAddressRegionKHR-size-04631)": the hit region ends exactly where the table does.</p></details></li></ol></div>
+<details><summary>Deeper: what the check cannot judge</summary><p><code>ValidateSbt</code> knows no buffer and no <span class="no-term">instance</span>, so three kinds of rule of the same command are not its to judge:</p>
+<ul>
+<li>that each region's address comes from a buffer made with <code>VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR</code> (VUIDs
+  03681, 03684, 03688 and 03692)</li>
+<li>that a stride is no larger than that buffer (<code>VUID-VkStridedDeviceAddressRegionKHR-size-04632</code>)</li>
+<li>Step 1's rule that every record a ray reads lies within its region's size, which depends on the <span class="no-term">instances</span>'
+  record offsets.</li>
+</ul>
+<p>The layer named 04631 for Step 3's region, a rule
 about the buffer; for that region the check says it ends past the table (case 3 in <a href="renders/123/cases.out"><code>renders/cases.out</code></a>).</p></details>
 <p><strong>Also required.</strong> Every sentence is the header's, word for word, with its numbers: the tests compare whole strings.</p>
 <p><strong>Write</strong> <code>ValidateSbt</code>.</p>
@@ -748,9 +752,13 @@ bool filled = FillSbt(table, plan, course, handles, 0, miss, hit, callable);   /
 <p><strong>The contract.</strong> Each listed group's <code>handleSize</code> bytes go to record k of its region, at the region's offset plus k
 strides, and nothing else is written; true. False, with not one byte written, when any record cannot be: every
 question is asked of every record before the first write.</p>
-<p>The refusals, on <code>small = PlanSbt(course, 1, 2, 0)</code> (raygen {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 64}, total
-128), a 128-byte table, <code>handles</code> as above, ray generation group 0, <code>miss</code> {1} and <code>hit</code> {3, 2} unless the row says
-otherwise:</p>
+<p>Unless a row says otherwise, the refusals use:</p>
+<ul>
+<li><code>small = PlanSbt(course, 1, 2, 0)</code> (raygen {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 64}, total 128)</li>
+<li>a 128-byte table</li>
+<li><code>handles</code> as above</li>
+<li>ray generation group 0, <code>miss</code> {1} and <code>hit</code> {3, 2}</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -812,7 +820,7 @@ otherwise:</p>
 </tr>
 </tbody>
 </table>
-<p>In every false row, the table is still all 0 afterwards.</p>
+<p>In every false row, the table stays all 0.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>In the trace, which bytes does hit record 1 cover, and which group's handle is there?</p><details><summary>The answer</summary><p>Bytes 176 to 207, at 128 plus one stride of 48: group 2's, every byte 33.</p></details></li><li><p>A version writes record k at the region's offset plus k handle sizes, not k strides. Where does hit record 1 go in the trace?</p><details><summary>The answer</summary><p>Bytes 160 to 191: over record 0's own data and the first half of record 1's handle, so bytes 192 to 207 stay 0. The test "Filling writes each group's handle into its record" fails.</p></details></li><li><p>A version writes each record as soon as it is checked. What does the first row leave in the table?</p><details><summary>The answer</summary><p>Group 0's handle at bytes 0 to 31, group 1's at 32 to 63 and group 3's at 64 to 95, then false: the caller cannot tell which records are right.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Do the offsets in <code>size_t</code> or <code>VkDeviceSize</code>, not <code>uint32_t</code>: a record's place is a stride times an
 index, plus an offset. No test's table comes near 32 bits, so this is checked only by reading.</p>
@@ -887,8 +895,8 @@ TestEngine.bat 123 upto
 elsewhere they are skipped, and say why.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/123/mutations.py"><code>renders/mutations.py</code></a> makes 45 small changes to the <span class="no-term">reference</span> engine's code for this lesson, each breaking one
 rule of one step, and <a href="renders/123/mutations.out"><code>renders/mutations.out</code></a> says which test caught each. Here they caught 42: 39 as a failed test,
-and three, each a division by an alignment of 0, by crashing the test "An alignment of 0 is taken as 1" (Step 9, By
-hand); the run stops there: "5 of 20 passing.   14 not run: the run stopped at the crash." Two more are refused by
+and three by crashing the test "An alignment of 0 is taken as 1" (Step 9, By hand). Each of the three is a division
+by an alignment of 0, and the run stops there: "5 of 20 passing.   14 not run: the run stopped at the crash." Two more are refused by
 cl, with error C2382: <code>StridedRegion</code> and <code>PlanSbt</code> defined without the <code>noexcept</code> their header declares. The one
 missed gives an empty region a stride of 0: nothing reads it.</p></details>
 <div class="box"><span class="box-title">At work</span><p>A renderer's table has a hit record for each geometry of each instance, and more for each kind of ray: Lesson 124 lays

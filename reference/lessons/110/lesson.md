@@ -16,12 +16,12 @@ what a shader printed. Before you open a hint, say where in a printf message the
 
 @outcome
 A count of what the CPU records for one frame, driven by the CPU and driven by the GPU. Measured first, on the course's
-GPU: Lesson 93's scene, each mesh given a material of its own, recorded both ways, every command counted as it was
-recorded, the two pictures compared; the CPU-driven way unsorted; and the scene a hundred times over. Then
+GPU: Lesson 93's scene, each mesh given its own material, recorded both ways. Every command is counted as it is
+recorded, and the two pictures compared; then the CPU-driven way unsorted, and the scene a hundred times over. Then
 `CommandTally.cpp`: the tally, the CPU-driven recording and its sort, and the GPU-driven recording. 13 tests, none of
 which needs a GPU.
 
-**Time:** about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each
+**Time:** about ninety minutes. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -103,7 +103,7 @@ of the 31 pairs), so a bind is skipped only 3 times in 32; sorted, 29 times. The
 
 ## Step 4 · Measured: a hundred times the scene {background}
 
-Both ways again, every object copied a hundred times at its place: 6400 objects, 3200 visible:
+Both ways again, every object copied a hundred times at its place (6400 objects, 3200 visible):
 
 @terminal renders/make.out 13-20
 
@@ -113,7 +113,7 @@ CPU-driven, 6406 commands: 6 binds, and 2 for each of 3200 objects. GPU-driven, 
 [[instances]]. Times are not measured: on the course's GPU the driver itself runs on the CPU, so they would stand for
 no other machine.
 
-The layer (the SDK's 1.4.357) reported no error in any of the five runs; synchronization validation was off. The
+The layer (the SDK's 1.4.357) reported no error in the five runs; synchronization validation was off. The
 program's messenger hears errors only and returns `VK_FALSE`, so a reported call would have gone on:
 
 @terminal renders/make.out 21-22
@@ -131,10 +131,10 @@ and how it sorts (Step 8), and what the GPU-driven recording holds (Step 9).
 |---|---|---|
 | `frg/src/Profiling/CommandTally.cpp` (new) | the tally; the CPU-driven recording and its sort; the GPU-driven recording | 7 to 9 |
 
-`frg/include/Profiling/CommandTally.hpp` is given. `CmdOp` is the six kinds of command; `RecordedCmd` one command, its
-kind `op` and a number `arg`: the material bound, the bytes pushed, the instances drawn, the workgroups dispatched, or
-the draws in an indirect draw. `ObjectDraw` is one visible object, its `object`, `material` and `mesh` numbers;
-`CommandTally` seven counters that start at 0.
+`frg/include/Profiling/CommandTally.hpp` is given. `CmdOp` is the six kinds of command. `RecordedCmd` is one command,
+its kind `op` and a number `arg`: the material bound, the bytes pushed, the instances drawn, the workgroups
+dispatched, or the draws in an indirect draw. `ObjectDraw` is one visible object, its `object`, `material` and `mesh`
+numbers; `CommandTally` seven counters that start at 0.
 
 All of it is in `namespace FRG::Profiling`, where the new file's functions go too. The file starts as every `.cpp` of
 FRG does: the module's `Pch.hpp`, then its own header. Run `TestEngine.bat 110` from the `frg` folder before writing
@@ -219,9 +219,10 @@ std::vector<ObjectDraw> s = SortForState(four);   // s: objects 3, 7, 9, 2: mate
                                                   //    order given; four is unchanged
 ```
 
-**The contract.** `RecordCpuDriven`: for each object in order, when nothing is bound yet or its material is not the one
-bound, a `BindPipeline` then a `BindDescriptors`, both with the material as `arg`; then a `PushConstants` of
-`pushBytes` and a `Draw` of 1. `SortForState` returns the objects stably sorted by material, then mesh.
+**The contract.** `RecordCpuDriven` takes each object in order. When nothing is bound yet or its material is not the
+one bound, it records a `BindPipeline` then a `BindDescriptors`, both with the material as `arg`. Then a
+`PushConstants` of `pushBytes` and a `Draw` of 1. `SortForState` returns the objects stably sorted by material, then
+mesh.
 
 Further cases, each a test's:
 
@@ -241,7 +242,7 @@ Q: A comparison of the mesh first, then the material. The third row?
 A: Objects 3, 0, 1, 2, of materials 0, 1, 0, 1: 4 pipeline binds, where 2 is right. "Material comes before mesh in the sort" fails ("sort: mesh first").
 
 **Also required.** `SortForState` takes its list by value: it sorts its own copy and returns it, and the caller's list
-is left as it was.
+is unchanged.
 
 @details Need a reminder? std::stable_sort and a lambda
 `std::stable_sort(v.begin(), v.end(), before)` (`<algorithm>`) sorts `v` in place; `before(a, b)` returns true when
@@ -348,8 +349,8 @@ least one test.
 @end
 
 @box At work
-A renderer that [[moves]] to GPU-driven drawing measures the recording before and after: the commands, as here, and on
-the machines it ships for, the time the recording takes, which is what the count stands for.
+A renderer that [[moves]] to GPU-driven drawing measures the recording before and after: the commands, as here. On the
+machines it ships for, it measures the time the recording takes too, which is what the count stands for.
 @end
 
 # Where this shows up next

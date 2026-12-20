@@ -18,11 +18,11 @@ hint, say what `r² + z²` must be for a direction to be one long.
 Two apps of yours on your framework, and `RunApps` checks both. App A, **twins**, draws one small scene twice in every
 frame: on the left through a ray tracing [[pipeline]], on the right **inline**, by one compute shader with ray queries.
 A third shader compares the two [[views]] pixel by pixel, and a GPU timer times both ways. App B, **divergence**,
-traces the same 65,536 rays twice, once in order and once shuffled among the lanes, and draws how many different
+traces the same 65,536 rays twice, once in order and once shuffled among the lanes. It draws how many different
 branches each subgroup had to take: the price an inline shader pays for branching. First, a program in plain Vulkan
 measures one scene both ways.
 
-**Time:** about four and a half hours: ten minutes of warm-up, forty of reading with measurements, then twelve steps
+**Time:** about four and a half hours. Ten minutes of warm-up, forty of reading with measurements, then twelve steps
 over two apps, each run.
 
 @figure route
@@ -35,20 +35,20 @@ over two apps, each run.
 
 **What it is for.** A ray that meets something must run some code: colour the point, ask whether the light reaches it.
 Lessons 119 to 123 built one way to choose that code, the ray tracing [[pipeline]]: shaders in groups, and a binding
-table of records, one group's [[handle]] in each, from which a hit or a miss picks the record to run
-([Lesson 123](lesson:123#step-1), Step 1). Lesson 126 built the other way, the **ray query**: an ordinary compute
-shader starts one with `rayQueryInitializeEXT`, walks it through the scene with `rayQueryProceedEXT` until that returns
-false, then reads what it **committed**, the hit it kept, if any ([Lesson 126](lesson:126#step-11), Step 11). Asked
-from inside the shader like that, tracing is called **inline**: there is no table and no other shader, and what the
-table chose, the shader chooses with `if`.
+table of records, one group's [[handle]] in each. A hit or a miss picks the record to run from that table
+([Lesson 123](lesson:123#step-1), Step 1). Lesson 126 built the other way, the **ray query**. An ordinary compute
+shader starts one with `rayQueryInitializeEXT` and walks it through the scene with `rayQueryProceedEXT` until that
+returns false. Then it reads what it **committed**, the hit it kept, if any ([Lesson 126](lesson:126#step-11),
+Step 11). Asked from inside the shader like that, tracing is called **inline**: there is no table and no other shader,
+and what the table chose, the shader chooses with `if`.
 
 **Where it sits.** The figure shows each piece of a [[pipeline]] and the line of an inline shader that does its work:
 
 @figure mapping
 
 **One scene, by numbers.** Steps 1 to 4 trace one scene both ways with a program in plain Vulkan. Two [[instances]] of
-Lesson 114's arrow, each a bottom level of two geometries, the head and the shaft, and a backdrop behind them that asks,
-at each point, whether anything lies between it and a light at (0.8, 0.6, 2.0). The [[pipeline]] has seven stages: a
+Lesson 114's arrow, each a bottom level of two geometries, the head and the shaft. Behind them, a backdrop asks, at
+each point, whether anything lies between it and a light at (0.8, 0.6, 2.0). The [[pipeline]] has seven stages: a
 ray generation shader, a sky miss and a shadow miss, and closest-hit shaders for the head, the shaft, the backdrop
 (which traces the shadow ray) and the shadow. Its table holds one ray generation, two miss and six hit records. Inline,
 one compute shader does all of it, `renders/part1/shader.comp`.
@@ -86,9 +86,9 @@ structures, make the same decisions, whichever code makes them.
 
 ## Step 3 · Measured: the time to make each, and to run it {background}
 
-The same program times both ways, three sets of eighteen runs, each on a device made afresh: the time to make each
-way's shader modules and [[pipeline]] (the table included) on the CPU's clock, and one frame's time on the GPU, from
-timestamps around the trace or the dispatch. The order alternates: odd runs make the [[pipeline]] first, even runs the
+The same program times both ways, three sets of eighteen runs, each on a device made afresh. On the CPU's clock it
+times making each way's shader modules and [[pipeline]] (the table included). On the GPU it times one frame, from
+timestamps around the trace or the dispatch. The order alternates. Odd runs make the [[pipeline]] first, even runs the
 inline way (`renders/timing.out`; the first set's first six runs, then what the sets came to):
 
 @terminal renders/timing.out 1-7
@@ -96,13 +96,13 @@ inline way (`renders/timing.out`; the first set's first six runs, then what the 
 @terminal renders/timing.out 20-25
 
 Which way was made faster depends on the order more than on the way. In the first set, each way was made faster second
-than first, in every run: the [[pipeline]] in 4.1 to 5.3 ms against 9.7 to 14.6, the inline way in 3.3 to 4.7 against
-8.6 to 9.5. So in every run of all three sets, the way made second was the faster one. A comparison that always makes
+than first, in every run. The [[pipeline]] took 4.1 to 5.3 ms against 9.7 to 14.6, the inline way 3.3 to 4.7 against
+8.6 to 9.5. So in every run of all three sets, the way made second was faster. A comparison that always makes
 the same one first measures the order as well as the way, which is why the order alternates. A frame took 43.73 to
 62.45 ms inline and 57.99 to 91.90 through the [[pipeline]] in the first set, and inline was the faster in all 18 runs
 of each set. Each of those frames is the first its device ran, and on this GPU a first frame is far slower than the
-next: App A's log (run [[reference]]-a) gives the [[pipeline]] 139.062 ms and inline 108.979 ms in its first frame,
-and 4.564 and 5.051 ms in its second: there the [[pipeline]] was the faster.
+next. App A's log (run [[reference]]-a) gives the [[pipeline]] 139.062 ms and inline 108.979 ms in its first frame,
+and 4.564 and 5.051 ms in its second, where the [[pipeline]] was the faster.
 
 These are a CPU's times: lavapipe runs every shader on the CPU, its times change from run to run, and they say nothing
 of a GPU's. On a real GPU the way to know is the same measurement, timestamps around the work, on that GPU. They were
@@ -111,14 +111,19 @@ measured on 18 December 2026, in one run of the program, with no other measureme
 @figure when
 
 When each way is the better one was not measured here: the times above are a CPU's. Microsoft's announcement of the
-same two ways in Direct3D (DXR Tier 1.1, the DirectX Developer Blog, 6 November 2019) advises that "very minimal shading
-complexity and/or very few shaders might run better with inline raytracing", that "scenarios with many complex shaders
-will run better with dynamic-shader-based raytracing", and that developers "need to test real content to find the right
-balance among tools". So inline suits work already in a compute or fragment shader whose hits need few branches:
-shadows, ambient occlusion, this lesson's scene. A second ray from a hit is no reason for a [[pipeline]]: inline it is a
-function call. A [[pipeline]] earns its pieces when hits need many different shaders, hundreds of materials chosen by
-the table instead of one shader with a branch for each, or when the any-hit, intersection and callable stages are
-wanted.
+same two ways in Direct3D (DXR Tier 1.1, the DirectX Developer Blog, 6 November 2019) advises:
+
+- "very minimal shading complexity and/or very few shaders might run better with inline raytracing";
+- "scenarios with many complex shaders will run better with dynamic-shader-based raytracing";
+- developers "need to test real content to find the right balance among tools".
+
+So inline suits work already in a compute or fragment shader whose hits need few branches: shadows, ambient occlusion,
+this lesson's scene. A second ray from a hit is no reason for a [[pipeline]]: inline it is a function call. A
+[[pipeline]] earns its pieces when:
+
+- hits need many different shaders, hundreds of materials chosen by the table instead of one shader with a branch for
+  each; or
+- the any-hit, intersection and callable stages are wanted.
 
 ## Step 4 · Measured: a branch on the wrong index, and the two queries changed {background}
 
@@ -136,10 +141,10 @@ Then each query's flags and range, one change at a time, against the inline fram
 
 The camera's query ended at its first hit changed 94 pixels, among them (40, 37): the arrow's red, (230, 51, 51), as
 written, the backdrop's lit grey, (153, 153, 153), changed. There the walk met the backdrop before the arrow in front of
-it, and stopped: "Unless the ray was traced with the TerminateOnFirstHitKHR ray flag, the implementation must track the
-closest confirmed hit until all geometries have been tested and either confirmed or dropped" (Vulkan-Docs 1.4.357,
-"Ray Closest Hit Determination"). A camera needs the closest. The shadow
-query from a `tmin` of 0 met the backdrop it starts on at 260 pixels, 66 of them in the lit region. Without its
+it, and stopped. The specification says: "Unless the ray was traced with the TerminateOnFirstHitKHR ray flag, the
+implementation must track the closest confirmed hit until all geometries have been tested and either confirmed or
+dropped" (Vulkan-Docs 1.4.357, "Ray Closest Hit Determination"). A camera needs the closest. The shadow query from a
+`tmin` of 0 met the backdrop it starts on at 260 pixels, 66 of them in the lit region. Without its
 first-hit flag the shadow query changed nothing: any hit means shadow, so the flag saves work and cannot change the
 answer. Nor did a shadow query that goes on past the light: here nothing lies beyond it.
 
@@ -150,10 +155,10 @@ Now two apps of yours do it again where you can watch it. Both build their accel
 one's.
 
 **App A, twins.** A checkered floor and three balls, red, gold and blue, in a low sun, drawn twice in every frame. The
-left [[view]] through a ray tracing [[pipeline]], as Lesson 120 made one: a ray generation shader, a miss shader for the
-sky and one for shadows, a hit group for the floor and one for the balls, and a binding table of five records. The
-right [[view]] inline: one compute shader. A third shader, the **panel**, puts the [[views]] side by side, counts the
-pixels where they differ, and shows the last frame's count in a tile, green for 0. A GPU timer,
+left [[view]] through a ray tracing [[pipeline]], as Lesson 120 made one. It has a ray generation shader, a miss shader
+for the sky and one for shadows, a hit group for the floor and one for the balls, and a binding table of five records.
+The right [[view]] inline: one compute shader. A third shader, the **panel**, puts the [[views]] side by side, counts
+the pixels where they differ, and shows the last frame's count in a tile, green for 0. A GPU timer,
 [Lesson 80](lesson:80)'s, times the trace and the dispatch, and two bars show the last frame's times.
 
 @figure twins
@@ -181,8 +186,8 @@ the model's.
 ## Step 6 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the course's reference framework in
-place of yours (`renders/appvariants.out`: what `RunApps` said, then the app's own log lines, each VUID the layer named,
-and, for App A, the colours at the foot of each bar and in the tile). A run named a.. changes App A, b.. App B. A
+place of yours. `renders/appvariants.out` holds what `RunApps` said, then the app's own log lines, each VUID the layer
+named, and, for App A, the colours at the foot of each bar and in the tile. A run named a.. changes App A, b.. App B. A
 mistake shows in one of three places:
 
 - **stage 3**, before the app runs: the shader lacks an instruction a check looks for;
@@ -253,10 +258,14 @@ where the course makes random numbers its subject; App B's shuffle uses the CPU'
 | b16 | 127 | the striped ball's bands the other way round | stage 5, 8 of 9 | white where green belongs |
 | b17 | 63 | each ballot asks which lanes do not take the branch | stage 5, 7 of 9 | the left heat map bright: 4.04 branches in order, 5.00 shuffled |
 
-There is no run b10. The eight that pass: the first-hit flags (a06, a17) save work and change no answer; the panel
-comparing a [[view]] with itself (a09) sees the same [[views]] anyway; a recursion depth of 1 and shadow rays that run
-the hit shaders (a14, a15) break rules the layer did not report, and this GPU drew right; every lane adding (b08) shows
-only in the log; and two shuffles that are permutations but not Fisher and Yates' (b11, b13) still trace every ray once.
+There is no run b10. The eight that pass:
+
+- the first-hit flags (a06, a17) save work and change no answer;
+- the panel comparing a [[view]] with itself (a09) sees the same [[views]] anyway;
+- a recursion depth of 1 and shadow rays that run the hit shaders (a14, a15) break rules the layer did not report,
+  and this GPU drew right;
+- every lane adding (b08) shows only in the log;
+- two shuffles that are permutations but not Fisher and Yates' (b11, b13) still trace every ray once.
 @end
 
 # Part 2 · Where the code goes
@@ -268,14 +277,14 @@ only in the log; and two shuffles that are permutations but not Fisher and Yates
 | `Apps/127a/Source/` (new) | `main.cpp`, `Twins.hpp`, `Twins.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/shadow.rmiss`, `Shaders/floor.rchit`, `Shaders/ball.rchit`, `Shaders/inline.comp`, `Shaders/panel.comp` | 8 to 14 |
 | `Apps/127b/Source/` (new) | `main.cpp`, `Divergence.hpp`, `Divergence.cpp`, `Shaders/divergence.comp` | 15 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Both READMEs give the shaders' first lines: the bindings and push constants are the
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. Both READMEs give the shaders' first lines: the bindings and push constants are the
 contract between a shader and its app. App A's README gives every number both ways use, since the panel compares them
 to the last bit. The checks read the shaders' instructions and the captured picture's pixels, not your names:
 the function and member names on this page are the answer's, and yours may differ.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37#step-11), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and
+([Lesson 37](lesson:37#step-11), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and
 submits one frame, and `main.cpp` is the one line that runs it. App A also uses [Lesson 119](lesson:119)'s
 `RtPipelineBuilder`, [Lesson 123](lesson:123)'s binding table functions and [Lesson 80](lesson:80)'s `GpuTimer`; App B,
 [Lesson 63](lesson:63)'s ballots and `Common::CpuRandom`, the CPU's repeatable random numbers.
@@ -289,7 +298,7 @@ submits one frame, and `main.cpp` is the one line that runs it. App A also uses 
 
 ## Step 8 · App A: the app, and a device that can trace both ways {quick sim=8}
 
-App A's first form runs: it checks the target's size, makes a device that can trace both ways, and clears each frame
+App A's first form runs. It checks the target's size and makes a device that can trace both ways. It clears each frame
 to the strip's dark grey, (0.07, 0.08, 0.10), `kStrip` in the answer, until the [[views]] draw (Steps 11 and 12):
 
 ```
@@ -304,21 +313,24 @@ half the width plus 74, with `InvalidArgument`, before any device; otherwise `vi
 makes a device that computes, with the four extensions and four features below. Each frame clears the whole target to
 `kStrip`, leaves it in `FinalLayout()`, and submits once.
 
-Why 16 and 74: each [[view]] must be a multiple of the compute shaders' group of 8 (Step 12's dispatch), and the strip
-under the [[views]] needs 74 rows: the bars and the tile fill its rows 14 to 59 (Step 13), and 14 more stay
-empty below. The extensions: `VK_KHR_ray_tracing_pipeline`
-(the [[pipeline]] and its trace), `VK_KHR_ray_query` (the queries), `VK_KHR_acceleration_structure` (what both trace)
-and `VK_KHR_deferred_host_operations`, which it requires. An extension enabled is not its feature on: the features are
-`rayTracingPipeline`, `rayQuery`, `accelerationStructure` and Vulkan 1.2's `bufferDeviceAddress`. A `DeviceFeatureSet`
-asks for each with `RequireExtension` and `Require` ([Lesson 06](lesson:6#step-16), Step 16); Lesson 126's Step 8 made
-the same device without the [[pipeline]]'s pair. The target is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
-from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`, the layout `vkCmdClearColorImage` writes in, then to `FinalLayout()`.
+Why 16 and 74: each [[view]] must be a multiple of the compute shaders' group of 8 (Step 12's dispatch). The strip
+under the [[views]] needs 74 rows: the bars and the tile fill its rows 14 to 59 (Step 13), and 14 more stay empty
+below. The extensions: `VK_KHR_ray_tracing_pipeline` (the [[pipeline]] and its trace), `VK_KHR_ray_query` (the
+queries), `VK_KHR_acceleration_structure` (what both trace) and `VK_KHR_deferred_host_operations`, which it requires.
+An extension enabled is not its feature on: the features are `rayTracingPipeline`, `rayQuery`, `accelerationStructure`
+and Vulkan 1.2's `bufferDeviceAddress`. A `DeviceFeatureSet` asks for each with `RequireExtension` and `Require`
+([Lesson 06](lesson:6#step-16), Step 16); Lesson 126's Step 8 made the same device without the [[pipeline]]'s pair. The
+target is transitioned ([Lesson 26](lesson:26#step-14), Step 14) from `UNDEFINED` to `TRANSFER_DST_OPTIMAL`, the
+layout `vkCmdClearColorImage` writes in, then to `FinalLayout()`.
 
 **Also required.** The class `Apps::Twins`, final, in `Source/Twins.hpp` and `Source/Twins.cpp`, `main.cpp` only running
 it through `FRG::Framework::Run` ([Lesson 37](lesson:37#step-21), Step 21). The checks run at 640 x 400, which fits, so
 the size test is checked only by reading. Each feature was measured left out in an earlier lesson, and each time
-stage 4 stopped: `accelerationStructure` and `bufferDeviceAddress` by Lesson 115 (its runs a08 and a11),
-`rayTracingPipeline` by Lesson 120 (Step 8), `rayQuery` by Lesson 126 (its run a19).
+stage 4 stopped:
+
+- `accelerationStructure` and `bufferDeviceAddress` by Lesson 115 (its runs a08 and a11);
+- `rayTracingPipeline` by Lesson 120 (Step 8);
+- `rayQuery` by Lesson 126 (its run a19).
 
 **Write** `main.cpp`, `Twins.hpp` and `Twins.cpp`.
 
@@ -353,9 +365,12 @@ A transform is read from the right, as matrices apply to a point: the unit spher
 [[moved]] to the centre. The last column holds the move alone: both ways will read a ball's centre from it.
 
 **The contract.** `"scene"` builds a bottom level of `Common::MakePlane(1, 1)` and one of
-`Common::MakeSphere(1, 48, 24)`, then a top level of four records in the README's order: the floor scaled by 12, custom
-index 0, offset 0; ball k of the README's table scaled by its radius and [[moved]] to its centre, custom index k + 1,
-offset 1. It logs `the scene: a floor and 3 balls, a top level of N bytes`; a failed build is `Setup`'s error.
+`Common::MakeSphere(1, 48, 24)`, then a top level of four records in the README's order:
+
+- the floor scaled by 12, custom index 0, offset 0;
+- ball k of the README's table scaled by its radius and [[moved]] to its centre, custom index k + 1, offset 1.
+
+It logs `the scene: a floor and 3 balls, a top level of N bytes`; a failed build is `Setup`'s error.
 
 The tools are older lessons': a bottom level is [Lesson 118](lesson:118#step-10)'s `BuildBottomLevel` (Step 10) of
 [Lesson 114](lesson:114#step-8)'s `DescribeTriangles` (Step 8), after `ValidateTriangles`; a record is
@@ -444,13 +459,13 @@ A: `toSun` is (0, 0.5, -0.866): straight ahead, 30 degrees up, so the shadows fa
 Q: The floor's facing, its normal straight up?
 A: 0.5, the sun's y, whatever the azimuth. A light square in the sun is (0.80, 0.78, 0.72) × (0.25 + 0.75 × 0.5), bytes 128 124 115 (the spec's floor in the sun); in shadow the ambient quarter, 51 50 46.
 Q: The shadow ray traced with miss index 0, the sky's?
-A: The shadow rays that meet nothing run the sky's shader, which writes a colour into a payload that is a number: `shadowed` is not 0 afterwards, and every point comes out in shadow, 9 of 13 (run a13). The specification forbids it: "The ray payload for a shader invoked by a ray tracing command must be the same structure for all shader stages using the payload for that ray" (Vulkan-Docs 1.4.357, "Ray Tracing Pipeline Interface"). The layer did not report it; what comes out is undefined, and this is what this GPU drew.
+A: The shadow rays that meet nothing run the sky's shader, which writes a colour into a payload that is a number. So `shadowed` is not 0 afterwards, and every point comes out in shadow, 9 of 13 (run a13). The specification forbids it: "The ray payload for a shader invoked by a ray tracing command must be the same structure for all shader stages using the payload for that ray" (Vulkan-Docs 1.4.357, "Ray Tracing Pipeline Interface"). The layer did not report it; what comes out is undefined, and this is what this GPU drew.
 Q: The [[pipeline]] made with a recursion depth of 1?
-A: All five stages pass, and the layer says nothing (run a14). It breaks the rule that a trace "must not cause a shader call instruction to be executed from a shader invocation with a recursion depth greater than the value of maxPipelineRayRecursionDepth used to create the bound ray tracing pipeline" (`VUID-vkCmdTraceRaysKHR-maxPipelineRayRecursionDepth-03679`, Vulkan-Docs 1.4.357), as Lesson 120's run a16 did; no run here can show it: checked only by reading.
+A: All five stages pass, and the layer says nothing (run a14). It breaks the rule that a trace "must not cause a shader call instruction to be executed from a shader invocation with a recursion depth greater than the value of maxPipelineRayRecursionDepth used to create the bound ray tracing pipeline" (`VUID-vkCmdTraceRaysKHR-maxPipelineRayRecursionDepth-03679`, Vulkan-Docs 1.4.357), as Lesson 120's run a16 did. No run here can show it: checked only by reading.
 Q: The push constant range for the ray generation stage, not closest hit?
-A: Stage 4: the layer reports at `vkCreateRayTracingPipelinesKHR` that the closest-hit shader uses push constants the pipeline layout does not give it (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07987`), once for each hit shader; FRG's messenger lets the call go on, and the run fails at its end on the count of 2 errors (run a16).
+A: Stage 4: the layer reports at `vkCreateRayTracingPipelinesKHR` that the closest-hit shader uses push constants the pipeline layout does not give it (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07987`), once for each hit shader. FRG's messenger lets the call go on, and the run fails at its end on the count of 2 errors (run a16).
 Q: The shadow ray without `gl_RayFlagsTerminateOnFirstHitEXT`, or without `gl_RayFlagsSkipClosestHitShaderEXT`?
-A: All five stages pass either way (runs a17 and a15). Any hit means shadow, so the first-hit flag only saves work. Without skip closest hit, the hit shaders run inside the shadow ray, at depth 2, with a colour for a payload that is a number, and trace again: the shaders that second trace invokes are at depth 3, one deeper than the [[pipeline]] was made for: two rules broken that the layer did not report, and this GPU drew the same picture. Both flags are checked only by reading.
+A: All five stages pass either way (runs a17 and a15). Any hit means shadow, so the first-hit flag only saves work. Without skip closest hit, the hit shaders run inside the shadow ray, at depth 2, with a colour for a payload that is a number, and trace again. The shaders that second trace invokes are at depth 3, one deeper than the [[pipeline]] was made for. In all, that breaks two rules the layer did not report, and this GPU drew the same picture. Both flags are checked only by reading.
 
 **Also required.** The shaders' first lines and constants exactly as the README gives them: the panel (Step 13)
 compares this [[view]] with the inline one bit for bit. `ball.rchit` reads a ball's centre from `gl_ObjectToWorldEXT[3]`
@@ -460,9 +475,14 @@ and the point from `gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT * gl_HitTEXT`
 `toSun_`.
 
 @details Deeper: traceRayEXT's eleven arguments
-In order: the top level, the ray flags, the cull mask, the record offset and the record stride, the miss index, the
-origin, the least distance, the direction, the greatest distance, and the location of the payload this ray carries. The
-camera's: `gl_RayFlagsOpaqueEXT`, `0xFF`, 0, 0, miss index 0, the eye (0, 1.3, 4), 0.001, the direction, 100,
+In order:
+
+- the top level, the ray flags, the cull mask;
+- the record offset and the record stride, the miss index;
+- the origin, the least distance, the direction, the greatest distance;
+- the location of the payload this ray carries.
+
+The camera's: `gl_RayFlagsOpaqueEXT`, `0xFF`, 0, 0, miss index 0, the eye (0, 1.3, 4), 0.001, the direction, 100,
 location 0. The shadow ray's: opaque, first hit and skip closest hit, `0xFF`, 0, 0, miss index 1, the point, 0.001,
 `toSun`, 100, location 1.
 @end
@@ -498,11 +518,11 @@ VkDeviceAddress start = RayTracing::AlignUp(0x10010u, limits.baseAlignment);   /
 ```
 
 The three numbers are lavapipe's (`renders/make.out`, line 4; `QuerySbtLimits` reads them, Lesson 123, Step 8). A
-buffer's address need not be a multiple of 32, so the buffer is made `baseAlignment` bytes larger than the table, and
+buffer's address need not be a multiple of 32. So the buffer is made `baseAlignment` bytes larger than the table, and
 the table starts at its address rounded up with `AlignUp` ([Lesson 114](lesson:114#step-10), Step 10).
 
-**The contract.** A step of `Setup` makes, checks and fills the table as "The pipeline's way" lists it (miss records:
-groups 1 and 2; hit records: 3 and 4), and logs
+**The contract.** A step of `Setup` makes, checks and fills the table as "The pipeline's way" lists it (miss
+records groups 1 and 2, hit records 3 and 4), and logs
 `the binding table: 160 bytes; miss records at 32, hit records at 96, 32 bytes apart`. Each frame traces n by n rays
 into the [[view]] and blits it to the target's left half.
 
@@ -515,14 +535,14 @@ returns a `VkResult`, which `Core::Call` turns into a `Result`.
 Q: The miss records in the other order, shadow then sky?
 A: The camera's rays run the shadow's miss shader and the shadow rays the sky's, each writing into another ray's payload: the sky is lost and every point is in shadow, 8 of 13 (run a12). The same rule of the specification as Step 10's miss index 0; the layer did not report it.
 Q: The hit records in the other order?
-A: The floor and the balls are drawn by each other's hit shaders, 8 of 13 (run a11): the floor comes out black on this GPU, since the balls' shader reads its table of colours at custom index 0 less 1, outside it.
+A: The floor and the balls are drawn by each other's hit shaders, 8 of 13 (run a11). The floor comes out black on this GPU, since the balls' shader reads its table of colours at custom index 0 less 1, outside it.
 Q: A buffer whose address is 0x1001F?
 A: The table starts at 0x10020, one byte in; at 0x10001 it would start 31 bytes in. 32 bytes more than the table always leave room.
 Q: A table not on a multiple of `baseAlignment`?
 A: "pRayGenShaderBindingTable->deviceAddress must be a multiple of VkPhysicalDeviceRayTracingPipelinePropertiesKHR::shaderGroupBaseAlignment" (`VUID-vkCmdTraceRaysKHR-pRayGenShaderBindingTable-03682`). [Lesson 123](lesson:123#step-4), Step 4 measured a table placed 16 bytes off. No run of Step 6 does it here.
 
 **Also required.** The [[view]] in `GENERAL` while the shader writes it, then `TRANSFER_SRC_OPTIMAL` for the blit, and
-a barrier from the target's clear to the blit; no run of Step 6 gets these wrong, so they are checked only by reading.
+a barrier from the target's clear to the blit. No run of Step 6 gets these wrong, so they are checked only by reading.
 Step 13 replaces the blit.
 
 **Write** `MakeTable`, its step and members, and the frame's trace and blit.
@@ -602,13 +622,21 @@ Step 9: the last column of a ball's transform is its move alone.
 0.6: the blue ball's centre is (1.05, 0.6, 0.35). Its colour is `kBalls[3 - 1]`.
 @end
 
-**Write** `inline.comp` as the README declares it, and the app's side. Its edge cases: the sky's branch reads nothing of
-a hit, since there is none; a ball's normal from its centre to the point, the floor's straight up; the shadow query
-from the point with tmin 0.001, walked, lit only when it commits nothing; facing 0 or less is 0, with no second query.
-The app's side is the README's "The inline way": the inline [[view]], binding 2, a compute [[pipeline]] by
-`ComputePipelineBuilder` ([Lesson 21](lesson:21) made it; [Lesson 55](lesson:55#step-12), Step 12, finished it), the
-dispatch checked by `ValidateDispatch` ([Lesson 55](lesson:55#step-9), Steps 9 to 11; a problem: `NotSupported`), and
-in each frame, after the trace, the dispatch and a second blit, to (n, 0):
+**Write** `inline.comp` as the README declares it, and the app's side. Its edge cases:
+
+- the sky's branch reads nothing of a hit, since there is none;
+- a ball's normal from its centre to the point, the floor's straight up;
+- the shadow query from the point with tmin 0.001, walked, lit only when it commits nothing;
+- facing 0 or less is 0, with no second query.
+
+The app's side is the README's "The inline way":
+
+- the inline [[view]], binding 2;
+- a compute [[pipeline]] by `ComputePipelineBuilder` ([Lesson 21](lesson:21) made it;
+  [Lesson 55](lesson:55#step-12), Step 12, finished it);
+- the dispatch checked by `ValidateDispatch` ([Lesson 55](lesson:55#step-9), Steps 9 to 11; a problem is
+  `NotSupported`);
+- in each frame, after the trace, the dispatch and a second blit, to (n, 0):
 
 ```
 Pipelines::DispatchSize groups = Pipelines::DispatchFor({320u, 320u, 1u}, {8u, 8u, 1u});   // 40 x 40 x 1: one lane a pixel
@@ -616,7 +644,7 @@ Pipelines::DispatchSize groups = Pipelines::DispatchFor({320u, 320u, 1u}, {8u, 8
 
 @byhand
 Q: The floor told from a ball by `rayQueryGetIntersectionInstanceIdEXT`, the [[instance]]'s place in the top level?
-A: Here each [[instance]]'s place is its custom index, so the picture would be the same (reasoned, not measured); stage 3 is what stops it: "The inline [[view]] tells the floor from a ball by the custom index", 1 of 2 (run a01).
+A: Here each [[instance]]'s place is its custom index, so the picture would be the same (reasoned, not measured). Stage 3 is what stops it: "The inline [[view]] tells the floor from a ball by the custom index", 1 of 2 (run a01).
 Q: The camera's query never walked?
 A: It commits nothing, and the whole [[view]] is sky: 60,220 pixels differ, 8 of 13 (run a02).
 Q: The camera's query ended at its first hit?
@@ -647,8 +675,8 @@ passes; the strip is still one colour, so the tile and the two bars fail: 10 of 
 
 ## Step 13 · The panel: the views compared, and the picture {think sim=13}
 
-`Source/Shaders/panel.comp`, new, makes the app's picture: dispatched over the whole target, it copies the two
-[[views]] side by side, counts the pixels where they differ, and draws the strip under them: the two bars, empty for
+`Source/Shaders/panel.comp`, new, makes the app's picture. Dispatched over the whole target, it copies the two
+[[views]] side by side and counts the pixels where they differ. It draws the strip under them: the two bars, empty for
 now, and a tile that shows the **last frame's** count. The strip's numbers, at the checks' size:
 
 ```
@@ -659,19 +687,19 @@ int least = std::max(4, int(0.001f * float(length)));       // 4: a time near 0 
 glm::vec3 same{0.20f, 0.75f, 0.35f};                        // the tile for a count of 0: bytes 51 191 89
 ```
 
-The panel adds 1 with `atomicAdd` for each differing pixel into a buffer, and the
-CPU reads it after the frame. A number read after a frame can only be drawn in a later one, so the tile shows the last
-frame's count, passed back in the push constants; before the first count it is the bars' empty grey, **track**. The
-framework waits for each frame before the next begins (one frame in flight, [Lesson 37](lesson:37#step-19), Step 19),
-so at the start of `ExecuteIteration` the last frame's count is final.
+The panel adds 1 with `atomicAdd` for each differing pixel into a buffer, and the CPU reads it after the frame. A
+number read after a frame can only be drawn in a later one, so the tile shows the last frame's count, passed back in
+the push constants. Before the first count it is the bars' empty grey, **track**. The framework waits for each frame
+before the next begins (one frame in flight, [Lesson 37](lesson:37#step-19), Step 19), so at the start of
+`ExecuteIteration` the last frame's count is final.
 
 **The contract.** `panel.comp` draws the picture and counts each pixel where the [[views]] differ; the app reads the
 last frame's count before it clears it, and logs `N pixels differ` each frame after the first. The shader, the images,
 the set and the frame's order: the README's "The panel and the picture" and "The timer and every frame" (the timer
 is Step 14's).
 
-The barriers: the trace wrote one [[view]] at the ray tracing stage and the dispatch the other at the compute stage,
-so one memory barrier goes from both stages' storage writes to the compute shader's reads and writes. The fill is a
+The barriers: the trace wrote one [[view]] at the ray tracing stage, and the dispatch the other at the compute stage.
+So one memory barrier goes from both stages' storage writes to the compute shader's reads and writes. The fill is a
 clear, which the panel's atomics must follow: a barrier from `VK_PIPELINE_STAGE_2_CLEAR_BIT` to the compute shader.
 The host's read is `RecordHostReadBarrier` ([Lesson 26](lesson:26#step-15), Step 15), and the CPU reads after
 `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13).
@@ -727,9 +755,14 @@ std::vector<std::string> problems =
 frame times them. A way's bar shows its time only when its region and the frame's came back and `ValidateTimings`
 finds nothing; otherwise it is red. The log lines and the order: the README's "The timer and every frame".
 
-The tools are Lesson 80's: `QueryTimestampProperties` (Step 8; on this GPU 1 ns a tick and 64 valid bits), `Create`,
-`Reset`, `Begin` and `End` (Step 9), `Read` (Step 10: each region's nanoseconds, or nothing when its queries are not
-both available) and `ValidateTimings` (Step 11). A query must be reset before every write, so `Reset` comes first.
+The tools are Lesson 80's:
+
+- `QueryTimestampProperties` (Step 8; on this GPU 1 ns a tick and 64 valid bits);
+- `Create`, `Reset`, `Begin` and `End` (Step 9);
+- `Read` (Step 10: each region's nanoseconds, or nothing when its queries are not both available);
+- `ValidateTimings` (Step 11).
+
+A query must be reset before every write, so `Reset` comes first.
 
 The bars' lengths change from frame to frame (Step 3), so no check reads a length, only the colour at each bar's foot.
 
@@ -739,8 +772,7 @@ A: Stage 4: the layer reports "query not reset" for each of the six queries (`VU
 Q: Region 1's `End` before its `Begin`?
 A: The difference wraps, `ValidateTimings` calls it longer than the frame, and the upper bar is red, 12 of 13 (run a18).
 Q: The same, and `ValidateTimings` left out?
-A: The log says `the pipeline 18446744073704.148 ms`, the wrapped difference; the inline bar, a share of that, shrinks to its least, 4 pixels (Step 13's arithmetic), so its foot reads track,
-(51, 51, 56), and "The inline dispatch was timed" fails, 12 of 13 (run a22).
+A: The log says `the pipeline 18446744073704.148 ms`, the wrapped difference. The inline bar, a share of that, shrinks to its least, 4 pixels (Step 13's arithmetic). So its foot reads track, (51, 51, 56), and "The inline dispatch was timed" fails, 12 of 13 (run a22).
 Q: Region 2 never ended?
 A: Its second query never comes back: the lower bar is red, 12 of 13 (run a19).
 Q: Region 0 never ended?
@@ -780,9 +812,9 @@ bool same = ops == (Devices::SubgroupOp::Basic | Devices::SubgroupOp::Ballot);  
 ```
 
 **The contract.** `"layout"` refuses a target that is not square or whose width is not a multiple of 16, with
-`InvalidArgument`; otherwise `view_` is half the width. `"device"` is Lesson 126's App A's: compute, the extensions for
-structures and queries and the one they require, `accelerationStructure`, `rayQuery`, `bufferDeviceAddress`; no
-[[pipeline]] extension. `"subgroups"` reads `VkPhysicalDeviceSubgroupProperties` and refuses, with `NotSupported`, a GPU
+`InvalidArgument`; otherwise `view_` is half the width. `"device"` is as in Lesson 126's App A: compute, the
+extensions for structures and queries and the one they require, `accelerationStructure`, `rayQuery`,
+`bufferDeviceAddress`; no [[pipeline]] extension. `"subgroups"` reads `VkPhysicalDeviceSubgroupProperties` and refuses, with `NotSupported`, a GPU
 without subgroup operations in compute shaders or without basic and ballot; it logs `subgroups: N lanes`. Each frame
 clears the target to magenta, (1, 0, 1).
 
@@ -817,7 +849,7 @@ writes.
 
 ## Step 16 · The scene {quick sim=16}
 
-The floor and the three balls of App B's README, built as App A's Step 9, with one number each: the custom index, 0
+The floor and the three balls of App B's README, built as App A's Step 9. One number each, the custom index: 0
 the floor, 1 the matte ball, 2 the striped, 3 the mirror. There is no [[pipeline]], so no binding table offset: the
 shader turns each custom index into a branch, the index plus 1, and the sky is branch 0.
 
@@ -829,9 +861,12 @@ uint32_t customIndex = 3u;                                  // the third ball
 uint32_t branch = customIndex + 1u;                         // 4: the shader's mirror case
 ```
 
-**The contract.** `"scene"` builds the same two bottom levels as App A, and a top level of four records: the floor
-scaled by 12, custom index 0; ball k scaled by its radius and [[moved]] to its centre, custom index k + 1. It logs
-`the scene: a floor and 3 balls, a top level of N bytes`.
+**The contract.** `"scene"` builds the same two bottom levels as App A, and a top level of four records:
+
+- the floor scaled by 12, custom index 0;
+- ball k scaled by its radius and [[moved]] to its centre, custom index k + 1.
+
+It logs `the scene: a floor and 3 balls, a top level of N bytes`.
 
 **Write** `BuildScene`, its step and its three members.
 
@@ -857,9 +892,9 @@ seed gives the same numbers on every machine and compiler, unlike the standard l
 the C++ standard leaves to each library. The GPU's random numbers are [Lesson 139](lesson:139)'s.
 
 **The contract.** The constructor declares `--seed` (default 127) with `AddOption`. `"shuffle"` fills a vector of the
-n² rays, 0 to n² - 1, shuffles it with Fisher and Yates' method and `CpuRandom(seed)`, `Below(i + 1)` from the last
-place down, logs `the shuffle: 65536 rays, seed 127; the first lane traces ray 17692`, and keeps it in a `HostBuffer`
-with the storage buffer usage, named `"shuffle"`.
+n² rays, 0 to n² - 1. It shuffles them with Fisher and Yates' method and `CpuRandom(seed)`, `Below(i + 1)` from the
+last place down. It logs `the shuffle: 65536 rays, seed 127; the first lane traces ray 17692`, and keeps them in
+a `HostBuffer` with the storage buffer usage, named `"shuffle"`.
 
 **Also required.** Exactly that method: `Below(i)` never leaves a ray in its own place, and swapping each place with any
 place, from the first up, favours some orders over others. Both are still permutations, so the picture cannot tell:
@@ -929,9 +964,14 @@ sky".
 @end
 
 **Write** `divergence.comp` as the README declares it, without the ballot's extension and the counts for now, and the
-app's side. Its edge cases: the camera through the home pixel, not the lane's; the store at home plus the side's
-offset; a ball's normal from its centre, the floor's up; the mirror's second query from the point with tmin 0.001. The
-app's side is the README's "The frame" without the counts (Step 19): the picture, the set's bindings 0 to 2, the
+app's side. Its edge cases:
+
+- the camera through the home pixel, not the lane's;
+- the store at home plus the side's offset;
+- a ball's normal from its centre, the floor's up;
+- the mirror's second query from the point with tmin 0.001.
+
+The app's side is the README's "The frame" without the counts (Step 19): the picture, the set's bindings 0 to 2, the
 dispatch of 2n by n, logged `the dispatch: 64 x 32 groups of 8 x 8, 131072 rays`, and the frame's clear to magenta.
 
 @byhand
@@ -1057,14 +1097,13 @@ your GPU the two ways will take other times, and that is the measurement this le
 
 App A's README suggests `--frames 30`, which logs the times of twenty-nine frames (a frame's times are read at the
 start of the next), and `--sun_azimuth -20`, which brings the shadows towards you; neither was run here. App B:
-`--seed 1` deals the
-rays another way: the right picture is the same and its heat map another confetti. The in-order mean stays 1.04,
-since that half never reads the shuffle, and the shuffled one is 24,001 branches for seed 127's 24,035, still 2.93
-(run [[reference]]-b-seed-1).
+`--seed 1` deals the rays another way. The right picture is the same and its heat map another confetti. The in-order
+mean stays 1.04, since that half never reads the shuffle, and the shuffled one is 24,001 branches for seed 127's
+24,035, still 2.93 (run [[reference]]-b-seed-1).
 
 @box At work
 Renderers use both. Shadows, ambient occlusion and reflections that only need what was hit can be traced inline, from
-the compute or fragment shaders the frame already runs; path tracers and scenes of many materials keep a [[pipeline]]
+the compute or fragment shaders the frame already runs. Path tracers and scenes of many materials keep a [[pipeline]]
 and its table. App B counts one reason: inline, a subgroup runs every branch any of its lanes takes, and a shader with
 hundreds of materials has hundreds of branches. The choice is measured, on the GPUs that will run it, with timestamps
 around both ways.

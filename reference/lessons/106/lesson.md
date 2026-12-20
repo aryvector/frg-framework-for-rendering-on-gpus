@@ -15,13 +15,13 @@ where the frame shows one. Before you open a hint, say what a cast to an integer
 # Before you start
 
 @outcome
-Uploading only what changed in a scene the GPU reads, to every copy that needs it: which objects each frame slot's copy
-is missing, the copy ranges that bring it up to date, and a check of those ranges. Measured first, on the course's GPU:
-six frames of sixteen moving objects with two frames in flight, the copies drawn every frame; the same with every slot
-cleared when one uploads; and one copy command whose regions overlap. Then `SceneUpdate.cpp`: the tracker's bits, the
-uploads, and their checks.
+Uploading only what changed in a scene the GPU reads, to every copy that needs it. You track which objects each frame
+slot's copy is missing, make the copy ranges that bring it up to date, and check them. Measured first, on the course's
+GPU: six frames of sixteen moving objects with two frames in flight, the copies drawn every frame. The same with every
+slot cleared when one uploads, and one copy command whose regions overlap. Then `SceneUpdate.cpp`: the tracker's bits,
+the uploads, and their checks.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -35,7 +35,7 @@ uploads, and their checks.
 object's number. Objects move every frame. With a thousand objects of which a few dozen [[moved]], copying all thousand
 records again wastes the copy; only the changed ones need to go.
 
-**Where it sits.** [Lesson 36](lesson:36#step-4)'s frame loop uses two *frame slots* in turn, so the GPU may still read
+**Where it sits.** [Lesson 36](lesson:36#step-4)'s frame loop uses two *frame slots* in turn. So the GPU may still read
 the scene for frame k while the CPU prepares frame k + 1: two frames are *in flight* ([Lesson 37](lesson:37#step-1)).
 Anything the GPU reads for a frame therefore exists once for each slot ([Lesson 37](lesson:37#step-2), Step 2): two
 copies of the scene buffer. New data reaches a copy through a *staging buffer* ([Lesson 15](lesson:15#step-1)): a buffer
@@ -77,8 +77,8 @@ synchronization validation off, as the layer has it by default; "the layer: noth
 
 @terminal renders/make.out 1-20
 
-Every frame right. A third of the objects move each frame, so a slot misses two frames' worth, about two thirds: merged
-across one clean object, a range covers nearly everything, 1472 bytes where the whole scene every frame is 1536; not
+Every frame right. A third of the objects move each frame, so a slot misses two frames' worth, about two thirds. Merged
+across one clean object, a range covers nearly everything: 1472 bytes, where the whole scene every frame is 1536. Not
 merged, 1184 bytes in up to six ranges. Which is cheaper depends on the GPU's cost for each region against its cost for
 each byte, which this course does not measure.
 
@@ -103,13 +103,13 @@ second this one.
 @terminal renders/make.out 30-31
 
 The specification forbids this since its version 1.4.358: "Each memory location accessed by this command must not be
-accessed by more than one destination region" (`VUID-vkCmdCopyBuffer-pRegions-12482`; in these words since 1.4.360, and
-still in 1.4.369, the newest on 21 November 2026; `renders/spec_12482.txt` has the rule's text in each version). The
-SDK installed here is 1.4.357, and its registry, the list of every rule with its VUID, has no 12482. Its one rule on
+accessed by more than one destination region" (`VUID-vkCmdCopyBuffer-pRegions-12482`). It has these words from 1.4.360
+to 1.4.369, the newest on 21 November 2026; `renders/spec_12482.txt` has the rule's text in each version. The SDK
+installed here is 1.4.357, and its registry, the list of every rule with its VUID, has no 12482. Its one rule on
 regions that overlap, `VUID-vkCmdCopyBuffer-pRegions-00117`, reads "The union of the source regions, and the union of
-the destination regions, specified by the elements of `pRegions`, must not overlap in memory": a source against a
-destination, not two destinations. Layer 1.4.357 reported no error for two destinations that overlap. So FRG checks
-the ranges itself.
+the destination regions, specified by the elements of `pRegions`, must not overlap in memory". It sets a source
+against a destination, not two destinations. Layer 1.4.357 reported no error for two destinations that overlap. So FRG
+checks the ranges itself.
 
 ## Step 5 · What the framework decides {background}
 
@@ -156,8 +156,8 @@ bool refused = t.MarkDirty(8u);      // refused false: there is no object 8, and
 ```
 
 **The contract.** The constructor keeps the object count and the slot count, brought into 1 to 32, and starts every
-object stale nowhere. `MarkDirty` sets the object's bit in every slot and returns true, or returns false and changes
-nothing for an object at or past the count; `IsStale` is true only for an object and a slot that exist, with the bit
+object stale nowhere. `MarkDirty` sets the object's bit in every slot and returns true. For an object at or past the
+count it returns false and changes nothing. `IsStale` is true only for an object and a slot that exist, with the bit
 set.
 
 More cases, each a test's:
@@ -234,9 +234,10 @@ bool b = t.IsStale(12u, 1u);                             // b true: slot 1's cop
 std::vector<CopyRange> again = t.TakeUploads(0u, 64u, 1u);   // again: empty
 ```
 
-**The contract.** For a slot at or past the slot count, no ranges and nothing changed. Otherwise the objects stale in
-that slot, in increasing order: each starts a range, or, when a range exists and at most `maxGap` clean objects lie
-between it and the last one taken, grows that range to its own end. Each object taken loses this slot's bit only.
+**The contract.** For a slot at or past the slot count, no ranges and nothing changed. Otherwise it takes that
+slot's stale objects in increasing order. Each starts a range, unless a range exists and at most `maxGap` clean objects
+lie between the object and the last one taken; then it grows that range to its own end. Each object taken loses this
+slot's bit only.
 
 More cases, each a test's, with 64-byte objects:
 
@@ -262,9 +263,9 @@ A: False, so slot 1 never copies object 12, and draws it where it was: Step 3's 
 Q: The gap asked even before any object was taken. Objects 0 and 2, `maxGap` 1: with "none yet" kept as -1, how many
 clean objects does the gap count before object 0, and what does object 0 then do?
 A: 0 − (−1) − 1 = 0, at most 1, so object 0 grows the last range of an empty list: `back()` of an empty vector,
-undefined. So the gap is asked only once a range exists. In this build the test program crashed: the test was reported
-CRASHED with "SIGSEGV - Segmentation violation signal" (the words of doctest, the test library the tests are built with,
-for an access violation), and the summary said "16 not run: the run stopped at the crash."
+undefined. So the gap is asked only once a range exists. In this build the test program crashed. The test library the
+tests are built with, doctest, reported the test CRASHED with "SIGSEGV - Segmentation violation signal", its words for
+an access violation. The summary said "16 not run: the run stopped at the crash."
 (`renders/kept_first_range_guard.out`).
 Q: The slot left unchecked. Slot 32 of the two-slot tracker with object 4 marked (the table's row "4 on 2 slots"): which
 slot's bits does `TakeUploads` read and clear?
@@ -411,8 +412,9 @@ so.
 
 @details Deeper: what these tests catch
 The [[reference]] FRG's code for this lesson was changed in 39 small ways, one at a time, and these tests were run on
-each (`renders/mutations.py`, built with cl as `TestEngine.bat` builds; its output `renders/mutations.out`, 22 tests in
-each run: the 18 here and the 4 of TestCraft.cpp, linked into every run). 33 fail a test. Step 8's missing guard crashes
+each. The changes are in `renders/mutations.py`, built with cl as `TestEngine.bat` builds; its output is
+`renders/mutations.out`. Each run has 22 tests: the 18 here and the 4 of TestCraft.cpp, linked into every run. 33 fail
+a test. Step 8's missing guard crashes
 the run. Two, built as `sanitize` mode builds, are stopped by AddressSanitizer: Step 7's write and read one past the
 vector (its "Also required"). One does not build, `noexcept` left out of `UploadBytes`; one passes, an empty list called
 a problem (Step 9).
@@ -427,11 +429,10 @@ builds. C++ does not promise a shift by 0, so another compiler may fail them dif
 @end
 
 @box At work
-A renderer's scene update runs every frame, between the simulation and the draw: the simulation marks what [[moved]],
-and each frame's slot takes its uploads into a staging area of its own, since with frames in flight the CPU writes the
-next frame's while the GPU copies this one's. The measurement here waited for each frame to finish, so one staging
-buffer was enough for it; a renderer that overlaps its frames needs one for each slot, as Lesson 37's ring has one of
-everything.
+A renderer's scene update runs every frame, between the simulation and the draw. The simulation marks what [[moved]].
+Each frame's slot takes its uploads into a staging area of its own, since with frames in flight the CPU writes the next
+frame's while the GPU copies this one's. The measurement here waited for each frame to finish, so one staging buffer
+was enough. A renderer that overlaps its frames needs one for each slot, as Lesson 37's ring has one of everything.
 @end
 
 # Where this shows up next

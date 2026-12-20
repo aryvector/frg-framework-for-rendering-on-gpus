@@ -16,14 +16,14 @@ say which bits 0x01 and 0x02 have in common.
 
 @outcome
 Two apps of yours on your framework, whose acceleration structures change after they are built, and `RunApps` checks
-both. App A is a meadow of 1,024 blades of grass in a gust, and a leaf blown across it: every frame the blades' bottom
-level is **refitted** to their new shape, and the top level **updated** over it, the leaf's new place with it. App B is
-a lumpy moon in a belt of 150 rocks: three rock meshes built to allow **compaction**, a query asked how small each
-could be, each copied into a structure of exactly that size, the originals freed, and the sizes before and after drawn
-as bars. Measured first, on the course's GPU: one step of animation with each update left out, both levels built anew,
-a refit the structure was not built for, and a compaction.
+both. App A is a meadow of 1,024 blades of grass in a gust, and a leaf blown across it. Every frame the blades' bottom
+level is **refitted** to their new shape, and the top level **updated** over it, with the leaf's new place. App B is a
+lumpy moon in a belt of 150 rocks. Three rock meshes are built to allow **compaction**. A query asks how small each
+could be. Each is copied into a structure of exactly that size, the originals freed, and the sizes before and after
+drawn as bars. Measured first, on the course's GPU: one step of animation with each update left out, both levels
+built anew, a refit the structure was not built for, and a compaction.
 
-**Time:** about four and a half hours: ten minutes of warm-up, forty of reading with measurements, then twelve steps
+**Time:** about four and a half hours. Ten minutes of warm-up, forty of reading with measurements, then twelve steps
 over two apps, each run.
 
 @figure route
@@ -45,8 +45,8 @@ the scene changes, the structures must catch up, every frame, and as cheaply as 
   same order, with new positions. An update reads a source structure and writes a destination. Here both are the same
   structure, an update in place; two structures are allowed too, if their memory does not overlap
   (`VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-03668`). It is allowed only for a structure built with
-  `VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR`, and it needs scratch, the working memory a build writes while
-  it runs, in a buffer of its own ([Lesson 115](lesson:115#step-11), Step 11): as many bytes as
+  `VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR`. It needs scratch, the working memory a build writes while it
+  runs, in a buffer of its own ([Lesson 115](lesson:115#step-11), Step 11). Its size is what
   `vkGetAccelerationStructureBuildSizesKHR` reports in `updateScratchSize`, beside `buildScratchSize` for a build.
 - **Compact it**, once it is built with `VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR`: ask how many bytes
   it needs now, and copy it into a structure of that size.
@@ -72,11 +72,11 @@ heard:
 @figure cases
 
 Refitted and updated, both squares are stretched and the second is in its new place. Built anew: the same counts, and
-the same colour at each of the five pixels, for as much scratch, since on this GPU `updateScratchSize` equals the
+the same colour at all five pixels. It takes as much scratch, since on this GPU `updateScratchSize` equals the
 build's (41,256 bytes for the bottom level, 41,304 for the top). Not refitted, both squares keep their old shape, the
 second in its new place. Not updated, the second square stays where it was, and neither is stretched, though the bottom
-level was refitted: the top level was built over the bottom level as it was, and nothing told it of the change. The
-order matters too:
+level was refitted. The top level was built over the old bottom level, and nothing told it of the change. The order
+matters too:
 
 @terminal renders/make.out 51-58
 
@@ -118,16 +118,16 @@ builder, and its memory for structures.
 @figure apps
 
 **App A, a meadow.** 1,024 blades of grass, nine points and seven triangles each, all in one bottom level of 7,168
-triangles, built once from the first frame's shape with `ALLOW_UPDATE`. A gust runs across the meadow: every frame the
-CPU works out the blades' points for the frame's own time ([Lesson 37](lesson:37)), copies them into the vertex buffer,
-and the frame's command buffer **refits** the bottom level to them. A leaf, a second bottom level of two triangles
-built once, is carried across by the wind: its record in the instance buffer is written again every frame. The top
-level, two records, is **updated** after the refit. The trace's two descriptors are **pushed** into each frame's
+triangles, built once from the first frame's shape with `ALLOW_UPDATE`. A gust runs across the meadow. Every frame the
+CPU works out the blades' points for the frame's own time ([Lesson 37](lesson:37)) and copies them into the vertex
+buffer. The frame's command buffer **refits** the bottom level to them. A leaf, a second bottom level of two
+triangles built once, is carried across by the wind: its record in the instance buffer is written again every frame.
+The top level, two records, is **updated** after the refit. The trace's two descriptors are **pushed** into each frame's
 command buffer, with no pool and no set ([Lesson 32](lesson:32)). `RunApps` captures frame 30 of 31, 1.25 seconds in.
 
 **App B, an asteroid belt.** Three rocks, spheres made lumpy at three levels of detail: 80, 360 and 1,520 triangles.
-Each is built with `ALLOW_COMPACTION`; a query asks each rock's compacted size, read as 64-bit values with their
-availability ([Lesson 81](lesson:81)); each rock is copied into a structure of that size, and the originals are
+Each is built with `ALLOW_COMPACTION`. A query asks each rock's compacted size, read as 64-bit values with their
+availability ([Lesson 81](lesson:81)). Each rock is copied into a structure of that size, and the originals are
 destroyed. The top level, 151 records, names only the copies: a moon of rock 2's mesh, then 150 rocks in a tilted
 belt. The shader lights each rock by the normal of the triangle the ray struck, whose corners it reads from the rock's
 own buffers by address ([Lesson 75](lesson:75)). Over the bottom left, four pairs of bars: each rock's size as built,
@@ -214,14 +214,14 @@ caught. A mistake about the push descriptors changes no checked pixel: it stops 
 still captured a frame).
 @end
 
-Four captures. In App A, the meadow never refitted: the blades stand in the first frame's shape, while the leaf has
-[[moved]] (a01); the top level never updated: the blades are bent, but the leaf has not left the left edge (a02):
+Four captures. In App A, with no refit the blades stand in the first frame's shape, while the leaf has [[moved]]
+(a01). With the top level never updated, the blades are bent, but the leaf has not left the left edge (a02):
 
 @image 116-a01-no-refit.png,116-a02-no-top-level-update.png Left: App A with no refit (run a01). Right: with no update of the top level (run a02).
 
-In App B, every share divided by rock 0's built size: rocks 1 and 2 seem to have grown 4.5 and 19 times, and their
-orange bars stand as tall as the shader draws (b22); the points read as `std430`'s 16-byte `vec3`s where the CPU wrote
-12 bytes a point: the corners are other points, and every face's shade is wrong (b15):
+In App B, with every share over rock 0's built size, rocks 1 and 2 seem to have grown 4.5 and 19 times. Their
+orange bars stand as tall as the shader draws (b22). With the points read as `std430`'s 16-byte `vec3`s where the CPU
+wrote 12 bytes a point, the corners are other points, and every face's shade is wrong (b15):
 
 @image 116-b22-shares-over-rock-0.png,116-b15-points-std430.png Left: App B with every share over rock 0's built size (run b22). Right: with the points read as std430 (run b15).
 
@@ -234,17 +234,17 @@ orange bars stand as tall as the shader draws (b22); the points read as `std430`
 | `Apps/116a/Source/` (new) | `main.cpp`, `Meadow.hpp`, `Meadow.cpp`, `Shaders/meadow.comp` | 8 to 13 |
 | `Apps/116b/Source/` (new) | `main.cpp`, `Asteroids.hpp`, `Asteroids.cpp`, `Shaders/asteroids.comp` | 14 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). App A's README also gives the meadow, three short functions to copy (the blades' places,
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. App A's README also gives the meadow, three short functions to copy (the blades' places,
 their shape at a time, their indices); App B's gives the rocks' lumps. The checks read both pictures to the pixel, and
 this lesson is about what is done with a mesh after it is built, not about making one. Both READMEs give their
 shader's first lines, the contract between a shader and its app.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
-one frame, `Cleanup` gives back what the app made itself, and `main.cpp` is the one line that runs it. App A also uses
-[Lesson 37](lesson:37)'s frame loop and [Lesson 32](lesson:32)'s push descriptors; App B [Lesson 81](lesson:81)'s
-queries and [Lesson 75](lesson:75)'s buffer device addresses, each where a step needs it.
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses; `ExecuteIteration` records and
+submits one frame. `Cleanup` gives back what the app made itself, and `main.cpp` is the one line that runs it. App A
+also uses [Lesson 37](lesson:37)'s frame loop and [Lesson 32](lesson:32)'s push descriptors; App B
+[Lesson 81](lesson:81)'s queries and [Lesson 75](lesson:75)'s buffer device addresses, each where a step needs it.
 
 `RunApps.bat 116` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 116a` runs only App A. Run `RunApps.bat 116a` before writing
@@ -256,7 +256,7 @@ anything:
 
 ## Step 8 · App A: the app, and a device for traces and pushed descriptors {quick sim=8}
 
-App A's first form runs: it refuses a wind it cannot draw, makes a device, and each frame clears the target to the
+App A's first form runs. It refuses a wind it cannot draw, makes a device, and each frame clears the target to the
 sky's colour at the horizon:
 
 ```
@@ -287,7 +287,7 @@ frame's `Submit` once.
 **Also required.** The class `Apps::Meadow`, final, in `Source/Meadow.hpp` and `Source/Meadow.cpp`, `main.cpp` only
 running it (the README's names); `AddOption` in the constructor declares `--wind` into `wind_`, 0.6 when not given
 ([Lesson 37](lesson:37#step-17), Step 17). A run with `--wind 1.5` stopped with "InvalidArgument: --wind must be from 0
-to 1; it is 1.500000", exit code 1 (run option-wind); no check of `RunApps` runs another wind, so the range is checked
+to 1; it is 1.500000", exit code 1 (run option-wind). No check of `RunApps` runs another wind, so the range is checked
 only by trying it. Without `VK_KHR_push_descriptor`, Step 12's push fails and stage 4 stops (run a21); without the
 transition to `FinalLayout()`, stage 4 stops on the captured frame's layout (run a17).
 
@@ -307,10 +307,15 @@ call its setters, then move it into the function that keeps it.
 
 `Shaders/meadow.comp`, new: the whole trace, before there is anything to trace. One invocation for each pixel sends one
 ray through the top level and writes one of four colours. The ray is Lesson 115's ([Lesson 115](lesson:115#step-9),
-Step 9): the pixel's centre in clip space; the points at depth 0 and 1 under it, through `clipToWorld`, the inverse of
-projection times [[view]], each divided by its w; a ray from the first towards the second, its reach the distance
-between them. `rayQueryInitializeEXT` starts the query, and `rayQueryProceedEXT`, called until it returns false, walks
-it. One blade's colour, worked on the CPU:
+Step 9):
+
+- the pixel's centre in clip space;
+- the points at depth 0 and 1 under it, through `clipToWorld`, the inverse of projection times [[view]], each divided
+  by its w;
+- a ray from the first towards the second, its reach the distance between them.
+
+`rayQueryInitializeEXT` starts the query, and `rayQueryProceedEXT`, called until it returns false, walks it. One
+blade's colour, worked on the CPU:
 
 ```
 glm::vec3 root{0.06f, 0.22f, 0.04f}, tip{0.62f, 0.80f, 0.25f};  // a blade's colour at its foot and at its tip
@@ -455,8 +460,8 @@ The transform is column-major, so floats 12 to 14 are its last column: the place
 
 @details Deeper: the leaf and the top level, part by part
 - **Where the leaf is.** The README's path: at (-2.2 + 1.4 t, 1.05 + 0.12 sin 3t, 0.3 cos t), turned by 2t about y,
-  and before that 0.6 radians about x so that its face catches the eye; with glm, read from the right as matrices
-  apply, `translate(at) * rotate(2t, y) * rotate(0.6, x)`, copied column by column with `glm::value_ptr`
+  and before that 0.6 radians about x so that its face catches the eye. With glm, read from the right as matrices
+  apply, it is `translate(at) * rotate(2t, y) * rotate(0.6, x)`, copied column by column with `glm::value_ptr`
   ([Lesson 115](lesson:115#step-12), Step 12).
 - **Two records, kept twice.** In a `std::vector`, so that a frame can replace record 1 and copy the whole vector; and
   in a host-visible buffer, where the build reads them, so that the CPU can write them again.
@@ -530,10 +535,17 @@ Every frame pushes them again: each frame's command buffer is begun anew ([Lesso
 nothing pushed into an earlier recording is kept (run a22, in the By hand below).
 
 @details Deeper: the frame's order
-The frame's order: the picture from `UNDEFINED` to `GENERAL`; the pipeline bound; the push; the camera as 64 bytes of
-push constants, one 4 by 4 matrix, `clipToWorld`, the inverse of `Common::Perspective` of 50 degrees (in radians, with
-`glm::radians`), aspect width over height, near 1 and far 30, times `Common::LookAt` from (0, 1.5, 5.2) to (0, 0.2, 0);
-the dispatch for groups of 8 by 8; the picture to `TRANSFER_SRC_OPTIMAL`; then the blit and the target's transitions.
+The frame's order:
+
+- the picture from `UNDEFINED` to `GENERAL`;
+- the pipeline bound;
+- the push;
+- the camera as 64 bytes of push constants, one 4 by 4 matrix, `clipToWorld`. It is the inverse of
+  `Common::Perspective` of 50 degrees (in radians, with `glm::radians`), aspect width over height, near 1 and far 30,
+  times `Common::LookAt` from (0, 1.5, 5.2) to (0, 0.2, 0);
+- the dispatch for groups of 8 by 8;
+- the picture to `TRANSFER_SRC_OPTIMAL`;
+- then the blit and the target's transitions.
 @end
 
 @byhand
@@ -589,7 +601,7 @@ bottom level updated, a barrier, the top level updated, a barrier, and the trace
 @figure bounds
 
 Bottom first, then top. On this GPU the top level acts as if it kept a box round each bottom level, from when it was
-last built or updated: Step 2's runs that refitted the bottom level and then left the top level alone, or updated it
+last built or updated. Step 2's runs that refitted the bottom level and then left the top level alone, or updated it
 first, missed the stretched parts (`renders/make.out` 20-27 and 51-58). After a refit that box is stale, though no
 record changed. The figure is those boxes.
 
@@ -611,7 +623,7 @@ record changed. The figure is those boxes.
 
 @byhand
 Q: The time always 0? The frame's index taken as seconds?
-A: Always 0: the first frame drawn 31 times, 0 of 4 (run a14). As seconds: frame 30 is at 30 s, 15 whole sways of 2 s, so the blades stand as at frame 0, while the leaf has flown far off the right: 1 of 4 (run a15).
+A: Always 0: the first frame drawn 31 times, 0 of 4 (run a14). As seconds: frame 30 is at 30 s, 15 whole sways of 2 s. So the blades stand as at frame 0, while the leaf has flown far off the right, 1 of 4 (run a15).
 Q: The points made and never copied? The leaf's record made and never copied?
 A: The refit reads the first frame's points from the buffer: the blade and ground checks fail, 2 of 4 (run a03). The top level reads the old record: the leaf stays at the left edge, 2 of 4 (run a04).
 Q: No refit? No update of the top level?
@@ -621,7 +633,7 @@ A: All five stages pass (run a05). The top level takes the meadow's bounds as th
 Q: The updates' source not set?
 A: The layer reports "pInfos[0].mode is VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR, but srcAccelerationStructure is VK_NULL_HANDLE" (`VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-04630`) ten times, then says it will report it no more (ten is its `duplicate_message_limit`): stage 4 (run a09).
 Q: No barrier before the trace? None between the two updates?
-A: Before the trace: synchronization validation reports "READ_AFTER_WRITE hazard detected" at the dispatch, ten times, the layer's limit: stage 4 (run a12). Between the updates: all five stages pass and synchronization validation said nothing (run a11); the barrier is still what makes the refit's writes visible to the update: checked only by reading.
+A: Before the trace, synchronization validation reports "READ_AFTER_WRITE hazard detected" at the dispatch ten times, the layer's limit: stage 4 (run a12). Between the updates, all five stages pass and synchronization validation said nothing (run a11). The barrier is still what makes the refit's writes visible to the update: checked only by reading.
 Q: Both levels built anew every frame, mode `BUILD`? The points written after the frame's submit?
 A: Both pass all five stages. Built anew draws the same picture at a higher cost no check measures (run a10). Written after the submit is a race: the CPU writes the buffer while the GPU may be refitting from it; this run did not lose it (run a16). Checked only by reading.
 
@@ -648,7 +660,7 @@ Each update reads what the command before it wrote. What does each barrier wait 
 
 ## Step 14 · App B: the app, a device for addresses, and empty space {quick sim=14}
 
-App B's first form runs: it refuses a count of rocks it cannot draw, makes a device, and each frame clears the target
+App B's first form runs. It refuses a count of rocks it cannot draw, makes a device, and each frame clears the target
 to the colour of empty space:
 
 ```
@@ -662,7 +674,7 @@ value; then runs one step, `"device"`. Each frame clears the target to space, le
 once.
 
 The device is App A's without the push-descriptor extension, and with one more feature, Vulkan 1.2's
-`scalarBlockLayout`: Step 15's shader reads a rock's points as `vec3`s of 12 bytes, as the CPU wrote them, a block
+`scalarBlockLayout`. Step 15's shader reads a rock's points as `vec3`s of 12 bytes, as the CPU wrote them, a block
 declared `scalar` ([Lesson 75](lesson:75#step-3), Step 3). The second option, `--tilt`, is the degrees the belt leans
 about x, 14 when not given; any number.
 
@@ -681,7 +693,7 @@ reports the shader's module (`VUID-VkShaderModuleCreateInfo-pCode-08737`), and s
 
 `Shaders/asteroids.comp`, new: the trace, the light and the bars. The ray and the walk are Step 9's. What is new is the
 normal: the very triangle the ray struck, its three corners read from the rock's own buffers. A `buffer_reference`
-block is a type of pointer: a push constant of that type holds a buffer's device address, and `points[rock].p[i]` reads
+block is a type of pointer. A push constant of that type holds a buffer's device address. `points[rock].p[i]` reads
 the buffer at that address plus i times the element's size ([Lesson 75](lesson:75#step-1), Step 1). The README declares
 two, `Points` (`scalar`) and `Indices` (`std430`), and the push constants hold three addresses of each. Which rock, and
 which corners:
@@ -703,19 +715,19 @@ in the world, facing the eye. Then the four shares' bars over all of it.
 No hit: space, or a star where the README's hash of the pixel, modulo 997, is below 3. A hit: the material's colour
 times `0.06 + 0.94 max(dot(normal, light), 0)`.
 
-The steps of the normal: the material m is the committed custom index, 0 to 3, and the rock the smaller of m and 2;
-the struck triangle is the committed primitive index p, its indices numbers 3p, 3p + 1 and 3p + 2 of the index
-buffer, and they name its three points. `cross(b - a, c - a)` is square to the face in the rock's own space; the first
+The steps of the normal: the material m is the committed custom index, 0 to 3, and the rock the smaller of m and 2.
+The struck triangle is the committed primitive index p. Its indices are numbers 3p, 3p + 1 and 3p + 2 of the index
+buffer, and they name its three points. `cross(b - a, c - a)` is square to the face in the rock's own space. The first
 three columns of the object-to-world matrix take it to the world (the transforms here turn and scale evenly, so that is
-enough); and it is turned round if its dot product with the ray's direction is above 0. Lit from one direction, each
+enough). Then it is turned round if its dot product with the ray's direction is above 0. Lit from one direction, each
 face is one shade: the coarse rock shows its facets.
 @end
 
 @figure bars
 
 The bars: base is the picture's height less 24; pair p is 40 pixels wide from x = 20 + 40p, "up" is base - y. The grey
-bar is x 0 to 11 into the pair, up 0 to 99, always; the orange bar x 14 to 25, up while up < 100 × share, the share
-taken as 1.15 if it is larger, so that a share above 1, a mistake, shows.
+bar is x 0 to 11 into the pair, up 0 to 99, always; the orange bar x 14 to 25, up while up < 100 × share. The share is
+taken as 1.15 if it is larger, so a share above 1, a mistake, shows.
 
 @byhand
 Q: The check at (80, 380), "Rock 1's share is its own compacted size over its own built size". Which pair, which column, how far up, and when is it orange?
@@ -723,16 +735,16 @@ A: (80 - 20) / 40 = pair 1, 20 pixels in: the orange column. Up = 488 - 380 = 10
 Q: The check at (160, 485)?
 A: Pair 3, the three together, 3 up: orange for any share above 0.03. Orange there means the compacted sizes came back and reached the push constants; with the shares never pushed, that check fails, 4 of 5 (run b21).
 Q: The points' block declared `std430`?
-A: `std430` gives a `vec3` in an array 16 bytes, so point 1 is read from byte 16 where the CPU wrote it at byte 12 ([Lesson 75](lesson:75#step-3), Step 3): the corners are other points, and the moon and both rocks fail, 2 of 5 (run b15).
+A: `std430` gives a `vec3` in an array 16 bytes, so point 1 is read from byte 16 where the CPU wrote it at byte 12 ([Lesson 75](lesson:75#step-3), Step 3). The corners are other points, and the moon and both rocks fail, 2 of 5 (run b15).
 Q: The first index at the primitive index, not three times it? Rock 0's points for all three rocks?
 A: Other triangles' corners: 2 of 5 (run b19). Rock 0's points: the moon and the rock of the second kind fail, 3 of 5 (run b16).
 Q: The normal taken from the rock's centre to the hit?
 A: The shader then never asks for the primitive index, and stage 3 stops: "The shader asks which triangle the ray struck" looks for `OpRayQueryGetIntersectionPrimitiveIndexKHR`, 0 of 1 (run b20).
 
-**Also required.** The README's first lines exactly: the three extensions, the 8 by 8 group, the two bindings, the two
-blocks, and the push constants in order: `clipToWorld` at byte 0, `kept` at 64, `points` at 80, `indices` at 104, 128
-bytes, which Step 17's struct matches. The colours and the light from the README. The star hash is checked by no pixel:
-checked only by reading.
+**Also required.** The README's first lines exactly: the three extensions, the 8 by 8 group, the two bindings and the
+two blocks. The push constants in order, which Step 17's struct matches: `clipToWorld` at byte 0, `kept` at 64,
+`points` at 80, `indices` at 104, 128 bytes. The colours and the light from the README. The star hash is checked by
+no pixel: checked only by reading.
 
 **Write** `asteroids.comp`.
 
@@ -831,9 +843,9 @@ of the camera's inverse, the shares and each rock's two addresses, and dispatche
 
 @details Deeper: the belt, part by part
 - **The moon, then the belt.** The moon: rock 2's structure, `tilt * scale(0.9)`, custom index 3. Then rock i of kind
-  i % 3, custom index its kind; five draws each from one `Common::CpuRandom` with its default seed, in the README's
-  order: an angle, a distance from the middle, a height, a size and a turn. The turn is about an [[axis]] between
-  straight up and the way out from the middle, so the rocks tumble in different directions.
+  i % 3, custom index its kind. Each takes five draws from one `Common::CpuRandom` with its default seed, in the
+  README's order: an angle, a distance from the middle, a height, a size and a turn. The turn is about an [[axis]]
+  between straight up and the way out from the middle, so the rocks tumble in different directions.
 - **The records.** In a buffer 15 bytes larger than they are, at its first multiple of 16, as in App A's Step 11; no
   offset is kept, since nothing writes them again.
 - **A set made once.** The picture and the top level never change, so Lesson 115's pool and set, written once in
@@ -843,7 +855,7 @@ of the camera's inverse, the shares and each rock's two addresses, and dispatche
 
 @byhand
 Q: The default count. How many records, and how large is their buffer?
-A: 151, the moon and 150 rocks, 64 bytes each: 9,664 bytes, and 15 more: 9,679.
+A: 151, the moon and 150 rocks, 64 bytes each: 9,664 bytes. With 15 more, 9,679.
 Q: Rock 149?
 A: Kind 149 % 3 = 2: custom index 2, rock 2's structure.
 Q: Rock 0's points' address pushed for all three rocks?
@@ -874,11 +886,11 @@ The README's five draws come in one order. What happens to every rock after one 
 ## Step 18 · How small they could be: a query {think sim=18}
 
 One more step of `Setup`, `"compacted sizes"`, between the bottom levels and the top level. How small a built structure
-could be is a property of the structure the device made, so it is asked as a query, written by a command on the GPU,
+could be is a property of the structure the device made. So it is asked as a query, written by a command on the GPU,
 like Lesson 81's counts: `vkCmdWriteAccelerationStructuresPropertiesKHR` of the type
 `VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR`, into a pool of that type. The results are read as Lesson 81
-reads them ([Lesson 81](lesson:81#step-10), Step 10): `VK_QUERY_RESULT_64_BIT`, since a size is a `VkDeviceSize`, and
-`VK_QUERY_RESULT_WITH_AVAILABILITY_BIT`: each query's value, then one word, its availability:
+reads them ([Lesson 81](lesson:81#step-10), Step 10), with `VK_QUERY_RESULT_64_BIT`, since a size is a `VkDeviceSize`,
+and `VK_QUERY_RESULT_WITH_AVAILABILITY_BIT`. Each query's value, then one word, its availability:
 
 ```
 uint64_t results[3][2] = {{8328u, 1u}, {37448u, 1u}, {158072u, 1u}};  // as read here: a size, then 1: available
@@ -911,7 +923,7 @@ A: The layer reports "query not reset" (`VUID-vkCmdWriteAccelerationStructuresPr
 Q: A count of 1? A stride of 8?
 A: A count of 1: queries 1 and 2 are never written, "rock 1's compacted size did not come back" (run b14). A stride of 8: the layer reports `VUID-vkGetQueryPoolResults-stride-08993`, and "rock 2's compacted size did not come back" (run b10).
 Q: Without `VK_QUERY_RESULT_64_BIT`? Without the availability flag?
-A: Both: "rock 0's compacted size did not come back" (runs b11, b12). Why, from how the specification lays the results out (the runs do not print it): without 64 bits each value and its availability are 4 bytes each, so the 64-bit word the app reads as the availability is never written and stays 0; without the flag, nothing at all is written there.
+A: Both: "rock 0's compacted size did not come back" (runs b11, b12). Why, from how the specification lays the results out (the runs do not print it): without 64 bits each value and its availability are 4 bytes each. So the 64-bit word the app reads as the availability is never written and stays 0. Without the flag, nothing at all is written there.
 
 **Also required.** `vkCreateQueryPool`, `vkCmdResetQueryPool`, `vkGetQueryPoolResults` and `vkDestroyQueryPool` are core
 Vulkan, called directly; only the write is the extension's, through `Functions()`. Each size kept and logged,
@@ -954,7 +966,7 @@ On the course's GPU the two are equal, as Step 4 found for the grid.
 after; then each original destroyed, its handle nulled, its buffer freed. The top level names the copies.
 
 @details Deeper: the barrier after the copies
-The barrier: the top level's build reads every bottom level it names, and the shader reads them through it, so the
+The barrier: the top level's build reads every bottom level it names, and the shader reads them through it. So the
 copies' writes must be visible to the build stage's and the compute shader's reads, as a build's are
 ([Lesson 115](lesson:115#step-11), Step 11). The specification lets a copy's accesses be synchronized with the build
 stage.
@@ -1010,11 +1022,11 @@ course's [[reference]] framework in place of yours: App A passes 4 of 4 picture 
 
 On another GPU App B's orange bars may be shorter than here, and its log's compacted sizes smaller: read them against
 Step 4. The checks of the bars hold wherever a compacted size is between 3 and 108 hundredths of the size as built (Step
-15's By hand), which the specification does not promise; the colours the other checks read are this GPU's, within their
+15's By hand), which the specification does not promise. The colours the other checks read are this GPU's, within their
 tolerances.
 
 Then try the options. App A: `--wind 1` carries each blade's tip, at the gust's crest, as far to the side as the blade
-is tall, 45 degrees from upright (worked out from `ShapeBlades`, not run here); `--wind 0` stands it still;
+is tall, 45 degrees from upright (worked out from `ShapeBlades`, not run here). `--wind 0` stands it still.
 `--frames 48 --capture_frame 12` shows the gust a quarter of a sway in. App B: `--count 300 --tilt 30` crowds the belt
 and leans it. In App A each frame changes only the inputs of the two updates; in App B nothing changes after `Setup`,
 and every frame traces the same compacted structures.

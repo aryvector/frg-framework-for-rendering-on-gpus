@@ -16,13 +16,13 @@ you open a hint, say what a refit keeps from the last build.
 
 @outcome
 A plan for the memory of many acceleration structures: all of them in one storage buffer, each at an offset the
-specification allows, and the scratch of their builds in one buffer, shared or not by how the builds are recorded; and
-a check of any plan against those rules. Measured first, on the course's GPU: three bottom levels in one buffer, placed
-as planned and packed end to end, built in one command; then one scratch region for all three, built in one command
-and one at a time. Then `AsMemory.cpp`: the plan and its check; and `AsBuild.cpp`: one structure built in one call,
-bottom level or top, kept in the framework for the apps that follow.
+specification allows. The scratch of their builds goes in one buffer, shared or not by how the builds are recorded. A
+check tests any plan against those rules. Measured first, on the course's GPU: three bottom levels in one buffer,
+placed as planned and packed end to end, built in one command. Then one scratch region for all three, built in one
+command and one at a time. Then `AsMemory.cpp` with the plan and its check, and `AsBuild.cpp`: one structure built in
+one call, bottom level or top, kept in the framework for the apps that follow.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -33,7 +33,7 @@ bottom level or top, kept in the framework for the apps that follow.
 ## Step 1 · One buffer for many structures {background}
 
 **What it is for.** An acceleration structure ([Lesson 114](lesson:114#step-1), Step 1) is the tree the GPU builds over
-geometry so that a ray visits only what it might hit: a bottom level holds meshes, a top level holds [[instances]] of
+geometry so a ray visits only what it might hit. A bottom level holds meshes; a top level holds [[instances]] of
 bottom levels. Each lives inside a buffer. Until now each structure had a buffer of its own
 ([Lesson 115](lesson:115#step-11), Step 11; [Lesson 116](lesson:116#step-16), Step 16). A scene can have many bottom
 levels, and a `VkBuffer` each is as many objects to create, align and keep. One buffer can hold every structure.
@@ -49,7 +49,7 @@ A **plan** says where each structure and each scratch region goes, as an offset 
 
 **One plan, by numbers.** Step 2's three structures are 320, 208 and 152 bytes. The specification allows a structure
 only at an offset that is a multiple of 256 (`VUID-VkAccelerationStructureCreateInfoKHR-offset-03734`: "offset must be
-a multiple of 256 bytes"):
+a multiple of 256 bytes").
 
 | Structure | Bytes | Packed end to end | At multiples of 256 |
 |---|---|---|---|
@@ -72,13 +72,13 @@ barrier after each, take turns and can share one region. Each region also starts
 
 ## Step 2 · Measured: three structures, one buffer, one command {background}
 
-An arrow, a square and a triangle, each bottom level's size asked for, the three placed in one storage buffer at
-multiples of 256, their scratch regions one after another at the device's alignment, all three built in one command;
-then a top level of one [[instance]] of each, and one ray per pixel, cast with a **ray query**: a shader asks the top
-level what the ray hits ([Lesson 114](lesson:114#step-1), Step 1). The program, in plain Vulkan, is not in your copy:
-it holds Step 8's answer. What it printed is `renders/make.out`. It ran with the validation layer 1.4.357 on lavapipe
-(llvmpipe, LLVM 21.1.7, a software GPU; Vulkan 1.4.318), the course's GPU. Its messenger returns `VK_FALSE`: the layer
-reports a call, and the call still goes on to the GPU.
+An arrow, a square and a triangle: each bottom level's size asked for, the three placed in one storage buffer at
+multiples of 256. Their scratch regions follow one another at the device's alignment, and one command builds all
+three. Then a top level of one [[instance]] of each, and one ray per pixel, cast with a **ray query**: a shader asks
+the top level what the ray hits ([Lesson 114](lesson:114#step-1), Step 1). The program, in plain Vulkan, is not in
+your copy: it holds Step 8's answer. What it printed is `renders/make.out`. It ran with the validation layer 1.4.357 on
+lavapipe (llvmpipe, LLVM 21.1.7, a software GPU; Vulkan 1.4.318), the course's GPU. Its messenger returns `VK_FALSE`:
+the layer reports a call, and the call still goes on to the GPU.
 
 @terminal renders/make.out 1-9
 
@@ -105,11 +105,11 @@ reported Step 1's scratch rule (`renders/words.out`), the call went on, and the 
 0xC0000005, an access violation: it touched memory it had no right to. Each case runs in a process of its own, so
 case 4 still ran.
 
-Case 4 records the same three builds one at a time: three commands, each followed by a barrier from the build stage's
-acceleration-structure writes to the build stage's reads and writes: the stage and the two access types the
-specification names for scratch accesses (paraphrased here, not quoted). The picture is Step 2's, pixel for pixel, and
-the layer reported no error. Its synchronization checks were off in this program, so its silence says nothing about
-the barrier.
+Case 4 records the same three builds one at a time: three commands, each followed by a barrier. Each barrier goes
+from the build stage's acceleration-structure writes to the build stage's reads and writes: the stage and the two
+access types the specification names for scratch accesses (paraphrased here, not quoted). The picture is Step 2's,
+pixel for pixel, and the layer reported no error. Its synchronization checks were off in this program, so its silence
+says nothing about the barrier.
 
 ## Step 5 · What the framework decides {background}
 
@@ -117,7 +117,7 @@ The framework makes the plan (Step 8), checks any plan (Step 9), and builds one 
 of its own, waited for (Step 10). The geometry, the [[instances]] and the build flags stay the caller's.
 
 **Offsets count from each buffer's start.** An aligned offset gives an aligned address only if the buffer's address is
-aligned too, so the caller makes the scratch buffer `scratchBytes` plus the alignment and rounds its address up with
+aligned too. So the caller makes the scratch buffer `scratchBytes` plus the alignment, and rounds its address up with
 `AlignUp` ([Lesson 114](lesson:114#step-10), Step 10).
 
 ## Step 6 · How the framework is checked here {background}
@@ -126,9 +126,11 @@ Fifteen tests run the plan and its check on the CPU. One runs them on the GPU: S
 plan, built in one command, traced. Before it builds, it asks your `ValidateAsPlan`, then checks the plan with its own
 code, and builds nothing whose structures or scratch regions share bytes (Step 4).
 
-Two tests check Step 10's functions: two bottom levels and a top level of three [[instances]] built with them, then
-one ray per pixel, with the validation layer and its synchronization checks on; and two calls on a device made
-without the extension, each refused and logged once.
+Two tests check Step 10's functions:
+
+- two bottom levels and a top level of three [[instances]] built with them, then one ray per pixel, with the
+  validation layer and its synchronization checks on;
+- two calls on a device made without the extension, each refused and logged once.
 
 # Part 2 · Where the code goes
 
@@ -194,7 +196,7 @@ A: 1,792 where 1,666 is right. Nothing after the last structure is ever used. "T
 Q: A version that rounds the scratch place only while it is still 0. The second row?
 A: 0, 1,000 and 4,000, 4,500 in all: right for alignment 8, wrong for 128. "Scratch regions follow the device's alignment" fails ("plan: scratch aligned once").
 Q: A version whose rounding divides by the alignment without asking for 0 first. The fourth row?
-A: The test "An alignment of 0 is taken as 1" crashes: TestEngine prints `CRASHED  An alignment of 0 is taken as 1` and `Divide by zero error`, an integer division by zero, and the run stops there: "5 of 18 passing.   12 not run: the run stopped at the crash." (`renders/mutations.out`, "plan: zero alignment divides").
+A: The test "An alignment of 0 is taken as 1" crashes. TestEngine prints `CRASHED  An alignment of 0 is taken as 1` and `Divide by zero error`, an integer division by zero, and the run stops there: "5 of 18 passing.   12 not run: the run stopped at the crash." (`renders/mutations.out`, "plan: zero alignment divides").
 
 **Also required.** No Vulkan call: the plan is arithmetic, made before any buffer exists, and it cannot fail.
 
@@ -241,9 +243,14 @@ the larger of their starts is below the smaller of their ends; those two numbers
 Ranges that only meet, one ending where the next begins, share none.
 
 **The contract.** When either offset list is not one entry per build, only the counts sentence. Otherwise, for each
-build in order: its structure's offset not a multiple of 256, its end past `storageBytes`, its scratch offset not a
-multiple of the alignment (0 taken as 1), its scratch end past `scratchBytes`; then each pair i before j: structures
-that share bytes, and, only when batched, scratch regions that share bytes.
+build in order:
+
+- its structure's offset not a multiple of 256;
+- its end past `storageBytes`;
+- its scratch offset not a multiple of the alignment (0 taken as 1);
+- its scratch end past `scratchBytes`.
+
+Then, for each pair i before j: structures that share bytes, and, only when batched, scratch regions that share bytes.
 
 Further cases, each a test's, on the tests' three builds planned at 8:
 
@@ -265,7 +272,7 @@ Further cases, each a test's, on the tests' three builds planned at 8:
 Q: The one-at-a-time plan with structure 1 at 300 and `storageBytes` 1600, judged as batched. What is said, in order?
 A: Six sentences: "structure 1 is at 300, not a multiple of 256", "structure 2, bytes 1536 to 1666, runs past the storage buffer's 1600", "structures 0 and 1 both use bytes 300 to 320", then the three scratch pairs, 0 to 1000, 0 to 500 and 0 to 500. Each build's own sentences first, then the pairs; the test "Every problem is said, each build's first, then the pairs" expects exactly this list.
 Q: A version that asks `from <= to` for the structures. The last row?
-A: "structures 0 and 1 both use bytes 256 to 256": a pair that only meets, reported. "Ranges that only meet share no byte" fails, and so do the two other tests whose structures meet: "An alignment of 0 is taken as 1" (at 256) and "A structure at an offset that is not a multiple of 256 is reported" (at 320) (`renders/mutations.out`, "validate: structure overlap <=").
+A: "structures 0 and 1 both use bytes 256 to 256": a pair that only meets, reported. "Ranges that only meet share no byte" fails. So do the two other tests whose structures meet: "An alignment of 0 is taken as 1" (at 256) and "A structure at an offset that is not a multiple of 256 is reported" (at 320) (`renders/mutations.out`, "validate: structure overlap <=").
 Q: A version that takes the smaller start for `from`. The third row?
 A: Three sentences where one is right: "structures 0 and 1 both use bytes 0 to 320", "structures 0 and 2 both use bytes 0 to 320", "structures 1 and 2 both use bytes 256 to 1256". The smaller start is below every other end, so every pair looks shared ("validate: overlap bytes wrong").
 Q: A version that stops at the counts only when a list is too short. The second row?
@@ -303,9 +310,11 @@ the structure, scratch and a submission. `AsBuild.hpp`
 its device address, its type and its size. `Build` makes one, from geometries and one range each, and waits until the
 GPU has built it. `BuildBottomLevel` and `BuildTopLevel` call it for the two levels.
 
-The trace runs on a device made with `VK_KHR_acceleration_structure` and `VK_KHR_deferred_host_operations`, an
-allocator with device addresses on (Lesson 11's `SetDeviceAddresses`), and a square's vertices and indices in a
-build-input buffer, described in `mesh` as Lesson 114 did:
+The trace runs on:
+
+- a device made with `VK_KHR_acceleration_structure` and `VK_KHR_deferred_host_operations`;
+- an allocator with device addresses on (Lesson 11's `SetDeviceAddresses`);
+- a square's vertices and indices in a build-input buffer, described in `mesh` as Lesson 114 did.
 
 ```
 const DeviceFunctions functions = DeviceFunctions::Load(device.Handle());  // the extension's functions loaded
@@ -364,18 +373,18 @@ a top level for fast tracing.
 Q: `Build` waits on a fence after the build. Why does it still record a barrier after the build, and what does each of its two barriers order?
 A: A fence's signal has an empty "second access scope" (Lesson 115, Step 11, its Deeper box): the wait makes no write of the build visible to later GPU work. The barrier after goes from build-stage acceleration-structure writes to acceleration-structure reads at `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT`: the next top level, or a shader that traces. The one before goes from build-stage acceleration-structure writes to build-stage acceleration-structure reads: a top level reads its bottom levels while it builds, and one built elsewhere may have no barrier after it. No test catches either one missing ("10 build: no barriers").
 Q: A version whose move constructor copies the handle instead of taking it. What happens to the trace's `scene`?
-A: Two objects hold one structure, and the first to end destroys it under the other: `Build` returns its object by moving it, so that happens before the caller ever uses it. The layer 1.4.357 reports "vkDestroyAccelerationStructureKHR(): accelerationStructure Invalid VkAccelerationStructureKHR Object 0xa000000000a." (the handle differs from run to run), and the GPU test "BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its instances are" fails (`renders/mutations.out`, "10 class: a move leaves the handle behind"; the whole run is in `renders/mutkeep/10_class_a_move_leaves_the_handle_behind.txt`).
+A: Two objects hold one structure, and the first to end destroys it under the other: `Build` returns its object by moving it, so that happens before the caller ever uses it. The layer 1.4.357 reports "vkDestroyAccelerationStructureKHR(): accelerationStructure Invalid VkAccelerationStructureKHR Object 0xa000000000a." (the handle differs from run to run). The GPU test "BuildBottomLevel and BuildTopLevel make a scene a ray query hits where its instances are" fails (`renders/mutations.out`, "10 class: a move leaves the handle behind"; the whole run is in `renders/mutkeep/10_class_a_move_leaves_the_handle_behind.txt`).
 Q: A version whose destructor destroys nothing. What does the layer say at the end?
 A: When the GPU test's device is destroyed, the layer 1.4.357 reports "vkDestroyDevice(): VkDevice 0x22becacc2a0 has 3 leaked objects that have not been destroyed." (the pointer differs from run to run)
 and names the test's three structures, and the test fails on that error ("10 class: the structure never destroyed").
 Q: `BuildTopLevel` with no records, on the trace's `plain` device: why `InvalidArgument` and not `NotSupported`?
 A: It asks for records before it calls `Build`, which asks for the functions. With the two checks the other way round, the test "A build without the extension, or without instances, is refused, and says why" gets `NotSupported` and fails ("10 top: no instances not refused").
 Q: A version that asks the sizes with a `primitiveCount` of 1 for every range. What does the layer report for the trace's square?
-A: The GPU test builds the same square. The layer 1.4.357 reports "vkCmdBuildAccelerationStructuresKHR(): pInfos[0].dstAccelerationStructure  was created with size (152), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (208).", and that "The scratch size (41256) does not fit in any buffer": the scratch was sized by the same one-triangle query. The tests' messenger returns `VK_TRUE`, so the layer stops each build it reports; nothing is built, and the ray query hits nothing ("10 build: sizes for one primitive").
+A: The GPU test builds the same square. The layer 1.4.357 reports "vkCmdBuildAccelerationStructuresKHR(): pInfos[0].dstAccelerationStructure  was created with size (152), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (208)." It also reports "The scratch size (41256) does not fit in any buffer": the scratch was sized by the same one-triangle query. The tests' messenger returns `VK_TRUE`, so the layer stops each build it reports; nothing is built, and the ray query hits nothing ("10 build: sizes for one primitive").
 Q: A version that leaves acceleration-structure storage out of the structure buffer's usage?
 A: The layer 1.4.357 reports "vkCreateAccelerationStructureKHR(): pCreateInfo->buffer was created with VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT." (`VUID-VkAccelerationStructureCreateInfoKHR-buffer-03614`: the buffer must have the storage usage) and stops the call, which returns `VK_ERROR_VALIDATION_FAILED`. `Build` logs "VulkanCallFailed: vkCreateAccelerationStructureKHR -> VK_ERROR_VALIDATION_FAILED" and returns that error, and the GPU test fails with "an error: vkCreateAccelerationStructureKHR" ("10 build: storage without structure usage").
 Q: A version that builds the bottom level as a top level?
-A: The layer 1.4.357 reports at the sizes query "vkGetAccelerationStructureBuildSizesKHR(): pBuildInfo->pGeometries[0].geometryType is VK_GEOMETRY_TYPE_TRIANGLES_KHR but VkAccelerationStructureBuildGeometryInfoKHR::type is VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR." and stops it, so both sizes stay 0. The framework then refuses a buffer of 0 bytes with an assertion, "Assertion failed: bytes > 0 — a buffer of 0 bytes", which aborts: the test is `CRASHED`, doctest prints "SIGABRT - Abort (abnormal termination) signal", and the run stops: "16 of 18 passing.   1 not run: the run stopped at the crash." ("10 bottom: built as a top level").
+A: The layer 1.4.357 reports at the sizes query "vkGetAccelerationStructureBuildSizesKHR(): pBuildInfo->pGeometries[0].geometryType is VK_GEOMETRY_TYPE_TRIANGLES_KHR but VkAccelerationStructureBuildGeometryInfoKHR::type is VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR." and stops it, so both sizes stay 0. The framework then refuses a buffer of 0 bytes with an assertion, "Assertion failed: bytes > 0 — a buffer of 0 bytes", which aborts. The test is `CRASHED`, doctest prints "SIGABRT - Abort (abnormal termination) signal", and the run stops: "16 of 18 passing.   1 not run: the run stopped at the crash." ("10 bottom: built as a top level").
 Q: A version that counts one record in the top level's range. The GPU test traces three [[instances]]: which does it see?
 A: Only the first. The pixels of the right square and of the triangle read -1, nothing hit, and the layer reports nothing: the build is right for one record. The GPU test fails ("10 top: one instance counted").
 
@@ -384,8 +393,8 @@ and the layer 1.4.357 says nothing (`renders/mutations.out`, the seven runs mark
 
 - the barriers before and after the build ("10 build: no barriers"), with the synchronization checks on;
 - the scratch address rounded up with `AlignUp` ("10 build: scratch address not aligned"), and the scratch buffer made
-  larger by the alignment ("10 build: scratch buffer without the extra alignment (passes)"): here the alignment is 8 and
-  the layer reported no address off it, but the specification allows an alignment of up to 256;
+  larger by the alignment ("10 build: scratch buffer without the extra alignment (passes)"). Here the alignment is 8,
+  and the layer reported no address off it. But the specification allows an alignment of up to 256;
 - the records at a multiple of 16 ("10 top: instances not at a multiple of 16"): another GPU's buffer addresses need
   not be multiples of 16;
 - the move assignment leaving null behind ("10 class: a move assignment leaves the handle behind (passes)"): no test
@@ -456,16 +465,16 @@ GPU; elsewhere they are skipped, and say why.
 @details Deeper: how the tests themselves were tested
 45 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 8 to
 10, were run through `TestEngine.bat 118` with the validation layer 1.4.357 on lavapipe (`renders/mutations.py`,
-`renders/mutations.out`; each run's whole output is in `renders/mutkeep/`, where `Reference.cpp` is the reference
-engine's file, not in your copy). 38 fail at least one test; two of them
-crash a test, which stops the run ("plan: zero alignment divides", "10 bottom: built as a top level"). The other
-seven pass every test: the seven listed under Step 10's "Also required", each checked only by reading it.
+`renders/mutations.out`). Each run's whole output is in `renders/mutkeep/`, where `Reference.cpp` is the reference
+engine's file, not in your copy. 38 fail at least one test; two of them crash a test, which stops the run
+("plan: zero alignment divides", "10 bottom: built as a top level"). The other seven pass every test: the seven listed
+under Step 10's "Also required", each checked only by reading it.
 @end
 
 @box At work
 A renderer can suballocate its acceleration structures from a few large buffers, for example one for the static
-scene and one that is rebuilt each frame, and batch the builds of a frame into one command with a scratch region each;
-the scratch buffer is then sized for the largest batch and kept, since it is needed again every frame. Compacted
+scene and one rebuilt each frame. It can batch the builds of a frame into one command, with a scratch region each.
+The scratch buffer is then sized for the largest batch and kept, since it is needed again every frame. Compacted
 structures, Lesson 116's, can be copied into one buffer kept for them, packed by the same 256-byte rule. This box
 describes a design; nothing in it was measured here.
 @end

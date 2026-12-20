@@ -18,12 +18,15 @@ you open a hint, say which of the sixteen floats holds element (r, c) of a matri
 The course's first ray-traced frames, from two apps of yours on your framework, and `RunApps` checks both. App A is a
 chain of twelve links: one mesh in one bottom-level acceleration structure, and twelve [[instances]] of it in a
 top-level one, each with its own place. App B is a chequered planet with a moon, a lamp and shadows: two meshes, two
-bottom levels, and four [[instances]] whose custom index is their material and whose mask says which rays may hit
-them. Both apps build their structures by hand, with Vulkan's own calls, and trace them from a compute shader with a
-ray query. Measured first, on the course's GPU: what the top level adds to each [[instance]], read the right way and
-the wrong way, the masks changed, and the memory one mesh a hundred times takes, instanced and merged.
+bottom levels, and four [[instances]]. Each one's custom index is its material, and its mask says which rays may hit
+it. Both apps build their structures by hand, with Vulkan's own calls, and trace them from a compute shader with a ray
+query. Measured first, on the course's GPU:
 
-**Time:** about four and a half hours: ten minutes of warm-up, forty of reading with measurements, then fourteen steps
+- what the top level adds to each [[instance]], read the right way and the wrong way;
+- the masks changed;
+- the memory one mesh a hundred times takes, instanced and merged.
+
+**Time:** about four and a half hours. Ten minutes of warm-up, forty of reading with measurements, then fourteen steps
 over two apps, each run.
 
 @figure route
@@ -38,9 +41,9 @@ Lesson 114 put one mesh in a BLAS and three [[instances]] of it in a TLAS. A sce
 BLASes, and the TLAS holds an [[instance]] record for each place one of them appears. Besides its transform and its
 BLAS, each record carries two more numbers:
 
-- the **custom index**, 24 bits, any number the application chooses: "a 24-bit application-specified index value
-  accessible to ray shaders in the InstanceCustomIndexKHR built-in", in the words of the specification (Vulkan-Docs
-  version 1.4.357, which every quotation of the specification on this page is from). Here, which material the
+- the **custom index**, 24 bits, any number the application chooses. The specification calls it "a 24-bit
+  application-specified index value accessible to ray shaders in the InstanceCustomIndexKHR built-in". Every
+  quotation of the specification here is from Vulkan-Docs version 1.4.357. Here, which material the
   [[instance]] has.
 - the **mask**, 8 bits. A ray carries a **cull mask**, and "The [[instance]] may only be hit if
   `Cull Mask & instance.mask != 0`". Here, which rays see the [[instance]]. The shader never reads the mask: the
@@ -56,10 +59,10 @@ order that is not the order of their custom indices.
 
 ## Step 2 · Measured: the material by custom index, and by position {background}
 
-One ray per pixel of a 64 by 64 frame, straight down from z = 1, cull mask 0x01; each pixel the material of the custom
-index it hits (`renders/measure115.cpp`, plain Vulkan, run by `renders/make.py`; what it printed is in
-`renders/make.out`; validation layer 1.4.357 on lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the course's software
-GPU, with MSVC 19.51):
+One ray per pixel of a 64 by 64 frame, straight down from z = 1, cull mask 0x01. Each pixel is the material of the
+custom index it hits (`renders/measure115.cpp`, plain Vulkan, run by `renders/make.py`; what it printed is in
+`renders/make.out`). Validation layer 1.4.357 on lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the course's software
+GPU, with MSVC 19.51:
 
 @terminal renders/make.out 1-10
 
@@ -100,7 +103,7 @@ merged, at that price.
 ## Step 5 · Two apps: a chain, and a planet {background}
 
 Steps 1 to 4 measured a top level with a program in plain Vulkan. Now two apps of yours each build one and trace it.
-Lesson 118 writes the framework's builder for acceleration structures; until then there is none, and both apps build
+Lesson 118 writes the framework's builder for acceleration structures. Until then there is none, and both apps build
 theirs by hand: the sizes asked for, a buffer, the structure made on it, scratch memory, the build, a barrier. That is
 on purpose: Lesson 118's builder then does what you have already written.
 
@@ -108,9 +111,9 @@ on purpose: Lesson 118's builder then does what you have already written.
 
 **App A, a chain.** Twelve links closed into a ring. A link is a torus of 2,304 triangles, and it is in memory once:
 one bottom level, 239,608 bytes on the course's GPU. The top level, 2,112 bytes, holds twelve records: each names the
-link's bottom level and gives it a place, a turn and a move, with every second link laid flat. The picture is traced
-by a compute shader, a ray for each pixel, and the camera is the one a rasteriser would have: the rays run from the
-near plane to the far plane of its view volume (Lesson 24). A link is coloured by its custom index, its number around
+link's bottom level and gives it a place, a turn and a move, with every second link laid flat. A compute shader
+traces the picture, a ray for each pixel. The camera is the one a rasteriser would have: the rays run from the near
+plane to the far plane of its view volume (Lesson 24). A link is coloured by its custom index, its number around
 the chain, lit by a normal the shader works out in the link's own space, and faded with depth.
 
 **App B, a planet.** Two bottom levels: a sphere of 3,968 triangles, 412,704 bytes, and a square of two triangles,
@@ -220,10 +223,9 @@ caught. Seven more runs, each a change to the same [[reference]] apps with the s
 @end
 
 @details Deeper: six of the mistakes, as RunApps captured them
-App A with each link [[moved]] before it is turned, so that it swings round the origin to another place, two links to
-each of six places (run a22); and with glm's own `perspective` in place of `Common::Perspective`, which turns the
-picture upside down and starts its rays a good way into the view volume, so that the near side of the chain is cut
-open (run a28):
+App A with each link [[moved]] before it is turned, so it swings round the origin to another place, two links to each
+of six places (run a22). And with glm's own `perspective` in place of `Common::Perspective`. That turns the picture
+upside down and starts its rays a good way into the view volume, so the near side of the chain is cut open (run a28):
 
 @image 115-a22-moved-then-turned.png,115-a28-opengl-projection.png Left: App A with each link [[moved]], then turned (run a22). Right: with OpenGL's projection (run a28).
 
@@ -234,7 +236,7 @@ stops at the lamp's own sphere, and nothing is lit (run b01):
 @image 115-b17-custom-index-the-position.png,115-b01-lamp-mask-03.png Left: App B with each custom index its record's position (run b17). Right: with the lamp's mask 0x03 (run b01).
 
 The group counts rounded down: the last four columns and the last four rows are never written, and show whatever the
-picture's memory held (run b21). And every record naming the sphere's bottom level, the floor's too (run b11): the
+picture's memory held (run b21). And every record naming the sphere's bottom level, the floor's too (run b11). The
 floor's record, scaled by 16, is a sphere 32 across with the eye inside it, and its chequered inside is all around:
 
 @image 115-b21-groups-rounded-down.png App B with the group counts rounded down (run b21): look at the right edge and the bottom edge.
@@ -251,19 +253,21 @@ floor's record, scaled by 16, is a sphere 32 across with the eye inside it, and 
 | `Apps/115a/Source/` (new) | `main.cpp`, `Chain.hpp`, `Chain.cpp`, `Shaders/chain.comp` | 8 to 14 |
 | `Apps/115b/Source/` (new) | `main.cpp`, `Planet.hpp`, `Planet.cpp`, `Shaders/planet.comp` | 15 to 21 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). App A's README also gives the link's mesh, two short functions to copy: the checks read
-its picture to the pixel, and this lesson is about what is built from a mesh, not about making one. Both READMEs give
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. App A's README also gives the link's mesh, two short functions to copy: the checks read
+its picture to the pixel. And this lesson is about what is built from a mesh, not about making one. Both READMEs give
 their shader's first lines: GLSL 4.60, the ray query extension and a uniform that is an acceleration structure are
-syntax the course has not used before, and those lines are the contract between a shader and its app.
+syntax new to the course. And those lines are the contract between a shader and its app.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
-one frame, `Cleanup` gives back what the app made itself, and `main.cpp` is the one line that runs it. Each app also
-uses two older lessons, where it needs them: App A [Lesson 114](lesson:114) (the mesh's description, the [[instance]]
-records, `AlignUp`) and [Lesson 24](lesson:24) (clip space and the view volume, gone through backwards, from a pixel to
-a ray); App B Lesson 114 (the custom index's 24 bits) and [Lesson 56](lesson:56) (a picture whose sides are not
-multiples of the group).
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, and `ExecuteIteration` records and
+submits one frame. `Cleanup` gives back what the app made itself, and `main.cpp` is the one line that runs it. Each
+app also uses two older lessons, where it needs them:
+
+- App A: [Lesson 114](lesson:114) (the mesh's description, the [[instance]] records, `AlignUp`) and
+  [Lesson 24](lesson:24) (clip space and the view volume, gone through backwards, from a pixel to a ray).
+- App B: Lesson 114 (the custom index's 24 bits) and [Lesson 56](lesson:56) (a picture whose sides are not multiples
+  of the group).
 
 `RunApps.bat 115` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 115a` runs only App A. Run `RunApps.bat 115a` before writing
@@ -275,7 +279,7 @@ anything:
 
 ## Step 8 · App A: the app, and a device that can trace {think sim=8}
 
-App A's first form runs: it checks its options, makes a device that can build acceleration structures and trace ray
+App A's first form runs. It checks its options, makes a device that can build acceleration structures and trace ray
 queries, and each frame clears the target to the night sky:
 
 ```
@@ -284,7 +288,7 @@ long red = std::lround(sky.float32[0] * 255.f);         // 9: the byte the captu
 ```
 
 **The contract.** `Setup` refuses a `--links` that is odd, below 6 or above 20 with `InvalidArgument`, before any
-device is made; then it runs one step, `"device"`: a device whose queue family computes, with the three extensions and
+device is made. Then it runs one step, `"device"`: a device whose queue family computes, with the three extensions and
 the three features below. Each frame clears the whole target to the sky, leaves it in `FinalLayout()`, and submits once.
 
 What the device needs, one new name at a time. An **extension** adds calls and types to Vulkan; a **feature** is a
@@ -353,9 +357,9 @@ step `RunApps` compiles it, checks it, and runs the app. Step 14 comes back to i
 w, and maps x and y from -1 to 1 onto the pixels ([Lesson 24](lesson:24#step-5), Step 5). The shader goes the other
 way. The pixel's centre, half a pixel in from its corner, over the size, times 2, less 1, is its clip x and y. No flip
 of y: clip space's y already runs down, as the picture's rows do. The view volume keeps depth from 0 at the near plane
-to 1 at the far plane ([Lesson 24](lesson:24#step-2), Step 2), so under the pixel lie the clip points (x, y, 0, 1) and
-(x, y, 1, 1). The app pushes `clipToWorld`, the inverse of projection times [[view]] (Step 13); it takes each point back
-to the world times a w of its own, and dividing x, y and z by that w gives the point. The ray starts at the near point;
+to 1 at the far plane ([Lesson 24](lesson:24#step-2), Step 2). So under the pixel lie the clip points (x, y, 0, 1) and
+(x, y, 1, 1). The app pushes `clipToWorld`, the inverse of projection times [[view]] (Step 13). It takes each point back
+to the world times a w of its own; dividing x, y and z by that w gives the point. The ray starts at the near point;
 its direction is the step to the far point over its length, the **reach**; it ends at the reach.
 
 The link's colour is its custom index on a colour wheel: with `turn` the index over the number of links, each channel
@@ -379,9 +383,9 @@ glm::vec3 base = 0.5f + 0.5f * glm::cos(6.2831853f * (turn + glm::vec3(0.f, 1.f 
 `rayQueryInitializeEXT(query, scene, flags, cullMask, origin, tMin, direction, tMax)` starts it: `scene` is the top
 level, `gl_RayFlagsOpaqueEXT` says every triangle is opaque, so the walk needs no help from the shader.
 `rayQueryProceedEXT(query)` walks it, through the top level and, under each [[instance]] the ray reaches, the bottom
-level; it returns false when the walk is over. The walk keeps the nearest hit, the **committed intersection**: asked
+level; it returns false when the walk is over. The walk keeps the nearest hit, the **committed intersection**. Asked
 with a second argument `true`, `rayQueryGetIntersectionTypeEXT` is `gl_RayQueryCommittedIntersectionTriangleEXT` for a
-hit and something else when there is none; `rayQueryGetIntersectionInstanceCustomIndexEXT` is the hit [[instance]]'s
+hit and something else when there is none. `rayQueryGetIntersectionInstanceCustomIndexEXT` is the hit [[instance]]'s
 custom index, an `int`.
 
 @question 0.998 0.001
@@ -410,17 +414,21 @@ cos(π) = -1, so 0.5 - 0.5 = 0. Link 0's red is 255: the wheel puts opposite lin
 @end
 
 **Write** `chain.comp`: the README's first lines (version 460, `GL_EXT_ray_query`, the picture at binding 0, the top
-level at binding 1, the block of `clipToWorld` and `links`), local size 8 by 8, a constant `kSky` of (0.035, 0.045,
-0.085), and `main` as the maths gives it, with cull mask 0xFF and least distance 0. Its edge cases: an invocation whose
-pixel is outside the picture returns; each point divided by its own w; the query walked until `rayQueryProceedEXT`
-returns false; the committed type tested before the custom index is asked for; a ray that hits nothing keeps `kSky`;
-one `imageStore` at the pixel, alpha 1.
+level at binding 1, the block of `clipToWorld` and `links`). Add local size 8 by 8, a constant `kSky` of (0.035,
+0.045, 0.085), and `main` as the maths gives it, with cull mask 0xFF and least distance 0. Its edge cases:
+
+- an invocation whose pixel is outside the picture returns;
+- each point divided by its own w;
+- the query walked until `rayQueryProceedEXT` returns false;
+- the committed type tested before the custom index is asked for;
+- a ray that hits nothing keeps `kSky`;
+- one `imageStore` at the pixel, alpha 1.
 
 @details Deeper: the flag, the mask, and why depth 0
 `gl_RayFlagsOpaqueEXT` says what is true of the mesh: `TriangleMeshDesc`'s `opaque` starts true (Lesson 114, Step 8).
 Every link's mask is the description's 0xFF, and a cull mask of 0xFF shares a bit with any mask that is not 0: nothing
 is hidden in this app. Depth -1 is where OpenGL's near plane is, not Vulkan's: a ray started there begins in front of
-the near plane. With least distance 0 and direction one long, the distance t of a hit is a length in the world, and t
+the near plane. With least distance 0 and direction one long, the distance t of a hit is a length in the world. And t
 over the reach is how far the hit is between the two planes, which Step 14 uses.
 @end
 
@@ -499,21 +507,22 @@ VkDeviceAddress scratch = 0x30008u;                             // where a scrat
 VkDeviceAddress used = RayTracing::AlignUp(scratch, alignment); // 0x30080: 120 bytes in, within the 128 added
 ```
 
-**The contract.** `BuildStructure(type, geometry, primitives, out)` asks the sizes, makes the structure's buffer and
-the structure on it, builds it with scratch at an aligned address and a barrier after, and fills `out`: the handle,
-the buffer, the address and the size. `BuildLink` refuses a mesh `ValidateTriangles` refuses with `InvalidArgument`,
-builds the bottom level, and logs "one link: 2304 triangles, a bottom level of N bytes"; `Cleanup` destroys it.
+**The contract.** `BuildStructure(type, geometry, primitives, out)` asks the sizes and makes the structure's buffer
+and the structure on it. It builds it with scratch at an aligned address and a barrier after, and fills `out`: the
+handle, the buffer, the address and the size. `BuildLink` refuses a mesh `ValidateTriangles` refuses with
+`InvalidArgument`, builds the bottom level, and logs "one link: 2304 triangles, a bottom level of N bytes"; `Cleanup`
+destroys it.
 
 A structure owns no memory: it lives in a buffer made for it. Its size is the driver's business, so the build is first
-described, `vkGetAccelerationStructureBuildSizesKHR` reads the description and the count, no data, and answers with
-two sizes, the structure's and the **scratch**'s: working memory the build needs only while it runs. Scratch is named
+described. `vkGetAccelerationStructureBuildSizesKHR` reads the description and the count, no data. It answers with two
+sizes, the structure's and the **scratch**'s: working memory the build needs only while it runs. Scratch is named
 by an address that must be a multiple of the device's `minAccelerationStructureScratchOffsetAlignment`: 8 on the
 course's GPU (Lesson 114's `renders/make.out`); the specification allows up to 256. So the scratch buffer is made that
 many bytes larger than asked, and its address rounded up with `AlignUp` ([Lesson 114](lesson:114#step-10), Step 10),
 as the trace does.
 
 The five calls belong to `VK_KHR_acceleration_structure`, and the Vulkan loader does not export them by name
-(`renders/loader.out`): `DeviceFunctions` ([Lesson 10](lesson:10#step-38), Step 38) asked the device for each when
+(`renders/loader.out`). So `DeviceFunctions` ([Lesson 10](lesson:10#step-38), Step 38) asked the device for each when
 the framework made it, and `Functions()` lends them ([Lesson 37](lesson:37#step-13), Step 13).
 
 @details Deeper: three choices inside BuildStructure
@@ -578,16 +587,21 @@ std::optional<VkAccelerationStructureInstanceKHR> record = RayTracing::MakeInsta
 VkDeviceAddress records = RayTracing::AlignUp(0x50008u, 16u);      // 0x50010: 8 bytes into the records' buffer
 ```
 
-**The contract.** One record for link i: the place is the move to its centre, times the turn about y by a quarter turn
-less its angle, times, for an even link, a quarter turn about x; the custom index i; the bottom level's address. The
-records go at the first multiple of 16 in a buffer 15 bytes larger, and the top level is built from them with a count
-of the number of links. A record `MakeInstance` refuses ends `Setup` with `InvalidArgument`.
+**The contract.** One record for link i:
+
+- the place is the move to its centre, times the turn about y by a quarter turn less its angle, times, for an even
+  link, a quarter turn about x;
+- the custom index i;
+- the bottom level's address.
+
+The records go at the first multiple of 16 in a buffer 15 bytes larger, and the top level is built from them with a
+count of the number of links. A record `MakeInstance` refuses ends `Setup` with `InvalidArgument`.
 
 @figure chain
 
-A link lies in its own xy plane, around z. Read from the right, as matrices apply: an even link is first laid flat;
-every link is then turned so that an upright link's own z [[axis]] points away from the chain's middle, and it stands
-along the chain through its neighbours' holes; then it is [[moved]]. `AsInstanceDesc`'s 16 floats are column by
+A link lies in its own xy plane, around z. Read from the right, as matrices apply: an even link is first laid flat.
+Every link is then turned so that an upright link's own z [[axis]] points away from the chain's middle, and it stands
+along the chain through its neighbours' holes. Then it is [[moved]]. `AsInstanceDesc`'s 16 floats are column by
 column, as glm keeps a matrix, and `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) turns them into the
 record's 3 by 4 rows. The top level's one geometry has the type `VK_GEOMETRY_TYPE_INSTANCES_KHR`, its `instances`
 part's `sType` set and its data at the records' address; its primitives are the records.
@@ -615,7 +629,7 @@ A: Each link swings round the origin to another place, two links to each of six 
 Q: The quarter turn about x made last, on the left?
 A: An even link, once placed, swings about the world's x [[axis]], out of the chain's plane: the two checks on link 2 fail, 4 of 6 (run a26). Every link flat, 2 of 6 (run a24); none flat, 3 of 6 (run a36).
 Q: The turn about y the angle less a quarter turn?
-A: The flat links look the same, since a torus turned about its own [[axis]] is the same torus; four of the six upright ones stand at another angle to the chain: 5 of 6 (run a25).
+A: The flat links look the same, since a torus turned about its own [[axis]] is the same torus. Four of the six upright ones stand at another angle to the chain: 5 of 6 (run a25).
 Q: The 16 floats given row by row?
 A: The [[moves]] are lost and the turns transposed: every link at the middle, 1 of 6 (run a23).
 Q: No custom index set? The bottom level's address left out?
@@ -650,7 +664,7 @@ The geometry's `geometry` member is a union of three parts. Which part does a to
 
 ## Step 13 · The picture: the camera, the dispatch, the blit {think sim=13}
 
-Three more steps of `Setup`, `"picture"`, `"set"` and `"pipeline"`, and a frame that traces: each frame works out the
+Three more steps of `Setup`, `"picture"`, `"set"` and `"pipeline"`, and a frame that traces. Each frame works out the
 camera, pushes its inverse to Step 9's shader, dispatches, and blits the picture onto the target in place of Step 8's
 clear. The camera and the dispatch, by numbers:
 
@@ -670,8 +684,8 @@ Pipelines::DispatchSize groups = Pipelines::DispatchFor({512u, 512u, 1u}, {8u, 8
 inverse of projection times [[view]] and the number of links, dispatches, and blits the whole picture onto the target.
 
 The eye is 2.6 above the chain's plane and 4.6 from its [[axis]], looking at the middle. `Common::Perspective` keeps
-depth from 0 at the near plane, 3.5 from the eye, to 1 at the far plane, 7.5, and turns y over so that up in the world
-is up on the screen (`Common/Maths.hpp`); `Common::LookAt` is the [[view]] matrix. A rasteriser multiplies every vertex
+depth from 0 at the near plane, 3.5 from the eye, to 1 at the far plane, 7.5. It turns y over so that up in the world
+is up on the screen (`Common/Maths.hpp`). `Common::LookAt` is the [[view]] matrix. A rasteriser multiplies every vertex
 by their product; a ray tracer goes the other way, so the shader gets the inverse. Nothing of the structures changes
 when the eye [[moves]]: the top level is built once, and each frame asks it another question.
 
@@ -681,20 +695,20 @@ a picture of the app's own, and a blit carries it onto the target, converting th
 
 @details Deeper: the frame, and the builders, part by part
 - `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19) makes the picture with its memory and its view.
-- `DescriptorSetLayoutBuilder` ([Lesson 30](lesson:30#step-14), Step 14) makes the set's [[layout]];
-  `DescriptorAllocatorBuilder` ([Lesson 30](lesson:30#step-18), Step 18), one set with one descriptor of each type;
-  `DescriptorWriter`'s `WriteImage` (no sampler, `VK_IMAGE_LAYOUT_GENERAL`) and `WriteAccelerationStructure`
-  ([Lesson 31](lesson:31#step-11), Step 11) of `chain_.handle`, then `Update`.
+- `DescriptorSetLayoutBuilder` ([Lesson 30](lesson:30#step-14), Step 14) makes the set's [[layout]].
+  `DescriptorAllocatorBuilder` ([Lesson 30](lesson:30#step-18), Step 18) makes one set with one descriptor of each
+  type. The set is written with `DescriptorWriter`'s `WriteImage` (no sampler, `VK_IMAGE_LAYOUT_GENERAL`) and
+  `WriteAccelerationStructure` ([Lesson 31](lesson:31#step-11), Step 11) of `chain_.handle`, then `Update`.
 - `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) and `ValidateDispatch` ([Lesson 55](lesson:55#step-11),
   Step 11) against `QueryComputeLimits` ([Lesson 55](lesson:55#step-10), Step 10); `ComputePipelineBuilder`
   ([Lesson 55](lesson:55#step-13), Step 13) with `ShaderPath("Shaders/chain.comp")` ([Lesson 37](lesson:37#step-13),
   Step 13).
-- The frame, each change of [[layout]] a `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14): the picture
-  from `UNDEFINED` to `GENERAL`, the layout a storage image is written in; the pipeline, the set at the compute bind
-  point, `vkCmdPushConstants`; `vkCmdDispatch` of the groups; the picture to `TRANSFER_SRC_OPTIMAL`, a transition that
-  waits for the shader's writes; the target to `TRANSFER_DST_OPTIMAL`; `vkCmdBlitImage` of the whole picture onto the
-  whole target with `VK_FILTER_NEAREST` (a `VkImageBlit` whose second corners are (width, height, 1)); the target to
-  its `FinalLayout()`.
+- The frame, each change of [[layout]] a `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14). First the
+  picture from `UNDEFINED` to `GENERAL`, the layout a storage image is written in. Then the pipeline, the set at the
+  compute bind point, `vkCmdPushConstants`, and `vkCmdDispatch` of the groups. Then the picture to
+  `TRANSFER_SRC_OPTIMAL`, a transition that waits for the shader's writes. Then the target to `TRANSFER_DST_OPTIMAL`.
+  Then `vkCmdBlitImage` of the whole picture onto the whole target with `VK_FILTER_NEAREST` (a `VkImageBlit` whose
+  second corners are (width, height, 1)). Last, the target to its `FinalLayout()`.
 @end
 
 @byhand
@@ -729,20 +743,21 @@ shader?
 ## Step 14 · Shading in the link's own space, and depth {think sim=14}
 
 `Shaders/chain.comp` again, inside the test for a hit: the link's colour becomes a lit colour, faded with depth. The
-shader needs the [[surface]]'s normal at the point hit, and has no vertex data to read it from: it works the normal out
-in the link's own space, where every link is the same torus, and takes it to the world with the [[instance]]'s matrix.
+shader needs the [[surface]]'s normal at the point hit, and has no vertex data to read it from. So it works the normal
+out in the link's own space, where every link is the same torus, and takes it to the world with the [[instance]]'s
+matrix.
 
 **The maths, whole.** To test an [[instance]], the walk takes the ray into the [[instance]]'s own space with the inverse
 of its transform. The query hands that ray out: `rayQueryGetIntersectionObjectRayOriginEXT` and
 `rayQueryGetIntersectionObjectRayDirectionEXT`, each of the committed intersection. The hit's distance t, from
 `rayQueryGetIntersectionTEXT`, is the same number along both rays, so the hit in the link's space is that origin plus
-t times that direction. There the link is a tube of radius 0.1 around a circle of radius 0.5 in the xy plane, and the
-nearest point of that circle to the hit is the hit's x and y made 0.5 long, z 0: from there to the hit is straight out
-through the tube's wall, the normal. `rayQueryGetIntersectionObjectToWorldEXT` is the [[instance]]'s transform, four
+t times that direction. There the link is a tube of radius 0.1 around a circle of radius 0.5 in the xy plane. The
+nearest point of that circle to the hit is the hit's x and y made 0.5 long, z 0. From there to the hit is straight out
+through the tube's wall: the normal. `rayQueryGetIntersectionObjectToWorldEXT` is the [[instance]]'s transform, four
 columns of three numbers; the first three turn a direction of the link's space into the world's. The links are turned
 and [[moved]], never stretched, so the normal turns as any direction does. Then the light: the **facing** is how
-squarely the normal faces the light, their dot product, never below 0, and the colour is multiplied by (0.2 + 0.8 times
-the facing): 0.2 is the light that reaches everywhere. And the depth: t over the reach runs from 0 on the near plane to
+squarely the normal faces the light, their dot product, never below 0. The colour is multiplied by (0.2 + 0.8 times
+the facing); 0.2 is the light that reaches everywhere. And the depth: t over the reach runs from 0 on the near plane to
 1 on the far one, evenly along the ray; the colour is mixed towards the sky by 0.85 of it. One point of a link:
 
 ```
@@ -784,9 +799,12 @@ in?
 @end
 
 **Write** the shading inside the test for a hit, with two more constants, `kLight` (0.3, 0.9, 0.5), normalised where it
-is used, and `kMajor` 0.5. Its edge cases: the hit in the link's own space, from the committed object-space origin and
-direction; the normal through the `mat3` of the committed object-to-world matrix, then normalised; the light never below
-0; the colour mixed towards `kSky` by 0.85 times t over the reach, in place of Step 9's plain colour.
+is used, and `kMajor` 0.5. Its edge cases:
+
+- the hit in the link's own space, from the committed object-space origin and direction;
+- the normal through the `mat3` of the committed object-to-world matrix, then normalised;
+- the light never below 0;
+- the colour mixed towards `kSky` by 0.85 times t over the reach, in place of Step 9's plain colour.
 
 @byhand
 Q: The hit taken from the world's ray, `origin + t * direction`?
@@ -808,7 +826,7 @@ Which two committed values give the hit in the link's own space, and which one n
 
 ## Step 15 · App B: the app, and a sky {quick sim=15}
 
-App B's first form runs: the same device as App A's, three options, and each frame clears the target to the sky at the
+App B's first form runs: the same device as App A's and three options. Each frame clears the target to the sky at the
 horizon:
 
 ```
@@ -821,7 +839,7 @@ long red = std::lround(horizon.float32[0] * 255.f);       // 143; green 173, blu
 `FinalLayout()`, and submits once.
 
 The three options are how far the planet's [[axis]] leans, how far it has turned about it, and where the lamp is on its
-circle: all three end up in [[instance]] transforms in Step 18, and any angle is a place, so none needs a check. The
+circle. All three end up in [[instance]] transforms in Step 18, and any angle is a place, so none needs a check. The
 checks run with the defaults.
 
 **Also required.** The class `Apps::Planet`, final, in `Source/Planet.hpp` and `Source/Planet.cpp`. Written again, not
@@ -845,11 +863,11 @@ angle it sees from top to bottom. Three directions follow: `forward`, from the e
 cross product of `forward` and the world's up, at right angles to both; and the camera's own `up`, `right` cross
 `forward`. A pixel's centre goes from -1 to 1 across the picture and down it, as in Step 9. Its ray leaves the eye along
 `forward`, pushed sideways by x times the aspect (the width over the height) times `kTanHalf`, and upwards by y times
-`kTanHalf`, then made one long; y is subtracted, because the picture's rows run down. A ray that hits nothing looks at
-the sky: `kHorizon` mixed towards `kZenith` by the direction's y times 2.5 plus 0.25, kept from 0 to 1. A ray that hits
-reads the committed custom index, the material, 0 the floor, 1 the planet, 2 the moon, 3 the lamp, and takes that entry
-of a table of four colours. The rays from the eye carry the cull mask 0x01: an [[instance]] can be hit only if its own
-mask shares a bit with it (Step 1). The pixel at the right edge that the last check reads:
+`kTanHalf`, then made one long. The picture's rows run down, so y is subtracted. A ray that hits nothing looks
+at the sky: `kHorizon` mixed towards `kZenith` by the direction's y times 2.5 plus 0.25, kept from 0 to 1. A ray that
+hits reads the committed custom index, the material, 0 the floor, 1 the planet, 2 the moon, 3 the lamp, and takes that
+entry of a table of four colours. The rays from the eye carry the cull mask 0x01: an [[instance]] can be hit only if
+its own mask shares a bit with it (Step 1). The pixel at the right edge that the last check reads:
 
 ```
 glm::vec3 eye{0.f, 1.6f, 5.4f}, lookAt{0.f, 0.2f, 0.f};
@@ -882,11 +900,16 @@ share with 0x03?
 @end
 
 **Write** `planet.comp`: the README's first lines (version 460, `GL_EXT_ray_query`, the picture at binding 0, the top
-level at binding 1, a push-constant block of one `vec3`, `position`, the lamp's) and its constants (`kEye`, `kLookAt`,
-`kTanHalf`, the four first colours `kFirst`, `kEyeRays` 0x01, `kHorizon`, `kZenith`), local size 8 by 8, and `main` as
-the maths gives it. Its edge cases: an invocation outside the picture returns; x times the aspect, y subtracted; the ray
-from `kEye` with least distance 0.001 and greatest 100, cull mask `kEyeRays`; walked to its end, the committed type
-tested; the material the committed custom index, no larger than 3; never the [[instance]] [[id]].
+level at binding 1, a push-constant block of one `vec3`, `position`, the lamp's). Add its constants (`kEye`,
+`kLookAt`, `kTanHalf`, the four first colours `kFirst`, `kEyeRays` 0x01, `kHorizon`, `kZenith`), local size 8 by 8,
+and `main` as the maths gives it. Its edge cases:
+
+- an invocation outside the picture returns;
+- x times the aspect, y subtracted;
+- the ray from `kEye` with least distance 0.001 and greatest 100, cull mask `kEyeRays`;
+- walked to its end, the committed type tested;
+- the material the committed custom index, no larger than 3;
+- never the [[instance]] [[id]].
 
 @byhand
 Q: x not multiplied by the aspect?
@@ -923,10 +946,15 @@ uint32_t stride = sizeof(Common::Vertex3D);               // 32: a position, a n
 Common::Mesh plane = Common::MakePlane(1.f, 1u);          // a square of side 1 in the xz plane: 4 vertices, 6 indices
 ```
 
-**The contract.** `BuildBottom(mesh, buffers, out)` puts the mesh's vertices and indices in two `HostBuffer`s with
-Step 10's usages, kept in `buffers`; describes them with a stride of `sizeof(Common::Vertex3D)`; refuses with
-`InvalidArgument` what `ValidateTriangles` refuses; builds a bottom level into `out`; and logs "a mesh of N triangles:
-a bottom level of M bytes". `Cleanup` destroys each structure that exists.
+**The contract.** `BuildBottom(mesh, buffers, out)`:
+
+- puts the mesh's vertices and indices in two `HostBuffer`s with Step 10's usages, kept in `buffers`;
+- describes them with a stride of `sizeof(Common::Vertex3D)`;
+- refuses with `InvalidArgument` what `ValidateTriangles` refuses;
+- builds a bottom level into `out`;
+- and logs "a mesh of N triangles: a bottom level of M bytes".
+
+`Cleanup` destroys each structure that exists.
 
 A bottom level holds triangles in one space of their own. A sphere and a flat square are different triangles: each
 gets its own. How many times each appears, where and how large, is the top level's business, in Step 18. A
@@ -977,22 +1005,31 @@ bool refused = !RayTracing::MakeInstance(tooLarge).has_value();   // true: MakeI
 glm::vec3 lampAt{2.6f * std::cos(glm::radians(35.f)), 1.9f, 2.6f * std::sin(glm::radians(35.f))};   // (2.130, 1.9, 1.491)
 ```
 
-**The contract.** Four records, in this order: the planet (the sphere, custom index 1, mask 0x03), the lamp (the
-sphere, 3, 0x01), the floor (the plane, 0, 0x03), the moon (the sphere, 2, 0x03), each place as the README gives it;
-then the records' buffer, the address and the top level as App A's Step 12, with a count of 4. A record `MakeInstance`
-refuses ends `Setup` with `InvalidArgument`.
+**The contract.** Four records, in this order:
+
+- the planet (the sphere, custom index 1, mask 0x03);
+- the lamp (the sphere, 3, 0x01);
+- the floor (the plane, 0, 0x03);
+- the moon (the sphere, 2, 0x03).
+
+Each place as the README gives it. Then the records' buffer, the address and the top level as App A's Step 12, with a
+count of 4. A record `MakeInstance` refuses ends `Setup` with `InvalidArgument`.
 
 @figure rows
 
 The custom index carries the material, so the records' order can be anything, and nothing in this app may depend on
 it (stage 3 forbids the [[instance]] [[id]]). Bit 0x01 of a mask means "the eye's rays may hit this"; bit 0x02, "the
 rays towards the lamp may hit this", which is to say "this casts a shadow". The lamp is a small sphere around the light
-itself, and the eye must see it; but every ray from a point towards the light ends inside it, so if such rays could hit
-it, the lamp would shadow the whole world. The places, each read from the right: the planet turned about its own y
-[[axis]] by `--spin`, its [[axis]] leant about z by `--tilt`, lifted 0.3; the lamp made 0.15 of its size, then
-[[moved]] to `LampPosition()`, on a circle of radius 2.6, 1.9 up, at `--lamp_angle`; the floor made 16 times its size,
-then lowered by 1; the moon made 0.36 of its size, leant 35 degrees away from the eye about x, then [[moved]] to
-(-1.75, 0.55, 1.1). A scale is part of a transform like a turn or a move: the bottom level never changes.
+itself, and the eye must see it. But every ray from a point towards the light ends inside it. So if such rays could hit
+it, the lamp would shadow the whole world. The places, each read from the right:
+
+- the planet turned about its own y [[axis]] by `--spin`, its [[axis]] leant about z by `--tilt`, lifted 0.3;
+- the lamp made 0.15 of its size, then [[moved]] to `LampPosition()`, on a circle of radius 2.6, 1.9 up, at
+  `--lamp_angle`;
+- the floor made 16 times its size, then lowered by 1;
+- the moon made 0.36 of its size, leant 35 degrees away from the eye about x, then [[moved]] to (-1.75, 0.55, 1.1).
+
+A scale is part of a transform like a turn or a move: the bottom level never changes.
 
 @byhand
 Q: Each custom index the record's position, 0 to 3?
@@ -1028,7 +1065,7 @@ A description's mask starts at 0xFF. Which of the four records must not keep it?
 ## Step 19 · The picture: a dispatch that reaches every pixel {think sim=19}
 
 Three more steps of `Setup`, `"picture"`, `"set"` and `"pipeline"`, and a frame that traces: App A's Step 13 without a
-camera, since this shader has its own, and with the lamp's position pushed in its place. What is new is the size:
+camera, since this shader has its own. The lamp's position is pushed in its place. What is new is the size:
 `RunApps` runs this app at 500 by 300.
 
 ```
@@ -1038,15 +1075,15 @@ uint32_t lightBytes = sizeof(Planet::Light);            // 16: a glm::vec3, then
 ```
 
 **The contract.** As App A's Step 13: the picture, the set with `scene_.handle` at binding 1, and the pipeline of
-`planet.comp` with a compute push range of `sizeof(Light)`; the groups from `DispatchFor` of the target's size, logged
+`planet.comp` with a compute push range of `sizeof(Light)`. The groups from `DispatchFor` of the target's size, logged
 as "the picture: 500 x 300, 63 x 38 groups of 8 x 8". Each frame pushes a `Light` of `LampPosition()`, dispatches and
 blits.
 
 @figure edge
 
 A dispatch runs whole groups ([Lesson 56](lesson:56#step-4), Step 4). 62 groups stop at column 495, so the count
-rounds up, 63 by 38, which is what `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) works out; then some
-invocations have no pixel, and Step 16's shader returns at once for them. The shader's block is one `vec3`; the
+rounds up, 63 by 38, which is what `DispatchFor` ([Lesson 55](lesson:55#step-9), Step 9) works out. Then some
+invocations have no pixel, and Step 16's shader returns at once for them. The shader's block is one `vec3`. The
 README's `Light` is a `glm::vec3` and one more `float`, 16 bytes, the same 12 bytes first: a `vec3` padded to the size
 of a `vec4`, as GLSL lines a `vec3` up in a block.
 
@@ -1086,11 +1123,11 @@ the two; then the lamp lights every [[surface]] but its own.
 [[instance]]'s own space it is the committed object-space origin plus t times the object-space direction, as in App A's
 Step 14. The floor's squares use the first: the whole numbers below the hit's x and below its z name a square a metre
 wide. The spheres' squares use the second: in its own space the planet is a sphere of radius 1 around the origin, and
-so is the moon. The hit made one long, `p`, is a direction; `atan(p.x, p.z)` (GLSL's two-argument arc tangent, from
-minus half a turn to plus half a turn) over a whole turn, times 12, plus 6, is a longitude from 0 to 12; `acos(p.y)`
+so is the moon. The hit made one long, `p`, is a direction. `atan(p.x, p.z)` (GLSL's two-argument arc tangent, from
+minus half a turn to plus half a turn) over a whole turn, times 12, plus 6, is a longitude from 0 to 12. `acos(p.y)`
 over half a turn, times 6, a latitude from 0 to 6. The square is the whole number below each. Counted in the
 [[instance]]'s space, the planet's squares lean with `--tilt` and turn with `--spin` without the shader knowing either.
-The square's two numbers add up to an even number: the first colour; odd: the second.
+An even sum of the square's two numbers picks the first colour; an odd sum, the second.
 
 The normal: the floor's is straight up. A sphere's, in its own space, is the hit itself; taken to the world by the
 `mat3` of the object-to-world matrix and made one long again, since the moon's and the lamp's matrices also scale.
@@ -1137,9 +1174,14 @@ square's?
 @end
 
 **Write** the squares and the light inside the test for a hit, with more constants: `kSecond`, the four second colours;
-`kFloor` 0 and `kLamp` 3; `kAmbient` 0.18. Its edge cases: the floor's square from the world hit, the spheres' from the
-own-space hit; the sphere's normal through the `mat3` of the committed object-to-world matrix, then normalised; the
-lamp drawn as it is; the facing towards `light.position`, never below 0. This replaces Step 16's plain colour.
+`kFloor` 0 and `kLamp` 3; `kAmbient` 0.18. Its edge cases:
+
+- the floor's square from the world hit, the spheres' from the own-space hit;
+- the sphere's normal through the `mat3` of the committed object-to-world matrix, then normalised;
+- the lamp drawn as it is;
+- the facing towards `light.position`, never below 0.
+
+This replaces Step 16's plain colour.
 
 @byhand
 Q: The planet's squares counted from the hit's place in the world?
@@ -1166,7 +1208,7 @@ whether anything stands between it and the lamp.
 
 **The maths, whole.** The first ray asked "what does the eye see through this pixel?"; the second asks "can this point
 see the lamp?". It needs no nearest hit, no custom index, no place: only whether there is a hit at all. It starts 0.002
-along the normal from the hit, because a ray that starts exactly on a triangle may hit that triangle: where it starts is
+along the normal from the hit, because a ray that starts exactly on a triangle may hit that triangle. Where it starts is
 a rounded number, a hair to one side or the other. It goes towards the lamp, no farther than the lamp's distance: what
 lies beyond the lamp cannot shadow anything. `gl_RayFlagsTerminateOnFirstHitEXT`, joined to the opaque flag with `|`,
 ends the walk at the first triangle found, wherever it is along the ray. Its cull mask is 0x02, so Step 18's masks let
@@ -1190,10 +1232,16 @@ glm::vec3 shadowed = lightSquare * 0.18f;                   // (0.148, 0.148, 0.
 0.1404 × 255 = 35.8: 36. The check in the planet's shadow expects rgb(38, 38, 36).
 @end
 
-**Write** the second query, with one more constant, `kShadowRays` 0x02. Its edge cases: only for a point that is not
-the lamp's; a second `rayQueryEXT` variable; its origin the world hit plus 0.002 times the normal, least distance 0,
-the direction towards the lamp, greatest distance the lamp's; both flags; walked to its end; in shadow when the
-committed type is not `gl_RayQueryCommittedIntersectionNoneEXT`, and then the colour is the base times `kAmbient`.
+**Write** the second query, with one more constant, `kShadowRays` 0x02. Its edge cases:
+
+- only for a point that is not the lamp's;
+- a second `rayQueryEXT` variable;
+- its origin the world hit plus 0.002 times the normal, least distance 0, the direction towards the lamp, greatest
+  distance the lamp's;
+- both flags;
+- walked to its end;
+- in shadow when the committed type is not `gl_RayQueryCommittedIntersectionNoneEXT`, and then the colour is the base
+  times `kAmbient`.
 
 @byhand
 Q: No second ray? Started but never walked?
@@ -1234,7 +1282,7 @@ The swapchain's format is `VK_FORMAT_B8G8R8A8_UNORM`, the one Step 13's blit con
 hardware GPU.
 
 Then try the options. App A: `--eye_angle 40` walks the eye round the chain, and `--links 16` makes a chain too large
-for the camera's view volume: the near plane cuts the nearest links open, and you look inside them, exactly as a
+for the camera's view volume. The near plane cuts the nearest links open, and you look inside them, exactly as a
 rasteriser's clipping would leave them (Lesson 24, Step 3). App B: `--lamp_angle 120 --width 500 --height 300` swings
 the shadows round, and `--tilt 0 --spin 0` stands the planet's squares straight. No option touches a bottom level: each
 changes only the top level's records, or the rays (`renders/options.out` has each run's log).
@@ -1242,11 +1290,11 @@ changes only the top level's records, or the rays (`renders/options.out` has eac
 @image 115-links16.png App A with `--links 16` (`renders/options.out`): the chain is larger than the view volume, and the near plane cuts its nearest links open.
 
 @box At work
-A renderer's top level has an [[instance]] for each object that can be hit, its custom index naming the object, so a
-hit leads back to its material and its transform; the masks separate what different rays see, such as shadow rays that
+A renderer's top level has an [[instance]] for each object that can be hit, its custom index naming the object. So a
+hit leads back to its material and its transform. The masks separate what different rays see, such as shadow rays that
 skip glass or a light's own fitting, or a first-person [[view]] that skips the player's own body. Meshes that never move
-can be merged into one bottom level, where the memory allows, so that a ray has fewer [[instances]] to sort through;
-whether that is faster was not measured here: this lesson measured memory (Step 4), not tracing time.
+can be merged into one bottom level, where the memory allows, so a ray has fewer [[instances]] to sort through.
+Whether that is faster was not measured here: this lesson measured memory (Step 4), not tracing time.
 @end
 
 # Where this shows up next

@@ -16,15 +16,15 @@ say which way launch y runs, and which way world y.
 
 @outcome
 Two apps of yours whose hit groups decide what a ray meets and what colour it brings back, on your framework, and
-`RunApps` checks both. App A is falling leaves: each leaf is a square card that is not opaque, and an any-hit shader
-reads the leaf's alpha at every point a ray crosses and cuts the clear texels away, so the ray goes on to the leaves and
-the sky behind; a closest-hit shader colours the leaf kept, from a mip chain read at a level worked out by hand. App B
-is a golf ball on a green: a sphere of 224 triangles that looks round, because its closest-hit shader fetches the three
-corners of the triangle hit and blends their normals by the hit's barycentric weights, with dimples from a normal map
-in tangent space and the ball's shadow on the grass. Measured first, on the course's GPU, with a small program in plain
-Vulkan: a hit group of two shaders that cuts stripes out of three arrows, and three ways to lose the stripes.
+`RunApps` checks both. App A is falling leaves, each a square card that is not opaque. An any-hit shader reads
+the leaf's alpha at every point a ray crosses and cuts the clear texels away, so the ray goes on to the leaves and the
+sky behind. A closest-hit shader colours the leaf kept, from a mip chain read at a level worked out by hand. App B is
+a golf ball on a green, a sphere of 224 triangles. It looks round because its closest-hit shader fetches the three
+corners of the triangle hit and blends their normals by the hit's barycentric weights. Dimples come from a normal map
+in tangent space; the ball's shadow falls on the grass. Measured first, on the course's GPU, with a small program
+in plain Vulkan: a hit group of two shaders that cuts stripes out of three arrows, and three ways to lose the stripes.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then twelve steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then twelve steps over two
 apps, each run.
 
 @figure route
@@ -49,17 +49,17 @@ what an earlier call did.
 @figure flow
 
 Both read the hit's **barycentric weights**: three numbers, one a vertex, that add up to 1 and say how much of each
-vertex a point takes; a value at the point is each vertex's value times its weight, summed. For a triangle the weights
+vertex a point takes. A value at the point is each vertex's value times its weight, summed. For a triangle the weights
 of vertices 1 and 2 "are available as a vector of 2 32-bit floating-point values in the HitAttributeKHR storage class"
-(the specification, Vulkan-Docs 1.4.357, as every quotation of it on this page); vertex 0's is one minus both. At the
+(the specification, Vulkan-Docs 1.4.357, as every quotation of it on this page). Vertex 0's is one minus both. At the
 hit attribute (0.25, 0.5), vertex 1 weighs 0.25, vertex 2 0.5, and vertex 0 1 - 0.25 - 0.5 = 0.25 (Step 11 traces
-this point); at a vertex its own weight is 1, and at the triangle's middle each weighs a third.
+this point). At a vertex its own weight is 1, and at the triangle's middle each weighs a third.
 Part 1 measures with a small program of its own, in plain Vulkan, of four shaders:
 
 - `shader.rahit`, **the any hit**: it ignores the candidate where `fract(bary.x * 4.0) < 0.5`. `bary.x` runs from 0 on
-  the edge from vertex 0 to vertex 2 to 1 at vertex 1, so that is eight bands across the triangle, each an eighth of the
-  way, and the four where the fraction is below one half are cut.
-- `hit.rchit`, **the closest hit**: it colours the point by the three weights, vertex 0's red, 1's green, 2's blue.
+  the edge from vertex 0 to vertex 2 to 1 at vertex 1. So there are eight bands across the triangle, each an eighth of
+  the way, and the four where the fraction is below one half are cut.
+- `hit.rchit`, **the closest hit**: it colours the point red, green and blue by the weights of vertices 0, 1 and 2.
 - `gen.rgen` and `sky.rmiss`: the camera and the sky of Lesson 120's program ([Lesson 120](lesson:120#step-1), Step 1,
   its `shader.rgen` and `sky.rmiss`), the camera's ray traced with `gl_RayFlagsNoneEXT` in place of
   `gl_RayFlagsOpaqueEXT`.
@@ -83,9 +83,9 @@ shader.rahit  the attribute   (none)             hitAttributeEXT vec2 bary
 ## Step 2 · Measured: the stripes {background}
 
 Lesson 114's three arrows, built not opaque; Step 1's four shaders; a hit group of the closest hit and the any hit
-(`renders/measure121.cpp`; everything it printed is in `renders/make.out`, whose last line names the validation layer
-it ran under, 1.4.357; the GPU is lavapipe, a software GPU, which the apps' runs name as llvmpipe,
-`renders/window.out`):
+(`renders/measure121.cpp`). Everything it printed is in `renders/make.out`, whose last line names the validation layer
+it ran under, 1.4.357. The GPU is lavapipe, a software GPU, which the apps' runs name as llvmpipe
+(`renders/window.out`):
 
 @terminal renders/make.out 1-5
 
@@ -111,46 +111,51 @@ on. Each is a valid way to trace, with no any-hit shader to run or one that keep
 
 @image 121-swapped.png The weights given to vertices 0, 1, 2 in the wrong order: every kept pixel recoloured.
 
-`bary.x` and `bary.y` are vertex 1's and 2's; given to 0 and 1, the colours turn round, and exactly the 123 kept pixels
-change. Nothing reports it: a weight is a number between 0 and 1 either way.
+`bary.x` and `bary.y` weigh vertices 1 and 2. Given to 0 and 1, the colours turn round, and exactly the 123 kept
+pixels change. Nothing reports it: a weight is a number between 0 and 1 either way.
 
 ## Step 5 · Two apps: falling leaves, and a golf ball {background}
 
-Steps 1 to 4 measured a hit group of two shaders with a program in plain Vulkan. Now two apps of yours each build one
-on your framework, as Lesson 120's apps did: the structures with Lesson 118's `BuildBottomLevel` and `BuildTopLevel`,
-the pipeline with Lesson 119's `RtPipelineBuilder`, the shader binding table laid out by hand (the framework's own
-comes in Lesson 123), and a trace into an image of the app's own, blitted onto the target: in a window the target is
-a swapchain's image, made with colour-attachment and transfer usage, not storage ([Lesson 37](lesson:37#step-16),
-Step 16, its "Also required"). What is new is what the hit shaders do, and for that each needs
-more than the two weights: the triangle's corners. A hit shader is told **which** triangle, `gl_PrimitiveID`, and the
-weights; it reads the triangle's three indices from the index buffer and their vertices from the vertex buffer itself,
-both bound to the set as storage buffers, and blends what it needs by the weights.
+Steps 1 to 4 measured a hit group of two shaders in plain Vulkan. Now two apps of yours each build one on your
+framework, as Lesson 120's apps did:
+
+- the structures with Lesson 118's `BuildBottomLevel` and `BuildTopLevel`;
+- the pipeline with Lesson 119's `RtPipelineBuilder`;
+- the shader binding table laid out by hand (the framework's own comes in Lesson 123);
+- a trace into an image of the app's own, blitted onto the target.
+
+In a window the target is a swapchain's image, made with colour-attachment and transfer usage, not storage
+([Lesson 37](lesson:37#step-16), Step 16, its "Also required"). What is new is what the hit shaders do, and for that
+each needs more than the two weights: the triangle's corners. A hit shader is told **which** triangle,
+`gl_PrimitiveID`, and the weights. It reads the triangle's three indices from the index buffer and their vertices from
+the vertex buffer itself, both bound to the set as storage buffers, and blends what it needs by the weights.
 
 @figure fetch
 
 **App A, falling leaves.** Nineteen square cards, each two triangles with a leaf painted on its texture, clear around
-the leaf, falling at many angles against the sky, from one just in front of the camera to three far up in the sky. The
-cards' bottom level is built not opaque, and the hit group holds an any-hit shader beside the closest hit. For every
-triangle a ray crosses, the any hit finds the texture coordinate at the point crossed and reads the leaf's alpha there:
-below one half, it ignores the candidate, and the ray goes on through the clear corner of the card to whatever is
-behind. Without it, every card is a pane of pale grey glass with a leaf printed on it. The leaf is 128 by 128 texels
-with a mip chain of 8 levels, made on the CPU, each level the mean of four texels of the one before (the chain of
-[Lesson 29](lesson:29#step-1), Step 1, which made it there with blits), and sampled with a linear filter
-([Lesson 28](lesson:28#step-3), Step 3). A ray tracing shader has no neighbouring pixels to take derivatives from, so
-the level is worked out by hand from the distance of the point crossed ([Lesson 29](lesson:29#step-7), Step 7):
-magnified on the leaf in front, level -0.74; seven texels a pixel on a leaf 12 away, level 2.78
+the leaf. They fall at many angles against the sky, from one just in front of the camera to three far up.
+The cards' bottom level is built not opaque, and the hit group holds an any-hit shader beside the closest hit. For
+every triangle a ray crosses, the any hit finds the texture coordinate at the point crossed and reads the leaf's alpha
+there. Below one half, it ignores the candidate, and the ray goes on through the card's clear corner to whatever is
+behind. Without it, every card is a pane of pale grey glass with a leaf printed on it. The leaf is 128 by 128
+texels with a mip chain of 8 levels, made on the CPU. Each level is the mean of four texels of the one before (the
+chain of [Lesson 29](lesson:29#step-1), Step 1, which made it there with blits). The leaf is sampled with a linear
+filter ([Lesson 28](lesson:28#step-3), Step 3). A ray tracing shader has no neighbouring pixels to take derivatives
+from, so the level is worked out by hand from the distance of the point crossed ([Lesson 29](lesson:29#step-7),
+Step 7). The level on the leaf in front, magnified, is -0.74; on a leaf 12 away, seven texels a pixel, 2.78
 (`renders/levels.out`).
 
 @figure level
 
 **App B, a golf ball on the green.** A sphere of 224 triangles, 16 around and 8 from pole to pole, on a mown green,
 the sun to the left, above and behind the camera. Its closest-hit shader fetches the three corners of the triangle hit
-and blends their normals by the weights, so the light turns smoothly from one triangle to the next, and turns the
-normal into the world with the instance's transform: the ball is tipped and turned, its own space is not the world's.
+and blends their normals by the weights, so the light turns smoothly from one triangle to the next. The shader turns
+the normal into the world with the instance's transform: the ball is tipped and turned, its own space is not the
+world's.
 The dimples are a normal map worked out from the texture coordinate, and a normal map's normal is in **tangent
-space**: the shader builds the triangle's frame T, B, N from how its position and its coordinate change along its two
-edges ([Lesson 33](lesson:33#step-5), Steps 5 and 6) and turns the map's normal into the world. The green asks a shadow
-ray whether the sun is seen, with a miss shader of its own at miss index 1, as Lesson 120's App A did.
+space**. The shader builds the triangle's frame T, B, N from how its position and its coordinate change along its two
+edges ([Lesson 33](lesson:33#step-5), Steps 5 and 6), and turns the map's normal into the world. The green asks
+a shadow ray whether the sun is seen, with its own miss shader at miss index 1, as Lesson 120's App A did.
 
 @image 121-reference-a.png,121-reference-b.png The two finished apps, as `RunApps` captures them: App A, 640 by 360, and App B, 640 by 480.
 
@@ -235,10 +240,15 @@ changes App A, b.. App B.
 | b20 | 120 | the top level's binding for the ray generation stage only | stage 4 | "but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_RAYGEN_BIT_KHR" |
 | b21 | 120 | the miss region's size one record, not two | passes, 8 of 8 | none: Step 19 |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4. Some of the runs that fail show this GPU's answers to
-what Vulkan leaves undefined, and another GPU may answer otherwise: levels of an image never written (a20), a payload
-of the wrong type (b14, b17, b19) and a payload never set (b15).
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught,
+by a check of the picture, at stage 3, or at stage 4. Some of the runs that fail show this GPU's answers to what
+Vulkan leaves undefined:
+
+- levels of an image never written (a20);
+- a payload of the wrong type (b14, b17, b19);
+- a payload never set (b15).
+
+Another GPU may answer otherwise.
 @end
 
 # Part 2 · Where the code goes
@@ -250,19 +260,21 @@ of the wrong type (b14, b17, b19) and a payload never set (b15).
 | `Apps/121a/Source/` (new) | `main.cpp`, `Leaves.hpp`, `Leaves.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/leaf.rahit`, `Shaders/leaf.rchit` | 8 to 13 |
 | `Apps/121b/Source/` (new) | `main.cpp`, `Ball.hpp`, `Ball.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/shadow.rmiss`, `Shaders/surface.rchit` | 14 to 19 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its checks; App A's also gives
-`PaintLeaf`, the leaf's level 0) and `expected.spec` (the checks). Both READMEs give their shaders' declarations and
-constants: the sets, bindings, payload locations and types are the contract between the shaders and the app, and
-between one shader and the next, and the checks read colours made from those constants.
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its checks; App A's also gives
+`PaintLeaf`, the leaf's level 0), and `expected.spec` (the checks). Both READMEs give their shaders' declarations and
+constants. The sets, bindings, payload locations and types are the contract between the shaders and the app, and
+between one shader and the next. The checks read colours made from those constants.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Neither app needs a `Cleanup`: everything it makes is an object
-of the framework's, which gives back what it holds when the app is destroyed ([Lesson 37](lesson:37#step-7), Step 7:
-`App`'s own `Cleanup` returns success; [Lesson 37](lesson:37#step-21), Step 21: the run destroys the app before it
-counts the validation errors). Each app also uses two older lessons,
-where it needs them: App A [Lesson 28](lesson:28) and [Lesson 29](lesson:29) (with what a sampled texture owes to
-[Lesson 26](lesson:26) and [Lesson 31](lesson:31)), App B [Lesson 33](lesson:33) and [Lesson 120](lesson:120).
+of the framework's, which gives back what it holds when the app is destroyed. `App`'s own `Cleanup` returns success
+([Lesson 37](lesson:37#step-7), Step 7); the run destroys the app before it counts the validation errors
+([Lesson 37](lesson:37#step-21), Step 21). Each app also uses two older lessons, where it needs them:
+
+- App A [Lesson 28](lesson:28) and [Lesson 29](lesson:29), with what a sampled texture owes to [Lesson 26](lesson:26)
+  and [Lesson 31](lesson:31);
+- App B [Lesson 33](lesson:33) and [Lesson 120](lesson:120).
 
 `RunApps.bat 121` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 121a` runs only App A. Run `RunApps.bat 121a` before writing
@@ -274,8 +286,8 @@ anything:
 
 ## Step 8 · App A: the app, and a device that can trace rays {quick sim=8}
 
-App A's first form runs: a device that can build acceleration structures and run a ray tracing pipeline, and a frame
-that clears the whole target to the sky's colour at the horizon, until the rays draw (Step 13):
+App A's first form runs. Its device can build acceleration structures and run a ray tracing pipeline. Until the rays
+draw (Step 13), its frame clears the whole target to the sky's colour at the horizon:
 
 ```
 VkClearColorValue kHorizon{{0.70f, 0.78f, 0.86f, 1.f}};    // red, green, blue, alpha: light, 0 to 1
@@ -286,16 +298,17 @@ VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // leve
 with `CreateDevice`. Each frame clears `all` of the target to `kHorizon`, leaves it in `FinalLayout()`, and submits
 once.
 
-The device is the one Lesson 120's apps made ([Lesson 120](lesson:120#step-8), Step 8, says why each part is there): a
-`DeviceFeatureSet` with `ComputeOperations()`, the extensions `VK_KHR_acceleration_structure`,
-`VK_KHR_deferred_host_operations` and `VK_KHR_ray_tracing_pipeline`, and the features `accelerationStructure`,
-`rayTracingPipeline` and Vulkan 1.2's `bufferDeviceAddress`. A GPU without one of them is not chosen; a device that
-cannot be made comes back from `Setup` as an error, which the framework logs before it ends the run with code 1
-([Lesson 37](lesson:37#step-21), Step 21). This GPU has all of them, so no run here shows either: checked only by
-reading. The
-target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14) to
-`TRANSFER_DST_OPTIMAL`, the layout a clear writes in, and after the clear to `FinalLayout()`, the layout the framework
-captures it from.
+The device is the one Lesson 120's apps made ([Lesson 120](lesson:120#step-8), Step 8, says why each part is there):
+
+- a `DeviceFeatureSet` with `ComputeOperations()`;
+- the extensions `VK_KHR_acceleration_structure`, `VK_KHR_deferred_host_operations` and `VK_KHR_ray_tracing_pipeline`;
+- the features `accelerationStructure`, `rayTracingPipeline` and Vulkan 1.2's `bufferDeviceAddress`.
+
+A GPU without one of them is not chosen. A device that cannot be made comes back from `Setup` as an error, which the
+framework logs before it ends the run with code 1 ([Lesson 37](lesson:37#step-21), Step 21). This GPU has all of them,
+so no run here shows either: checked only by reading. The target is in `UNDEFINED` at the start of every frame. It is
+transitioned ([Lesson 26](lesson:26#step-14), Step 14) to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in, and
+after the clear to `FinalLayout()`, the layout the framework captures it from.
 
 **Also required.** The class `Apps::Leaves`, final, in `Source/Leaves.hpp` and `Source/Leaves.cpp`, `main.cpp` only
 running it (the README's names). One `Submit` a frame (`Framework/App.hpp` refuses a second). No run here left a
@@ -334,8 +347,9 @@ The turn of 90 degrees about x stands the card up: its normal, +y, becomes +z, t
 from the origin. One matrix does all five when they are multiplied in the other order, the move first:
 `translate * rotate(tilt) * rotate(spin) * rotate(90) * scale`. A matrix product acts on a point from the right.
 
-**The contract.** `"scene"` keeps the card's vertex and index buffers as members, builds one bottom level of them with
-`opaque` false, and one top level of nineteen [[instances]] of it, one a row of `kLeaves`, each with its transform.
+**The contract.** `"scene"` keeps the card's vertex and index buffers as members and builds one bottom level of them
+with `opaque` false. It builds one top level of nineteen [[instances]] of it, one a row of `kLeaves`, each with
+its transform.
 It logs `19 leaves: a top level of N bytes`, and returns the first failure of a buffer, a build or a record.
 
 Two choices the build needs, and why:
@@ -356,7 +370,7 @@ A: (0.087, 0, 0.492): towards the camera, and 0.5 long, because the scale acts o
 Q: The tilt applied before the spin?
 A: The centre stays at (-0.36, -0.14, -0.95); only the slant changes, the normal to (0.075, 0.043, 0.492). Every check passed (run a24): no check sees it, so the README's order is checked only by reading.
 Q: `opaque` left at its default?
-A: Every card comes out a pale grey pane with a leaf printed on it: "Through the near card's clear corner, the sky" and "Through another card's clear corner, the leaf behind it" fail, 4 of 6 (run a03). The layer reports nothing.
+A: Every card comes out a pale grey pane with a leaf printed on it. "Through the near card's clear corner, the sky" and "Through another card's clear corner, the leaf behind it" fail, 4 of 6 (run a03). The layer reports nothing.
 Q: The two buffers without storage-buffer usage?
 A: Stage 4 stops: the layer reports each of the two descriptor writes, its message ending "but descriptorType is VK_DESCRIPTOR_TYPE_STORAGE_BUFFER." (`VUID-VkWriteDescriptorSet-descriptorType-00331`, run a11).
 
@@ -381,11 +395,15 @@ Read the product from the right. Which matrix acts on the card first, and which 
 
 ## Step 10 · The leaf and its mip chain {think sim=10}
 
-`Setup` gains a step `"leaf"`: the leaf's texture, 128 by 128 texels, with all 8 levels of its mip chain made on the
-CPU, copied into an image of the app's own and left where a shader samples it; and the sampler that reads it. Level 0
-is the README's `PaintLeaf`: the leaf green, its veins pale, and a fine chequer inside it, each texel 0.88 or 1.12 of
-the leaf's colour; around the leaf, clear texels, alpha 0, a pale grey. Each next level is the mean of four texels of
-the one before ([Lesson 29](lesson:29#step-1), Step 1), and that averages the chequer away:
+`Setup` gains a step `"leaf"`: the leaf's texture and the sampler that reads it. The texture, 128 by 128 texels,
+all 8 levels of its mip chain made on the CPU, is copied into an image of the app's own and left where a shader
+samples it. Level 0 is the README's `PaintLeaf`:
+
+- the leaf green, its veins pale, and a fine chequer inside it, each texel 0.88 or 1.12 of the leaf's colour;
+- around the leaf, clear texels, alpha 0, a pale grey.
+
+Each next level is the mean of four texels of the one before ([Lesson 29](lesson:29#step-1), Step 1), and that
+averages the chequer away:
 
 ```
 Texel a = PaintLeaf(40u, 60u), b = PaintLeaf(41u, 60u);  // a.g 0.311, b.g 0.396: dark and light, 0.88 and 1.12
@@ -400,13 +418,14 @@ usage), fills every level from one staging buffer in one `ImmediateSubmit`, leav
 and logs `the leaf: 8 levels from 128 x 128, 87380 bytes`. It makes a sampler, linear within a level and between two
 levels, clamped to the edge; a failure of the image, the staging buffer or the copy is returned.
 
-The levels are worked in `float`, alpha too, each from the level before, down to 1 by 1; each texel is stored only at
-the end as four bytes, red in the lowest, each channel clamped to 0 to 1, times 255 and rounded, as the trace's green.
+The levels are worked in `float`, alpha too, each from the level before, down to 1 by 1. Each texel is stored only at
+the end, as four bytes, red in the lowest, each channel clamped to 0 to 1, times 255 and rounded, as the trace's
+green.
 The bytes of all 8 levels go one after another into the staging buffer, level 0 first, with one `VkBufferImageCopy` a
 level at the level's offset (`MakeBufferImageCopy` in `Resources/ImageView.hpp`). `ImmediateSubmit`
 ([Lesson 15](lesson:15#step-16), Step 16) records the image's move to `TRANSFER_DST_OPTIMAL`, one
 `vkCmdCopyBufferToImage` of the eight regions, and its move to `SHADER_READ_ONLY_OPTIMAL`, the layout a sampled image
-is read in ([Lesson 26](lesson:26#step-14), Step 14); it waits, so the staging buffer may go when it returns. Linear
+is read in ([Lesson 26](lesson:26#step-14), Step 14). It waits, so the staging buffer may go when it returns. Linear
 filtering mixes the four nearest texels of a level ([Lesson 28](lesson:28#step-3), Step 3). The card is clear all round
 but for the stalk's four texels at the bottom edge: repeating would blend those into the top edge, by the leaf's tip,
 so the sampler clamps. No run here used a repeating sampler: checked only by reading.
@@ -415,15 +434,15 @@ so the sampler clamps. No run here used a repeating sampler: checked only by rea
 Q: Where in the staging buffer does level 3 start?
 A: At byte 86016: levels 0, 1 and 2 hold 16384 + 4096 + 1024 texels, four bytes each.
 Q: Only level 0 copied, the image still of 8 levels?
-A: 3 of 6 (run a20). The far leaf, read at level 2.78, is cut away and its region comes out sky, mean brightness 0.8647; "A leaf's middle", read at level 0.33 (`renders/levels.out`), comes out rgb(88, 135, 46) for rgb(113, 163, 61). Levels never written have no defined contents: here they read as if dark and clear, judging by the colours that came out, and another GPU may give anything.
+A: 3 of 6 (run a20). The far leaf, read at level 2.78, is cut away and its region comes out sky, mean brightness 0.8647. "A leaf's middle", read at level 0.33 (`renders/levels.out`), comes out rgb(88, 135, 46) for rgb(113, 163, 61). Levels never written have no defined contents: here they read as if dark and clear, judging by the colours that came out, and another GPU may give anything.
 Q: An image of one level, only level 0 copied?
-A: `textureLod` clamps the level to the levels the view holds: every leaf is read from level 0, and the far leaf shimmers, its region's spread 0.0800 where the chain gives 0.0218 (`renders/regions.out`): 5 of 6 (run a21).
+A: `textureLod` clamps the level to the levels the view holds. Every leaf is read from level 0, and the far leaf shimmers, its region's spread 0.0800 where the chain gives 0.0218 (`renders/regions.out`): 5 of 6 (run a21).
 Q: The image without sampled usage?
-A: Stage 4 stops (run a16). The layer reports the copy's second barrier, "newLayout (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) is not compatible with" the image's usage, only `VK_IMAGE_USAGE_2_TRANSFER_DST_BIT_KHR`; an image made only for copies has no view (`Resources/Image.hpp`), so the set is written with none, and the trace reads a descriptor of no view.
+A: Stage 4 stops (run a16). The layer reports the copy's second barrier, "newLayout (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) is not compatible with" the image's usage, only `VK_IMAGE_USAGE_2_TRANSFER_DST_BIT_KHR`. An image made only for copies has no view (`Resources/Image.hpp`), so the set is written with none, and the trace reads a descriptor of no view.
 Q: The barrier to `SHADER_READ_ONLY_OPTIMAL` left out?
 A: At the submit the layer reports each of the 8 levels, "current layout is VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL": 8 errors, and stage 4 stops (run a15). The frames never move the leaf, so `ImmediateSubmit` is its only place.
 Q: The sampler's filter nearest?
-A: The near leaf, read at level -0.74 (a texel covering 1.7 pixels), shows its chequer as hard blocks: its region's spread 0.0220, three times the reference's 0.0073 (`renders/regions.out`), and "A leaf's middle" [[moves]] too: 4 of 6 (run a13).
+A: The near leaf, read at level -0.74 (a texel covering 1.7 pixels), shows its chequer as hard blocks. Its region's spread is 0.0220, three times the reference's 0.0073 (`renders/regions.out`), and "A leaf's middle" [[moves]] too: 4 of 6 (run a13).
 Q: The sampler taking the nearest level, not a blend of two?
 A: Every check passes (run a22): checked only by reading.
 
@@ -470,8 +489,8 @@ floats (position 3, normal 3, uv 2), which the shader reads as one array of floa
 The level: a fragment shader's `texture()` works the level out from how fast the coordinate changes from one pixel to
 the next, which needs neighbouring pixels ([Lesson 29](lesson:29#step-8), Step 8). A ray tracing shader has none, so
 `textureLod` is given the level ([Lesson 29](lesson:29#step-7), Step 7). One pixel covers an angle of
-`2 kTanHalf / height` near the picture's centre; at the distance of the point crossed, `gl_HitTEXT`, that is
-`gl_HitTEXT` times the angle across, and a card has 256 texels a unit (128 across 0.5). The level is the log2 of the
+`2 kTanHalf / height` near the picture's centre. At the distance of the point crossed, `gl_HitTEXT`, that is
+`gl_HitTEXT` times the angle across. A card has 256 texels a unit (128 across 0.5). The level is the log2 of the
 texels one pixel covers: one level each time they double. The cards face the camera nearly enough for their slant to
 be left out.
 
@@ -500,8 +519,8 @@ A level below 0 means the leaf is magnified: one texel covers 1.7 pixels.
 @hint
 The first triangle's corners are vertices 0, 2 and 1. Which weight goes with which corner?
 @worked
-Corner 0, vertex 0, uv (0, 0), weight 1 - 0.5 - 0.25 = 0.25; corner 1, vertex 2, uv (0, 1), weight 0.5; corner 2,
-vertex 1, uv (1, 0), weight 0.25. u = 0.25 × 1 = 0.25, and v = 0.5 × 1 = 0.5.
+Corner 0 is vertex 0, uv (0, 0), weight 1 - 0.5 - 0.25 = 0.25. Corner 1 is vertex 2, uv (0, 1), weight 0.5. Corner 2
+is vertex 1, uv (1, 0), weight 0.25. u = 0.25 × 1 = 0.25, and v = 0.5 × 1 = 0.5.
 @end
 
 @question 22 0
@@ -539,12 +558,21 @@ log2(12.109 × 256) = 11.60, against 2.78: 8.81 levels, the log2 of the angle le
 whose mean alpha is below one half, the leaves are cut away (run a19, 3 of 6).
 @end
 
-**Write** `leaf.rahit`: version 460 with the extension `GL_EXT_ray_tracing` required, the README's declarations for it
-(the leaf at binding 2, the vertices and the indices at bindings 3 and 4, the hit attribute `bary`) and its two
-constants, `kTanHalf` and `kTexelsPerUnit`. Its edge cases: `bary.x` is corner 1's weight, not corner 0's;
-`gl_PrimitiveID` is an `int`, the indices `uint`; an alpha of exactly 0.5 is kept, only below it ignored; a level below
-0 is given to `textureLod` as it is; `ignoreIntersectionEXT` is a statement, like `return`, not a function; and never
-`terminateRayEXT`.
+**Write** `leaf.rahit`:
+
+- version 460 with the extension `GL_EXT_ray_tracing` required;
+- the README's declarations for it (the leaf at binding 2, the vertices and the indices at bindings 3 and 4, the hit
+  attribute `bary`);
+- its two constants, `kTanHalf` and `kTexelsPerUnit`.
+
+Its edge cases:
+
+- `bary.x` is corner 1's weight, not corner 0's;
+- `gl_PrimitiveID` is an `int`, the indices `uint`;
+- an alpha of exactly 0.5 is kept, only below it ignored;
+- a level below 0 is given to `textureLod` as it is;
+- `ignoreIntersectionEXT` is a statement, like `return`, not a function;
+- and never `terminateRayEXT`.
 
 @byhand
 Q: The trace's point, (0.75, 0.75): does the any hit keep it?
@@ -601,8 +629,8 @@ read with `textureLod` at the any hit's coordinate and level.
 
 The one change in the camera that matters is the flag: a ray's flags can overrule the geometry's, and
 `gl_RayFlagsOpaqueEXT` makes every triangle opaque to that ray, so none reaches the any hit (Step 3). By the time the
-closest hit runs, the any hit has ignored every clear candidate, so the point hit is on a leaf: the near leaf is read at
-level -0.74, magnified, the one 12 away at 2.78.
+closest hit runs, the any hit has ignored every clear candidate, so the point hit is on a leaf. The near leaf is read
+at level -0.74, magnified, the one 12 away at 2.78.
 
 @byhand
 Q: The camera's ray traced with `gl_RayFlagsOpaqueEXT`?
@@ -610,7 +638,7 @@ A: Every card comes out a pane: 4 of 6, the two clear-corner checks failing (run
 Q: The weights on the wrong corners in the closest hit only?
 A: The leaves are cut in the right places and coloured from the wrong texels, pale grey where those are clear: 2 of 6 (run a09).
 Q: Both hit shaders at level 0 always?
-A: The far leaf shimmers: its region's spread 0.0800, almost four times the reference's 0.0218 (`renders/regions.out`): 5 of 6 (run a17).
+A: The far leaf shimmers, its region's spread 0.0800, almost four times the reference's 0.0218 (`renders/regions.out`): 5 of 6 (run a17).
 
 **Also required.** The README's declarations and constants for each of the three. Each shader stands on its own, so
 `leaf.rchit` repeats the any hit's coordinate and level. Its incoming payload `colour` is a variable it writes, not a
@@ -664,7 +692,7 @@ A: Each region is 64: the miss record at 64, the hit record at 128, 192 bytes. T
 Q: The hit group of the closest hit alone?
 A: Every card comes out a pane, 4 of 6 (run a05).
 Q: The any hit given first, the closest hit second?
-A: `Build` refuses, "group 2: its closest hit, stage 3, is an any-hit stage" and "group 2: its any hit, stage 2, is a closest-hit stage", and `Setup` fails at its pipeline step, exit code 1 (run a06).
+A: `Build` refuses, "group 2: its closest hit, stage 3, is an any-hit stage" and "group 2: its any hit, stage 2, is a closest-hit stage". `Setup` fails at its pipeline step, exit code 1 (run a06).
 Q: Bindings 2 to 4 for the closest-hit stage only?
 A: Stage 4 stops: the layer reports the any-hit stage's use of each of the three, as "uses descriptor [Set 0, Binding 4, variable "Indices"] (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR" (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988`, run a12).
 Q: The leaf's descriptor written with the layout `GENERAL`?
@@ -690,8 +718,8 @@ Which stages read bindings 2 to 4, and which bindings does the ray generation st
 
 ## Step 14 · App B: the app, and a device that can trace rays {quick sim=14}
 
-App B's first form: App A's three files as they stood after Step 8, the class renamed `Ball`, and the clear to App B's
-horizon:
+App B's first form is App A's three files as they stood after Step 8, the class renamed `Ball`, and the clear to App
+B's horizon:
 
 ```
 VkClearColorValue kHorizon{{0.62f, 0.72f, 0.84f, 1.f}};   // App B's horizon: the capture's bytes 158, 184, 214
@@ -727,8 +755,8 @@ pole = glm::rotate(one, glm::radians(20.f), glm::vec3{0.f, 1.f, 0.f}) * pole;  /
 Each ring is 17 vertices because the seam's are there twice, at u 0 and u 1. Each triangle is flat: only its corners
 lie on the sphere, and each corner carries the sphere's own normal there, which the closest hit will blend (Step 16).
 
-**The contract.** `"scene"` builds the ball's bottom level from buffers kept as members, the green's,
-`Common::MakePlane(1, 1)`, from buffers that may go when `BuildScene` returns, both left opaque; and one top level of
+**The contract.** `"scene"` builds the ball's bottom level from buffers kept as members, and the green's,
+`Common::MakePlane(1, 1)`, from buffers that may go when `BuildScene` returns, both left opaque. One top level holds
 two [[instances]]: the ball, [[moved]] to (0, 1, -4.5) after the two turns, custom index 0; the green, scaled by
 200, custom index 1. It logs `the ball, 224 triangles, on the green: a top level of N bytes`.
 
@@ -769,10 +797,14 @@ Read the ball's transform from the right: which turn acts first?
 
 ## Step 16 · The camera, the sky, and normals from barycentrics {think sim=16}
 
-Three shaders, new, in `Source/Shaders/`: `camera.rgen`, App A's camera from 1.2 above the green, traced with
-`gl_RayFlagsOpaqueEXT` as in Lesson 120, since nothing here needs an any hit, and greatest distance 1000; `sky.rmiss`,
-the sky; and `surface.rchit`, the closest hit of the ball and the green, this lesson's own. `RunApps` checks
-`surface.rchit` from now on.
+Three shaders, new, in `Source/Shaders/`:
+
+- `camera.rgen`, App A's camera from 1.2 above the green, traced with `gl_RayFlagsOpaqueEXT` as in Lesson 120, since
+  nothing here needs an any hit, and greatest distance 1000;
+- `sky.rmiss`, the sky;
+- and `surface.rchit`, the closest hit of the ball and the green, this lesson's own.
+
+`RunApps` checks `surface.rchit` from now on.
 
 The camera and the sky are plumbing, App A's with App B's numbers: the README's horizon and zenith, and a sky that
 turns blue faster above the horizon. One pixel near the top of the picture, as the camera and the sky work it out:
@@ -800,8 +832,8 @@ the outline stays the triangles' own: the blended normal changes the light, not 
 
 Into the world: `gl_ObjectToWorldEXT` is the instance's transform, four columns of three; its first three columns, a
 `mat3`, turn a direction from the ball's space into the world's. For a turn and a move with no scale, that turns a
-normal rightly too (a scale that is not the same along every [[axis]] would need another matrix for normals: the
-inverse of this one, transposed). The light: `kBallColour (kSkyLight + kSunLight max(N . kSunDirection, 0))`.
+normal rightly too. A scale that is not the same along every [[axis]] would need another matrix for normals: the
+inverse of this one, transposed. The light: `kBallColour (kSkyLight + kSunLight max(N . kSunDirection, 0))`.
 
 The green: its normal is straight up, so its sunlight is the sun's height, `kSunDirection.y`; its stripes are whole
 numbers of `kStripeWide` along x, odd and even, `kGrass[int(floor(point.x / kStripeWide)) & 1]`.
@@ -842,7 +874,7 @@ normals apart, is shorter still: 0.979.
 @hint
 Which corner has all the weight?
 @worked
-Corner 1's: w = (0, 1, 0), and the blend is its normal, (-0.707, 0.707, 0): y 0.707. At a corner the blend is that
+Corner 1's: w = (0, 1, 0), and the blend is its normal, (-0.707, 0.707, 0), with y 0.707. At a corner the blend is that
 corner's normal, whichever triangle the ray hit.
 @end
 
@@ -863,16 +895,18 @@ corner's normal, whichever triangle the ray hit.
 ball is lit as if it were not turned (run b03, 3 of 8).
 @end
 
-**Write** `camera.rgen` (App A's: `kEye` at (0, 1.2, 0), the flags `gl_RayFlagsOpaqueEXT`, greatest distance 1000),
-`sky.rmiss` (the README's colours, `up` as traced above), and
-`surface.rchit` as the README declares it, without `scene`, `sunSeen` and the dimples' three constants (Steps 17 and
-19). Its edge cases: `bary.x` is corner 1's weight; the blend made of length 1 before it is turned, and `N` after; the
-green's stripe number may be negative, and `& 1` still gives 0 or 1; the green returns before the ball's corners are
-read, because the index buffer bound is the ball's.
+**Write** `camera.rgen` (App A's, `kEye` at (0, 1.2, 0), the flags `gl_RayFlagsOpaqueEXT`, greatest distance 1000),
+`sky.rmiss` (the README's colours, `up` as traced above), and `surface.rchit` as the README declares it. Leave out
+`scene`, `sunSeen` and the dimples' three constants (Steps 17 and 19). Its edge cases:
+
+- `bary.x` is corner 1's weight;
+- the blend made of length 1 before it is turned, and `N` after;
+- the green's stripe number may be negative, and `& 1` still gives 0 or 1;
+- the green returns before the ball's corners are read, because the index buffer bound is the ball's.
 
 @byhand
 Q: The triangle's flat normal, the `cross()` of its edges, in place of the blend?
-A: Every triangle shows as a flat face: "Between the dimples, the ball is round, not cut into faces" reads rgb(142, 148, 155) for rgb(182, 185, 185), and the dimples' walls move with it: 4 of 8 (run b01).
+A: Every triangle shows as a flat face. "Between the dimples, the ball is round, not cut into faces" reads rgb(142, 148, 155) for rgb(182, 185, 185), and the dimples' walls move with it: 4 of 8 (run b01).
 Q: The weights given to corners 0, 1 and 2 as `bary.x`, `bary.y` and the rest?
 A: "Each corner's normal has its own weight" reads rgb(127, 135, 144) for rgb(196, 198, 196), and the light and the dimples break up along the triangles: 3 of 8 (run b02).
 Q: `gl_InstanceID` in place of `gl_PrimitiveID`?
@@ -894,10 +928,15 @@ Which of the three weights is `bary.x`?
 
 ## Step 17 · Dimples: a frame from the triangle's edges {think sim=17}
 
-`surface.rchit` again: the dimples. A normal map worked out from the texture coordinate gives, at each point of the
-ball, a normal in tangent space: x along T, the way u grows; y along B, the way v grows; z out of the [[surface]]. The
-shader builds the triangle's frame from its edges, turns the map's normal into the world with it, and lights the ball
-by that normal in place of N.
+`surface.rchit` again: the dimples. A normal map worked out from the texture coordinate gives a normal in tangent space
+at each point of the ball:
+
+- x along T, the way u grows;
+- y along B, the way v grows;
+- z out of the [[surface]].
+
+The shader builds the triangle's frame from its edges, turns the map's normal into the world with it, and lights the
+ball by that normal in place of N.
 
 **The maths, whole.** The coordinate at the point hit is the corners' uvs blended by `w`, as App A's. The map: the
 ball's uv is cut into 24 cells around and 12 from pole to pole; in a cell, `d = fract(uv kDimples) - 0.5` runs from
@@ -914,7 +953,7 @@ dP/du times its change of u plus dP/dv times its change of v: two equations in t
 @figure frame
 
 T is dP/du less its part along N, made of length 1 (Gram–Schmidt, Lesson 33, Step 5). B is `cross(N, T)` or its
-opposite: the one that points the way v grows, dP/dv ([Lesson 33](lesson:33#step-6), Step 6, the handedness). dP/du
+opposite, the one that points the way v grows, dP/dv ([Lesson 33](lesson:33#step-6), Step 6, the handedness). dP/du
 and dP/dv are directions in the ball's space: `toWorld` turns them, as it turns n, before T and B are made. The shading
 normal is `normalize(T m.x + B m.y + N m.z)` for the map's normal m, and lights the ball as N did.
 
@@ -944,7 +983,7 @@ turns B round.
 @end
 
 @question 1 0
-**At the rim.** At `d` = (0.38, 0), exactly the radius: the map's normal's z?
+**At the rim.** At `d` = (0.38, 0), exactly the radius: the z of the map's normal?
 @hint
 "Within" the radius is strictly less than it.
 @worked
@@ -969,8 +1008,12 @@ either mesh; a fixed sign is right on only one.
 @end
 
 **Write** in `surface.rchit` the dimples' three constants, a function `DimpleNormal(uv)`, the coordinate, the frame and
-the shading normal, lit in place of N. Its edge cases: `d` exactly at the radius is outside; B turned round where
-`dot(B, V)` is below 0; T made square to N before B is made; dP/du and dP/dv turned into the world before T and B.
+the shading normal, lit in place of N. Its edge cases:
+
+- `d` exactly at the radius is outside;
+- B turned round where `dot(B, V)` is below 0;
+- T made square to N before B is made;
+- dP/du and dP/dv turned into the world before T and B.
 
 @byhand
 Q: B taken as dP/dv made of length 1, no cross product?
@@ -1021,11 +1064,11 @@ VkDeviceSize bytes = hitAt + stride;                                            
 
 **The contract.** The set has four bindings: 0 the picture and 1 the top level for the ray generation stage, 2 and 3
 the ball's vertices and indices, storage buffers, for the closest-hit stage. The pipeline has `camera.rgen`,
-`sky.rmiss` and `surface.rchit`, two general groups and a hit group of the closest hit alone, recursion depth 1; the
+`sky.rmiss` and `surface.rchit`, two general groups and a hit group of the closest hit alone, recursion depth 1. The
 table is as traced, the miss region `kMissRecords` strides long, and logs `the binding table: 96 bytes, the miss record
 at 32, the hit record at 64` (`renders/step18.out`).
 
-**Also required.** Bindings 2 and 3 for the closest-hit stage, the only one that reads them: for the ray generation
+**Also required.** Bindings 2 and 3 for the closest-hit stage, the only one that reads them. For the ray generation
 stage only, stage 4 stops on 2 errors, "uses descriptor [Set 0, Binding 2, variable "Vertices"]
 (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_RAYGEN_BIT_KHR"
 and the same for binding 3 (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988`, run b25).
@@ -1039,10 +1082,13 @@ blit in place of the clear.
 
 ## Step 19 · Shadows: a second miss shader, and a second record {think sim=19}
 
-The green asks whether the sun is seen, with Lesson 120's shadow ray ([Lesson 120](lesson:120#step-13), Step 13): a
-ray that only asks whether anything is in the way, ended at its first hit and with no closest hit; its payload
-`sunSeen` set to 0 before it, and only its own miss shader, at miss index 1, the second record of the miss region, sets
-it to 1. Only the green asks: nothing stands between the ball and the sun, and the ball's dark side is dark by its
+The green asks whether the sun is seen, with Lesson 120's shadow ray ([Lesson 120](lesson:120#step-13), Step 13):
+
+- a ray that only asks whether anything is in the way, ended at its first hit and with no closest hit;
+- its payload `sunSeen` set to 0 before it;
+- only its own miss shader, at miss index 1, the second record of the miss region, sets it to 1.
+
+Only the green asks: nothing stands between the ball and the sun, and the ball's dark side is dark by its
 normal already. The point under the ball's shadow, and the table with a second miss record:
 
 ```
@@ -1070,13 +1116,13 @@ stride.
 
 @byhand
 Q: The shadow ray sent to miss index 0, the sky's?
-A: The sky's shader runs for it and writes a `vec3` where the ray carries one `float`: the green in the sun comes out rgb(44, 81, 37) for rgb(81, 133, 59), 7 of 8 (run b14); this GPU's answer to a payload of another type, as [Lesson 120](lesson:120#step-4), Step 4, measured.
+A: The sky's shader runs for it and writes a `vec3` where the ray carries one `float`. The green in the sun comes out rgb(44, 81, 37) for rgb(81, 133, 59), 7 of 8 (run b14). That is this GPU's answer to a payload of another type, as [Lesson 120](lesson:120#step-4), Step 4, measured.
 Q: `sunSeen` not set to 0 before the trace?
 A: It holds whatever it held, here as much as the sun's: the ball's shadow comes out rgb(96, 150, 70), the trace's `lit`, 7 of 8 (run b15). An unset payload has no defined value: another GPU may give another colour.
 Q: The shadow miss writing nothing?
 A: The green in the sun comes out in shadow, rgb(36, 71, 33), 7 of 8 (run b16): `kGrass[0]` times the sky's light alone.
 Q: Without `gl_RayFlagsSkipClosestHitShaderEXT`?
-A: The closest-hit shader runs for each shadow ray that meets the ball and writes its colour into the shadow ray's one float: the shadow comes out rgb(57, 97, 46) for rgb(45, 81, 40), 7 of 8, and the layer says nothing (run b17).
+A: The closest-hit shader runs for each shadow ray that meets the ball and writes its colour into the shadow ray's one float. The shadow comes out rgb(57, 97, 46) for rgb(45, 81, 40), 7 of 8, and the layer says nothing (run b17).
 Q: The shadow's group added before the sky's, the table as it is?
 A: The shadow rays run the sky's miss shader: the green in the sun comes out rgb(44, 81, 37), 7 of 8 (run b19). No check reads the sky here.
 Q: Binding 1 for the ray generation stage only?
@@ -1084,8 +1130,8 @@ A: Stage 4 stops: "uses descriptor [Set 0, Binding 1, variable "scene"] (VK_DESC
 Q: Recursion depth 1? The miss region one record long?
 A: Every check passes and the layer says nothing, both times (runs b18 and b21), as Lesson 120 found (its runs a16 and a23): this GPU traced deeper and read further than it was told. Both are checked only by reading.
 
-**Write** `shadow.rmiss`, the green's shadow ray in `surface.rchit` (`scene` at binding 1, the outgoing `sunSeen` at
-location 1), and in `Ball.cpp` the shadow's stage, group and record, binding 1's stages, the depth and the log line.
+**Write** `shadow.rmiss` and the green's shadow ray in `surface.rchit` (`scene` at binding 1, the outgoing `sunSeen` at
+location 1). In `Ball.cpp`: the shadow's stage, group and record, binding 1's stages, the depth and the log line.
 
 @nudge
 The closest hit has two payloads now. Which is its incoming one, and which the shadow ray's?
@@ -1106,29 +1152,29 @@ RunApps.bat 121
 ```
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
-course's reference framework in place of yours. In a window, `RunApps.bat 121a window` and `RunApps.bat 121b window`;
-both finished apps ran so here, each capture checked against its spec, and each run printed `validation errors: 0`
-(`renders/window.out`): the framework's messenger, as in Step 6, logs and counts what the layer reports, the layer
+course's reference framework in place of yours. In a window, `RunApps.bat 121a window` and `RunApps.bat 121b window`.
+Both finished apps ran so here, each capture checked against its spec, and each run printed `validation errors: 0`
+(`renders/window.out`). The framework's messenger, as in Step 6, logs and counts what the layer reports, the layer
 1.4.357 that `renders/make.out`'s last line names:
 
 @terminal renders/window.out
 
 On another GPU the handle size and the two alignments may be other numbers, and the binding table, laid out from the
-device's own, [[moves]] with them; and the order in which an any-hit shader sees the candidates may differ, which this
-app's any hit, deciding from each candidate alone, does not depend on. No run here could show either.
+device's own, [[moves]] with them. The order in which an any-hit shader sees the candidates may differ; this app's
+any hit, deciding from each candidate alone, does not depend on it. No run here could show either.
 
-Then play. App A: the leaf in front is the first row of `kLeaves`; [[moved]] nearer, it is read at a lower level still
-and magnified more, and the sampler's linear filter is what keeps its chequer soft. App B: `Common::MakeSphere(1, 16,
-8)` is a ball of few triangles on purpose; with the flat normal of Step 16's By hand in place of the blend, you see
-every one of them.
+Then play. App A: the leaf in front is the first row of `kLeaves`. Once [[moved]] nearer, it is read at a lower
+level still and magnified more, and the sampler's linear filter is what keeps its chequer soft. App B:
+`Common::MakeSphere(1, 16, 8)` is a ball of few triangles on purpose; with the flat normal of Step 16's By hand in
+place of the blend, you see every one of them.
 
 @box At work
 Any-hit shaders are how a ray tracer sees alpha-tested foliage, [[fences]] and hair: each candidate's texture alpha
 read, and the hit ignored where it is clear. They cost a shader call a candidate, so everything that is truly solid is
 built opaque, and shadow rays that only need to know a light is blocked end at the first hit. Closest-hit shaders are
-where a ray tracer shades: they fetch the triangle's vertices by `gl_PrimitiveID` from buffers the scene keeps for
-them, blend normals, texture coordinates and tangents by the weights, and store a tangent in each vertex, so that the
-frame is blended like the normal, not taken from each flat triangle.
+where a ray tracer shades. They fetch the triangle's vertices by `gl_PrimitiveID` from buffers the scene keeps for
+them and blend normals, texture coordinates and tangents by the weights. They store a tangent in each vertex, so that
+the frame is blended like the normal, not taken from each flat triangle.
 @end
 
 # Where this shows up next

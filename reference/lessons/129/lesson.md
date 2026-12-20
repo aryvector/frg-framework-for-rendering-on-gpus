@@ -16,12 +16,12 @@ a rebuild must wait for.
 # Before you start
 
 @outcome
-Shadow rays that work at any distance from the origin: the ray's start pushed off the [[surface]] by a number of float
-steps (Wächter and Binder's method), how far that push lifts the start, how far a scene may reach before the lift
-swallows a shadow, a shadow ray towards a light, and which lights get a ray when there are more lights than rays.
+Shadow rays that work at any distance from the origin. The ray's start pushed off the [[surface]] by a number of float
+steps (Wächter and Binder's method), and how far that push lifts the start. How far a scene may reach before the lift
+swallows a shadow. A shadow ray towards a light, and which lights get a ray when there are more lights than rays.
 Measured first, on the CPU and on the course's GPU. Then `ShadowRays.cpp`, in three steps.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -33,7 +33,7 @@ Measured first, on the CPU and on the course's GPU. Then `ShadowRays.cpp`, in th
 
 **What it is for.** A shadow ray starts at a point on a [[surface]] and goes towards a light: if it hits something on
 the way, the point is in shadow. Lessons 125 and 126 started theirs at the point the camera's ray hit, with a least
-distance, `tmin`, of 0.001, so that the ray does not count the [[surface]] it starts on. That point is made of floats.
+distance, `tmin`, of 0.001, so the ray does not count the [[surface]] it starts on. That point is made of floats.
 
 **Where it sits.** A float holds 24 bits of precision. So between one power of two and the next there are always 2²³
 floats, whatever the power, and they are spread evenly. The larger the power, the wider apart they are. Measured on
@@ -45,14 +45,14 @@ builds with your `ShadowRays.cpp`, so yours prints the same once Step 10 is done
 @figure spacing
 
 **One coordinate, by numbers.** At 16,384 the next float up is 16,384.001953125: one step is 0.002, twice the `tmin`
-of 0.001. A position the GPU works out there is rounded to one of these floats, so it can land up to half a step,
+of 0.001. A position the GPU works out there is rounded to one of these floats. So it can land up to half a step,
 0.001, away from where the maths puts it: as far as `tmin` reaches.
 
 @details Deeper: how a shader rounds
 The Vulkan specification (1.4.357, its SPIR-V environment appendix, "Correctly Rounded") gives a shader's sums,
-differences and products "rounded so as to be representable in floating-point", and to the nearest float only when the
-shader declares the execution mode RoundingModeRTE, which this lesson's shader does not. A GPU may also rearrange the
-arithmetic. The CPU program of Steps 1 and 2 rounds to the nearest: `renders/cpu.out`, part 5, says so.
+differences and products "rounded so as to be representable in floating-point". They are rounded to the nearest float
+only when the shader declares the execution mode RoundingModeRTE, which this lesson's shader does not. A GPU may also
+rearrange the arithmetic. The CPU program of Steps 1 and 2 rounds to the nearest: `renders/cpu.out`, part 5, says so.
 @end
 
 ## Step 2 · Measured on the CPU: rays that hit their own triangle {background}
@@ -99,8 +99,8 @@ number. The framework keeps the chapter's three constants as `kOffsetOrigin` (1/
 
 ## Step 4 · Measured on the GPU: the scene far from the origin {background}
 
-Lesson 126's floor, a square 2.6 wide, and its arrow, 0.1 above the floor; a light about ten degrees above the floor,
-so the arrow casts a long shadow; a compute shader (`renders/shaders/shadows.comp`) that sends a camera ray, then one
+Lesson 126's floor, a square 2.6 wide, and its arrow, 0.1 above the floor. A light about ten degrees above the floor,
+so the arrow casts a long shadow. A compute shader (`renders/shaders/shadows.comp`) that sends a camera ray, then one
 shadow ray, by ray query (Lesson 126). Then the whole scene [[moved]] to 1,024, 16,384 and 65,536 on every
 [[axis]], its positions worked out in double and handed to the GPU as floats. The program is
 `renders/measure129.cpp`, built and run by `renders/make.py`, on the course's GPU, lavapipe, with the validation
@@ -111,13 +111,13 @@ layer; its first line names the device, the layer's version and the compiler. Ev
 
 @image 129-right.png,129-huge-tmin.png Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001.
 
-From the hit point with `tmin` 0.001: at 1,024 the frame was the one at the origin, 727 floor pixels in shadow; at
-16,384 two pixels differed; at 65,536 every floor pixel was in shadow, 0 lit. `layer: nothing` means no error reached
+From the hit point with `tmin` 0.001, at 1,024 the frame was the one at the origin: 727 floor pixels in shadow. At
+16,384 two pixels differed. At 65,536 every floor pixel was in shadow, 0 lit. `layer: nothing` means no error reached
 the program's messenger, which listens to errors only.
 
-The offset start stopped the self-shadow and cost the shadow. At 1,024 the floor is at 1,023.4, where
-256 steps are 0.0156: the start sat that much above the floor, and the shadow shifted towards the light, gaining 73
-pixels in columns 78 to 81 and losing 132 in columns 82 to 118.
+The offset start stopped the self-shadow and cost the shadow. At 1,024 the floor is at 1,023.4, where 256 steps are
+0.0156. The start sat that much above the floor. The shadow shifted towards the light, gaining 73 pixels in columns 78
+to 81 and losing 132 in columns 82 to 118.
 
 @image 129-right.png,129-near-offset.png Left: at the origin. Right: at 1,024 from the offset start, the shadow a little to the left and thinner.
 
@@ -160,10 +160,10 @@ it. The same run's ninth case, with 0 pixels unlike case 1:
 **The lights, by numbers.** A scene may have more lights than a frame can afford shadow rays for: each ray is one
 more trace at each point shaded. So each point gets a **budget**, a fixed number of shadow rays, and the lights that
 get them are chosen at that point, before its rays are traced. A light is scored by how much it gives the point: its
-intensity over its squared distance to the point, as the light from a small source falls off with the square of the
-distance (twice as far, a quarter of the light). A light of intensity 10 at 5 away scores 10 / 25 = 0.4; one of
-intensity 1 at 1 away scores 1 and goes first. A light at the point itself, distance 0, scores `+infinity`: first,
-and no division by 0. Equal scores go in index order.
+intensity over its squared distance to the point. This is because light from a small source falls off with the
+square of the distance (twice as far, a quarter of the light). A light of intensity 10 at 5 away scores 10 / 25 =
+0.4; one of intensity 1 at 1 away scores 1 and goes first. A light at the point itself, distance 0,
+scores `+infinity`: first, and no division by 0. Equal scores go in index order.
 
 # Part 2 · Where the code goes
 
@@ -184,8 +184,8 @@ constants, `ShadowRay`, `LightCandidate` and the five functions. Run `TestEngine
 
 ## Step 8 · The offset {think sim=8} `Vec3 OffsetRayOrigin(Vec3 p, Vec3 n) noexcept;`
 
-`OffsetRayOrigin` takes a point `p` on a [[surface]] and the [[surface]]'s unit normal `n`, and returns the start of a
-ray that leaves it: `p` pushed off along `n` by Step 3's rule, one coordinate at a time.
+`OffsetRayOrigin` takes a point `p` on a [[surface]] and the [[surface]]'s unit normal `n`. It returns the start of a
+ray leaving that point: `p` pushed off along `n` by Step 3's rule, one coordinate at a time.
 
 ```
 Vec3 up{0.0f, 0.0f, 1.0f};
@@ -195,8 +195,8 @@ Vec3 c = OffsetRayOrigin({0.0f, 0.0f, -16384.0f}, up);        // c: (0, 0, -1638
 ```
 
 **The contract.** Each coordinate is pushed by its own component of `n`: by `kOffsetFloatScale × n` where its magnitude
-is under `kOffsetOrigin`, otherwise by `int32_t(kOffsetIntScale × n)` steps of its bits, added for a coordinate of 0 or
-more and taken away for a negative one.
+is under `kOffsetOrigin`. Otherwise it gets `int32_t(kOffsetIntScale × n)` steps of its bits, added for a coordinate
+of 0 or more and taken away for a negative one.
 
 More cases, each the coordinate along `x` with the normal's `x` as given:
 
@@ -301,9 +301,9 @@ In the loop, what must be true before the power may double, and what keeps it fr
 
 ## Step 10 · The shadow ray, and the lights {think sim=10} `ShadowRay MakeShadowRay(Vec3 p, Vec3 n, Vec3 light) noexcept;   std::vector<uint32_t> ChooseShadowedLights(const std::vector<LightCandidate>& lights, Vec3 point, uint32_t budget);`
 
-`MakeShadowRay` makes the ray from a point on a [[surface]] towards a light, ready for a ray query: its start, its unit
-direction, its `tmin` and its `tmax`, the greatest distance a hit may be at. `ChooseShadowedLights` says, when only
-`budget` shadow rays can be afforded at a point, which lights get them.
+`MakeShadowRay` makes the ray from a point on a [[surface]] towards a light, ready for a ray query. The ray holds
+its start, unit direction, `tmin` and `tmax`, the greatest distance a hit may be at. `ChooseShadowedLights` says, when
+only `budget` shadow rays can be afforded at a point, which lights get them.
 
 ```
 ShadowRay r = MakeShadowRay({65536.0f, 65536.0f, 65536.0f}, {0.0f, 0.0f, 1.0f}, {65536.0f, 65536.0f, 65546.0f});
@@ -315,7 +315,7 @@ std::vector<uint32_t> chosen = ChooseShadowedLights(lights, {0, 0, 0}, 2);
 // scores 1 / 1 = 1, 10 / 25 = 0.4, 4 / 1 = 4; chosen: 2, 0
 ```
 
-At 65,536 the offset lifts the start by 2, so the light, 10 above `p`, is 8 above the start: the direction and the
+At 65,536 the offset lifts the start by 2, so the light, 10 above `p`, is 8 above the start: the direction and
 distance are taken from the start. A two-sided [[surface]], a leaf or a sheet, can be lit from behind, as in `s`.
 
 @figure ray
@@ -328,7 +328,7 @@ distance are taken from the start. A two-sided [[surface]], a leaf or a sheet, c
 `+infinity` at a distance of 0, and returns the indices of the `budget` best, largest score first, equal scores in
 index order.
 
-`tmax` stops just short of the light, so that a bulb or an emissive [[quad]] at the light is not counted as something
+`tmax` stops just short of the light, so a bulb or an emissive [[quad]] at the light is not counted as something
 in the way. More cases:
 
 | The call | The result | Why |
@@ -420,7 +420,7 @@ Large worlds keep positions in double, or in a coarse cell and a float within it
 what the GPU sees stays near the origin. The offset is then the guard against the rounding that is
 left, and its lift is checked against the world's contact distances. When a scene has many more lights than rays, the
 choice is made per pixel or per tile. A choice that changes from frame to frame while nothing [[moves]] makes the
-shadows flicker; one made, as here, from the lights and the point alone, ties broken by index, gives the same lights
+shadows flicker. One made, as here, from the lights and the point alone, ties broken by index, gives the same lights
 every frame.
 @end
 

@@ -16,10 +16,10 @@ One fixit from Lesson 119, about ten minutes. A colleague's groups all name stag
 
 @outcome
 Two apps of yours that trace rays through a ray tracing pipeline, on your framework, and `RunApps` checks both. App A
-is a plain at sundown: a ray generation shader sends one ray through each pixel, a miss shader paints the sky and the
-sun's disc wherever a ray meets nothing, and a closest-hit shader colours the sand and five standing stones and asks a
-shadow ray, which has a miss shader of its own, whether the sun is seen. App B is the camera itself: a ring of pillars
-seen from its middle through two lenses side by side, a pinhole and a fisheye, both of them ray generation shaders.
+is a plain at sundown. A ray generation shader sends one ray through each pixel. A miss shader paints the sky and the
+sun's disc wherever a ray meets nothing. A closest-hit shader colours the sand and five standing stones and asks a
+shadow ray whether the sun is seen; the shadow ray has its own miss shader. App B is the camera itself: a ring of
+pillars seen from its middle through two lenses side by side, a pinhole and a fisheye, both ray generation shaders.
 Measured first, on the course's GPU, with a small program in plain Vulkan: the frame four such shaders make, then the
 camera's rays changed two ways and the shadow ray two ways.
 
@@ -61,9 +61,9 @@ Step 2). The shader that traces declares it `rayPayloadEXT`; a shader the ray ru
 `rayPayloadInEXT vec3 colour` at location 0 of `sky.rmiss` and `hit.rchit`. The shadow ray's is one `float`, `lit`:
 `rayPayloadEXT` at location 1 in `hit.rchit`, `rayPayloadInEXT` at location 1 in `shadow.rmiss`.
 
-**One ray, by numbers.** The ray through pixel (32, 0) meets nothing: `sky.rmiss` runs and the pixel is the sky's blue,
-93, 115, 172. The ray through (19, 19) meets the red arrow: `hit.rchit` runs, sends its shadow ray, which meets
-nothing, so `shadow.rmiss` sets `lit` to 1 and the arrow is fully red, 230, 51, 51 (Step 2's first lines).
+**One ray, by numbers.** The ray through pixel (32, 0) meets nothing: `sky.rmiss` runs and the pixel is the sky's
+blue, 93, 115, 172. The ray through (19, 19) meets the red arrow: `hit.rchit` runs, sends its shadow ray, which meets
+nothing. So `shadow.rmiss` sets `lit` to 1 and the arrow is fully red, 230, 51, 51 (Step 2's first lines).
 
 @figure camera
 
@@ -71,14 +71,14 @@ nothing, so `shadow.rmiss` sets `lit` to 1 and the arrow is fully red, 230, 51, 
 
 Lesson 114's three arrows and one thing more, a **blocker**: a small square at z 1.5, out of the camera's [[view]],
 between the tip of the blue arrow and the light. The arrows lie in the plane z = 0 and the light is above them, so
-without the blocker no shadow ray would ever meet anything. The arrows are stored in the top level as custom indices 2,
-0, 1, not in the order of their numbers, so that a shader reading an [[instance]]'s place in place of its custom index
-would show it.
+without the blocker no shadow ray would ever meet anything. The arrows are stored in the top level as custom indices
+2, 0, 1, not in the order of their numbers. That way a shader reading an [[instance]]'s place in place of its custom
+index would show it.
 
 The program is `renders/measure120.cpp`, built with MSVC 19.51 and run by `renders/make.py` on lavapipe (llvmpipe,
 LLVM 21.1.7, a software GPU; Vulkan 1.4.318) with validation layer 1.4.357; everything it printed is in
-`renders/make.out`. Its messenger keeps each error the layer reports and returns `VK_FALSE`, so the call goes on all
-the same: "layer: nothing" under a case means the layer reported no error in it.
+`renders/make.out`. Its messenger keeps each error the layer reports and returns `VK_FALSE`, so the call goes on:
+"layer: nothing" under a case means the layer reported no error in it.
 
 @terminal renders/make.out 1-8
 
@@ -106,7 +106,7 @@ said nothing: each ray is a valid ray.
 @image 120-missindex.png The shadow ray sent to miss index 0: the sky shader ran for it, and every lit arrow pixel came out darker.
 
 Sent to miss index 0, the shadow ray ran the sky shader, which writes a `vec3` into the payload; the shadow ray's
-payload is one `float`. All 243 lit arrow pixels came out at 57 to 66 per cent, and the layer said nothing; the 33 in
+payload is one `float`. All 243 lit arrow pixels came out at 57 to 66 per cent, and the layer said nothing. The 33 in
 the blocker's shadow did not change, since their shadow rays met the blocker and no miss shader ran. Vulkan forbids
 it: a shader that declares a payload and traces needs "all shaders which may be invoked as part of that shader call"
 to "declare an identical variable in the IncomingRayPayloadKHR Storage Class"
@@ -118,28 +118,32 @@ starts the ray at 0.001, off the [[surface]] it leaves.
 
 ## Step 5 · Two apps: stones at sundown, and two lenses {background}
 
-Now two apps of yours each build a ray tracing pipeline on your framework: the acceleration structures with Lesson
-118's `BuildBottomLevel` and `BuildTopLevel`, the pipeline with Lesson 119's `RtPipelineBuilder`, and the shader binding
-table laid out by hand, as Step 2's program lays it out. The framework's own table comes in Lesson 123. Each app
-traces with `vkCmdTraceRaysKHR`, one ray for each pixel, into an image of its own, and blits that onto the target.
+Two apps of yours each build a ray tracing pipeline on your framework:
+
+- the acceleration structures with Lesson 118's `BuildBottomLevel` and `BuildTopLevel`;
+- the pipeline with Lesson 119's `RtPipelineBuilder`;
+- the shader binding table laid out by hand, as in Step 2's program.
+
+The framework's own table comes in Lesson 123. Each app traces with `vkCmdTraceRaysKHR`, one ray for each pixel, into
+an image of its own, and blits that onto the target.
 
 **App A, stones at sundown.** A plain of sand, 4,000 across, five standing stones on it, the sun setting behind them,
-4 degrees above the horizon and 12 to the right. A ray that meets nothing runs the sky's miss shader, miss index 0:
-the blend from a warm horizon to a deep blue zenith by how high the ray points, and the sun's disc, 2.2 degrees in
-radius, with a glow around it. A ray that meets the sand or a stone runs the closest-hit shader: the material by the
-[[instance]]'s custom index, then a shadow ray towards the sun, miss index 1. The stones' shadows reach towards the
-camera, and the faces the camera sees are in their own shadow, lit by the sky alone. The ray generation shader stores
-each pixel encoded by the sRGB curve ([Lesson 46](lesson:46#step-2), Step 2).
+4 degrees above the horizon and 12 to the right. A ray that meets nothing runs the sky's miss shader, miss index 0.
+It paints the blend from a warm horizon to a deep blue zenith by how high the ray points, and the sun's disc, 2.2
+degrees in radius, with a glow around it. A ray that meets the sand or a stone runs the closest-hit shader: the
+material by the [[instance]]'s custom index, then a shadow ray towards the sun, miss index 1. The stones' shadows
+reach towards the camera, and the faces the camera sees are in their own shadow, lit by the sky alone. The ray
+generation shader stores each pixel encoded by the sRGB curve ([Lesson 46](lesson:46#step-2), Step 2).
 
 @figure sky
 
 **App B, two lenses.** A ring of eight coloured pillars, 5 from its middle, on a floor of squares a metre across, and
 the camera in the middle, turned to the right by `--yaw` (20 degrees in the checks). The picture is two [[views]] side
-by side, each 384 by 384: on the left a **pinhole**, 70 degrees across, which keeps straight lines straight and can
-never see 90 degrees or more from its centre; on the right a **fisheye**, 200 degrees across, which sees as far as 100
-degrees from its centre, beside and a little behind the camera, and bends every straight line that does not pass through
-its centre. Outside the fisheye's circle no ray is traced. Where the camera stands, where it looks and how wide each
-lens sees is a uniform block, read by the ray generation shader through the set.
+by side, each 384 by 384. On the left, a **pinhole** 70 degrees across keeps straight lines straight and can never see
+90 degrees or more from its centre. On the right, a **fisheye** 200 degrees across sees as far as 100 degrees from its
+centre, beside and a little behind the camera. The fisheye bends every straight line that does not pass through its
+centre. Outside the fisheye's circle no ray is traced. Where the camera stands, where it looks and how wide each lens
+sees is a uniform block, read by the ray generation shader through the set.
 
 @figure lenses
 
@@ -228,12 +232,12 @@ a10, a16, a23 (Step 13), a24 (Step 11) and a27 (Step 8).
 | `Apps/120a/Source/` (new) | `main.cpp`, `Sunset.hpp`, `Sunset.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/shadow.rmiss`, `Shaders/surface.rchit` | 8 to 13 |
 | `Apps/120b/Source/` (new) | `main.cpp`, `Lens.hpp`, `Lens.cpp`, `Shaders/lens.rgen`, `Shaders/sky.rmiss`, `Shaders/scene.rchit` | 14 to 17 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
 `expected.spec` (the checks). Both READMEs give their shaders' declarations and constants: the sets, bindings, payload
 locations and types are the contract between the shaders and the app, and between one shader and the next.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Neither app needs a `Cleanup`: everything it makes is an
 object of the framework's, which gives back what it holds when the app is destroyed. App A also uses
 [Lesson 119](lesson:119) and [Lesson 46](lesson:46), App B [Lesson 30](lesson:30) and [Lesson 115](lesson:115), each
@@ -249,8 +253,8 @@ anything:
 
 ## Step 8 · App A: the app, and a device that can trace rays {quick sim=8}
 
-App A's first form runs: it makes a device that can build acceleration structures and run a ray tracing pipeline, and
-each frame clears the whole target to the horizon's colour, until the rays draw (Step 11):
+App A's first form runs and makes a device that can build acceleration structures and run a ray tracing pipeline.
+Each frame clears the whole target to the horizon's colour, until the rays draw (Step 11):
 
 ```
 VkClearColorValue horizon{{1.00f, 0.42f, 0.12f, 1.f}};                 // kHorizon: red 1, green 0.42, blue 0.12, alpha 1
@@ -305,18 +309,17 @@ glm::vec4 foot = place * glm::vec4(0.f, -0.5f, 0.f, 1.f);                       
 glm::vec4 side = place * glm::vec4(0.5f, 0.f, 0.f, 1.f);                        // (-6.154, 1.1, -12.2): 0.4 out, turned
 ```
 
-A transform is read from the right, as matrices apply to a point: the cube, from -0.5 to 0.5, is scaled first, then
+A transform is read from the right, as matrices apply to a point. The cube, from -0.5 to 0.5, is scaled first, then
 turned, then [[moved]], its centre half its height up so that its base is on the plain.
-
-**The contract.** `"scene"` builds a bottom level of `Common::MakePlane(1, 1)` and one of `Common::MakeCube(1)`, then a
-top level of six records: the plain scaled by 4,000, custom index 0, and the README's five stones as above, custom
+**The contract.** `"scene"` builds a bottom level of `Common::MakePlane(1, 1)` and one of `Common::MakeCube(1)`. Then
+a top level of six records: the plain scaled by 4,000, custom index 0, and the README's five stones as above, custom
 index 1. It logs `the plain and 5 stones: a top level of N bytes`; a failed build is `Setup`'s error.
 
 The tools are older lessons': a bottom level is [Lesson 118](lesson:118#step-10)'s `BuildBottomLevel` (Step 10) of
-[Lesson 114](lesson:114#step-8)'s `DescribeTriangles` (Step 8), which names the mesh by device addresses, so the mesh
-must be in buffers first ([Lesson 15](lesson:15#step-19), Step 19); a record is [Lesson 114](lesson:114#step-9)'s
-`MakeInstance` (Step 9). The three structures are members: the set names the top level (Step 11), and every trace
-reads all three.
+[Lesson 114](lesson:114#step-8)'s `DescribeTriangles` (Step 8). That function names the mesh by device addresses, so
+the mesh must be in buffers first ([Lesson 15](lesson:15#step-19), Step 19). A record is [Lesson
+114](lesson:114#step-9)'s `MakeInstance` (Step 9). The three structures are members: the set names the top level (Step
+11), and every trace reads all three.
 
 @byhand
 Q: Where are the plain's corners?
@@ -329,7 +332,7 @@ Q: Which custom index do the shaders read as the sand's material, and which as t
 A: 0 and 1: the closest-hit shader picks its colour by it (Step 10). "Sand in the sun" reads one, "The stone's dark face" the other.
 
 **Also required.** The mesh's two buffers with the usages `VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR`
-(a build reads them) and `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT` (a buffer has a device address only with it);
+(a build reads them) and `VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT` (a buffer has a device address only with it).
 [Lesson 115](lesson:115#step-6) measured each left out (its runs a07 and a12): stage 4 stopped.
 If `MakeInstance` refuses a record, `Setup` fails with `InvalidArgument`: no run here made it refuse, so that is
 checked only by reading.
@@ -359,23 +362,23 @@ Three shaders, new, in `Source/Shaders/`: `camera.rgen`, the ray generation shad
 `surface.rchit`, the closest-hit shader. Their declarations and constants are the README's.
 
 **The maths, whole.** A trace of width w by height h runs the ray generation shader once for each **launch [[ID]]**,
-`gl_LaunchIDEXT`, out of the **launch size**, `gl_LaunchSizeEXT`: one invocation a pixel, (x, y) with y running down
-the picture. The pixel's centre, from -1 to 1, is `screen = ((x + 0.5) / w, (y + 0.5) / h) × 2 - 1`. The camera at
-`kEye` looks along -z through a screen one unit in front of it, whose top edge is `kTanHalf` up and whose side edge is
-the width's share of that across, w / h times `kTanHalf`. So the ray's direction is
-`normalize(screen.x (w / h) kTanHalf, -screen.y kTanHalf, -1)`: y turned over, as Step 3 measured.
-The camera sets its payload, `colour`, to 0, traces with miss index 0, and stores what came back.
+`gl_LaunchIDEXT`, out of the **launch size**, `gl_LaunchSizeEXT`. Each pixel gets one invocation, (x, y), with y
+running down the picture. The pixel's centre, from -1 to 1, is `screen = ((x + 0.5) / w, (y + 0.5) / h) × 2 - 1`. The
+camera at `kEye` looks along -z through a screen one unit in front of it. The screen's top edge is `kTanHalf` up, and
+its side edge is the width's share of that across, w / h times `kTanHalf`. So the ray's direction is
+`normalize(screen.x (w / h) kTanHalf, -screen.y kTanHalf, -1)`: y turned over, as Step 3 measured. The camera sets its
+payload, `colour`, to 0, traces with miss index 0, and stores what came back.
 
 The sky's miss shader reads the ray's direction, `gl_WorldRayDirectionEXT`, which need not have length 1 (checked only
 by reading); it normalises it first. How high the ray points is the direction's y: 0 at the horizon, 1 straight up. The
 blend weight is `up = sqrt(clamp(2.5 y, 0, 1))`, and the sky `mix(kHorizon, kZenith, up)`: the square root spreads the
 blend over the lower sky, and from y = 0.4 up it is all zenith. The sun: the dot product of two unit vectors is the
-cosine of the angle between them, so the disc is where `dot(direction, kSunDirection)` is more than the cosine of 2.2
-degrees, `kSunCosRadius`; there the colour is `kSunColour`. Elsewhere the glow, `kSunColour × 0.6 ×` the dot product (at
-least 0) to the power `kGlowPower`, 400, is added to the sky.
+cosine of the angle between them. So the disc is where `dot(direction, kSunDirection)` is more than the cosine of 2.2
+degrees, `kSunCosRadius`. There the colour is `kSunColour`. Elsewhere the glow, `kSunColour × 0.6 ×` the dot product
+(at least 0) to the power `kGlowPower`, 400, is added to the sky.
 
 The closest-hit shader colours what the ray met: `kMaterial` by `gl_InstanceCustomIndexEXT`, Step 9's 0 or 1, lit by
-the sky's and the sun's light together, everywhere for now: the shadows are Step 13's.
+the sky's and the sun's light together, everywhere for now. The shadows are Step 13's.
 
 The top row's middle pixel, worked on the CPU in the shaders' steps:
 
@@ -435,15 +438,30 @@ It is less than `kSunCosRadius`, so the pixel is outside the disc and gets the g
 @end
 
 **Write** the three shaders as the README declares them, the trace's arguments included (the box below names each).
-Their edge cases: the pixel's centre, not its corner; `colour` stored as it is, alpha 1, for now (Step 12 encodes it);
-the disc where the dot product is strictly more than `kSunCosRadius`; `up` clamped before its square root, since a ray
-below the horizon has a negative y; the dot product at least 0 before the power; `base` at the smaller of the custom
-index and 1.
+Their edge cases:
+
+- the pixel's centre, not its corner;
+- `colour` stored as it is, alpha 1, for now (Step 12 encodes it);
+- the disc where the dot product is strictly more than `kSunCosRadius`;
+- `up` clamped before its square root, since a ray below the horizon has a negative y;
+- the dot product at least 0 before the power;
+- `base` at the smaller of the custom index and 1.
 
 @details Deeper: traceRayEXT's eleven arguments
-In order: the top level, the ray flags, the cull mask, the record offset and the record stride (which hit record a
-hit runs; 0 and 1 here, one hit group), the miss index, the origin, the least distance, the direction, the greatest
-distance, and the location of the payload this ray carries. `mix(a, b, w)` is `a` at a weight of 0 and `b` at 1. The
+In order:
+
+- the top level;
+- the ray flags;
+- the cull mask;
+- the record offset and the record stride (which hit record a hit runs; 0 and 1 here, one hit group);
+- the miss index;
+- the origin;
+- the least distance;
+- the direction;
+- the greatest distance;
+- the location of the payload this ray carries.
+
+`mix(a, b, w)` is `a` at a weight of 0 and `b` at 1. The
 built-ins `gl_LaunchIDEXT` and `gl_LaunchSizeEXT` are `uvec3`: take `.xy` and make them a `vec2`.
 @end
 
@@ -457,7 +475,7 @@ A: No dot product of two unit vectors is more than 1, so no direction is in the 
 Q: The blend weight without its square root, or the two colours the other way round?
 A: Looking up, the horizon and the glow fail, 4 of 7, either way (runs a04 and a05). At the top row, 0.917 in place of 0.958.
 Q: The cosine worked out from the distance between the two directions, 1 less half its square?
-A: For unit vectors that is the same number, but stage 3's "The sun is found by its angle to the ray" looks for the dot product: 1 of 2, and the app is never run (run a29).
+A: For unit vectors that is the same number. But stage 3's "The sun is found by its angle to the ray" looks for the dot product: 1 of 2, and the app is never run (run a29).
 Q: `sky.rmiss` at `#version 450`?
 A: Stage 3 stops: the compiler says "ray tracing shaders require non-es profile with version 460 or above" (run a28).
 Q: The camera's direction not normalised?
@@ -476,9 +494,14 @@ rays' picture, so every check reads that one colour: 0 of 7.
 
 ## Step 11 · The pipeline, the binding table and the trace {think sim=11}
 
-Four more steps of `Setup` and a frame that traces: `"picture"`, the image the rays write; `"set"`, its set;
-`"pipeline"`, Step 10's three shaders in three groups; `"binding table"`, the buffer of records a trace finds the
-groups by, laid out by hand. The table's offsets, worked with this GPU's numbers:
+Four more steps of `Setup` and a frame that traces:
+
+- `"picture"`, the image the rays write;
+- `"set"`, its set;
+- `"pipeline"`, Step 10's three shaders in three groups;
+- `"binding table"`, the buffer of records a trace finds the groups by, laid out by hand.
+
+The table's offsets, worked with this GPU's numbers:
 
 ```
 VkDeviceSize handleSize = 32, handleAlignment = 16, base = 32;           // this GPU's numbers (Lesson 119, Step 2)
@@ -506,21 +529,22 @@ out from the device's own numbers, logs `the binding table: 96 bytes, the miss r
 Each frame traces one ray a pixel into the picture and blits it onto the target.
 
 What each step must do, with the README's names (this is the task; the tools are older lessons'):
+
 - `"picture"`: an image of the target's size, `R8G8B8A8_UNORM`, with storage and transfer-source usage
   ([Lesson 26](lesson:26#step-16), Step 16). With a window, the target is a swapchain's image, made without storage
   usage ([Lesson 37](lesson:37#step-16), Step 16), so the rays write an image of their own.
 - `"set"`: one set of the README's binding 0, the picture, and binding 1, the top level, both for the ray generation
-  stage; binding 1 also for the closest-hit stage from Step 13, which will trace too ([Lesson 30](lesson:30#step-11),
-  Step 11; [Lesson 31](lesson:31#step-11), Step 11).
+  stage. Binding 1 also for the closest-hit stage from Step 13, which will trace too
+  ([Lesson 30](lesson:30#step-11), Step 11; [Lesson 31](lesson:31#step-11), Step 11).
 - `"pipeline"`: Step 10's three shaders through [Lesson 119](lesson:119#step-9)'s `RtPipelineBuilder`, in the groups
-  the table names, in its order: 0 the camera and 1 the sky, general groups; 2 the [[surface]], a triangle hit group.
-  Recursion depth 1, since only the camera traces, and the set's [[layout]].
+  the table names, in its order. Groups 0, the camera, and 1, the sky, are general groups; 2, the [[surface]], is a
+  triangle hit group. Recursion depth 1, since only the camera traces, and the set's [[layout]].
 - `"binding table"`: a host-visible buffer `base` bytes larger than the table, which a trace can read as a binding
-  table and by its device address; each group's [[handle]] copied to its record; the three regions of the figure, the
-  callable region empty.
-- The frame: the picture in the layout a storage image is written in, the pipeline and the set bound for ray tracing,
-  one trace over the target's width and height, then the picture blitted onto the target, which ends in its
-  `FinalLayout()`.
+  table and by its device address. Each group's [[handle]] copied to its record. The three regions are the
+  figure's, the callable region empty.
+- The frame: the picture in the layout a storage image is written in, and the pipeline and the set bound for ray
+  tracing. Then one trace over the target's width and height, then the picture blitted onto the target, which ends in
+  its `FinalLayout()`.
 
 @byhand
 Q: A GPU whose handle is 48 bytes, the alignments 16 and 32 again: the stride, the ray generation region's size, the hit record's offset and the bytes?
@@ -577,13 +601,13 @@ float shortcut = std::pow(face, 1.f / 2.2f);          // 0.188: byte 48, four to
 **The contract.** `Encode(light)` clamps the light to 0 to 1, then gives `12.92 × light` up to 0.0031308 and
 `1.055 × light^(1/2.4) - 0.055` above. The store writes each of `colour`'s three channels through it, alpha 1.
 
-An `_SRGB` image would encode on the way in ([Lesson 46](lesson:46#step-5), Step 5), but the course's GPU does not let
+An `_SRGB` image would encode on the way in ([Lesson 46](lesson:46#step-5), Step 5). But the course's GPU does not let
 `R8G8B8A8_SRGB` be a storage image: "VK_FORMAT_R8G8B8A8_SRGB with tiling VK_IMAGE_TILING_OPTIMAL doesn't support
-VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT", then an access violation in the first frame (run a21), so no run here shows what
-a store into one would do. So the shader encodes, once, where it stores.
+VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT", then an access violation in the first frame (run a21). So no run here shows what
+a store into one would do, and so the shader encodes, once, where it stores.
 
 **Also required.** The clamp first: the glow added to the sky can pass 1. Alpha not encoded: it is 1. With the power
-1/2.2 in place of the curve, the face is 48, 53, 67 and the two checks near black fail, 5 of 7 (run a19); stored as it
+1/2.2 in place of the curve, the face is 48, 53, 67 and the two checks near black fail, 5 of 7 (run a19). Stored as it
 is, 0 of 7 (run a18); decoded, the curve the wrong way round, 0 of 7 (run a20).
 
 **Write** `Encode` and the store through it.
@@ -595,14 +619,15 @@ The stone's shadow and its dark face are still lit, since nothing yet asks wheth
 
 ## Step 13 · Shadows: a second miss shader, and a second record {think sim=13}
 
-`shadow.rmiss`, new, miss index 1; `surface.rchit` again, which now sends a shadow ray towards the sun and lets the
-sun's light in only where it is seen; and in `Sunset.cpp` the fourth stage and group, a miss region of two records, and
-a recursion depth of 2.
+- `shadow.rmiss`, new, miss index 1;
+- `surface.rchit` again, which now sends a shadow ray towards the sun and lets the sun's light in only where it is
+  seen;
+- in `Sunset.cpp`, the fourth stage and group, a miss region of two records, and a recursion depth of 2.
 
 **The maths, whole.** A shadow ray asks one question: is anything between this point and the sun? It needs no colour
 and no closest hit, so it stops at the first thing it meets (`gl_RayFlagsTerminateOnFirstHitEXT`) and skips the
 closest-hit shader (`gl_RayFlagsSkipClosestHitShaderEXT`): only its miss shader can ever write. For a shadow ray that
-meets a stone no shader runs at all, and its payload keeps what it held. So the closest-hit shader sets its own
+meets a stone no shader runs, and its payload keeps what it held. So the closest-hit shader sets its own
 outgoing payload, `sunSeen`, a `float` at location 1, to 0, in shadow, before it traces, and `shadow.rmiss` says
 otherwise: 1, seen. The ray starts at the point hit, `gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT × gl_HitTEXT`,
 0.001 along (Step 4), and goes towards `kSunDirection` as far as 10,000: the sun is a direction, not a point, so
@@ -662,8 +687,13 @@ The height over the tangent of the sun's height.
 
 **Write** `shadow.rmiss` and the shadow ray in `surface.rchit` as the README declares them. Their edge cases: `sunSeen`
 set to 0 before the trace, never after; the three flags together; miss index 1 and payload location 1. And in
-`Sunset.cpp`, the maths' second paragraph: the shadow miss's stage and general group after the sky's, the hit group
-now group 3, a miss region of two records, depth 2, and the log line of the first question.
+`Sunset.cpp`, the maths' second paragraph:
+
+- the shadow miss's stage and general group after the sky's;
+- the hit group now group 3;
+- a miss region of two records;
+- depth 2;
+- the log line of the first question.
 
 @byhand
 Q: The shadow miss shader writing nothing?
@@ -671,17 +701,17 @@ A: Every shadow ray leaves `sunSeen` at 0: the sand in the sun is in shadow, 51,
 Q: `sunSeen` not set before the trace?
 A: It holds whatever it held: here the shadow came out fully lit, 197, 137, 87, and the stone's face 174, 144, 118, 5 of 7 (run a08). An unset payload has no defined value.
 Q: The shadow ray without `gl_RayFlagsSkipClosestHitShaderEXT`?
-A: By the flags, the closest-hit shader would run for each shadow ray that meets a stone, write its `vec3` into the shadow ray's one `float`, and trace again from there: a payload of the wrong type, and shaders deeper than the depth of 2, both undefined. That is reasoning; no run shows it. What was measured: the app never finished its first frame. `RunApps` stopped it after 300 seconds, stage 4 (run a09), and a run given 1,500 seconds, while other runs shared the machine, finished `Setup` and no frame either (`renders/a09long.out`).
+A: By the flags, the closest-hit shader would run for each shadow ray that meets a stone, write its `vec3` into the shadow ray's one `float`, and trace again from there. A payload of the wrong type, and shaders deeper than the depth of 2: both undefined. That is reasoning; no run shows it. What was measured: the app never finished its first frame. `RunApps` stopped it after 300 seconds, stage 4 (run a09), and a run given 1,500 seconds, while other runs shared the machine, finished `Setup` and no frame either (`renders/a09long.out`).
 Q: Without `gl_RayFlagsTerminateOnFirstHitEXT`?
 A: All seven checks pass (run a10): the trace looks on for the nearest hit, but a hit is still a hit, and no miss shader runs. The flag saves work; no check can see it.
 Q: The shadow ray from distance 0, or traced away from the sun?
 A: From 0, the sand's shadow ray reported a hit on the plain it leaves: the sand in the sun is in shadow, 6 of 7 (run a11), unlike Step 4's arrows. Away from the sun, the stone's shadow is lit, 6 of 7 (run a12).
 Q: The shadow's group added before the sky's, the table as it is?
-A: The camera's rays run the shadow miss, which writes 1.0 into the first float of their `vec3`: the sky is pure red, 255, 0, 0; and the shadow rays run the sky's, as run a06's: 2 of 7 (run a14).
+A: The camera's rays run the shadow miss, which writes 1.0 into the first float of their `vec3`: the sky is pure red, 255, 0, 0. And the shadow rays run the sky's, as run a06's: 2 of 7 (run a14).
 Q: The shadow miss's record left all zeros?
 A: No shader runs for a shadow ray that meets nothing: the sand in the sun is in shadow, 6 of 7 (run a22). The specification's Ray Tracing chapter says a record of all zeros acts as a group with no shaders; no rule of the registry and no run here checks that sentence, only that no shader ran.
 Q: The miss region one record long, or the recursion depth left at 1?
-A: Both pass all seven checks, and the layer says nothing (runs a23 and a16): this GPU read past the region, and traced deeper than it was told. The size is what the trace may read, and a trace "must not cause a shader call instruction to be executed from a shader invocation with a recursion depth greater than the value of maxPipelineRayRecursionDepth used to create the bound ray tracing pipeline" (`VUID-vkCmdTraceRaysKHR-maxPipelineRayRecursionDepth-03679`): checked only by reading.
+A: Both pass all seven checks, and the layer says nothing (runs a23 and a16): this GPU read past the region, and traced deeper than it was told. The size is what the trace may read. A trace "must not cause a shader call instruction to be executed from a shader invocation with a recursion depth greater than the value of maxPipelineRayRecursionDepth used to create the bound ray tracing pipeline" (`VUID-vkCmdTraceRaysKHR-maxPipelineRayRecursionDepth-03679`): checked only by reading.
 
 @nudge
 For a shadow ray that meets a stone, which shader runs and writes `sunSeen`? So which value must it hold before the
@@ -702,10 +732,10 @@ light alone does.
 
 ## Step 14 · App B: the app, its options, and the camera's block {think sim=14}
 
-App B's first form: `main.cpp`, `Lens.hpp` and `Lens.cpp`. The class `Apps::Lens` declares three options, the
-pinhole's angle, the fisheye's and the camera's turn; makes App A's device; and writes the camera, worked out from the
-options, into a uniform block of 64 bytes, laid out as the shader reads it. Each frame clears the target to the sky's
-colour at the horizon, `0.80f, 0.86f, 0.92f`. The block, and the camera at `--yaw 20`, the spec's:
+App B's first form: `main.cpp`, `Lens.hpp` and `Lens.cpp`. The class `Apps::Lens` declares three options: the
+pinhole's angle, the fisheye's and the camera's turn. It makes App A's device and writes the camera, worked out from
+the options, into a uniform block of 64 bytes, laid out as the shader reads it. Each frame clears the target to the
+sky's colour at the horizon, `0.80f, 0.86f, 0.92f`. The block, and the camera at `--yaw 20`, the spec's:
 
 ```
 Lens::CameraBlock sample{};                                         // 64 bytes: four times 16
@@ -720,19 +750,20 @@ float fisheyeHalf = glm::radians(200.f) * 0.5f;                     // 1.745: 10
 ```
 
 A uniform block's members sit where std140 puts them: a `vec3` starts on a multiple of 16 bytes, and a `float` after
-it fills its last 4 ([Lesson 88](lesson:88#step-2), Steps 2 and 3 measured where members sit, the second under
-std140). So a C++ struct of `glm::vec3`, `float`, four times, puts every member where the shader reads it.
+it fills its last 4. [Lesson 88](lesson:88#step-2), Steps 2 and 3, measured where members sit, the second under
+std140. So a C++ struct of `glm::vec3`, `float`, four times, puts every member where the shader reads it.
 
 @figure block
 
 **The contract.** The constructor declares `--pinhole_fov` (70), `--fisheye_fov` (200) and `--yaw` (0) with `AddOption`
-([Lesson 37](lesson:37#step-17), Step 17). `Setup` runs `"device"`, as App A's, then `"camera"`, which refuses an angle
-out of range with `InvalidArgument` and the README's sentence before any buffer is made, then puts the block in a
-uniform `HostBuffer` and logs `the camera: a pinhole of 70 degrees, a fisheye of 200, turned 20; its block 64 bytes`.
+([Lesson 37](lesson:37#step-17), Step 17). `Setup` runs `"device"`, as App A's, then `"camera"`. It refuses an angle
+out of range with `InvalidArgument` and the README's sentence before any buffer is made. Then it puts the block in a
+uniform `HostBuffer` and logs `the camera: a pinhole of 70 degrees, a fisheye of 200, turned 20; its block 64
+bytes`.
 
-A pinhole's screen is one unit in front of the eye, so its edge is at the tangent of half its angle, which grows
-without end towards 90 degrees: an angle of 180 or more has no pinhole. A fisheye's rim is half its angle from the
-centre, and 360 is every direction there is.
+A pinhole's screen is one unit in front of the eye, so its edge is at the tangent of half its angle. That tangent
+grows without end towards 90 degrees: an angle of 180 or more has no pinhole. A fisheye's rim is half its angle from
+the centre, and 360 is every direction there is.
 
 @byhand
 Q: `CameraBlock` with its four `vec3`s first and the two floats after them?
@@ -778,10 +809,13 @@ uint32_t customIndex = 8u - k;                                        // 6: its 
 uint32_t record = 1u + k;                                             // 3: its place in the top level, after the floor
 ```
 
-**The contract.** `"scene"` builds a bottom level of `Common::MakePlane(1, 1)` and one of `Common::MakeCube(1)`, then
-a top level of nine records, in this order: the floor, scaled by 400, custom index 0; then pillar k for k from 0 to 7,
-the cube scaled by (0.6, 3, 0.6) and [[moved]] to `at`, custom index 8 - k. It logs `the floor and 8 pillars: a top
-level of N bytes`.
+**The contract.** `"scene"` builds a bottom level of `Common::MakePlane(1, 1)` and one of `Common::MakeCube(1)`. Then
+a top level of nine records, in this order:
+
+- the floor, scaled by 400, custom index 0;
+- then pillar k for k from 0 to 7, the cube scaled by (0.6, 3, 0.6) and [[moved]] to `at`, custom index 8 - k.
+
+It logs `the floor and 8 pillars: a top level of N bytes`.
 
 A pillar's colour is its custom index, which the closest-hit shader reads; its record's place in the top level, the
 [[instance]]'s [[id]], is never the same number ([Lesson 115](lesson:115#step-2), Step 2 measured the difference).
@@ -804,17 +838,17 @@ and three shaders, new: `lens.rgen`, the two lenses, of which this step writes t
 **The maths, whole.** The launch covers the whole picture, 768 by 384. Its left half, x less than `halfWidth`, the
 width over 2, is the pinhole's [[view]]; its right half the fisheye's. `q` is the pixel's place in its own [[view]]:
 the column within the [[view]] (x, or x - `halfWidth`) and the row, each plus 0.5, over the [[view]]'s size, times 2,
-less 1; its x then times the [[view]]'s width over its height (1 here: both [[views]] are square). The pinhole is App
-A's camera in the block's terms: a screen one unit along `forward`, `q.x pinholeTan` across along `right` and
-`q.y pinholeTan` down: `direction = normalize(forward + q.x pinholeTan right - q.y pinholeTan up)`, traced from the
-block's `eye` to 1,000. For now the right half stores black, alpha 1, and returns.
+less 1. Its x is then multiplied by the [[view]]'s width over its height (1 here: both [[views]] are square). The
+pinhole is App A's camera in the block's terms: a screen one unit along `forward`, `q.x pinholeTan` across along
+`right` and `q.y pinholeTan` down. So `direction = normalize(forward + q.x pinholeTan right - q.y pinholeTan up)`,
+traced from the block's `eye` to 1,000. For now the right half stores black, alpha 1, and returns.
 
-The sky is `mix(kHorizon, kZenith, y)`, y the normalised direction's, clamped to 0 to 1. The closest-hit shader colours
-a pillar `kPillar` at its custom index less 1 (clamped to 1 to 8), and the floor, custom index 0, by the square the
-point hit is in: `kLightSquare` where `floor(x) + floor(z)`, as integers, is even, `kDarkSquare` where it is odd. Then
-everything fades into `kHorizon` with its distance, `gl_HitTEXT × length(gl_WorldRayDirectionEXT)`, over 30. App B
-stores its colours as they are: its README says "this app does not encode them (App A does)", and its checks read the
-stored numbers.
+The sky is `mix(kHorizon, kZenith, y)`, y the normalised direction's, clamped to 0 to 1. The closest-hit shader
+colours a pillar `kPillar` at its custom index less 1 (clamped to 1 to 8). It colours the floor, custom index 0, by
+the square the point hit is in: `kLightSquare` where `floor(x) + floor(z)`, as integers, is even, `kDarkSquare` where
+it is odd. Then everything fades into `kHorizon` with its distance, `gl_HitTEXT × length(gl_WorldRayDirectionEXT)`,
+over 30. App B stores its colours as they are: its README says "this app does not encode them (App A does)", and its
+checks read the stored numbers.
 
 The spec's first pixel, worked on the CPU:
 
@@ -827,7 +861,7 @@ glm::vec3 direction = glm::normalize(forward + q.x * pinholeTan * right - q.y * 
 ```
 
 (`forward`, `right`, `up` and `pinholeTan` are Step 14's, at `--yaw 20`.) The ray is 19.9 degrees left of `forward`,
-which is 20 degrees right of the ring's front: it meets pillar 0, custom index 8, 4.70 away, and the spec's "The
+which is 20 degrees right of the ring's front. It meets pillar 0, custom index 8, 4.70 away. The spec's "The
 pinhole sees the pillar ahead" reads `kPillar[7]` faded by 4.70 / 30: 226, 110, 177.
 
 @question 0.669 0.001
@@ -861,10 +895,10 @@ feet" reads 216, 217, 207.
 read as `camera.eye` and the rest), the right half black for now, `sky.rmiss` and `scene.rchit`. The edge cases: the
 pixel's centre; the right half's store followed by a `return`, or its pixels trace with a direction never set; no
 variable named `half`, a word GLSL reserves (checked only by reading). And in `Lens.cpp`, App A's `"picture"`,
-`"pipeline"`, `"binding table"` and frame (Step 11), with App B's three shaders, one record a region; and its `"set"`
-with a third binding, the README's binding 2, the camera's uniform buffer ([Lesson 30](lesson:30#step-11), Step 11;
-[Lesson 31](lesson:31#step-11), Step 11). All three bindings are for the ray generation stage only: it is the one
-shader that reads the camera, and no shader of App B traces from a hit.
+`"pipeline"`, `"binding table"` and frame (Step 11), with App B's three shaders, one record a region. Also its
+`"set"`, with a third binding, the README's binding 2, the camera's uniform buffer ([Lesson 30](lesson:30#step-11),
+Step 11; [Lesson 31](lesson:31#step-11), Step 11). All three bindings are for the ray generation stage only: it is the
+one shader that reads the camera, and no shader of App B traces from a hit.
 
 @byhand
 Q: The rays through the pixels' corners?
@@ -876,7 +910,7 @@ A: All seven checks pass (run b07): `gl_HitTEXT` is counted in lengths of the di
 Q: Binding 2 declared for the miss stage, not ray generation?
 A: The layer reports, at the pipeline, "uses descriptor [Set 0, Binding 2, variable "camera"] (VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_MISS_BIT_KHR", and stage 4 stops (run b09).
 Q: Binding 2 a storage buffer, or a pool with no uniform buffer?
-A: The framework's allocator refuses the set: "OutOfMemory: one set of this [[layout]] needs 1 storage buffer descriptors, and a pool holds 0: raise it with DescriptorAllocatorBuilder::SetDescriptorsPerSet" (run b10); run b11's message is the same with "1 uniform buffer descriptors". `Setup` fails, exit code 1, stage 4.
+A: The framework's allocator refuses the set: "OutOfMemory: one set of this [[layout]] needs 1 storage buffer descriptors, and a pool holds 0: raise it with DescriptorAllocatorBuilder::SetDescriptorsPerSet" (run b10). Run b11's message is the same with "1 uniform buffer descriptors". `Setup` fails, exit code 1, stage 4.
 
 @nudge
 Both halves of the launch run the same shader. Which number tells an invocation which half it is in?
@@ -974,8 +1008,8 @@ Which of `cos(theta)` and `sin(theta)` must be 1 at the centre?
 @mine
 
 @seen Both [[views]] are drawn now. On the left the pinhole: two pillars, their edges straight, on a floor whose lines
-stay straight. On the right the fisheye, a circle with black corners: four pillars, the two the pinhole shows near its
-middle and one more at each side, the outer two bent, and the floor's squares curving towards the rim.
+stay straight. On the right the fisheye, a circle with black corners. It has four pillars: the two the pinhole shows
+near its middle and one more at each side, the outer two bent. The floor's squares curve towards the rim.
 
 # Run it
 
@@ -995,10 +1029,10 @@ the validation layer (`renders/window.out`):
 These apps ran only on lavapipe. On another GPU the [[handle]] size and the two alignments may be other numbers; the
 table is laid out from the device's own, so its offsets change with them.
 
-Then play. App A has no options of its own: its sun is `kSunDirection`, in `sky.rmiss` and `surface.rchit`, and a
-higher sun gives shorter shadows, a stone of height h casting one h over the tangent of the sun's height long. App B:
-`--fisheye_fov 360 --width 768 --height 384` sees every direction at once, all eight pillars, the one behind the
-camera spread around the circle's rim:
+Then play. App A has no options of its own: its sun is `kSunDirection`, in `sky.rmiss` and `surface.rchit`. A higher
+sun gives shorter shadows: a stone of height h casts one h over the tangent of the sun's height long. App B with
+`--fisheye_fov 360 --width 768 --height 384` sees every direction at once: all eight pillars, the one behind the
+camera spread around the circle's rim.
 
 @image 120-fisheye360.png App B with `--fisheye_fov 360` (`renders/options.out`): the pillar behind the camera, at the rim, fills the circle's edge.
 

@@ -16,9 +16,9 @@ bound. Before you open a hint, say what is bound when a frame's recording begins
 
 @outcome
 Two apps that sort on the GPU every frame, on your framework, and `RunApps` checks both. App A sorts 256 see-through
-embers far to near with Lesson 64's wave sort, so that they are put over each other in the right order. App B culls 256
-toys to the camera and ranks the kept ones by material, then shape, so that each material is one pipeline bound and
-one multi-draw. Measured first, on the course's GPU: the rank sort over 32
+embers far to near with Lesson 64's wave sort, so they are put over each other in the right order. App B culls 256
+toys to the camera and ranks the kept ones by material, then shape, so each material is one pipeline bound and one
+multi-draw. Measured first, on the course's GPU: the rank sort over 32
 objects against a stable sort on the CPU, and four of its mistakes.
 
 **Time:** about three hours: ten minutes of warm-up, forty of reading with measurements, then eight steps over two
@@ -56,13 +56,13 @@ key, and those with the same key and a smaller index. The second half makes the 
 
 Each object writes itself at its rank, so the list reads 4, 1, 0, 3. Every object writes only its own slot, with no
 atomics, so the same input gives the same list every frame. Each object compares itself with all the others: 256
-objects make 256 × 256 = 65 536 comparisons, which suits a list of dozens or hundreds, not of millions.
+objects make 256 × 256 = 65 536 comparisons, which suits a list of dozens or hundreds, not millions.
 
 ## Step 2 · Measured: the sort, against the CPU {background}
 
 A file of objects, `renders/objects.bin`: 32 objects, 24 visible, three materials, meshes 0, 1, 16 and 17. A program in
-plain Vulkan, `renders/measure111.cpp` (built and run by `renders/make.py`), runs Step 1's rank in a compute shader:
-each visible object writes itself at its rank into a 32 by 2 image, row 0 its key's colour and row 1 its [[id]]. The
+plain Vulkan, `renders/measure111.cpp` (built and run by `renders/make.py`), runs Step 1's rank in a compute shader.
+Each visible object writes itself at its rank into a 32 by 2 image: row 0 its key's colour, row 1 its [[id]]. The
 image is cleared to black first, so a slot that no object writes reads black, printed `-`; and invocation o, when o is
 past the visible count, writes black into its own slot o. Read back, the slots are compared with a stable sort of the
 same objects on the CPU. Run on the course's GPU, lavapipe (a software GPU, Vulkan 1.4.318), with the validation layer
@@ -98,26 +98,27 @@ object stayed in a shared slot did not.
 
 @details Deeper: the two races, run five times
 With ties not broken, the objects that share a slot race. With culled objects counted, slots 25 to 30 are written by
-those six objects and also by invocations 25 to 30, invocation o writing black into its own slot o, past the visible
-count (Step 2). `renders/again.py` ran `make.py` five times and kept the lines of these two cases
+those six objects and also by invocations 25 to 30. Past the visible count, invocation o writes black into its own
+slot o (Step 2). `renders/again.py` ran `make.py` five times and kept the lines of these two cases
 (`renders/again.out`). Run 4:
 
 @terminal renders/again.out 28-36
 
-In runs 1, 2, 3 and 5 every shared slot of case 3 kept the higher-numbered object (21 slots unlike the CPU's); in run 4
-slots 5, 15 and 20 kept a lower one (19 unlike). In case 4 object 24 was at slot 28 in all five runs, objects 17 and 23
-were at slots 29 and 30 in runs 3 and 4 only, and slots 25 to 27 were black every time. Another GPU may print others.
+In runs 1, 2, 3 and 5 every shared slot of case 3 kept the higher-numbered object (21 slots unlike the CPU's). In run
+4, slots 5, 15 and 20 kept a lower one (19 unlike). In case 4, object 24 was at slot 28 in all five runs. Objects 17
+and 23 were at slots 29 and 30 in runs 3 and 4 only, and slots 25 to 27 were black every time. Another GPU may print
+others.
 @end
 
 ## Step 4 · Two apps: embers far to near, toys in batches {background}
 
-Steps 1 to 3 sorted a list on the GPU so that what is alike comes together. The two apps use a sort for its two
+Steps 1 to 3 sorted a list on the GPU so what is alike comes together. The two apps use a sort for its two
 everyday jobs: an order the picture depends on, and draws put together.
 
 **App A, embers far to near.** 256 see-through embers turn round an [[axis]] beside a stone pillar, at night. A
 see-through colour is put over what is already in the pixel, and over does not commute ([Lesson 44](lesson:44#step-3),
 Step 3): the embers must arrive far to near. The vortex turns, so the order changes every frame, and the sort runs every
-frame: one compute shader, one invocation an ember, makes each ember's depth into a key and sorts the keys with
+frame. One compute shader, one invocation an ember, makes each ember's depth into a key and sorts the keys with
 [Lesson 64](lesson:64#step-2)'s wave sort (the maths is Step 9's).
 
 One draw then takes the embers in the sorted order (Step 10). A strip under the picture shows the sorted keys, a grey
@@ -135,7 +136,7 @@ crate, gem and spike, seen from above at the front: 190 of them inside the camer
 of its own (its own fragment shader), and binding a pipeline is the costly change (stated, not measured here), so the
 toys are drawn material by material. A first compute shader culls the toys to the camera
 ([Lesson 85](lesson:85#step-5), Step 5). A second ranks the kept toys by material, then shape, and writes one indexed
-draw command for each pair ([Lesson 83](lesson:83#step-1), Step 1), so that each material is one pipeline bound and one
+draw command for each pair ([Lesson 83](lesson:83#step-1), Step 1). So each material is one pipeline bound and one
 multi-draw: three binds and three draw calls, whatever the camera sees (Steps 12 to 14). From the [[reference]] app's
 counts:
 
@@ -161,8 +162,7 @@ One run, a03, the key made from where each ember was at frame 0:
 @terminal renders/appvariants.out 56-70
 
 One mistake passes every check, for a reason said where its code is written (a14, Step 10), and two are races (a07,
-b10), each run three times with the same result here. The By-hand answers name the runs; the table has all of
-them.
+b10), each run three times with the same result here. The By-hand answers name the runs; the table has them all.
 
 @details Deeper: every run, by lesson
 The lesson is the one each mistake belongs to: this lesson's (111), or an older one the apps use. Each capture was also
@@ -207,7 +207,7 @@ compared whole with its app's [[reference]] capture (piccmp, every channel; the 
 Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
 caught. The three missing barriers, a16, b13 and b14, change no pixel on this GPU: each capture is identical to the
 [[reference]]'s. Stage 4 is their check, and it catches all three. Run a07 is a race by Vulkan's rules (a pass may read
-a place before another invocation has written its key there), and so is b10 (several toys write one slot): each gave
+a place before another invocation has written its key there), and so is b10 (several toys write one slot). Each gave
 the same checks and the same capture in three runs here, and another GPU may draw something else.
 @end
 
@@ -220,13 +220,13 @@ the same checks and the same capture in three runs here, and another GPU may dra
 | `Apps/111a/Source/` (new) | `main.cpp`, `Embers.hpp`, `Embers.cpp`, `Shaders/sort.comp`, `Shaders/stone.vert`, `Shaders/colour.frag`, `Shaders/strip.vert`, `Shaders/spark.vert`, `Shaders/spark.frag` | 7 to 10 |
 | `Apps/111b/Source/` (new) | `main.cpp`, `Toybox.hpp`, `Toybox.cpp`, `Shaders/ground.vert`, `Shaders/colour.frag`, `Shaders/cull.comp`, `Shaders/batch.comp`, `Shaders/bars.vert`, `Shaders/toy.vert`, `Shaders/clay.frag`, `Shaders/glaze.frag`, `Shaders/gilt.frag` | 11 to 14 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks, and a block of
-code to copy, the vortex for App A and the toys for App B, which the checks depend on to the pixel and which this lesson
-is not about) and `expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your
-framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
-`ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each app also uses two
-older lessons, each where a step needs it: App A [Lesson 44](lesson:44) and [Lesson 64](lesson:64), App B
-[Lesson 85](lesson:85) and [Lesson 83](lesson:83).
+Given: each app's `README.md`, the whole assignment, and `expected.spec`, the checks. The README says what the app
+draws, its numbers, its options, its checks, and has a block of code to copy: the vortex for App A, the toys for App B.
+The checks depend on it to the pixel; this lesson is not about it. Each app is a class of yours in `namespace Apps`,
+derived from your framework's `FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what
+every frame uses, `ExecuteIteration` records and submits one frame, and `main.cpp` is the one line that runs it. Each
+app also uses two older lessons, each where a step needs it: App A [Lesson 44](lesson:44) and
+[Lesson 64](lesson:64), App B [Lesson 85](lesson:85) and [Lesson 83](lesson:83).
 
 `RunApps.bat 111` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 111a` runs only App A. Run `RunApps.bat 111a` before writing
@@ -238,7 +238,7 @@ anything:
 
 ## Step 7 · App A: the app, and a night sky {quick sim=7}
 
-App A's first form runs: it makes a device, and each frame clears the target to the night sky, `0B0E1A`:
+App A's first form runs. It makes a device, and each frame clears the target to the night sky, `0B0E1A`:
 
 ```
 Common::Colour sky = Common::Colour::FromHex(0x0B0E1A);   // r 11, g 14, b 26: one byte each, over 255
@@ -248,15 +248,15 @@ VkClearValue clear = sky.AsClearValue();                  // clear.color.float32
 **The contract.** `Setup` runs one step, `"device"`: a device whose queue family can draw and dispatch. Each frame
 clears the whole target to `0B0E1A` in one rendering, leaves it in `FinalLayout()`, and submits once.
 
-The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
-to `COLOR_ATTACHMENT_OPTIMAL`, the layout a rendering draws in, before one rendering clears it, and to `FinalLayout()`,
-the layout the framework captures it from, after.
+The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14), Step 14)
+to `COLOR_ATTACHMENT_OPTIMAL`, the layout a rendering draws in, before one rendering clears it. Then it goes to
+`FinalLayout()`, the layout the framework captures it from.
 
 @details Deeper: the steps, and a queue family that draws and dispatches
 `RunSteps` ([Lesson 37](lesson:37#step-11), Step 11) runs named steps in order and stops at the first that fails. The
 device's `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16; [Lesson 37](lesson:37#step-16), Step 16) asks
-with `GraphicsOperations()` and `ComputeOperations()` for a queue family that can draw and dispatch: Step 9's sort is a
-dispatch, recorded in the same command buffer as the draws that read what it wrote.
+with `GraphicsOperations()` and `ComputeOperations()` for a queue family that can draw and dispatch. Both are needed:
+Step 9's sort is a dispatch, recorded in the same command buffer as the draws that read what it wrote.
 @end
 
 **Also required.** The class `Apps::Embers`, final, in `Source/Embers.hpp` and `Source/Embers.cpp`, `main.cpp` only
@@ -302,11 +302,11 @@ The [[view]] and the projection are kept apart, a struct `DrawPush` of two `glm:
 because Step 10 builds each ember's square between the two.
 
 @details Deeper: the camera, the cube and the depth buffer, by the README's names
-The camera: `Common::LookAt` from (0, 2.2, 9) to (0, 1, 0), and `Common::Perspective` of 45 degrees
-(`glm::radians(45.f)`: it takes radians), aspect 512 / 480, near 1, far 30 (`Common/Maths.hpp`).
+The camera is `Common::LookAt` from (0, 2.2, 9) to (0, 1, 0), and `Common::Perspective` of 45 degrees
+(`glm::radians(45.f)`, since it takes radians), aspect 512 / 480, near 1, far 30 (`Common/Maths.hpp`).
 `Common::MakeCube(1.f)` (`Common/Shapes.hpp`) returns 24 vertices of `Common::Vertex3D` and 36 indices; `HostBuffer`
 ([Lesson 15](lesson:15#step-19), Step 19) puts them in a vertex buffer and an index buffer. `stone.vert` scales the cube
-by (0.5, 3.6, 0.5), [[moves]] it to (2.3, 0.9, 1.8), and lights each vertex as the trace does: a face has its own four
+by (0.5, 3.6, 0.5), [[moves]] it to (2.3, 0.9, 1.8), and lights each vertex as the trace does. A face has its own four
 vertices and one normal, so the face is one colour. The depth buffer is an `ImageBuilder` image
 ([Lesson 26](lesson:26#step-16), Step 16) with depth-attachment usage; each frame it is transitioned from `UNDEFINED` to
 `DEPTH_ATTACHMENT_OPTIMAL` beside the target and cleared to 1, the far end, not stored. The pipeline's vertex binding
@@ -315,8 +315,8 @@ counter-clockwise; a vertex push range of `sizeof(DrawPush)`. The scene's viewpo
 (0, 0).
 @end
 
-The pillar is the opaque group, drawn before any ember ([Lesson 44](lesson:44#step-6), Step 6): what it writes to depth
-is what lets Step 10's depth test throw away an ember behind it.
+The pillar is the opaque group, drawn before any ember ([Lesson 44](lesson:44#step-6), Step 6): its depth writes let
+Step 10's depth test throw away an ember behind it.
 
 @byhand
 Q: The face pointing away from the light, normal (-1, 0, 0). Its colour?
@@ -353,12 +353,12 @@ The depth buffer is cleared each frame and never read after it. What load op and
 
 A new shader, `Shaders/sort.comp`, the lesson's own; `Shaders/strip.vert`, which shows its result; and in `Embers.cpp`
 the buffers, the set and the pipelines they need. Each frame, before the rendering, one dispatch of one group of 256
-[[moves]] every ember to this frame and sorts the embers far to near; inside the rendering the strip shows the sorted
+[[moves]] every ember to this frame and sorts the embers far to near. Inside the rendering, the strip shows the sorted
 keys under the scene.
 
 **The maths, whole.** Ember e at frame f is at `(radius cos a, height, radius sin a)`, with `a = angle + spin × f`. Its
 depth, the distance in front of the eye, is `d = -dot(depthRow, (p, 1))`, where `depthRow` is row 2 of the [[view]]
-matrix: the [[view]] matrix puts the eye at the origin looking down -z, so its row 2 gives a point's z there, and minus
+matrix. The [[view]] matrix puts the eye at the origin looking down -z, so its row 2 gives a point's z there, and minus
 that is the distance. The key spans the depths 4 to 14, where the vortex is: `t = clamp((d - 4) / 10, 0, 1)` and key
 `65535 - round(t × 65535)`. Far is small, because the sort puts small keys first: depth 4 or nearer is 65535, depth 14
 or further is 0.
@@ -368,7 +368,7 @@ stable split by one bit: the keys whose bit is 0 first, in the order they had, t
 An invocation's **place** is `gl_SubgroupID × gl_SubgroupSize + gl_SubgroupInvocationID`
 ([Lesson 62](lesson:62#step-2), Step 2); its key and its ember sit at that place in shared memory. In one pass a zero
 goes to `zerosBefore`, the number of zeros at smaller places: those of its own subgroup, counted with a ballot, plus
-every zero of the subgroups before its own, each subgroup's count kept in shared memory. A one goes after every zero,
+every zero of the subgroups before its own. Shared memory keeps each subgroup's count. A one goes after every zero,
 to the ones before it: `allZeros + (place - zerosBefore)`, where `allZeros` is every subgroup's zeros. Each key and its
 ember are written at their new place, where the next pass reads them. The ballot counts are Lesson 64's
 ([Lesson 64](lesson:64#step-1), Step 1), and so are its two barriers a pass ([Lesson 64](lesson:64#step-4), Step 4).
@@ -428,7 +428,7 @@ Slot 1: one key is smaller. This is why the key is made from where the ember is 
 
 **Write** `sort.comp` as the README declares it (its `Ember`, the three bindings, the push block of `depthRow` and
 `frame`, shared memory for 256 keys, 256 embers and 256 subgroup counts, local size 256). Its edge cases: the key from
-the place the ember is [[moved]] to this frame, the same `p` that goes into `now`; a depth outside 4 to 14 clamped;
+where the ember is [[moved]] to this frame, the same `p` that goes into `now`; a depth outside 4 to 14 clamped;
 each pass as the maths gives it. And `strip.vert`, plumbing: slot `gl_InstanceIndex` a quad from x = 2k, 2 pixels wide,
 rows 488 to 503, two triangles from `gl_VertexIndex`, grey `(key >> 8) / 255`, into clip space over the whole 512 by
 512 target. And in `Embers.cpp` the steps `"subgroups"`, `"set"` and `"sort"`, the strip's pipeline and the frame's
@@ -517,7 +517,7 @@ early never hides one drawn after it ([Lesson 44](lesson:44#step-6), Step 6).
 
 @details Deeper: the square, its alpha, and the blend
 The square faces the camera: the ember's place through the [[view]] matrix is in [[view]] space, where x is across the
-picture and y up it; a corner of (±1, ±1) times the ember's size is added there, then the projection. `spark.frag`
+picture and y up it. A corner of (±1, ±1) times the ember's size is added there, then the projection. `spark.frag`
 gets the corner: its length `r` is 0 at the middle, 1 at the middle of each edge and up to 1.41 in the corners. Past 1
 the fragment is discarded; the alpha is 0.55 times one minus `smoothstep(0.75, 1.0, r)`. `PremultipliedAlpha`
 ([Lesson 44](lesson:44#step-5), Step 5) is `ONE` and `ONE_MINUS_SRC_ALPHA`: out = src + dst × (1 - src.a), the trace's
@@ -536,7 +536,7 @@ A: The colour is multiplied by alpha twice: the check's pixel (74, 103) is not (
 Q: The depth test off?
 A: Ember 5, behind the pillar, shows over the stone: 5 of 6 (run a13).
 Q: The embers writing depth?
-A: All six checks pass, and the whole capture is identical to the [[reference]]'s (run a14). Lesson 44, Step 6 says why a see-through [[surface]] should not write depth: drawn early, it throws away one behind it that comes later. Sorted far to near, an ember comes after a nearer one only when the two share a key: one step of the key is 10 / 65535 of a unit of depth, about 0.00015, and at frame 59 one pair of neighbours shares a key. With depth written, the later of such a pair, if it is the farther, would lose the fragments where the two overlap; in this frame none did. No check catches it: checked only by reading.
+A: All six checks pass, and the whole capture is identical to the [[reference]]'s (run a14). Lesson 44, Step 6 says why a see-through [[surface]] should not write depth: drawn early, it throws away one behind it that comes later. Sorted far to near, an ember comes after a nearer one only when the two share a key. One step of the key is 10 / 65535 of a unit of depth, about 0.00015. At frame 59 one pair of neighbours shares a key. With depth written, the later of such a pair, if it is the farther, would lose the fragments where the two overlap; in this frame none did. No check catches it: checked only by reading.
 
 **Also required.** `spark.vert` reads `now` and `embers` through the set; the six corners (-1, -1), (1, -1), (1, 1),
 (-1, -1), (1, 1), (-1, 1) by `gl_VertexIndex`; the pipeline as in the box above.
@@ -581,8 +581,8 @@ shader; Step 12 takes the culling's planes from its rows.
 
 @details Deeper: the floor, by the README
 The floor is one square of 6 vertices made in `ground.vert` from `gl_VertexIndex`, x and z from -12.5 to 12.5 at
-y = 0, its colour the README's two greens mixed from the back to the front; depth tested and written, so the toys stand
-on it.
+y = 0. Its colour is the README's two greens mixed from the back to the front. It is depth tested and written, so the
+toys stand on it.
 @end
 
 **Also required.** The class `Apps::Toybox` in `Source/Toybox.hpp` and `Source/Toybox.cpp`, `main.cpp` only running it.
@@ -596,7 +596,7 @@ The floor's pipeline: no culling, a vertex push range of one `glm::mat4`, no set
 
 ## Step 12 · The toys, the culling, and twelve commands {think sim=12}
 
-The GPU's work on the toys, up to the commands: `Shaders/cull.comp` (Lesson 85's test, used again: plumbing),
+The GPU's work on the toys, up to the commands: `Shaders/cull.comp` (plumbing, Lesson 85's test used again),
 `Shaders/batch.comp`'s first half, the lesson's own, and `Shaders/bars.vert`, which shows the counts. Each frame,
 before the rendering, the culling writes every toy's flag, 1 kept or 0 culled, and the batching writes twelve draw
 commands, one for each pair of material and shape.
@@ -606,16 +606,16 @@ its bounding sphere is outside one of the six planes of the camera's volume.
 
 @details Deeper: the six planes, from the camera's matrix
 With the camera's matrix M and its rows r0 to r3, the six planes are r3 + r0, r3 - r0, r3 + r1, r3 - r1, r2 and
-r3 - r2 (left, right, top, bottom, near, far), each divided by the length of its xyz, so that
+r3 - r2 (left, right, top, bottom, near, far). Each is divided by the length of its xyz, so
 `dot(plane.xyz, point) + plane.w` is a distance, positive inside. A toy is culled when, for any plane, that distance of
 its centre is less than minus its radius.
 @end
 
 The commands. A toy's key is `material × 4 + shape`, 0 to 11, material first. Command c draws the kept toys of key c,
-in the order the ranks will put them (Step 13): `instanceCount` is the number of kept toys with key c, and
-`firstInstance` the number of kept toys with a smaller key, where their run will start. Its `indexCount`, `firstIndex`
-and `vertexOffset` are shape c % 4's place in the pool. Each of invocations 0 to 11 writes one command, so no two
-invocations write one place and no atomics are needed. By numbers:
+in the order the ranks will put them (Step 13). `instanceCount` is the number of kept toys with key c.
+`firstInstance` is the number of kept toys with a smaller key, where their run will start. Its `indexCount`,
+`firstIndex` and `vertexOffset` are shape c % 4's place in the pool. Each of invocations 0 to 11 writes one command,
+so no two invocations write one place and no atomics are needed. By numbers:
 
 ```
 std::vector<Toybox::Toy> toys = ToysFor(111);                     // 256 toys
@@ -663,13 +663,13 @@ The indices of every shape before it.
 @end
 
 **Write** `batch.comp` as the README declares it, the commands only for now: its `Toy`, `Shape` and a struct for one
-command (five 32-bit members in the order of `VkDrawIndexedIndirectCommand`, `int` for the vertex offset), bindings 0,
-1, 2 and 4, local size 64. Its edge cases: an invocation of 256 or more returns; only invocations below 12 write a
-command; a culled toy, flag 0, is counted in neither number; key equal to c counts in `instanceCount`, smaller in
-`firstInstance`. And `cull.comp`, plumbing: Lesson 85's test, one invocation a toy, local size 64, the six planes
-pushed. And `bars.vert`, plumbing: command c a bar from x = 16 + 41c, 33 wide, standing on row 506, 2 pixels a toy, in
-its material's colour. And in `Toybox.cpp` the steps `"pool"`, `"toys"`, `"set"` and `"compute"`, the frame's two
-dispatches, and `Cleanup`'s log line, part by part in the box:
+command, bindings 0, 1, 2 and 4, local size 64. The struct holds five 32-bit members in the order of
+`VkDrawIndexedIndirectCommand`, `int` for the vertex offset. Its edge cases: an invocation of 256 or more returns; only
+invocations below 12 write a command. A culled toy, flag 0, is counted in neither number; key equal to c counts in
+`instanceCount`, smaller in `firstInstance`. And `cull.comp`, plumbing: Lesson 85's test, one invocation a toy, local
+size 64, the six planes pushed. And `bars.vert`, plumbing: command c a bar from x = 16 + 41c, 33 wide, standing on row
+506, 2 pixels a toy, in its material's colour. And in `Toybox.cpp` the steps `"pool"`, `"toys"`, `"set"` and
+`"compute"`, the frame's two dispatches, and `Cleanup`'s log line, part by part in the box:
 
 @details Deeper: Toybox.cpp, part by part, with the README's names
 - The structs `Toy` (the README's six members, 32 bytes), `Shape` (16 bytes) and `Frustum` (six `glm::vec4`, 96
@@ -677,15 +677,15 @@ dispatches, and `Cleanup`'s log line, part by part in the box:
 - A step `"pool"`: the four shapes one after another in one vertex and one index buffer, each one's place kept.
 - A step `"toys"`: `ToysFor`'s toys in a storage buffer.
 - A step `"set"`: the shapes' table, the flags and the sorted list (256 `uint32_t` each), and the twelve commands,
-  zeroed, in a buffer the draws and the shaders both read; one set of the five, 0, 3 and 4 seen by the compute and
+  zeroed, in a buffer the draws and the shaders both read. One set holds the five: 0, 3 and 4 seen by the compute and
   vertex stages, 1 and 2 by compute.
 - A step `"compute"`: the culling's pipeline, with the planes pushed, and the batching's.
 - The frame, before the rendering: the culling, 256 toys in groups of 64 ([Lesson 55](lesson:55#step-9), Step 9);
-  a barrier; the batching; a barrier from its writes to the draws' reads of the commands and the vertex shader's
+  a barrier; the batching. Then a barrier from its writes to the draws' reads of the commands and the vertex shader's
   storage reads. After the floor: the whole target as the viewport, and the bars, 6 vertices and 12 [[instances]].
-- `Cleanup`, once a frame has run: the twelve commands the GPU wrote, read on the CPU ([Lesson 26](lesson:26#step-15),
-  Step 15, and [Lesson 16](lesson:16#step-13), Step 13, say what that needs) and logged as "kept K of 256 toys; the
-  commands' counts: clay a b c d, glaze ..., gilt ...".
+- `Cleanup`, once a frame has run: the twelve commands the GPU wrote, read on the CPU and logged as "kept K of 256
+  toys; the commands' counts: clay a b c d, glaze ..., gilt ...". [Lesson 26](lesson:26#step-15), Step 15, and
+  [Lesson 16](lesson:16#step-13), Step 13, say what that read needs.
 @end
 
 @byhand
@@ -700,8 +700,8 @@ A: Every command draws the first toys of the list: 2 of 7 (run b07).
 Q: No barrier between the culling and the batching? Between the batching and the draws?
 A: Stage 4 stops on "READ_AFTER_WRITE hazard detected" (runs b13 and b14). Both pictures are identical to the [[reference]]'s here: only the layer sees them.
 
-**Also required.** The kept count and the twelve counts in the log line, as the README words it (the [[reference]]
-app's: "kept 190 of 256 toys; the commands' counts: clay 16 13 20 20, glaze 16 9 17 14, gilt 21 20 11 13").
+**Also required.** The kept count and the twelve counts in the log line, as the README words it. The [[reference]]
+app logs "kept 190 of 256 toys; the commands' counts: clay 16 13 20 20, glaze 16 9 17 14, gilt 21 20 11 13".
 
 @details Need a reminder? std::array
 `std::array<glm::vec4, 6>` is six `glm::vec4` side by side, a fixed size known when the program is compiled; it can be
@@ -780,11 +780,12 @@ box:
 
 @details Deeper: Toybox.cpp, part by part
 - `kStride`, the size of one command, 20.
-- A step `"draws"`, `CheckDraws`, before `"pipelines"`: the GPU's indirect limits ([Lesson 82](lesson:82#step-7),
-  Step 7), each of the two features counted only if the device was made with it ([Lesson 10](lesson:10#step-37),
-  Step 37); `ValidateIndirectDraw` ([Lesson 82](lesson:82#step-8), Step 8) of the commands' buffer, 12 commands from
-  offset 0 with stride 20, its first problem as `NotSupported`; and `NotSupported` without
-  `drawIndirectFirstInstance`, which `ValidateIndirectDraw` cannot see from these numbers.
+- A step `"draws"`, `CheckDraws`, before `"pipelines"`. It checks the GPU's indirect limits
+  ([Lesson 82](lesson:82#step-7), Step 7), each of the two features counted only if the device was made with it
+  ([Lesson 10](lesson:10#step-37), Step 37). It asks `ValidateIndirectDraw` ([Lesson 82](lesson:82#step-8), Step 8)
+  about the commands' buffer, 12 commands from offset 0 with stride 20, its first problem as `NotSupported`. It
+  also returns `NotSupported` without `drawIndirectFirstInstance`, which `ValidateIndirectDraw` cannot see from these
+  numbers.
 - One toy pipeline, clay's: the pool's vertex binding and two attributes, back faces culled, depth tested and written,
   the set layout and the camera's push range.
 - The frame, after the floor: the pool's buffers bound, the clay pipeline with the set and the camera, and one indirect
@@ -793,7 +794,7 @@ box:
 
 @byhand
 Q: Ties not broken by number?
-A: Toys of one key share one slot, most slots are never written, and the draws read slots no toy wrote, in a buffer never cleared: 2 of 7 in three runs here, each capture the same (run b10). Several toys write one slot, a race, so another GPU may draw something else.
+A: Toys of one key share one slot, and most slots are never written. The draws read slots no toy wrote, in a buffer never cleared: 2 of 7 in three runs here, each capture the same (run b10). Several toys write one slot, a race, so another GPU may draw something else.
 Q: The culled toys counted in the ranks?
 A: Ranks are pushed on past their commands' runs, and toys are drawn with other keys' shapes and pipelines: 3 of 7 (run b11). 37 culled toys come before toy 214 alone.
 Q: Each kept toy takes the next slot with `atomicAdd`?
@@ -815,8 +816,9 @@ A culled toy must neither take a slot nor push another's. Where does each of tho
 
 ## Step 14 · Three materials, three batches {think sim=14}
 
-Each material its own pipeline: `Shaders/glaze.frag` and `Shaders/gilt.frag`, the README's, three toy pipelines from the
-same vertex shader, and three batches a frame, each one pipeline bound and one multi-draw of four commands:
+Each material its own pipeline, with `Shaders/glaze.frag` and `Shaders/gilt.frag`, the README's. There are
+three toy pipelines from the same vertex shader, and three batches a frame, each one pipeline bound and one multi-draw
+of four commands:
 
 ```
 uint32_t stride = sizeof(VkDrawIndexedIndirectCommand);   // 20: five 32-bit numbers
@@ -827,7 +829,7 @@ uint32_t glaze = 1 * 4 * stride;                           // 80: command 4, the
 4 commands from byte m × 4 × 20, stride 20. `CheckDraws` asks `ValidateIndirectDraw` about each of the three draws.
 
 The three fragment shaders shade differently (clay matte, glaze in three bands, gilt with a shine), so they are three
-pipelines (Step 4). The commands of material m are 4m to 4m + 3, so one call with a draw count of 4 draws the whole
+pipelines (Step 4). The commands of material m are 4m to 4m + 3. So one call with a draw count of 4 draws the whole
 material, however many toys each command holds, 0 included, whatever the camera sees.
 
 @byhand
@@ -863,8 +865,8 @@ app was run here on another GPU: the races of Steps 3 and 5 may come out otherwi
 
 @box At work
 A GPU-driven renderer sorts its visible list each frame, by keys that pack what costs most to change into the highest
-bits: the pass, the pipeline, the material, then the mesh; see-through draws get a key of their own, with the depth
-inverted so that the farthest comes first. Long lists are commonly sorted with a radix sort over the keys' bits, each
+bits: the pass, the pipeline, the material, then the mesh. See-through draws get a key of their own, with the depth
+inverted so the farthest comes first. Long lists are commonly sorted with a radix sort over the keys' bits, each
 pass a prefix sum (stated, not measured here), App A's sort grown past one group. App B's rank does the same job at
 the size where every object against every other is simplest, and the stable order gives the same list for the same
 input, every frame.

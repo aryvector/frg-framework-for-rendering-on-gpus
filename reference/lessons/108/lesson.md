@@ -18,7 +18,7 @@ overlaps the next. Before you open a hint, say which slot `firstInstance + insta
 What helps when work on the GPU goes wrong: **names** and **labels** in the layer's reports, a queue's labels kept
 balanced, the **device lost** recognised, and a **device fault** described. Measured first, then `Diagnostics.cpp`.
 
-**Time:** about ninety minutes: ten minutes of warm-up, thirty of reading with measurements, then three steps, each
+**Time:** about ninety minutes. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each
 tested.
 
 @figure route
@@ -53,8 +53,8 @@ The driver can no longer run the device's work: the work in flight is gone, and 
 `VK_ERROR_DEVICE_LOST` among its results (the registry, `vk.xml`), returned in place of `VK_SUCCESS` once the device is
 lost.
 
-A third: a {{device fault|device fault|device faults|What VK_EXT_device_fault lets an application ask a device after it is lost: the addresses it faulted on and their kind, and the vendor's own codes.}},
-what `VK_EXT_device_fault` lets an application ask a lost device: the addresses it faulted on, their kind, and the
+A third, a {{device fault|device fault|device faults|What VK_EXT_device_fault lets an application ask a device after it is lost: the addresses it faulted on and their kind, and the vendor's own codes.}},
+is what `VK_EXT_device_fault` lets an application ask a lost device: the addresses it faulted on, their kind, and the
 vendor's own codes. For example, Step 9's fault, made up: a read at address 0x20010, which the device knows only to
 within 0x10 bytes.
 
@@ -69,8 +69,8 @@ within 0x10 bytes.
 
 ## Step 2 · Measured: a name in a message {background}
 
-One mistake, a fill at offset 2 (`vkCmdFillBuffer`'s offset must be a multiple of 4), reported with no names, then
-with the buffer named "particles", the command buffer "frame 12", and the fill inside two labels. Measured by
+One mistake, a fill at offset 2 (`vkCmdFillBuffer`'s offset must be a multiple of 4). It is reported with no names,
+then with the buffer named "particles", the command buffer "frame 12", and the fill inside two labels. Measured by
 `renders/measure108.cpp`, which `renders/make.py` builds with cl and runs on this machine's lavapipe,
 `llvmpipe (LLVM 21.1.7, 256 bits)`, under validation layer 1.4.357; its messenger hears errors only and returns
 `VK_FALSE`, so a reported call goes on:
@@ -90,7 +90,7 @@ queue's label "submit 7". Case 4: a dispatch with no pipeline bound, in the comm
 @terminal renders/make.out 16-45
 
 A report lists a command buffer's labels when one of its objects is that command buffer, and the queue's when one is
-the queue: case 3's only object is the command buffer, so "submit 7" is missing. Case 4 lists the point label first,
+the queue. Case 3's only object is the command buffer, so "submit 7" is missing. Case 4 lists the point label first,
 then the regions innermost first. Case 5 lists "submit 7" while it is open, and nothing once it is ended.
 
 Then a label ended that was never begun, and one begun and never ended, each recorded and then submitted:
@@ -98,14 +98,18 @@ Then a label ended that was never begun, and one begun and never ended, each rec
 @terminal renders/make.out 46-59
 
 That program hears errors only. `renders/probe108.cpp` hears every severity and type, and prints the first 160
-characters of each message. Its (a) is the end with none open, (b) the label left open, (b2) an end in a new command
-buffer after (b), and (c) a region begun in one command buffer and ended in the next:
+characters of each message. Its cases:
+
+- (a) the end with none open;
+- (b) the label left open;
+- (b2) an end in a new command buffer after (b);
+- (c) a region begun in one command buffer and ended in the next.
 
 @terminal renders/probe108.out 1-8
 
 Only (a) gets a line, and only at the submit. (b2) and (c) are allowed: "When viewed from the linear series of
 submissions to a single queue, the calls to vkCmdBeginDebugUtilsLabelEXT and vkCmdEndDebugUtilsLabelEXT must be matched
-and balanced", and an end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the
+and balanced". An end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the
 vkCmdEndDebugUtilsLabelEXT on the queue" (01912). So the balance belongs to the queue, not to one command buffer. The
 layer checks the ends, not a region left open, and only where it is loaded.
 
@@ -117,8 +121,9 @@ own that returns `VK_TRUE`, and no driver is given them.
 A call the specification forbids is one no driver promises to survive. Case 13 gave lavapipe two submits of one
 signalled fence, and it went on. Your AMD Radeon RX 9070 XT crashed the whole test run at case 4's dispatch
 with no pipeline (reported 9 November; not rerun here). Under `VK_TRUE` a submit returns
-`VK_ERROR_VALIDATION_FAILED_EXT` (case 11), and a recorded command is left out (case 12: the fill wrote its bytes under
-`VK_FALSE`, none under `VK_TRUE`); the report still comes first (Step 7's trace shows its labels under `VK_TRUE`):
+`VK_ERROR_VALIDATION_FAILED_EXT` (case 11), and a recorded command is left out (case 12). The fill wrote its bytes
+under `VK_FALSE`, none under `VK_TRUE`. The report still comes first (Step 7's trace shows its labels under
+`VK_TRUE`):
 
 @terminal renders/make.out 79-139
 
@@ -132,7 +137,7 @@ So FRG's messenger, an app's, returns `VK_FALSE`, and the label test checks that
 
 @terminal renders/make.out 60-61
 
-The course's GPU does not offer `VK_EXT_device_fault`: vulkaninfo names no device fault at all
+The course's GPU does not offer `VK_EXT_device_fault`: vulkaninfo names no device fault
 (`renders/fault-extensions.out`). And no device was lost for this course: a device lost cannot be made on purpose and
 safely. So the fault's report (Step 9) is checked against made-up values, by the specification's rules.
 
@@ -148,7 +153,7 @@ reading the code, as no GPU here offers either.
 ## Step 5 · What the framework decides {background}
 
 Two last measurements: a name given with `VK_OBJECT_TYPE_UNKNOWN` in place of its type, and where the six commands the
-framework uses for names and labels are found:
+framework uses for names and labels are found.
 
 @terminal renders/make.out 62-78
 
@@ -197,7 +202,7 @@ handle as a `uint64_t`, as in Lesson 15) and `pObjectName`. A label: `VkDebugUti
 `pLabelName` and `color`, four floats; "If all elements in color are 0.0, then it is ignored", so the default colour
 is none. An end names nothing: Vulkan keeps the nesting.
 
-Here `plain` is an FRG instance made without validation, so without the extension, `instance` one made with it,
+Here `plain` is an FRG instance made without validation, so without the extension. `instance` is one made with it,
 `device` a device on it, `buffer` a 256-byte buffer that transfers may write, and `cmd` a command buffer being
 recorded. A messenger like the label test's keeps each error's objects and labels, and returns `VK_TRUE` (Step 3).
 Each fill is Step 2's mistake, made for its report:
@@ -354,7 +359,7 @@ into lines a person can read. None of them can fail.
 
 **`QueryDeviceFault`** is [Lesson 104](lesson:104#step-6)'s `QueryConservative` (Step 6) with features where that had
 properties. Re-explained: `vkEnumerateDeviceExtensionProperties`, called for the count and then the list, gives the
-GPU's extensions; an extension's structure goes in the `pNext` chain of a `VkPhysicalDeviceFeatures2`
+GPU's extensions. An extension's structure goes in the `pNext` chain of a `VkPhysicalDeviceFeatures2`
 ([Lesson 06](lesson:6#step-5), Step 5), filled by `vkGetPhysicalDeviceFeatures2`, only when the GPU lists the
 extension. Here: `VkPhysicalDeviceFaultFeaturesEXT`, with `deviceFault` and `deviceFaultVendorBinary`.
 

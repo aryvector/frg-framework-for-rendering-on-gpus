@@ -16,11 +16,11 @@ far from its centre a sphere of radius `r` reaches along x.
 
 @outcome
 The shader binding table, laid out by the device's own rules: its limits read, the regions planned, the plan checked
-at its real address, each group's handle written into its record, the regions handed to the trace. Measured first, on
+at its real address. Each group's handle written into its record, the regions handed to the trace. Measured first, on
 the course's GPU: Lesson 114's three arrows, each drawn by the hit group its instance's record offset names, then the
 table changed one way at a time. Then `ShaderBindingTable.cpp`, in four steps.
 
-**Time:** about two and a half hours: ten minutes of warm-up, forty of reading with measurements, then four steps, each
+**Time:** about two and a half hours. Ten minutes of warm-up, forty of reading with measurements, then four steps, each
 tested.
 
 @figure route
@@ -61,8 +61,8 @@ address". Both quotes are Vulkan-Docs 1.4.357's (`renders/spec.out`).
 
 ## Step 2 · Measured: the table as planned {background}
 
-Lesson 114's three arrows through Lesson 120's camera and sky: five groups (ray generation, the sky miss, and three
-triangles hit groups that colour red, green and blue), the [[instances]] at record offsets 0, 1 and 2, and the table
+Lesson 114's three arrows through Lesson 120's camera and sky. Five groups: ray generation, the sky miss, and three
+triangles hit groups that colour red, green and blue. The [[instances]] at record offsets 0, 1 and 2, and the table
 laid out by the rules. `renders/measure123.cpp`, run by `renders/make.py`, measured it with validation layer 1.4.357
 on lavapipe (llvmpipe, a software GPU), as `make.py`'s first lines say. `renders/make.out` has the results it printed,
 and `renders/words.out` the specification's words for each rule the layer named. Its messenger answers `VK_FALSE` and
@@ -87,18 +87,18 @@ Every instance at record 0 ran the first hit group: 276 red pixels, and the laye
 
 @figure doubled
 
-Traced at twice the stride, the record offsets count in steps of 64: the second arrow read the third record and came
-out blue, all 90 of its pixels; the third read at byte 192 of the table, 32 past its end, and its 93 pixels went to
+Traced at twice the stride, the record offsets count in steps of 64. The second arrow read the third record and came
+out blue, all 90 of its pixels. The third read at byte 192 of the table, 32 past its end, and its 93 pixels went to
 the sky. What lies there is not defined; this GPU ran no hit group for it. The layer reported the region running
 past its buffer, `VUID-VkStridedDeviceAddressRegionKHR-size-04631`. One description of the [[layout]], used to write
 the table and to trace it, keeps the two strides the same.
 
 @details Deeper: what the layer said of the doubled stride
 The hit region the trace was given starts at byte 64 of the table and is 192 bytes long. The buffer is 192 bytes too,
-and the table sits inside it (16 bytes in, in that run), so the region runs out of it: "The
-pHitShaderBindingTable->size (192) - 1 does not fit in any buffer", against the rule "all addresses between
-deviceAddress and deviceAddress + size - 1 must be in the buffer device address range of the same buffer" (layer
-1.4.357, its whole message in `renders/full.out`; the addresses in it are that run's).
+and the table sits inside it (16 bytes in, in that run), so the region runs out of it. The layer
+said "The pHitShaderBindingTable->size (192) - 1 does not fit in any buffer". The region broke the rule "all addresses
+between deviceAddress and deviceAddress + size - 1 must be in the buffer device address range of the same buffer".
+The layer was 1.4.357; its whole message is in `renders/full.out`, and the addresses in it are that run's.
 @end
 
 ## Step 4 · Measured: three rules the picture does not show {background}
@@ -138,24 +138,24 @@ drew the right picture.
 @figure overlap
 
 A stride of 16 is a multiple of this GPU's handle alignment, so no stride rule forbids it, and the layer has no VUID
-for it; but each 32-byte handle, written 16 bytes after the one before, covers that one's back half. The specification
+for it. But each 32-byte handle, written 16 bytes after the one before, covers that one's back half. The specification
 forbids that in its text only (Deeper). The hit region's size is 64, to the end of the last handle, so the overlap is
 the only mistake measured. The picture was right and the layer reported no error; why was not measured, and nothing
-promises it on another GPU. Filling refuses two groups or more written closer
-together than a handle, and takes one group alone (`renders/cases.out`, case 7).
+promises it on another GPU. Filling refuses two groups or more written closer together than a handle, and takes one
+group alone (`renders/cases.out`, case 7).
 
 @details Deeper: the specification's words, and the region's size
 "Each entry in the shader binding table consists of shaderGroupHandleSize bytes of data", as
-`vkGetRayTracingShaderGroupHandlesKHR` gave them or all zeros, and "The application must organize the contents of the
+`vkGetRayTracingShaderGroupHandlesKHR` gave them or all zeros. And "The application must organize the contents of the
 shader binding table's memory in a way that application of the indexing rules will lead to correct records"
-(Vulkan-Docs 1.4.357, `renders/spec.out`). Three records of 16 would be 48 bytes, and the last handle, bytes 32 to 63
-of the region, would break "All data accessed must be less than pHitShaderBindingTable->size bytes from the base
+(Vulkan-Docs 1.4.357, `renders/spec.out`). Three records of 16 would be 48 bytes. The last handle, bytes 32 to 63 of
+the region, would break "All data accessed must be less than pHitShaderBindingTable->size bytes from the base
 address" as well.
 @end
 
 ## Step 6 · What the framework decides {background}
 
-The framework reads the limits and turns a planned region into what the trace takes (Step 8), plans the table
+The framework reads the limits and turns a planned region into what the trace takes (Step 8). It plans the table
 (Step 9), checks the plan at the table's real address (Step 10) and fills it (Step 11).
 
 # Part 2 · Where the code goes
@@ -168,7 +168,7 @@ The framework reads the limits and turns a planned region into what the trace ta
 
 The file's functions go in the module's namespace, `FRG::RayTracing`, which `ShaderBindingTable.hpp` declares them
 in. The file starts with the module's `Pch.hpp`, then `RayTracing/ShaderBindingTable.hpp`, and needs no `using
-namespace` line: it uses only its own module's types, Vulkan's and the standard library's.
+namespace` line. It uses only types from its own module, Vulkan and the standard library.
 
 `ShaderBindingTable.hpp` is given, with `SbtLimits`, `SbtRegion`, `SbtLayout`, `HitRecordIndex` (written there: it is
 `constexpr`) and the sentences `ValidateSbt` gives. Run `TestEngine.bat 123` before writing anything. One test passes,
@@ -203,8 +203,8 @@ VkStridedDeviceAddressRegionKHR c = StridedRegion(callable, 0x10000);   // c: 0,
 
 **The contract.** `QuerySbtLimits` returns the device's `shaderGroupHandleSize`, `shaderGroupHandleAlignment`,
 `shaderGroupBaseAlignment` and `maxShaderGroupStride`, each in its field. `StridedRegion` returns the table's address
-plus the region's offset, its stride and its size; a region of size 0 gives three zeros (an unused region's address
-is "zero if the region is unused": Vulkan-Docs 1.4.357, `renders/spec.out`).
+plus the region's offset, its stride and its size. A region of size 0 gives three zeros: an unused region's address
+is "zero if the region is unused" (Vulkan-Docs 1.4.357, `renders/spec.out`).
 
 **Also required.** `StridedRegion` is `noexcept`, as the header declares it. Without it, cl (MSVC 19.51) refuses the
 definition: "error C2382: 'FRG::RayTracing::StridedRegion': redefinition; different exception specifications"
@@ -320,7 +320,7 @@ std::vector<std::string> off = ValidateSbt(plan, course, 0x10010);
 The empty callable region gets no sentence: it has no address to judge (Step 8).
 
 **The contract.** Every rule the plan breaks at `tableAddress`, one header sentence each, region by region in the
-regions' order, then ray generation's size; a handle size of 0 gives only "shaderGroupHandleSize is 0: the limits were
+regions' order, then ray generation's size. A handle size of 0 gives only "shaderGroupHandleSize is 0: the limits were
 never read".
 
 Each case changes the trace's `plan` (or the limits) one way, placed at `0x10000` unless the row says otherwise:
@@ -344,7 +344,7 @@ exactly there is not.
 Q: A version stops at the first sentence. What does `off` hold?
 A: One sentence, the ray generation region's. A reader fixes it and is told about the miss region next time.
 Q: `PlanSbt(course, 1, 1, 0)` with ray generation's stride 16, the hit stride 40 and the hit size 400, at `0x10010`. How many sentences, and in what order?
-A: Six: the ray generation, miss and hit regions 16 bytes past; the hit stride 40 not a multiple; "the hit region ends at byte 464, past the table's 96"; the ray generation size 32 not its stride 16.
+A: Six. The ray generation, miss and hit regions 16 bytes past; the hit stride 40 not a multiple. Then "the hit region ends at byte 464, past the table's 96"; the ray generation size 32 not its stride 16.
 Q: A version takes the remainder of the region's offset alone, not of the table's address plus it. What does `off` hold?
 A: Nothing: every planned offset is a multiple of 32. Step 4's three VUIDs go unsaid.
 Q: A version says a region is past the table when its end is at `totalSize` or beyond. What does `placed` hold?
@@ -352,10 +352,14 @@ A: "the hit region ends at byte 160, past the table's 160 (VUID-VkStridedDeviceA
 
 @details Deeper: what the check cannot judge
 `ValidateSbt` knows no buffer and no [[instance]], so three kinds of rule of the same command are not its to judge:
-that each region's address comes from a buffer made with `VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR` (VUIDs 03681,
-03684, 03688 and 03692); that a stride is no larger than that buffer
-(`VUID-VkStridedDeviceAddressRegionKHR-size-04632`); and Step 1's rule that every record a ray reads lies within its
-region's size, which depends on the [[instances]]' record offsets. The layer named 04631 for Step 3's region, a rule
+
+- that each region's address comes from a buffer made with `VK_BUFFER_USAGE_SHADER_BINDING_TABLE_BIT_KHR` (VUIDs
+  03681, 03684, 03688 and 03692)
+- that a stride is no larger than that buffer (`VUID-VkStridedDeviceAddressRegionKHR-size-04632`)
+- Step 1's rule that every record a ray reads lies within its region's size, which depends on the [[instances]]'
+  record offsets.
+
+The layer named 04631 for Step 3's region, a rule
 about the buffer; for that region the check says it ends past the table (case 3 in `renders/cases.out`).
 @end
 
@@ -404,9 +408,12 @@ The bytes after each handle are your data's, left as they were.
 strides, and nothing else is written; true. False, with not one byte written, when any record cannot be: every
 question is asked of every record before the first write.
 
-The refusals, on `small = PlanSbt(course, 1, 2, 0)` (raygen {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 64}, total
-128), a 128-byte table, `handles` as above, ray generation group 0, `miss` {1} and `hit` {3, 2} unless the row says
-otherwise:
+Unless a row says otherwise, the refusals use:
+
+- `small = PlanSbt(course, 1, 2, 0)` (raygen {0, 32, 32}, miss {32, 32, 32}, hit {64, 32, 64}, total 128)
+- a 128-byte table
+- `handles` as above
+- ray generation group 0, `miss` {1} and `hit` {3, 2}
 
 | The change | `FillSbt` | Why |
 |---|---|---|
@@ -421,7 +428,7 @@ otherwise:
 | a table of 127 bytes | false | the last hit record would run past the table |
 | limits never read, `SbtLimits{}` | false | a handle size of 0: the limits were never read |
 
-In every false row, the table is still all 0 afterwards.
+In every false row, the table stays all 0.
 
 @byhand
 Q: In the trace, which bytes does hit record 1 cover, and which group's handle is there?
@@ -491,8 +498,8 @@ elsewhere they are skipped, and say why.
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 45 small changes to the [[reference]] engine's code for this lesson, each breaking one
 rule of one step, and `renders/mutations.out` says which test caught each. Here they caught 42: 39 as a failed test,
-and three, each a division by an alignment of 0, by crashing the test "An alignment of 0 is taken as 1" (Step 9, By
-hand); the run stops there: "5 of 20 passing.   14 not run: the run stopped at the crash." Two more are refused by
+and three by crashing the test "An alignment of 0 is taken as 1" (Step 9, By hand). Each of the three is a division
+by an alignment of 0, and the run stops there: "5 of 20 passing.   14 not run: the run stopped at the crash." Two more are refused by
 cl, with error C2382: `StridedRegion` and `PlanSbt` defined without the `noexcept` their header declares. The one
 missed gives an empty region a stride of 0: nothing reads it.
 @end

@@ -17,10 +17,10 @@ between.
 
 @outcome
 A plan for a scene's hit records: a block for each instance, one record for each of its geometries and each kind of
-ray, blocks shared by copies of one mesh, a check of every rule the plan must keep, and the hit list Lesson 123's
-`FillSbt` writes. Measured first, on lavapipe (llvmpipe, a software GPU): Lesson 114's three arrows, each made here a
-bottom level of two geometries, traced with two kinds of ray, then with the trace's terms and the plan's offsets changed
-one way at a time. Then `HitRecordPlan.cpp`, in three steps.
+ray, blocks shared by copies of one mesh. With it, a check of every rule the plan must keep, and the hit list Lesson
+123's `FillSbt` writes. Measured first, on lavapipe (llvmpipe, a software GPU): Lesson 114's three arrows, each made
+here a bottom level of two geometries, traced with two kinds of ray. Then the trace's terms and the plan's offsets are
+changed one way at a time. Then `HitRecordPlan.cpp`, in three steps.
 
 **Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.
 
@@ -73,10 +73,10 @@ same key share one block. The key `kUniqueBlock` (0xFFFFFFFF) means a block of t
 
 ## Step 2 · Measured: one shared block, two ray types {background}
 
-Lesson 114's three arrows, placed as they were there, each now a bottom level of two geometries, its head and its
-shaft; four hit groups, head and shaft for ray type 0 and for ray type 1, each its own colour; the three [[instances]]
-sharing one block of four records at offset 0. `renders/measure124.cpp`, run by `renders/make.py`, measured it on
-lavapipe, a software GPU, with validation layer 1.4.357, the only device and layer on the machine: the tests' log
+Lesson 114's three arrows are placed as they were there, each now a bottom level of two geometries, its head and its
+shaft. Four hit groups, head and shaft for ray types 0 and 1, each have their own colour. The three [[instances]]
+share one block of four records at offset 0. `renders/measure124.cpp`, run by `renders/make.py`, measured it on
+lavapipe, a software GPU, with validation layer 1.4.357, the only device and layer on the machine. The tests' log
 names the device `llvmpipe (LLVM 21.1.7, 256 bits)`, and `renders/mutations.out` names the layer on its first line.
 Everything measure124 printed is in `renders/make.out`. Its messenger answers `VK_FALSE`: the layer reports what is
 wrong, and the call still goes on to the driver. It asks the layer for errors only, so "layer: nothing" means no
@@ -128,8 +128,8 @@ geometry would run geometry 0's hit groups. Fifteen ray types are the most a pla
 
 @image 124-short.png Offsets 0, 2 and 4 in a table of four-record blocks: the second arrow's head and shaft swapped.
 
-A block of its own for each arrow, at offsets 0, 4 and 8: from 12 records, the same counts as from 4 (red 227, green
-49) and the same colours on every arrow, a red head and a green shaft. Sharing is not needed for a right picture; it
+A block of its own for each arrow, at offsets 0, 4 and 8, makes 12 records. The counts are those of 4 records (red
+227, green 49), and every arrow has a red head and a green shaft. Sharing is not needed for a right picture; it
 saves records. Offsets planned for one ray type, 0, 2 and 4, over blocks of four: the second arrow's head read record
 2, a shaft's, and its shaft record 4, a head's. The third arrow came out right only because record 4 is a head's and
 record 6 a shaft's. The layer reported no error to the measuring program.
@@ -146,9 +146,9 @@ The plan's check, `ValidateHitPlan` of Step 9, says both, and says nothing of th
   instance's offset, adding nothing.
 - **A record**: the specification's formula with the plan's terms, `HitRecordIndex` from Lesson 123; none for an
   instance the plan does not have.
-- **The check**: every rule the plan breaks, one sentence each: no ray types or more than 15; a plan for another scene,
-  said alone; then each instance's empty geometry, 24-bit offset, records past the table, sharing with another geometry
-  count or at another offset, and overlaps.
+- **The check**: every rule the plan breaks, one sentence each. No ray types or more than 15; a plan for another
+  scene, said alone. Then each instance's empty geometry, 24-bit offset, records past the table, sharing with another
+  geometry count or at another offset, and overlaps.
 - **The hit list**: a group a record, in record order, for `FillSbt`; a shared block asked of its first instance only.
 
 # Part 2 · Where the code goes
@@ -162,7 +162,7 @@ The plan's check, `ValidateHitPlan` of Step 9, says both, and says nothing of th
 `HitRecordPlan.hpp` is given, with `InstanceHitRequest`, `HitRecordPlan`, the limits, `HardwareHitRecordIndex` and the
 sentences `ValidateHitPlan` gives. It is in `frg/include/RayTracing/`, and declares everything in the RayTracing
 module's namespace, `FRG::RayTracing`. The new file starts as every file of the module does, with the module's
-`Pch.hpp` (the standard library: `std::map`, `std::set`, `std::string` are in it), then its own header,
+`Pch.hpp` (the standard library: `std::map`, `std::set`, `std::string` are in it). Then comes its own header,
 `RayTracing/HitRecordPlan.hpp`, which brings Lesson 123's `ShaderBindingTable.hpp` with it. Its functions go inside
 `namespace FRG::RayTracing { ... }`; no `using namespace` line is needed. Run `TestEngine.bat 124` before writing
 anything. One test passes, the given `HardwareHitRecordIndex`'s; 15 wait:
@@ -185,8 +185,8 @@ uint32_t a = RecordFor(plan, 2u, 1u, 1u);         // a: 9 = 6 + 1 * 2 + 1
 uint32_t b = RecordFor(plan, 3u, 0u, 0u);         // b: kNoRecord: the plan has no instance 3
 ```
 
-**The contract.** `PlanHitRecords` keeps the ray types as given, and gives the [[instances]], in order, blocks of
-`geometryCount × rayTypes` records, each where the one before ended; a key seen before (not `kUniqueBlock`) gives its
+**The contract.** `PlanHitRecords` keeps the ray types as given. It gives the [[instances]], in order, blocks of
+`geometryCount × rayTypes` records, each where the one before ended. A key seen before (not `kUniqueBlock`) gives its
 first offset and adds no records. `RecordFor` is Lesson 123's `HitRecordIndex` with the plan's terms, as `a` shows;
 `kNoRecord` for an instance past the plan's offsets.
 
@@ -208,10 +208,10 @@ Q: In the trace's `plan`, which record does a ray of type 1 read when it hits in
 A: 5: its offset 4, plus geometry 0 times 2, plus ray type 1.
 
 **Also required.** The test asks `RecordFor` for instance 3 of three. A version that compares with `>` in place of
-`>=` reads one past the end of the offsets, which is undefined: what lies there decides whether the test fails. Built
-as `TestEngine.bat 124 sanitize` builds, with AddressSanitizer (cl's `/fsanitize=address`, which stops the program at a
-read or write past the end of an allocated block), the run stopped at the read (`renders/mutations.out`, "8 record:
-past the plan read, sanitize").
+`>=` reads one past the end of the offsets, which is undefined: what lies there decides whether the test fails.
+AddressSanitizer (cl's `/fsanitize=address`) stops the program at a read or write past the end of an allocated block.
+Built with it, as `TestEngine.bat 124 sanitize` builds, the run stopped at the read (`renders/mutations.out`,
+"8 record: past the plan read, sanitize").
 
 **Write** `PlanHitRecords` and `RecordFor`, in the new `HitRecordPlan.cpp`.
 
@@ -337,8 +337,8 @@ std::vector<uint32_t> groups = HitGroupsFor(plan, scene, groupOf);
 ```
 
 **The contract.** A list of `recordCount` entries, each 0 to begin with. For each instance in order, each geometry
-below its count and each ray type below the plan's, `groupOf(i, g, r)` goes at `RecordFor(plan, i, g, r)`; a shared
-block is asked of its first instance only, and a record not below the list's size is skipped, `groupOf` not asked.
+below its count and each ray type below the plan's, `groupOf(i, g, r)` goes at `RecordFor(plan, i, g, r)`. A shared
+block is asked of its first instance only. A record not below the list's size is skipped, `groupOf` not asked.
 
 Two plans made by hand, two [[instances]] of one geometry each, one ray type, `groupOf` always 5:
 
@@ -420,8 +420,8 @@ reads past the vector in a plain build: it failed a test in this run, but what i
 @box At work
 A renderer's scene has thousands of [[instances]] and hundreds of materials; its hit records can be planned the way this
 lesson plans them, and a record can hold the material's data after the handle. With more than one ray type, such as
-the camera's and the shadow's, the stride every trace passes is best kept in one constant beside the plan, since a
-trace with another stride runs the wrong hit groups and nothing reports it.
+the camera's and the shadow's, the stride every trace passes is best kept in one constant beside the plan. The
+reason: a trace with another stride runs the wrong hit groups, and nothing reports it.
 @end
 
 # Where this shows up next

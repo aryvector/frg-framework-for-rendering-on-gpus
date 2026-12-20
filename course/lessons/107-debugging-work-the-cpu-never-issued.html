@@ -105,15 +105,15 @@ Lesson 107b · Debugging work the CPU never issued: fireflies
   All five stages passed for app 107b.
   Your framework built it, your app ran it, and the picture is right.</code></pre></div>
 <p>Two apps that find what went wrong in work the GPU gave itself, on your framework, and <code>RunApps</code> checks both. App A
-culls a field of shapes and writes its own draw commands on the GPU, then inspects them where they are: a compute pass
-checks every command against three rules and writes a small report, drawn under the field; the same check is first
-proven on a test card of eight commands known to be wrong; and the commands are read back and put into words by
-Lesson 93's check. Run with <code>--mistake count</code>, the generator writes one bad count, and the report must find it. App B
+culls a field of shapes and writes its own draw commands on the GPU, then inspects them where they are. A compute pass
+checks every command against three rules and writes a small report, drawn under the field. The same check is first
+proven on a test card of eight commands known to be wrong. The commands are read back, and Lesson 93's check puts
+them into words. Run with <code>--mistake count</code>, the generator writes one bad count, and the report must find it. App B
 is a meadow of fireflies whose shader goes wrong at three pixels; the shader says so itself with <code>debugPrintfEXT</code>, and
-the app marks the pixels it was told of. Measured first, on the course's GPU: the check over eight commands against
-the same rules worked out on the CPU; the check with each of six mistakes; and the validation layer's debug printf
-over the same commands, alone and with synchronization validation beside it.</p>
-<p><strong>Time:</strong> about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
+the app marks the pixels it was told of. Measured first, on the course's GPU: the check over eight commands, against
+the same rules worked out on the CPU, and with each of six mistakes. Also measured: the validation layer's debug
+printf over the same commands, alone and with synchronization validation beside it.</p>
+<p><strong>Time:</strong> about four hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.</p>
 <div class="fig"><!-- diagram:l107-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -246,8 +246,8 @@ verdict and for each rule, one invocation for each pixel.</p>
 <p>A test card: eight commands as a culling pass might leave them, a list of 20 in a buffer with room for 24, and 64
 objects (<a href="renders/107/card.txt"><code>renders/card.txt</code></a>; App A's README gives the same numbers). The four slots after the list hold
 0xFFFFFFFF, which names no object: what the buffer was filled with before the pass wrote its 20. The check in a compute
-pass writing an 8 by 4 report, and the same rules worked out on the CPU (a program run with validation layer 1.4.357
-on the course's GPU, lavapipe; everything it printed is in <a href="renders/107/make.out"><code>renders/make.out</code></a>):</p>
+pass writing an 8 by 4 report, and the same rules worked out on the CPU, in a program run with validation layer
+1.4.357 on the course's GPU, lavapipe. Everything it printed is in <a href="renders/107/make.out"><code>renders/make.out</code></a>:</p>
 <pre><code>the test card: 8 commands, a list of 20 instances in room for 24, 64 objects
 a column a command; G fine, R range or verdict, Y overlap, M ids
 worked out on the CPU:
@@ -261,9 +261,13 @@ worked out on the CPU:
     overlap  GYYGYGGY
     ids      GGGGGGMG</code></pre>
 <p>The report and the CPU agree on all 32 pixels. Five commands fail: 1 and 7 share slots 5 and 6, 2 and 4 share 18 and 19,
-4 runs past the list, and 6 names object 70. Four commands are traps for a checker too eager: 0 ends at slot 4,
-exactly where command 1 starts; 2 ends exactly at the list's end; 3 is empty, starting past it; and 5 is empty, starting
-at slot 10, inside command 6's range.</p>
+4 runs past the list, and 6 names object 70. Four commands are traps for a checker too eager:</p>
+<ul>
+<li>0 ends at slot 4, exactly where command 1 starts</li>
+<li>2 ends exactly at the list's end</li>
+<li>3 is empty, starting past it</li>
+<li>5 is empty, starting at slot 10, inside command 6's range.</li>
+</ul>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: six mistakes</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
@@ -554,13 +558,18 @@ at slot 10, inside command 6's range.</p>
   <text x="20" y="336" text-anchor="start" font-size="11" fill="#2D3748">Outlined: a pixel unlike the rules worked out on the CPU. As the lesson writes them, the checks agree with the CPU</text>
   <text x="20" y="354" text-anchor="start" font-size="11" fill="#2D3748">everywhere. Each mistake is a few pixels: a false alarm (2, 3, 5, 6, 7) or a miss (4), and nothing else shows it.</text>
 </svg></div>
-<p>Each mistake is a few pixels: with <code>&lt;</code> for <code>&lt;=</code>, command 2's range is a false alarm; with an empty draw's range checked,
-command 3 is; with each command compared only with its neighbours, both overlaps go unreported, since neither is between
-neighbours; with the <span class="no-term">ids</span> compared with the list's size, 20, four commands are flagged, three of them wrongly.
-With an empty draw tested for overlap like any other, commands 5 and 6 are flagged: an empty range that starts inside
-another passes "each starts before the other ends", and draws no slot. With the <span class="no-term">ids</span> read to the range's end, command 4's are
-flagged: its last two slots are past the list, in the room that holds 0xFFFFFFFF. Only a check of the checker against
-rules worked out another way shows any of these: that is why App A carries the test card with it.</p>
+<p>Each mistake is a few pixels:</p>
+<ul>
+<li>with <code>&lt;</code> for <code>&lt;=</code>, command 2's range is a false alarm</li>
+<li>with an empty draw's range checked, command 3 is</li>
+<li>with each command compared only with its neighbours, both overlaps go unreported, since neither is between
+  neighbours</li>
+<li>with the <span class="no-term">ids</span> compared with the list's size, 20, four commands are flagged, three of them wrongly.</li>
+</ul>
+<p>With an empty draw tested for overlap like any other, commands 5 and 6 are flagged: an empty range that starts inside
+another passes "each starts before the other ends", and draws no slot. With the <span class="no-term">ids</span> read to the range's end,
+command 4's are flagged: its last two slots are past the list, in the room that holds 0xFFFFFFFF. Only a check of the
+checker against rules worked out another way shows any of these, so App A carries the test card with it.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: debug printf</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -569,13 +578,13 @@ rules worked out another way shows any of these: that is why App A carries the t
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>A shader can also say what it sees in words. <code>debugPrintfEXT</code> is a GLSL function (the GLSL <span class="no-term">extension</span>
 <code>GL_EXT_debug_printf</code>). It compiles to an instruction from a set SPIR-V calls non-semantic: it changes nothing the
-shader computes, and without the layer nothing reads it. The validation layer, when its <strong>debug printf</strong> is on, gives
-the shader a buffer of the layer's own to store each call's values in, reads it when the work has run, and hands each
-line to the program's messengers (<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24).</p>
-<p>The same check, with a <code>debugPrintfEXT</code> for each failing command; debug printf asked for in the instance's chain with
-<code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code>; a messenger that takes the information severity; then the same with
-synchronization validation asked for beside it (validation layer 1.4.357, heard by the program's own messenger, which
-returns <code>VK_FALSE</code>: the layer reports, and the call goes on):</p>
+shader computes, and without the layer nothing reads it. When its <strong>debug printf</strong> is on, the validation layer gives
+the shader a buffer of the layer's own to store each call's values in. It reads the buffer when the work has run,
+and hands each line to the program's messengers (<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24).</p>
+<p>The same check, with a <code>debugPrintfEXT</code> for each failing command, debug printf asked for in the instance's chain with
+<code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code>, and a messenger that takes the information severity. Then the same
+with synchronization validation asked for beside it. The program's own messenger hears validation layer 1.4.357 and
+returns <code>VK_FALSE</code>, so the layer reports and the call goes on:</p>
 <pre><code>8. debugPrintfEXT for each failing command, the layer's debug printf on: 5 messages
     the layer, as the instance is made:
         vkCreateInstance(): DebugPrintf logs to the Information message severity, enabling Information level logging otherwise the message will not be seen.
@@ -624,8 +633,8 @@ which is what to look at once the report has said where.</p>
   <code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code> switches printf on. App B sets it for itself (Step 15).</li>
 </ul>
 <p>The same variable set from outside, on App A run without its barrier to the check (run a13 of Step 18): printf on,
-and the framework's synchronization checks still report the missing barrier (the reference apps run by hand; everything
-they printed is in <a href="renders/107/byhand.out"><code>renders/byhand.out</code></a>):</p>
+and the framework's synchronization checks still report the missing barrier. That run used the reference apps, by hand;
+everything it printed is in <a href="renders/107/byhand.out"><code>renders/byhand.out</code></a>:</p>
 <pre><code>==== App A without its barrier to the check (variant a13), the layer's debug printf switched on from outside: VK_KHRONOS_VALIDATION_ENABLES=VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT: --frames 2 --mistake count
 exit code 1
 Inspector runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, offscreen
@@ -661,12 +670,12 @@ pixels (run b03, Step 15). Print where something is wrong, not everywhere.</p>
 <div class="bite" id="step-5" data-title="Step 5 · Two apps: draws inspected, and fireflies">
 <h3><span class="num">Step 5</span>Two apps: draws inspected, and fireflies</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Work the CPU never issued goes wrong in two places: in what the GPU wrote for itself to read (draw commands, a list
-of <span class="no-term">instances</span>), and in what a shader computed on the way to a pixel. The two apps take one each, and each uses the
-tool that fits.</p>
+<p>Work the CPU never issued goes wrong in two places: what the GPU wrote for itself to read (draw commands, a list of
+<span class="no-term">instances</span>), and what a shader computed on the way to a pixel. The two apps take one each, and each uses the tool
+that fits.</p>
 <p><strong>App A, the draws inspected.</strong> A field of 64 shapes on a grid, and a window over its middle. A compute pass, the
-generator, keeps the shapes whose bounds touch the window (<a href="85-compute-frustum-culling.html#step-2">Lesson 85</a>, Step 2's test) and writes one
-instanced draw command for each kind of shape, in three phases: count, prefix sum, place
+generator, keeps the shapes whose bounds touch the window (<a href="85-compute-frustum-culling.html#step-2">Lesson 85</a>, Step 2's test). It writes
+one instanced draw command for each kind of shape, in three phases: count, prefix sum, place
 (<a href="93-indirect-command-generation.html#step-1">Lesson 93</a>, Step 1). One <code>vkCmdDrawIndirect</code> draws whatever it wrote. The commands, the list's size
 and the list itself sit in one buffer, the draws, laid out exactly as the test card: so the check can run over either.
 It runs over both, every frame:</p>
@@ -734,7 +743,7 @@ It runs over both, every frame:</p>
   <text x="20" y="288" text-anchor="start" font-size="10" fill="#718096">framework has waited for it</text>
 </svg></div>
 <p>The test card is the checker's own test: its report is known (Step 2), and twelve of <code>RunApps</code>' checks read it. The
-live report is the check doing its job, and <code>RunApps</code> gives it something to find: it runs the app with
+live report is the check doing its job, and <code>RunApps</code> gives it something to find. It runs the app with
 <code>--mistake count</code>, which makes the generator write command 1 with one <span class="no-term">instance</span> more than it counted.</p>
 <p>A frame later the CPU reads the draws back, and Lesson 93's <code>ValidateGeneratedDraws</code>
 (<a href="93-indirect-command-generation.html#step-9">Lesson 93</a>, Step 9) says what is wrong in words, which the app logs; a tile is lit for each
@@ -767,11 +776,10 @@ problem. The report is fast and on the GPU, every frame; the words come a frame 
 <p><strong>App B, fireflies.</strong> A meadow at night: 48 fireflies, and every pixel lit by all of them in one fragment shader.
 The fireflies are in no descriptor set: the shader is pushed their buffer's address and reads them through it
 (<a href="75-buffer-device-address.html#step-1">Lesson 75</a>, Step 1). Where a firefly sits exactly on a pixel's centre, the shader divides by a
-distance of 0, and on the course's GPU the pixel comes out black in the middle of the brightest light (Step 17). The
-CPU does not
-know which pixels: it never computed a distance. So the shader prints, only where the light it added is no number. The
-layer hands each line to the app's own messenger, and the next frame the app paints a marker round every pixel it was
-told of:</p>
+distance of 0. On the course's GPU the pixel comes out black in the middle of the brightest light (Step 17). The CPU
+does not know which pixels: it never computed a distance. So the shader prints, only where the light it added is no
+number. The layer hands each line to the app's own messenger, and the next frame the app paints a marker round every
+pixel it was told of:</p>
 <div class="fig"><!-- diagram:l107-printf -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l107-printf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -841,17 +849,17 @@ told of:</p>
 </tr>
 </tbody>
 </table>
-<p>Given: each app's <code>README.md</code> (the whole assignment: what it draws, its numbers, its options, its checks) and
-<code>expected.spec</code> (the checks). Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
-<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21): <code>Setup</code> makes what every frame uses,
-<code>ExecuteIteration</code> records and submits one frame, <code>Cleanup</code> gives back what the app made itself, and <code>main.cpp</code> is the
-one line that runs it. Each app also uses two older lessons, where it needs them:</p>
+<p>Given: each app's <code>README.md</code>, the whole assignment (what it draws, its numbers, its options, its checks), and
+<code>expected.spec</code>, the checks. Each app is a class of yours in <code>namespace Apps</code>, derived from your framework's
+<code>FRG::Framework::App</code> (<a href="37-frame-pacing.html">Lesson 37</a>, Steps 11 to 21). <code>Setup</code> makes what every frame uses,
+<code>ExecuteIteration</code> records and submits one frame, and <code>Cleanup</code> gives back what the app made itself. <code>main.cpp</code> is the
+one line that runs it. Each app uses two older lessons:</p>
 <ul>
-<li>App A uses <a href="93-indirect-command-generation.html">Lesson 93</a> (one instanced command a mesh, made on the GPU by count, prefix sum and place;
-  and <code>ValidateGeneratedDraws</code>, which says what is wrong with such draws) and <a href="85-compute-frustum-culling.html">Lesson 85</a> (an object kept
-  when its bounds, a circle, touch the region).</li>
-<li>App B uses <a href="75-buffer-device-address.html">Lesson 75</a> (a buffer read through its address, pushed to the shader as a number) and
-  <a href="10-error-handling.html">Lesson 10</a> (a debug messenger: what it asks the layer for, its callback and user data, and its
+<li>App A uses <a href="93-indirect-command-generation.html">Lesson 93</a>: one instanced command a mesh, made on the GPU by count, prefix sum and place;
+  and <code>ValidateGeneratedDraws</code>, which says what is wrong with such draws. It uses <a href="85-compute-frustum-culling.html">Lesson 85</a> too: an
+  object kept when its bounds, a circle, touch the region.</li>
+<li>App B uses <a href="75-buffer-device-address.html">Lesson 75</a>: a buffer read through its address, pushed to the shader as a number. It uses
+  <a href="10-error-handling.html">Lesson 10</a> too: a debug messenger (what it asks the layer for, its callback and user data, and its
   destruction before the instance goes).</li>
 </ul>
 <p><code>RunApps.bat 107</code> runs both apps, App A and then App B, each through the five stages of <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>,
@@ -1029,7 +1037,7 @@ after its last. With ends like that each rule is one comparison:</p>
 <ul>
 <li>the range: an empty command, <code>instanceCount</code> 0, keeps it; any other keeps it when its end is at most <code>listSize</code>;</li>
 <li>the overlap: an empty command keeps it; any other breaks it when another command, not itself and not empty, shares a
-  slot with it: each one's <code>firstInstance</code> below the other's end. Every other command of the <code>commandCount</code> is asked,
+  slot with it (each one's <code>firstInstance</code> below the other's end). Every other command of the <code>commandCount</code> is asked,
   not only the neighbours;</li>
 <li>the <span class="no-term">ids</span>: each slot from <code>firstInstance</code> up to the smaller of the end and <code>listSize</code> holds a number below
   <code>objectCount</code>. The slots after the list are room, or past the buffer.</li>
@@ -1135,25 +1143,40 @@ bool named = IdsOk(card, 6);         // false: slot 10 holds 70, and there are 6
 11, as <a href="renders/107/make.out"><code>renders/make.out</code></a> prints them.</p></div></details></div>
 <div class="practice frg-question" data-answer="2" data-tol="0"><div class="practice-q"><p><strong>A strict end.</strong> The range rule written with <code>&lt;</code> for <code>&lt;=</code>: which command's range turns red that was green?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Which command ends exactly at the list's end?</p></div><div class="frg-full"><p>Command 2: 15 + 5 = 20 is not below 20. Command 4 was red already (case 2 of <a href="renders/107/make.out"><code>renders/make.out</code></a>).</p></div></details></div>
 <div class="practice frg-question" data-answer="2" data-tol="0"><div class="practice-q"><p><strong>The <span class="no-term">ids</span> read.</strong> How many slots does the third rule read for command 4?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>It stops at the smaller of the range's end and the list's size.</p></div><div class="frg-full"><p>min(22, 20) = 20: slots 18 and 19.</p></div></details></div>
-<p><strong>Write</strong> <code>check.comp</code> with the README's two declarations, the image <code>report</code> at set 0, binding 0 (<code>rgba8</code>,
-<code>writeonly</code>, an <code>image2D</code>) and the block <code>Draws</code> at binding 1 (<code>std430</code>, <code>readonly</code>: four <code>uint</code>, then <code>uvec4 cmd[8]</code>,
-each vertexCount, instanceCount, firstVertex and firstInstance as <code>.x</code> to <code>.w</code>, then <code>uint instances[]</code>); version 450; a
-local size of 8 by 8; fine (0, 0.8, 0, 1), range (0.9, 0, 0, 1), overlap (0.9, 0.8, 0, 1) and <span class="no-term">ids</span> (0.8, 0, 0.8, 1).
-Its edge cases: an empty command keeps the range and the overlap, wherever it starts; an empty other command shares
-nothing; an end equal to <code>listSize</code> is inside; two ranges that only touch share nothing; every other command is
-compared; the <span class="no-term">ids</span> loop stops at the list's end; an invocation outside 8 by 4 returns; every pixel of the report is
-written, with one <code>imageStore</code>.</p>
+<p><strong>Write</strong> <code>check.comp</code> with the README's two declarations:</p>
+<ul>
+<li>the image <code>report</code> at set 0, binding 0 (<code>rgba8</code>, <code>writeonly</code>, an <code>image2D</code>)</li>
+<li>the block <code>Draws</code> at binding 1 (<code>std430</code>, <code>readonly</code>: four <code>uint</code>, then <code>uvec4 cmd[8]</code>, each vertexCount,
+  instanceCount, firstVertex and firstInstance as <code>.x</code> to <code>.w</code>, then <code>uint instances[]</code>).</li>
+</ul>
+<p>Version 450, a local size of 8 by 8, and the colours: fine (0, 0.8, 0, 1), range (0.9, 0, 0, 1), overlap
+(0.9, 0.8, 0, 1) and <span class="no-term">ids</span> (0.8, 0, 0.8, 1). Its edge cases:</p>
+<ul>
+<li>an empty command keeps the range and the overlap, wherever it starts</li>
+<li>an empty other command shares nothing</li>
+<li>an end equal to <code>listSize</code> is inside</li>
+<li>two ranges that only touch share nothing</li>
+<li>every other command is compared</li>
+<li>the <span class="no-term">ids</span> loop stops at the list's end</li>
+<li>an invocation outside 8 by 4 returns</li>
+<li>every pixel of the report is written, with one <code>imageStore</code>.</li>
+</ul>
 <p><strong>The contract.</strong> A step <code>"check"</code> makes the card's buffer, the 8 by 4 report, the check's set and its pipeline.
 Each frame, before the rendering, <code>RecordCheck</code> runs the check over a set; after it, <code>RecordReport</code> shows the report
 under the field, 24 times larger, and the target ends in its <code>FinalLayout()</code>.</p>
 <p><code>Draws&lt;uint32_t Room&gt;</code> in <code>Inspector.hpp</code> is the block as a C++ struct: four <code>uint32_t</code> (<code>commandCount</code>, <code>listSize</code>,
-<code>objectCount</code>, <code>pad</code>), eight <code>VkDrawIndirectCommand</code>, then <code>uint32_t instances[Room]</code>. The tools are older lessons':
-<code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19), <code>ImageBuilder</code> (<a href="26-images-and-layouts.html#step-19">Lesson 26</a>, Step 19), a
-set layout (<a href="30-descriptors.html#step-11">Lesson 30</a>, Step 11), an allocator (<a href="30-descriptors.html#step-18">Lesson 30</a>, Step 18),
-<code>DescriptorWriter</code> (<a href="31-descriptor-writes.html#step-11">Lesson 31</a>, Step 11) and <code>ComputePipelineBuilder</code>
-(<a href="55-compute-pipelines.html#step-13">Lesson 55</a>, Step 13). A shader stores to an image in <code>VK_IMAGE_LAYOUT_GENERAL</code>. <code>vkCmdBlitImage</code>
-copies a region of one image onto a region of another, of any size, scaling on the way with the filter it is given
-(<a href="29-mipmaps-and-lod-selection.html#step-1">Lesson 29</a>, Step 1): it reads from <code>TRANSFER_SRC_OPTIMAL</code> and writes to <code>TRANSFER_DST_OPTIMAL</code>.</p>
+<code>objectCount</code>, <code>pad</code>), eight <code>VkDrawIndirectCommand</code>, then <code>uint32_t instances[Room]</code>. The tools are older lessons':</p>
+<ul>
+<li><code>HostBuffer</code> (<a href="15-buffers-and-staging.html#step-19">Lesson 15</a>, Step 19)</li>
+<li><code>ImageBuilder</code> (<a href="26-images-and-layouts.html#step-19">Lesson 26</a>, Step 19)</li>
+<li>a set layout (<a href="30-descriptors.html#step-11">Lesson 30</a>, Step 11)</li>
+<li>an allocator (<a href="30-descriptors.html#step-18">Lesson 30</a>, Step 18)</li>
+<li><code>DescriptorWriter</code> (<a href="31-descriptor-writes.html#step-11">Lesson 31</a>, Step 11)</li>
+<li><code>ComputePipelineBuilder</code> (<a href="55-compute-pipelines.html#step-13">Lesson 55</a>, Step 13).</li>
+</ul>
+<p>A shader stores to an image in <code>VK_IMAGE_LAYOUT_GENERAL</code>. <code>vkCmdBlitImage</code> copies a region of one image onto a region
+of another, of any size, scaling on the way with the filter it is given (<a href="29-mipmaps-and-lod-selection.html#step-1">Lesson 29</a>, Step 1). It
+reads from <code>TRANSFER_SRC_OPTIMAL</code> and writes to <code>TRANSFER_DST_OPTIMAL</code>.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The range's end compared with <code>&lt;</code>?</p><details><summary>The answer</summary><p>The card's command 2 and the live command 4 (Step 10), each ending exactly at its list's end, red: 21 of 23 (run a01).</p></details></li><li><p>An empty draw's range checked?</p><details><summary>The answer</summary><p>The card's command 3 red: 22 of 23 (run a02).</p></details></li><li><p>A touch counted as an overlap, <code>&lt;=</code> in the comparison?</p><details><summary>The answer</summary><p>The card's command 0, which ends where command 1 starts, flagged: 22 of 23 (run a09).</p></details></li><li><p>The command's own emptiness not tested in the overlap?</p><details><summary>The answer</summary><p>The card's command 5 and the live command 2 get red verdicts: 21 of 23 (run a07).</p></details></li><li><p>The other command's emptiness not tested?</p><details><summary>The answer</summary><p>The card's command 6 is yellow: command 5 starts inside it. 22 of 23 (run a08).</p></details></li><li><p>Each command compared with its neighbours only?</p><details><summary>The answer</summary><p>Neither of the card's overlaps, nor the live one, is between neighbours: all three go unreported, 18 of 23 (run a03).</p></details></li><li><p>The <span class="no-term">ids</span> compared with the list's size, 20?</p><details><summary>The answer</summary><p>The card's commands 0, 2 and 4 wrongly magenta (Step 3); the checks read 0 and 4: 21 of 23 (run a04).</p></details></li><li><p>The <span class="no-term">ids</span> read to the range's end?</p><details><summary>The answer</summary><p>The card's command 4 is magenta: its last two slots hold 0xFFFFFFFF, 22 of 23 (run a06). In a buffer with no room after the list the same read is past the buffer, and what it returns is undefined without the robustness features (<a href="78-robustness-and-null-descriptors.html#step-2">Lesson 78</a>, Step 2).</p></details></li><li><p>The verdict written only where a rule fails?</p><details><summary>The answer</summary><p>The report starts every frame in <code>UNDEFINED</code>: the card's commands 3 and 5 and the live command 2 read rgb(0, 0, 0), 20 of 23 (run a10).</p></details></li><li><p>No <code>imageStore</code> at all?</p><details><summary>The answer</summary><p>Stage 3's check looks for <code>OpImageWrite</code>: "OpImageWrite does not appear in the compiled shader", and stage 3 stops (run a11).</p></details></li><li><p>The blit with a linear filter?</p><details><summary>The answer</summary><p>The tiles would run into each other at their edges; no check reads an edge. Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The card a constant <code>Draws&lt;24&gt;</code> in <code>Inspector.cpp</code> with the README's numbers, and a
 <code>static_assert</code> that it is 240 bytes. The card's buffer of storage usage; the report <code>VK_FORMAT_R8G8B8A8_UNORM</code>, of
@@ -1491,9 +1514,10 @@ Lesson 107a · Debugging work the CPU never issued: the draws inspected
 set of the two, and the generator's pipeline, dispatched first in every frame.</p>
 <p><strong>The maths, whole.</strong> Object i is in column i % 8, row i / 8; its centre is (24 + 48 column, 24 + 48 row) in the
 field's pixels, its radius 21. Its mesh is 2, a pentagon, on the grid's outer ring, and otherwise entry
-(column + 2 row) % 4 of {0, 1, 3, 4}: so no pentagon is ever near the window, and the frame always has an empty command.</p>
-<p>The test is Lesson 85's: the window's nearest point to a centre is the centre clamped between the window's corners,
-(88, 88) and (296, 296); the object is visible when the distance between the two is at most its radius
+(column + 2 row) % 4 of {0, 1, 3, 4}. So no pentagon is ever near the window, and the frame always has an empty
+command.</p>
+<p>The test is Lesson 85's. The window's nearest point to a centre is the centre clamped between the window's corners,
+(88, 88) and (296, 296). The object is visible when the distance between the two is at most its radius
 (<a href="85-compute-frustum-culling.html#step-2">Lesson 85</a>, Step 2). Then Lesson 93's three phases, in one group of 64 invocations, one an object
 (<a href="93-indirect-command-generation.html#step-1">Lesson 93</a>, Step 1):</p>
 <ol>
@@ -1501,8 +1525,8 @@ field's pixels, its radius 21. Its mesh is 2, a pentagon, on the grid's outer ri
    visible object adds 1 to its mesh's count with <code>atomicAdd</code>.</li>
 <li><strong>Prefix sum</strong>, after a second <code>barrier()</code>, by invocation 0 alone. Mesh m's first <span class="no-term">instance</span> is the total of the
    counts before it, an exclusive prefix sum. It writes all five commands, the empty one too, so that command m is
-   always mesh m; a cursor for each mesh, starting at its first <span class="no-term">instance</span>; and the header: 5 commands, the total as
-   the list's size, 64 objects.</li>
+   always mesh m. It writes a cursor for each mesh, starting at its first <span class="no-term">instance</span>, and the header: 5 commands,
+   the total as the list's size, 64 objects.</li>
 <li><strong>Place</strong>, after a third <code>barrier()</code>: every visible object takes the next slot of its mesh's range, the value
    <code>atomicAdd</code> of 1 on its mesh's cursor returns, and writes its own number there. Which object lands in which slot of
    a range, Vulkan does not say (<a href="93-indirect-command-generation.html#step-2">Lesson 93</a>, Step 2); which objects a range holds, it does.</li>
@@ -1644,24 +1668,35 @@ the first phase on the CPU.)</p>
 <div class="practice frg-question" data-answer="17" data-tol="0"><div class="practice-q"><p><strong>The bad count.</strong> With <code>--mistake count</code>, where does command 1's range end?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Command 1 starts at 8, and is written with one more than its 8.</p></div><div class="frg-full"><p>8 + 9 = 17: it takes slot 16, the first of the hexagons' range.</p></div></details></div>
 <div class="practice frg-question" data-answer="32" data-tol="0"><div class="practice-q"><p><strong>Late.</strong> With <code>--mistake late</code>, where does command 4's range start?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Its total after its own count: 24 + 8.</p></div><div class="frg-full"><p>32, the list's end: its slots, 32 to 39, are past the list.</p></div></details></div>
 <div class="practice frg-question" data-answer="3" data-tol="0"><div class="practice-q"><p><strong>A mesh.</strong> Which mesh is object 28?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Column 4, row 3.</p></div><div class="frg-full"><p>(4 + 2 × 3) % 4 = 2, and entry 2 of {0, 1, 3, 4} is 3: a hexagon.</p></div></details></div>
-<p><strong>Write</strong> <code>generate.comp</code> as the README gives it: version 450; a local size of 64; the structures
-<code>Object { vec2 centre; float radius; uint mesh; }</code> and <code>Command</code>, four <code>uint</code> in a draw command's order; the objects at
-set 0, binding 0, <code>readonly</code>; the draws at binding 1, <code>writeonly</code>, declared as the check's block but with
-<code>Command cmd[8]</code>; the push block, <code>vec2 lo; vec2 hi; uint mistake;</code>; the meshes' vertex counts 9, 12, 15, 18, 24 and
-first vertices 0, 9, 21, 36, 54. Its edge cases: the counts set to 0 before anything is added; all three <code>barrier()</code>
-outside any <code>if</code>, since every invocation of the group must reach each one; all five commands written, an empty one with
-a count of 0; mistake 1 changes command 1's count only, not its cursor; mistake 2 <span class="no-term">moves</span> each first <span class="no-term">instance</span> and
-its cursor; a slot never written keeps what the app put there.</p>
+<p><strong>Write</strong> <code>generate.comp</code> as the README gives it:</p>
+<ul>
+<li>version 450, a local size of 64</li>
+<li>the structures <code>Object { vec2 centre; float radius; uint mesh; }</code> and <code>Command</code>, four <code>uint</code> in a draw command's
+  order</li>
+<li>the objects at set 0, binding 0, <code>readonly</code></li>
+<li>the draws at binding 1, <code>writeonly</code>, declared as the check's block but with <code>Command cmd[8]</code></li>
+<li>the push block, <code>vec2 lo; vec2 hi; uint mistake;</code></li>
+<li>the meshes' vertex counts 9, 12, 15, 18, 24 and first vertices 0, 9, 21, 36, 54.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>the counts set to 0 before anything is added</li>
+<li>all three <code>barrier()</code> outside any <code>if</code>, since every invocation of the group must reach each one</li>
+<li>all five commands written, an empty one with a count of 0</li>
+<li>mistake 1 changes command 1's count only, not its cursor</li>
+<li>mistake 2 <span class="no-term">moves</span> each first <span class="no-term">instance</span> and its cursor</li>
+<li>a slot never written keeps what the app put there.</li>
+</ul>
 <p><strong>The contract.</strong> Three steps after <code>"check"</code>: <code>"objects"</code>, the 64 objects in a buffer; <code>"draws"</code>, the draws' buffer
 and a set of the two; <code>"generator"</code>, its pipeline. First in every frame, the generator is dispatched as one group,
 pushed the window's corners, (88, 88) and (296, 296), and the mistake as a number.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The centre alone tested against the window?</p><details><summary>The answer</summary><p>Object 25's centre is 16 left of the window: it is not drawn, and a third problem is read back, 21 of 23 (run a20).</p></details></li><li><p>The centre tested against the window grown by the radius?</p><details><summary>The answer</summary><p>Object 9, 22.6 from the window, is inside the grown square: it is drawn, and a third problem is read back, 21 of 23 (run a21).</p></details></li><li><p>Every object kept?</p><details><summary>The answer</summary><p>The pentagons are drawn and their command is not empty: 18 of 23 (run a22).</p></details></li><li><p>No <code>barrier()</code> between counting and the prefix sum?</p><details><summary>The answer</summary><p>19 of 23 (run a32): the counts were read before every object had added to them. <a href="93-indirect-command-generation.html#step-4">Lesson 93</a>, Step 4 measured the same on this GPU.</p></details></li><li><p>The inclusive prefix sum, always?</p><details><summary>The answer</summary><p>The live command 4's range is red and more problems are read back: 21 of 23 (run a30).</p></details></li><li><p>Every first <span class="no-term">instance</span> 0? Every cursor from 0?</p><details><summary>The answer</summary><p>19 of 23 (run a31); 20 of 23 (run a33).</p></details></li><li><p>The list's size never written?</p><details><summary>The answer</summary><p>The live command 4's range is red, and more problems are read back: 21 of 23 (run a35).</p></details></li><li><p>The option read but <code>--mistake count</code> doing nothing?</p><details><summary>The answer</summary><p>The live report is all green and no tile is lit: the three checks that expect the bad count found fail, 20 of 23 (run a16).</p></details></li><li><p>The draws' buffer made without indirect usage?</p><details><summary>The answer</summary><p>Once Step 11 draws, the layer reports that it "was created with VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT but requires VK_BUFFER_USAGE_2_INDIRECT_BUFFER_BIT" (<code>VUID-vkCmdDrawIndirect-buffer-02709</code>), and stage 4 stops (run a38).</p></details></li><li><p>The list's room left at 0 instead of 0xFFFFFFFF?</p><details><summary>The answer</summary><p>A slot never written would name object 0, which is one, so a range run on past its objects would read a real object. Checked only by reading: no run here made it.</p></details></li></ol></div>
-<p><strong>Also required.</strong> In <code>Inspector.hpp</code>, <code>Object</code> (a <code>glm::vec2</code> centre, a <code>float</code> radius, a <code>uint32_t</code> mesh: 16 bytes,
-as the shader's) and <code>Region</code> (two <code>glm::vec2</code>, the window's corners, and a <code>uint32_t</code> mistake: 20 bytes), each with a
-<code>static_assert</code> in the <code>.cpp</code>. The objects' buffer of storage usage. The draws' buffer a <code>Draws&lt;64&gt;</code> (400 bytes) all 0
-but its list, every slot <code>0xFFFFFFFFu</code>, of storage and indirect usage; its set layout two storage buffers for the
-compute and the vertex stages (Step 11's vertex shader reads both), its set from Step 8's allocator. The generator's
-push-constant range for the compute stage, <code>sizeof(Region)</code>.</p>
+<p><strong>Also required.</strong> In <code>Inspector.hpp</code>, <code>Object</code> is a <code>glm::vec2</code> centre, a <code>float</code> radius and a <code>uint32_t</code> mesh,
+16 bytes, as the shader's. <code>Region</code> is two <code>glm::vec2</code>, the window's corners, and a <code>uint32_t</code> mistake, 20 bytes. Each
+has a <code>static_assert</code> in the <code>.cpp</code>. The objects' buffer of storage usage. The draws' buffer a <code>Draws&lt;64&gt;</code> (400 bytes)
+of storage and indirect usage, all 0 but its list, every slot <code>0xFFFFFFFFu</code>. Its set layout two storage buffers for
+the compute and the vertex stages (Step 11's vertex shader reads both); its set from Step 8's allocator. The
+generator's push-constant range for the compute stage, <code>sizeof(Region)</code>.</p>
 <p><strong>Write</strong> <code>generate.comp</code>, <code>Object</code>, <code>Region</code>, the three steps and the dispatch.</p>
 <details><summary>Need a reminder? std::fill</summary><p><code>std::fill(first, last, value)</code> (<code>&lt;algorithm&gt;</code>) writes <code>value</code> into every element from <code>first</code> up to <code>last</code>;
 <code>std::begin(a)</code> and <code>std::end(a)</code> of an array are its first element and the one after its last.</p></details>
@@ -2098,7 +2133,7 @@ bool range4 = RangeOk(live, 4);                                    // true: 24 +
 report at binding 0, the generator's draws, whole, at binding 1. Each frame: a barrier between the generator's dispatch
 and the checks, then the check over the card and over the live set; the live report shown from (280, 400).</p>
 <p>The check does not know whose commands it reads: its set says, and the pipeline stays bound while the set changes. The
-generator's dispatch stores to the draws and the check's loads from them: a barrier between the two makes the write
+generator's dispatch stores to the draws, and the check loads from them. A barrier between the two makes the write
 finish before the read starts, and what was written visible to it (<a href="68-barriers-stages-access-masks.html#step-1">Lesson 68</a>, Step 1).
 <code>RecordMemoryBarrier</code> (<a href="26-images-and-layouts.html#step-25">Lesson 26</a>, Step 25) goes from <code>VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT</code> with
 <code>VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT</code> to the same stage with <code>VK_ACCESS_2_SHADER_STORAGE_READ_BIT</code>.</p>
@@ -2493,27 +2528,29 @@ glm::vec2 top = o.centre + o.radius * glm::vec2(0.f, -1.f);   // (216, 147): cor
 glm::vec2 clip = top / 192.f - 1.f;                           // (0.125, -0.234): in the field's own viewport
 size_t offset = offsetof(Inspector::Draws&lt;64&gt;, cmd);          // 16: the first command, past the header
 </code></pre>
-<p><strong>The contract.</strong> <code>shape.vert</code> finds <span class="no-term">instance</span> <code>gl_InstanceIndex</code>'s object in the list, turns its mesh's position by
-the pushed turn (the other way for an odd object), and places it at the object's centre, scaled by its radius;
-<code>shape.frag</code> writes the colour it is handed. Each frame, inside the rendering, one <code>vkCmdDrawIndirect</code> draws the five
-commands in the field's viewport, and the barrier after the generator also reaches the draw's two reads.</p>
+<p><strong>The contract.</strong> <code>shape.vert</code> finds <span class="no-term">instance</span> <code>gl_InstanceIndex</code>'s object in the list. It turns its mesh's
+position by the pushed turn (the other way for an odd object), and places it at the object's centre, scaled by its
+radius. <code>shape.frag</code> writes the colour it is handed. Each frame, inside the rendering, one <code>vkCmdDrawIndirect</code> draws
+the five commands in the field's viewport, and the barrier after the generator also reaches the draw's two reads.</p>
 <p><code>vkCmdDrawIndirect</code> reads its commands from a buffer when it runs (<a href="82-indirect-command-buffers.html#step-1">Lesson 82</a>, Step 1): here from the
 draws, from byte 16, five of them, 16 bytes apart. Each says how many vertices from where in the pool (the shape), and
 how many <span class="no-term">instances</span> from where in the list (the objects). <code>gl_InstanceIndex</code> counts from the command's first
 <span class="no-term">instance</span>: it is the slot, and the list says which object it is.</p>
-<p>The pool holds the five meshes one after another: mesh m is a fan of 3, 4, 5, 6 or 8 triangles, for each side k the
-centre (0, 0), corner k and corner k + 1, corner k at (sin a, -cos a) with a = 2 pi k / sides, so the first corner is
-straight up, y being down. Each vertex is a <code>Common::Vertex2DColour</code> in its mesh's colour (the README's five), so a
-shape's colour says which command drew it; <code>Common::Vertex2DColour::Layout()</code> gives the stride and each attribute for
-the pipeline. The framework's <code>SetViewportAndScissor</code> covers the whole target; the field is 384 by 384 from (64, 0), so
-the app sets that viewport and scissor itself, and a point of the field becomes clip space as point / 192 - 1.</p>
+<p>The pool holds the five meshes one after another. Mesh m is a fan of 3, 4, 5, 6 or 8 triangles, for each side k
+the centre (0, 0), corner k and corner k + 1. Corner k is at (sin a, -cos a) with a = 2 pi k / sides, so the first
+corner is straight up, y being down. Each vertex is a <code>Common::Vertex2DColour</code> in its mesh's colour (the README's
+five), so a shape's colour says which command drew it; <code>Common::Vertex2DColour::Layout()</code> gives the stride and each
+attribute for the pipeline. The framework's <code>SetViewportAndScissor</code> covers the whole target. The field is 384 by 384
+from (64, 0), so the app sets that viewport and scissor itself, and a point of the field becomes clip space as
+point / 192 - 1.</p>
 <p>The draw reads the draws twice: as commands, in the stage <code>DRAW_INDIRECT</code>, and as the list, in the vertex shader. So
 the barrier's destination becomes the compute stage, <code>VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT</code> and
 <code>VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT</code>, with storage reads and <code>VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT</code>.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The <span class="no-term">instance</span>'s own number taken as the object, the list not read?</p><details><summary>The answer</summary><p>Objects 0 to 31 are drawn, the top half of the grid: 19 of 23 (run a39).</p></details></li><li><p>The draw's offset 0?</p><details><summary>The answer</summary><p>The header is read as the first command, and the last command is not read: a shape lands over the water under object 20, 22 of 23 (run a43).</p></details></li><li><p>The barrier's destination without the vertex shader's stage?</p><details><summary>The answer</summary><p>At <code>vkCmdDrawIndirect</code> the layer reports "READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_VERTEX_BIT reads VkBuffer 0x...[draws], which was previously written by vkCmdDispatch.", and stage 4 stops (run a34).</p></details></li><li><p>With <code>--mistake count</code>, which object is drawn twice?</p><details><summary>The answer</summary><p>The object in slot 16, the first of the hexagons' range: on the course's GPU object 12, the hexagon above the window at (280, 72), with the corners of a square behind it. Which object it is, the GPU decides (Step 9); no check reads it.</p></details></li><li><p>Frame 1's turn, 0.05 radians: does it move a pixel a check reads?</p><details><summary>The answer</summary><p>No: under 3 degrees. Checked only by reading.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>shape.vert</code> declares the objects and the draws at set 0, bindings 0 and 1, both <code>readonly</code>, as the
-other shaders do; a push block of one <code>float</code>, the turn, 0.05 times the frame's index; the position at location 0, the
-colour at 1 and out at 0. The shapes' pipeline has no culling and the scene's set layout. Checked by the picture.</p>
+other shaders do. Its push block is one <code>float</code>, the turn, 0.05 times the frame's index; the position at location 0,
+the colour at 1 and out at 0. The shapes' pipeline has no culling and the scene's set layout. Checked by the
+picture.</p>
 <p><strong>Write</strong> <code>shape.vert</code>, <code>shape.frag</code>, the steps <code>"pool"</code> and <code>"shapes"</code>, the barrier's new destinations, and the draw.</p>
 <details><summary>Need a reminder? offsetof</summary><p><code>offsetof(Type, member)</code> (<code>&lt;cstddef&gt;</code>) is how many bytes into a <code>Type</code> its member starts. A buffer's offsets are in
 bytes, so it turns a struct's <span class="no-term">layout</span> into the number a Vulkan call wants.</p></details>
@@ -2983,7 +3020,7 @@ Lesson 107a · Debugging work the CPU never issued: the draws inspected
 <div class="bite" id="step-12" data-title="Step 12 · The draws read back, and said in words">
 <h3><span class="num">Step 12</span>The draws read back, and said in words</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
-<p>At the start of every frame but the first, the app reads the draws as the frame before left them, gives them to
+<p>At the start of every frame but the first, the app reads the draws as the frame before left them. It gives them to
 Lesson 93's <code>ValidateGeneratedDraws</code>, logs what it lists, and lights a tile for each problem. By numbers:</p>
 <pre><code>Inspector::Draws&lt;64&gt; left = Generated(Inspector::Mistake::Count);  // the draws as frame 0 left them
 GpuDriven::GeneratedDraws draws = ReadOf(left);                     // 5 commands, 32 slots: the header's two counts
@@ -2992,21 +3029,26 @@ std::vector&lt;std::string&gt; problems = GpuDriven::ValidateGeneratedDraws(draw
 // problems: &quot;instance 16: object 12 is mesh 3's, in command 1's range&quot;, &quot;instance 16: in command 1's range and command 3's&quot;
 </code></pre>
 <p>(<code>ReadOf</code> keeps the header's <code>commandCount</code> commands, at most 8, and its <code>listSize</code> slots, at most 64, in a
-<code>GeneratedDraws</code> of <a href="93-indirect-command-generation.html#step-8">Lesson 93</a>, Step 8; <code>MeshOfEach()</code> is each object's mesh, and <code>Ranges()</code> the five
-meshes' places in the pool, each a <code>MeshRange</code>: 3 × sides vertices after the meshes before.)</p>
+<code>GeneratedDraws</code> of <a href="93-indirect-command-generation.html#step-8">Lesson 93</a>, Step 8. <code>MeshOfEach()</code> is each object's mesh, and <code>Ranges()</code> the
+five meshes' places in the pool, each a <code>MeshRange</code>: 3 × sides vertices after the meshes before.)</p>
 <p><strong>The contract.</strong> <code>ReadBack</code> invalidates the draws, returning its error, copies their 400 bytes into a <code>Draws&lt;64&gt;</code>, and
 gives the header's commands and slots to <code>ValidateGeneratedDraws</code> with the CPU's visible objects, each object's mesh
 and the five ranges. It logs <code>the draws read back: N problems</code>, then each, indented by two spaces, when the list
 differs from the last; the tiles show it every frame.</p>
 <p>When the CPU may read is a chain of three. A fence says the work has run, not that its writes have reached the CPU
-(<a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16</a>, Step 4): first a barrier from the generator's writes to the host,
-<code>RecordHostReadBarrier</code> (<a href="26-images-and-layouts.html#step-15">Lesson 26</a>, Step 15), after the generator's dispatch; then the fence, which
-the framework waits for after <code>ExecuteIteration</code> returns (<a href="37-frame-pacing.html#step-19">Lesson 37</a>, Step 19); then, at the start
-of the next frame, <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13) and the read from <code>MappedData()</code>. The tiles of
-frame 1 are frame 0's draws; the report of Step 10 is the same frame's. One waits for the GPU and says more, the other
-does not wait.</p>
+(<a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16</a>, Step 4):</p>
+<ul>
+<li>first a barrier from the generator's writes to the host, <code>RecordHostReadBarrier</code>
+  (<a href="26-images-and-layouts.html#step-15">Lesson 26</a>, Step 15), after the generator's dispatch</li>
+<li>then the fence, which the framework waits for after <code>ExecuteIteration</code> returns (<a href="37-frame-pacing.html#step-19">Lesson 37</a>,
+  Step 19)</li>
+<li>then, at the start of the next frame, <code>Invalidate</code> (<a href="16-mapped-memory-coherent-or-not.html#step-13">Lesson 16</a>, Step 13) and the read from
+  <code>MappedData()</code>.</li>
+</ul>
+<p>The tiles of frame 1 are frame 0's draws; the report of Step 10 is the same frame's. One waits for the GPU and says
+more, the other does not wait.</p>
 <p>The tiles: for k from 0 to 7, a tile of 24 by 24 from (20, 72 + 32 k), painted with <code>vkCmdClearAttachments</code> inside the
-rendering, lit (<code>0xFFC94A</code>) when there are more than k problems, dark (<code>0x1F2A38</code>) otherwise.</p>
+rendering. Tile k is lit (<code>0xFFC94A</code>) when there are more than k problems, dark (<code>0x1F2A38</code>) otherwise.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The list read to the end of its room, 64 slots?</p><details><summary>The answer</summary><p>The 32 slots after the list hold 0xFFFFFFFF: two more problems, each said once, those slots in no command's range and 0xFFFFFFFF an object in the list that is not visible. Four problems, a third tile lit, 22 of 23 (run a15).</p></details></li><li><p>The CPU's visible objects by the centre alone, the shader's by the bounds?</p><details><summary>The answer</summary><p>The objects the CPU leaves out are in the list: a third tile lit, 22 of 23 (run a23).</p></details></li><li><p>No read-back?</p><details><summary>The answer</summary><p>No tile lit: 22 of 23 (run a14).</p></details></li><li><p>No host-read barrier?</p><details><summary>The answer</summary><p>All five stages pass, 23 of 23 (run a17): no test can see this barrier missing (<a href="26-images-and-layouts.html#step-15">Lesson 26</a>, Step 15). Checked only by reading.</p></details></li><li><p><code>--mistake late</code>?</p><details><summary>The answer</summary><p>11 problems, the first "command 4: <span class="no-term">instances</span> 32 to 39, past the list's 32" (<a href="renders/107/byhand.out"><code>renders/byhand.out</code></a>, Step 17).</p></details></li><li><p>Why not read in the frame that writes?</p><details><summary>The answer</summary><p>The GPU has not run that frame's commands yet when <code>ExecuteIteration</code> returns; the framework has waited for the last frame's fence by the start of the next.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The log's wording, <code>the draws read back: N problems</code>, is the README's; no check reads the log:
 checked only by reading.</p>
@@ -3514,7 +3556,7 @@ Lesson 107a · Debugging work the CPU never issued: the draws inspected
 <h3><span class="num">Step 13</span>App B: the app, a device for addresses, and the fireflies</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>App B's first form: the class, the option <code>--seed</code>, a device on which a shader may read a buffer through its address,
-and the 48 fireflies in one buffer; each frame, for now, a night of one colour. The first firefly, by numbers:</p>
+and the 48 fireflies in one buffer. Each frame, for now, is a night of one colour. The first firefly, by numbers:</p>
 <pre><code>Common::CpuRandom random(110u);
 float x = 24.f + 0.25f * static_cast&lt;float&gt;(random.Below(1856u));   // 481.75: firefly 0's x
 float y = 24.f + 0.25f * static_cast&lt;float&gt;(random.Below(1856u));   // 447: its y
@@ -3525,28 +3567,29 @@ VkDeviceAddress first = 0x10004u;                                   // a buffer'
 VkDeviceAddress at = (first + 15u) / 16u * 16u;                     // 0x10010: the fireflies start 12 bytes in
 </code></pre>
 <p><strong>The contract.</strong> <code>Setup</code> runs <code>"device"</code>, with <code>bufferDeviceAddress</code> and <code>shaderInt64</code> required, then
-<code>"fireflies"</code>: the 48 fireflies of <code>--seed</code> (110) by the README's rule, in one host-visible buffer of storage and
-shader-device-address usage, 15 bytes larger than they are, written at its first address that is a multiple of 16,
-which the member keeps. Each frame clears the target to night, <code>0x03050B</code>, and submits once.</p>
+<code>"fireflies"</code>: the 48 fireflies of <code>--seed</code> (110) by the README's rule. They go in one host-visible buffer of storage
+and shader-device-address usage, 15 bytes larger than they are, at its first address that is a multiple of 16, which
+the member keeps. Each frame clears the target to night, <code>0x03050B</code>, and submits once.</p>
 <p><code>AddOption</code> (<a href="37-frame-pacing.html#step-17">Lesson 37</a>, Step 17) declares <code>--seed</code> and writes it into a member before <code>Setup</code>.
 The device is <a href="75-buffer-device-address.html#step-8">Lesson 75</a>, Step 8's: <code>bufferDeviceAddress</code>, a member of
 <code>VkPhysicalDeviceVulkan12Features</code>, lets a buffer have an address, and <code>shaderInt64</code> lets the shader hold one, a 64-bit
-number. <code>Common::CpuRandom</code> gives the same numbers for the same seed on every machine; <code>Below(n)</code> is a whole number
+number. <code>Common::CpuRandom</code> gives the same numbers for the same seed on every machine. <code>Below(n)</code> is a whole number
 under n, and each call <span class="no-term">moves</span> the generator on, so the four calls go in the README's order, x, y, colour, power, for
-one firefly before the next. A place is on a quarter-pixel grid; a pixel is shaded at its centre, its whole numbers
-plus a half, so a place whose two fractions are both .5 is a pixel's centre: firefly 17's, 42's and 47's with seed 110.</p>
+one firefly before the next. A place is on a quarter-pixel grid. A pixel is shaded at its centre, its whole numbers
+plus a half. So a place whose two fractions are both .5 is a pixel's centre: with seed 110, those of fireflies 17, 42
+and 47.</p>
 <p><code>Firefly</code> is a <code>glm::vec2</code> position, a <code>float</code> power, a <code>float</code> phase (0.37 k), a <code>glm::vec3</code> colour and a <code>float</code>
-unused: 32 bytes, as the shader's <code>std430</code> structure, where a <code>vec3</code> starts on a multiple of 16
+unused: 32 bytes, as the shader's <code>std430</code> structure. There a <code>vec3</code> starts on a multiple of 16
 (<a href="75-buffer-device-address.html#step-3">Lesson 75</a>, Step 3), and a structure is aligned as the most aligned of its members (the
-specification's <code>std430</code> rules): each firefly in the array starts on a multiple of 16 too. Run b20 below reads a
+specification's <code>std430</code> rules). So each firefly in the array starts on a multiple of 16 too. Run b20 below reads a
 <code>Firefly</code> of 28 bytes out of step.</p>
 <p>The buffer: <code>BufferBuilder</code> (<a href="15-buffers-and-staging.html#step-10">Lesson 15</a>, Step 10), <code>GpuMemory::MemoryUsage::HostVisible</code>;
 <code>DeviceAddress()</code> (<a href="15-buffers-and-staging.html#step-18">Lesson 15</a>, Step 18) asks the device where it is. The shader will say its
 fireflies are aligned to 16, and Vulkan does not promise that of a buffer's address
 (<a href="75-buffer-device-address.html#step-9">Lesson 75</a>, Step 9). So, as Lesson 75's pool does, the fireflies go at the first multiple of 16 in
-the buffer, and <code>Write</code> (<a href="15-buffers-and-staging.html#step-15">Lesson 15</a>, Step 15) puts them at that address less the buffer's, 0 to 15
+the buffer. <code>Write</code> (<a href="15-buffers-and-staging.html#step-15">Lesson 15</a>, Step 15) puts them at that address less the buffer's, 0 to 15
 bytes in. This GPU starts every such buffer on a multiple of 64: the fireflies are always 0 bytes in here.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The device made without <code>bufferDeviceAddress</code>?</p><details><summary>The answer</summary><p>As the address is asked for, the layer reports "The bufferDeviceAddress feature must be enabled." (<code>VUID-vkGetBufferDeviceAddress-bufferDeviceAddress-03324</code>); from Step 14, at the shader's module, "SPIR-V Capability PhysicalStorageBufferAddresses was declared" without its feature (<code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>); stage 4 stops (run b22).</p></details></li><li><p>Without <code>shaderInt64</code>?</p><details><summary>The answer</summary><p>From Step 14, "SPIR-V Capability Int64 was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::shaderInt64)." (<code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>), and stage 4 stops (run b23). The layer had switched the feature on for itself ("Warning that validation is adjusting settings: ... Forcing shaderInt64 to VK_TRUE", <a href="renders/107/log-b23-no-int64-feature.txt"><code>renders/log-b23-no-int64-feature.txt</code></a>), and still held the app's shader to what the app asked for.</p></details></li><li><p>A <code>Firefly</code> of 28 bytes, with no unused float?</p><details><summary>The answer</summary><p>Every firefly after the first is read out of step: 0 of 7 (run b20).</p></details></li><li><p>The buffer without shader-device-address usage?</p><details><summary>The answer</summary><p>Your <code>DeviceAddress</code> refuses first and asks Vulkan nothing: <code>Setup</code> fails at <code>fireflies</code>, "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address", exit code 1 (run b21).</p></details></li><li><p>The fireflies at the buffer's own address, not rounded (b28), or written at byte 0 while the address is rounded (b29)?</p><details><summary>The answer</summary><p>Both pass here, 7 of 7: the rounding skips 0 bytes on this GPU. Forced 4 bytes past a multiple of 64 (<a href="renders/107/offset.out"><code>renders/offset.out</code></a>: the app is told its buffer begins 4 bytes later), b29 reads every firefly from the wrong bytes, 0 of 7, and b28 still passes, read right 4 past a multiple of 16. The layer's GPU-assisted validation sees b28 there (Step 18's Deeper box).</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The device made without <code>bufferDeviceAddress</code>?</p><details><summary>The answer</summary><p>As the address is asked for, the layer reports "The bufferDeviceAddress feature must be enabled." (<code>VUID-vkGetBufferDeviceAddress-bufferDeviceAddress-03324</code>); from Step 14, at the shader's module, "SPIR-V Capability PhysicalStorageBufferAddresses was declared" without its feature (<code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>); stage 4 stops (run b22).</p></details></li><li><p>Without <code>shaderInt64</code>?</p><details><summary>The answer</summary><p>From Step 14, "SPIR-V Capability Int64 was declared, but one of the following requirements is required (VkPhysicalDeviceFeatures::shaderInt64)." (<code>VUID-VkShaderModuleCreateInfo-pCode-08740</code>), and stage 4 stops (run b23). The layer had switched the feature on for itself ("Warning that validation is adjusting settings: ... Forcing shaderInt64 to VK_TRUE", <a href="renders/107/log-b23-no-int64-feature.txt"><code>renders/log-b23-no-int64-feature.txt</code></a>), and still held the app's shader to what the app asked for.</p></details></li><li><p>A <code>Firefly</code> of 28 bytes, with no unused float?</p><details><summary>The answer</summary><p>Every firefly after the first is read out of step: 0 of 7 (run b20).</p></details></li><li><p>The buffer without shader-device-address usage?</p><details><summary>The answer</summary><p>Your <code>DeviceAddress</code> refuses first and asks Vulkan nothing: <code>Setup</code> fails at <code>fireflies</code>, "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address", exit code 1 (run b21).</p></details></li><li><p>The fireflies at the buffer's own address, not rounded (b28), or written at byte 0 while the address is rounded (b29)?</p><details><summary>The answer</summary><p>Both pass here, 7 of 7: the rounding skips 0 bytes on this GPU. Forced 4 bytes past a multiple of 64 (<a href="renders/107/offset.out"><code>renders/offset.out</code></a>: the app is told its buffer begins 4 bytes later), b29 reads every firefly from the wrong bytes, 0 of 7. There b28 still passes, read right 4 past a multiple of 16. The layer's GPU-assisted validation sees b28 there (Step 18's Deeper box).</p></details></li></ol></div>
 <p><strong>Write</strong> <code>main.cpp</code>, <code>Fireflies.hpp</code> and <code>Fireflies.cpp</code>: the class <code>Apps::Fireflies</code>, its public <code>Firefly</code> with a
 <code>static_assert</code> of 32 bytes, and the two steps.</p>
 <details><summary>Need a reminder? Integer division that rounds up</summary><p>For whole numbers, <code>(a + 15) / 16</code> divides and drops the remainder after adding 15: it is a divided by 16, rounded up.
@@ -3707,21 +3750,25 @@ int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Fireflies&
 <h3><span class="num">Step 14</span>The meadow: every firefly's light, read by address</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>Two new shaders, <code>Shaders/meadow.vert</code> and <code>Shaders/meadow.frag</code>, and in the app their pipeline and one draw.</p>
-<p><strong>The maths, whole.</strong> <code>meadow.vert</code> is plumbing: one triangle with corners (0, 0), (2, 0) and (0, 2) of a unit square,
-from <code>gl_VertexIndex</code> alone (x <code>(gl_VertexIndex &lt;&lt; 1) &amp; 2</code>, y <code>gl_VertexIndex &amp; 2</code>), stretched to clip space as twice
-the corner minus 1, covers the target; the part outside is clipped.</p>
+<p><strong>The maths, whole.</strong> <code>meadow.vert</code> is plumbing. One triangle covers the target: corners (0, 0), (2, 0) and (0, 2) of
+a unit square, from <code>gl_VertexIndex</code> alone (x <code>(gl_VertexIndex &lt;&lt; 1) &amp; 2</code>, y <code>gl_VertexIndex &amp; 2</code>), stretched to clip
+space as twice the corner minus 1. The part outside is clipped.</p>
 <p><code>meadow.frag</code> lights its pixel. Its place is <code>gl_FragCoord.xy</code>, the pixel's centre. The light starts as the night, the
-README's <code>mix</code> of two colours by the pixel's y over 512. Then for each firefly: d is the pixel's place minus the
-firefly's; r2 is d . d, the squared distance in pixels; the pulse is 0.7 + 0.3 sin(phase + 0.35 time), so each one
-breathes at its own moment; and the firefly adds colour × (power × pulse / r2): bright close by, falling off fast.
-The sum can be far above 1 near a firefly; the colour written is light / (1 + light), nearly light itself when it is
+README's <code>mix</code> of two colours by the pixel's y over 512. Then for each firefly:</p>
+<ul>
+<li>d is the pixel's place minus the firefly's</li>
+<li>r2 is d . d, the squared distance in pixels</li>
+<li>the pulse is 0.7 + 0.3 sin(phase + 0.35 time), so each one breathes at its own moment</li>
+<li>the firefly adds colour × (power × pulse / r2): bright close by, falling off fast.</li>
+</ul>
+<p>The sum can be far above 1 near a firefly; the colour written is light / (1 + light), nearly light itself when it is
 small and nearly 1 when it is large.</p>
 <p>The fireflies are read through their address: the push block holds it as a <code>uint64_t</code>, and a block declared with
 <code>buffer_reference</code> is a type whose values are addresses. Written like a constructor, <code>Fireflies(push.fireflies)</code> makes
 the number a <span class="no-term">reference</span> (<a href="75-buffer-device-address.html#step-10">Lesson 75</a>, Step 10); stage 3's check looks for that conversion.</p>
 <p>Where it goes wrong: a firefly exactly on a pixel's centre makes r2 0, and power / 0 has no finite value. What it is,
-the GPU decides. On the course's GPU the light added is infinite, the colour written is infinity over infinity, which
-is no number at all, and it is stored as 0: a black pixel in the heart of the light, rgb(0, 0, 0) at each of the
+the GPU decides. On the course's GPU the light added is infinite; the colour written is infinity over infinity,
+which is no number. It is stored as 0: a black pixel in the heart of the light, rgb(0, 0, 0) at each of the
 three (<a href="renders/107/byhand.out"><code>renders/byhand.out</code></a>, Step 17).</p>
 <div class="fig"><!-- diagram:l107-hot -->
 <svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -3799,16 +3846,26 @@ glm::vec3 shown = glm::vec3(3.f) / (1.f + glm::vec3(3.f));      // 0.75: a light
 <div class="practice frg-question" data-answer="1" data-tol="0"><div class="practice-q"><p><strong>The pixel beside.</strong> What is r2 at pixel (156, 232) for firefly 17, at (155.5, 232.5)?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Its centre is (156.5, 232.5).</p></div><div class="frg-full"><p>d = (1, 0): 1. Only the pixel whose centre the firefly is on divides by 0.</p></div></details></div>
 <div class="practice frg-question" data-answer="1312" data-tol="0"><div class="practice-q"><p><strong>Where firefly 41 is read.</strong> How many bytes into the fireflies does the shader read firefly 41?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>32 bytes a firefly.</p></div><div class="frg-full"><p>41 × 32 = 1312.</p></div></details></div>
 <div class="practice frg-question" data-answer="164" data-tol="0"><div class="practice-q"><p><strong>A struct of 28.</strong> If the app's <code>Firefly</code> were 28 bytes, how far from where the shader reads it would firefly 41 be?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>4 bytes short for each firefly before it.</p></div><div class="frg-full"><p>41 × 4 = 164 bytes: the spec's "The forty-second firefly keeps its colour" fails.</p></div></details></div>
-<p><strong>Write</strong> <code>meadow.vert</code> and <code>meadow.frag</code> as the README gives them: version 450; the GLSL <span class="no-term">extensions</span>
-<code>GL_EXT_buffer_reference</code> and <code>GL_EXT_shader_explicit_arithmetic_types_int64</code> required; the structure
-<code>Firefly</code> (a <code>vec2</code> position, a <code>float</code> power, a <code>float</code> phase, a <code>vec3</code> colour), declared before the block <code>Fireflies</code>
-(<code>buffer_reference</code>, <code>std430</code>, <code>buffer_reference_align = 16</code>, <code>readonly</code>, one unsized array of <code>Firefly</code>); the push
-block, <code>uint64_t</code> address, <code>uint</code> count, <code>float</code> time; one <code>vec4</code> output. Its edge cases: the light starts as the
-night; every firefly below the count adds its light; r2 is not guarded (the README's shader as it is: Step 15 finds
-where it fails, Step 16 fixes it); the colour is light / (1 + light), alpha 1.</p>
+<p><strong>Write</strong> <code>meadow.vert</code> and <code>meadow.frag</code> as the README gives them:</p>
+<ul>
+<li>version 450</li>
+<li>the GLSL <span class="no-term">extensions</span> <code>GL_EXT_buffer_reference</code> and <code>GL_EXT_shader_explicit_arithmetic_types_int64</code> required</li>
+<li>the structure <code>Firefly</code> (a <code>vec2</code> position, a <code>float</code> power, a <code>float</code> phase, a <code>vec3</code> colour), declared before the
+  block <code>Fireflies</code> (<code>buffer_reference</code>, <code>std430</code>, <code>buffer_reference_align = 16</code>, <code>readonly</code>, one unsized array of
+  <code>Firefly</code>)</li>
+<li>the push block, <code>uint64_t</code> address, <code>uint</code> count, <code>float</code> time</li>
+<li>one <code>vec4</code> output.</li>
+</ul>
+<p>Its edge cases:</p>
+<ul>
+<li>the light starts as the night</li>
+<li>every firefly below the count adds its light</li>
+<li>r2 is not guarded, as in the README's shader (Step 15 finds where it fails, Step 16 fixes it)</li>
+<li>the colour is light / (1 + light), alpha 1.</li>
+</ul>
 <p><strong>The contract.</strong> A step <code>"meadow"</code> makes the meadow's pipeline. Inside the rendering, each frame pushes the
 fireflies' address, 48 and the frame's index, and draws the one triangle.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The push block holding a <code>Fireflies</code> reference itself?</p><details><summary>The answer</summary><p>The shader is right, but has no conversion: "OpConvertUToPtr does not appear in the compiled shader", and stage 3 stops (run b26).</p></details></li><li><p>The push range declared for the vertex stage?</p><details><summary>The answer</summary><p>The layer reports the pipeline, "shader [VK_SHADER_STAGE_FRAGMENT_BIT] is using push constants, but VkPipelineLayout 0x... doesn't set any" for it (<code>VUID-VkGraphicsPipelineCreateInfo-layout-07987</code>), and each push; stage 4 stops (run b24).</p></details></li><li><p>A count of 47 pushed?</p><details><summary>The answer</summary><p>The last firefly adds no light and prints no line: firefly 47's marker check fails, 6 of 7 (run b25).</p></details></li><li><p>The address pushed one firefly on, plus 32?</p><details><summary>The answer</summary><p>Firefly 0's light is gone: 6 of 7 (run b27). The forty-eighth read is then the 32 bytes after the fireflies' 1536; only 15 spare bytes follow them, so part of that read is past the buffer: undefined, and the framework's messenger heard nothing of it here.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The push block holding a <code>Fireflies</code> reference itself?</p><details><summary>The answer</summary><p>The shader is right, but has no conversion: "OpConvertUToPtr does not appear in the compiled shader", and stage 3 stops (run b26).</p></details></li><li><p>The push range declared for the vertex stage?</p><details><summary>The answer</summary><p>The layer reports the pipeline, "shader [VK_SHADER_STAGE_FRAGMENT_BIT] is using push constants, but VkPipelineLayout 0x... doesn't set any" for it (<code>VUID-VkGraphicsPipelineCreateInfo-layout-07987</code>), and each push; stage 4 stops (run b24).</p></details></li><li><p>A count of 47 pushed?</p><details><summary>The answer</summary><p>The last firefly adds no light and prints no line: firefly 47's marker check fails, 6 of 7 (run b25).</p></details></li><li><p>The address pushed one firefly on, plus 32?</p><details><summary>The answer</summary><p>Firefly 0's light is gone: 6 of 7 (run b27). The forty-eighth read is then the 32 bytes after the fireflies' 1536. Only 15 spare bytes follow them, so part of that read is past the buffer: undefined, and the framework's messenger heard nothing of it here.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>Push</code> of a <code>VkDeviceAddress</code>, a <code>uint32_t</code> count and a <code>float</code> time, 16 bytes with a
 <code>static_assert</code>. The pipeline from <code>GraphicsPipelineBuilder</code> with the two shaders, the target's colour format, no
 culling and a push-constant range for the fragment stage of <code>sizeof(Push)</code>. The frame's <code>SetViewportAndScissor</code>, and
@@ -4064,8 +4121,8 @@ const char* other = std::strstr(&quot;vkCreateInstance(): DebugPrintf logs to th
 y, a <code>uint32_t</code> firefly and a <code>float</code> r2, with a defaulted <code>==</code>.)</p>
 <p><strong>The contract.</strong> <code>meadow.frag</code> prints <code>hot pixel (%d, %d): firefly %u, r2 = %f</code> only where the light a firefly adds
 has a component that is infinite or not a number. A step <code>"printf"</code>, before <code>"device"</code>, sets
-<code>VK_KHRONOS_VALIDATION_ENABLES</code> to <code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code>; a step <code>"messenger"</code>, after it,
-makes a messenger of the information severity and the validation type whose callback keeps each report in the app;
+<code>VK_KHRONOS_VALIDATION_ENABLES</code> to <code>VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT</code>. A step <code>"messenger"</code>, after it,
+makes a messenger of the information severity and the validation type whose callback keeps each report in the app.
 <code>Cleanup</code> destroys it. Each frame starts by logging the reports heard, when they differ from the last frame's, and
 moving them to the marked list.</p>
 <p><code>any(isinf(add)) || any(isnan(add))</code> is true exactly where the light added is not a finite number, and
@@ -4076,19 +4133,20 @@ Step 14): so the variable is set in a step before <code>"device"</code>, for thi
 (<code>&lt;stdlib.h&gt;</code>). The layer then warns, in the framework's log, every run: three warnings with layer 1.4.357, shown in
 Step 17. They are warnings, not errors, and <code>RunApps</code> does not stop for them.</p>
 <p>The messenger is made on the same instance with <code>vkCreateDebugUtilsMessengerEXT</code>, as <a href="10-error-handling.html#step-25">Lesson 10</a>,
-Step 25 made the first. The function is an extension's: it is looked up by name with <code>vkGetInstanceProcAddr</code>, and it is
-there only when the instance has <code>VK_EXT_debug_utils</code>, which <code>Instance().HasExtension</code> says; with <code>--validation off</code>
-it has not, and the app warns once and runs on, hearing nothing. The layer calls a plain function pointer, not a member
-of an object: the callback is a static member function with Vulkan's calling convention (<code>VKAPI_ATTR VkBool32
-VKAPI_CALL</code>), given the app's <code>this</code> as the messenger's user data. That pointer must stay valid as long as the
-messenger can call (<a href="10-error-handling.html#step-9">Lesson 10</a>, Step 9): it does, since <code>Run</code> holds the app until after <code>Cleanup</code>.
+Step 25 made the first. The function is an extension's: it is looked up by name with <code>vkGetInstanceProcAddr</code>. It is
+there only when the instance has <code>VK_EXT_debug_utils</code>, which <code>Instance().HasExtension</code> says. With <code>--validation off</code>
+it has not, and the app warns once and runs on, hearing nothing. The layer calls a plain function pointer,
+not a member of an object: the callback is a static member function with Vulkan's calling convention
+(<code>VKAPI_ATTR VkBool32 VKAPI_CALL</code>), given the app's <code>this</code> as the messenger's user data. That pointer must stay valid
+as long as the messenger can call (<a href="10-error-handling.html#step-9">Lesson 10</a>, Step 9): it does, since <code>Run</code> holds the app until
+after <code>Cleanup</code>.
 The callback returns <code>VK_FALSE</code>: a message is a report, not a veto (<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24). The
 framework destroys the instance after <code>Cleanup</code> (<a href="37-frame-pacing.html#step-21">Lesson 37</a>, Step 21), so <code>Cleanup</code> destroys the
 messenger, with <code>vkDestroyDebugUtilsMessengerEXT</code>, looked up the same way.</p>
 <p>The lines of a frame reach the callback while the framework waits for that frame. At the start of the next frame the
 heard list is exactly the last frame's: the app logs it as <code>the shader printed: hot pixel (155, 232): firefly 17,
 r2 = 0</code> if it differs from the marked one, moves it there, and clears it.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A line for every firefly at every pixel?</p><details><summary>The answer</summary><p>The layer's buffer filled first: 18 lines reached the app, none of the three hot pixels, and no marker: 4 of 7 (run b03; every line it printed is in <a href="renders/107/log-b03-print-every-pixel.txt"><code>renders/log-b03-print-every-pixel.txt</code></a>). Which pixels' lines fit, the GPU's order of work decides.</p></details></li><li><p>A line wherever r2 is below 1?</p><details><summary>The answer</summary><p>Again 18 lines, of seven fireflies near a pixel's centre, firefly 27 among them, and none of the three hot ones: a marker at firefly 27, 3 of 7 (run b04).</p></details></li><li><p>No step <code>"printf"</code>? The variable set after <code>"device"</code>?</p><details><summary>The answer</summary><p>No line, no marker: 4 of 7 (run b01). The same after <code>"device"</code>: the instance exists, and the layer has already decided (run b02).</p></details></li><li><p><code>VK_LAYER_PRINTF_ENABLE</code> set to <code>1</code> instead?</p><details><summary>The answer</summary><p>Layer 1.4.357's own variable: 7 of 7 (run b08).</p></details></li><li><p>The messenger asking for warnings and errors only? For the general type only?</p><details><summary>The answer</summary><p>No line heard: 4 of 7 (run b10); the same (run b11).</p></details></li><li><p>Null for the user data?</p><details><summary>The answer</summary><p>No line kept: 4 of 7 (run b13).</p></details></li><li><p>The callback returning <code>VK_TRUE</code>?</p><details><summary>The answer</summary><p>All five stages pass (run b14): this layer made nothing of it here. The specification asks an application always to return <code>VK_FALSE</code> and keeps <code>VK_TRUE</code> for layer development (<code>PFN_vkDebugUtilsMessengerCallbackEXT</code>; <a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24). Checked only by reading.</p></details></li><li><p>The messenger never destroyed?</p><details><summary>The answer</summary><p>As the instance goes, "VkInstance 0x... has 1 leaked objects that have not been destroyed." (<code>VUID-vkDestroyInstance-instance-00629</code>), and stage 4 stops (run b12).</p></details></li><li><p>The heard list cleared without being kept?</p><details><summary>The answer</summary><p>The lines are logged and no marker is drawn: 4 of 7 (run b07).</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A line for every firefly at every pixel?</p><details><summary>The answer</summary><p>The layer's buffer filled first: 18 lines reached the app, none of the three hot pixels. No marker: 4 of 7 (run b03; every line it printed is in <a href="renders/107/log-b03-print-every-pixel.txt"><code>renders/log-b03-print-every-pixel.txt</code></a>). Which pixels' lines fit, the GPU's order of work decides.</p></details></li><li><p>A line wherever r2 is below 1?</p><details><summary>The answer</summary><p>Again 18 lines, of seven fireflies near a pixel's centre, firefly 27 among them, and none of the three hot ones: a marker at firefly 27, 3 of 7 (run b04).</p></details></li><li><p>No step <code>"printf"</code>? The variable set after <code>"device"</code>?</p><details><summary>The answer</summary><p>No line, no marker: 4 of 7 (run b01). The same after <code>"device"</code>: the instance exists, and the layer has already decided (run b02).</p></details></li><li><p><code>VK_LAYER_PRINTF_ENABLE</code> set to <code>1</code> instead?</p><details><summary>The answer</summary><p>Layer 1.4.357's own variable: 7 of 7 (run b08).</p></details></li><li><p>The messenger asking for warnings and errors only? For the general type only?</p><details><summary>The answer</summary><p>No line heard: 4 of 7 (run b10); the same (run b11).</p></details></li><li><p>Null for the user data?</p><details><summary>The answer</summary><p>No line kept: 4 of 7 (run b13).</p></details></li><li><p>The callback returning <code>VK_TRUE</code>?</p><details><summary>The answer</summary><p>All five stages pass (run b14): this layer made nothing of it here. The specification asks an application always to return <code>VK_FALSE</code> and keeps <code>VK_TRUE</code> for layer development (<code>PFN_vkDebugUtilsMessengerCallbackEXT</code>; <a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24). Checked only by reading.</p></details></li><li><p>The messenger never destroyed?</p><details><summary>The answer</summary><p>As the instance goes, "VkInstance 0x... has 1 leaked objects that have not been destroyed." (<code>VUID-vkDestroyInstance-instance-00629</code>), and stage 4 stops (run b12).</p></details></li><li><p>The heard list cleared without being kept?</p><details><summary>The answer</summary><p>The lines are logged and no marker is drawn: 4 of 7 (run b07).</p></details></li></ol></div>
 <p><strong>Write</strong> the shader's line, <code>Report</code>, <code>Heard</code>, the two steps, <code>Cleanup</code> and the start of the frame.</p>
 <details><summary>Need a reminder? std::strstr and std::sscanf</summary><p><code>std::strstr(text, word)</code> (<code>&lt;cstring&gt;</code>) points at the first place <code>word</code> occurs in <code>text</code>, or is null. <code>std::sscanf</code>
 (<code>&lt;cstdio&gt;</code>) reads values out of text with a format like <code>printf</code>'s, each into the pointer given, and returns how many
@@ -4432,7 +4490,7 @@ size_t pushed = sizeof(Fireflies::Push);                     // 24: 20 bytes, pa
 of the target gets one <code>vkCmdClearAttachments</code> of four rectangles in <code>0xFF2BD6</code>, the README's. <code>--guard</code> pushes a
 fourth member, 1, and the shader's r2 is then never below 0.25.</p>
 <p>A marker is App A's tiles again: a frame of 17 by 17 pixels, 2 thick, centred on the reported pixel, which leaves the
-pixel and the light round it as the shader drew them; the right side is the left's at x + 7. A rectangle outside the
+pixel and the light round it as the shader drew them. The right side is the left's at x + 7. A rectangle outside the
 rendering's area is invalid, and a pixel within 8 of the target's edge would give one: such a marker is not drawn. The
 three lines said <code>r2 = 0</code>: nothing is wrong with the fireflies or the address; the shader must not divide by a distance
 of 0. The fix is one <code>max</code>, a floor of 0.25 under r2, the squared distance of half a pixel. <code>Push</code> gains a <code>uint32_t</code>
@@ -4786,9 +4844,9 @@ course's reference framework in place of yours, on the course's GPU with validat
 Apps\107a\Build\app.exe --frames 2 --mistake late
 Apps\107b\Build\app.exe --frames 2 --guard
 </code></pre>
-<p>What each gave here (<a href="renders/107/byhand.out"><code>renders/byhand.out</code></a>; App A with <code>--mistake count</code> comes first, then App A's two runs above,
-then Step 4's run, then App B: plain and with <code>--guard</code>, each with its three hot pixels' colours, and with
-<code>--validation off</code>):</p>
+<p><a href="renders/107/byhand.out"><code>renders/byhand.out</code></a> holds what each gave here. App A with <code>--mistake count</code> comes first, then App A's two runs above,
+then Step 4's run. Then App B, plain and with <code>--guard</code>, each with its three hot pixels' colours, and with
+<code>--validation off</code>:</p>
 <pre><code>==== App A: --frames 2 --mistake count
 exit code 0
 Inspector runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, offscreen
@@ -4888,19 +4946,22 @@ FAILED   The app's messenger hears the layer's information: firefly 42's is mark
 FAILED   The last firefly is read too: firefly 47's is marked
 4 of 7 passing.</code></pre>
 <p>App A with no mistake: every tile of the live report green and no tile lit, so the three checks that expect the bad
-count found fail, as they should. With <code>late</code>, the generator's ranges each start one count late: the live report
-shows command 4 running past the list, Lesson 93's check lists 11 problems, and not one pixel of the field differs
+count found fail, as they should. With <code>late</code>, the generator's ranges each start one count late. The live report
+shows command 4 running past the list, and Lesson 93's check lists 11 problems; not one pixel of the field differs
 from the run with no mistake. Every draw read exactly the slots its objects were written to, eight slots further on
-than they should be: the picture cannot say it, and the commands do. App B plain: the three pixels black, rgb(0, 0, 0). With <code>--guard</code>: no line, no marker, and the
-three pixels as bright as their neighbours. With <code>--validation off</code>: nothing is heard, and the app says so once and
-runs on.</p>
-<p>Two things here are the course's GPU's own, and no other GPU was run: which hexagon App A's bad count draws twice (the
-order within a range is the GPU's), and what a division by 0 gives in App B's shader, so whether its three pixels are
-black and whether the shader's test for a number that is not finite sees them.</p>
+than they should be: the picture cannot say it, and the commands do. App B plain: the three pixels black,
+rgb(0, 0, 0). With <code>--guard</code>: no line, no marker, and the three pixels as bright as their neighbours. With
+<code>--validation off</code>: nothing is heard, and the app says so once and runs on.</p>
+<p>Two things here are this GPU's own, and no other GPU was run:</p>
+<ul>
+<li>which hexagon App A's bad count draws twice (the order within a range is the GPU's)</li>
+<li>what a division by 0 gives in App B's shader, so whether its three pixels are black and whether the shader's test
+  for a number that is not finite sees them.</li>
+</ul>
 <div class="box"><span class="box-title">At work</span><p>A GPU-driven renderer keeps a check like App A's in its debug builds, between the pass that writes the commands and
-the draw that reads them, often writing its findings into a buffer the CPU reads a frame later. The report is read
-every frame; printf is switched on when the report has said which command to look at, since a line for every
-invocation of a large dispatch is more than anyone reads, and more than the layer's buffer holds.</p></div>
+the draw that reads them. It often writes its findings into a buffer the CPU reads a frame later. The report
+is read every frame. Printf is switched on once the report has said which command to look at, since a line for every
+invocation of a large dispatch is more than anyone reads and the layer's buffer holds.</p></div>
 <div class="step-next"><a href="#step-18">Next: Step 18 · Measured: what each mistake looks like</a><button type="button" data-step="step-17">Mark this step done</button></div>
 </div>
 
@@ -4908,8 +4969,8 @@ invocation of a large dispatch is more than anyone reads, and more than the laye
 <h3><span class="num">Step 18</span>Measured: what each mistake looks like</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Each finished app was changed one way at a time and run as <code>RunApps</code> runs it, with the reference framework and
-validation layer 1.4.357 on the course's GPU (each mistake is a patch in <a href="renders/107/variants/"><code>renders/variants/</code></a>; what each run printed is
-in <a href="renders/107/appvariants.out"><code>renders/appvariants.out</code></a>). When <code>RunApps</code> stops on your app, find what it says there. The build steps' By hand
+validation layer 1.4.357 on the course's GPU. Each mistake is a patch in <a href="renders/107/variants/"><code>renders/variants/</code></a>; what each run printed is
+in <a href="renders/107/appvariants.out"><code>renders/appvariants.out</code></a>. When <code>RunApps</code> stops on your app, find what it says there. The build steps' By hand
 answers name each run; the table has all of them.</p>
 <details><summary>Deeper: every run, by lesson</summary><p>The lesson is the one each mistake belongs to: this lesson's (107), or an older one the apps use.</p>
 <table>
@@ -5338,14 +5399,14 @@ answers name each run; the table has all of them.</p>
 </tr>
 </tbody>
 </table>
-<p>Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4. Seven changes pass, each for a reason said where the code
-is written: a17 and b14 are checked only by reading; a40, a37, b08, b28 and b29 pass because of what this GPU and this
-layer are.</p>
+<p>Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+by a check of the picture, at stage 3, or at stage 4. Seven changes pass, each for a reason said where the code is
+written. Runs a17 and b14 are checked only by reading; a40, a37, b08, b28 and b29 pass because of what this GPU and
+this layer are.</p>
 <p>Two of them are seen by the layer's GPU-assisted validation, a tool that adds checks to the work the GPU itself runs,
 which <code>RunApps</code> does not switch on. Switched on by hand with <code>VK_LAYER_GPUAV_ENABLE=1</code> (everything it printed is in
 <a href="renders/107/gpuav.out"><code>renders/gpuav.out</code></a>), it reports a37's commands, each whose first <span class="no-term">instance</span> is not 0, in each of the
-two frames, through the framework's messenger, and the run ends with exit code 1 though the picture passes:</p><pre><code>==== a37-no-first-instance-feature, VK_LAYER_GPUAV_ENABLE=1: --frames 2 --mistake count
+two frames, through the framework's messenger. The run ends with exit code 1 though the picture passes:</p><pre><code>==== a37-no-first-instance-feature, VK_LAYER_GPUAV_ENABLE=1: --frames 2 --mistake count
 exit code 1
 the layer's errors: 8
       2 vkCmdDrawIndirect(): The firstInstance member of the VkDrawIndirectCommand structure at index 1 is 8.
@@ -5362,8 +5423,8 @@ The validation layer reported 8 error(s)
 Finished: FAILED, exit code 1
 the run's summary: validation errors: 8
 23 of 23 passing.</code></pre><p>And with App B's address forced 4 bytes past a multiple of 64, as <a href="renders/107/offset.out"><code>renders/offset.out</code></a> forces it, it sees b28's loads,
-4 past a multiple of 16 where the shader says 16: <code>VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315</code>, at the line of
-<code>meadow.frag</code> that reads a firefly. The layer reports one message at most 10 times by default (its
+4 past a multiple of 16 where the shader says 16. It reports <code>VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315</code>, at the
+line of <code>meadow.frag</code> that reads a firefly. The layer reports one message at most 10 times by default (its
 <code>duplicate_message_limit</code>), so the count of 10 is capped. With the fireflies rounded, it reports nothing:</p><pre><code>==== reference-b-skew-4, VK_LAYER_GPUAV_ENABLE=1: --frames 2
 exit code 0
 offset.py: the address told is 4 past a multiple of 64, the data at 16
@@ -5388,8 +5449,8 @@ Finished: FAILED, exit code 1</code></pre></details>
 <li><a href="108-device-lost-device-fault-and-debug-labels.html">Lesson 108</a> is device lost, device fault and debug labels: names and labels that the layer's messages
   then show, and the GPU's own account of a fault. Its warm-up, fixit 107a, returns to Step 8's overlap test.</li>
 <li><a href="109-the-validation-layers-other-tools.html">Lesson 109</a> is the validation layer's other tools. It writes into your framework what App B did by
-  hand: <code>RequestLayerTools</code>, which sets the layer's environment variable for a plan of tools, and <code>LayerListener</code>, a
-  messenger that hands on each message's ID with its text.</li>
+  hand. <code>RequestLayerTools</code> sets the layer's environment variable for a plan of tools; <code>LayerListener</code> is a messenger
+  that hands on each message's ID with its text.</li>
 <li><a href="111-gpu-sorting-and-batching-after-culling.html">Lesson 111</a> sorts and batches after culling.</li>
 <li><a href="112-verifying-gpu-driven-results.html">Lesson 112</a> is verifying GPU-driven results: the list a culling pass wrote, checked against a
   reference you trust.</li>

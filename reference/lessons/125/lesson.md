@@ -19,13 +19,13 @@ Two raster apps of yours, on your framework, whose fragment shaders ask **ray qu
 no binding table, and `RunApps` checks both. App A is a courtyard at night: crates, a pillar and two trellis screens
 under one lamp, and every surface's fragment shader asks whether anything lies between it and the lamp. The trellises
 are not opaque, so the shader decides, candidate by candidate, which of their triangles block the light, and their
-shadows are lattices; the yard's painted lines lie in the paving's own plane and need a depth bias to be seen. App B is
-five glossy balls on a floor of polished black and white tiles: the floor's fragment shader asks what it mirrors, mixes
+shadows are lattices. The yard's painted lines lie in the paving's own plane and need a depth bias to be seen. App B is
+five glossy balls on a floor of polished black and white tiles. The floor's fragment shader asks what it mirrors, mixes
 it in by Schlick's Fresnel term, and its tiles have bevelled edges from a normal map. Measured first, on the course's
 GPU, with a small program in plain Vulkan: a backdrop that asks whether an arrow shadows it, and the mistakes no one
 reports.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -41,8 +41,8 @@ traced them the other way, with a ray query from a compute shader. Any stage can
 query is a variable, `rayQueryEXT q`, and four calls.
 
 - `rayQueryInitializeEXT(q, scene, flags, 0xFF, origin, tmin, direction, tmax)`: the ray, with `traceRayEXT`'s
-  arguments, less the binding table's three (`sbtRecordOffset`, `sbtRecordStride` and `missIndex`) and the payload:
-  what the query found is read from `q` itself.
+  arguments, less the binding table's three (`sbtRecordOffset`, `sbtRecordStride` and `missIndex`) and the payload.
+  What the query found is read from `q` itself.
 - `rayQueryProceedEXT(q)`: the traversal runs until it meets a triangle it cannot decide alone. An **opaque** triangle
   it decides itself, and commits as a hit if it is the nearest so far. A triangle that is **not opaque** becomes a
   **candidate**: Proceed returns true, and the shader decides. It returns false when the traversal is done.
@@ -65,10 +65,13 @@ The backdrop's shader, `shader.frag`, asks for each of its points whether anythi
 shader works out where the ray crossed it, in object space, and confirms it by `arrow.frag`'s rule, so the shadow's
 stripes are the arrow's.
 
-What the shaders share is fixed by the program and by one another: the vertex shader's inputs and outputs, the push
-constants, and the backdrop shader's binding: the top level, an `accelerationStructureEXT` named `scene`, at set 0,
-binding 0. `shader.frag` also needs `#extension GL_EXT_ray_query : require`, as
-Lesson 115's compute shader did:
+What the shaders share is fixed by the program and by one another:
+
+- the vertex shader's inputs and outputs;
+- the push constants;
+- the backdrop shader's binding: the top level, an `accelerationStructureEXT` named `scene`, at set 0, binding 0.
+
+`shader.frag` also needs `#extension GL_EXT_ray_query : require`, as Lesson 115's compute shader did:
 
 ```
 scene.vert   layout(location = 0) in vec3 inPos;
@@ -106,9 +109,9 @@ of a call the specification forbids:
 @image 125-right.png The frame, twice as large: the arrow, and its shadow on the backdrop, striped where the shaft is cut; one gap filled by the near pane.
 
 1,174 of the backdrop's pixels are in shadow. To count the candidates, the loop was made to count its turns and write
-the count as the colour: 308 backdrop pixels were handed a candidate, and 45 of them a second: the shaft's cut stripe,
+the count as the colour. 308 backdrop pixels were handed a candidate, and 45 of them a second: the shaft's cut stripe,
 then the near pane behind it. A ray whose first candidate is confirmed ends there, since it is flagged to stop at the
-first hit, so a solid stripe in front of the pane is the only candidate its ray is handed. Those 45 are the near pane's
+first hit. So a solid stripe in front of the pane is the only candidate its ray is handed. Those 45 are the near pane's
 shadow, the one gap in the shaft's shadow that comes out dark.
 
 ## Step 3 · Measured: three mistakes no one reports {background}
@@ -147,10 +150,10 @@ the light and met the far pane: 169 pixels shadowed by something beyond the ligh
 @terminal renders/make.out 22-37
 
 The shaft built opaque, the framework's default for `TriangleMeshDesc::opaque`, gave the opaque ray's counts, 1297
-shadowed and 123 unlike as written (the two frames were not compared with each other): an opaque shaft hands the loop
+shadowed and 123 unlike as written (the two frames were not compared with each other). An opaque shaft hands the loop
 no candidates. The structure visible to the vertex stage only: the backdrop's shader read a binding its stage cannot
-see, and the layer reported it under `VUID-VkGraphicsPipelineCreateInfo-layout-07988`, the rule whose words in the
-specification are "If a resource variable is declared in a shader and [[layout]] is not VK_NULL_HANDLE, the
+see. The layer reported it under `VUID-VkGraphicsPipelineCreateInfo-layout-07988`, whose words in the specification
+are "If a resource variable is declared in a shader and [[layout]] is not VK_NULL_HANDLE, the
 corresponding descriptor set in [[layout]] must match the shader stage". The program's messenger let the call go on,
 and on this driver every shadow vanished. The `rayQuery` feature not enabled: the layer reported the shader's ray query
 capability without its feature (`VUID-VkShaderModuleCreateInfo-pCode-08740`), and on this driver the picture was
@@ -158,18 +161,19 @@ unchanged, so only the layer tells of this mistake.
 
 ## Step 5 · Two apps: a courtyard at night, and balls on a polished floor {background}
 
-Steps 1 to 4 measured a ray query from a fragment shader with a program in plain Vulkan. Now two apps of yours each ask
-one, on your framework. Both are ordinary raster apps: a depth image, graphics pipelines from your
-`GraphicsPipelineBuilder` ([Lesson 21](lesson:21)), draws with push constants. Each builds its structures with Lesson
-118's `BuildBottomLevel` and `BuildTopLevel`, and puts the top level in a set for the **fragment** stage: the rays are
-asked inside a fragment shader, and their answer is that fragment's colour.
+Steps 1 to 4 measured a ray query from a fragment shader in plain Vulkan. Now two apps of yours each ask one, on your
+framework. Both are ordinary raster apps: a depth image, graphics pipelines from your `GraphicsPipelineBuilder`
+([Lesson 21](lesson:21)), draws with push constants. Each builds its structures with Lesson 118's `BuildBottomLevel`
+and `BuildTopLevel`. Each app puts the top level in a set for the **fragment** stage: the rays are asked inside a
+fragment shader, and their answer is that fragment's colour.
 
-**App A, a courtyard at night.** A paved yard against a wall, lit by one lamp under a little hood: an orange crate, a
-small blue one, a red one in front, a pillar, and two green trellis screens, one behind the other. Every [[surface]]'s
-fragment shader asks a ray query whether anything lies between its point and the lamp; where something does, the lamp's
-light is left out. The trellises cast lattices: their triangles are not opaque, and the shader confirms one only where
-the ray crossed a bar (Step 11). The yard's white lines are painted in the paving's own plane and need a depth bias to
-be seen (Step 12), as the shadow ray needs a tmin not to shadow its own [[surface]] (Step 11).
+**App A, a courtyard at night.** A paved yard against a wall, lit by one lamp under a little hood. The yard holds an
+orange crate, a small blue one, a red one in front, a pillar, and two green trellis screens, one behind the other.
+Every [[surface]]'s fragment shader asks a ray query whether anything lies between its point and the lamp; where
+something does, the lamp's light is left out. The trellises cast lattices: their triangles are not opaque, and the
+shader confirms one only where the ray crossed a bar (Step 11). The yard's white lines are painted in the paving's
+plane and need a depth bias to be seen (Step 12), as the shadow ray needs a tmin not to shadow its own [[surface]]
+(Step 11).
 
 @figure twins
 
@@ -271,19 +275,21 @@ The Step column is the step that writes the code.
 | `Apps/125a/Source/` (new) | `main.cpp`, `Courtyard.hpp`, `Courtyard.cpp`, `Shaders/scene.vert`, `Shaders/scene.frag` | 8 to 12 |
 | `Apps/125b/Source/` (new) | `main.cpp`, `Atrium.hpp`, `Atrium.cpp`, `Shaders/scene.vert`, `Shaders/ball.frag`, `Shaders/floor.frag` | 13 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its checks; App A's table of the yard's
-objects and lines, App B's of the balls) and `expected.spec` (the checks). Both READMEs give their shaders' declarations
-and constants: the bindings, the push block and the locations are the contract between the shaders and the app, and
-between one shader and the next, and the checks read colours made from those constants.
+You get each app's `README.md` (the whole assignment: what it draws, its numbers, its checks; App A's table of the
+yard's objects and lines, App B's of the balls) and `expected.spec` (the checks). Both READMEs give their shaders'
+declarations and constants. The bindings, the push block and the locations are the contract between the shaders and
+the app, and between one shader and the next. The checks read colours made from those constants.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Neither app needs a `Cleanup`: everything it makes is an object
 of the framework's, the acceleration structures too ([Lesson 118](lesson:118#step-10), Step 10), which gives back what
-it holds when the app is destroyed. Each app also uses two older lessons, where it needs them: App A
-[Lesson 25](lesson:25) (the painted lines' depth bias) and [Lesson 115](lesson:115) (one top level of many
-[[instances]], and the lamp's mask); App B [Lesson 38](lesson:38) (Schlick's Fresnel term) and [Lesson 33](lesson:33)
-(the tiles' normal map in tangent space).
+it holds when the app is destroyed. Each app also uses two older lessons, where it needs them:
+
+- App A [Lesson 25](lesson:25) (the painted lines' depth bias) and [Lesson 115](lesson:115) (one top level of many
+  [[instances]], and the lamp's mask);
+- App B [Lesson 38](lesson:38) (Schlick's Fresnel term) and [Lesson 33](lesson:33) (the tiles' normal map in tangent
+  space).
 
 `RunApps.bat 125` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 125a` runs only App A. Run `RunApps.bat 125a` before writing
@@ -295,8 +301,8 @@ anything:
 
 ## Step 8 · App A: the app, and a device that can ask ray queries {quick sim=8}
 
-App A's first form runs: it makes a device that can build acceleration structures and ask ray queries from any shader,
-and each frame clears the target to the night's colour, `0x0B0E1A`, so a run has a picture to capture from the start:
+App A's first form runs. It makes a device that can build acceleration structures and ask ray queries from any shader.
+Each frame clears the target to the night's colour, `0x0B0E1A`, so a run has a picture to capture from the start:
 
 ```
 Common::Colour night = Common::Colour::FromHex(0x0B0E1A);   // r 0.043, g 0.055, b 0.102: each byte over 255
@@ -358,10 +364,10 @@ auto record = RayTracing::MakeInstance(inst);                          // record
 **The contract.** Two more steps of `Setup`. `"meshes"`: the cube, `Common::MakeCube(1)`, and the square,
 `Common::MakePlane(1)`, each in a vertex buffer and an index buffer that both the builds and the draws read, and both
 buffers' device addresses kept. `"scene"`: three bottom levels, `box` (the cube, opaque), `slab` (the square, opaque)
-and `lattice` (the square, **not opaque**); then one top level of the README's ten rows in order, each transform the
-row's model matrix, each mask 0x02 for the lamp and 0x01 for every other, each bottom level by the row: a trellis
-`lattice`, a cube `box`, a square `slab`; logged `10 objects: a top level of N bytes`. A failure comes
-back from `Setup` as its error.
+and `lattice` (the square, **not opaque**). Then one top level of the README's ten rows in order. Each row's
+transform is its model matrix; its mask 0x02 for the lamp and 0x01 for every other; its bottom level by the row: a
+trellis `lattice`, a cube `box`, a square `slab`. Logged `10 objects: a top level of N bytes`. A failure comes back
+from `Setup` as its error.
 
 Three things this step decides, one at a time.
 
@@ -371,9 +377,9 @@ therefore opaque or not as a whole. The trellises must hand their triangles to t
 the wall need not.
 
 **One matrix, two uses.** A row's model matrix, read from the right: the scale by `size`, the turn of `stand` degrees
-about x (90 stands a square up, its normal from +y to +z), the turn of `turn` degrees about y, the move to `at`. It is
-the [[instance]]'s transform here and the draw's push constant in Step 10. `AsInstanceDesc::transform` takes the 16
-floats column by column, as glm keeps them; `MakeInstance` packs them into the record's three rows, the move in each
+about x (90 stands a square up, its normal from +y to +z). Then the turn of `turn` degrees about y, the move to `at`.
+It is the [[instance]]'s transform here and the draw's push constant in Step 10. `AsInstanceDesc::transform` takes the
+16 floats column by column, as glm keeps them; `MakeInstance` packs them into the record's three rows, the move in each
 row's last number ([Lesson 114](lesson:114)).
 
 **The lamp out of the shadow rays' way.** The lamp's cube sits around the very point each shadow ray aims at. A ray hits
@@ -443,15 +449,19 @@ builder allows ([Lesson 21](lesson:21#step-5), Step 5). The camera is the same f
 Why two pipelines of the same shaders: Step 12 gives the paint a depth bias, which is pipeline state.
 
 The two shaders are plumbing. `scene.vert` places each vertex by the model matrix and the camera, and hands on three
-things: the world position, the normal, and `objectPosition`, the vertex as it came in: the trellis's own space, the
-space the shadow rays will judge it in (Step 11). `scene.frag` gives the lamp its colour; lights everything else by the
-lamp, `colour × (kAmbient + lambert × fall)` as the README gives it; and for a trellis first discards the holes, by the
-README's rule on `objectPosition`.
+things: the world position, the normal, and `objectPosition`, the vertex as it came in, in the trellis's own space. The
+shadow rays will judge it in that space (Step 11). `scene.frag` gives the lamp its colour; lights everything else by
+the lamp, `colour × (kAmbient + lambert × fall)` as the README gives it; and for a trellis first discards the holes, by
+the README's rule on `objectPosition`.
 
-The pieces are Lesson 111's and Lesson 115's apps': the camera from `Common::Perspective` and `Common::LookAt`, a depth
-image from `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19), dynamic rendering, a set from
-`DescriptorSetLayoutBuilder` ([Lesson 30](lesson:30#step-14), Step 14) and `DescriptorAllocatorBuilder` (Lesson 30,
-Step 18), written by `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Step 11), and your `GraphicsPipelineBuilder`.
+The pieces are Lesson 111's and Lesson 115's apps':
+
+- the camera from `Common::Perspective` and `Common::LookAt`;
+- a depth image from `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19);
+- dynamic rendering;
+- a set from `DescriptorSetLayoutBuilder` ([Lesson 30](lesson:30#step-14), Step 14) and `DescriptorAllocatorBuilder`
+  (Lesson 30, Step 18), written by `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Step 11);
+- your `GraphicsPipelineBuilder`.
 
 @byhand
 Q: The top level's binding given to the vertex stage only?
@@ -481,16 +491,17 @@ The two pipelines differ in nothing yet. What could build both from one chain of
 
 ## Step 11 · The shadow query {think sim=11}
 
-`scene.frag` again: a function `Shadowed` of a point, which asks one ray query whether anything in the top level lies
-between the point and the lamp, decides each trellis triangle the traversal hands it, and says whether a triangle was
-committed. Its result is the yard with every hard shadow: the crates', the pillar's, the hood's, and the trellises'
+`scene.frag` again: a function `Shadowed` of a point. It asks one ray query whether anything in the top level lies
+between the point and the lamp. It decides each trellis triangle the traversal hands it, and says whether a triangle
+was committed. Its result is the yard with every hard shadow: the crates', the pillar's, the hood's, and the trellises'
 lattices.
 
-**The maths, whole.** The ray starts at the fragment's world position and aims at the lamp: `toLight` is the lamp less
-the point, the **reach** its length, the direction `toLight` over the reach (length 1), and tmax the reach, so nothing
-beyond the lamp counts. tmin is `kStart`, 0.001: the start is the [[surface]]'s point as the rasteriser interpolated it,
-rounded a hair in front or a hair behind, and from behind the ray would meet its own [[surface]] at a distance of almost
-nothing and the point would shadow itself, **shadow acne**. The flag `gl_RayFlagsTerminateOnFirstHitEXT`, as in
+**The maths, whole.** The ray starts at the fragment's world position and aims at the lamp. `toLight` is the lamp less
+the point, the **reach** its length, the direction `toLight` over the reach (length 1). The ray's tmax is the reach, so
+nothing beyond the lamp counts. Its tmin is `kStart`, 0.001: the start is the [[surface]]'s point as the rasteriser
+interpolated it, rounded a hair in front or a hair behind. From behind, the ray would meet its own [[surface]] at a
+distance of almost nothing, and the point would shadow itself, **shadow acne**. The flag
+`gl_RayFlagsTerminateOnFirstHitEXT`, as in
 Part 1's program (Step 2). The cull mask 0x01 (Step 9).
 
 The loop runs as Step 1's figure draws it. A trellis triangle comes to it as a candidate, and the shader asks where the
@@ -550,11 +561,17 @@ the lamp. Squaring the rounded 4.916 gives 24.167, near enough.
 @end
 
 **Write** `Shadowed` and its use in `scene.frag`: the README's `#extension GL_EXT_ray_query : require` after the
-version, the top level at binding 0, and `kStart`. Its edge cases: the direction made of length 1 and tmax the reach;
-the loop runs until `rayQueryProceedEXT` returns false; only a candidate of type
-`gl_RayQueryCandidateIntersectionTriangleEXT` is asked about; its point found in object space; confirmed only on a bar;
-the answer the committed type, asked with `true`. In `main`, lit is `lambert × fall` where `lambert` is above 0 and the
-point is not shadowed, else 0: a point that faces away from the lamp is unlit anyway, and asks nothing.
+version, the top level at binding 0, and `kStart`. Its edge cases:
+
+- the direction made of length 1 and tmax the reach;
+- the loop runs until `rayQueryProceedEXT` returns false;
+- only a candidate of type `gl_RayQueryCandidateIntersectionTriangleEXT` is asked about;
+- its point found in object space;
+- confirmed only on a bar;
+- the answer the committed type, asked with `true`.
+
+In `main`, lit is `lambert × fall` where `lambert` is above 0 and the point is not shadowed, else 0: a point that faces
+away from the lamp is unlit anyway, and asks nothing.
 
 @details Deeper: why the loop, and what one call loses
 One call of `rayQueryProceedEXT` decides only the first candidate. In the trace's ray, if the near trellis's hole
@@ -594,10 +611,10 @@ After the loop, which of the two intersections, the candidate or the committed o
 
 ## Step 12 · The paint: a depth bias {quick sim=12}
 
-The painted lines lie in the paving's plane, y 0, but are other triangles: each fragment's depth is interpolated from
+The painted lines lie in the paving's plane, y 0, but are other triangles. Each fragment's depth is interpolated from
 its own triangle's corners and rounded, and which of the two comes out nearer is chance ([Lesson 25](lesson:25#step-6),
 Step 6). A depth bias adds to each fragment's depth the slope factor times the triangle's depth slope, plus the constant
-factor times r, one step of the depth image at that depth ([Lesson 25](lesson:25#step-7), Steps 7 and 8). Negative is
+factor times r, the depth image's step at that depth ([Lesson 25](lesson:25#step-7), Steps 7 and 8). Negative is
 towards the eye, in this app's depth of 0 near and 1 far.
 
 **The contract.** The paint's pipeline only gets `SetDepthBias(-1.f, -1.f)`: a constant factor of -1 and a slope
@@ -614,8 +631,8 @@ Each bias measured, with the paint drawn after the paving and the depth test `LE
 | 0 and -1, the slope only | passes, 8 of 8 | a18 |
 | -1 and -1 | passes, 8 of 8 | the answer |
 
-The paving is seen at a slant, so its depth changes fast from pixel to pixel, and a rounding of a fraction of a pixel
-in where a triangle is sampled is a large step in depth: the slope is what wins here. Lesson 25 reasoned that a constant
+The paving is seen at a slant, so its depth changes fast from pixel to pixel. A rounding of a fraction of a pixel in
+where a triangle is sampled is a large step in depth: the slope is what wins here. Lesson 25 reasoned that a constant
 may not be enough at a slant; this app measures it. The constant factor is checked only by reading it.
 
 **Write** the depth bias, for the paint's pipeline only.
@@ -626,7 +643,7 @@ may not be enough at a slant; this app measures it. The constant factor is check
 
 ## Step 13 · App B: the app, and the same device {quick sim=13}
 
-App B's first form is App A's at Step 8, renamed: the same device, and a frame that clears the target to the sky's
+App B's first form is App A's at Step 8, renamed, with the same device and a frame that clears the target to the sky's
 colour at the horizon, which `floor.frag` will name `kHorizon`:
 
 ```
@@ -647,9 +664,9 @@ in place of `kNight`.
 ## Step 14 · Five balls, one bottom level, a colour each {think sim=14}
 
 Only what a ray can meet is built. The floor is flat: a ray that leaves it upwards never meets it again, so it is drawn
-and never built, and its buffers have no build usage. The ball is both drawn and built: one bottom level of
-`Common::MakeSphere(1, 48, 24)`, and five [[instances]], each with the ball's colour in its custom index (`sphere`
-stands for the ball's bottom level's `Address()`):
+and never built, and its buffers have no build usage. The ball is drawn, and built as one bottom level of
+`Common::MakeSphere(1, 48, 24)` and five [[instances]], each with the ball's colour in its custom index (`sphere` is
+the `Address()` of the ball's bottom level):
 
 ```
 glm::mat4 place = glm::translate(glm::mat4(1.f), glm::vec3{-1.5f, 0.6f, -0.8f})   // the red ball: to (x, radius, z),
@@ -665,13 +682,13 @@ auto refused = RayTracing::MakeInstance(ball);                   // empty: MakeI
 
 **The contract.** `"meshes"`: the ball in a vertex and an index buffer with build-input and device-address usage as
 well as vertex or index usage; the floor's square, `Common::MakePlane(1)`, with vertex and index usage only.
-`"scene"`: one bottom level of the ball, opaque, named `"ball"`; one top level of the README's five balls in order,
-each transform a scale by its radius then a move to (x, radius, z), each custom index the ball's colour 0xRRGGBB;
-logged `5 balls: a top level of N bytes`.
+`"scene"`: one bottom level of the ball, opaque, named `"ball"`. One top level of the README's five balls in order,
+each transform a scale by its radius then a move to (x, radius, z), each custom index the ball's colour 0xRRGGBB.
+Logged `5 balls: a top level of N bytes`.
 
 The floor's shader must know which ball its ray met, to colour the [[reflection]]. The query tells it which
-[[instance]] was committed, and an [[instance]]'s custom index is "a 24-bit application-specified index value"
-(Vulkan-Docs 1.4.357; [Lesson 115](lesson:115#step-1), Step 1): a colour of three bytes is exactly 24 bits, and every
+[[instance]] was committed. An [[instance]]'s custom index is "a 24-bit application-specified index value"
+(Vulkan-Docs 1.4.357; [Lesson 115](lesson:115#step-1), Step 1). A colour of three bytes is exactly 24 bits, and every
 colour of the table fits.
 
 @byhand
@@ -710,13 +727,17 @@ bool dark = (int(std::floor(tile.x)) + int(std::floor(tile.y))) % 2 == 0;   // 1
 **The contract.** `"camera"`: a `Camera` of the README's [[view]]-projection and the eye with w 1, in a uniform buffer,
 and App A's depth image. `"set"`: App A's, binding 1 for the vertex **and** the fragment stages. `"pipelines"`: two,
 built by one function of the fragment shader's path, App A's chain of setters with a third attribute, location 2, the
-uv, `R32G32_SFLOAT`, and no depth bias: `floor.frag`'s, then `ball.frag`'s. Each frame: cleared to `kHorizon`; the
+uv, `R32G32_SFLOAT`, and no depth bias, first `floor.frag`'s, then `ball.frag`'s. Each frame: cleared to `kHorizon`; the
 floor, a scale by (30, 1, 30), white; then the five balls, each placed as its [[instance]] is, in its colour.
 
-The shaders are plumbing: `scene.vert` is App A's with the uv handed on at location 2 in place of the object's position;
-`ball.frag` is `Shade` of the push colour, as the README gives it; `floor.frag`, for now, is the tile's colour lit by
-the sun, `Lit`. The tiles come from the coordinate: the floor's uv runs 0 to 1 across its 30 units, so `uv × kTiles`,
-30, counts tiles, one a unit, and a tile is black where the sum of the two whole parts is even.
+The shaders are plumbing:
+
+- `scene.vert` is App A's with the uv handed on at location 2 in place of the object's position;
+- `ball.frag` is `Shade` of the push colour, as the README gives it;
+- `floor.frag`, for now, is the tile's colour lit by the sun, `Lit`.
+
+The tiles come from the coordinate. The floor's uv runs 0 to 1 across its 30 units, so `uv × kTiles`, 30, counts
+tiles, one a unit. A tile is black where the sum of the two whole parts is even.
 
 @byhand
 Q: The top level's binding for the vertex stage only?
@@ -742,7 +763,7 @@ Which stages read binding 1 now, and why the second?
 
 ## Step 16 · The reflection query {think sim=16}
 
-`floor.frag` again: a function `Mirrored` of a point and a direction, which asks one ray query through the balls' top
+`floor.frag` again: a function `Mirrored` of a point and a direction. It asks one ray query through the balls' top
 level and brings back what the ray meets first: the ball, lit as `ball.frag` lights it, or the sky. For now it is mixed
 in at a fixed share, F0, 0.04: the share a polished floor mirrors seen square on. Step 17 makes it depend on the angle.
 
@@ -755,15 +776,19 @@ flags `gl_RayFlagsNoneEXT`, cull mask 0xFF, tmin `kStart`, tmax 100, past everyt
 traversal decides every triangle itself and `rayQueryProceedEXT` hands nothing over; the loop is still how a query is
 run, and it ends at once.
 
-After the loop, the committed intersection. If it is a triangle: the point hit is the start plus r times the committed
-`rayQueryGetIntersectionTEXT(q, true)`; `rayQueryGetIntersectionObjectToWorldEXT(q, true)` is the [[instance]]'s
-transform, a `mat4x3` of four columns, the fourth its move, the ball's centre; the normal at the hit runs from the
-centre to the point; `rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)` is the colour, red the highest byte. The
-ball is lit by `Shade` as `ball.frag` lights it, seen from the floor, towards `-r`. If nothing was met: `Sky(r)`, the
-sky the README gives, `kHorizon` at the horizon and towards `kZenith` as the direction climbs.
+After the loop, the committed intersection. If it is a triangle:
 
-A point of the floor that mirrors the red ball (the hit worked out here for the round ball; the GPU meets the 48 by 24
-triangles, which lie inside it, a hair farther; `kEye` is the README's eye, (0, 1.5, 5.2)):
+- the point hit is the start plus r times the committed `rayQueryGetIntersectionTEXT(q, true)`;
+- `rayQueryGetIntersectionObjectToWorldEXT(q, true)` is the [[instance]]'s transform, a `mat4x3` of four columns, the
+  fourth its move, the ball's centre;
+- the normal at the hit runs from the centre to the point;
+- `rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)` is the colour, red the highest byte.
+
+The ball is lit by `Shade` as `ball.frag` lights it, seen from the floor, towards `-r`. If nothing was met: `Sky(r)`,
+the sky the README gives, `kHorizon` at the horizon and towards `kZenith` as the direction climbs.
+
+A point of the floor that mirrors the red ball. The hit is worked out for the round ball; the GPU meets the 48 by 24
+triangles, which lie inside it, a hair farther. `kEye` is the README's eye, (0, 1.5, 5.2):
 
 ```
 glm::vec3 from{-1.07f, 0.f, 0.91f};                // a point of the floor in front of the red ball
@@ -806,10 +831,15 @@ V's y is 0.321; reflect keeps x and z and flips y: -0.321. The ray goes into the
 @end
 
 **Write** `Mirrored` and its use: the README's extension, the top level at binding 0, the camera's block, `kHorizon`,
-`kZenith`, `kF0` and `kStart`, `Sky` and `Shade` as the README gives them. Its edge cases: the loop until Proceed
-returns false; the committed type tested before anything else is read; the distance, the transform and the custom index
-all of the committed intersection (`true`); nothing met is the sky of r. In `main`, V the eye less the point, made of
-length 1, and the colour `Lit(tile colour, N) × (1 - kF0)` plus `Mirrored(worldPosition, reflect(-V, N)) × kF0`.
+`kZenith`, `kF0` and `kStart`, `Sky` and `Shade` as the README gives them. Its edge cases:
+
+- the loop until Proceed returns false;
+- the committed type tested before anything else is read;
+- the distance, the transform and the custom index all of the committed intersection (`true`);
+- nothing met is the sky of r.
+
+In `main`, V the eye less the point, made of length 1, and the colour `Lit(tile colour, N) × (1 - kF0)` plus
+`Mirrored(worldPosition, reflect(-V, N)) × kF0`.
 
 @byhand
 Q: `rayQueryProceedEXT` never called? The colour read from `rayQueryGetIntersectionInstanceIdEXT`, the [[instance]]'s place in the top level?
@@ -821,7 +851,7 @@ A: "The green ball, far behind, mirrored too" fails, 6 of 7 (run b03): the ray e
 Q: The ball's normal from the world's origin, not its centre? The colour's bytes read blue, green, red?
 A: The mirrored balls lit from the wrong side, 5 of 7 (run b05). The red ball mirrored blue, 6 of 7 (run b06).
 Q: Proceed called once? The ray flagged `gl_RayFlagsTerminateOnFirstHitEXT`? The distance read from the candidate after the loop?
-A: All three pass every check here (runs b04, b01, b07). The balls are opaque, so the traversal finishes in its first call; on this GPU the first hit found was the nearest wherever a check looks; and after the loop there is no candidate, so what came back for b07 is this GPU's answer. Each is checked only by reading.
+A: All three pass every check here (runs b04, b01, b07). The balls are opaque, so the traversal finishes in its first call. On this GPU the first hit found was the nearest wherever a check looks. After the loop there is no candidate, so what came back for b07 is this GPU's answer. Each is checked only by reading.
 
 @nudge
 The query has run. What must you know about the committed intersection before you ask it for a distance or an index?
@@ -835,12 +865,12 @@ The object-to-world matrix has four columns. Which one is where the ball stands?
 
 ## Step 17 · How much the floor mirrors: Schlick's term {think sim=17}
 
-`floor.frag` again: the fixed share F0 becomes Schlick's Fresnel term, so the floor mirrors little where it is seen from
-above and much where it is seen at a slant, and its own colour is taken down by the same share.
+`floor.frag` again: the fixed share F0 becomes Schlick's Fresnel term. So the floor mirrors little where it is seen
+from above and much at a slant, and its own colour is taken down by the same share.
 
 **The maths, whole.** `F = F0 + (1 - F0)(1 - cos θ)^5` ([Lesson 38](lesson:38#step-2), Step 2): F0, 0.04, square on,
 rising steeply past 60 degrees towards 1 at a glancing angle. For a mirror, the light that reaches the eye comes along
-V mirrored about the normal, so the angle is between the normal and V: cos θ is N · V ([Lesson 38](lesson:38#step-3),
+V mirrored about the normal. So the angle is between the normal and V: cos θ is N · V ([Lesson 38](lesson:38#step-3),
 Step 3), kept from going below 0. What the floor mirrors it does not scatter: its own colour times (1 - F), plus the
 [[reflection]] times F ([Lesson 38](lesson:38#step-4), Step 4). At Step 16's point:
 
@@ -886,19 +916,26 @@ Which two vectors' dot product is the cosine, and what keeps it from going below
 ## Step 18 · Bevelled tiles: a normal map in tangent space {think sim=18}
 
 `floor.frag` again: each tile's edges are bevelled. A normal map, worked out from the tile coordinate, gives a normal in
-tangent space; a frame from the derivatives turns it into the world; and the turned normal n takes N's place in the
+tangent space. A frame from the derivatives turns it into the world. Then the turned normal n takes N's place in the
 [[reflection]], in Schlick's term and in the floor's own light.
 
 **The maths, whole.** In tangent space, x runs along u, y along v and z out of the floor. With f the `fract` of the
-tile coordinate: where f.x is below `kBevel`, 0.08, the normal leans by -`kSlope`, -0.6, in x; above 1 - `kBevel`, by
-+`kSlope`; else 0; y the same from f.y; z 1; the three made of length 1. Each bevel leans out, towards the tile's edge.
+tile coordinate:
+
+- where f.x is below `kBevel`, 0.08, the normal leans by -`kSlope`, -0.6, in x; above 1 - `kBevel`, by +`kSlope`;
+  else 0;
+- y the same from f.y;
+- z 1;
+- the three made of length 1.
+
+Each bevel leans out, towards the tile's edge.
 
 The frame ([Lesson 33](lesson:33#step-5), Step 5): from one pixel to the next the point [[moves]] by `dFdx` and `dFdy`
-of the world position, and the coordinate by `dFdx` and `dFdy` of uv: two equations for dP/du and dP/dv, solved with
-their determinant. T is dP/du with its part along N taken away, made of length 1. B is `cross(N, T)` or its opposite,
-the one that points the way v grows ([Lesson 33](lesson:33#step-6), Step 6). On this floor u grows along +x and v along
-+z, towards the eye, and `cross(N, T)` points to -z: B is turned round. Then n is `mat3(T, B, N)` times the map's
-normal, made of length 1. N is the floor's normal, (0, 1, 0). One bevel, near the tile's +v edge:
+of the world position, and the coordinate by `dFdx` and `dFdy` of uv. That gives two equations for dP/du and dP/dv,
+solved with their determinant. T is dP/du with its part along N taken away, made of length 1. B is `cross(N, T)` or
+its opposite, the one that points the way v grows ([Lesson 33](lesson:33#step-6), Step 6). On this floor u grows along
++x and v along +z, towards the eye, and `cross(N, T)` points to -z: B is turned round. Then n is `mat3(T, B, N)` times
+the map's normal, made of length 1. N is the floor's normal, (0, 1, 0). One bevel, near the tile's +v edge:
 
 ```
 glm::vec2 f{0.5f, 0.95f};                                         // fract(tile): halfway along u, near the +v edge
@@ -932,8 +969,11 @@ Only y and z count.
 @end
 
 **Write** `TileNormal` and the frame in `main`, with `kBevel` and `kSlope` as the README gives them. Its edge cases:
-each bevel leaning out; B turned round where it does not point the way dP/dv does; the columns in the order T, B, N;
-and n, not N, in the reflected direction, in F's cosine and in `Lit`.
+
+- each bevel leaning out;
+- B turned round where it does not point the way dP/dv does;
+- the columns in the order T, B, N;
+- n, not N, in the reflected direction, in F's cosine and in `Lit`.
 
 @byhand
 Q: B never turned round?
@@ -980,11 +1020,16 @@ lattices swing across the paving; take the bias off the paint and see which line
 the floor, and the floor turns into a mirror as Schlick's term climbs.
 
 @box At work
-Ray queries are how a rasterising renderer adds traced effects without a ray tracing [[pipeline]]: a shadow query per
-light in the lighting pass, a [[reflection]] ray from a glossy floor, a few short ambient occlusion rays per pixel, a
-visibility test for a game's logic. They need the same acceleration structures, built and kept up to date; what they
-save is the [[pipeline]] and its binding table, and their cost is the traversal, paid in the shader that asks, by every
-fragment that asks, including those a later draw will cover.
+Ray queries are how a rasterising renderer adds traced effects without a ray tracing [[pipeline]]:
+
+- a shadow query per light in the lighting pass;
+- a [[reflection]] ray from a glossy floor;
+- a few short ambient occlusion rays per pixel;
+- a visibility test for a game's logic.
+
+They need the same acceleration structures, built and kept up to date. What they save is the [[pipeline]] and its
+binding table. Their cost is the traversal, paid in the shader that asks, by every fragment that asks, including those
+a later draw will cover.
 @end
 
 # Where this shows up next

@@ -20,7 +20,7 @@ Two apps about the samples of a pixel, on your framework, and `RunApps` checks b
 keep only some of every pixel's samples, so that no sort is needed. App B: a hedge of grass that fades with alpha to
 coverage where a cut-out hedge vanishes. Measured first, in a small frame of plain Vulkan: what a sample mask keeps.
 
-**Time:** about three and a half hours: ten minutes of warm-up, forty of reading with measurements, then eight steps
+**Time:** about three and a half hours. Ten minutes of warm-up, forty of reading with measurements, then eight steps
 over two apps, each run.
 
 @figure route
@@ -72,8 +72,12 @@ depth test, not the order. Step 4 draws the plane first and gets the same pictur
 
 Drawn with validation layer 1.4.357 on the course's GPU, lavapipe (`renders/limits.out`), by `renders/measure105.cpp`,
 which `renders/make.py` builds and runs on `renders/layers.bin`, the frame's three triangles. For each version of the
-foliage's shader: six pixels' colours, how many pixels differ from the lesson's frame, how many are *mixed* (neither
-leaf nor plane), and the fragment shader's runs:
+foliage's shader:
+
+- six pixels' colours;
+- how many pixels differ from the lesson's frame;
+- how many are *mixed* (neither leaf nor plane);
+- the fragment shader's runs.
 
 @terminal renders/make.out 1-11
 
@@ -108,9 +112,9 @@ sample, kept or not. Drawn the other way round, the plane first, the picture is 
 The counts are from a pipeline statistics query ([Lesson 81](lesson:81)). With the plane first, 5822 runs at four
 samples and 5692 at one (items 8 and 9): about one a pixel for each triangle that covers it. Run once a sample, it would
 have run 16384 times for the plane alone, which covers all four samples of 4096 pixels. So the course's GPU ran the
-fragment shader once a pixel, not once a sample. Drawn as the lesson draws, foliage first, the frame took 5268 (item 1):
-554 fewer: arithmetic. That is consistent with the plane's fragments failing the depth test before the shader ran, where
-the foliage had already kept all four samples, nearer; no run here shows that cause. These counts are this GPU's:
+fragment shader once a pixel, not once a sample. Drawn as the lesson draws, foliage first, the frame took 5268
+(item 1), 554 fewer by arithmetic. That is consistent with the plane's fragments failing the depth test before the
+shader ran, where the foliage had already kept all four samples, nearer; no run here shows that cause. These counts are this GPU's:
 statistics are counted differently from one device to the next ([Lesson 97](lesson:97#step-2), Step 2, quotes the
 specification).
 @end
@@ -132,8 +136,11 @@ coverage, fades into a haze. One [[pipeline]] draws both: alpha to coverage is i
 ([Lesson 100](lesson:100)), set at draw time.
 
 App B's checks read the picture at a *gap* between blades (alpha 0), at a blade's thin *tip* (alpha below 0.5, not
-0), and over boxes: at each hedge's *far end*, down the path, the box's mean brightness; at the right hedge's far end
-and middle, its *spread*, how much the brightness varies from pixel to pixel (its standard deviation).
+0), and over boxes:
+
+- at each hedge's *far end*, down the path, the box's mean brightness;
+- at the right hedge's far end and middle, its *spread*, how much the brightness varies from pixel to pixel (its
+  standard deviation).
 
 ## Step 6 · Measured: how a mistake shows {background}
 
@@ -239,9 +246,9 @@ it, has the same sample count.
 and (-1, 3) at depth 1, no vertex buffer, no depth test, no culling; `backdrop.frag` colours the checker.
 
 The frame: `TransitionImage` ([Lesson 26](lesson:26#step-14), Step 14) takes the colour image and the target to
-`COLOR_ATTACHMENT_OPTIMAL`, the depth image to `DEPTH_ATTACHMENT_OPTIMAL`; `MakeResolvingColorAttachment`
-([Lesson 45](lesson:45#step-15), Step 15) averages the colour into the target; the depth is cleared to 1.0, not
-stored; then the target goes to `FinalLayout()`.
+`COLOR_ATTACHMENT_OPTIMAL`, the depth image to `DEPTH_ATTACHMENT_OPTIMAL`. `MakeResolvingColorAttachment`
+([Lesson 45](lesson:45#step-15), Step 15) averages the colour into the target. The depth is cleared to 1.0, not
+stored. Then the target goes to `FinalLayout()`.
 
 @byhand
 Q: Which colour is pixel (40, 72)?
@@ -341,10 +348,13 @@ Pixel 256 is the middle, 0.
 of `gl_SampleMask`, and the colour with alpha 1. Edge cases: `gl_FragCoord` is the pixel's centre, so make it whole
 before mod 2; kept 0 is the mask 0, kept 4 is 1111; no `discard`, no `demote`.
 
-In `Stipple.cpp`, as the README gives them: the struct `Pane` and the three panes in the half's clip space (the last
-question); a `Setup` step `"stippled panes"` whose [[pipeline]] has the depth test `LESS` with writes; and
-`DrawPanes(cb, pipeline, top)`, which draws the panes into the half from row `top`. The frame calls it after the
-backdrop.
+In `Stipple.cpp`, as the README gives them:
+
+- the struct `Pane` and the three panes in the half's clip space (the last question);
+- a `Setup` step `"stippled panes"` whose [[pipeline]] has the depth test `LESS` with writes;
+- `DrawPanes(cb, pipeline, top)`, which draws the panes into the half from row `top`.
+
+The frame calls it after the backdrop.
 
 @byhand
 Q: `round(alpha * 4.0)`, with no `floor` and no threshold?
@@ -371,8 +381,8 @@ The three panes go into the lower half. What must be set before the first draw, 
 
 ## Step 10 · Each pane its own samples {think sim=10}
 
-`stipple.frag` again, and nothing else: each pane's mask turned round inside its four bits so that it starts at the
-pane's first sample, the README's 2 for the ruby, 1 for the emerald and 0 for the sapphire.
+`stipple.frag` again, and nothing else: each pane's mask turned round inside its four bits to start at the pane's
+first sample. The README gives 2 for the ruby, 1 for the emerald and 0 for the sapphire.
 
 **The maths, whole.** After Step 9 every mask starts at sample 0. Where the emerald (0111) lies over the sapphire
 (0001 or 0011), the emerald keeps every sample the sapphire keeps, and wins: it is nearer. The sapphire is gone there.
@@ -557,12 +567,15 @@ float column = (clip.x / clip.w * 0.5f + 0.5f) * 512.f;         // 263.3: 7 pixe
 and `"hedges"`, the corners, the camera and the hedges' [[pipeline]]. Each frame draws, after the sky, the left hedge
 from corner 0 and the right one from corner 6, both cut out.
 
-The README's "The texture" and "The hedges' pipeline, and the frame" list each part. The tools are taught: a
-`HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19), `MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11), Step 11)
-and `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16) for the upload; `SamplerBuilder`
-([Lesson 26](lesson:26#step-24), Step 24); an allocator ([Lesson 30](lesson:30#step-17), Step 17), a set layout
-([Lesson 30](lesson:30#step-11), Step 11) and a write ([Lesson 31](lesson:31#step-11), Step 11) for the set. Edge case:
-write the upload's loop for several levels now (Step 14 adds them). `hedge.frag`, plumbing: `texture()` of the grass,
+The README's "The texture" and "The hedges' pipeline, and the frame" list each part. The tools are taught:
+
+- a `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19), `MakeBufferImageCopy` ([Lesson 48](lesson:48#step-11),
+  Step 11) and `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16) for the upload;
+- `SamplerBuilder` ([Lesson 26](lesson:26#step-24), Step 24);
+- an allocator ([Lesson 30](lesson:30#step-17), Step 17), a set layout ([Lesson 30](lesson:30#step-11), Step 11) and
+  a write ([Lesson 31](lesson:31#step-11), Step 11) for the set.
+
+Edge case: write the upload's loop for several levels now (Step 14 adds them). `hedge.frag`, plumbing: `texture()` of the grass,
 `discard` below alpha 0.5, else the texel.
 
 @byhand
@@ -606,8 +619,8 @@ std::vector<uint32_t> level{0xFF204D1Au, 0x00204D1Au, 0x00204D1Au, 0xFF204D1Au};
 std::vector<uint32_t> next = NextLevel(level, 2);                                   // one texel, 0x80204D1A: alpha 128
 ```
 
-**The contract.** `NextLevel(level, size)` returns the level of size / 2 by size / 2 whose texel (x, y) is the mean of
-the texels (2x, 2y), (2x + 1, 2y), (2x, 2y + 1) and (2x + 1, 2y + 1), each of the four bytes (sum + 2) / 4.
+**The contract.** `NextLevel(level, size)` returns the level of size / 2 by size / 2. Its texel (x, y) is the mean of
+the texels (2x, 2y), (2x + 1, 2y), (2x, 2y + 1) and (2x + 1, 2y + 1). Each of the four bytes is (sum + 2) / 4.
 `MakeGrass` makes all 8 levels, 128 down to 1.
 
 | Four alphas | The mean's alpha | Why |
@@ -654,7 +667,7 @@ The loop halves the size each round. After which level must the texels not be sh
 ## Step 15 · The right hedge: alpha to coverage, set at draw time {think sim=15}
 
 The right hedge drawn with alpha to coverage ([Lesson 45](lesson:45#step-7), Step 7), from the same [[pipeline]] as
-the cut-out left one: the alpha chooses how many samples a fragment covers; the GPU chooses which (the Deeper box).
+the cut-out left one. The alpha chooses how many samples a fragment covers; the GPU chooses which (the Deeper box).
 
 @figure coverage
 
@@ -686,9 +699,9 @@ alpha below 0.5, `discard`; else the texel, alpha and all. A gap, alpha 0, then 
 @details Deeper: which samples, and how many, on the course's GPU
 The specification (1.4.357, Multisample Coverage) leaves the pattern open: "No specific algorithm is specified", and
 "The algorithm may be different at different framebuffer coordinates". Lesson 45 measured the course's GPU covering
-one count in half the pixels and the next in the other half. How many, at the far end: the box (280, 240) to
-(300, 254) of the right hedge has a mean brightness of 0.8908 as sky (Step 14's run), 0.3543 as grass with every
-sample kept (run b01), and 0.760 in the finished picture (the reference app's, in App B's `expected.spec`):
+one count in half the pixels and the next in the other half. How many, at the far end? The box (280, 240) to
+(300, 254) of the right hedge has a mean brightness of 0.8908 as sky (Step 14's run) and 0.3543 as grass with every
+sample kept (run b01). It is 0.760 in the finished picture (the reference app's, in App B's `expected.spec`). That is
 (0.8908 - 0.760) / (0.8908 - 0.3543) = 0.24 of the way from sky to grass. The small levels' alpha is about 0.3, and
 the course's GPU keeps about a quarter of the samples for it.
 @end
@@ -737,30 +750,30 @@ After `BindPipeline`, which states must the tracker hear of before `CheckDraw` l
 RunApps.bat 105
 ```
 
-**Done when** both apps pass all five stages. In a window: `RunApps.bat 105a window` and `RunApps.bat 105b window`;
-both finished apps ran so here, each capture checked against its spec, the validation layer 1.4.357 on
+**Done when** both apps pass all five stages. In a window: `RunApps.bat 105a window` and `RunApps.bat 105b window`.
+Both finished apps ran so here, each capture checked against its spec, the validation layer 1.4.357 on
 (`renders/limits.out` names it) and no ERROR or hazard line in the log (`renders/window.out`):
 
 @terminal renders/window.out 1-12
 
 @details Deeper: what another GPU may do differently
-Two things here are the course's GPU's own, and no other GPU was run. Which samples alpha to coverage keeps is the
+Two things here belong to the course's GPU, and no other GPU was run. Which samples alpha to coverage keeps is the
 GPU's choice (Step 15), so App B's checks of the right hedge read means, spreads and one tip with a wider tolerance,
 not a sample pattern. And the four samples sit at Vulkan's standard places inside a pixel only on a GPU whose
 `standardSampleLocations` is `VK_TRUE`, as the course's is (`renders/limits.out`). App A's rim check, which counts the
 samples a 45-degree rim leaves inside, assumes it.
 @end
 
-Then play. App A: give the sapphire an alpha of 0.625 or 0.125 in the table and look at its dither at full size; set
+Then play. App A: give the sapphire an alpha of 0.625 or 0.125 in the table and look at its dither at full size. Set
 every pane's first sample to 0 and watch the sapphire vanish under the emerald. App B: `--seed 7` grows other grass;
 draw the right hedge with `cutout` 1 as well as alpha to coverage, and see which one wins.
 
 @box At work
-A renderer draws grass and leaves this way where it cannot sort them: alpha to coverage, switched on in the
+A renderer draws grass and leaves this way where it cannot sort them. It uses alpha to coverage, switched on in the
 [[pipeline]], or a sample mask written by hand, as App A does, to choose its own pattern of samples. Its fade has one
-level more than there are samples, five at four, which is why such renderers add a dither from one pixel to the next,
-as App A's 2 x 2 threshold does, or noise. The far end of App B's cut-out hedge shows what the small levels do to
-any cut-out; one remedy besides alpha to coverage, not measured here, scales each level's alpha so that the share of
+level more than there are samples, five at four. So such renderers add a dither from one pixel to the next, as
+App A's 2 x 2 threshold does, or noise. The far end of App B's cut-out hedge shows what the small levels do to any
+cut-out. One remedy besides alpha to coverage, not measured here, scales each level's alpha so that the share of
 texels above the threshold stays what it was at level 0.
 @end
 

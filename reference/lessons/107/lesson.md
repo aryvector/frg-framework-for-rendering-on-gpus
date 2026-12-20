@@ -16,16 +16,16 @@ Before you open a hint, say where a range that holds record 3 must end once reco
 
 @outcome
 Two apps that find what went wrong in work the GPU gave itself, on your framework, and `RunApps` checks both. App A
-culls a field of shapes and writes its own draw commands on the GPU, then inspects them where they are: a compute pass
-checks every command against three rules and writes a small report, drawn under the field; the same check is first
-proven on a test card of eight commands known to be wrong; and the commands are read back and put into words by
-Lesson 93's check. Run with `--mistake count`, the generator writes one bad count, and the report must find it. App B
+culls a field of shapes and writes its own draw commands on the GPU, then inspects them where they are. A compute pass
+checks every command against three rules and writes a small report, drawn under the field. The same check is first
+proven on a test card of eight commands known to be wrong. The commands are read back, and Lesson 93's check puts
+them into words. Run with `--mistake count`, the generator writes one bad count, and the report must find it. App B
 is a meadow of fireflies whose shader goes wrong at three pixels; the shader says so itself with `debugPrintfEXT`, and
-the app marks the pixels it was told of. Measured first, on the course's GPU: the check over eight commands against
-the same rules worked out on the CPU; the check with each of six mistakes; and the validation layer's debug printf
-over the same commands, alone and with synchronization validation beside it.
+the app marks the pixels it was told of. Measured first, on the course's GPU: the check over eight commands, against
+the same rules worked out on the CPU, and with each of six mistakes. Also measured: the validation layer's debug
+printf over the same commands, alone and with synchronization validation beside it.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then ten steps over two apps,
 each run.
 
 @figure route
@@ -56,15 +56,18 @@ verdict and for each rule, one invocation for each pixel.
 A test card: eight commands as a culling pass might leave them, a list of 20 in a buffer with room for 24, and 64
 objects (`renders/card.txt`; App A's README gives the same numbers). The four slots after the list hold
 0xFFFFFFFF, which names no object: what the buffer was filled with before the pass wrote its 20. The check in a compute
-pass writing an 8 by 4 report, and the same rules worked out on the CPU (a program run with validation layer 1.4.357
-on the course's GPU, lavapipe; everything it printed is in `renders/make.out`):
+pass writing an 8 by 4 report, and the same rules worked out on the CPU, in a program run with validation layer
+1.4.357 on the course's GPU, lavapipe. Everything it printed is in `renders/make.out`:
 
 @terminal renders/make.out 1-12
 
 The report and the CPU agree on all 32 pixels. Five commands fail: 1 and 7 share slots 5 and 6, 2 and 4 share 18 and 19,
-4 runs past the list, and 6 names object 70. Four commands are traps for a checker too eager: 0 ends at slot 4,
-exactly where command 1 starts; 2 ends exactly at the list's end; 3 is empty, starting past it; and 5 is empty, starting
-at slot 10, inside command 6's range.
+4 runs past the list, and 6 names object 70. Four commands are traps for a checker too eager:
+
+- 0 ends at slot 4, exactly where command 1 starts
+- 2 ends exactly at the list's end
+- 3 is empty, starting past it
+- 5 is empty, starting at slot 10, inside command 6's range.
 
 ## Step 3 · Measured: six mistakes {background}
 
@@ -74,26 +77,31 @@ The check changed one way at a time:
 
 @figure report
 
-Each mistake is a few pixels: with `<` for `<=`, command 2's range is a false alarm; with an empty draw's range checked,
-command 3 is; with each command compared only with its neighbours, both overlaps go unreported, since neither is between
-neighbours; with the [[ids]] compared with the list's size, 20, four commands are flagged, three of them wrongly.
+Each mistake is a few pixels:
+
+- with `<` for `<=`, command 2's range is a false alarm
+- with an empty draw's range checked, command 3 is
+- with each command compared only with its neighbours, both overlaps go unreported, since neither is between
+  neighbours
+- with the [[ids]] compared with the list's size, 20, four commands are flagged, three of them wrongly.
+
 With an empty draw tested for overlap like any other, commands 5 and 6 are flagged: an empty range that starts inside
-another passes "each starts before the other ends", and draws no slot. With the [[ids]] read to the range's end, command 4's are
-flagged: its last two slots are past the list, in the room that holds 0xFFFFFFFF. Only a check of the checker against
-rules worked out another way shows any of these: that is why App A carries the test card with it.
+another passes "each starts before the other ends", and draws no slot. With the [[ids]] read to the range's end,
+command 4's are flagged: its last two slots are past the list, in the room that holds 0xFFFFFFFF. Only a check of the
+checker against rules worked out another way shows any of these, so App A carries the test card with it.
 
 ## Step 4 · Measured: debug printf {background}
 
 A shader can also say what it sees in words. `debugPrintfEXT` is a GLSL function (the GLSL [[extension]]
 `GL_EXT_debug_printf`). It compiles to an instruction from a set SPIR-V calls non-semantic: it changes nothing the
-shader computes, and without the layer nothing reads it. The validation layer, when its **debug printf** is on, gives
-the shader a buffer of the layer's own to store each call's values in, reads it when the work has run, and hands each
-line to the program's messengers ([Lesson 10](lesson:10#step-24), Step 24).
+shader computes, and without the layer nothing reads it. When its **debug printf** is on, the validation layer gives
+the shader a buffer of the layer's own to store each call's values in. It reads the buffer when the work has run,
+and hands each line to the program's messengers ([Lesson 10](lesson:10#step-24), Step 24).
 
-The same check, with a `debugPrintfEXT` for each failing command; debug printf asked for in the instance's chain with
-`VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT`; a messenger that takes the information severity; then the same with
-synchronization validation asked for beside it (validation layer 1.4.357, heard by the program's own messenger, which
-returns `VK_FALSE`: the layer reports, and the call goes on):
+The same check, with a `debugPrintfEXT` for each failing command, debug printf asked for in the instance's chain with
+`VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT`, and a messenger that takes the information severity. Then the same
+with synchronization validation asked for beside it. The program's own messenger hears validation layer 1.4.357 and
+returns `VK_FALSE`, so the layer reports and the call goes on:
 
 @terminal renders/make.out 43-74
 
@@ -114,8 +122,8 @@ Three things matter to App B; the layer said the first two as the instance was m
   `VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT` switches printf on. App B sets it for itself (Step 15).
 
 The same variable set from outside, on App A run without its barrier to the check (run a13 of Step 18): printf on,
-and the framework's synchronization checks still report the missing barrier (the reference apps run by hand; everything
-they printed is in `renders/byhand.out`):
+and the framework's synchronization checks still report the missing barrier. That run used the reference apps, by hand;
+everything it printed is in `renders/byhand.out`:
 
 @terminal renders/byhand.out 45-58
 
@@ -137,13 +145,13 @@ pixels (run b03, Step 15). Print where something is wrong, not everywhere.
 
 ## Step 5 · Two apps: draws inspected, and fireflies {background}
 
-Work the CPU never issued goes wrong in two places: in what the GPU wrote for itself to read (draw commands, a list
-of [[instances]]), and in what a shader computed on the way to a pixel. The two apps take one each, and each uses the
-tool that fits.
+Work the CPU never issued goes wrong in two places: what the GPU wrote for itself to read (draw commands, a list of
+[[instances]]), and what a shader computed on the way to a pixel. The two apps take one each, and each uses the tool
+that fits.
 
 **App A, the draws inspected.** A field of 64 shapes on a grid, and a window over its middle. A compute pass, the
-generator, keeps the shapes whose bounds touch the window ([Lesson 85](lesson:85#step-2), Step 2's test) and writes one
-instanced draw command for each kind of shape, in three phases: count, prefix sum, place
+generator, keeps the shapes whose bounds touch the window ([Lesson 85](lesson:85#step-2), Step 2's test). It writes
+one instanced draw command for each kind of shape, in three phases: count, prefix sum, place
 ([Lesson 93](lesson:93#step-1), Step 1). One `vkCmdDrawIndirect` draws whatever it wrote. The commands, the list's size
 and the list itself sit in one buffer, the draws, laid out exactly as the test card: so the check can run over either.
 It runs over both, every frame:
@@ -151,7 +159,7 @@ It runs over both, every frame:
 @figure frame_a
 
 The test card is the checker's own test: its report is known (Step 2), and twelve of `RunApps`' checks read it. The
-live report is the check doing its job, and `RunApps` gives it something to find: it runs the app with
+live report is the check doing its job, and `RunApps` gives it something to find. It runs the app with
 `--mistake count`, which makes the generator write command 1 with one [[instance]] more than it counted.
 
 A frame later the CPU reads the draws back, and Lesson 93's `ValidateGeneratedDraws`
@@ -163,11 +171,10 @@ problem. The report is fast and on the GPU, every frame; the words come a frame 
 **App B, fireflies.** A meadow at night: 48 fireflies, and every pixel lit by all of them in one fragment shader.
 The fireflies are in no descriptor set: the shader is pushed their buffer's address and reads them through it
 ([Lesson 75](lesson:75#step-1), Step 1). Where a firefly sits exactly on a pixel's centre, the shader divides by a
-distance of 0, and on the course's GPU the pixel comes out black in the middle of the brightest light (Step 17). The
-CPU does not
-know which pixels: it never computed a distance. So the shader prints, only where the light it added is no number. The
-layer hands each line to the app's own messenger, and the next frame the app paints a marker round every pixel it was
-told of:
+distance of 0. On the course's GPU the pixel comes out black in the middle of the brightest light (Step 17). The CPU
+does not know which pixels: it never computed a distance. So the shader prints, only where the light it added is no
+number. The layer hands each line to the app's own messenger, and the next frame the app paints a marker round every
+pixel it was told of:
 
 @figure printf_path
 
@@ -182,17 +189,17 @@ Every run of this lesson is offscreen, as `RunApps` runs the apps; none opened a
 | `Apps/107a/Source/` (new) | `main.cpp`, `Inspector.hpp`, `Inspector.cpp`, `Shaders/check.comp`, `Shaders/generate.comp`, `Shaders/shape.vert`, `Shaders/shape.frag` | 7 to 12 |
 | `Apps/107b/Source/` (new) | `main.cpp`, `Fireflies.hpp`, `Fireflies.cpp`, `Shaders/meadow.vert`, `Shaders/meadow.frag` | 13 to 16 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). Each app is a class of yours in `namespace Apps`, derived from your framework's
-`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses,
-`ExecuteIteration` records and submits one frame, `Cleanup` gives back what the app made itself, and `main.cpp` is the
-one line that runs it. Each app also uses two older lessons, where it needs them:
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. Each app is a class of yours in `namespace Apps`, derived from your framework's
+`FRG::Framework::App` ([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses,
+`ExecuteIteration` records and submits one frame, and `Cleanup` gives back what the app made itself. `main.cpp` is the
+one line that runs it. Each app uses two older lessons:
 
-- App A uses [Lesson 93](lesson:93) (one instanced command a mesh, made on the GPU by count, prefix sum and place;
-  and `ValidateGeneratedDraws`, which says what is wrong with such draws) and [Lesson 85](lesson:85) (an object kept
-  when its bounds, a circle, touch the region).
-- App B uses [Lesson 75](lesson:75) (a buffer read through its address, pushed to the shader as a number) and
-  [Lesson 10](lesson:10) (a debug messenger: what it asks the layer for, its callback and user data, and its
+- App A uses [Lesson 93](lesson:93): one instanced command a mesh, made on the GPU by count, prefix sum and place;
+  and `ValidateGeneratedDraws`, which says what is wrong with such draws. It uses [Lesson 85](lesson:85) too: an
+  object kept when its bounds, a circle, touch the region.
+- App B uses [Lesson 75](lesson:75): a buffer read through its address, pushed to the shader as a number. It uses
+  [Lesson 10](lesson:10) too: a debug messenger (what it asks the layer for, its callback and user data, and its
   destruction before the instance goes).
 
 `RunApps.bat 107` runs both apps, App A and then App B, each through the five stages of [Lesson 56](lesson:56#step-6),
@@ -276,7 +283,7 @@ after its last. With ends like that each rule is one comparison:
 
 - the range: an empty command, `instanceCount` 0, keeps it; any other keeps it when its end is at most `listSize`;
 - the overlap: an empty command keeps it; any other breaks it when another command, not itself and not empty, shares a
-  slot with it: each one's `firstInstance` below the other's end. Every other command of the `commandCount` is asked,
+  slot with it (each one's `firstInstance` below the other's end). Every other command of the `commandCount` is asked,
   not only the neighbours;
 - the [[ids]]: each slot from `firstInstance` up to the smaller of the end and `listSize` holds a number below
   `objectCount`. The slots after the list are room, or past the buffer.
@@ -339,14 +346,23 @@ It stops at the smaller of the range's end and the list's size.
 min(22, 20) = 20: slots 18 and 19.
 @end
 
-**Write** `check.comp` with the README's two declarations, the image `report` at set 0, binding 0 (`rgba8`,
-`writeonly`, an `image2D`) and the block `Draws` at binding 1 (`std430`, `readonly`: four `uint`, then `uvec4 cmd[8]`,
-each vertexCount, instanceCount, firstVertex and firstInstance as `.x` to `.w`, then `uint instances[]`); version 450; a
-local size of 8 by 8; fine (0, 0.8, 0, 1), range (0.9, 0, 0, 1), overlap (0.9, 0.8, 0, 1) and [[ids]] (0.8, 0, 0.8, 1).
-Its edge cases: an empty command keeps the range and the overlap, wherever it starts; an empty other command shares
-nothing; an end equal to `listSize` is inside; two ranges that only touch share nothing; every other command is
-compared; the [[ids]] loop stops at the list's end; an invocation outside 8 by 4 returns; every pixel of the report is
-written, with one `imageStore`.
+**Write** `check.comp` with the README's two declarations:
+
+- the image `report` at set 0, binding 0 (`rgba8`, `writeonly`, an `image2D`)
+- the block `Draws` at binding 1 (`std430`, `readonly`: four `uint`, then `uvec4 cmd[8]`, each vertexCount,
+  instanceCount, firstVertex and firstInstance as `.x` to `.w`, then `uint instances[]`).
+
+Version 450, a local size of 8 by 8, and the colours: fine (0, 0.8, 0, 1), range (0.9, 0, 0, 1), overlap
+(0.9, 0.8, 0, 1) and [[ids]] (0.8, 0, 0.8, 1). Its edge cases:
+
+- an empty command keeps the range and the overlap, wherever it starts
+- an empty other command shares nothing
+- an end equal to `listSize` is inside
+- two ranges that only touch share nothing
+- every other command is compared
+- the [[ids]] loop stops at the list's end
+- an invocation outside 8 by 4 returns
+- every pixel of the report is written, with one `imageStore`.
 
 **The contract.** A step `"check"` makes the card's buffer, the 8 by 4 report, the check's set and its pipeline.
 Each frame, before the rendering, `RecordCheck` runs the check over a set; after it, `RecordReport` shows the report
@@ -354,12 +370,17 @@ under the field, 24 times larger, and the target ends in its `FinalLayout()`.
 
 `Draws<uint32_t Room>` in `Inspector.hpp` is the block as a C++ struct: four `uint32_t` (`commandCount`, `listSize`,
 `objectCount`, `pad`), eight `VkDrawIndirectCommand`, then `uint32_t instances[Room]`. The tools are older lessons':
-`HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19), `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19), a
-set layout ([Lesson 30](lesson:30#step-11), Step 11), an allocator ([Lesson 30](lesson:30#step-18), Step 18),
-`DescriptorWriter` ([Lesson 31](lesson:31#step-11), Step 11) and `ComputePipelineBuilder`
-([Lesson 55](lesson:55#step-13), Step 13). A shader stores to an image in `VK_IMAGE_LAYOUT_GENERAL`. `vkCmdBlitImage`
-copies a region of one image onto a region of another, of any size, scaling on the way with the filter it is given
-([Lesson 29](lesson:29#step-1), Step 1): it reads from `TRANSFER_SRC_OPTIMAL` and writes to `TRANSFER_DST_OPTIMAL`.
+
+- `HostBuffer` ([Lesson 15](lesson:15#step-19), Step 19)
+- `ImageBuilder` ([Lesson 26](lesson:26#step-19), Step 19)
+- a set layout ([Lesson 30](lesson:30#step-11), Step 11)
+- an allocator ([Lesson 30](lesson:30#step-18), Step 18)
+- `DescriptorWriter` ([Lesson 31](lesson:31#step-11), Step 11)
+- `ComputePipelineBuilder` ([Lesson 55](lesson:55#step-13), Step 13).
+
+A shader stores to an image in `VK_IMAGE_LAYOUT_GENERAL`. `vkCmdBlitImage` copies a region of one image onto a region
+of another, of any size, scaling on the way with the filter it is given ([Lesson 29](lesson:29#step-1), Step 1). It
+reads from `TRANSFER_SRC_OPTIMAL` and writes to `TRANSFER_DST_OPTIMAL`.
 
 @byhand
 Q: The range's end compared with `<`?
@@ -425,10 +446,11 @@ set of the two, and the generator's pipeline, dispatched first in every frame.
 
 **The maths, whole.** Object i is in column i % 8, row i / 8; its centre is (24 + 48 column, 24 + 48 row) in the
 field's pixels, its radius 21. Its mesh is 2, a pentagon, on the grid's outer ring, and otherwise entry
-(column + 2 row) % 4 of {0, 1, 3, 4}: so no pentagon is ever near the window, and the frame always has an empty command.
+(column + 2 row) % 4 of {0, 1, 3, 4}. So no pentagon is ever near the window, and the frame always has an empty
+command.
 
-The test is Lesson 85's: the window's nearest point to a centre is the centre clamped between the window's corners,
-(88, 88) and (296, 296); the object is visible when the distance between the two is at most its radius
+The test is Lesson 85's. The window's nearest point to a centre is the centre clamped between the window's corners,
+(88, 88) and (296, 296). The object is visible when the distance between the two is at most its radius
 ([Lesson 85](lesson:85#step-2), Step 2). Then Lesson 93's three phases, in one group of 64 invocations, one an object
 ([Lesson 93](lesson:93#step-1), Step 1):
 
@@ -436,8 +458,8 @@ The test is Lesson 85's: the window's nearest point to a centre is the centre cl
    visible object adds 1 to its mesh's count with `atomicAdd`.
 2. **Prefix sum**, after a second `barrier()`, by invocation 0 alone. Mesh m's first [[instance]] is the total of the
    counts before it, an exclusive prefix sum. It writes all five commands, the empty one too, so that command m is
-   always mesh m; a cursor for each mesh, starting at its first [[instance]]; and the header: 5 commands, the total as
-   the list's size, 64 objects.
+   always mesh m. It writes a cursor for each mesh, starting at its first [[instance]], and the header: 5 commands,
+   the total as the list's size, 64 objects.
 3. **Place**, after a third `barrier()`: every visible object takes the next slot of its mesh's range, the value
    `atomicAdd` of 1 on its mesh's cursor returns, and writes its own number there. Which object lands in which slot of
    a range, Vulkan does not say ([Lesson 93](lesson:93#step-2), Step 2); which objects a range holds, it does.
@@ -502,14 +524,24 @@ Column 4, row 3.
 (4 + 2 × 3) % 4 = 2, and entry 2 of {0, 1, 3, 4} is 3: a hexagon.
 @end
 
-**Write** `generate.comp` as the README gives it: version 450; a local size of 64; the structures
-`Object { vec2 centre; float radius; uint mesh; }` and `Command`, four `uint` in a draw command's order; the objects at
-set 0, binding 0, `readonly`; the draws at binding 1, `writeonly`, declared as the check's block but with
-`Command cmd[8]`; the push block, `vec2 lo; vec2 hi; uint mistake;`; the meshes' vertex counts 9, 12, 15, 18, 24 and
-first vertices 0, 9, 21, 36, 54. Its edge cases: the counts set to 0 before anything is added; all three `barrier()`
-outside any `if`, since every invocation of the group must reach each one; all five commands written, an empty one with
-a count of 0; mistake 1 changes command 1's count only, not its cursor; mistake 2 [[moves]] each first [[instance]] and
-its cursor; a slot never written keeps what the app put there.
+**Write** `generate.comp` as the README gives it:
+
+- version 450, a local size of 64
+- the structures `Object { vec2 centre; float radius; uint mesh; }` and `Command`, four `uint` in a draw command's
+  order
+- the objects at set 0, binding 0, `readonly`
+- the draws at binding 1, `writeonly`, declared as the check's block but with `Command cmd[8]`
+- the push block, `vec2 lo; vec2 hi; uint mistake;`
+- the meshes' vertex counts 9, 12, 15, 18, 24 and first vertices 0, 9, 21, 36, 54.
+
+Its edge cases:
+
+- the counts set to 0 before anything is added
+- all three `barrier()` outside any `if`, since every invocation of the group must reach each one
+- all five commands written, an empty one with a count of 0
+- mistake 1 changes command 1's count only, not its cursor
+- mistake 2 [[moves]] each first [[instance]] and its cursor
+- a slot never written keeps what the app put there.
 
 **The contract.** Three steps after `"check"`: `"objects"`, the 64 objects in a buffer; `"draws"`, the draws' buffer
 and a set of the two; `"generator"`, its pipeline. First in every frame, the generator is dispatched as one group,
@@ -537,12 +569,12 @@ A: Once Step 11 draws, the layer reports that it "was created with VK_BUFFER_USA
 Q: The list's room left at 0 instead of 0xFFFFFFFF?
 A: A slot never written would name object 0, which is one, so a range run on past its objects would read a real object. Checked only by reading: no run here made it.
 
-**Also required.** In `Inspector.hpp`, `Object` (a `glm::vec2` centre, a `float` radius, a `uint32_t` mesh: 16 bytes,
-as the shader's) and `Region` (two `glm::vec2`, the window's corners, and a `uint32_t` mistake: 20 bytes), each with a
-`static_assert` in the `.cpp`. The objects' buffer of storage usage. The draws' buffer a `Draws<64>` (400 bytes) all 0
-but its list, every slot `0xFFFFFFFFu`, of storage and indirect usage; its set layout two storage buffers for the
-compute and the vertex stages (Step 11's vertex shader reads both), its set from Step 8's allocator. The generator's
-push-constant range for the compute stage, `sizeof(Region)`.
+**Also required.** In `Inspector.hpp`, `Object` is a `glm::vec2` centre, a `float` radius and a `uint32_t` mesh,
+16 bytes, as the shader's. `Region` is two `glm::vec2`, the window's corners, and a `uint32_t` mistake, 20 bytes. Each
+has a `static_assert` in the `.cpp`. The objects' buffer of storage usage. The draws' buffer a `Draws<64>` (400 bytes)
+of storage and indirect usage, all 0 but its list, every slot `0xFFFFFFFFu`. Its set layout two storage buffers for
+the compute and the vertex stages (Step 11's vertex shader reads both); its set from Step 8's allocator. The
+generator's push-constant range for the compute stage, `sizeof(Region)`.
 
 **Write** `generate.comp`, `Object`, `Region`, the three steps and the dispatch.
 
@@ -586,7 +618,7 @@ report at binding 0, the generator's draws, whole, at binding 1. Each frame: a b
 and the checks, then the check over the card and over the live set; the live report shown from (280, 400).
 
 The check does not know whose commands it reads: its set says, and the pipeline stays bound while the set changes. The
-generator's dispatch stores to the draws and the check's loads from them: a barrier between the two makes the write
+generator's dispatch stores to the draws, and the check loads from them. A barrier between the two makes the write
 finish before the read starts, and what was written visible to it ([Lesson 68](lesson:68#step-1), Step 1).
 `RecordMemoryBarrier` ([Lesson 26](lesson:26#step-25), Step 25) goes from `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT` with
 `VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT` to the same stage with `VK_ACCESS_2_SHADER_STORAGE_READ_BIT`.
@@ -619,22 +651,23 @@ glm::vec2 clip = top / 192.f - 1.f;                           // (0.125, -0.234)
 size_t offset = offsetof(Inspector::Draws<64>, cmd);          // 16: the first command, past the header
 ```
 
-**The contract.** `shape.vert` finds [[instance]] `gl_InstanceIndex`'s object in the list, turns its mesh's position by
-the pushed turn (the other way for an odd object), and places it at the object's centre, scaled by its radius;
-`shape.frag` writes the colour it is handed. Each frame, inside the rendering, one `vkCmdDrawIndirect` draws the five
-commands in the field's viewport, and the barrier after the generator also reaches the draw's two reads.
+**The contract.** `shape.vert` finds [[instance]] `gl_InstanceIndex`'s object in the list. It turns its mesh's
+position by the pushed turn (the other way for an odd object), and places it at the object's centre, scaled by its
+radius. `shape.frag` writes the colour it is handed. Each frame, inside the rendering, one `vkCmdDrawIndirect` draws
+the five commands in the field's viewport, and the barrier after the generator also reaches the draw's two reads.
 
 `vkCmdDrawIndirect` reads its commands from a buffer when it runs ([Lesson 82](lesson:82#step-1), Step 1): here from the
 draws, from byte 16, five of them, 16 bytes apart. Each says how many vertices from where in the pool (the shape), and
 how many [[instances]] from where in the list (the objects). `gl_InstanceIndex` counts from the command's first
 [[instance]]: it is the slot, and the list says which object it is.
 
-The pool holds the five meshes one after another: mesh m is a fan of 3, 4, 5, 6 or 8 triangles, for each side k the
-centre (0, 0), corner k and corner k + 1, corner k at (sin a, -cos a) with a = 2 pi k / sides, so the first corner is
-straight up, y being down. Each vertex is a `Common::Vertex2DColour` in its mesh's colour (the README's five), so a
-shape's colour says which command drew it; `Common::Vertex2DColour::Layout()` gives the stride and each attribute for
-the pipeline. The framework's `SetViewportAndScissor` covers the whole target; the field is 384 by 384 from (64, 0), so
-the app sets that viewport and scissor itself, and a point of the field becomes clip space as point / 192 - 1.
+The pool holds the five meshes one after another. Mesh m is a fan of 3, 4, 5, 6 or 8 triangles, for each side k
+the centre (0, 0), corner k and corner k + 1. Corner k is at (sin a, -cos a) with a = 2 pi k / sides, so the first
+corner is straight up, y being down. Each vertex is a `Common::Vertex2DColour` in its mesh's colour (the README's
+five), so a shape's colour says which command drew it; `Common::Vertex2DColour::Layout()` gives the stride and each
+attribute for the pipeline. The framework's `SetViewportAndScissor` covers the whole target. The field is 384 by 384
+from (64, 0), so the app sets that viewport and scissor itself, and a point of the field becomes clip space as
+point / 192 - 1.
 
 The draw reads the draws twice: as commands, in the stage `DRAW_INDIRECT`, and as the list, in the vertex shader. So
 the barrier's destination becomes the compute stage, `VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT` and
@@ -653,8 +686,9 @@ Q: Frame 1's turn, 0.05 radians: does it move a pixel a check reads?
 A: No: under 3 degrees. Checked only by reading.
 
 **Also required.** `shape.vert` declares the objects and the draws at set 0, bindings 0 and 1, both `readonly`, as the
-other shaders do; a push block of one `float`, the turn, 0.05 times the frame's index; the position at location 0, the
-colour at 1 and out at 0. The shapes' pipeline has no culling and the scene's set layout. Checked by the picture.
+other shaders do. Its push block is one `float`, the turn, 0.05 times the frame's index; the position at location 0,
+the colour at 1 and out at 0. The shapes' pipeline has no culling and the scene's set layout. Checked by the
+picture.
 
 **Write** `shape.vert`, `shape.frag`, the steps `"pool"` and `"shapes"`, the barrier's new destinations, and the draw.
 
@@ -675,7 +709,7 @@ A rotation by a takes (x, y) to (cos a x - sin a y, sin a x + cos a y). Which ob
 
 ## Step 12 · The draws read back, and said in words {think sim=12}
 
-At the start of every frame but the first, the app reads the draws as the frame before left them, gives them to
+At the start of every frame but the first, the app reads the draws as the frame before left them. It gives them to
 Lesson 93's `ValidateGeneratedDraws`, logs what it lists, and lights a tile for each problem. By numbers:
 
 ```
@@ -687,8 +721,8 @@ std::vector<std::string> problems = GpuDriven::ValidateGeneratedDraws(draws, vis
 ```
 
 (`ReadOf` keeps the header's `commandCount` commands, at most 8, and its `listSize` slots, at most 64, in a
-`GeneratedDraws` of [Lesson 93](lesson:93#step-8), Step 8; `MeshOfEach()` is each object's mesh, and `Ranges()` the five
-meshes' places in the pool, each a `MeshRange`: 3 × sides vertices after the meshes before.)
+`GeneratedDraws` of [Lesson 93](lesson:93#step-8), Step 8. `MeshOfEach()` is each object's mesh, and `Ranges()` the
+five meshes' places in the pool, each a `MeshRange`: 3 × sides vertices after the meshes before.)
 
 **The contract.** `ReadBack` invalidates the draws, returning its error, copies their 400 bytes into a `Draws<64>`, and
 gives the header's commands and slots to `ValidateGeneratedDraws` with the CPU's visible objects, each object's mesh
@@ -696,15 +730,20 @@ and the five ranges. It logs `the draws read back: N problems`, then each, inden
 differs from the last; the tiles show it every frame.
 
 When the CPU may read is a chain of three. A fence says the work has run, not that its writes have reached the CPU
-([Lesson 16](lesson:16#step-4), Step 4): first a barrier from the generator's writes to the host,
-`RecordHostReadBarrier` ([Lesson 26](lesson:26#step-15), Step 15), after the generator's dispatch; then the fence, which
-the framework waits for after `ExecuteIteration` returns ([Lesson 37](lesson:37#step-19), Step 19); then, at the start
-of the next frame, `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) and the read from `MappedData()`. The tiles of
-frame 1 are frame 0's draws; the report of Step 10 is the same frame's. One waits for the GPU and says more, the other
-does not wait.
+([Lesson 16](lesson:16#step-4), Step 4):
+
+- first a barrier from the generator's writes to the host, `RecordHostReadBarrier`
+  ([Lesson 26](lesson:26#step-15), Step 15), after the generator's dispatch
+- then the fence, which the framework waits for after `ExecuteIteration` returns ([Lesson 37](lesson:37#step-19),
+  Step 19)
+- then, at the start of the next frame, `Invalidate` ([Lesson 16](lesson:16#step-13), Step 13) and the read from
+  `MappedData()`.
+
+The tiles of frame 1 are frame 0's draws; the report of Step 10 is the same frame's. One waits for the GPU and says
+more, the other does not wait.
 
 The tiles: for k from 0 to 7, a tile of 24 by 24 from (20, 72 + 32 k), painted with `vkCmdClearAttachments` inside the
-rendering, lit (`0xFFC94A`) when there are more than k problems, dark (`0x1F2A38`) otherwise.
+rendering. Tile k is lit (`0xFFC94A`) when there are more than k problems, dark (`0x1F2A38`) otherwise.
 
 @byhand
 Q: The list read to the end of its room, 64 slots?
@@ -743,7 +782,7 @@ Your list of problems is the same every frame. When should the log hear it?
 ## Step 13 · App B: the app, a device for addresses, and the fireflies {think sim=13}
 
 App B's first form: the class, the option `--seed`, a device on which a shader may read a buffer through its address,
-and the 48 fireflies in one buffer; each frame, for now, a night of one colour. The first firefly, by numbers:
+and the 48 fireflies in one buffer. Each frame, for now, is a night of one colour. The first firefly, by numbers:
 
 ```
 Common::CpuRandom random(110u);
@@ -757,29 +796,30 @@ VkDeviceAddress at = (first + 15u) / 16u * 16u;                     // 0x10010: 
 ```
 
 **The contract.** `Setup` runs `"device"`, with `bufferDeviceAddress` and `shaderInt64` required, then
-`"fireflies"`: the 48 fireflies of `--seed` (110) by the README's rule, in one host-visible buffer of storage and
-shader-device-address usage, 15 bytes larger than they are, written at its first address that is a multiple of 16,
-which the member keeps. Each frame clears the target to night, `0x03050B`, and submits once.
+`"fireflies"`: the 48 fireflies of `--seed` (110) by the README's rule. They go in one host-visible buffer of storage
+and shader-device-address usage, 15 bytes larger than they are, at its first address that is a multiple of 16, which
+the member keeps. Each frame clears the target to night, `0x03050B`, and submits once.
 
 `AddOption` ([Lesson 37](lesson:37#step-17), Step 17) declares `--seed` and writes it into a member before `Setup`.
 The device is [Lesson 75](lesson:75#step-8), Step 8's: `bufferDeviceAddress`, a member of
 `VkPhysicalDeviceVulkan12Features`, lets a buffer have an address, and `shaderInt64` lets the shader hold one, a 64-bit
-number. `Common::CpuRandom` gives the same numbers for the same seed on every machine; `Below(n)` is a whole number
+number. `Common::CpuRandom` gives the same numbers for the same seed on every machine. `Below(n)` is a whole number
 under n, and each call [[moves]] the generator on, so the four calls go in the README's order, x, y, colour, power, for
-one firefly before the next. A place is on a quarter-pixel grid; a pixel is shaded at its centre, its whole numbers
-plus a half, so a place whose two fractions are both .5 is a pixel's centre: firefly 17's, 42's and 47's with seed 110.
+one firefly before the next. A place is on a quarter-pixel grid. A pixel is shaded at its centre, its whole numbers
+plus a half. So a place whose two fractions are both .5 is a pixel's centre: with seed 110, those of fireflies 17, 42
+and 47.
 
 `Firefly` is a `glm::vec2` position, a `float` power, a `float` phase (0.37 k), a `glm::vec3` colour and a `float`
-unused: 32 bytes, as the shader's `std430` structure, where a `vec3` starts on a multiple of 16
+unused: 32 bytes, as the shader's `std430` structure. There a `vec3` starts on a multiple of 16
 ([Lesson 75](lesson:75#step-3), Step 3), and a structure is aligned as the most aligned of its members (the
-specification's `std430` rules): each firefly in the array starts on a multiple of 16 too. Run b20 below reads a
+specification's `std430` rules). So each firefly in the array starts on a multiple of 16 too. Run b20 below reads a
 `Firefly` of 28 bytes out of step.
 
 The buffer: `BufferBuilder` ([Lesson 15](lesson:15#step-10), Step 10), `GpuMemory::MemoryUsage::HostVisible`;
 `DeviceAddress()` ([Lesson 15](lesson:15#step-18), Step 18) asks the device where it is. The shader will say its
 fireflies are aligned to 16, and Vulkan does not promise that of a buffer's address
 ([Lesson 75](lesson:75#step-9), Step 9). So, as Lesson 75's pool does, the fireflies go at the first multiple of 16 in
-the buffer, and `Write` ([Lesson 15](lesson:15#step-15), Step 15) puts them at that address less the buffer's, 0 to 15
+the buffer. `Write` ([Lesson 15](lesson:15#step-15), Step 15) puts them at that address less the buffer's, 0 to 15
 bytes in. This GPU starts every such buffer on a multiple of 64: the fireflies are always 0 bytes in here.
 
 @byhand
@@ -792,7 +832,7 @@ A: Every firefly after the first is read out of step: 0 of 7 (run b20).
 Q: The buffer without shader-device-address usage?
 A: Your `DeviceAddress` refuses first and asks Vulkan nothing: `Setup` fails at `fireflies`, "this buffer was made without VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, so it has no device address", exit code 1 (run b21).
 Q: The fireflies at the buffer's own address, not rounded (b28), or written at byte 0 while the address is rounded (b29)?
-A: Both pass here, 7 of 7: the rounding skips 0 bytes on this GPU. Forced 4 bytes past a multiple of 64 (`renders/offset.out`: the app is told its buffer begins 4 bytes later), b29 reads every firefly from the wrong bytes, 0 of 7, and b28 still passes, read right 4 past a multiple of 16. The layer's GPU-assisted validation sees b28 there (Step 18's Deeper box).
+A: Both pass here, 7 of 7: the rounding skips 0 bytes on this GPU. Forced 4 bytes past a multiple of 64 (`renders/offset.out`: the app is told its buffer begins 4 bytes later), b29 reads every firefly from the wrong bytes, 0 of 7. There b28 still passes, read right 4 past a multiple of 16. The layer's GPU-assisted validation sees b28 there (Step 18's Deeper box).
 
 **Write** `main.cpp`, `Fireflies.hpp` and `Fireflies.cpp`: the class `Apps::Fireflies`, its public `Firefly` with a
 `static_assert` of 32 bytes, and the two steps.
@@ -816,14 +856,18 @@ Times 16 again, it is the first multiple of 16 at or above a.
 
 Two new shaders, `Shaders/meadow.vert` and `Shaders/meadow.frag`, and in the app their pipeline and one draw.
 
-**The maths, whole.** `meadow.vert` is plumbing: one triangle with corners (0, 0), (2, 0) and (0, 2) of a unit square,
-from `gl_VertexIndex` alone (x `(gl_VertexIndex << 1) & 2`, y `gl_VertexIndex & 2`), stretched to clip space as twice
-the corner minus 1, covers the target; the part outside is clipped.
+**The maths, whole.** `meadow.vert` is plumbing. One triangle covers the target: corners (0, 0), (2, 0) and (0, 2) of
+a unit square, from `gl_VertexIndex` alone (x `(gl_VertexIndex << 1) & 2`, y `gl_VertexIndex & 2`), stretched to clip
+space as twice the corner minus 1. The part outside is clipped.
 
 `meadow.frag` lights its pixel. Its place is `gl_FragCoord.xy`, the pixel's centre. The light starts as the night, the
-README's `mix` of two colours by the pixel's y over 512. Then for each firefly: d is the pixel's place minus the
-firefly's; r2 is d . d, the squared distance in pixels; the pulse is 0.7 + 0.3 sin(phase + 0.35 time), so each one
-breathes at its own moment; and the firefly adds colour × (power × pulse / r2): bright close by, falling off fast.
+README's `mix` of two colours by the pixel's y over 512. Then for each firefly:
+
+- d is the pixel's place minus the firefly's
+- r2 is d . d, the squared distance in pixels
+- the pulse is 0.7 + 0.3 sin(phase + 0.35 time), so each one breathes at its own moment
+- the firefly adds colour × (power × pulse / r2): bright close by, falling off fast.
+
 The sum can be far above 1 near a firefly; the colour written is light / (1 + light), nearly light itself when it is
 small and nearly 1 when it is large.
 
@@ -832,8 +876,8 @@ The fireflies are read through their address: the push block holds it as a `uint
 the number a [[reference]] ([Lesson 75](lesson:75#step-10), Step 10); stage 3's check looks for that conversion.
 
 Where it goes wrong: a firefly exactly on a pixel's centre makes r2 0, and power / 0 has no finite value. What it is,
-the GPU decides. On the course's GPU the light added is infinite, the colour written is infinity over infinity, which
-is no number at all, and it is stored as 0: a black pixel in the heart of the light, rgb(0, 0, 0) at each of the
+the GPU decides. On the course's GPU the light added is infinite; the colour written is infinity over infinity,
+which is no number. It is stored as 0: a black pixel in the heart of the light, rgb(0, 0, 0) at each of the
 three (`renders/byhand.out`, Step 17).
 
 @figure hot
@@ -891,13 +935,22 @@ d = (1, 0): 1. Only the pixel whose centre the firefly is on divides by 0.
 41 × 4 = 164 bytes: the spec's "The forty-second firefly keeps its colour" fails.
 @end
 
-**Write** `meadow.vert` and `meadow.frag` as the README gives them: version 450; the GLSL [[extensions]]
-`GL_EXT_buffer_reference` and `GL_EXT_shader_explicit_arithmetic_types_int64` required; the structure
-`Firefly` (a `vec2` position, a `float` power, a `float` phase, a `vec3` colour), declared before the block `Fireflies`
-(`buffer_reference`, `std430`, `buffer_reference_align = 16`, `readonly`, one unsized array of `Firefly`); the push
-block, `uint64_t` address, `uint` count, `float` time; one `vec4` output. Its edge cases: the light starts as the
-night; every firefly below the count adds its light; r2 is not guarded (the README's shader as it is: Step 15 finds
-where it fails, Step 16 fixes it); the colour is light / (1 + light), alpha 1.
+**Write** `meadow.vert` and `meadow.frag` as the README gives them:
+
+- version 450
+- the GLSL [[extensions]] `GL_EXT_buffer_reference` and `GL_EXT_shader_explicit_arithmetic_types_int64` required
+- the structure `Firefly` (a `vec2` position, a `float` power, a `float` phase, a `vec3` colour), declared before the
+  block `Fireflies` (`buffer_reference`, `std430`, `buffer_reference_align = 16`, `readonly`, one unsized array of
+  `Firefly`)
+- the push block, `uint64_t` address, `uint` count, `float` time
+- one `vec4` output.
+
+Its edge cases:
+
+- the light starts as the night
+- every firefly below the count adds its light
+- r2 is not guarded, as in the README's shader (Step 15 finds where it fails, Step 16 fixes it)
+- the colour is light / (1 + light), alpha 1.
 
 **The contract.** A step `"meadow"` makes the meadow's pipeline. Inside the rendering, each frame pushes the
 fireflies' address, 48 and the frame's index, and draws the one triangle.
@@ -910,7 +963,7 @@ A: The layer reports the pipeline, "shader [VK_SHADER_STAGE_FRAGMENT_BIT] is usi
 Q: A count of 47 pushed?
 A: The last firefly adds no light and prints no line: firefly 47's marker check fails, 6 of 7 (run b25).
 Q: The address pushed one firefly on, plus 32?
-A: Firefly 0's light is gone: 6 of 7 (run b27). The forty-eighth read is then the 32 bytes after the fireflies' 1536; only 15 spare bytes follow them, so part of that read is past the buffer: undefined, and the framework's messenger heard nothing of it here.
+A: Firefly 0's light is gone: 6 of 7 (run b27). The forty-eighth read is then the 32 bytes after the fireflies' 1536. Only 15 spare bytes follow them, so part of that read is past the buffer: undefined, and the framework's messenger heard nothing of it here.
 
 **Also required.** `Push` of a `VkDeviceAddress`, a `uint32_t` count and a `float` time, 16 bytes with a
 `static_assert`. The pipeline from `GraphicsPipelineBuilder` with the two shaders, the target's colour format, no
@@ -948,8 +1001,8 @@ y, a `uint32_t` firefly and a `float` r2, with a defaulted `==`.)
 
 **The contract.** `meadow.frag` prints `hot pixel (%d, %d): firefly %u, r2 = %f` only where the light a firefly adds
 has a component that is infinite or not a number. A step `"printf"`, before `"device"`, sets
-`VK_KHRONOS_VALIDATION_ENABLES` to `VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT`; a step `"messenger"`, after it,
-makes a messenger of the information severity and the validation type whose callback keeps each report in the app;
+`VK_KHRONOS_VALIDATION_ENABLES` to `VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT`. A step `"messenger"`, after it,
+makes a messenger of the information severity and the validation type whose callback keeps each report in the app.
 `Cleanup` destroys it. Each frame starts by logging the reports heard, when they differ from the last frame's, and
 moving them to the marked list.
 
@@ -963,12 +1016,13 @@ Step 14): so the variable is set in a step before `"device"`, for this process, 
 Step 17. They are warnings, not errors, and `RunApps` does not stop for them.
 
 The messenger is made on the same instance with `vkCreateDebugUtilsMessengerEXT`, as [Lesson 10](lesson:10#step-25),
-Step 25 made the first. The function is an extension's: it is looked up by name with `vkGetInstanceProcAddr`, and it is
-there only when the instance has `VK_EXT_debug_utils`, which `Instance().HasExtension` says; with `--validation off`
-it has not, and the app warns once and runs on, hearing nothing. The layer calls a plain function pointer, not a member
-of an object: the callback is a static member function with Vulkan's calling convention (`VKAPI_ATTR VkBool32
-VKAPI_CALL`), given the app's `this` as the messenger's user data. That pointer must stay valid as long as the
-messenger can call ([Lesson 10](lesson:10#step-9), Step 9): it does, since `Run` holds the app until after `Cleanup`.
+Step 25 made the first. The function is an extension's: it is looked up by name with `vkGetInstanceProcAddr`. It is
+there only when the instance has `VK_EXT_debug_utils`, which `Instance().HasExtension` says. With `--validation off`
+it has not, and the app warns once and runs on, hearing nothing. The layer calls a plain function pointer,
+not a member of an object: the callback is a static member function with Vulkan's calling convention
+(`VKAPI_ATTR VkBool32 VKAPI_CALL`), given the app's `this` as the messenger's user data. That pointer must stay valid
+as long as the messenger can call ([Lesson 10](lesson:10#step-9), Step 9): it does, since `Run` holds the app until
+after `Cleanup`.
 The callback returns `VK_FALSE`: a message is a report, not a veto ([Lesson 10](lesson:10#step-24), Step 24). The
 framework destroys the instance after `Cleanup` ([Lesson 37](lesson:37#step-21), Step 21), so `Cleanup` destroys the
 messenger, with `vkDestroyDebugUtilsMessengerEXT`, looked up the same way.
@@ -979,7 +1033,7 @@ r2 = 0` if it differs from the marked one, moves it there, and clears it.
 
 @byhand
 Q: A line for every firefly at every pixel?
-A: The layer's buffer filled first: 18 lines reached the app, none of the three hot pixels, and no marker: 4 of 7 (run b03; every line it printed is in `renders/log-b03-print-every-pixel.txt`). Which pixels' lines fit, the GPU's order of work decides.
+A: The layer's buffer filled first: 18 lines reached the app, none of the three hot pixels. No marker: 4 of 7 (run b03; every line it printed is in `renders/log-b03-print-every-pixel.txt`). Which pixels' lines fit, the GPU's order of work decides.
 Q: A line wherever r2 is below 1?
 A: Again 18 lines, of seven fireflies near a pixel's centre, firefly 27 among them, and none of the three hot ones: a marker at firefly 27, 3 of 7 (run b04).
 Q: No step `"printf"`? The variable set after `"device"`?
@@ -1037,7 +1091,7 @@ of the target gets one `vkCmdClearAttachments` of four rectangles in `0xFF2BD6`,
 fourth member, 1, and the shader's r2 is then never below 0.25.
 
 A marker is App A's tiles again: a frame of 17 by 17 pixels, 2 thick, centred on the reported pixel, which leaves the
-pixel and the light round it as the shader drew them; the right side is the left's at x + 7. A rectangle outside the
+pixel and the light round it as the shader drew them. The right side is the left's at x + 7. A rectangle outside the
 rendering's area is invalid, and a pixel within 8 of the target's edge would give one: such a marker is not drawn. The
 three lines said `r2 = 0`: nothing is wrong with the fireflies or the address; the shader must not divide by a distance
 of 0. The fix is one `max`, a floor of 0.25 under r2, the squared distance of half a pixel. `Push` gains a `uint32_t`
@@ -1080,36 +1134,38 @@ Apps\107a\Build\app.exe --frames 2 --mistake late
 Apps\107b\Build\app.exe --frames 2 --guard
 ```
 
-What each gave here (`renders/byhand.out`; App A with `--mistake count` comes first, then App A's two runs above,
-then Step 4's run, then App B: plain and with `--guard`, each with its three hot pixels' colours, and with
-`--validation off`):
+`renders/byhand.out` holds what each gave here. App A with `--mistake count` comes first, then App A's two runs above,
+then Step 4's run. Then App B, plain and with `--guard`, each with its three hot pixels' colours, and with
+`--validation off`:
 
 @terminal renders/byhand.out
 
 App A with no mistake: every tile of the live report green and no tile lit, so the three checks that expect the bad
-count found fail, as they should. With `late`, the generator's ranges each start one count late: the live report
-shows command 4 running past the list, Lesson 93's check lists 11 problems, and not one pixel of the field differs
+count found fail, as they should. With `late`, the generator's ranges each start one count late. The live report
+shows command 4 running past the list, and Lesson 93's check lists 11 problems; not one pixel of the field differs
 from the run with no mistake. Every draw read exactly the slots its objects were written to, eight slots further on
-than they should be: the picture cannot say it, and the commands do. App B plain: the three pixels black, rgb(0, 0, 0). With `--guard`: no line, no marker, and the
-three pixels as bright as their neighbours. With `--validation off`: nothing is heard, and the app says so once and
-runs on.
+than they should be: the picture cannot say it, and the commands do. App B plain: the three pixels black,
+rgb(0, 0, 0). With `--guard`: no line, no marker, and the three pixels as bright as their neighbours. With
+`--validation off`: nothing is heard, and the app says so once and runs on.
 
-Two things here are the course's GPU's own, and no other GPU was run: which hexagon App A's bad count draws twice (the
-order within a range is the GPU's), and what a division by 0 gives in App B's shader, so whether its three pixels are
-black and whether the shader's test for a number that is not finite sees them.
+Two things here are this GPU's own, and no other GPU was run:
+
+- which hexagon App A's bad count draws twice (the order within a range is the GPU's)
+- what a division by 0 gives in App B's shader, so whether its three pixels are black and whether the shader's test
+  for a number that is not finite sees them.
 
 @box At work
 A GPU-driven renderer keeps a check like App A's in its debug builds, between the pass that writes the commands and
-the draw that reads them, often writing its findings into a buffer the CPU reads a frame later. The report is read
-every frame; printf is switched on when the report has said which command to look at, since a line for every
-invocation of a large dispatch is more than anyone reads, and more than the layer's buffer holds.
+the draw that reads them. It often writes its findings into a buffer the CPU reads a frame later. The report
+is read every frame. Printf is switched on once the report has said which command to look at, since a line for every
+invocation of a large dispatch is more than anyone reads and the layer's buffer holds.
 @end
 
 ## Step 18 · Measured: what each mistake looks like {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the reference framework and
-validation layer 1.4.357 on the course's GPU (each mistake is a patch in `renders/variants/`; what each run printed is
-in `renders/appvariants.out`). When `RunApps` stops on your app, find what it says there. The build steps' By hand
+validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`; what each run printed is
+in `renders/appvariants.out`. When `RunApps` stops on your app, find what it says there. The build steps' By hand
 answers name each run; the table has all of them.
 
 @details Deeper: every run, by lesson
@@ -1177,21 +1233,21 @@ The lesson is the one each mistake belongs to: this lesson's (107), or an older 
 | b28 | 75 | the fireflies at the buffer's own address, not rounded up to a multiple of 16 | passes, 7 of 7 | none |
 | b29 | 75 | the fireflies written at the buffer's byte 0, the address the rounded one | passes, 7 of 7 | none |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4. Seven changes pass, each for a reason said where the code
-is written: a17 and b14 are checked only by reading; a40, a37, b08, b28 and b29 pass because of what this GPU and this
-layer are.
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+by a check of the picture, at stage 3, or at stage 4. Seven changes pass, each for a reason said where the code is
+written. Runs a17 and b14 are checked only by reading; a40, a37, b08, b28 and b29 pass because of what this GPU and
+this layer are.
 
 Two of them are seen by the layer's GPU-assisted validation, a tool that adds checks to the work the GPU itself runs,
 which `RunApps` does not switch on. Switched on by hand with `VK_LAYER_GPUAV_ENABLE=1` (everything it printed is in
 `renders/gpuav.out`), it reports a37's commands, each whose first [[instance]] is not 0, in each of the
-two frames, through the framework's messenger, and the run ends with exit code 1 though the picture passes:
+two frames, through the framework's messenger. The run ends with exit code 1 though the picture passes:
 
 @terminal renders/gpuav.out 1-17
 
 And with App B's address forced 4 bytes past a multiple of 64, as `renders/offset.out` forces it, it sees b28's loads,
-4 past a multiple of 16 where the shader says 16: `VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315`, at the line of
-`meadow.frag` that reads a firefly. The layer reports one message at most 10 times by default (its
+4 past a multiple of 16 where the shader says 16. It reports `VUID-RuntimeSpirv-PhysicalStorageBuffer64-06315`, at the
+line of `meadow.frag` that reads a firefly. The layer reports one message at most 10 times by default (its
 `duplicate_message_limit`), so the count of 10 is capped. With the fireflies rounded, it reports nothing:
 
 @terminal renders/gpuav.out 26-41
@@ -1202,8 +1258,8 @@ And with App B's address forced 4 bytes past a multiple of 64, as `renders/offse
 - [Lesson 108](lesson:108) is device lost, device fault and debug labels: names and labels that the layer's messages
   then show, and the GPU's own account of a fault. Its warm-up, fixit 107a, returns to Step 8's overlap test.
 - [Lesson 109](lesson:109) is the validation layer's other tools. It writes into your framework what App B did by
-  hand: `RequestLayerTools`, which sets the layer's environment variable for a plan of tools, and `LayerListener`, a
-  messenger that hands on each message's ID with its text.
+  hand. `RequestLayerTools` sets the layer's environment variable for a plan of tools; `LayerListener` is a messenger
+  that hands on each message's ID with its text.
 - [Lesson 111](lesson:111) sorts and batches after culling.
 - [Lesson 112](lesson:112) is verifying GPU-driven results: the list a culling pass wrote, checked against a
   reference you trust.

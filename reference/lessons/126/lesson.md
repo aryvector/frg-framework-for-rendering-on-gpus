@@ -16,12 +16,12 @@ you open a hint, say in which space `arrow.frag` decides where the shaft is cut.
 
 @outcome
 Two apps of yours on your framework, each made by compute shaders that ask ray queries, and `RunApps` checks both. App
-A is nine stones on a floor under an even sky: each pixel asks one query what it sees and sixteen short ones how much
-of the sky above that point is open, which is **ambient occlusion**. App B is a map of hills with a lamp hung among
-them: each texel asks whether the lamp is in sight, and the lit texels are counted a subgroup at a time. Measured
-first, with a program in plain Vulkan: one occlusion shader with each of its choices changed one at a time.
+A is nine stones on a floor under an even sky. Each pixel asks one query what it sees, and sixteen short ones how much
+of the sky above that point is open: **ambient occlusion**. App B is a map of hills with a lamp hung among them: each
+texel asks whether the lamp is in sight, and the lit texels are counted a subgroup at a time. Measured first, with a
+program in plain Vulkan: one occlusion shader with each of its choices changed one at a time.
 
-**Time:** about four and a half hours: ten minutes of warm-up, forty of reading with measurements, then thirteen steps
+**Time:** about four and a half hours. Ten minutes of warm-up, forty of reading with measurements, then thirteen steps
 over two apps, each run.
 
 @figure route
@@ -50,20 +50,20 @@ pixel and a filter that averages neighbours.
 @figure hemisphere
 
 The directions are **cosine-weighted**: more of them near the normal than near the floor, as light from an even sky
-arrives; a quarter lie within 30 degrees of the normal, against 13 per cent for an even spread (arithmetic). They are
+arrives. A quarter lie within 30 degrees of the normal, against 13 per cent for an even spread (arithmetic). They are
 **stratified**: ray `i` of 16 lies in its own sixteenth of one coordinate, ray 8 between 8/16 and 9/16, and in the
 other at a van der Corput number (Step 13). And they are **rotated** at each pixel by a hash of the pixel, so
 neighbouring pixels sample different directions.
 
 ## Step 2 · Measured: the frame, and the number of rays {background}
 
-The floor, a square 2.6 wide at z -0.6; Lesson 114's arrow, two geometries, scaled by 2 and [[moved]] to
-(0.3, 0.35, -0.5), 0.1 above it, and stored first in the top level, so that its place there, 0, is not its custom
-index, 1; 128 by 128; and for comparison the same frame from 1,024 rays a pixel. The shader holds Step 13's loop, so
-it and its program are not in your copy; what the program printed is in `renders/make.out`. It ran with the validation
-layer 1.4.357 on lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the course's software GPU. `layer: nothing` under a
-case means that the layer reported no error to this program's messenger, which listens to errors only. `open floor`
-counts the pixels that are exactly the grey of floor with every ray open, (153, 153, 153):
+The floor is a square 2.6 wide at z -0.6. Lesson 114's arrow, two geometries, is scaled by 2 and [[moved]] to
+(0.3, 0.35, -0.5), 0.1 above it. The arrow is stored first in the top level, so its place there, 0, is not its
+custom index, 1. The frame is 128 by 128; for comparison, the same frame from 1,024 rays a pixel. The shader holds
+Step 13's loop, so it and its program are not in your copy; what the program printed is in `renders/make.out`. It ran
+with the validation layer 1.4.357 on lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the course's software GPU.
+`layer: nothing` under a case means the layer reported no error to this program's messenger, which listens to errors
+only. `open floor` counts the pixels that are exactly the grey of floor with every ray open, (153, 153, 153):
 
 @terminal renders/make.out 1-10
 
@@ -75,10 +75,10 @@ pixel and channel, in steps of 1/255: 5.1 at 4 rays, 1.9 at 16, 0.6 at 64. Four 
 half that independent random rays would give, as stratified directions should; no case here measures unstratified ones.
 
 A single pixel near the arrow is an estimate, and [[moves]] with the directions. Over 56 rotations, its own and 55
-others (`renders/rotations.out`), the pixel (45, 54) came out 76, 86, 96 or 105 of 255 (on the floor red, green and
-blue are equal), against 92 from 1,024 rays; the head, the shaft, the open floor and the sky never changed. The middle
-line below is the spread, the standard deviation of brightness, of a square of floor away from the arrow, (72, 72) to
-(88, 88): at the radius 0.3, 0.0000 in every rotation; at a radius of 100 never 0, with 13 to 32 of its 256 pixels
+others (`renders/rotations.out`), the pixel (45, 54) came out 76, 86, 96 or 105 of 255, against 92 from 1,024 rays. On
+the floor red, green and blue are equal. The head, the shaft, the open floor and the sky never changed. The middle line
+below is the spread, the standard deviation of brightness, of a square of floor away from the arrow, (72, 72) to
+(88, 88). At the radius 0.3, 0.0000 in every rotation; at a radius of 100 never 0, with 13 to 32 of its 256 pixels
 darker than open floor's 153 (Step 4).
 
 @terminal renders/rotations.out 58-60
@@ -102,9 +102,9 @@ for 2.8 per cent of rotations.
 
 @image 126-tmin.png The occlusion rays with tmin 0: speckles over the floor and the arrow.
 
-With a least distance, `tmin`, of 0, an occlusion ray can count the [[surface]] it starts on as a hit: the hit point is
-the camera ray's eye plus its direction times the distance, on the [[surface]] to within a rounding, and the triangle
-under it is at distance 0. Open floor turned speckled, the arrow too, and the mean fell from 0.563 to 0.533. The layer
+With a least distance, `tmin`, of 0, an occlusion ray can count the [[surface]] it starts on as a hit. The hit point is
+the camera ray's eye plus its direction times the distance, on the [[surface]] to within a rounding. The triangle under
+it is at distance 0. Open floor turned speckled, the arrow too, and the mean fell from 0.563 to 0.533. The layer
 reported nothing (case 4): a ray that finds the [[surface]] it starts on is legal.
 
 ## Step 4 · Measured: three more choices {background}
@@ -113,8 +113,8 @@ reported nothing (case 4): a ray that finds the [[surface]] it starts on is lega
 
 @image 126-fixed.png,126-radius.png Left: the same four directions at every pixel. Right: a radius of 100.
 
-Without the rotation, every pixel shot the same four directions, and the darkening came out as sharp copies of the
-arrow, one a direction, instead of grain: the error from 1,024 rays rose from 5.1 to 6.4, and the mean barely [[moved]],
+Without the rotation, every pixel shot the same four directions. The darkening came out as sharp copies of the arrow,
+one a direction, instead of grain. The error from 1,024 rays rose from 5.1 to 6.4, and the mean barely [[moved]],
 0.560. A radius of 100 let rays from far across the floor reach the arrow: 9,392 pixels of open floor instead of 10,089.
 
 The camera's ray ended at its first hit gave the same frame here, with the arrow stored first and with the floor stored
@@ -136,7 +136,7 @@ Lessons 114 to 118's subject, and asking is this one's.
 **App A, pebbles in an even sky.** Nine round stones on a floor 24 across, one of them held 0.1 above it, in one top
 level of ten [[instances]] (Step 9). `ao.comp` does what Step 1 described, with three changes. A stone is round, so
 the hemisphere is about each point's own normal. The radius is 0.5, for stones of 0.13 to 0.6. And the answer is a
-count, 0 to 16, in one of four [[layers]], one a frame (Step 10); the picture is their mean: after four frames, 64
+count, 0 to 16, in one of four [[layers]], one a frame (Step 10). The picture is their mean: after four frames, 64
 rays a pixel at the cost of 16 a frame. A reduction (Step 14) adds every count into one number, and the picture is
 drawn as clay, with a bar along the bottom as long as the picture's mean openness.
 
@@ -150,9 +150,9 @@ texels are counted a subgroup at a time (Step 18), and a bar over the map's firs
 ## Step 6 · Measured: how a mistake shows {background}
 
 Each finished app was changed one way at a time and run as `RunApps` runs it, with the [[reference]] framework and the
-validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`; what each run printed is
-in `renders/appvariants.out`, without the Why and Hint paragraphs under a failed check, and with the lines of the app's
-log that hold an error, a warning or the layer's words. Each run's messenger is FRG's own, which logs what the layer
+validation layer 1.4.357 on the course's GPU. Each mistake is a patch in `renders/variants/`. What each run printed is
+in `renders/appvariants.out`, without the Why and Hint paragraphs under a failed check. The file also has the app's log lines
+with an error, a warning or the layer's words. Each run's messenger is FRG's own, which logs what the layer
 reports and lets the call go on. A run named a.. changes App A, b.. App B. A mistake shows in one of three ways:
 
 - **Stage 3** stops: the shader lacks an instruction the spec looks for, or does not compile.
@@ -239,15 +239,16 @@ The lesson is the one each mistake belongs to: this lesson's (126), or an older 
 @end
 
 @details Deeper: four of the mistakes, as RunApps captured them
-In App A, the same sixteen directions at every pixel and every frame: the darkening comes out as sharp, overlapping
-copies of each stone's shadow instead of grain (run a03); and the directions spread evenly over the hemisphere instead
-of cosine-weighted: the gap under the floating stone is lighter, since more rays leave sideways through it (run a13):
+In App A, with the same sixteen directions at every pixel and every frame, the darkening comes out as sharp,
+overlapping copies of each stone's shadow instead of grain (run a03). With the directions
+spread evenly over the hemisphere instead of cosine-weighted, the gap under the floating stone is lighter, since more
+rays leave sideways through it (run a13):
 
 @image 126-a03-no-rotation.png,126-a13-uniform-hemisphere.png Left: App A with no rotation (run a03). Right: with directions uniform over the hemisphere (run a13).
 
-In App B, the ray towards the lamp going on past it: two hillsides that face each other across the lamp each put the
-other in shadow, 454 texels in two patches, near texel (128, 100) and near (290, 174) (run b04;
-`renders/b04where.out`); and the group counts rounded down (run b20, Step 19):
+In App B, with the ray towards the lamp going on past it, two hillsides that face each other across the lamp each put
+the other in shadow. The shadow is 454 texels in two patches, near texel (128, 100) and near (290, 174) (run b04;
+`renders/b04where.out`). And the group counts rounded down (run b20, Step 19):
 
 @image 126-b04-shadow-past-lamp.png,126-b20-groups-rounded-down.png Left: App B with the ray towards the lamp going on to 100 (run b04): look near (128, 100), up and to the left of the lamp, and near (290, 174), down and to its right. Right: with the group counts rounded down (run b20): look at the right edge and the bottom edge.
 @end
@@ -261,13 +262,13 @@ other in shadow, 454 texels in two patches, near texel (128, 100) and near (290,
 | `Apps/126a/Source/` (new) | `main.cpp`, `Pebbles.hpp`, `Pebbles.cpp`, `Shaders/ao.comp`, `Shaders/clay.comp`, `Shaders/average.comp` | 8 to 14 |
 | `Apps/126b/Source/` (new) | `main.cpp`, `Beacon.hpp`, `Beacon.cpp`, `Shaders/visibility.comp`, `Shaders/bar.comp` | 15 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
 `expected.spec` (the checks). Both READMEs give their main shader's first lines, the bindings, push constants and
-constants the checks read the picture by; App B's also gives the terrain's height, since the checks read the map to the
+constants the checks read the picture by. App B's also gives the terrain's height, since the checks read the map to the
 texel.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Each app also uses two older lessons:
 
 - App A uses [Lesson 48](lesson:48) (an image of array [[layers]], and a view of each) and [Lesson 58](lesson:58) (a
@@ -310,7 +311,7 @@ types added to Vulkan, and a **feature** a switch inside one, off until the devi
 | `bufferDeviceAddress` of `VkPhysicalDeviceVulkan12Features` | feature | a build reads every input by its address |
 
 `RequireExtension` and `Require` of a `DeviceFeatureSet` ([Lesson 06](lesson:6#step-16), Step 16) ask for them, each
-returning the set; `ComputeOperations()` asks for a queue family that can dispatch, since every shader of both apps is
+returning the set. `ComputeOperations()` asks for a queue family that can dispatch, since every shader of both apps is
 a compute shader. `CreateDevice` ([Lesson 37](lesson:37#step-16), Step 16) chooses a GPU that has all of it and makes
 the device, or returns the error, which ends `Setup`.
 
@@ -324,9 +325,9 @@ A: Checked only by reading: no run here leaves them out.
 
 **Also required.** The class `Apps::Pebbles`, final, in `Source/Pebbles.hpp` and `Source/Pebbles.cpp`, `main.cpp`
 only running it. Drawing stays asked for, as it is by default: Step 12's blit needs a queue that draws
-(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). The target is in `UNDEFINED` at the start of every frame: transitioned
-([Lesson 26](lesson:26#step-14), Step 14) to `TRANSFER_DST_OPTIMAL` for `vkCmdClearColorImage`, which takes
-only that layout, `GENERAL` or a shared present one (`VUID-vkCmdClearColorImage-imageLayout-01394`), and to
+(`VUID-vkCmdBlitImage-commandBuffer-cmdpool`). The target is in `UNDEFINED` at the start of every frame. It is
+transitioned ([Lesson 26](lesson:26#step-14), Step 14) to `TRANSFER_DST_OPTIMAL` for `vkCmdClearColorImage`, which
+takes only that layout, `GENERAL` or a shared present one (`VUID-vkCmdClearColorImage-imageLayout-01394`), and to
 `FinalLayout()` after it.
 
 **Write** `main.cpp`, `Pebbles.hpp` and `Pebbles.cpp`.
@@ -350,8 +351,8 @@ call its setters, then move it into the function that keeps it.
 ## Step 9 · Two meshes, ten instances {think sim=9}
 
 A step of `Setup`, `"scene"`, builds what the rays will ask: two bottom levels, the floor and a stone, and one top
-level of ten [[instances]]. One stone is the unit sphere scaled by its radius and then [[moved]], so that it rests on
-the floor:
+level of ten [[instances]]. One stone is the unit sphere scaled by its radius and then [[moved]], so it rests on the
+floor:
 
 ```
 Common::Mesh sphere = Common::MakeSphere(1.f, 64u, 32u);   // 2145 vertices, 11904 indices: 3968 triangles
@@ -363,7 +364,7 @@ glm::vec3 lowest = glm::vec3(seventh * glm::vec4(0.f, -1.f, 0.f, 1.f));  // (1.4
 ```
 
 **The contract.** `"scene"` builds the floor, `Common::MakePlane(1, 1)`, and the stone, `Common::MakeSphere(1, 64,
-32)`, each into a bottom level of its own; then a top level of ten records: first the floor, scaled by 24, custom index
+32)`, each into a bottom level of its own. Then a top level of ten records: first the floor, scaled by 24, custom index
 0; then the nine stones of the README's table, in its order, custom index 1. It logs the top level's size. A mesh a
 build would refuse, or a record `MakeInstance` refuses, ends `Setup` with `InvalidArgument`; a build that fails comes
 back as it was.
@@ -448,23 +449,23 @@ the target's size, `R8G8B8A8_UNORM`, storage and transfer source; and the total,
 storage and transfer destination. Any failure comes back from `Setup` as it was.
 
 A storage image is used in `GENERAL`. The [[buffer]] is written and read every frame and never leaves it, so one
-transition in `Setup` is enough, recorded through `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16: it
-records into a command buffer of the pool given, submits, waits, and returns a `Result<void>`). The picture is an image
-of the app's own because with a window the target is a swapchain's image, made without storage usage
-([Lesson 37](lesson:37#step-16), Step 16): `clay.comp` writes the picture, and a blit copies it onto the target, as in
-Lesson 115. An `ImageBuilder` ([Lesson 26](lesson:26#step-16), Steps 16 and 19) describes an image setter by setter;
-its `Desc()` is the description `ImageView::Create` needs, and its `Build` returns a `Result` of an `Image`, whose own
-view sees all four [[layers]] as a 2D array.
+transition in `Setup` is enough. It is recorded through `ImmediateSubmit` ([Lesson 15](lesson:15#step-16), Step 16),
+which records into a command buffer of the pool given, submits, waits, and returns a `Result<void>`. The picture is an
+image of the app's own because with a window the target is a swapchain's image, made without storage usage
+([Lesson 37](lesson:37#step-16), Step 16). `clay.comp` writes the picture, and a blit copies it onto the target, as in
+Lesson 115. An `ImageBuilder` ([Lesson 26](lesson:26#step-16), Steps 16 and 19) describes an image setter by setter.
+Its `Desc()` is the description `ImageView::Create` needs. Its `Build` returns a `Result` of an `Image`, whose own view
+sees all four [[layers]] as a 2D array.
 
 @byhand
 Q: The [[buffer]] made with one layer?
 A: `ImageView::Create` refuses the view of layer 1, "the image view 'occlusion layer 1' breaks 2 rules", and `Setup` ends at step 3 of 5, `images`: exit code 1 (run a23).
 Q: The [[layers]]' views of type `VK_IMAGE_VIEW_TYPE_2D_ARRAY`?
-A: `ImageView::Create` accepts them, but `ao.comp` declares a `uimage2D`: at each frame's dispatch the layer reports "VkImageViewType is VK_IMAGE_VIEW_TYPE_2D_ARRAY but the OpTypeImage has (Dim = 2D) and (Arrayed = 0)", 4 errors in the 4 frames, and stage 4 stops (run a22).
+A: `ImageView::Create` accepts them, but `ao.comp` declares a `uimage2D`. At each frame's dispatch the layer reports "VkImageViewType is VK_IMAGE_VIEW_TYPE_2D_ARRAY but the OpTypeImage has (Dim = 2D) and (Arrayed = 0)", 4 errors in the 4 frames, and stage 4 stops (run a22).
 Q: Every layer's view made of layer 0?
 A: Each frame overwrites layer 0, [[layers]] 1 to 3 are never written, and the picture is wrong everywhere: 2 of 9 (run a20).
 Q: The [[buffer]] `R32_SFLOAT`? Never [[moved]] to `GENERAL`?
-A: The first: twice a frame, for binding 0 and for binding 2, the layer reports that the image "requires UINT component type, but bound descriptor format is VK_FORMAT_R32_SFLOAT": 8 errors in 4 frames (run a25). The second: at the first submit the layer reports that the command buffer expects each layer "to be in layout VK_IMAGE_LAYOUT_GENERAL" (run a26). Stage 4 stops on both.
+A: The first: twice a frame, for binding 0 and for binding 2, the layer reports that the image "requires UINT component type, but bound descriptor format is VK_FORMAT_R32_SFLOAT", 8 errors in 4 frames (run a25). The second: at the first submit the layer reports that the command buffer expects each layer "to be in layout VK_IMAGE_LAYOUT_GENERAL" (run a26). Stage 4 stops on both.
 
 **Also required.** The log line `the occlusion buffer: 4 layers of W x H counts`. A public constant `kLayers`, 4, which
 Step 12's sets use too. The picture's and the total's usages have no check of their own: checked only by reading.
@@ -490,13 +491,13 @@ The view of layer k: which two numbers of its subresource range does k decide?
 ## Step 11 · The shader: what each pixel sees {think sim=11}
 
 `Shaders/ao.comp`, new, in its first form: one invocation for each pixel sends the camera query, walked to the closest
-hit, and finds the hit point and its normal. Until Step 13 it stores a stand-in count, so you can see that the normals
+hit, and finds the hit point and its normal. Until Step 13 it stores a stand-in count, so you can see the normals
 are right before any occlusion ray is sent.
 
 **The maths, whole.** The camera is a pinhole at `kEye` looking at `kLookAt`, as in Lesson 115's App B
-([Lesson 115](lesson:115#step-16), Step 16): `forward` points from the eye to the point it looks at, `right` is
+([Lesson 115](lesson:115#step-16), Step 16). `forward` points from the eye to the point it looks at, `right` is
 across it and the world's up, and the camera's `up` is across those two. The pixel's centre, half a pixel in from its
-corner, over the size, times 2, less 1, runs from -1 to 1; its x is stretched by the aspect, width over height, and its
+corner, over the size, times 2, less 1, runs from -1 to 1. Its x is stretched by the aspect, width over height, and its
 y is subtracted, since rows run down. The direction is `forward` plus those two, each times `kTanHalf`, along `right`
 and `up`, normalised. The README gives each line.
 
@@ -524,10 +525,12 @@ uint32_t count = uint32_t(16.f * std::max(normal.y, 0.f) + 0.5f);               
 **The query's calls** (GLSL 4.60 with `GL_EXT_ray_query`, as in Lesson 115). A `rayQueryEXT` is a local variable;
 `rayQueryInitializeEXT(query, scene, flags, cullMask, origin, tMin, direction, tMax)` starts it; `rayQueryProceedEXT`
 walks it and returns false when the walk is over. Asked with a second argument `true`, of the committed intersection:
-`rayQueryGetIntersectionTypeEXT` is `gl_RayQueryCommittedIntersectionTriangleEXT` for a hit;
-`rayQueryGetIntersectionTEXT` the distance; `rayQueryGetIntersectionInstanceCustomIndexEXT` the custom index, an `int`;
-`rayQueryGetIntersectionObjectToWorldEXT` the [[instance]]'s transform as a `mat4x3`, four columns of three, so `[3]`
-is the fourth.
+
+- `rayQueryGetIntersectionTypeEXT` is `gl_RayQueryCommittedIntersectionTriangleEXT` for a hit;
+- `rayQueryGetIntersectionTEXT` the distance;
+- `rayQueryGetIntersectionInstanceCustomIndexEXT` the custom index, an `int`;
+- `rayQueryGetIntersectionObjectToWorldEXT` the [[instance]]'s transform as a `mat4x3`, four columns of three, so
+  `[3]` is the fourth.
 
 @question 0.9975 0.0001
 **Another pixel.** The picture is 400 wide. What is the screen x of pixel 399's centre?
@@ -555,13 +558,22 @@ The difference is (0.45, 0, 0); normalised, (1, 0, 0). Its y is 0, so 16 × 0 + 
 stone's side gets no overhead light.
 @end
 
-**Write** `ao.comp`: the README's first lines (version 460, `GL_EXT_ray_query`, this frame's layer at binding 0, the
-top level at binding 1, the push constants `frame` and `layers`) and its constants, local size 8 by 8, and `main` as
-the maths gives it, with the camera's query from `kEye`, least distance 0.001, greatest 100, `gl_RayFlagsOpaqueEXT`
-alone, cull mask 0xFF. Its edge cases: an invocation whose pixel is outside the image returns; the query walked until
-`rayQueryProceedEXT` returns false; a pixel whose query committed no triangle stores 16, all open, and returns before
-anything reads a hit that is not there; the normal chosen by the committed custom index, up for `kFloor`; one
-`imageStore` of the count as a `uvec4`.
+**Write** `ao.comp`:
+
+- the README's first lines (version 460, `GL_EXT_ray_query`, this frame's layer at binding 0, the top level at binding
+  1, the push constants `frame` and `layers`) and its constants;
+- local size 8 by 8;
+- `main` as the maths gives it, with the camera's query from `kEye`, least distance 0.001, greatest 100,
+  `gl_RayFlagsOpaqueEXT` alone, cull mask 0xFF.
+
+Its edge cases:
+
+- an invocation whose pixel is outside the image returns;
+- the query walked until `rayQueryProceedEXT` returns false;
+- a pixel whose query committed no triangle stores 16, all open, and returns before anything reads a hit that is not
+  there;
+- the normal chosen by the committed custom index, up for `kFloor`;
+- one `imageStore` of the count as a `uvec4`.
 
 @byhand
 Q: The camera's query flagged `gl_RayFlagsTerminateOnFirstHitEXT` as well?
@@ -569,7 +581,7 @@ A: On this GPU the floating stone's underside came out as the floor behind it, r
 Q: The query never walked: no `rayQueryProceedEXT` anywhere?
 A: Stage 3 stops: it looks for `OpRayQueryProceedKHR`, "Every ray query is walked through the scene" (run a08).
 Q: The floor told from a stone by the instance [[id]]? The stone's normal taken as up? Pointing in, towards the centre?
-A: Stage 3 stops on the first (run a11). The second: half of each hemisphere is inside the stone, the big stone's face comes out at 0.70, and "A stone's face is lit by its own normal" fails (run a09); the third fails it at 0.77 (run a10). Both show only once Step 13's rays count.
+A: Stage 3 stops on the first (run a11). The second: half of each hemisphere is inside the stone, the big stone's face comes out at 0.70, and "A stone's face is lit by its own normal" fails (run a09). The third fails it at 0.77 (run a10). Both show only once Step 13's rays count.
 Q: The committed intersection read without the test for a hit?
 A: All five stages pass (run a17): every pixel's ray meets the floor, as the trace showed for the top left. Checked only by reading.
 Q: `#version 450`?
@@ -589,7 +601,7 @@ The committed object-to-world matrix is four columns of three. Which column is w
 
 `Shaders/clay.comp`, new, and three things in `Pebbles`: the sets, two compute pipelines, and a frame that runs them.
 Frame f binds set f % 4, whose binding 0 is layer f % 4's view, so the shader writes that layer without knowing which
-it is; and it pushes how many [[layers]] hold an answer so far:
+it is. Frame f also pushes how many [[layers]] hold an answer so far:
 
 ```
 Pipelines::DispatchSize groups = Pipelines::DispatchFor({400u, 250u, 1u}, {8u, 8u, 1u});   // 50 x 32: 250 / 8 rounded up
@@ -601,13 +613,13 @@ glm::vec3 half = glm::mix(shade, light, 32.f / 64.f);              // (0.555, 0.
 ```
 
 **The contract.** `"sets"` makes one set layout of the README's five bindings, all for the compute stage, and four sets
-of it: set k has layer k's view at binding 0, and the same top level, [[buffer]], total and picture in the rest.
-`"pipelines"` builds `ao.comp`'s and `clay.comp`'s pipelines, each with 8 bytes of push constants. Each frame runs
+of it. Set k has layer k's view at binding 0, and the same top level, [[buffer]], total and picture in the rest.
+`"pipelines"` builds the pipelines of `ao.comp` and `clay.comp`, each with 8 bytes of push constants. Each frame runs
 `ao.comp`, a barrier, `clay.comp` into the picture, and blits the picture onto the target in place of Step 8's clear.
 
 `clay.comp` reads every layer written so far through the [[buffer]]'s own view, adds the counts, and mixes the dark clay
-towards the light one by that sum over 16 times the number of [[layers]]. Its bottom 10 rows are the bar: filled where
-the pixel's x plus 0.5 is below the mean openness times the width, the mean being the total over the width times the
+towards the light one by that sum over 16 times the number of [[layers]]. Its bottom 10 rows are the bar, filled where
+the pixel's x plus 0.5 is below the mean openness times the width. The mean is the total over the width times the
 height times 16 times the [[layers]]. Until Step 14 the total stays 0, so the bar is all track.
 
 @figure frame_a
@@ -658,19 +670,19 @@ One lambda can bind a pipeline, bind the frame's set, push the constants and dis
 ## Step 13 · The occlusion rays {think sim=13}
 
 `ao.comp` again: the stand-in becomes the number of open rays. Sixteen short ray queries leave the hit point in
-directions spread over the hemisphere about its normal, turned by a rotation of this pixel's and this frame's; a ray
+directions spread over the hemisphere about its normal, turned by a rotation of this pixel's and this frame's. A ray
 that meets nothing within 0.5 is open.
 
 @figure directions
 
-**The maths, whole.** Ray i of 16 starts as a point u of the unit square: across, (i + 0.5) / 16, its own sixteenth;
-down, i's 32 bits reversed and read as a fraction, its **radical inverse** (the van der Corput number of Step 1). Both
+**The maths, whole.** Ray i of 16 starts as a point u of the unit square: across, (i + 0.5) / 16, its own sixteenth.
+Down, i's 32 bits reversed and read as a fraction, its **radical inverse** (the van der Corput number of Step 1). Both
 are [[moved]] by the pixel's rotation and wrapped back into 0 to 1 by `fract`. Then the square becomes a direction about
-+z: r = the square root of u.x is how far out on a disc, the angle a whole turn times u.y, and the height above the disc
-the square root of 1 less u.x, which makes the length 1 and puts more rays near the normal: cosine-weighted.
++z: r = the square root of u.x is how far out on a disc, and the angle is a whole turn times u.y. The height above the
+disc is the square root of 1 less u.x, which makes the length 1 and puts more rays near the normal: cosine-weighted.
 
 A point's normal can point anywhere, so two more directions are made at right angles to it and to each other, a
-**basis**, `tangent` and `other`; a direction (a, b, c) about +z becomes a times `tangent`, plus b times `other`, plus c
+**basis**, `tangent` and `other`. A direction (a, b, c) about +z becomes a times `tangent`, plus b times `other`, plus c
 times the normal. The README's formula (Duff and others, 2017) has one special case, a
 sign. The rotation is two numbers from 0 to 1: the README's integer hash of sums of x, y and the frame, each times one
 over 2 to the 32. For the floor, ray 8, with no rotation:
@@ -690,10 +702,14 @@ glm::vec3 d = r * std::cos(phi) * tangent + r * std::sin(phi) * other + std::sqr
 // d: (0.673, 0.685, -0.279), length 1
 ```
 
-Each ray is a new query from the hit point, least distance `kTmin`, 0.001, so that it does not find the [[surface]] it
-starts on (Step 3); greatest `kRadius`, 0.5, so that only what is near counts; flags `gl_RayFlagsOpaqueEXT` and
-`gl_RayFlagsTerminateOnFirstHitEXT`: anything within the radius blocks it, so the first hit ends the walk. It is open
-if it commits nothing: `gl_RayQueryCommittedIntersectionNoneEXT`.
+Each ray is a new query from the hit point:
+
+- least distance `kTmin`, 0.001, so it does not find the [[surface]] it starts on (Step 3);
+- greatest `kRadius`, 0.5, so only what is near counts;
+- flags `gl_RayFlagsOpaqueEXT` and `gl_RayFlagsTerminateOnFirstHitEXT`: anything within the radius blocks it, so the
+  first hit ends the walk.
+
+It is open if it commits nothing: `gl_RayQueryCommittedIntersectionNoneEXT`.
 
 @question 0.177 0.001
 **The flattest ray.** Ray 15 of the floor, with no rotation. Its height above the floor, the normal's share?
@@ -721,11 +737,18 @@ Follow the README's three xor-shifts and two multiplies from 0.
 turned at all. In frame 1 its first number is 0.651.
 @end
 
-**Write** the occlusion rays in `ao.comp`, in place of the stand-in: the constants `kTmin` and `kRadius`, the
-README's `Hash` and a `Radical` of `bitfieldReverse` times one over 2 to the 32, the basis, the rotation and the
-sixteen rays as the maths gives them, and one `imageStore` of the count of open rays. Its edge cases: `uint` arithmetic
-wraps, as a hash wants; each ray is a new `rayQueryEXT`, started at the hit point, not the eye; each is walked until
-`rayQueryProceedEXT` returns false before its committed type is read.
+**Write** the occlusion rays in `ao.comp`, in place of the stand-in:
+
+- the constants `kTmin` and `kRadius`;
+- the README's `Hash` and a `Radical` of `bitfieldReverse` times one over 2 to the 32;
+- the basis, the rotation and the sixteen rays as the maths gives them;
+- one `imageStore` of the count of open rays.
+
+Its edge cases:
+
+- `uint` arithmetic wraps, as a hash wants;
+- each ray is a new `rayQueryEXT`, started at the hit point, not the eye;
+- each is walked until `rayQueryProceedEXT` returns false before its committed type is read.
 
 @byhand
 Q: Least distance 0? Started from the eye?
@@ -737,9 +760,9 @@ A: The floor under the floating stone, whose sky is mostly the stone straight ab
 Q: No rotation? The rotation without the frame?
 A: The first: neighbouring pixels count the same rays blocked, and the region of "Each pixel turns its directions by its own rotation" is one even grey, spread 0.0000 (run a03). The second: the four [[layers]] alike, the grain of 16 rays, 0.0496 where the check allows 0.0385 (run a04).
 Q: Four rays a pixel? A hash in place of `bitfieldReverse`?
-A: The first: the grain of 16 rays over four frames, 0.0602, and the grain check fails (run a14). The second: more grain, a spread of 0.0371 where the app as written has 0.0252, inside the 0.0385 allowed: all five stages pass (run a15). Stratified rays are the better estimate, and no check holds the app to them: checked only by reading.
+A: The first: the grain of 16 rays over four frames, 0.0602, and the grain check fails (run a14). The second: more grain, a spread of 0.0371 where the app as written has 0.0252, inside the 0.0385 allowed. All five stages pass (run a15). Stratified rays are the better estimate, and no check holds the app to them: checked only by reading.
 Q: Without `gl_RayFlagsTerminateOnFirstHitEXT`? The query never walked?
-A: The first: all five stages pass (run a16), the same count after a longer walk: checked only by reading. The second: it commits nothing, every ray is open, and the picture is flat (run a07).
+A: The first: all five stages pass (run a16), the same count after a longer walk. Checked only by reading. The second: it commits nothing, every ray is open, and the picture is flat (run a07).
 
 @nudge
 The README's basis works for any normal. Work it out for the floor's (0, 1, 0) first: what are `tangent` and `other`?
@@ -753,8 +776,8 @@ Where in the loop does each ray's own `rayQueryEXT` live, so that no ray sees an
 
 ## Step 14 · The reduction, and the bar {think sim=14}
 
-`Shaders/average.comp`, new, its pipeline, and its place in the frame. One invocation a pixel, in groups of 16 by 16:
-each brings its pixel's counts over the [[layers]] written so far, a tree in shared memory adds the group's 256, and
+`Shaders/average.comp`, new, its pipeline, and its place in the frame. One invocation a pixel, in groups of 16 by 16.
+Each brings its pixel's counts over the [[layers]] written so far. A tree in shared memory adds the group's 256, and
 one invocation adds the group's sum to the total with `atomicAdd`. This is [Lesson 58](lesson:58#step-12)'s tree, with
 a sum where it kept the largest. The same tree on eight numbers, the last two past the edge:
 
@@ -772,7 +795,7 @@ Each frame clears the total to 0, runs the reduction after the trace, and `clay.
 barrier between each.
 
 On the GPU each step of the tree is done at once by all the invocations below the stride, and each step reads entries
-other invocations wrote: so a `barrier()` after the values are written, and one at the end of every step, outside the
+other invocations wrote. So a `barrier()` after the values are written, and one at the end of every step, outside the
 `if`, which every invocation of the group must reach ([Lesson 58](lesson:58#step-3), Step 3). 250 is not a multiple of
 16, so the last row of groups has invocations with no pixel: they cannot return early, and each brings 0, which changes
 no sum. Invocation 0 adds entry 0, the group's sum: 25 by 16 groups meet at the total, with no data race between
@@ -781,10 +804,15 @@ the groups arrive: at most 64 a pixel, 6,400,000 for the picture, far inside a `
 
 @figure tree
 
-Around it, in the frame: `vkCmdFillBuffer` writes 0 into the total each frame, since atomics only add; a barrier from
-that clear (`VK_PIPELINE_STAGE_2_CLEAR_BIT`, transfer write) to the shader's storage reads and writes; the reduction
-after Step 12's barrier, which now makes the layer readable to it; the same barrier again, from its writes to
-`clay.comp`'s reads. `SharedMemoryFits` ([Lesson 55](lesson:55#step-11), Step 11) checks the group's 1024 bytes
+Around it, in the frame:
+
+- `vkCmdFillBuffer` writes 0 into the total each frame, since atomics only add;
+- a barrier from that clear (`VK_PIPELINE_STAGE_2_CLEAR_BIT`, transfer write) to the shader's storage reads and
+  writes;
+- the reduction after Step 12's barrier, which now makes the layer readable to it;
+- the same barrier again, from its writes to `clay.comp`'s reads.
+
+`SharedMemoryFits` ([Lesson 55](lesson:55#step-11), Step 11) checks the group's 1024 bytes
 against the device first.
 
 @byhand
@@ -834,8 +862,8 @@ bool same = (three == wanted);                                        // no: a t
 ```
 
 **The contract.** The constructor declares `--lamp_x`, `--lamp_z` and `--lamp_height`, with the defaults -0.1, 0.15
-and 0.75. `Setup` runs `"device"`, as App A's, then `"subgroups"`: a GPU whose compute shaders have no subgroup
-operations, or lack basic and arithmetic among them, ends `Setup` with `NotSupported` and a sentence; otherwise the
+and 0.75. `Setup` runs `"device"`, as App A's, then `"subgroups"`. A GPU whose compute shaders have no subgroup
+operations, or lack basic and arithmetic among them, ends `Setup` with `NotSupported` and a sentence. Otherwise the
 subgroup size is kept and logged. Each frame clears the target to the night's colour, (0.08, 0.09, 0.14).
 
 The device answers through a **pNext chain**: `vkGetPhysicalDeviceProperties2` fills a `VkPhysicalDeviceProperties2`
@@ -886,7 +914,7 @@ float top = Height(1.5f, 0.8f);                // 0.930: the centre of the talle
 ```
 
 **The contract.** `"terrain"` builds the README's points and triangles, positions only, a stride of 12, into one bottom
-level, and one record of it with the identity transform into a top level; it logs the triangles and the bottom
+level, and one record of it with the identity transform into a top level. It logs the triangles and the bottom
 level's size. A mesh a build would refuse, or a refused record, ends `Setup` with `InvalidArgument`.
 
 It is App A's Step 9 with one mesh and one record. The terrain covers -4 to 4; the map covers -3.5 to 3.5 across and
@@ -905,12 +933,12 @@ Step 20 asks whether the lamp is in sight.
 
 @figure probes
 
-**The maths, whole.** The map is 7 wide, x from -3.5 to 3.5, so a texel's side t is 7 over the width, and the map is
+**The maths, whole.** The map is 7 wide, x from -3.5 to 3.5, so a texel's side t is 7 over the width. The map is
 centred on z = 0: texel (x, y)'s centre is (-3.5, -t times the height / 2) plus ((x, y) + 0.5) times t. A ray query
 from high above, (x, 10, z), straight down, (0, -1, 0), meets the ground first: the height is 10 less its committed
-distance. Two more queries, one texel on in x and one in z, give two more heights, hx and hz; the steps from the point
-to those two, (t, hx - h, 0) and (0, hz - h, t), lie along the ground, and their cross product, z step first, is at
-right angles to both: the normal, pointing up. The direction to the lamp, normalised, against the normal gives the
+distance. Two more queries, one texel on in x and one in z, give two more heights, hx and hz. The steps from the point
+to those two, (t, hx - h, 0) and (0, hz - h, t), lie along the ground. Their cross product, z step first, is at right
+angles to both: the normal, pointing up. The direction to the lamp, normalised, against the normal gives the
 cosine of how squarely the ground faces it. The colour is the height's tint, from the README's three colours, times
 0.45 plus 0.55 times that cosine, no lower than 0.
 
@@ -950,17 +978,26 @@ The ray starts at y = 10 and goes straight down.
 @hint
 The two steps are (t, 0, 0) and (0, 0, t). Their cross product, z step first.
 @worked
-(0, 0, t) × (t, 0, 0) = (0 × 0 - t × 0, t × t - 0 × 0, 0 × 0 - 0 × t) = (0, t², 0); normalised, (0, 1, 0): up. The
+(0, 0, t) × (t, 0, 0) = (0 × 0 - t × 0, t × t - 0 × 0, 0 × 0 - 0 × t) = (0, t², 0). Normalised, (0, 1, 0): up. The
 other order gives (0, -t², 0): down.
 @end
 
-**Write** `visibility.comp`: the README's first lines and constants, without the count's buffer and its extension
-(Step 18) and without `kTmin` and `kShadow` (Step 20); a function `Ground` that asks one query straight down from
-`kAbove`, least distance 0, greatest twice `kAbove`, `gl_RayFlagsOpaqueEXT`, cull mask 0xFF, and gives the height
-through an `out` parameter and whether there was ground as its result; and `main` as the maths gives it, with the
-README's contour line and lamp. Its edge cases: an invocation outside the map returns at once; each query walked until
-`rayQueryProceedEXT` returns false; a texel where any of the three queries finds no ground is black; a variable
-`seen`, 1 for now, that Steps 18 and 20 use; one `imageStore`, alpha 1.
+**Write** `visibility.comp`:
+
+- the README's first lines and constants, without the count's buffer and its extension (Step 18) and without `kTmin`
+  and `kShadow` (Step 20);
+- a function `Ground` that asks one query straight down from `kAbove`, least distance 0, greatest twice `kAbove`,
+  `gl_RayFlagsOpaqueEXT`, cull mask 0xFF. It gives the height through an `out` parameter, and whether there was
+  ground as its result;
+- `main` as the maths gives it, with the README's contour line and lamp.
+
+Its edge cases:
+
+- an invocation outside the map returns at once;
+- each query walked until `rayQueryProceedEXT` returns false;
+- a texel where any of the three queries finds no ground is black;
+- a variable `seen`, 1 for now, that Steps 18 and 20 use;
+- one `imageStore`, alpha 1.
 
 @byhand
 Q: The downward rays started at 0.5, below the hilltops?
@@ -1015,7 +1052,7 @@ texel is in exactly one subgroup, and each subgroup adds once.
 
 @byhand
 Q: `subgroupAdd` called inside the `if` of `subgroupElect`?
-A: Only the elected lane takes part, and the sum is its own 0 or 1: the count is 7,658, about an eighth, and the bar, read from the capture along row 4, is filled only through x = 29: 7 of 8 (run b13).
+A: Only the elected lane takes part, and the sum is its own 0 or 1. The count is 7,658, about an eighth, and the bar, read from the capture along row 4, is filled only through x = 29: 7 of 8 (run b13).
 Q: `subgroupInclusiveAdd` in place of `subgroupAdd`?
 A: The same, 7 of 8 (run b14): the elected lane is the first, whose inclusive sum is its own value.
 Q: Every lane adding the sum? No subgroup operation at all? `+=` in place of `atomicAdd`?
@@ -1052,14 +1089,15 @@ float filled = share * 420.f;                  // 242.6: the bar's pixels with x
 
 **The contract.** `"resources"` makes the map, the target's size, `R8G8B8A8_UNORM`, storage and transfer source; the
 count, one `uint32_t` of 0 in a `HostBuffer`, storage and transfer destination; and one set of the README's three
-bindings. `"pipelines"` builds `visibility.comp`'s and `bar.comp`'s, each with 16 bytes of push constants. Each frame:
-the count cleared, a barrier, the map, a barrier, the bar, the host-read barrier, the map blitted onto the target.
+bindings. `"pipelines"` builds the pipelines of `visibility.comp` and `bar.comp`, each with 16 bytes of push
+constants. Each frame: the count cleared, a barrier, the map, a barrier, the bar, the host-read barrier, the map
+blitted onto the target.
 `Cleanup` reads the count and logs it.
 
 @figure frame_b
 
 `DispatchFor` rounds up to 53 by 32 groups, and the 4 columns and 4 rows of invocations past the edge return
-([Lesson 56](lesson:56#step-4), Step 4): the terrain reaches past the map (Step 16), so they too would find ground and
+([Lesson 56](lesson:56#step-4), Step 4). The terrain reaches past the map (Step 16), so they too would find ground and
 be counted. The push constants are the lamp's x, height and z as a `glm::vec3`, then the texel's side: 16 bytes, the
 shader's `vec3` and `float` in the same order. `bar.comp` writes where `visibility.comp` wrote and reads what it
 counted: one barrier from the map's writes to the bar's reads and writes covers both. The count is cleared each frame
@@ -1070,11 +1108,11 @@ after the last frame's fence, `Cleanup` invalidates and reads it ([Lesson 16](le
 
 @byhand
 Q: The map's groups rounded down, 52 by 31?
-A: Columns 416 to 419 and rows 248 to 251 are never written and show whatever the map's memory held, "The last columns are traced" and "The last rows are traced" fail, and the count is short, 59,869 (run b20; Step 6 shows it).
+A: Columns 416 to 419 and rows 248 to 251 are never written and show whatever the map's memory held. "The last columns are traced" and "The last rows are traced" fail, and the count is short, 59,869 (run b20; Step 6 shows it).
 Q: The groups worked out for 16 by 16?
 A: A quarter of the map is written: 2 of 8 (run b23).
 Q: No test of the map's size in the shader?
-A: The picture is the same, since a store outside an image has no effect, but 1,330 invocations past the edge see the lamp and are counted, 62,474 in all, and the bar is filled through x = 247: "empty after it" fails (run b21).
+A: The picture is the same, since a store outside an image has no effect. But 1,330 invocations past the edge see the lamp and are counted, 62,474 in all, and the bar is filled through x = 247: "empty after it" fails (run b21).
 Q: The count never cleared? No barrier after the clear?
 A: The first: by the second frame the count is twice the lit texels, and the bar runs the whole width (run b17). The second: stage 4 stops on "READ_AFTER_WRITE hazard detected" (run b18).
 Q: The lamp pushed as (x, z, height)?
@@ -1083,7 +1121,7 @@ Q: No host-read barrier before `Cleanup` reads the count?
 A: Not run here. Lesson 58, Step 15 measured its app without it: all five stages passed, and the layer reported nothing (its run a15). The GPU's writes reach the host through a barrier to the host stage, the fence, then an invalidate (Lesson 16, Step 4): checked only by reading.
 
 **Also required.** `bar.comp` as the README gives it: version 450, local size 8 by 8, the map at binding 0, the count at
-binding 2 `readonly`, its two colours; an invocation outside the width or past row 7 returns. The log lines `the map:
+binding 2 `readonly`, its two colours. An invocation outside the width or past row 7 returns. The log lines `the map:
 W x H, X x Y groups of 8 x 8; the bar: X x Y` and `lit: N of M texels`. `Cleanup` also runs after a `Setup` that
 failed, before the count was made: it then returns `Ok()`.
 
@@ -1113,7 +1151,7 @@ colour, and it is not counted.
 **The maths, whole.** Is anything between this point and the lamp? The difference from the point to the lamp, `toLamp`,
 has a length, the **reach**; divided by it, it is the direction, of length 1. A ray from the point in that direction,
 ending at the reach, meets whatever is in the way. The ray must stop there: the lamp hangs at 0.75, below the tops of
-the two tallest hills, 0.93 and 0.82 high (`renders/b04where.out`), and a ray that went on past it could meet one of
+the two tallest hills, 0.93 and 0.82 high (`renders/b04where.out`). A ray that went on past it could meet one of
 them. Any hit will do, so `gl_RayFlagsTerminateOnFirstHitEXT` ends the walk at the first. A least distance of `kTmin`,
 0.001, keeps the ray from finding the triangle it starts on (Step 3). For texel (131, 101), on the hillside that faces
 the lamp:
@@ -1153,16 +1191,20 @@ Filled where x + 0.5 is below the share times 420.
 and x = 247, empty.
 @end
 
-**Write** the ray towards the lamp in `visibility.comp`, in place of the stand-in: the constants `kTmin` and `kShadow`
-as the README gives them, the reach and the direction, a `rayQueryEXT` from the ground point with least distance
-`kTmin`, greatest the reach, both flags, cull mask 0xFF, walked to the end; `seen` 1 if it committed nothing, else 0;
-the colour lit as before where `seen` is 1, else the tint times `kShadow`.
+**Write** the ray towards the lamp in `visibility.comp`, in place of the stand-in:
+
+- the constants `kTmin` and `kShadow` as the README gives them;
+- the reach and the direction;
+- a `rayQueryEXT` from the ground point with least distance `kTmin`, greatest the reach, both flags, cull mask 0xFF,
+  walked to the end;
+- `seen` 1 if it committed nothing, else 0;
+- the colour lit as before where `seen` is 1, else the tint times `kShadow`.
 
 @byhand
 Q: Least distance 0?
 A: Rays find the ground they leave, and lit ground turns shadowed in patches: the count falls to 30,574, 4 of 8 (run b03).
 Q: Greatest distance 100?
-A: The hillside that faces the lamp comes out shadowed: past the lamp, texel (131, 101)'s ray meets the ground at (1.27, 0.82, 0.78), on the hill whose top is at (1.5, 0.8), 2.84 from its start (`renders/b04where.out`). "A hillside facing the lamp sees it, past nothing" fails: 7 of 8 (run b04; Step 6 shows it).
+A: The hillside that faces the lamp comes out shadowed. Past the lamp, texel (131, 101)'s ray meets the ground at (1.27, 0.82, 0.78), on the hill whose top is at (1.5, 0.8), 2.84 from its start (`renders/b04where.out`). "A hillside facing the lamp sees it, past nothing" fails: 7 of 8 (run b04; Step 6 shows it).
 Q: The query never walked? Started from (x, 10, z), above the texel, where the downward ray did?
 A: The first commits nothing, every texel is lit, and the hill's shadow is gone (run b01). The second: nothing up there is in the way, the same (run b02). 6 of 8 on both.
 Q: Without `gl_RayFlagsTerminateOnFirstHitEXT`?
@@ -1188,9 +1230,9 @@ RunApps.bat 126
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
 course's [[reference]] framework in place of yours. In a window, `RunApps.bat 126a window` and `RunApps.bat 126b
-window`; both finished apps ran so here, on the course's GPU, each capture checked against its spec, with no validation
-error (validation layer 1.4.357, through the framework's own messenger; the last line of each run counts the error
-lines in its log; warnings are not counted):
+window`. Both finished apps ran so here, on the course's GPU, each capture checked against its spec, with no
+validation error (validation layer 1.4.357, through the framework's own messenger). The last line of each run counts
+the error lines in its log; warnings are not counted:
 
 @terminal renders/window.out
 
@@ -1205,9 +1247,9 @@ between the two hills on the right.
 
 @box At work
 Ray-traced ambient occlusion in a real renderer usually starts from the rasterised depth [[buffer]] rather than a camera
-ray, uses one to four rays a pixel, and hands the grain to a denoiser that averages across neighbours and across frames,
-as App A's four [[layers]] do in their plain way. A game bakes a visibility map like App B's once for a lamp that does
-not move.
+ray, and uses one to four rays a pixel. It hands the grain to a denoiser that averages across neighbours and across
+frames, as App A's four [[layers]] do in their plain way. A game bakes a visibility map like App B's once for a lamp
+that does not move.
 @end
 
 # Where this shows up next

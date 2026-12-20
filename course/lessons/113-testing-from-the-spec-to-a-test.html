@@ -79,13 +79,13 @@ appearance has to be counted.</p></details><details><summary>Answer</summary><pr
 
   PASS: your tests pass where they should, skip where they should, and catch every
   planted bug.</code></pre></div>
-<p>Tests written from the specification's rules: for each rule of one command, a case that breaks it and nothing else,
-and a case at its edge that must be allowed; then the validation layer as a second reader of the same rules, and a run
+<p>Tests written from the specification's rules. For each rule of one command, a case that breaks it and nothing else,
+and a case at its edge that must be allowed. Then the validation layer as a second reader of the same rules, and a run
 that shows where the results went. You write four tests of <code>QueryCopy</code>, a small check given to you that keeps the rules
-of <code>vkCmdCopyQueryPoolResults</code> before it records one. First, measured on the course's GPU (lavapipe, which runs on the
-CPU) with validation layer 1.4.357: what the layer reports for each rule broken, where it and the specification's
-words part, and every byte of three copies run. Then the judge runs your tests on the correct code and on fifteen
-planted bugs.</p>
+of <code>vkCmdCopyQueryPoolResults</code> before it records one. First, measurements on the course's GPU (lavapipe, which runs on
+the CPU) with validation layer 1.4.357. They show what the layer reports for each rule broken, where it and the
+specification's words part, and every byte of three copies run. Then the judge runs your tests on the correct code and
+on fifteen planted bugs.</p>
 <p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests,
 each judged.</p>
 <div class="fig"><!-- diagram:l113-route -->
@@ -253,7 +253,7 @@ Step 4 reads.)</p>
 the pool's type and size, the queries, the buffer's size and usage, the offset, the stride and the flags.
 <code>QueryCopyProblems</code> lists the rules it breaks, each ending with its VUID in parentheses; <code>QueryCopyEnd</code> says where
 its results end; <code>RecordQueryCopy</code> records the copy only when nothing is broken. It keeps nine rules, not eleven: its
-header lists the stride with the offset under 00822 and 00823, and checks a stride's alignment even for one query,
+header lists the stride with the offset under 00822 and 00823. It checks a stride's alignment even for one query,
 where 12254 and 12255 ask it only for more than one. No copy in this lesson has one query and a stride out of line,
 so its tests never see that; Step 11 is where the two numberings meet.</p>
 <p><strong>One rule, two tests.</strong> A test that breaks a rule, and only it, finds a rule left out or named wrongly. A test on the
@@ -385,10 +385,15 @@ the text. Step 11 reads it there.</p>
   VK_QUERY_RESULT_PARTIAL_BIT, on an occlusion pool
     the layer: nothing</code></pre>
 <p>Two rules broken at once gave two VUIDs. A test that broke both and asked only that something be reported would pass
-on a check that kept one and forgot the other: that is why each case breaks one rule.</p>
-<p>At the edges, the layer said nothing where a rule allows exactly what was asked: the pool's last query, one query with
-a stride of 0, no queries at an aligned offset, <code>VK_QUERY_RESULT_PARTIAL_BIT</code> on an occlusion pool (09439 refuses it
-only on a timestamp pool). But it reported 00824 for the buffer of 96 bytes, which holds the copy's results exactly,
+on a check that kept one and forgot the other. So each case breaks one rule.</p>
+<p>At the edges, the layer said nothing where a rule allows exactly what was asked:</p>
+<ul>
+<li>the pool's last query;</li>
+<li>one query with a stride of 0;</li>
+<li>no queries at an aligned offset;</li>
+<li><code>VK_QUERY_RESULT_PARTIAL_BIT</code> on an occlusion pool (09439 refuses it only on a timestamp pool).</li>
+</ul>
+<p>But it reported 00824 for the buffer of 96 bytes, which holds the copy's results exactly,
 and for the 32-bit copy's 48 bytes, which do too. Step 4 is about that.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: where the layer and the specification part</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
@@ -410,12 +415,13 @@ and for the 32-bit copy's 48 bytes, which do too. Step 4 is about that.</p>
 <p>The layer says what it counts: "storage required (104) equal to dstOffset + (queryCount * stride)". A whole stride for
 every query, the last one included.</p>
 <p>The specification says where the results go, in its chapter on queries (Vulkan-Docs 1.4.357,
-<code>queries-operation-memorylayout</code>, the place 00824's "here" links to): "The first query's result is written starting at
-the first byte requested by the command, and each subsequent query's result begins stride bytes later." It gives no
+<code>queries-operation-memorylayout</code>, the place 00824's "here" links to). Its words: "The first query's result is written
+starting at the first byte requested by the command, and each subsequent query's result begins stride bytes later."
+It gives no
 formula for the total. The course reads it so: query i's result starts at dstOffset + i × stride, and the last one
 takes its own 16 bytes, not a whole stride. The copy then ends at 8 + 3 × 24 + 16 = 96, and a buffer of 96 to 103 bytes
 is enough, where the layer reports 00824.</p>
-<p>It parts the other way too. One query with a stride of 0 writes its 16 bytes from byte 8 to byte 23; buffers of 16
+<p>It parts the other way too. One query with a stride of 0 writes its 16 bytes from byte 8 to byte 23. Buffers of 16
 and of 23 bytes cannot hold them, and the layer, counting 8 + 1 × 0 = 8, said nothing for either.</p>
 <div class="fig"><!-- diagram:l113-line -->
 <svg viewBox="0 0 760 248" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -526,7 +532,7 @@ queries read the CPU's way, with <code>vkGetQueryPoolResults</code>, 64-bit:</p>
 </svg></div>
 <p>Each query's value at dstOffset + i × stride, its availability straight after it, and every other byte as it was.
 <code>firstQuery</code> picks which query comes first, not where it goes: the copy of queries 1 and 2 put query 1 at byte 8. The
-availability was 1; the specification asks only for a value that is not 0: "A value of zero indicates that the results
+availability was 1. The specification asks only for a value that is not 0: "A value of zero indicates that the results
 are not yet available, otherwise the query is complete and results are available".</p>
 <p>A timestamp is the GPU's counter, so a test cannot know its value beforehand. It can read the same query a second way,
 with <code>vkGetQueryPoolResults</code>, and compare. In 32 bits, each value read was over 32 bits, and the copy wrote its low 32
@@ -1065,10 +1071,10 @@ this GPU, as it is:
 <h3><span class="num">Step 10</span>Each edge</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>"At each rule's edge the copy is allowed, and ends where the specification puts it" looks at the other side of every
-rule. Step 9's cases all break a rule, so a check that refused more than the rules do would pass them all: bugs 02, 06
-and 12 do (Step 6), and so do bugs 10 and 11, which get a size wrong where no broken case looks. Still arithmetic over a struct, no GPU. Two more functions of the subject:
-<code>QueryResultBytes(flags)</code>, the bytes one query's result takes, and <code>QueryCopyEnd(copy)</code>, the first byte after what a
-copy writes:</p>
+rule. Step 9's cases all break a rule, so a check that refused more than the rules do would pass them all. Bugs 02, 06
+and 12 do (Step 6). So do bugs 10 and 11, which get a size wrong where no broken case looks. Still arithmetic over a
+struct, no GPU. Two more functions of the subject are <code>QueryResultBytes(flags)</code>, the bytes one query's result takes,
+and <code>QueryCopyEnd(copy)</code>, the first byte after what a copy writes:</p>
 <pre><code>QueryCopy b = Base();                                       // Step 9's base: 4 queries from byte 8, stride 24, 64-bit with availability
 VkDeviceSize one = QueryResultBytes(b.flags);               // one: 16: a value and its availability, 8 bytes each
 VkDeviceSize end = QueryCopyEnd(b);                         // end: 96, which is 8 + 3 * 24 + 16
@@ -1367,11 +1373,11 @@ the copy it recorded. The judge catches it with this test only.</p>
   <code>queryCount-12255</code> (the table above).
 - Where the layer is not installed, the test is skipped with its reason:
   <code>FRG_REQUIRE_GPU()</code>, then <code>FRG_REQUIRE_GPU_SUPPORT(FRG::Test::ValidationLayerAvailable(), reason)</code>
-  (<a href="52-testing-ask-before-you-test.html#step-1">Lesson 52</a>, Step 1; <a href="72-testing-stress-and-hazards.html#step-10">Lesson 72</a>, Step 10): without the layer the direct
+  (<a href="52-testing-ask-before-you-test.html#step-1">Lesson 52</a>, Step 1; <a href="72-testing-stress-and-hazards.html#step-10">Lesson 72</a>, Step 10). Without the layer the direct
   recording gives no error, and the test would fail on correct code. The judge has one world, with the layer, so the
   skip is checked only by reading.
-- The count of exactly one and the VUID comparison, taken out together, lose no planted bug: without them, this test
-  no longer fails on bugs 04 and 05 (<a href="renders/113/matrix-lean.out"><code>renders/matrix-lean.out</code></a>), which Step 9's test catches, and the judge still said
+- The count of exactly one and the VUID comparison, taken out together, lose no planted bug. Without them, this test
+  no longer fails on bugs 04 and 05 (<a href="renders/113/matrix-lean.out"><code>renders/matrix-lean.out</code></a>), which Step 9's test catches. The judge still said
   PASS (<a href="renders/113/lean.out"><code>renders/lean.out</code></a>). Write them all the same.
 - Destroy the pool with <code>vkDestroyQueryPool</code> after the last case.</p>
 <p><strong>Write</strong> the test.</p>
@@ -1452,7 +1458,7 @@ this GPU, as it is:
 <h3><span class="num">Step 12</span>A run, read byte by byte</h3>
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <p>"A copy run writes each query's value and availability where the specification says, and nothing else" sees what
-the other tests cannot: a recording with the wrong first query, count, flags, offset or stride passes every look at its
+the other tests cannot. A recording with the wrong first query, count, flags, offset or stride passes every look at its
 arguments (Step 5). It runs copies and reads every byte. <code>FRG::Test::Run</code> (<a href="54-testing-sweeps-and-edge-cases.html#step-11">Lesson 54</a>, Step 11)
 records your commands, submits them and waits. <code>vkCmdResetQueryPool</code> makes queries ready to be written, and
 <code>vkCmdWriteTimestamp2</code> writes the GPU's counter into one (<a href="80-timestamp-queries.html#step-1">Lesson 80</a>, Step 1).
@@ -1476,15 +1482,15 @@ unsigned char gap = bytes[24];                              // gap: 0xAB: bytes 
 </code></pre>
 <p>After the copy, inside the same function, the run records <code>RecordHostReadBarrier</code> from <code>VK_PIPELINE_STAGE_2_COPY_BIT</code>
 and <code>VK_ACCESS_2_TRANSFER_WRITE_BIT</code>, the copy's stage and its writes. The copy's flags hold
-<code>VK_QUERY_RESULT_WAIT_BIT</code>, of which the specification (Vulkan-Docs 1.4.357, chapter on queries) says: "If
+<code>VK_QUERY_RESULT_WAIT_BIT</code>. The specification (Vulkan-Docs 1.4.357, chapter on queries) says of it: "If
 VK_QUERY_RESULT_WAIT_BIT is set, this command defines an execution dependency with any earlier commands that writes
 one of the identified queries." So the copy waits for the four timestamps written before it, with no barrier between
 them in the code. That is the specification's sentence; no run here shows it.</p>
 <p><strong>The contract.</strong> Three copies, each into a host-visible buffer of its size and usage whose every byte was <code>0xAB</code>, run
 after a reset and four timestamps. For each query copied, the i-th: at dstOffset + i × stride, the value
-<code>vkGetQueryPoolResults</code> reads for query firstQuery + i (for a 32-bit copy its low 32 bits, or <code>0xFFFFFFFF</code>), then an
-availability that is not 0; every other byte still <code>0xAB</code>. A warning, not a failure, where two of the four readings
-are equal. No validation error. Skipped where the graphics queue writes no timestamps.</p>
+<code>vkGetQueryPoolResults</code> reads for query firstQuery + i, then an availability that is not 0. A 32-bit copy writes that
+value's low 32 bits, or <code>0xFFFFFFFF</code>. Every other byte still <code>0xAB</code>. A warning, not a failure, where two of the four
+readings are equal. No validation error. Skipped where the graphics queue writes no timestamps.</p>
 <table>
 <thead>
 <tr>
@@ -1511,7 +1517,7 @@ are equal. No validation error. Skipped where the graphics queue writes no times
 </tr>
 </tbody>
 </table>
-<p>Run here on bug 09, the value check failed for every query of both 64-bit copies: the 8 bytes read as a value hold the
+<p>Run here on bug 09, the value check failed for every query of both 64-bit copies. The 8 bytes read as a value hold the
 low 32 bits of the timestamp and, above them, its 32-bit availability (<a href="renders/113/matrix-kept/09.out"><code>renders/matrix-kept/09.out</code></a>). On the first two
 copies, bugs 14 and 15 write the same bytes as the correct code.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The 32-bit copy: where are query 2's value and its availability?</p><details><summary>The answer</summary><p>Bytes 28 to 31 (4 + 2 × 12) and 32 to 35. Bytes 24 to 27 and 36 to 39 stay <code>0xAB</code>.</p></details></li><li><p>Why a third copy, of queries 1 and 2? The first two already copy every query.</p><details><summary>The answer</summary><p>Both start at query 0 and copy all four, so a recording that ignores the first query (bug 14) or the count (bug 15) writes the same bytes as the correct one. Only a copy that starts later and stops early tells them apart.</p></details></li><li><p>Why 64 bytes for the 32-bit copy, not Step 10's exact 48?</p><details><summary>The answer</summary><p>The layer counts a whole stride for every query, 4 + 4 × 12 = 52, and would report 00824 for 48 (Step 3): the watch would fail on correct code.</p></details></li><li><p>The test asks for an availability of exactly 1. Is that right?</p><details><summary>The answer</summary><p>No: the specification asks only for a value that is not 0, and 1 is this GPU's choice (Step 5). On another GPU the test could fail on correct code.</p></details></li></ol></div>
@@ -1654,8 +1660,8 @@ Step 7's figure has every test each bug fails.</p>
 <p><strong>Done when</strong> the judge says PASS. Two of the tests need a GPU, and Step 11 the validation layer; elsewhere they skip,
 and say so. The tests were judged here on lavapipe with validation layer 1.4.357; how another version of the layer
 counts the storage rule was not measured.</p>
-<div class="box"><span class="box-title">At work</span><p>A check of your own in front of a Vulkan call is tested as here: a negative test that breaks one rule and expects its
-VUID, and a positive test at the edge that expects none. The validation layer can stay in the test runs as a second
+<div class="box"><span class="box-title">At work</span><p>A check of your own in front of a Vulkan call is tested as here. A negative test breaks one rule and expects its
+VUID, and a positive test at the edge expects none. The validation layer can stay in the test runs as a second
 reader; where the two disagree, as at 00824's exact fit here, write down beside the test which reading the check
 keeps, and why.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-13">Mark this step done</button></div>

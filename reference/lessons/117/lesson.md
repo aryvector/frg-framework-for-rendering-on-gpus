@@ -16,14 +16,14 @@ a hint, say which levels must be brought up to date when only a mesh's vertices 
 
 @outcome
 Two apps of yours on your framework, each about what a build costs, and `RunApps` checks both. App A is a sunflower
-whose head grows a ring of seeds every second frame and swirls every frame: one bottom level that must be **rebuilt**
-when it grows and can be **refitted** when it only swirls, each one timed on the GPU with your Lesson 80 timer, and the
+whose head grows a ring of seeds every second frame and swirls every frame. Its one bottom level must be **rebuilt**
+when it grows and can be **refitted** when it only swirls. Each is timed on the GPU with your Lesson 80 timer, the
 times drawn as a bar chart under the flower. App B is a city of 256 towers that never [[moves]], with six drones flying
-through it: the towers in a top level **built once**, the drones in a second top level **rebuilt every frame**, in a
-ring of two slots so that the last frame's drones are still there to draw as a trail. Measured first, on the course's
+through it. The towers are in a top level **built once**. The drones are in a second, **rebuilt every frame**, in a
+ring of two slots, so the last frame's drones are still there to draw as a trail. Measured first, on the course's
 GPU: the work a trace's rays are handed, against the triangles a build must read.
 
-**Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
+**Time:** about four hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
 apps, each run.
 
 @figure route
@@ -39,9 +39,9 @@ the work on the other side, the trace's. A ray query ([Lesson 115](lesson:115#st
 level and its bottom levels for the shader.
 
 **Where it sits.** The boxes the walk visits are not visible to the shader. What is visible is each triangle the ray
-crosses, when the geometry is not opaque: the specification, "Opaque geometries continue through traversal as normal,
-whereas non-opaque geometries need to be either confirmed or discarded by shader code". This step's quotes of the
-specification's chapters were not compared here with version 1.4.357's text; the VUIDs the page quotes were.
+crosses, when the geometry is not opaque. From the specification: "Opaque geometries continue through traversal as
+normal, whereas non-opaque geometries need to be either confirmed or discarded by shader code". This step's quotes of
+the specification's chapters were not compared here with version 1.4.357's text; the VUIDs the page quotes were.
 
 **One new word: candidate.** Each such triangle is a **candidate**: `rayQueryProceedEXT` returns true and stops there.
 Do nothing with it, and the next `rayQueryProceedEXT` goes on to the next candidate. Count the candidates and confirm
@@ -64,8 +64,8 @@ may be executed multiple times for the same intersection candidate unless
 VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR was specified for the intersected geometry". Your
 `DescribeTriangles` sets no such flag, so the measurement sets it on the panel's geometry itself: without it, another
 GPU could hand one triangle over twice. The flag's own definition speaks only of the any-hit shader, which a ray
-tracing [[pipeline]] runs ("must only call the any-hit shader a single time for each primitive"); it is the traversal
-chapter's sentence, quoted above, that covers the candidates a ray query is handed.
+tracing [[pipeline]] runs ("must only call the any-hit shader a single time for each primitive"). The traversal
+chapter's sentence, quoted above, covers the candidates a ray query is handed.
 @end
 
 ## Step 2 · Measured: the count {background}
@@ -90,8 +90,8 @@ was a [[surface]] the ray passed through, handed over once.
 
 @image 117-first.png The first candidate confirmed and the query terminated: every ray that crossed a panel counts 1.
 
-With `gl_RayFlagsOpaqueEXT` the ray overrides the geometry's opacity, and with the panel built opaque the geometry is
-opaque to begin with: either way the traversal commits each hit itself, the loop has nothing to hand the shader, and
+With `gl_RayFlagsOpaqueEXT` the ray overrides the geometry's opacity. With the panel built opaque, the geometry is
+opaque to begin with. Either way the traversal commits each hit itself: the loop has nothing to hand the shader, and
 every count is 0. Confirming the first candidate and terminating stops the loop after one: 1,984 in all, one for every
 ray that crossed anything. The validation layer reported no error (the program's own messenger listens for errors
 only, and lets every call go on): each is a valid query, asking a different question.
@@ -99,9 +99,9 @@ only, and lets every call go on): each is a valid query, asking a different ques
 ## Step 4 · A build's side of the work {background}
 
 A build cannot skip a triangle: to bound every triangle it has to read every one, at least once. That needs no timer to
-be certain, and it is the build's least work. The candidates are the trace's least triangle work in the same way: a ray
-also tests triangles it does not cross, in every leaf whose box it enters, and it visits the boxes, none of which a ray
-query shows (Step 1).
+be certain, and it is the build's least work. The candidates are the trace's least triangle work in the same way. A ray
+also tests triangles it does not cross, in every leaf whose box it enters. It visits the boxes too, none of which a
+ray query shows (Step 1).
 
 @figure work
 
@@ -109,11 +109,10 @@ This frame's rays were handed 3,072 candidates. A build of the panel reads its 2
 [Lesson 116](lesson:116#step-4)'s grid of 40 by 40 quads, 3,200. Rebuild that grid each frame, and its build alone
 reads more triangles than this whole frame's trace was handed. The two grow with different things: the trace's
 candidates with the rays and the [[surfaces]] each one crosses, a build's reads with the triangles of everything it
-rebuilds, whether any ray reaches them or not. This frame is 64 by 64; at 1920 by 1080, with the same 0.75 candidates
-a ray, the same scene would hand its rays about 1,555,200 (arithmetic), and the grid's 3,200 would be small beside them.
-What holds at every size is that a rebuild pays for every triangle it rebuilds, every frame, seen or not: hence
-refitting, rebuilding rarely, and building what does not move once. How long either takes depends on the GPU: App A
-times it (Step 5).
+rebuilds, whether any ray reaches them or not. This frame is 64 by 64. At 1920 by 1080, with the same 0.75 candidates
+a ray, the same scene would hand its rays about 1,555,200 (arithmetic): the grid's 3,200 would be small beside them.
+At every size, a rebuild pays for every triangle it rebuilds, every frame, seen or not: hence refitting, rebuilding
+rarely, and building what does not move once. How long either takes depends on the GPU: App A times it (Step 5).
 
 ## Step 5 · Two apps: a sunflower, and a city {background}
 
@@ -137,7 +136,7 @@ the longest. The bottom level is traced through a top level of one record, as [L
 drones, each a record naming one sphere, on circles through the city. The towers are one top level, **built once** in
 `Setup`; the drones a second, **rebuilt every frame**. A rebuild of the city each frame would draw the same picture, at
 the price of a build over 256 records for 6 that [[moved]]. The drones' top level lives in a **ring** of two slots
-([Lesson 37](lesson:37#step-8), Step 8): frame f builds into slot `SlotFor(f)`, and the other slot still holds the
+([Lesson 37](lesson:37#step-8), Step 8). Frame f builds into slot `SlotFor(f)`, and the other slot still holds the
 last frame's drones, which the shader draws faintly, as a trail. The records are [Lesson 114](lesson:114#step-9)'s,
 each made by `MakeInstance` from a transform and a custom index, its colour.
 
@@ -145,7 +144,7 @@ each made by `MakeInstance` from a transform and a custom index, its colour.
 
 @image 117-reference-a.png,117-reference-b.png The two finished apps, as `RunApps` captures them, 512 by 512 each: App A's frame 15, and App B's frame 11.
 
-The times under the flower are the course's GPU's, and no check reads them. One run, the [[reference]] app's in
+The times under the flower come from the course's GPU, and no check reads them. One run, the [[reference]] app's in
 `renders/appvariants.out`, one line for each frame read:
 
 @terminal renders/appvariants.out 13-27
@@ -173,9 +172,9 @@ One run, a03, the geometry described every frame for the first growth's 80 seeds
 
 @terminal renders/appvariants.out 103-117
 
-Two crash codes appear, each a Windows exception number as a signed integer: -1073741819 is 0xC0000005, an access
-violation (a read or write of memory the process does not own), and -1073740791 is 0xC0000409, how Windows ends a
-program that called `std::abort()`, as an assertion does ([Lesson 05](lesson:5#step-18), Step 18).
+Two crash codes appear, each a Windows exception number as a signed integer. Code -1073741819 is 0xC0000005, an
+access violation (a read or write of memory the process does not own). Code -1073740791 is 0xC0000409, how Windows
+ends a program that called `std::abort()`, as an assertion does ([Lesson 05](lesson:5#step-18), Step 18).
 
 Eight mistakes pass every check, each for a reason said where its code is written. The By-hand answers name the runs;
 the table has all of them.
@@ -228,21 +227,23 @@ The lesson is the one each mistake belongs to: this lesson's (117), or an older 
 | b16 | 37 | a ring of one slot | Step 17 |
 | b20 | 37 | each slot's set binds its own slot at binding 3, the trail's | Step 17 |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
-caught: Lesson 115's at stages 3, 4 and 5 (a10 to a13); Lesson 80's by the chart's colours (a15, a17) and at stage 4
-(a14, a16, a18); Lesson 114's at stage 3 and by the picture (b06 to b10); Lesson 37's by the drone and the trail (b11
-to b14, b16, b20).
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
+
+- Lesson 115's at stages 3, 4 and 5 (a10 to a13)
+- Lesson 80's by the chart's colours (a15, a17) and at stage 4 (a14, a16, a18)
+- Lesson 114's at stage 3 and by the picture (b06 to b10)
+- Lesson 37's by the drone and the trail (b11 to b14, b16, b20)
 @end
 
-Four of them, as `RunApps` captured them. In App A, the points never copied: frame 15's 640 seeds stand every one where
-`MakeHead` placed them for frame 0, while the chart, which reads only times, is right (run a04); and region 1's two
-timestamps swapped: every bar is red, no time, though the flower is right (run a15):
+Four of them, as `RunApps` captured them. In App A, with the points never copied (run a04), frame 15's 640 seeds all
+stand where `MakeHead` placed them for frame 0. The chart, which reads only times, is right. With region 1's two
+timestamps swapped (run a15), every bar is red, no time, though the flower is right:
 
 @image 117-a04-points-not-copied.png,117-a15-begin-end-swapped.png Left: App A with the points never copied (run a04). Right: with region 1's timestamps swapped (run a15).
 
-In App B, slot 0 for every frame: the trail stays where frame 0 put the drones, since the other slot, built in `Setup`,
-is never built again (run b11); and the drones' query as far as the city's: drone 2 shows through the tower in front of
-it, at the top left, and so do parts of the red and green drones (run b03):
+In App B, with slot 0 for every frame (run b11), the trail stays where frame 0 put the drones, since the other slot,
+built in `Setup`, is never built again. With the drones' query as far as the city's (run b03), drone 2 shows through
+the tower in front of it, at the top left. So do parts of the red and green drones:
 
 @image 117-b11-one-slot.png,117-b03-drones-reach-everything.png Left: App B with one slot for every frame (run b11). Right: with the drones' query reaching past the towers (run b03).
 
@@ -255,15 +256,15 @@ it, at the top left, and so do parts of the red and green drones (run b03):
 | `Apps/117a/Source/` (new) | `main.cpp`, `Sunflower.hpp`, `Sunflower.cpp`, `Shaders/sunflower.comp` | 8 to 13 |
 | `Apps/117b/Source/` (new) | `main.cpp`, `Skyline.hpp`, `Skyline.cpp`, `Shaders/skyline.comp` | 14 to 18 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its options, its checks) and
-`expected.spec` (the checks). App A's README also gives the head: how many seeds a frame has, where each one is in a
-frame, and its triangles, three short functions to copy; App B's gives the city's towers and where each drone is in a
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its options, its checks), and
+`expected.spec`, the checks. App A's README also gives the head: how many seeds a frame has, where each one is in a
+frame, and its triangles, three short functions to copy. App B's gives the city's towers and where each drone is in a
 frame. The checks read both pictures to the pixel, and this lesson is about what a build costs, not about making a
 mesh. Both READMEs give their shader's first lines, the contract between a shader and its app.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
-one frame, `Cleanup` gives back what the app made itself, and `main.cpp` is the one line that runs it. Each app also
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+one frame, `Cleanup` gives back what the app made itself. `main.cpp` is the one line that runs it. Each app also
 uses two older lessons, each where a step needs it: App A [Lesson 80](lesson:80) and [Lesson 115](lesson:115), App B
 [Lesson 114](lesson:114) and [Lesson 37](lesson:37).
 
@@ -356,11 +357,11 @@ the one seed of frame 15 whose cone holds the point `plane`, 0.3 of its radius f
 dome partway out.)
 
 **The contract.** An invocation outside the picture returns. In the bottom 100 rows: the panel's colour, and in the
-middle three fifths of slot k, bar k's colour by its kind from row 500 up, `max(3, share × 76)` rows. Elsewhere: a ray
-through the pixel's centre, walked to its end; a seed's colour by its age, times its dome's shade; with no seed, the
-head's backing within the radius, a petal just past it, or the sky.
+middle three fifths of slot k, bar k's colour by its kind from row 500 up, `max(3, share × 76)` rows. Elsewhere, a ray
+through the pixel's centre, walked to its end. A seed's colour by its age, times its dome's shade. With no
+seed: the head's backing within the radius, a petal just past it, or the sky.
 
-**The ray, from a pinhole.** The eye looks straight down -z at the head, which faces it, so the direction is the
+**The ray, from a pinhole.** The eye looks straight down -z at the head, which faces it. So the direction is the
 pixel's place on the screen, scaled by 0.56, the tangent of half the angle of [[view]], with z -1. The query is
 started with `rayQueryInitializeEXT` over the top level, with the opaque flag: nothing is handed to the shader on the
 way (Step 3), and the walk commits the nearest hit itself. `rayQueryProceedEXT` walks it a step and returns false when
@@ -368,7 +369,7 @@ the walk is over ([Lesson 115](lesson:115#step-9), Step 9).
 
 **Which seed, and its dome.** Every seed has 32 triangles, in the order of the seeds, so the committed primitive index
 over 32 is the seed. Its age is the seed over the frame's seeds less one: 0 for the first, at the middle, 1 for the
-newest, at the rim. Each triangle's first corner is the seed's centre, which stands towards the eye;
+newest, at the rim. Each triangle's first corner is the seed's centre, which stands towards the eye.
 `rayQueryGetIntersectionBarycentricsEXT` gives the weights u and v of the second and third corners, so the centre's is
 1 - u - v, 1 at the centre and 0 on the rim. The shade `0.45 + 0.55 × weight` makes each flat cone look like a dome.
 
@@ -455,7 +456,7 @@ refitted every frame.
 
 @byhand
 Q: The bottom level made for the first growth's 2,560 triangles, not the largest head's?
-A: Frame 2 rebuilds with 5,120. The layer reports `VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-10126`, "was created with size (266264), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (532488)", and the build scratch's rule, `-12258`; then the app crashes, exit code -1073741819, an access violation. Stage 4 (run a05).
+A: Frame 2 rebuilds with 5,120. The layer reports `VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-10126`, "was created with size (266264), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (532488)", and the build scratch's rule, `-12258`. Then the app crashes, exit code -1073741819, an access violation. Stage 4 (run a05).
 Q: The bottom level made without `ALLOW_UPDATE`?
 A: It then has no update scratch, so frame 1's refit is recorded with a scratch address of 0: the layer reports "scratchData.deviceAddress is zero" (`-12260`), and the app crashes, exit code -1073741819 (run a07). The rule the flag exists for, `-03667` ("must have previously been constructed with VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR"), the layer 1.4.357 did not report ([Lesson 116](lesson:116#step-3), Step 3).
 Q: The record made without the bottom level's address?
@@ -467,18 +468,19 @@ A: 1,280 seeds, 40,960 triangles: every size is asked for that, once.
 
 **Also required.** One line each:
 - `CreateStructure(type, geometry, most, flags, out)`: [Lesson 115](lesson:115#step-11)'s build by hand, Step 11,
-  stopped before the build: the sizes for `most` primitives, the structure on a device-local buffer of its size,
-  `out.flags` kept for every later build, the build scratch and, with `ALLOW_UPDATE`, the update scratch of
-  `updateScratchSize`; then the structure's address and the README's log line.
+  stopped before the build. The sizes for `most` primitives, the structure on a device-local buffer of its size, and
+  `out.flags` kept for every later build. The build scratch and, with `ALLOW_UPDATE`, the update scratch of
+  `updateScratchSize`. Then the structure's address and the README's log line.
 - Each scratch: a buffer of its size plus the GPU's `minAccelerationStructureScratchOffsetAlignment` (8 on the
   course's GPU), its address rounded up with `AlignUp`.
 - `DescribeSeeds(vertices, indices, seeds, out)`, a function of the file: the `TriangleMeshDesc` of N seeds (N × 33
   points at a stride of 12 bytes, N × 96 indices), refused with `InvalidArgument` where `ValidateTriangles` refuses
   it, then `DescribeTriangles`.
 - The record: `MakeInstance` ([Lesson 114](lesson:114#step-9), Step 9) of the identity transform and the bottom
-  level's address, which exists once the structure is made; in a buffer 15 bytes larger than the record, at its first
-  address that is a multiple of 16, since a build reads records only there ([Lesson 115](lesson:115#step-12),
-  Step 12). No run here logs where the record went: the rounding is checked only by reading.
+  level's address, which exists once the structure is made. The record goes in a buffer 15 bytes larger than itself,
+  at the buffer's first address that is a multiple of 16, since a build reads records only there
+  ([Lesson 115](lesson:115#step-12), Step 12). No run here logs where the record went: the rounding is checked only
+  by reading.
 - `Cleanup` destroys each structure with `vkDestroyAccelerationStructureKHR`, asking for the device only where a
   structure exists: it also runs after a `Setup` that failed before there was a device.
 
@@ -515,8 +517,8 @@ PlaceSeeds(seeds, 3u, spacing, points);                       // 5280 points to 
 float radius = spacing * (std::sqrt(seeds - 0.5f) + 0.85f);   // 0.533: the last seed's rim, for the push constants
 ```
 
-**The contract.** Each frame: the frame's seeds placed and copied into the vertex buffer's mapping, their geometry
-described, the bottom level built (mode `BUILD`), a barrier, the top level built over its record, a barrier, the
+**The contract.** Each frame: its seeds placed and copied into the vertex buffer's mapping, their geometry described.
+Then the bottom level built (mode `BUILD`), a barrier, the top level built over its record, a barrier. Then the
 dispatch with `{seeds, radius}` pushed, the picture blitted onto the target. `Setup` gains `"picture"`, `"set"` and
 `"pipeline"`.
 
@@ -541,7 +543,7 @@ A: Only those are built, the two checks of the outer seeds fail: 5 of 7 (run a03
 Q: The top level built in frame 0 only?
 A: Its box is frame 0's head: rays miss whatever grew past it. The newest seeds and the swirled seed fail, 5 of 7 (run a06).
 Q: The barrier between the two builds left out? The one before the trace?
-A: Between the builds: all five stages pass, and synchronization validation said nothing (run a09): checked only by reading. Before the trace: "READ_AFTER_WRITE hazard detected" at the dispatch, and stage 4 stops (run a10).
+A: Between the builds, all five stages pass, and synchronization validation said nothing (run a09). Checked only by reading. Before the trace: "READ_AFTER_WRITE hazard detected" at the dispatch, and stage 4 stops (run a10).
 Q: The points read by a stride of 16 bytes?
 A: A point is 3 floats, 12 bytes: the build reads the wrong floats, and the three checks of the seeds fail, 4 of 7 (run a13).
 
@@ -550,12 +552,12 @@ A: A point is 3 floats, 12 bytes: the build reads the wrong floats, and the thre
   `geometry` and a range of `primitives`, in `mode`, with the structure's own `flags` and its build scratch, through
   `Functions()`.
 - `"picture"`: an image of the app's own, `R8G8B8A8_UNORM`, storage and transfer source, blitted onto the target as
-  Lesson 115's apps do ([Lesson 115](lesson:115#step-13), Step 13): with `--window` the target is a swapchain image,
+  Lesson 115's apps do ([Lesson 115](lesson:115#step-13), Step 13). With `--window` the target is a swapchain image,
   made without storage usage.
-- `"set"`: the chart, a `HostBuffer` of 16 `ChartBar`s (one `glm::vec4` each), all 0 for now; one set of three
+- `"set"`: the chart, a `HostBuffer` of 16 `ChartBar`s (one `glm::vec4` each), all 0 for now. One set of three
   compute bindings from a pool of one: the picture in `GENERAL`, the top level, the chart.
-- `"pipeline"`: the shader, the set's layout and a push range of `sizeof(Head)`, a `uint32_t` and a `float`, 8 bytes;
-  each frame's dispatch is `DispatchFor` the target's size in groups of 8 by 8, checked by `ValidateDispatch`.
+- `"pipeline"`: the shader, the set's layout and a push range of `sizeof(Head)`, a `uint32_t` and a `float`, 8 bytes.
+  Each frame's dispatch is `DispatchFor` the target's size in groups of 8 by 8, checked by `ValidateDispatch`.
 - The set is written once, in `Setup`: the structures are made once and only built again, so the handles it names
   never change. No check reads that: checked only by reading.
 
@@ -652,9 +654,9 @@ containing it; suspect a counter wrap". Its second argument is the frame's own t
 app passes region 0's: a region longer than its frame cannot be a time.)
 
 **The contract.** `Setup` gains `"timer"`, after `"structures"`: the graphics family's timer properties, logged, and a
-timer of 2 regions. Each frame resets it and writes both regions; the next frame first reads them, keeps region 1 as a
-bar of the last frame's work if `ValidateTimings` says nothing, else a red bar, logs it, and writes the last 16 bars
-into the chart.
+timer of 2 regions. Each frame resets it and writes both regions. The next frame first reads them. It keeps region 1
+as a bar of the last frame's work if `ValidateTimings` says nothing, else a red bar. It logs the bar and writes the
+last 16 bars into the chart.
 
 **The timer, Lesson 80's.** `QueryTimestampProperties` ([Lesson 80](lesson:80#step-8), Step 8) of the GPU and the
 graphics queue's family gives the nanoseconds a tick and the valid bits; `GpuTimer::Create`
@@ -662,7 +664,7 @@ graphics queue's family gives the nanoseconds a tick and the valid bits; `GpuTim
 `End` write a region's two timestamps.
 
 **A time exists once its work has run.** After `Submit` the work has not run yet. The framework waits for the frame's
-fence before the next frame begins, so the next frame's start is the first place where the times are certainly there,
+fence before the next frame begins. So the next frame's start is the first place the times are certainly there
 and, before its own `Reset`, a place where they still are. `Read` ([Step 10](lesson:80#step-10)) asks without waiting:
 a region with a query unavailable comes back empty. So frame N's bar is drawn by frame N + 1, and frame 15 shows
 frames 0 to 14.
@@ -689,10 +691,11 @@ A: Slot 14's middle, 16 + 30 × 14 + 15 = 451.
 - `Work`, an enum, `Rebuild` 1 and `Refit` 2; `Bar`, a struct: `work`, `triangles`, and `nanoseconds`, an
   `std::optional<double>`.
 - `pending_`: set once the frame's commands are ended, to the frame's work and its seeds × 32 triangles, no time yet.
-- `ReadLastFrame`: takes `pending_`, reads, decides, logs "a rebuild of N triangles: T ms" (three decimals; "a refit
-  of  N" with two spaces) or "...: no time: " and why, and pushes the bar on `bars_`, dropping the oldest past 16.
+- `ReadLastFrame`: takes `pending_`, reads, decides, and logs "a rebuild of N triangles: T ms" (three decimals; "a
+  refit of  N" with two spaces) or "...: no time: " and why. It pushes the bar on `bars_`, dropping the oldest past
+  16.
 - `WriteChart`: bar k's `vec4` has x its kind, its `work` or 3 without a time, and y its time over the longest of the
-  bars, or 1; the 16 go into the chart's `MappedData()` with `std::memcpy`.
+  bars, or 1. The 16 go into the chart's `MappedData()` with `std::memcpy`.
 - The bar keeps the work of the frame that wrote the timer: kept with the next frame's work instead, every bar would
   be one frame off. No run made that mistake: checked only by reading.
 
@@ -751,22 +754,21 @@ is `forward` crossed with (0, 1, 0); `up` is `right` crossed with `forward`. A p
 The README's ray also multiplies `screen.x` by `aspect`, the width over the height: 1 at 512 by 512.
 
 1. **The city.** Its query reaches from 0 to 100. A committed triangle is a tower: `nearest` is its distance, `t`. The
-   ray in the [[instance]]'s own space meets the unit cube, so the struck point's largest part, x, y or z, names the
+   ray in the [[instance]]'s own space meets the unit cube. So the struck point's largest part, x, y or z, names the
    face, and its sign which side, as Lesson 115's App B found its squares ([Lesson 115](lesson:115#step-20), Step 20).
    The towers are never turned, so that [[axis]] is the face's normal in the world too. No tower and a ray going
    down: the ground, at `t = -7 / direction.y`, if that is below 100.
 2. **The drones.** Their query reaches from 0 to `nearest`. A drone behind a tower or the ground is then never
    committed, and one it does find is nearer, so it is drawn, and `nearest` becomes its distance. The struck point in
-   the sphere's own space is its normal there; `mat3` of `rayQueryGetIntersectionObjectToWorldEXT` turns it into the
-   world, and a drone is scaled the same in every direction, so that vector, normalized, is its normal.
+   the sphere's own space is its normal there. `mat3` of `rayQueryGetIntersectionObjectToWorldEXT` turns it into the
+   world. A drone is scaled the same in every direction, so that vector, normalized, is its normal.
 3. **The trail.** The last frame's drones, from 0 to `nearest` after the drones: a hit mixes 0.45 of its drone colour
    into what is there.
 
 Each colour is lit by the sun, `(0.48, 0.80, 0.36)`, as `0.30 + 0.70 × max(dot(normal, sun), 0)`. A tower's colour is
-the README's tower colour number `c % 4`, of four, and a drone's its drone colour `d % 6`, of six, where c and d are
+the README's tower colour number `c % 4`, of four, and a drone's its drone colour `d % 6`, of six. Here c and d are
 the records' custom index, asked of the committed hit with `rayQueryGetIntersectionInstanceCustomIndexEXT`
-([Lesson 114](lesson:114#step-9), Step 9). The ray of pixel
-(252, 255), a street, on the CPU:
+([Lesson 114](lesson:114#step-9), Step 9). The ray of pixel (252, 255), a street, on the CPU:
 
 ```
 glm::vec3 eye{0.f, 7.f, 7.5f};                                                     // above the city, behind it
@@ -819,9 +821,12 @@ What red byte does the pixel get?
 @end
 
 **Write** `skyline.comp`, starting with the README's first lines: the picture at binding 0, the city, the drones and
-the trail at bindings 1, 2 and 3. Its edge cases: each query walked with `rayQueryProceedEXT` until it returns false;
-`nearest` set where each hit is taken, the city's, the ground's and a drone's, before the next query starts; the ground
-only for a ray going down and nearer than 100; an invocation outside the picture returns.
+the trail at bindings 1, 2 and 3. Its edge cases:
+
+- each query walked with `rayQueryProceedEXT` until it returns false
+- `nearest` set where each hit is taken, the city's, the ground's and a drone's, before the next query starts
+- the ground only for a ray going down and nearer than 100
+- an invocation outside the picture returns
 
 @byhand
 Q: The three queries started and never walked?
@@ -898,7 +903,7 @@ A: All five stages pass, 6 of 6 (run b21): checked only by reading.
 - `Structure`, a struct: `handle`, `storage`, `address`, `flags`, `scratch` and `scratchAddress`. `CreateStructure` is
   App A's with one scratch; `RecordBuild` is App A's, mode `BUILD` only.
 - `BuildNow`: records one build and the barrier after it into an `ImmediateSubmit`, and waits, as Lesson 115's builds
-  did ([Lesson 115](lesson:115#step-11), Step 11): the barrier makes the build's writes visible to later builds and
+  did ([Lesson 115](lesson:115#step-11), Step 11). The barrier makes the build's writes visible to later builds and
   to the compute shader.
 - `MakeShape`: a mesh's points and indices in two `HostBuffer`s, kept in `shapeBuffers_`. `Common::MakeCube` and
   `MakeSphere` give `Vertex3D`s, 32 bytes each with the position first, so the build reads positions by a stride of
@@ -999,14 +1004,14 @@ Frame 0 traces the other slot as its trail. What must already have happened to i
 ## Step 18 · Every frame: the drones rebuilt in their slot {quick sim=18}
 
 Each frame writes its drones' records into its slot and rebuilds that slot's top level, a build over 6 records while
-the city's 256 are not read at all. The other slot is untouched:
+the city's 256 are not read. The other slot is untouched:
 
 ```
 uint32_t slot = ring.SlotFor(11u);                  // 1: frame 11's records go into slot 1's buffer
 glm::vec3 was = DroneAt(3u, 10u);                   // (0.155, 1.5, 2.545): drone 3 in slot 0, untouched
 ```
 
-**The contract.** Each frame, before anything is recorded, `WriteDrones` of the frame into slot `SlotFor(frame)`; then,
+**The contract.** Each frame, before anything is recorded, `WriteDrones` of the frame into slot `SlotFor(frame)`. Then,
 first in the command buffer, that slot's top level built, and a barrier from the build stage's writes to the compute
 shader's reads before the trace.
 
@@ -1041,7 +1046,7 @@ RunApps.bat 117
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
 course's [[reference]] framework in place of yours: App A passes 7 of 7 picture checks, App B 6 of 6. The bars and the
-log's times are the course's GPU's (Step 5). The colours the checks read are this GPU's, within their tolerances.
+log's times come from the course's GPU (Step 5). The colours the checks read are this GPU's, within their tolerances.
 
 Then play. App A: `--growth 160` doubles the head, to 1,280 seeds and 40,960 triangles; `--frames 24` runs on after the
 head is full, every frame from 15 on a refit. App B: `--drones 12`, and `--frames 40` with `--capture_frame` at a few
@@ -1049,7 +1054,7 @@ values.
 
 @box At work
 A renderer refits what deforms, characters and cloth, each frame, and rebuilds them now and then, a few each frame,
-since an update keeps the tree that was built for the old positions. What appears or disappears, and anything whose
+since an update keeps the tree built for the old positions. What appears or disappears, and anything whose
 triangles change, is rebuilt. Scenery that never [[moves]] sits in structures built once, often in a top level of its
 own, apart from the few things that do move, whose top level is small enough to rebuild every frame. This is common
 practice, not measured here.

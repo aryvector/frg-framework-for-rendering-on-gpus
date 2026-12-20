@@ -15,13 +15,13 @@ open a hint, say what `count` holds after the loop when the first appearance end
 # Before you start
 
 @outcome
-Tests written from the specification's rules: for each rule of one command, a case that breaks it and nothing else,
-and a case at its edge that must be allowed; then the validation layer as a second reader of the same rules, and a run
+Tests written from the specification's rules. For each rule of one command, a case that breaks it and nothing else,
+and a case at its edge that must be allowed. Then the validation layer as a second reader of the same rules, and a run
 that shows where the results went. You write four tests of `QueryCopy`, a small check given to you that keeps the rules
-of `vkCmdCopyQueryPoolResults` before it records one. First, measured on the course's GPU (lavapipe, which runs on the
-CPU) with validation layer 1.4.357: what the layer reports for each rule broken, where it and the specification's
-words part, and every byte of three copies run. Then the judge runs your tests on the correct code and on fifteen
-planted bugs.
+of `vkCmdCopyQueryPoolResults` before it records one. First, measurements on the course's GPU (lavapipe, which runs on
+the CPU) with validation layer 1.4.357. They show what the layer reports for each rule broken, where it and the
+specification's words part, and every byte of three copies run. Then the judge runs your tests on the correct code and
+on fifteen planted bugs.
 
 **Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests,
 each judged.
@@ -87,7 +87,7 @@ Step 4 reads.)
 the pool's type and size, the queries, the buffer's size and usage, the offset, the stride and the flags.
 `QueryCopyProblems` lists the rules it breaks, each ending with its VUID in parentheses; `QueryCopyEnd` says where
 its results end; `RecordQueryCopy` records the copy only when nothing is broken. It keeps nine rules, not eleven: its
-header lists the stride with the offset under 00822 and 00823, and checks a stride's alignment even for one query,
+header lists the stride with the offset under 00822 and 00823. It checks a stride's alignment even for one query,
 where 12254 and 12255 ask it only for more than one. No copy in this lesson has one query and a stride out of line,
 so its tests never see that; Step 11 is where the two numberings meet.
 
@@ -135,11 +135,16 @@ the text. Step 11 reads it there.
 @terminal renders/make.out 33-59
 
 Two rules broken at once gave two VUIDs. A test that broke both and asked only that something be reported would pass
-on a check that kept one and forgot the other: that is why each case breaks one rule.
+on a check that kept one and forgot the other. So each case breaks one rule.
 
-At the edges, the layer said nothing where a rule allows exactly what was asked: the pool's last query, one query with
-a stride of 0, no queries at an aligned offset, `VK_QUERY_RESULT_PARTIAL_BIT` on an occlusion pool (09439 refuses it
-only on a timestamp pool). But it reported 00824 for the buffer of 96 bytes, which holds the copy's results exactly,
+At the edges, the layer said nothing where a rule allows exactly what was asked:
+
+- the pool's last query;
+- one query with a stride of 0;
+- no queries at an aligned offset;
+- `VK_QUERY_RESULT_PARTIAL_BIT` on an occlusion pool (09439 refuses it only on a timestamp pool).
+
+But it reported 00824 for the buffer of 96 bytes, which holds the copy's results exactly,
 and for the 32-bit copy's 48 bytes, which do too. Step 4 is about that.
 
 ## Step 4 · Measured: where the layer and the specification part {background}
@@ -150,13 +155,14 @@ The layer says what it counts: "storage required (104) equal to dstOffset + (que
 every query, the last one included.
 
 The specification says where the results go, in its chapter on queries (Vulkan-Docs 1.4.357,
-`queries-operation-memorylayout`, the place 00824's "here" links to): "The first query's result is written starting at
-the first byte requested by the command, and each subsequent query's result begins stride bytes later." It gives no
+`queries-operation-memorylayout`, the place 00824's "here" links to). Its words: "The first query's result is written
+starting at the first byte requested by the command, and each subsequent query's result begins stride bytes later."
+It gives no
 formula for the total. The course reads it so: query i's result starts at dstOffset + i × stride, and the last one
 takes its own 16 bytes, not a whole stride. The copy then ends at 8 + 3 × 24 + 16 = 96, and a buffer of 96 to 103 bytes
 is enough, where the layer reports 00824.
 
-It parts the other way too. One query with a stride of 0 writes its 16 bytes from byte 8 to byte 23; buffers of 16
+It parts the other way too. One query with a stride of 0 writes its 16 bytes from byte 8 to byte 23. Buffers of 16
 and of 23 bytes cannot hold them, and the layer, counting 8 + 1 × 0 = 8, said nothing for either.
 
 @figure line
@@ -177,7 +183,7 @@ queries read the CPU's way, with `vkGetQueryPoolResults`, 64-bit:
 
 Each query's value at dstOffset + i × stride, its availability straight after it, and every other byte as it was.
 `firstQuery` picks which query comes first, not where it goes: the copy of queries 1 and 2 put query 1 at byte 8. The
-availability was 1; the specification asks only for a value that is not 0: "A value of zero indicates that the results
+availability was 1. The specification asks only for a value that is not 0: "A value of zero indicates that the results
 are not yet available, otherwise the query is complete and results are available".
 
 A timestamp is the GPU's counter, so a test cannot know its value beforehand. It can read the same query a second way,
@@ -339,10 +345,10 @@ Run here with `name` a `const char*`, `CHECK_MESSAGE(false, name << ...)` printe
 ## Step 10 · Each edge {think sim=10}
 
 "At each rule's edge the copy is allowed, and ends where the specification puts it" looks at the other side of every
-rule. Step 9's cases all break a rule, so a check that refused more than the rules do would pass them all: bugs 02, 06
-and 12 do (Step 6), and so do bugs 10 and 11, which get a size wrong where no broken case looks. Still arithmetic over a struct, no GPU. Two more functions of the subject:
-`QueryResultBytes(flags)`, the bytes one query's result takes, and `QueryCopyEnd(copy)`, the first byte after what a
-copy writes:
+rule. Step 9's cases all break a rule, so a check that refused more than the rules do would pass them all. Bugs 02, 06
+and 12 do (Step 6). So do bugs 10 and 11, which get a size wrong where no broken case looks. Still arithmetic over a
+struct, no GPU. Two more functions of the subject are `QueryResultBytes(flags)`, the bytes one query's result takes,
+and `QueryCopyEnd(copy)`, the first byte after what a copy writes:
 
 ```
 QueryCopy b = Base();                                       // Step 9's base: 4 queries from byte 8, stride 24, 64-bit with availability
@@ -476,11 +482,11 @@ A: Fail on correct code. A watch made at the test's start would count all twelve
   `queryCount-12255` (the table above).
 - Where the layer is not installed, the test is skipped with its reason:
   `FRG_REQUIRE_GPU()`, then `FRG_REQUIRE_GPU_SUPPORT(FRG::Test::ValidationLayerAvailable(), reason)`
-  ([Lesson 52](lesson:52#step-1), Step 1; [Lesson 72](lesson:72#step-10), Step 10): without the layer the direct
+  ([Lesson 52](lesson:52#step-1), Step 1; [Lesson 72](lesson:72#step-10), Step 10). Without the layer the direct
   recording gives no error, and the test would fail on correct code. The judge has one world, with the layer, so the
   skip is checked only by reading.
-- The count of exactly one and the VUID comparison, taken out together, lose no planted bug: without them, this test
-  no longer fails on bugs 04 and 05 (`renders/matrix-lean.out`), which Step 9's test catches, and the judge still said
+- The count of exactly one and the VUID comparison, taken out together, lose no planted bug. Without them, this test
+  no longer fails on bugs 04 and 05 (`renders/matrix-lean.out`), which Step 9's test catches. The judge still said
   PASS (`renders/lean.out`). Write them all the same.
 - Destroy the pool with `vkDestroyQueryPool` after the last case.
 
@@ -501,7 +507,7 @@ before the next case?
 ## Step 12 · A run, read byte by byte {think sim=12}
 
 "A copy run writes each query's value and availability where the specification says, and nothing else" sees what
-the other tests cannot: a recording with the wrong first query, count, flags, offset or stride passes every look at its
+the other tests cannot. A recording with the wrong first query, count, flags, offset or stride passes every look at its
 arguments (Step 5). It runs copies and reads every byte. `FRG::Test::Run` ([Lesson 54](lesson:54#step-11), Step 11)
 records your commands, submits them and waits. `vkCmdResetQueryPool` makes queries ready to be written, and
 `vkCmdWriteTimestamp2` writes the GPU's counter into one ([Lesson 80](lesson:80#step-1), Step 1).
@@ -528,16 +534,16 @@ unsigned char gap = bytes[24];                              // gap: 0xAB: bytes 
 
 After the copy, inside the same function, the run records `RecordHostReadBarrier` from `VK_PIPELINE_STAGE_2_COPY_BIT`
 and `VK_ACCESS_2_TRANSFER_WRITE_BIT`, the copy's stage and its writes. The copy's flags hold
-`VK_QUERY_RESULT_WAIT_BIT`, of which the specification (Vulkan-Docs 1.4.357, chapter on queries) says: "If
+`VK_QUERY_RESULT_WAIT_BIT`. The specification (Vulkan-Docs 1.4.357, chapter on queries) says of it: "If
 VK_QUERY_RESULT_WAIT_BIT is set, this command defines an execution dependency with any earlier commands that writes
 one of the identified queries." So the copy waits for the four timestamps written before it, with no barrier between
 them in the code. That is the specification's sentence; no run here shows it.
 
 **The contract.** Three copies, each into a host-visible buffer of its size and usage whose every byte was `0xAB`, run
 after a reset and four timestamps. For each query copied, the i-th: at dstOffset + i × stride, the value
-`vkGetQueryPoolResults` reads for query firstQuery + i (for a 32-bit copy its low 32 bits, or `0xFFFFFFFF`), then an
-availability that is not 0; every other byte still `0xAB`. A warning, not a failure, where two of the four readings
-are equal. No validation error. Skipped where the graphics queue writes no timestamps.
+`vkGetQueryPoolResults` reads for query firstQuery + i, then an availability that is not 0. A 32-bit copy writes that
+value's low 32 bits, or `0xFFFFFFFF`. Every other byte still `0xAB`. A warning, not a failure, where two of the four
+readings are equal. No validation error. Skipped where the graphics queue writes no timestamps.
 
 | Copy: the base with | Its results | A bug it shows |
 |---|---|---|
@@ -545,7 +551,7 @@ are equal. No validation error. Skipped where the graphics queue writes no times
 | 32-bit, dstOffset 4, stride 12, a buffer of 64 bytes | 4 × 8 bytes from byte 4 | none alone |
 | firstQuery 1, queryCount 2 | queries 1 and 2, from byte 8 | 09; 14 puts query 0 at byte 8; 15 writes a third result at byte 56 |
 
-Run here on bug 09, the value check failed for every query of both 64-bit copies: the 8 bytes read as a value hold the
+Run here on bug 09, the value check failed for every query of both 64-bit copies. The 8 bytes read as a value hold the
 low 32 bits of the timestamp and, above them, its 32-bit availability (`renders/matrix-kept/09.out`). On the first two
 copies, bugs 14 and 15 write the same bytes as the correct code.
 
@@ -614,8 +620,8 @@ and say so. The tests were judged here on lavapipe with validation layer 1.4.357
 counts the storage rule was not measured.
 
 @box At work
-A check of your own in front of a Vulkan call is tested as here: a negative test that breaks one rule and expects its
-VUID, and a positive test at the edge that expects none. The validation layer can stay in the test runs as a second
+A check of your own in front of a Vulkan call is tested as here. A negative test breaks one rule and expects its
+VUID, and a positive test at the edge expects none. The validation layer can stay in the test runs as a second
 reader; where the two disagree, as at 00824's exact fit here, write down beside the test which reading the check
 keeps, and why.
 @end

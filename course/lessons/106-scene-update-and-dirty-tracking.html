@@ -77,12 +77,12 @@ shader must truncate too: a prediction is only as good as its agreement with wha
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 106 · Scene update and dirty tracking
 
   18 of 18 passing.</code></pre></div>
-<p>Uploading only what changed in a scene the GPU reads, to every copy that needs it: which objects each frame slot's copy
-is missing, the copy ranges that bring it up to date, and a check of those ranges. Measured first, on the course's GPU:
-six frames of sixteen moving objects with two frames in flight, the copies drawn every frame; the same with every slot
-cleared when one uploads; and one copy command whose regions overlap. Then <code>SceneUpdate.cpp</code>: the tracker's bits, the
-uploads, and their checks.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
+<p>Uploading only what changed in a scene the GPU reads, to every copy that needs it. You track which objects each frame
+slot's copy is missing, make the copy ranges that bring it up to date, and check them. Measured first, on the course's
+GPU: six frames of sixteen moving objects with two frames in flight, the copies drawn every frame. The same with every
+slot cleared when one uploads, and one copy command whose regions overlap. Then <code>SceneUpdate.cpp</code>: the tracker's bits,
+the uploads, and their checks.</p>
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, thirty of reading with measurements, then three steps, each tested.</p>
 <div class="fig"><!-- diagram:l106-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l106-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -121,7 +121,7 @@ uploads, and their checks.</p>
 <p><strong>What it is for.</strong> <a href="88-the-gpu-scene-representation.html#step-1">Lesson 88</a> put the scene in a GPU buffer, one record an object, found by the
 object's number. Objects move every frame. With a thousand objects of which a few dozen <span class="no-term">moved</span>, copying all thousand
 records again wastes the copy; only the changed ones need to go.</p>
-<p><strong>Where it sits.</strong> <a href="36-the-swapchain.html#step-4">Lesson 36</a>'s frame loop uses two <em>frame slots</em> in turn, so the GPU may still read
+<p><strong>Where it sits.</strong> <a href="36-the-swapchain.html#step-4">Lesson 36</a>'s frame loop uses two <em>frame slots</em> in turn. So the GPU may still read
 the scene for frame k while the CPU prepares frame k + 1: two frames are <em>in flight</em> (<a href="37-frame-pacing.html#step-1">Lesson 37</a>).
 Anything the GPU reads for a frame therefore exists once for each slot (<a href="37-frame-pacing.html#step-2">Lesson 37</a>, Step 2): two
 copies of the scene buffer. New data reaches a copy through a <em>staging buffer</em> (<a href="15-buffers-and-staging.html#step-1">Lesson 15</a>): a buffer
@@ -225,8 +225,8 @@ sixteen objects of 16 bytes, six frames, two frames in flight
     frame 5, slot 1: 160 bytes in 5 ranges; pixels unlike the scene now: 0
     over the six frames: 1184 bytes, where the whole scene every frame is 1536
     the layer: nothing</code></pre>
-<p>Every frame right. A third of the objects move each frame, so a slot misses two frames' worth, about two thirds: merged
-across one clean object, a range covers nearly everything, 1472 bytes where the whole scene every frame is 1536; not
+<p>Every frame right. A third of the objects move each frame, so a slot misses two frames' worth, about two thirds. Merged
+across one clean object, a range covers nearly everything: 1472 bytes, where the whole scene every frame is 1536. Not
 merged, 1184 bytes in up to six ranges. Which is cheaper depends on the GPU's cost for each region against its cost for
 each byte, which this course does not measure.</p>
 <div class="fig"><!-- diagram:l106-ranges -->
@@ -374,13 +374,13 @@ second this one.</p>
 <pre><code>4. one copy command, two destination regions that share 16 bytes: (0, 32) and (16, 32)
     the layer: nothing</code></pre>
 <p>The specification forbids this since its version 1.4.358: "Each memory location accessed by this command must not be
-accessed by more than one destination region" (<code>VUID-vkCmdCopyBuffer-pRegions-12482</code>; in these words since 1.4.360, and
-still in 1.4.369, the newest on 21 November 2026; <a href="renders/106/spec_12482.txt"><code>renders/spec_12482.txt</code></a> has the rule's text in each version). The
-SDK installed here is 1.4.357, and its registry, the list of every rule with its VUID, has no 12482. Its one rule on
+accessed by more than one destination region" (<code>VUID-vkCmdCopyBuffer-pRegions-12482</code>). It has these words from 1.4.360
+to 1.4.369, the newest on 21 November 2026; <a href="renders/106/spec_12482.txt"><code>renders/spec_12482.txt</code></a> has the rule's text in each version. The SDK
+installed here is 1.4.357, and its registry, the list of every rule with its VUID, has no 12482. Its one rule on
 regions that overlap, <code>VUID-vkCmdCopyBuffer-pRegions-00117</code>, reads "The union of the source regions, and the union of
-the destination regions, specified by the elements of <code>pRegions</code>, must not overlap in memory": a source against a
-destination, not two destinations. Layer 1.4.357 reported no error for two destinations that overlap. So FRG checks
-the ranges itself.</p>
+the destination regions, specified by the elements of <code>pRegions</code>, must not overlap in memory". It sets a source
+against a destination, not two destinations. Layer 1.4.357 reported no error for two destinations that overlap. So FRG
+checks the ranges itself.</p>
 <div class="step-next"><a href="#step-5">Next: Step 5 · What the framework decides</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
 
@@ -499,8 +499,8 @@ bool c = t.IsStale(3u, 2u);          // c false: there is no slot 2
 bool refused = t.MarkDirty(8u);      // refused false: there is no object 8, and nothing changed
 </code></pre>
 <p><strong>The contract.</strong> The constructor keeps the object count and the slot count, brought into 1 to 32, and starts every
-object stale nowhere. <code>MarkDirty</code> sets the object's bit in every slot and returns true, or returns false and changes
-nothing for an object at or past the count; <code>IsStale</code> is true only for an object and a slot that exist, with the bit
+object stale nowhere. <code>MarkDirty</code> sets the object's bit in every slot and returns true. For an object at or past the
+count it returns false and changes nothing. <code>IsStale</code> is true only for an object and a slot that exist, with the bit
 set.</p>
 <p>More cases, each a test's:</p>
 <table>
@@ -592,9 +592,10 @@ bool a = t.IsStale(12u, 0u);                             // a false: slot 0's co
 bool b = t.IsStale(12u, 1u);                             // b true: slot 1's copy still lacks it
 std::vector&lt;CopyRange&gt; again = t.TakeUploads(0u, 64u, 1u);   // again: empty
 </code></pre>
-<p><strong>The contract.</strong> For a slot at or past the slot count, no ranges and nothing changed. Otherwise the objects stale in
-that slot, in increasing order: each starts a range, or, when a range exists and at most <code>maxGap</code> clean objects lie
-between it and the last one taken, grows that range to its own end. Each object taken loses this slot's bit only.</p>
+<p><strong>The contract.</strong> For a slot at or past the slot count, no ranges and nothing changed. Otherwise it takes that
+slot's stale objects in increasing order. Each starts a range, unless a range exists and at most <code>maxGap</code> clean objects
+lie between the object and the last one taken; then it grows that range to its own end. Each object taken loses this
+slot's bit only.</p>
 <p>More cases, each a test's, with 64-byte objects:</p>
 <table>
 <thead>
@@ -660,9 +661,9 @@ between it and the last one taken, grows that range to its own end. Each object 
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The range grown by one object's size, not to the object's end. What is the trace's <code>r</code>?</p><details><summary>The answer</summary><p>{640, 128}: it ends at 768, where object 12 begins, so object 12 is never copied ("8 take: merge grows by one
 object"). Fixit 106a, in Lesson 107, is this mistake.</p></details></li><li><p>Every slot's bit cleared when slot 0 uploads. What is <code>b</code>?</p><details><summary>The answer</summary><p>False, so slot 1 never copies object 12, and draws it where it was: Step 3's frames ("8 take: clears every slot").</p></details></li><li><p>The gap asked even before any object was taken. Objects 0 and 2, <code>maxGap</code> 1: with "none yet" kept as -1, how many
 clean objects does the gap count before object 0, and what does object 0 then do?</p><details><summary>The answer</summary><p>0 − (−1) − 1 = 0, at most 1, so object 0 grows the last range of an empty list: <code>back()</code> of an empty vector,
-undefined. So the gap is asked only once a range exists. In this build the test program crashed: the test was reported
-CRASHED with "SIGSEGV - Segmentation violation signal" (the words of doctest, the test library the tests are built with,
-for an access violation), and the summary said "16 not run: the run stopped at the crash."
+undefined. So the gap is asked only once a range exists. In this build the test program crashed. The test library the
+tests are built with, doctest, reported the test CRASHED with "SIGSEGV - Segmentation violation signal", its words for
+an access violation. The summary said "16 not run: the run stopped at the crash."
 (<a href="renders/106/kept_first_range_guard.out"><code>renders/kept_first_range_guard.out</code></a>).</p></details></li><li><p>The slot left unchecked. Slot 32 of the two-slot tracker with object 4 marked (the table's row "4 on 2 slots"): which
 slot's bits does <code>TakeUploads</code> read and clear?</p><details><summary>The answer</summary><p>None you can name: bit 32 is a shift by 32, undefined, so the caller's bug can hide and another slot's upload be
 lost. Only checking the slot first gives no ranges on every compiler. The Deeper box under Step 10 says what this build
@@ -878,8 +879,9 @@ TestEngine.bat 106 sanitize
 <p><strong>Done when</strong> all 18 pass, and <code>TestEngine.bat 106 upto</code> passes too. One needs a GPU; elsewhere it is skipped, and says
 so.</p>
 <details><summary>Deeper: what these tests catch</summary><p>The <span class="no-term">reference</span> FRG's code for this lesson was changed in 39 small ways, one at a time, and these tests were run on
-each (<a href="renders/106/mutations.py"><code>renders/mutations.py</code></a>, built with cl as <code>TestEngine.bat</code> builds; its output <a href="renders/106/mutations.out"><code>renders/mutations.out</code></a>, 22 tests in
-each run: the 18 here and the 4 of TestCraft.cpp, linked into every run). 33 fail a test. Step 8's missing guard crashes
+each. The changes are in <a href="renders/106/mutations.py"><code>renders/mutations.py</code></a>, built with cl as <code>TestEngine.bat</code> builds; its output is
+<a href="renders/106/mutations.out"><code>renders/mutations.out</code></a>. Each run has 22 tests: the 18 here and the 4 of TestCraft.cpp, linked into every run. 33 fail
+a test. Step 8's missing guard crashes
 the run. Two, built as <code>sanitize</code> mode builds, are stopped by AddressSanitizer: Step 7's write and read one past the
 vector (its "Also required"). One does not build, <code>noexcept</code> left out of <code>UploadBytes</code>; one passes, an empty list called
 a problem (Step 9).</p>
@@ -890,11 +892,10 @@ this build (MSVC 19.51, x64) a shift by 32 came out as a shift by 0. The 32 slot
 slot 32 of two gave slot 0's range, {256, 64}, and left object 4 stale in slot 1 only (<a href="renders/106/kept_take_slot.out"><code>renders/kept_take_slot.out</code></a>):
 the caller's bug hidden, and slot 0's upload lost. Each failed the tests, as did the two unchecked slots in ordinary
 builds. C++ does not promise a shift by 0, so another compiler may fail them differently.</p></details>
-<div class="box"><span class="box-title">At work</span><p>A renderer's scene update runs every frame, between the simulation and the draw: the simulation marks what <span class="no-term">moved</span>,
-and each frame's slot takes its uploads into a staging area of its own, since with frames in flight the CPU writes the
-next frame's while the GPU copies this one's. The measurement here waited for each frame to finish, so one staging
-buffer was enough for it; a renderer that overlaps its frames needs one for each slot, as Lesson 37's ring has one of
-everything.</p></div>
+<div class="box"><span class="box-title">At work</span><p>A renderer's scene update runs every frame, between the simulation and the draw. The simulation marks what <span class="no-term">moved</span>.
+Each frame's slot takes its uploads into a staging area of its own, since with frames in flight the CPU writes the next
+frame's while the GPU copies this one's. The measurement here waited for each frame to finish, so one staging buffer
+was enough. A renderer that overlaps its frames needs one for each slot, as Lesson 37's ring has one of everything.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
 

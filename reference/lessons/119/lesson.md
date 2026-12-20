@@ -62,8 +62,8 @@ be in many records, or in none. Lesson 123 builds the table.
 
 @figure pieces
 
-**One ray, by numbers.** The figure's pipeline: stage 0 ray generation, stage 1 miss, stage 2 closest hit; group 0
-general (stage 0), group 1 general (stage 1), group 2 triangles hit (closest hit: stage 2).
+**One ray, by numbers.** The figure's pipeline has stage 0 ray generation, stage 1 miss and stage 2 closest hit.
+Group 0 is general (stage 0), group 1 general (stage 1), group 2 triangles hit (closest hit stage 2).
 
 | What happens | The record read | Its group | The stage that runs |
 |---|---|---|---|
@@ -156,9 +156,13 @@ before Vulkan is asked.
 
 ## Step 6 · What the framework decides {background}
 
-Steps 2 to 5 measured three things the framework settles for you: the indices that join a record, a group and a
-stage (Step 1), the fields a group does not use (Step 3), and the mistakes Vulkan built (Step 5). Steps 8 to 13 write
-the builder that settles them. Only `Build`, the last, creates anything.
+Steps 2 to 5 measured three things the framework settles for you:
+
+- the indices that join a record, a group and a stage (Step 1);
+- the fields a group does not use (Step 3);
+- the mistakes Vulkan built (Step 5).
+
+Steps 8 to 13 write the builder that settles them. Only `Build`, the last, creates anything.
 
 # Part 2 · Where the code goes
 
@@ -169,10 +173,12 @@ the builder that settles them. Only `Build`, the last, creates anything.
 | `frg/src/RayTracing/RtPipelineBuilder.cpp` (new) | stages; groups; the setters; the create-info; the check; Build | 8 to 13 |
 
 The file starts with the module's `Pch.hpp`, then `RayTracing/RtPipelineBuilder.hpp`, and its functions go in the
-namespace `FRG::RayTracing`. It uses four modules, each named with a `using namespace` line: `FRG::Core` (`Result`,
-`Error`, the log, `AssertionFailed`), `FRG::Devices` (`Device`, and Lesson 06's functions for structures of yours),
-`FRG::Shaders` (`ShaderStage`, `ShaderModule`, `LoadShaderCode`) and `FRG::Pipelines` (`Pipeline` and
-`ShaderStageDesc`, Lesson 21's description of one stage).
+namespace `FRG::RayTracing`. It uses four modules, each named with a `using namespace` line:
+
+- `FRG::Core` (`Result`, `Error`, the log, `AssertionFailed`);
+- `FRG::Devices` (`Device`, and Lesson 06's functions for structures of yours);
+- `FRG::Shaders` (`ShaderStage`, `ShaderModule`, `LoadShaderCode`);
+- `FRG::Pipelines` (`Pipeline` and `ShaderStageDesc`, Lesson 21's description of one stage).
 
 `RtPipelineBuilder.hpp` is given, with `RayTracingPipelineDesc` (everything a pipeline is made of), `RtPipelineAssembly`
 and the builder. Run `TestEngine.bat 119` before writing anything. All 24 tests wait, for the 20 functions it lists:
@@ -364,9 +370,9 @@ AssembleRayTracingPipeline(rt.Desc(), made, FakeLayout(0x1A), assembly);
 ```
 
 **The contract.** One stage create-info a stage, in order, with its `sType`, the bit `ToVulkan` gives for its kind
-([Lesson 21, Step 8](lesson:21#step-8)), its entry point and its module: the entry of `modules` at its position when
-there is one and it is not null, otherwise the stage's own. The groups copied; the rest from the description and the
-arguments.
+([Lesson 21, Step 8](lesson:21#step-8)), its entry point and its module. The module is the entry of `modules` at the
+stage's position when there is one and it is not null, otherwise the stage's own. The groups copied; the rest from the
+description and arguments.
 
 `pName` points at the description's own string, so the description must outlive the assembly (the
 header's warning). Further cases:
@@ -533,10 +539,10 @@ A: None: no test uses a [[layout]] of yours after its pipeline is gone (`renders
 
 **Also required.** `Build`'s own failures (the extension, the description, a Vulkan call) are logged at Error, once. A
 module that could not be made was logged already where it failed, by `CompileGlsl`, `LoadShaderCode` or
-`ShaderModule::Create`, so it gets the context and is returned, not logged again (as in Lesson 21's `Build`,
+`ShaderModule::Create`. So it gets the context and is returned, not logged again (as in Lesson 21's `Build`,
 [its Step 24](lesson:21#step-24)). The pipeline is named with the description's debug name through the device's
-`SetObjectName` ([Lesson 15, Step 11](lesson:15#step-11)), the create call goes through the description's cache, and
-success is logged at Info, "Ray tracing pipeline built: 3 stages, 3 groups" (in `sim/final.txt`). No test reads the
+`SetObjectName` ([Lesson 15, Step 11](lesson:15#step-11)). The create call goes through the description's cache.
+Success is logged at Info, "Ray tracing pipeline built: 3 stages, 3 groups" (in `sim/final.txt`). No test reads the
 log, the name or the cache: those are checked only by reading them. No test runs `Build` on a device without the
 extension or with a limit other than 31: the extension check and the limit read are checked only by reading them too.
 
@@ -605,15 +611,18 @@ a file whose extension names no stage; a procedural group's any hit; a null `pDy
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 56 small changes to the [[reference]] engine's code for this lesson, each breaking one rule
 of one step, and `renders/mutations.out` says which test caught each. Here, with this lesson's 24 tests and the 4 of
-`TestCraft.cpp`, they caught 47. The other 9 pass every test: they are the rules the steps call "checked only by
-reading", among them a push range's offset lost, `Build` leaving a log line out or writing one twice, and a
-[[layout]] of yours destroyed with the pipeline.
+`TestCraft.cpp`, they caught 47. The other 9 pass every test. They are the rules the steps call "checked only by
+reading", among them:
+
+- a push range's offset lost;
+- `Build` leaving a log line out or writing one twice;
+- a [[layout]] of yours destroyed with the pipeline.
 @end
 
 @box At work
 A renderer's ray tracing pipeline has a few ray generation shaders, one for each pass, a miss shader for each kind of
-ray, and a hit group for each material, often hundreds; the builder's indices are what the binding table, Lesson 123's,
-is laid out from. A hit group in the wrong slot there draws the wrong material, and no error says so.
+ray, and a hit group for each material, often hundreds. Lesson 123's binding table is laid out from the builder's
+indices. A hit group in the wrong slot there draws the wrong material, and no error says so.
 @end
 
 # Where this shows up next

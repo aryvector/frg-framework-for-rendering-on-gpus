@@ -15,13 +15,13 @@ that rule. Before you open a hint, say how many rules the colleague's copy break
 # Before you start
 
 @outcome
-The inputs of the course's first ray tracing builds, filled in as the specification defines them: an indexed triangle
-mesh described for a bottom-level acceleration structure, [[instance]] records for a top-level one, and the scratch
-address each build needs. Measured first, on the course's GPU: an arrow-shaped mesh, three [[instances]] of it and one
-ray per pixel, built right, then with five kinds of mistake in six cases, the last of them once more with the call
-stopped. Then `AccelerationInputs.cpp`, and one function in the header. 16 tests, one of which needs a GPU.
+The inputs of the course's first ray tracing builds, filled in as the specification defines them. They are an indexed
+triangle mesh described for a bottom-level acceleration structure, [[instance]] records for a top-level one, and the
+scratch address each build needs. Measured first, on the course's GPU: an arrow-shaped mesh, three [[instances]] of it
+and one ray per pixel. Built right, then with five kinds of mistake in six cases, the last of them once more with the
+call stopped. Then `AccelerationInputs.cpp`, and one function in the header. 16 tests, one of which needs a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
+**Time:** about two hours. Ten minutes of warm-up, forty of reading with measurements, then three steps, each tested.
 
 @figure route
 
@@ -55,19 +55,19 @@ errors: the build makes something other than what was meant. This lesson's funct
 
 ## Step 2 · Measured: the arrow, three instances {background}
 
-The arrow in a BLAS; three [[instances]] of it, custom indices 0, 1 and 2, each a turn about z then a move: 0 degrees to
-(-0.45, 0.45), 90 degrees to (0.45, 0.40), 225 degrees to (0, -0.45). One ray per pixel of a 64 by 64 picture, straight
-down the z [[axis]], each pixel coloured by the [[instance]] it hits, red 0, green 1, blue 2 (`renders/measure114.cpp`,
-run by `renders/make.py`, on lavapipe, a software GPU, with the Vulkan SDK's validation layer, 1.4.357). In cases 1 to
-7 the program lets every call go on to the driver, even one the layer reports:
+The arrow in a BLAS; three [[instances]] of it, custom indices 0, 1 and 2. Each gets a turn about z then a move: 0
+degrees to (-0.45, 0.45), 90 degrees to (0.45, 0.40), 225 degrees to (0, -0.45). One ray per pixel of a 64 by 64
+picture, straight down the z [[axis]]. Each pixel coloured by the [[instance]] it hits: red 0, green 1, blue 2. The
+program is `renders/measure114.cpp`, run by `renders/make.py`, on lavapipe, a software GPU, with the Vulkan SDK's
+validation layer, 1.4.357. In cases 1 to 7 it lets every call go on to the driver, even one the layer reports:
 
 @terminal renders/make.out 1-8
 
 @image 114-right.png The trace as the inputs are filled here, four times as large: each arrow where its transform puts it, the second pointing up.
 
-Before a build, the program asks the device how much memory it needs: 320 bytes for the BLAS, 544 for the TLAS, and
-41,368 and 41,440 bytes of **scratch**, memory a build works in and then leaves. The scratch address must be a multiple
-of 8 on this GPU (the first line). Nothing is at the centre.
+Before a build, the program asks the device how much memory it needs. The answers: 320 bytes for the BLAS, 544 for
+the TLAS, and 41,368 and 41,440 bytes of **scratch**, memory a build works in and then leaves. The scratch address must
+be a multiple of 8 on this GPU (the first line). Nothing is at the centre.
 
 ## Step 3 · Measured: the transform copied as it lies {background}
 
@@ -87,9 +87,9 @@ centre, overlapping, 273 pixels hit where 375 were. The layer reported no error:
 
 ## Step 4 · Measured: the counts one step off {background}
 
-The specification (1.4.357) defines the triangles' `maxVertex` as "the number of vertices in vertexData minus one",
-and the build range's `primitiveCount`, for triangles, as "the number of triangles to be built, where each triangle is
-treated as 3 vertices". For the arrow, 7 vertices and 9 indices: 6 and 3. Each changed:
+The specification (1.4.357) defines the triangles' `maxVertex` as "the number of vertices in vertexData minus one".
+It defines the build range's `primitiveCount`, for triangles, as "the number of triangles to be built, where each
+triangle is treated as 3 vertices". For the arrow, 7 vertices and 9 indices: 6 and 3. Each changed:
 
 @terminal renders/make.out 15-33
 
@@ -102,8 +102,8 @@ no area that no ray can hit. Nothing showed but the sizes the device asked for: 
 catches them.
 
 @details Deeper: the rules 1.4.357 has on maxVertex
-Two valid usage rules of 1.4.357 bound `maxVertex` for an indexed build: the vertices a build reads must number no
-more than `maxVertex` plus one (`VUID-VkAccelerationStructureBuildRangeInfoKHR-vertexData-10418`), and `maxVertex`
+Two valid usage rules of 1.4.357 bound `maxVertex` for an indexed build. The vertices a build reads must number no
+more than `maxVertex` plus one (`VUID-VkAccelerationStructureBuildRangeInfoKHR-vertexData-10418`). And `maxVertex`
 "must be greater than or equal to firstVertex plus the maximum index value found in" the index data
 (`VUID-VkAccelerationStructureBuildRangeInfoKHR-maxVertex-10774`). 5 breaks both: the build reads 7 vertices, and the
 largest index is 6. 7 breaks neither, only the definition. The layer reported neither case here. The specification's
@@ -129,8 +129,11 @@ misaligned address that works on one GPU may fail on another.
 
 ## Step 6 · What the framework decides {background}
 
-What Steps 3 to 5 measured, the framework prevents: Step 8 works out the counts and reports every fault of a mesh,
-Step 9 converts the transform and refuses a value too large for its field, and Step 10 rounds the scratch address up.
+What Steps 3 to 5 measured, the framework prevents:
+
+- Step 8 works out the counts and reports every fault of a mesh.
+- Step 9 converts the transform and refuses a value too large for its field.
+- Step 10 rounds the scratch address up.
 
 # Part 2 · Where the code goes
 
@@ -156,7 +159,7 @@ Run `TestEngine.bat 114` from the `frg` folder before writing anything. All 16 t
 bottom-level build reads: `geometry`, which says "triangles" and where their data is, and `range`, which says how many
 to build. `ValidateTriangles` says, one sentence each, what in a mesh cannot be built.
 
-The mesh names its vertices and its indices by **device address**: a 64-bit number that names a buffer's first byte
+The mesh names its vertices and indices by **device address**: a 64-bit number that names a buffer's first byte
 as the GPU sees it ([Lesson 75](lesson:75#step-1), Step 1). Each Vulkan structure here begins with an `sType`, the
 number that says which structure it is, so the driver knows how to read the rest ([Lesson 06](lesson:6#step-5),
 Step 5). And `g.geometry.geometry` is a **union**: one place in memory that holds one of `triangles`, `aabbs` or
@@ -184,7 +187,7 @@ p = ValidateTriangles(m);   // p: "the index count 7 is not a multiple of three"
 none), `primitiveCount` the index count over three, the opaque flag only for an opaque mesh, every other field 0.
 `ValidateTriangles` asks the header's six questions, in its order, adding its sentence, with its number, per fault.
 
-Further cases, each a test's, on the tests' quad: 4 vertices, 6 indices, a stride of 12, both addresses set:
+Further cases, each a test's, on the tests' quad (4 vertices, 6 indices, a stride of 12, both addresses set):
 
 | The quad changed | What comes out |
 |---|---|
@@ -264,7 +267,7 @@ Step 3). The **binding-table offset** picks the shaders a ray tracing pipeline r
 `VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR`, "disables face culling for this instance".
 
 A **bitfield** is a struct member given its own width in bits. The record's custom index and its binding-table offset
-are 24 bits each, its mask and its flags 8 bits each (Step 5's figure). A value too large for a bitfield is stored
+are 24 bits each, its mask and flags 8 bits each (Step 5's figure). A value too large for a bitfield is stored
 without a word, as its low bits: 16,777,218 (2^24 + 2) in a 24-bit field becomes 2. The turn of 90 degrees about z
 from the tests:
 
@@ -283,8 +286,8 @@ i = MakeInstance(d);        // i: empty
 
 **The contract.** `ToTransformMatrix` gives `matrix[r][c]` = `columnMajor[c * 4 + r]` for rows 0 to 2 and columns 0
 to 3. `MakeInstance` gives nothing for a BLAS address of 0, a custom index or offset of 2^24 or more, or flags above
-`0xFF`; otherwise a value-initialised record with the converted transform, the custom index, mask, offset and flags as
-given, and the BLAS address as `accelerationStructureReference`.
+`0xFF`. Otherwise, a value-initialised record with the converted transform, the custom index, mask, offset and flags
+as given, and the BLAS address as `accelerationStructureReference`.
 
 Further cases, each a test's, `d` with a BLAS at `0x1000`:
 
@@ -336,7 +339,7 @@ Which values cannot fit their fields, and what must `MakeInstance` do before it 
 
 ## Step 10 · AlignUp {quick sim=10} `constexpr VkDeviceSize AlignUp(VkDeviceSize value, VkDeviceSize alignment) noexcept;`
 
-`AlignUp` rounds a value up to the next multiple of an alignment, and leaves a multiple as it is. It is how a build's
+`AlignUp` rounds a value up to the next multiple of an alignment, and leaves a multiple unchanged. It is how a build's
 scratch address becomes a multiple of `minAccelerationStructureScratchOffsetAlignment`, 8 on this GPU (Step 5). The
 alignment is a power of two: the specification says of this limit, "The value must be a power of two."
 
@@ -433,7 +436,7 @@ defined without `constexpr`, does not build. Four of the 38 change `AlignUp` in 
 A renderer builds a BLAS once for each mesh and a TLAS every frame from the visible objects, with the custom index
 naming the object, so the ray's hit leads back to its material. The transforms come from the same column-major
 matrices the rasterised passes use, through one conversion like this one, written once and tested, since a transposed
-matrix looks like a scene that is merely arranged differently.
+matrix looks like a scene merely arranged differently.
 @end
 
 # Where this shows up next

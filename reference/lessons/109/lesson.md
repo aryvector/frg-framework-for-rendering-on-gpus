@@ -14,15 +14,15 @@ One fixit from Lesson 108, about ten minutes. A colleague's label check calls a 
 # Before you start
 
 @outcome
-The validation layer's four tools beyond its core checks: **synchronization validation**, which sees two commands
-that nothing orders; **GPU-assisted validation**, which sees what shaders do on the GPU; **debug printf**, which brings
-back what a shader printed; and **best practices**, which sees what is valid but likely slow or a mistake. Each is
-measured first, on the course's GPU with the course's layer, 1.4.357: one mistake for each tool, with the core checks
-only and with its tool; two tools at once; the tools asked for through an environment variable, with no structure and
-no extension; and where a message says which tool sent it. Then `LayerTools.cpp`: asking for the tools, and a listener
-that hears each message with its [[ID]].
+The validation layer has four tools beyond its core checks. Its **synchronization validation** sees two commands that
+nothing orders; **GPU-assisted validation** sees what shaders do on the GPU. Its **debug printf** brings back what a
+shader printed, and **best practices** sees what is valid but likely slow or a mistake. Each is measured first, on the
+course's GPU with the course's layer, 1.4.357: one mistake for each tool, with the core checks only and with its tool,
+and two tools at once. Also measured: the tools asked for through an environment variable, with no structure and no
+extension, and where a message says which tool sent it. Then `LayerTools.cpp`: asking for the tools,
+and a listener that hears each message with its [[ID]].
 
-**Time:** about ninety minutes: ten minutes of warm-up, thirty-five of reading with measurements, then two steps, each
+**Time:** about ninety minutes. Ten minutes of warm-up, thirty-five of reading with measurements, then two steps, each
 tested.
 
 @figure route
@@ -35,8 +35,8 @@ tested.
 
 Every test so far has run with the validation layer's core checks: each call compared, as it is made, with the rules
 the specification gives for it. A fill at an offset that is not a multiple of 4 is caught that way (Lesson 108,
-Step 2). Some mistakes are not in any one call. Two commands that each are valid can still race on the GPU; a shader
-that is valid SPIR-V can still write past the end of its buffer; a valid allocation can still be a slow one. The layer
+Step 2). Some mistakes are not in any one call. Two commands that each are valid can still race on the GPU. A shader
+that is valid SPIR-V can still write past the end of its buffer. A valid allocation can still be a slow one. The layer
 has a tool for each, and each is off until a program asks for it.
 
 @figure tools
@@ -47,9 +47,9 @@ measures all four side by side, and builds the framework's way to ask for them.
 
 ## Step 2 · Measured: two writes that nothing orders {background}
 
-Each measurement makes an instance with the layer, a device and a buffer of 16 words, 64 bytes, and then one mistake:
-once with the core checks only, once with the one tool that sees it, asked for in `VkValidationFeaturesEXT`. The
-program is `renders/measure109.cpp`; `renders/make.py` builds it with MSVC 19.51 and runs it, and its output is
+Each measurement makes an instance with the layer, a device and a buffer of 16 words, 64 bytes, and then one mistake.
+It runs once with the core checks only, once with the one tool that sees it, asked for in `VkValidationFeaturesEXT`.
+The program is `renders/measure109.cpp`; `renders/make.py` builds it with MSVC 19.51 and runs it, and its output is
 `renders/make.out`. The GPU is lavapipe (llvmpipe, a software GPU), the layer the Vulkan SDK's, 1.4.357, as
 `make.py`'s header says. Each case runs in a process of its own.
 
@@ -80,16 +80,16 @@ subject. No run of this lesson makes that barrier.
 @details Deeper: what a shader does, the layer tracks only when asked
 Synchronization validation tracks the accesses a command makes itself: a copy, a fill, a render pass's attachments.
 The reads and writes a shader makes through its descriptors it tracks only with its setting
-`syncval_shader_accesses_heuristic` on, which is off unless set. The layer's manifest (the JSON file through which the
-loader finds the layer: its name, its library and its settings) describes it as "Take into account memory accesses
-performed by the shader based on SPIR-V static analysis. Warning: can produce false-positives, can ignore certain
-types of accesses, does not support VK_EXT_descriptor_buffer." Lesson 68 measured it with the barrier of fixit 68a,
-which orders two dispatches but makes the first's write visible to nothing: nothing reported with the setting off, a
-read after a write with it on (Lesson 68's `renders/make.out`, case 3). So the course turns the setting on wherever it
-turns synchronization validation on: its tests and fixits chain a `VkLayerSettingsCreateInfoEXT` naming it to their
-instance, and so does the framework, for your app ([Lesson 37](lesson:37#step-14)). Step 8's `RequestLayerTools` sets
-the tools alone, not this setting: any program that asks for synchronization validation through it, outside the
-framework's `App`, has to turn the setting on itself.
+`syncval_shader_accesses_heuristic` on, which is off unless set. The layer's manifest is the JSON file through which
+the loader finds the layer: its name, its library and its settings. It describes the setting as "Take into account
+memory accesses performed by the shader based on SPIR-V static analysis. Warning: can produce false-positives, can
+ignore certain types of accesses, does not support VK_EXT_descriptor_buffer." Lesson 68 measured it with the barrier
+of fixit 68a, which orders two dispatches but makes the first's write visible to nothing. Nothing was reported with
+the setting off, and a read after a write with it on (Lesson 68's `renders/make.out`, case 3). So the course turns the
+setting on wherever it turns synchronization validation on: its tests and fixits chain a
+`VkLayerSettingsCreateInfoEXT` naming it to their instance, and so does the framework, for your app
+([Lesson 37](lesson:37#step-14)). Step 8's `RequestLayerTools` sets the tools alone, not this setting: any program
+that asks for synchronization validation through it, outside the framework's `App`, has to turn the setting on itself.
 @end
 
 ## Step 3 · Measured: a shader writing past its buffer {background}
@@ -101,8 +101,8 @@ invocation 1 on, far past the end.
 
 The core checks said nothing: they see the dispatch, not what the shader does in it. GPU-assisted validation rewrites
 the shader to check each access before it makes it. It reported every invocation that wrote out of range, each in a
-message of its own: invocations 1, 2 and 3, at bytes 403, 803 and 1203 of a descriptor of 64 bytes (word 100 is bytes
-400 to 403: arithmetic).
+message of its own. These were invocations 1, 2 and 3, at bytes 403, 803 and 1203 of a descriptor of 64 bytes (word
+100 is bytes 400 to 403: arithmetic).
 
 It reported with a VUID, as the core checks do: `VUID-vkCmdDispatch-storageBuffers-06936`, the rule for the storage
 buffers a pipeline's shaders reach (its words are in `renders/words.out`). So the [[ID]] of a GPU-assisted report does
@@ -175,7 +175,7 @@ rules as data, in the SDK) has no rule against the pair.
 
 `VkValidationFeaturesEXT` belongs to `VK_EXT_validation_features`, an extension the layer offers itself, not the
 loader. Lesson 10's `Instance::Create` ([its Step 25](lesson:10#step-25)) plans the layers first and counts the
-extensions each layer it enables offers, so `InstanceBuilder` can ask for this one as an optional extension, as the
+extensions each layer it enables offers. So `InstanceBuilder` can ask for this one as an optional extension, as the
 framework does (Lesson 37). But a structure has to be written into the program. The layer also reads the tools from an
 environment variable, `VK_KHRONOS_VALIDATION_ENABLES`, when an instance is made, which asks nothing of the program:
 
@@ -189,8 +189,8 @@ environment variable, `VK_KHRONOS_VALIDATION_ENABLES`, when an instance is made,
 @terminal renders/make.out 70-101
 
 - **GPU-assisted validation** reported the same writes as in Step 3. It reported them too when the descriptor covered
-  only the first 64 bytes of a buffer of 2048, so that every write stayed inside the buffer's own memory ("size is
-  2048 bytes, 64 bytes were bound"): it checks against the range the descriptor gives, as the rule 06936 is worded.
+  only the first 64 bytes of a buffer of 2048. So every write stayed inside the buffer's own memory ("size is 2048
+  bytes, 64 bytes were bound"). The layer checks against the range the descriptor gives, as the rule 06936 is worded.
 - **The manifest's name**: the layer's manifest, `VkLayer_khronos_validation.json`, names this setting's variable
   `VK_LAYER_ENABLES`. Alone, it worked. With both set, the layer read `VK_LAYER_ENABLES` and not
   `VK_KHRONOS_VALIDATION_ENABLES`: the hazard the first asked for was reported, and the prints the second asked for
@@ -203,8 +203,8 @@ At every instance made with the variable came a `VALIDATION-SETTINGS` warning. C
 
 @terminal renders/make.out 192-198
 
-The variable set was `VK_KHRONOS_VALIDATION_ENABLES`, and the warning names `VK_LAYER_ENABLES`: the layer reports the
-one under the manifest's name, as a deprecated setting, and names the new setting for the tool case 10 asked for
+The variable set was `VK_KHRONOS_VALIDATION_ENABLES`, and the warning names `VK_LAYER_ENABLES`. The layer reports the
+variable under the manifest's name, as a deprecated setting. It names the new setting for the tool case 10 asked for
 (`VK_LAYER_VALIDATE_SYNC=1`, synchronization validation). It still reads it: every case above ran the tools it named.
 
 **Where the [[ID]] sits.** Every line above names a message by its [[ID]], and the measurement read it from the
@@ -222,7 +222,7 @@ tool a line, each line beginning with two spaces:
 
 @terminal renders/make.out 118-137
 
-It is the plainest way to ask the layer which tools it is running: no mistake has to be made to find out.
+It is the plainest way to ask the layer which tools it runs: no mistake has to be made to find out.
 ("Validaiton" is the layer's own spelling.)
 
 # Part 2 · Where the code goes
@@ -236,9 +236,9 @@ with the [[ID]]. Five decisions shape it, each from a measurement:
   extension (Step 6): one call before `InstanceBuilder::Build` is enough. Set from outside, the same variable gives the
   tools to a program that was never written to ask for them, without a rebuild.
 - **Each tool once, in one fixed order.** The layer ran the tools named in any order, once or twice (Step 6), so the
-  same tools always make the same text: something a test can compare. Tools asked for together ran together:
-  synchronization validation with best practices (Step 6), GPU-assisted validation with debug printf (Step 5), and
-  the three of case 7 at once: synchronization validation, debug printf and best practices.
+  same tools always make the same text: something a test can compare. Tools asked for together ran together.
+  Synchronization validation ran with best practices (Step 6), GPU-assisted validation with debug printf (Step 5),
+  and case 7 ran three at once: synchronization validation, debug printf and best practices.
 - **Cleared after.** The layer reads the variable when an instance is made (Step 6), and the variable stays set until
   the program removes it. So the caller clears it as soon as its instance is made.
 - **Refused under `VK_LAYER_ENABLES`.** The layer reads that variable first (Step 6). A request for other tools while
@@ -350,13 +350,16 @@ through `RequestLayerTools`. The other three wait for Step 9.
 `LayerMessage`: its severity, its [[ID]] and its text. `ToolOf` says which tool an [[ID]] comes from, and `PrintfText`
 gives back the words a shader printed.
 
-A messenger, as Lesson 10 made the instance's: a `VkDebugUtilsMessengerCreateInfoEXT` names
-the severities and types of message it wants, a callback function with `VKAPI_ATTR` and `VKAPI_CALL`, and one pointer
-of yours, its user data, which the layer gives back with every message. The command that makes it,
-`vkCreateDebugUtilsMessengerEXT`, belongs to `VK_EXT_debug_utils`, so it is looked up with `vkGetInstanceProcAddr`;
-Lesson 10's `MessengerDeleter` ([its Step 24](lesson:10#step-24)) looks up the command that destroys one the same way,
-with the instance it keeps. Each messenger on an instance is given the messages its own severities and types ask
-for.
+A messenger is made as Lesson 10 made the instance's. A `VkDebugUtilsMessengerCreateInfoEXT` names:
+
+- the severities and types of message it wants;
+- a callback function with `VKAPI_ATTR` and `VKAPI_CALL`;
+- one pointer of yours, its user data, which the layer gives back with every message.
+
+The command that makes it, `vkCreateDebugUtilsMessengerEXT`, belongs to `VK_EXT_debug_utils`, so it is looked up with
+`vkGetInstanceProcAddr`. Lesson 10's `MessengerDeleter` ([its Step 24](lesson:10#step-24)) looks up the command that
+destroys one the same way, with the instance it keeps. Each messenger on an instance is given the messages its own
+severities and types ask for.
 
 In the trace, `say(severity, id, text)` hands the layer a message of your own through `vkSubmitDebugUtilsMessageEXT`,
 a command of the same extension: the layer passes it to every messenger that asks for its severity and type. The tests
@@ -421,8 +424,8 @@ A: No, and neither are the layer's prints: the printf test fails with "printf me
 **Also required.**
 - The user data still names the callback after `Create` returns and after the listener is moved. A version that
   points it at the parameter `callback` failed the listener test with "the test threw an exception", "got: bad
-  function call" (`renders/mutation-user-data.txt`), and then the program ended with exit code 0xC0000409, a fast
-  fail: Windows' code for a program that ended itself at once, with no clean-up.
+  function call" (`renders/mutation-user-data.txt`). Then the program ended with exit code 0xC0000409, a fast fail:
+  Windows' code for a program that ended itself at once, with no clean-up.
 - The severity bit becomes a `MessageSeverity` as in Lesson 10's messenger: error, then warning, then info, anything
   else verbose.
 - The callback returns `VK_FALSE`, as the specification asks of an application (quoted in
@@ -488,16 +491,22 @@ advice (Step 5).
 29 small changes to the [[reference]] framework's code for this lesson, each a mistake against a rule of Steps 8 and 9,
 were run against the tests (`renders/mutations.py`, `renders/mutations.out`, with layer 1.4.357). The 26 aimed at a
 rule a test checks were all caught. The three marked "(passes)" break a rule no test can see, and every test passes
-with them: `SYNC` looked for anywhere in an [[ID]] rather than at its start (no test gives an [[ID]] that holds it
-elsewhere), a failed `vkCreateDebugUtilsMessengerEXT` given another error code (no test makes it fail), and `VK_TRUE`
-returned from the listener's callback.
+with them:
+
+- `SYNC` looked for anywhere in an [[ID]] rather than at its start (no test gives an [[ID]] that holds it elsewhere);
+- a failed `vkCreateDebugUtilsMessengerEXT` given another error code (no test makes it fail);
+- `VK_TRUE` returned from the listener's callback.
 @end
 
 @box At work
-A common arrangement: the core checks always on in development builds, synchronization validation on in the test runs
-(it is slower, and finds what pictures do not), GPU-assisted validation and debug printf switched on when a shader is
-the suspect, and best practices read now and then, not obeyed by rule. The environment variable is what makes the
-tools cheap to reach for: no rebuild, and the program does not need to know.
+A common arrangement:
+
+- the core checks always on in development builds;
+- synchronization validation on in the test runs (it is slower, and finds what pictures do not);
+- GPU-assisted validation and debug printf switched on when a shader is the suspect;
+- best practices read now and then, not obeyed by rule.
+
+The environment variable is what makes the tools cheap to reach for: no rebuild, and the program does not need to know.
 @end
 
 # Where this shows up next

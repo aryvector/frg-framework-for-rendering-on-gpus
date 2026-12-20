@@ -16,12 +16,12 @@ hint, say whose weights `bary.x` and `bary.y` are.
 
 @outcome
 Two apps of yours in which nothing is made of triangles, on your framework, and `RunApps` checks both. App A is a
-strand of DNA: eighty beads, each an exact sphere. The bottom level holds only a **box** around each bead; an
-**intersection shader** solves the ray-sphere quadratic inside the box and reports where the ray meets the bead, and
-the closest-hit shader lights that point with Blinn-Phong. App B is green hills with lakes and snow under a layer of
-broken cloud: the ground is a height field that its intersection shader marches through, tile by tile, each tile a
-box; the clouds are one thin box whose intersection shader finds a plane and whose any-hit shader cuts the gaps; and
-the ground's shadow rays pass through the gaps too. Measured first, on lavapipe, a software GPU, with a small program in
+strand of DNA: eighty beads, each an exact sphere. The bottom level holds only a **box** around each bead. An
+**intersection shader** solves the ray-sphere quadratic inside the box and reports where the ray meets the bead. The
+closest-hit shader lights that point with Blinn-Phong. App B is green hills with lakes and snow under a layer of
+broken cloud. The ground is a height field that its intersection shader marches through, tile by tile, each tile a
+box. The clouds are one thin box whose intersection shader finds a plane and whose any-hit shader cuts the gaps. The
+ground's shadow rays pass through the gaps too. Measured first, on lavapipe, a software GPU, with a small program in
 plain Vulkan: three spheres in three boxes, and six ways to get them wrong.
 
 **Time:** about four hours: ten minutes of warm-up, forty of reading with measurements, then thirteen steps over two
@@ -40,9 +40,9 @@ at every point. Until now every bottom level held triangles, and Vulkan itself w
 A bottom level can hold **boxes** instead: geometry of type `VK_GEOMETRY_TYPE_AABBS_KHR`, an array of
 `VkAabbPositionsKHR`, each six floats, the box's least and greatest x, y and z. Vulkan knows only the box. In the
 specification's words, "An intersection shader for a primitive is executed whenever its [[axis]]-aligned bounding box is
-hit by a ray": the shader works out whether, and where, the ray meets the shape inside, and says so with
+hit by a ray". The shader works out whether, and where, the ray meets the shape inside. It says so with
 `reportIntersectionEXT(t, kind)`: the distance along the ray, and the **hit kind**, a number of the shader's own
-choosing that the closest hit can read: App B of this lesson reports 0 for the ground and 1 for the clouds, and its
+choosing that the closest hit can read. This lesson's App B reports 0 for the ground and 1 for the clouds, and its
 closest hit colours each by it (Step 19).
 
 That makes each box a **procedural** shape, and its hit group a **procedural hit group**: an intersection shader, and
@@ -74,15 +74,15 @@ Part 1 measures with a small program of its own, in plain Vulkan, of four shader
 
 - `shader.rint`, **the intersection**: it keeps three spheres, a centre and a radius each, in object space, and picks
   one by `gl_PrimitiveID`, the index of the box hit.
-- `hit.rchit`, **the closest hit**: it colours by the same index, red, green and blue, and lights by the normal it
-  reads, with a light in the direction (0.5, 0.7, 0.6), up, right and toward the camera: the base colour times (0.25 +
-  0.75 × the Lambert term, the cosine N · L of [Lesson 09](lesson:09#step-2), Step 2), so a point facing away from the
-  light keeps a quarter of its colour, its **ambient**.
+- `hit.rchit`, **the closest hit**: it colours by the same index, red, green and blue. It lights by the normal it
+  reads, with a light in the direction (0.5, 0.7, 0.6), up, right and toward the camera. It gives the base colour
+  times (0.25 + 0.75 × the Lambert term, the cosine N · L of [Lesson 09](lesson:09#step-2), Step 2). So a point facing
+  away from the light keeps a quarter of its colour, its **ambient**.
 - `gen.rgen` and `sky.rmiss`: the camera and the sky of Lesson 120's program ([Lesson 120](lesson:120#step-1), Step 1,
-  its `shader.rgen` and `sky.rmiss`, byte for byte): the camera's ray traced with `gl_RayFlagsOpaqueEXT`, and the sky.
+  its `shader.rgen` and `sky.rmiss`, byte for byte). The camera's ray is traced with `gl_RayFlagsOpaqueEXT`.
 
 What the shaders share is fixed by the program's set and by one another: the frame and the scene at their bindings,
-the camera ray's payload, and the hit attribute:
+the camera ray's payload, and the hit attribute.
 
 ```
 shader       what            where              declared as
@@ -95,8 +95,8 @@ hit.rchit    the payload     location 0         rayPayloadInEXT vec3 colour
 shader.rint  the attribute   (none)             hitAttributeEXT vec3 normal
 ```
 
-Three boxes, each a sphere's centre less and plus its radius on every [[axis]], in one opaque bottom level; one
-instance, [[moved]]; the four shaders; a procedural hit group of the intersection and the closest hit
+Three boxes, each a sphere's centre less and plus its radius on every [[axis]], in one opaque bottom level. One
+instance, [[moved]]. The four shaders. A procedural hit group of the intersection and the closest hit
 (`renders/measure122.cpp`, built with MSVC 19.51). Measured with the validation layer 1.4.357 on lavapipe (llvmpipe,
 a software GPU); what the program printed is in `renders/make.out`. The program has a messenger of its
 own: it takes the layer's validation errors only, lets the call go on, and prints `layer: nothing` under a case that
@@ -116,11 +116,11 @@ been seen:
 @image 122-far.png The far root: the same outlines, and most of each sphere dark.
 
 The far root is the back of each sphere. Seen from the front, the outlines are the same, so all 672 pixels are still
-drawn; but the normal there faces away from the camera, and the light comes from in front, so 550 pixels change and 491
-are left at ambient, not 122. Nothing reports it: either root is a valid place to report.
+drawn. But the normal there faces away from the camera, and the light comes from in front. So 550 pixels change, and
+491 are left at ambient, not 122. Nothing reports it: either root is a valid place to report.
 
 With the line that writes the normal taken out, the closest hit reads a hit attribute nobody wrote. What it holds then
-is not defined, and on this GPU it was not even the same from run to run: the program traced that frame again in twenty
+is not defined. On this GPU it was not even the same from run to run: the program traced that frame again in twenty
 processes of its own, and the frames were not all alike. The layer reported no error; it cannot know what a shader meant
 to write.
 
@@ -144,10 +144,10 @@ is still wrong, and another GPU may show it.
 
 The intersection shader runs only for a ray that enters a box, so a box smaller than its sphere cuts the sphere down to
 what is seen through the box: 414 pixels, not 672. The shader still reports the sphere's own [[surface]], much of which
-lies outside the box, in front of it, and those hits were drawn as reported: (18, 16) kept the colour of the frame as
-written. The rays that entered no box never asked the shader at all. A box must hold its shape.
+lies outside the box, in front of it. Those hits were drawn as reported: (18, 16) kept the colour of the frame as
+written. The rays that entered no box never asked the shader. A box must hold its shape.
 
-With a triangles hit group, no sphere was drawn at all: the frame was the sky. The specification forbids it: a hit group
+With a triangles hit group, no sphere was drawn: the frame was the sky. The specification forbids it: a hit group
 reached from geometry of type `VK_GEOMETRY_TYPE_AABBS_KHR` "must have been created with
 VK_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP_KHR" (`VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-04736`). The
 layer, run with its default settings, reported no error.
@@ -155,7 +155,7 @@ layer, run with its default settings, reported no error.
 @terminal renders/make.out 27-30
 
 With the ray taken in world space, `gl_WorldRayOriginEXT` in place of the object-space origin, the shader solved for
-spheres half a unit nearer the camera than they are, and lit the wrong points of them: 976 pixels drawn as sphere, not
+spheres half a unit nearer the camera than they are. It lit the wrong points of them: 976 pixels drawn as sphere, not
 672, and 992 unlike the frame as written. With the [[instance]]'s transform the identity, the two spaces would be one
 and the mistake could not show: that is what the move is for. App A's [[instance]] is scaled and turned as well, and
 there the same mistake loses every bead (Step 6, run a04).
@@ -163,29 +163,34 @@ there the same mistake loses every bead (Step 6, run a04).
 ## Step 5 · Two apps: a strand of DNA, and hills under broken cloud {background}
 
 Steps 1 to 4 measured a procedural hit group with a program in plain Vulkan. Now two apps of yours each build one on
-your framework, as Lesson 121's apps did: the structures with Lesson 118's `BuildBottomLevel` and `BuildTopLevel`, the
-pipeline with Lesson 119's `RtPipelineBuilder`, the shader binding table laid out by hand (the framework's own comes in
-Lesson 123), and a trace into an image of the app's own, blitted onto the target ([Lesson 37](lesson:37#step-16),
-Step 16: a swapchain's image has no storage usage). What is new is the geometry and the hit group. There is no
+your framework, as Lesson 121's apps did:
+
+- the structures with Lesson 118's `BuildBottomLevel` and `BuildTopLevel`;
+- the pipeline with Lesson 119's `RtPipelineBuilder`;
+- the shader binding table laid out by hand (the framework's own comes in Lesson 123);
+- a trace into an image of the app's own, blitted onto the target ([Lesson 37](lesson:37#step-16), Step 16: a
+  swapchain's image has no storage usage).
+
+What is new is the geometry and the hit group. There is no
 `DescribeTriangles` for boxes: each app fills a `BlasGeometry` itself, as Lesson 114's `DescribeTriangles` fills one for
 triangles ([Lesson 114](lesson:114#step-8), Step 8).
 
 **App A, a strand of DNA.** Two backbones wind round each other, twenty rungs of base pairs between them: eighty beads,
 each a sphere with a centre, a radius and a colour, kept in a storage buffer the shaders read. The bottom level holds a
 box around each bead. Its one [[instance]] is scaled by 0.8, turned -75 degrees about z and [[moved]] in front of the
-camera, so the helix's own space is not the world's, and a ray's direction in it is not of length 1. The closest hit
+camera. So the helix's own space is not the world's, and a ray's direction in it is not of length 1. The closest hit
 lights each bead with Blinn-Phong ([Lesson 09](lesson:09#step-7), Step 7): ambient, a diffuse term cut off at 0, and a
 white highlight from the halfway vector. Step 10's figure shows the two spaces.
 
 **App B, hills under broken cloud.** The ground is a **height field**, a height for every x and z, three waves summed,
-with lakes where it dips below -1.2. It is simple to describe, and no formula says where a ray meets it: the
-ground's intersection shader **marches**, stepping along the ray, each step shorter the nearer the ground,
-until it finds the first point below the ground. 120 tiles, each a box from just below the lakes to just above the
-tile's highest ground, keep each march short. The clouds are a second geometry of the same bottom level, one thin box,
-not opaque: its intersection shader finds where the ray crosses the plane at height 10, and its any-hit shader
+with lakes where it dips below -1.2. It is simple to describe, and no formula says where a ray meets it. The ground's
+intersection shader **marches**, stepping along the ray, each step shorter the nearer the ground, until it finds the
+first point below the ground. 120 tiles, each a box from just below the lakes to just above the tile's highest ground,
+keep each march short. The clouds are a second geometry of the same bottom level, one thin box, not opaque. Its
+intersection shader finds where the ray crosses the plane at height 10. Its any-hit shader
 ([Lesson 121](lesson:121#step-11), Step 11) ignores every candidate where the cloud is thin, so the sky shows through
 the gaps. The ground's closest hit asks a shadow ray ([Lesson 120](lesson:120#step-13), Step 13) whether the sun is
-seen: the shadow ray is not opaque, so the clouds' any hit cuts the same gaps for it, and the clouds' shadows lie on
+seen. The shadow ray is not opaque, so the clouds' any hit cuts the same gaps for it, and the clouds' shadows lie on
 the ground. Step 16's figure shows the march.
 
 @image 122-reference-a.png,122-reference-b.png The two finished apps, as `RunApps` captures them, each 640 by 360: App A, and App B.
@@ -269,7 +274,7 @@ changes App A, b.. App B.
 | b22 | 120 | recursion depth 1, the camera's ray only | passes, 8 of 8 | none: not one pixel changed (Step 20) |
 | b23 | 120 | the top level's binding for the ray generation stage only | stage 4, exit code 1 | "but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_RAYGEN_BIT_KHR" |
 
-Every check of both apps fails for at least one mistake aimed at it, and every older lesson has mistakes that are
+Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are
 caught: by a check of the picture, at stage 3, or at stage 4. The seven that pass, a03, a12, b01, b02, b06, b25 and
 b22, are each explained in the By-hand answers of their step (10, 9, 16 and 20). Some of the runs that fail show this
 GPU's answers to what Vulkan or GLSL leaves undefined, and another GPU may answer otherwise: a02, a06, a23, b17 and
@@ -285,24 +290,24 @@ b18.
 | `Apps/122a/Source/` (new) | `main.cpp`, `Helix.hpp`, `Helix.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/bead.rint`, `Shaders/bead.rchit` | 8 to 13 |
 | `Apps/122b/Source/` (new) | `main.cpp`, `Terrain.hpp`, `Terrain.cpp`, `Shaders/camera.rgen`, `Shaders/sky.rmiss`, `Shaders/shadow.rmiss`, `Shaders/terrain.rint`, `Shaders/cloud.rint`, `Shaders/cloud.rahit`, `Shaders/surface.rchit` | 14 to 20 |
 
-Given: each app's `README.md` (the whole assignment: what it draws, its numbers, its checks) and `expected.spec` (the
-checks). Both READMEs give their shaders' declarations and constants: the sets, bindings, payload [[locations]], hit
-attributes and types are the contract between the shaders and the app, and between one shader and the next, and the
+Given: each app's `README.md`, the whole assignment (what it draws, its numbers, its checks), and `expected.spec` (the
+checks). Both READMEs give their shaders' declarations and constants. The sets, bindings, payload [[locations]], hit
+attributes and types are the contract between the shaders and the app, and between one shader and the next. The
 checks read colours made from those constants.
 
 Each app is a class of yours in `namespace Apps`, derived from your framework's `FRG::Framework::App`
-([Lesson 37](lesson:37), Steps 11 to 21): `Setup` makes what every frame uses, `ExecuteIteration` records and submits
+([Lesson 37](lesson:37), Steps 11 to 21). `Setup` makes what every frame uses, `ExecuteIteration` records and submits
 one frame, and `main.cpp` is the one line that runs it. Neither app needs a `Cleanup`: everything it makes is an object
 of the framework's, which gives back what it holds when the app is destroyed. Each app also uses two older lessons,
 where it needs them:
 
-- App A uses [Lesson 114](lesson:114) (a bottom level's geometry and its range, filled for boxes: the stride and the
-  primitive count; and the [[instance]]'s transform, handed to `MakeInstance` column by column) and
-  [Lesson 09](lesson:09) (Blinn-Phong: the ambient, the diffuse term cut off at 0, the white highlight of the halfway
-  vector, every vector made of length 1).
-- App B uses [Lesson 121](lesson:121) (an any-hit shader on geometry that is not opaque, ignoring the candidates it
-  cuts, with rays that are not opaque) and [Lesson 120](lesson:120) (the closest hit that sends a shadow ray, its miss
-  shader at miss index 1, the second record of the miss region, and recursion depth 2).
+- App A uses [Lesson 114](lesson:114) for a bottom level's geometry and its range, filled for boxes (the stride and
+  the primitive count), and the [[instance]]'s transform, handed to `MakeInstance` column by column. It uses
+  [Lesson 09](lesson:09) for Blinn-Phong: the ambient, the diffuse term cut off at 0, the white highlight of the
+  halfway vector, every vector made of length 1.
+- App B uses [Lesson 121](lesson:121) for an any-hit shader on geometry that is not opaque, ignoring the candidates
+  it cuts, with rays that are not opaque. It uses [Lesson 120](lesson:120) for the closest hit that sends a shadow
+  ray, its miss shader at miss index 1, the second record of the miss region, and recursion depth 2.
 
 `RunApps.bat 122` runs both apps, App A and then App B, each through the five stages of
 [Lesson 56](lesson:56#step-6), Step 6; `RunApps.bat 122a` runs only App A. Run `RunApps.bat 122a` before writing
@@ -314,8 +319,8 @@ anything:
 
 ## Step 8 · App A: the app, and a device that can trace rays {quick sim=8}
 
-App A's first form runs: a device that can build acceleration structures and run a ray tracing pipeline, and a frame
-that clears the whole target to a dark backdrop, until the rays draw (Step 12):
+App A's first form runs, with a device that can build acceleration structures and run a ray tracing pipeline.
+Until the rays draw (Step 12), its frame clears the whole target to a dark backdrop:
 
 ```
 VkClearColorValue kBackdrop{{0.10f, 0.12f, 0.18f, 1.f}};   // red, green, blue, alpha: light, 0 to 1; stored 26, 31, 46
@@ -326,13 +331,13 @@ VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0u, 1u, 0u, 1u};  // leve
 with `CreateDevice`. Each frame clears `all` of the target to `kBackdrop`, leaves it in `FinalLayout()`, and submits
 once.
 
-The device is the one Lesson 120's and 121's apps made ([Lesson 120](lesson:120#step-8), Step 8, says why each part is
-there): a `DeviceFeatureSet` with `ComputeOperations()`, the extensions `VK_KHR_acceleration_structure`,
+The device is the one made in Lessons 120 and 121 ([Lesson 120](lesson:120#step-8), Step 8, says why each part is
+there). It is a `DeviceFeatureSet` with `ComputeOperations()`, the extensions `VK_KHR_acceleration_structure`,
 `VK_KHR_deferred_host_operations` and `VK_KHR_ray_tracing_pipeline`, and the features `accelerationStructure`,
-`rayTracingPipeline` and Vulkan 1.2's `bufferDeviceAddress`. A GPU without one of them is not chosen; a device that
+`rayTracingPipeline` and Vulkan 1.2's `bufferDeviceAddress`. A GPU without one of them is not chosen. A device that
 cannot be made comes back from `Setup` as an error, which the framework logs before it ends the run with code 1
 ([Lesson 37](lesson:37#step-21), Step 21). This GPU has all of them, so no run here shows either: checked only by
-reading. The target is in `UNDEFINED` at the start of every frame: it is transitioned ([Lesson 26](lesson:26#step-14),
+reading. The target is in `UNDEFINED` at the start of every frame. It is transitioned ([Lesson 26](lesson:26#step-14),
 Step 14) to `TRANSFER_DST_OPTIMAL`, the layout a clear writes in, and after the clear to `FinalLayout()`, the layout
 the framework captures it from.
 
@@ -356,7 +361,7 @@ call its setters, then move it into the function that keeps it.
 ## Step 9 · The beads and their boxes {think sim=9}
 
 `Setup` gains a step `"scene"`, which builds what the rays will meet. The README's eighty beads come from `MakeBeads()`,
-in its order: rung k stands at height 0.45 (k − 9.5), turned 30 k degrees about the y [[axis]]; its two backbone beads
+in its order. Rung k stands at height 0.45 (k − 9.5), turned 30 k degrees about the y [[axis]]. Its two backbone beads
 lie one unit either side of the [[axis]], radius 0.3, its two bases 0.45 either side, radius 0.22. Each bead is a
 `Bead`, two `glm::vec4`s: the centre and the radius, then the colour. The last bead, the box around it, and where the
 instance's transform puts it:
@@ -383,10 +388,10 @@ Four things the build needs, and why:
   `gl_PrimitiveID`, and reads the bead by it. The smallest box that holds a sphere is its centre less and plus its
   radius on x, y and z (Step 4).
 - **A geometry filled by hand.** `DescribeTriangles` fills a `BlasGeometry` for triangles
-  ([Lesson 114](lesson:114#step-8), Step 8); for boxes there is none, so the app fills the same structure, with Step
-  1's geometry type and the `aabbs` member of the geometry's union in place of the triangles' data, and a range whose
-  primitive count is the number of boxes: the build reads exactly that many ([Lesson 114](lesson:114#step-4), Step 4,
-  measured a count one off for triangles).
+  ([Lesson 114](lesson:114#step-8), Step 8). For boxes there is none, so the app fills the same structure. It uses
+  Step 1's geometry type and the `aabbs` member of the geometry's union in place of the triangles' data. The primitive
+  count of its range is the number of boxes: the build reads exactly that many ([Lesson 114](lesson:114#step-4), Step
+  4, measured a count one off for triangles).
 - **The beads: what the shaders read.** A `std430` struct of two `vec4`s has no gap, so the C++ `Bead` and the
   shader's agree byte for byte, 32 bytes a bead. Its buffer has storage-buffer usage, and is a member: the shaders read
   it every frame through the set (Step 12), and a descriptor must name a buffer that still exists. The boxes' buffer
@@ -400,13 +405,13 @@ A: x 0.7 to 1.3, y −4.575 to −3.975, z −0.3 to 0.3.
 Q: Where in the boxes' buffer does box 79 start?
 A: At byte 1896: 79 strides of 24.
 Q: The stride never set?
-A: A `BlasGeometry` starts all zero, so the stride is 0: the build reads every box at the address of the first, every bead outside bead 0's box is gone, and 1 of 7 passes (run a15). The layer says nothing: 0 is a multiple of 8, all that `VUID-VkAccelerationStructureGeometryAabbsDataKHR-stride-03545` asks.
+A: A `BlasGeometry` starts all zero, so the stride is 0. The build reads every box at the address of the first: every bead outside bead 0's box is gone, and 1 of 7 passes (run a15). The layer says nothing: 0 is a multiple of 8, all that `VUID-VkAccelerationStructureGeometryAabbsDataKHR-stride-03545` asks.
 Q: `primitiveCount` 79?
 A: The last bead is never there: "The last bead" reads the sky, rgb(57, 66, 84) for rgb(82, 77, 33), 6 of 7, and the bottom level is 6984 bytes, not 7040 (run a14). The layer says nothing: 79 boxes is a valid build.
 Q: Each box 60 per cent of the radius either side of the centre?
-A: Every bead is cut to the part seen through its box: "A bead's edge, at the edge of its box" reads the sky, rgb(52, 60, 76) for rgb(82, 60, 29), 3 of 7 (run a13, the picture in Step 6).
+A: Every bead is cut to the part seen through its box. "A bead's edge, at the edge of its box" reads the sky, rgb(52, 60, 76) for rgb(82, 60, 29), 3 of 7 (run a13, the picture in Step 6).
 Q: The transform given row by row, the floats of `glm::transpose(place)`?
-A: Its move is lost and its turn goes the other way: the helix stands around the camera, and pixel (20, 20) reads a bead, rgb(82, 77, 33), for the backdrop's rgb(69, 80, 101), 1 of 7 (run a16), as Lesson 114, Step 3, measured for arrows.
+A: Its move is lost and its turn goes the other way: the helix stands around the camera. Pixel (20, 20) reads a bead, rgb(82, 77, 33), for the backdrop's rgb(69, 80, 101), 1 of 7 (run a16), as Lesson 114, Step 3, measured for arrows.
 Q: The geometry without `VK_GEOMETRY_OPAQUE_BIT_KHR`?
 A: Every check passes (run a12): with no any hit in the group, the flag changes nothing here. The README asks for it: checked only by reading.
 
@@ -477,8 +482,8 @@ float t = (-b - std::sqrt(disc)) / a;                       // 5.569: the nearer
 glm::vec3 normal = (o + d * t) / bead.w;                    // (-0.379, -0.783, 0.493): 1 long
 ```
 
-`disc` is the difference of two nearly equal numbers, `b²` and `a c`, both about 80.4, so `b` and `c` as printed,
-to three decimals, give 0.082: the trace works from their unrounded values, and the questions below use its 0.072.
+`disc` is the difference of two nearly equal numbers, `b²` and `a c`, both about 80.4. So `b` and `c` as printed,
+to three decimals, give 0.082. The trace works from their unrounded values, and the questions below use its 0.072.
 
 @question 1.5625 0.0001
 **Any other pixel.** The camera's ray through pixel (80, 203). Its `a`?
@@ -515,14 +520,18 @@ bead at all.
 @end
 
 **Write** `bead.rint`: version 460 with the extension `GL_EXT_ray_tracing` required, and the README's declarations
-for it: the struct `Bead`, the beads at set 0, binding 2, `std430`, and the hit attribute `normal`, a `vec3`. Its edge
-cases: a negative discriminant reports nothing, and returns before the square root; `a` is not 1; the normal is
-written before the report, never after; `gl_PrimitiveID` is an `int`, and indexes `beads[]` as it is; and the world's
-ray, `gl_WorldRayOriginEXT`, compiles just as well, and is wrong.
+for it (the struct `Bead`, the beads at set 0, binding 2, `std430`, and the hit attribute `normal`, a `vec3`). Its
+edge cases:
+
+- a negative discriminant reports nothing, and returns before the square root;
+- `a` is not 1;
+- the normal is written before the report, never after;
+- `gl_PrimitiveID` is an `int`, and indexes `beads[]` as it is;
+- the world's ray, `gl_WorldRayOriginEXT`, compiles just as well, and is wrong.
 
 @byhand
 Q: The ray of pixel (277, 237) crosses bead 29's box, from t 5.630 to 6.116, and there `b² − ac` is −0.070. What does the shader do, and what then?
-A: It returns and reports nothing, and the traversal goes on: the ray meets bead 33, a blue backbone bead, at t 5.353, and the pixel is its lit front, rgb(103, 146, 200), what "A ray through a box that misses its bead" expects.
+A: It returns and reports nothing, and the traversal goes on. The ray meets bead 33, a blue backbone bead, at t 5.353. The pixel is its lit front, rgb(103, 146, 200), what "A ray through a box that misses its bead" expects.
 Q: The same, without the test of the discriminant?
 A: The square root of a negative number, which GLSL leaves undefined: this GPU drew a dark patch there, rgb(39, 58, 82) for rgb(103, 146, 200), 6 of 7 (run a06, its output in Step 6).
 Q: The far root reported, `(−b + √disc) / a`?
@@ -552,11 +561,11 @@ How does an intersection shader report nothing?
 ## Step 11 · The camera, the backdrop and a flat closest hit {quick sim=11}
 
 Three shaders, new, in `Source/Shaders/`. `camera.rgen` is Lesson 121 App B's camera ([Lesson 121](lesson:121#step-16),
-Step 16), from the origin ([Lesson 120](lesson:120#step-10), Step 10, works its arithmetic): one ray through the centre
-of each pixel, y turned over, and every channel stored through the sRGB curve ([Lesson 120](lesson:120#step-12), Step
-12), `Encode` below. `sky.rmiss` colours a ray that meets no bead from `kLow` to `kHigh` by how high it points.
-`bead.rchit`, the closest hit, gives each bead its own colour, flat, until Step 13 lights it. The backdrop at pixel (20,
-20), the pixel "The backdrop where no bead is" reads:
+Step 16), from the origin ([Lesson 120](lesson:120#step-10), Step 10, works its arithmetic). It traces one ray through
+the centre of each pixel, y turned over, and stores every channel through the sRGB curve
+([Lesson 120](lesson:120#step-12), Step 12), `Encode` below. `sky.rmiss` colours a ray that meets no bead from `kLow`
+to `kHigh` by how high it points. `bead.rchit`, the closest hit, gives each bead its own colour, flat, until Step 13
+lights it. The backdrop at pixel (20, 20), the pixel "The backdrop where no bead is" reads:
 
 ```
 glm::vec2 screen = glm::vec2(20.5f / 640.f, 20.5f / 360.f) * 2.f - 1.f;   // (-0.936, -0.886): pixel (20, 20)'s centre
@@ -624,7 +633,7 @@ A: Each region is 64: the miss record at 64, the hit record at 128, 192 bytes. T
 Q: `AddTriangleHitGroup()` of the closest hit, for the boxes?
 A: The pipeline builds, the layer says nothing, and no bead is drawn: 1 of 7 (run a08). The rule it breaks is Step 4's, `VUID-vkCmdTraceRaysKHR-pHitShaderBindingTable-04736`.
 Q: The closest hit given first and the intersection second?
-A: `Build` refuses, "group 2: its closest hit, stage 2, is an intersection stage" and "group 2: its intersection, stage 3, is a closest-hit stage", and `Setup` fails at its pipeline step, exit code 1 (run a09).
+A: `Build` refuses, "group 2: its closest hit, stage 2, is an intersection stage" and "group 2: its intersection, stage 3, is a closest-hit stage". `Setup` fails at its pipeline step, exit code 1 (run a09).
 Q: Binding 2 for the closest-hit stage only?
 A: Stage 4 stops: the layer 1.4.357 reports "shader [VK_SHADER_STAGE_INTERSECTION_BIT_KHR] uses descriptor [Set 0, Binding 2, variable "Beads"] (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR" (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988`). FRG's messenger lets the call go on, so the pipeline is built and a frame captured, and the run fails at the end of stage 4 on the layer's one error (run a10).
 
@@ -721,15 +730,19 @@ The normalised `H`'s 0.822, times the length.
 @end
 
 **Write** `bead.rchit` again: the README's `kLightDirection`, `kAmbient` and `kShininess`, and the lit colour. Its edge
-cases: the normal turned into the world, then made 1 long again; `V` towards the camera, against
-`gl_WorldRayDirectionEXT`; `H` made 1 long; `max` in both terms, inside the `pow`; and the highlight added in every
-channel, `vec3(specular)`.
+cases:
+
+- the normal turned into the world, then made 1 long again;
+- `V` towards the camera, against `gl_WorldRayDirectionEXT`;
+- `H` made 1 long;
+- `max` in both terms, inside the `pow`;
+- the highlight added in every channel, `vec3(specular)`.
 
 @byhand
 Q: The normal used as the intersection shader left it, in the helix's space?
 A: The beads are lit from the wrong side: the lit front comes out its ambient, rgb(82, 60, 29), 3 of 7 (run a11).
 Q: The highlight multiplied by the material?
-A: Each highlight takes its bead's colour: the highlight's region, a white spot that "The highlight: a white spot, Blinn's size" expects at a mean brightness of 0.84 to 0.91, reads 0.7791, 6 of 7 (run a19).
+A: Each highlight takes its bead's colour. The highlight's region, a white spot that "The highlight: a white spot, Blinn's size" expects at a mean brightness of 0.84 to 0.91, reads 0.7791, 6 of 7 (run a19).
 Q: `V` the ray's direction as it is?
 A: `H` lies halfway between the light and the wrong way, and the highlight [[moves]] off: the region reads 0.7026, 6 of 7 (run a21).
 Q: Phong's [[reflected]] ray in place of `H`, with the same exponent?
@@ -749,8 +762,8 @@ How long is `mat3(gl_ObjectToWorldEXT) * normal`?
 
 ## Step 14 · App B: the app, and a device that can trace rays {quick sim=14}
 
-App B's first form: App A's three files as they stood after Step 8, the class renamed `Terrain`, and the clear to App
-B's horizon:
+App B's first form is App A's three files as they stood after Step 8, the class renamed `Terrain`, and the clear to
+App B's horizon:
 
 ```
 VkClearColorValue kHorizon{{0.62f, 0.72f, 0.84f, 1.f}};   // App B's horizon: stored 158, 184, 214
@@ -771,7 +784,7 @@ names).
 `Setup` gains a step `"scene"`. The ground is the README's height field: `Height(x, z)` is three waves summed, and
 `Ground(x, z)` the larger of it and `kWater`, −1.2, below which lies a lake's flat [[surface]]. The CPU needs the
 ground for one thing, the boxes' tops. The ground is cut into 120 tiles, 12 across and 10 deep, each 6 across, from
-x −36 to 36 and z −60 to 0, the far row first; each tile gets a box from just below the lakes, `kWater` less 0.05, to
+x −36 to 36 and z −60 to 0, the far row first. Each tile gets a box from just below the lakes, `kWater` less 0.05, to
 the highest of 33 by 33 samples over the tile, edges included, plus `kMargin`, 0.3. Tile 4, the far row's fifth, which
 holds the highest ground:
 
@@ -782,20 +795,20 @@ VkAabbPositionsKHR box{x0, kWater - 0.05f, z0, x0 + kTileWide, top + kMargin, z0
 float lake = Ground(0.744f, -11.299f);                                            // -1.2: Height there is -1.702
 ```
 
-**The contract.** `"scene"` keeps the 120 boxes, the far row first and each row from the left, in a buffer that is a
-member; builds one bottom level of one geometry of them, opaque; and one top level of one record, with the identity
+**The contract.** `"scene"` keeps the 120 boxes, the far row first and each row from the left, in a buffer, a member.
+It builds one bottom level of one geometry of them, opaque, and one top level of one record, with the identity
 transform. It logs `120 tiles, the highest box top 4.03045: a bottom level of 10568 bytes` (`renders/steplogs.out`,
 this GPU's size), and returns the first failure of a buffer, a build or a record.
 
 - **A box must hold all of its tile's ground.** A ray that enters no box never runs the shader (Step 4). The samples
-  are 0.1875 apart, so no point of the tile is farther than that from one, and where no slope is steeper than 1.3347
+  are 0.1875 apart, so no point of the tile is farther than that from one. Where no slope is steeper than 1.3347
   (the steepest on the finest grid measured, `renders/boxes.out`), the ground there rises at most 1.3347 × 0.1875 =
-  0.2503 above it: under the margin. Measured on a fine grid, no tile's ground rises more than 0.0034 above its highest
-  sample (`renders/boxes.py`, `renders/boxes.out`, numpy).
+  0.2503 above that sample: under the margin. Measured on a fine grid, no tile's ground rises more than 0.0034 above
+  its highest sample (`renders/boxes.py`, `renders/boxes.out`, numpy).
 - **Tiles keep each march short.** One box round the whole ground would be correct, and every ray would march from
-  where it enters it, far in front of the hills; a tile's box starts the march where that tile's ground can be.
+  where it enters it, far in front of the hills. A tile's box starts the march where that tile's ground can be.
 - **The boxes are read twice.** By the build, through their device address, and by the ground's intersection shader,
-  through the set, to know where its box begins and ends (Step 16): the buffer has the build's two usages and
+  through the set, to know where its box begins and ends (Step 16). So the buffer has the build's two usages and
   storage-buffer usage, and is a member.
 - **The world is the bottom level's space.** One [[instance]], the identity transform: the shader's object-space ray is
   the world's.
@@ -804,9 +817,9 @@ this GPU's size), and returns the first failure of a buffer, a build or a record
 Q: Tile 0, the far left one, from (−36, −60)? Its box's top is 2.109. Its highest sample?
 A: 1.809, 2.109 less the margin; it happens to be a corner, (−36, −54).
 Q: Each box only as high as the ground at its four corners?
-A: Tile 4's top would be 2.602 + 0.3 = 2.902, and the summit, snow at height 3.389, is cut off: "A summit" reads the sky, rgb(206, 221, 236) for rgb(167, 178, 191), 7 of 8; the log's highest box top is 3.5918992 (run b03).
+A: Tile 4's top would be 2.602 + 0.3 = 2.902, and the summit, snow at height 3.389, is cut off. "A summit" reads the sky, rgb(206, 221, 236) for rgb(167, 178, 191), 7 of 8. The log's highest box top is 3.5918992 (run b03).
 Q: Each box from height 0 up?
-A: Every ray to ground below 0 enters no box and goes on to the sky: "A lake" reads the sky's colour looking down, rgb(206, 221, 236), for rgb(81, 106, 128), and three more checks the same, 4 of 8 (run b04).
+A: Every ray to ground below 0 enters no box and goes on to the sky. "A lake" reads the sky's colour looking down, rgb(206, 221, 236), for rgb(81, 106, 128), and three more checks the same, 4 of 8 (run b04).
 Q: The tiles in another order?
 A: The shader reads each box from the buffer by `gl_PrimitiveID`, so it finds its own box whatever the order: the README's order is checked only by reading.
 
@@ -814,7 +827,7 @@ A: The shader reads each box from the buffer by `gl_PrimitiveID`, so it finds it
 ground found from it on the GPU, two copies of one function which must agree. Checked only by reading.
 
 **Write** the step `"scene"`, a private `BuildScene()`, the members `tiles_` (a `std::optional` of
-`FRG::Resources::Buffer`), `land_` and `scene_`, and in the unnamed namespace the README's constants (`kTilesAcross`,
+`FRG::Resources::Buffer`), `land_` and `scene_`. In the unnamed namespace go the README's constants (`kTilesAcross`,
 `kTilesDeep`, `kTileWide`, `kLeft`, `kFar`, `kWater`, `kSamples`, `kMargin`), `Height()` and `Ground()`. A lambda that
 fills a `BlasGeometry` from an address, a count and flags, as Step 9's, serves this app's two geometries (Step 19 adds
 the second).
@@ -854,16 +867,16 @@ it from now on (stage 3) and runs the app.
   ground. Marching by such a bound is how a signed distance field is traced.
 - **Steps that shorten.** From where it comes in, the ray steps on by the larger of 0.4 times `Above` and 0.05, never
   past where it goes out. Far above the ground the steps are long; near it, short. The floor of 0.05 keeps the march
-  from creeping, and it is the one step the bound does not cover: with `Above` under 0.083 (0.05 over 0.600), the step
-  is longer than the distance known to be clear, so the march could step over a ridge thinner than 0.05 along the ray.
+  from creeping, and it is the one step the bound does not cover. With `Above` under 0.083 (0.05 over 0.600), the step
+  is longer than the distance known to be clear. So the march could step over a ridge thinner than 0.05 along the ray.
   No run here measures one. At most `kMostSteps`, 96, steps are taken in one box.
 - **Halving.** The first point found below the ground lies past it, by at most one step. Eight halvings of the gap
   between the last point above and the first below bring the point within a 256th of that step.
 - **Come in already under it.** A ray can cross into this box under the ground: it went under at the box's side, which
   is the tile next door's ground too. It is reported where it came in.
 - **The normal, then the report.** The ground's normal comes from the heights a hundredth either side on x and on z,
-  `normalize(H(x − e, z) − H(x + e, z), 2e, H(x, z − e) − H(x, z + e))` with `e` 0.01, and is (0, 1, 0) on a lake;
-  it is written before `reportIntersectionEXT(t, 0u)`, kind 0, the ground.
+  `normalize(H(x − e, z) − H(x + e, z), 2e, H(x, z − e) − H(x, z + e))` with `e` 0.01, and is (0, 1, 0) on a lake.
+  It is written before `reportIntersectionEXT(t, 0u)`, kind 0, the ground.
 
 @figure march
 
@@ -940,17 +953,22 @@ Each halving halves it.
 0.05 / 2⁸ = 0.05 / 256 = 0.000195.
 @end
 
-**Write** `terrain.rint`: version 460 with `GL_EXT_ray_tracing` required, the README's declarations for it (the tiles
-at set 0, binding 2, a `std430` array of floats, six a box: least x, y, z, then greatest; the hit attribute `normal`)
-and its five constants, `kWater`, `kStepFraction`, `kLeastStep`, `kMostSteps` and `kHalvings`, with its `Height()`.
-Its edge cases: a ray whose interval inside the box is empty reports nothing; the march starts where the ray enters the
-box, not at `gl_RayTminEXT`; a ray already under the ground where it comes in is reported there; no step goes past
-where the ray leaves; a ray that leaves the box without going under reports nothing; the normal is (0, 1, 0) on a lake,
-and written before the report; `reportIntersectionEXT` may be called from a function of the shader.
+**Write** `terrain.rint`: version 460 with `GL_EXT_ray_tracing` required, and the README's declarations for it. They
+are the tiles at set 0, binding 2, a `std430` array of floats, six a box (least x, y, z, then greatest), and the hit
+attribute `normal`. Add its five constants, `kWater`, `kStepFraction`, `kLeastStep`, `kMostSteps` and `kHalvings`,
+with its `Height()`. Its edge cases:
+
+- a ray whose interval inside the box is empty reports nothing;
+- the march starts where the ray enters the box, not at `gl_RayTminEXT`;
+- a ray already under the ground where it comes in is reported there;
+- no step goes past where the ray leaves;
+- a ray that leaves the box without going under reports nothing;
+- the normal is (0, 1, 0) on a lake, and written before the report;
+- `reportIntersectionEXT` may be called from a function of the shader.
 
 @byhand
 Q: The march from `gl_RayTminEXT`, the camera, in place of where the ray enters the box?
-A: Near the camera the picture is the same; far away, the 96 steps are spent before the ray reaches its box, and the far hills come out full of holes: "A far hill, behind the near ones" reads the sky, rgb(206, 221, 236), 6 of 8 (run b05, the picture in Step 6). The same march given 4000 steps passes every check (run b25): it was the steps running out.
+A: Near the camera the picture is the same. Far away, the 96 steps are spent before the ray reaches its box, and the far hills come out full of holes. "A far hill, behind the near ones" reads the sky, rgb(206, 221, 236), 6 of 8 (run b05, the picture in Step 6). The same march given 4000 steps passes every check (run b25): it was the steps running out.
 Q: A ray already under the ground where it comes in, reporting nothing?
 A: Every check passes, and 3 pixels change (run b06, `renders/passing.out`): checked only by reading.
 Q: The first point found below the ground reported, without halving?
@@ -988,11 +1006,16 @@ float up = std::sqrt(std::clamp(direction.y * 2.5f, 0.f, 1.f));             // 0
 glm::vec3 sky = glm::mix(kHorizon, kZenith, up);                             // (0.289, 0.429, 0.721): stored 146, 175, 221
 ```
 
-`surface.rchit` colours the ground by what it is where the ray met it: a lake at the lakes' level, snow above `kSnow`,
-2.4, rock where the normal leans more than about 44 degrees from straight up (`normal.y` below 0.72), else grass. It
-lights it by the sky everywhere and by the sun by the cosine to it, for now everywhere (the shadows are Step 20's),
-and fades it into the haze with the distance, `1 − exp(−0.008 t)`: far hills fade into the sky behind them. The lake at
-pixel (350, 300), which Step 16's march finds 11.387 away:
+`surface.rchit` colours the ground by what it is where the ray met it:
+
+- a lake at the lakes' level;
+- snow above `kSnow`, 2.4;
+- rock where the normal leans more than about 44 degrees from straight up (`normal.y` below 0.72);
+- grass elsewhere.
+
+It lights it by the sky everywhere and by the sun by the cosine to it, for now everywhere (the shadows are
+Step 20's). It fades it into the haze with the distance, `1 − exp(−0.008 t)`: far hills fade into the sky behind them.
+The lake at pixel (350, 300), which Step 16's march finds 11.387 away:
 
 ```
 float t = 11.387f;                                                         // gl_HitTEXT
@@ -1009,7 +1032,7 @@ point `gl_WorldRayOriginEXT + gl_WorldRayDirectionEXT × gl_HitTEXT` and the hit
 
 **Also required.** The README's declarations and constants, but for `kGround`, `kCloud`, `kCloudColour` and `kLift`
 (Steps 19 and 20). The camera is not opaque from the start: the clouds come in Step 19 with an any hit, and an opaque
-ray never runs one ([Lesson 121](lesson:121#step-3), Step 3); on the ground alone the flag changes nothing. Measured
+ray never runs one ([Lesson 121](lesson:121#step-3), Step 3). On the ground alone the flag changes nothing. Measured
 with `gl_RayFlagsOpaqueEXT` in the finished app: the clouds come out one sheet, the sky through the gap rgb(231, 234,
 240), the cloud's colour, 7 of 8 (run b12).
 
@@ -1022,7 +1045,7 @@ with `gl_RayFlagsOpaqueEXT` in the finished app: the clouds come out one sheet, 
 ## Step 18 · The set, the pipeline, the table and the trace {quick sim=18}
 
 App A's four steps of `Setup` and its frame, for this app's set and groups. The table's region sizes come from two
-counts, `kMissRecords` and `kHitRecords`, 1 each for now: Steps 19 and 20 each add one record and change only the
+counts, `kMissRecords` and `kHitRecords`, 1 each for now. Steps 19 and 20 each add one record and change only the
 counts and the records' copies:
 
 ```
@@ -1036,7 +1059,7 @@ other shader reads them), and the third group a procedural hit group of `terrain
 
 @byhand
 Q: Binding 2 for the closest-hit stage in place of the intersection stage?
-A: Stage 4 stops: the layer 1.4.357 reports "shader [VK_SHADER_STAGE_INTERSECTION_BIT_KHR] uses descriptor [Set 0, Binding 2, variable "Tiles"] (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR" (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988`); FRG's messenger lets the call go on, and the run fails at the end of stage 4 on the layer's one error (run b09).
+A: Stage 4 stops: the layer 1.4.357 reports "shader [VK_SHADER_STAGE_INTERSECTION_BIT_KHR] uses descriptor [Set 0, Binding 2, variable "Tiles"] (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR" (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988`). FRG's messenger lets the call go on, and the run fails at the end of stage 4 on the layer's one error (run b09).
 
 **Write** the four steps and their functions, members and group numbers (`kRaygenGroup` 0, `kSkyGroup` 1,
 `kGroundGroup` 2, `kGroups` 3), the two counts, and the frame's trace and blit in place of the clear.
@@ -1065,23 +1088,23 @@ VkDeviceSize cloudRecord = 64u + 1u * 32u;                // 96: geometry 1's hi
 
 The record: a hit on geometry k of the bottom level takes the hit record at the instance's offset plus k times the
 trace's record stride, plus the trace's record offset. With both offsets 0 and the stride 1, geometry 1 takes record 1
-(the figure). The groups are added in that order, and their handles copied in that order.
+(the figure). The groups are added, and their handles copied, in that order.
 
 @figure records
 
 **The contract.** `cloud.rint` reports `t` with kind 1, its `normal` (0, ∓1, 0) facing the ray, written though
-nothing reads it; `cloud.rahit` ignores the candidate where `Thickness` of the point's x and z is below `kCover`;
+nothing reads it. `cloud.rahit` ignores the candidate where `Thickness` of the point's x and z is below `kCover`.
 `surface.rchit` writes `kCloudColour` for kind 1 and returns. `"scene"` builds the bottom level of two geometries, the
 ground's (opaque) then the cloud's (no flags), and logs `120 tiles, the highest box top 4.03045, and the cloud layer: a
-bottom level of 10680 bytes`; the pipeline gains a fourth group, the cloud's procedural hit group of `cloud.rint`,
-`surface.rchit` and `cloud.rahit`; the table, two hit records, logs `the binding table: 128 bytes, 1 miss records at
+bottom level of 10680 bytes`. The pipeline gains a fourth group, the cloud's procedural hit group of `cloud.rint`,
+`surface.rchit` and `cloud.rahit`. The table, two hit records, logs `the binding table: 128 bytes, 1 miss records at
 32, 2 hit records at 64` (`renders/steplogs.out`).
 
 @byhand
 Q: Pixel (300, 15)'s ray, (−0.0407, 0.1749, −0.9837), crosses the plane at (−1.489, 10, −36.996), where the thickness is −0.245. What does the pixel show?
-A: The any hit ignores the candidate, nothing else is in the way, and the ray ends in the sky's miss shader: rgb(146, 175, 221), Step 17's sky, what "The sky through a gap in the clouds" expects.
+A: The any hit ignores the candidate, nothing else is in the way, and the ray ends in the sky's miss shader. The pixel is rgb(146, 175, 221), Step 17's sky, what "The sky through a gap in the clouds" expects.
 Q: The cloud's geometry opaque, as the ground's?
-A: No candidate on the clouds reaches the any hit: the layer is one sheet, the gap rgb(231, 234, 240), and the whole ground lies in its shadow once Step 20 is written, 3 of 8 (run b11, the picture in Step 6).
+A: No candidate on the clouds reaches the any hit. So the layer is one sheet, the gap rgb(231, 234, 240), and the whole ground lies in its shadow once Step 20 is written, 3 of 8 (run b11, the picture in Step 6).
 Q: The cloud's group without its any hit? `terminateRayEXT` in place of `ignoreIntersectionEXT`?
 A: The same sheet, 3 of 8, both times (runs b16 and b14): `terminateRayEXT` keeps the candidate and ends the ray.
 Q: Ignored where the cloud is thick, not thin?
@@ -1091,13 +1114,13 @@ A: The closest hit takes it for ground, snow, lit and hazed: rgb(147, 159, 174) 
 Q: The two groups' handles the other way round in the table?
 A: The ground's boxes run the cloud's intersection shader and the cloud's box the ground's: no ground and no cloud where the checks read them, 1 of 8 (run b08).
 
-**Also required.** The hit region two records long, so that geometry 1's record is inside it (`kHitRecords` 2): the
+**Also required.** The hit region two records long, so geometry 1's record is inside it (`kHitRecords` 2): the
 region's size says how far the trace may read. Checked only by reading.
 
 **Write** `cloud.rint` and `cloud.rahit` (the README's declarations, `kCloudHeight`, `kCover` and `Thickness()`),
-`surface.rchit`'s kinds and `kCloudColour`, and in `Terrain.cpp` `kCloudBox`, its buffer (the build's usages, local),
-the second geometry, the group (`kCloudGroup` 3, `kGroups` 4, `kHitRecords` 2), its handle in the table, and the log
-line.
+`surface.rchit`'s kinds and `kCloudColour`. In `Terrain.cpp`, write `kCloudBox`, its buffer (the build's usages,
+local), the second geometry, the group (`kCloudGroup` 3, `kGroups` 4, `kHitRecords` 2), its handle in the table, and
+the log line.
 
 @details Need a reminder? std::array
 `std::array<T, 2>` holds two `T`s one after another, its size fixed in its type. A `std::span` [[views]] it as it is:
@@ -1116,12 +1139,12 @@ Geometry 1's hit record is which record of the hit region, with the trace's stri
 
 ## Step 20 · Shadows through the gaps {think sim=20}
 
-The ground asks whether the sun is seen, with Lesson 120's shadow ray ([Lesson 120](lesson:120#step-13), Step 13): a
-ray that only asks whether anything is in the way, ended at its first hit and with no closest hit; its payload
-`sunSeen` set to 0 before it, and only its own miss shader, at miss index 1, the second record of the miss region, sets
-it to 1. Lesson 120's and 121's shadow rays were opaque; this one is not, so the cloud's any hit runs for it as for the
-camera's ray, and ignores the same thin places: the clouds' shadows have the clouds' shapes. The hills block it as
-they are, opaque. The lake at pixel (560, 220), the pixel "Under a cloud: its shadow" reads, 20.82 away:
+The ground asks whether the sun is seen, with Lesson 120's shadow ray ([Lesson 120](lesson:120#step-13), Step 13). It
+only asks whether anything is in the way, ends at its first hit and has no closest hit. Its payload
+`sunSeen` is set to 0 before it, and only its own miss shader, at miss index 1, the second record of the miss region,
+sets it to 1. The shadow rays of Lessons 120 and 121 were opaque. This one is not, so the cloud's any hit runs for it
+as for the camera's ray, and ignores the same thin places: the clouds' shadows have the clouds' shapes. The hills
+block it as they are, opaque. The lake at pixel (560, 220), the pixel "Under a cloud: its shadow" reads, 20.82 away:
 
 ```
 glm::vec3 point{9.783f, -1.2f, -18.740f};                  // a lake, at kWater
@@ -1150,14 +1173,14 @@ The groups: 0 the camera, 1 the sky, 2 the shadow, 3 the ground, 4 the cloud; th
 plus one stride.
 
 @byhand
-Q: The shadow ray with `gl_RayFlagsOpaqueEXT` as well, as Lesson 120's and 121's had it?
+Q: The shadow ray with `gl_RayFlagsOpaqueEXT` as well, as Lessons 120 and 121 had it?
 A: The any hit never runs for the shadow rays, the clouds' sheet shadows the whole ground: "The ground in the sun" reads rgb(80, 103, 83) for rgb(108, 141, 94), 4 of 8 (run b13). The camera still sees the gaps: only the shadow ray's flag changed.
 Q: The shadow ray sent to miss index 0, the sky's?
-A: The sky's shader runs for it and writes a `vec3` where the ray carries one `float`: the ground in the sun comes out rgb(84, 108, 85), 4 of 8 (run b17); this GPU's answer to a payload of another type, as [Lesson 120](lesson:120#step-4), Step 4, measured.
+A: The sky's shader runs for it and writes a `vec3` where the ray carries one `float`. The ground in the sun comes out rgb(84, 108, 85), 4 of 8 (run b17). It is this GPU's answer to a payload of another type, as [Lesson 120](lesson:120#step-4), Step 4, measured.
 Q: `sunSeen` not set to 0 before the trace? The shadow miss writing nothing?
 A: Not set, `sunSeen` holds whatever it held, and the lake under the cloud comes out lit, rgb(98, 120, 140), 6 of 8 (run b18); an unset payload has no defined value. With the shadow miss writing nothing, the whole ground is in shadow, 4 of 8 (run b19).
 Q: Without `gl_RayFlagsSkipClosestHitShaderEXT`?
-A: The app crashes at stage 4, exit code −1073741819, 0xC0000005: an access violation (run b20). The run does not say why. Two things go wrong there by the code: the closest hit writes its `vec3` colour into a ray that carries one `float`, and it traces a shadow ray of its own, a third level in a pipeline told two; which of them crashed it was not measured.
+A: The app crashes at stage 4, exit code −1073741819, 0xC0000005: an access violation (run b20). The run does not say why. Two things go wrong there by the code. The closest hit writes its `vec3` colour into a ray that carries one `float`. It also traces a shadow ray of its own, a third level in a pipeline told two. Which of them crashed it was not measured.
 Q: The shadow ray from the point itself, not lifted?
 A: Its own march finds the ground it starts on: "Sunlit ground, not shadowed by itself" reads rgb(92, 113, 99) for rgb(103, 129, 103), 7 of 8 (run b21).
 Q: Binding 1 for the ray generation stage only?
@@ -1166,7 +1189,7 @@ Q: Recursion depth 1?
 A: Every check passes, not one pixel changes, and the layer says nothing (run b22, `renders/passing.out`), as Lesson 120 found (its run a16): this GPU traced deeper than the pipeline was told. Checked only by reading.
 
 **Write** `shadow.rmiss`, the ground's shadow ray in `surface.rchit` (`scene` at set 0, binding 1, the outgoing
-`sunSeen` at location 1, `kLift`), and in `Terrain.cpp` the shadow's stage, group and record (`kShadowGroup` 2,
+`sunSeen` at location 1, `kLift`). In `Terrain.cpp`, write the shadow's stage, group and record (`kShadowGroup` 2,
 `kGroundGroup` 3, `kCloudGroup` 4, `kGroups` 5, `kMissRecords` 2), binding 1's stages, the depth and the log line.
 
 @nudge
@@ -1189,25 +1212,25 @@ RunApps.bat 122
 
 **Done when** both apps pass all five stages. Each step's What you see now comes from `RunApps` run here with the
 course's [[reference]] framework in place of yours. In a window, `RunApps.bat 122a window` and
-`RunApps.bat 122b window`; both finished apps ran so here, each capture checked against its spec, and each run printed
-`validation errors: 0` (`renders/window.out`): the framework's messenger, as in Step 6, logs and counts what the layer
+`RunApps.bat 122b window`. Both finished apps ran so here, each capture checked against its spec, and each run printed
+`validation errors: 0` (`renders/window.out`). The framework's messenger, as in Step 6, logs and counts what the layer
 1.4.357 reports:
 
 @terminal renders/window.out
 
 On another GPU the handle size and the two alignments may be other numbers, and the binding table, laid out from the
-device's own, [[moves]] with them; and the mistakes this page measured as this GPU's answers to undefined behaviour
+device's own, [[moves]] with them. The mistakes this page measured as this GPU's answers to undefined behaviour
 may give other pictures there. No run here could show either.
 
 Then play. App A: `kRungs` and `kTwist` make a longer or tighter helix, and the boxes follow the beads by themselves.
-App B: `kCover` decides how much of the layer is cloud: the higher it is, the more gaps, in the sky and in the shadows
+App B: `kCover` decides how much of the layer is cloud. The higher it is, the more gaps, in the sky and in the shadows
 alike, since the camera's rays and the shadow rays ask the same any hit.
 
 @box At work
 Procedural geometry is for shapes that triangles describe badly or wastefully: exact spheres for particles and
 molecules, hair and curves, signed distance fields, height fields and voxels, where a box is the shape. The
-intersection shader costs a shader call for every box a ray enters, where triangles cost none, so boxes are kept tight,
-large shapes are cut into tiles, and the shader returns early when the ray passes by.
+intersection shader costs a shader call for every box a ray enters, where triangles cost none. So boxes are kept
+tight, large shapes are cut into tiles, and the shader returns early when the ray passes by.
 @end
 
 # Where this shows up next
