@@ -76,11 +76,14 @@ def split(text):
             structure.append(line)
         elif not started or code or rows or line.startswith(('@', '|', '#', '    ')) or line.lstrip().startswith('|'):
             structure.append(line)
+            prose.append('')
         else:
             prose.append(line)
-    # prose lines are joined first, so a code span or a quote broken across two lines is one token
-    joined = ' '.join(prose)
-    tokens = Counter(re.sub(r'\s+', ' ', t) for t in TOKEN.findall(joined))
+    # a paragraph's lines are joined first, so a code span or a quote broken across two lines is one token; each
+    # paragraph alone, so one unpaired backtick (a @seen note's span run onto the next line, Lesson 57) shifts nothing
+    tokens = Counter()
+    for para in '\n'.join(prose).split('\n\n'):
+        tokens.update(re.sub(r'\s+', ' ', t) for t in TOKEN.findall(para.replace('\n', ' ')))
     return structure, tokens
 
 
@@ -123,6 +126,7 @@ def selftest():
 
 
 def main(argv):
+    sys.stdout.reconfigure(encoding='utf-8')     # page text holds non-ASCII; the Windows console code page may not
     if argv == ['--selftest']:
         return selftest()
     old, new = (Path(a).read_text(encoding='utf-8') for a in argv)
