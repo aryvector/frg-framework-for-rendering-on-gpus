@@ -5,41 +5,80 @@
   </picture>
 </p>
 
-**FRG** (Framework for Rendering on GPUs) is a self-study course in 154 lessons. In it you write your own C++20
-library on top of Vulkan, one tested function at a time, and then build small apps with it: compute, rasterised
-scenes, ray tracing and a path tracer. Every check runs on your own Windows PC, and nothing is graded by hand.
+**FRG** is a course in which you write your own Vulkan library in C++, then draw everything with it, from a lit
+sphere to a path-traced room. It has 154 lessons and runs on Windows. You don't need a graphics card.
 
-## Who it is for
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/route-dark.svg">
+    <img src=".github/readme/route-light.svg" width="880" alt="From C++ to your own Vulkan renderer, in six parts. Part 1, Vertex to pixel (25 lessons): shaders and the base of your library. Part 2, Materials and the frame (29): textures, lit materials and your own swapchain. Part 3, Compute, async, memory (27): compute shaders, sync, your first apps. Part 4, GPU-driven rendering (32): culling, indirect draws, meshlets. Part 5, Ray tracing (20): acceleration structures and every ray tracing shader stage. Part 6, Path tracing and beyond (21): a path tracer that converges, and a denoiser.">
+  </picture>
+</p>
 
-**You start with** C++: you can write a class, use the standard library and read a compiler error. You do not need
-to know Vulkan, shaders or the maths of 3D graphics. Lesson 01 starts with move semantics and owning one Vulkan
-handle, Lesson 02 with what a shader is, and 24 maths days teach the maths as it comes up (vectors, probability,
-sampling, colour, variance).
+## Is it for you?
 
-**You end able to** write a Vulkan renderer on a library you wrote and tested yourself. Each of the six parts ends
-with something you can do:
+| You need | You don't need |
+|---|---|
+| C++: you can write a class, use the standard library and read a compiler error | Vulkan, shaders or 3D maths. Lessons 01 and 02 start from zero, and 24 maths days teach the maths when it comes up |
+| A Windows 11 PC | A graphics card. Every check also runs on lavapipe, a Vulkan driver that runs on the CPU |
 
-| Part | | At the end you can |
-|---|---|---|
-| 1 | **Vertex to pixel** | write shaders without looking things up, predict roughly how the GPU runs them, own a small Vulkan library |
-| 2 | **Materials and the frame** | render a textured, normal-mapped, physically lit scene through your own swapchain every frame |
-| 3 | **Compute, async, and memory in earnest** | write compute shaders you can tune, and reason about synchronisation |
-| 4 | **GPU-driven rendering** | move the decision of what to draw onto the GPU (culling, indirect draws, mesh shaders), and know when the fixed-function path still wins |
-| 5 | **Ray tracing** | build acceleration structures, write every ray tracing shader stage, mix tracing with rasterisation |
-| 6 | **Path tracing and what comes after** | write a path tracer that converges, say why it converges, and denoise what remains |
+## What you get
 
-## What you build
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/takeaway-dark.svg">
+    <img src=".github/readme/takeaway-light.svg" width="880" alt="What you end up with. 1: your library, 21 modules in layers from Core and Devices up to RayTracing and PathTracing, 101 headers and 1,325 tests your code passes. 2: 102 apps built on it, two per app lesson, each checked by the picture it draws. 3: an export, your library as a CMake project of its own, once every engine lesson passes.">
+  </picture>
+</p>
 
-- **The FRG library**, in `course/frg/`: 21 modules, from devices, memory and pipelines to a frame graph,
-  GPU-driven rendering, mesh shading, profiling, ray tracing and path tracing. You get the 101 headers; you write the
-  code behind them, and 1,325 tests check it.
-- **Shaders.** 24 shader lessons check your shader against a spec: what the compiled code must contain and what the
-  picture must look like.
-- **102 apps on your own library**, two per app lesson from Lesson 56 on. Each app is checked by building it,
-  running it and comparing its picture with what the lesson expects. An app builds on the framework you wrote, so
-  it runs once you have done the engine lessons before it.
-- **Tests of your own.** In five testing lessons you write the tests, and they must catch bugs planted in someone
-  else's code.
+## How a lesson works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/loop-dark.svg">
+    <img src=".github/readme/loop-light.svg" width="880" alt="How a lesson goes: a warm-up (fix a small bug), read, write one step at a time, run the checks, and the lesson turns green. When a check fails, its message names what is missing.">
+  </picture>
+</p>
+
+Here is Lesson 01 in FRG Hub, before and after:
+
+<table>
+  <tr>
+    <td><img src=".github/readme/hub-lesson01-failing.png" width="430" alt="FRG Hub on Lesson 01 with the starter code: 1 of 12 tests pass, and each failing test names the function it waits for, such as UniqueHandle::Get() in Core/UniqueHandle.hpp"></td>
+    <td><img src=".github/readme/hub-lesson01-passing.png" width="430" alt="FRG Hub on Lesson 01 after the code is written: 12 of 12 pass, and the lesson is ticked green"></td>
+  </tr>
+  <tr>
+    <td><sub>Before: the checks list the 9 functions still to write.</sub></td>
+    <td><sub>After: 12 of 12 pass, and the lesson ticks itself.</sub></td>
+  </tr>
+</table>
+
+A step never hands you the code. It shows a *trace* instead: code that calls your function, with a comment after
+each line saying what must be true once it has run. Hints, and then the author's answer, wait under *When you are
+stuck*.
+
+<details>
+<summary><b>The kinds of lesson, and how each is checked</b></summary>
+
+| Kind of lesson | How many | You write | Checked by |
+|---|---|---|---|
+| Engine | 74 | the library's functions, in `frg/src/` | `frg\TestEngine.bat NN` |
+| Shader (Parts 1 and 2) | 24 | a shader | `shadertool.bat --check` against a spec in `shader-specs/` |
+| App (Lesson 56 on) | 51 | two apps each, in `Apps/NNa` and `Apps/NNb` | `RunApps.bat NNa` |
+| Testing (52, 53, 54, 72, 113) | 5 | tests that must catch bugs planted in someone else's code | `JudgeTests.bat NN` |
+| Maths days | 24 | written work | a Mark complete button |
+
+A part is four or five chapters of four to eight lessons. Each chapter ends with a review page, and 151 lessons open
+with a warm-up *fixit*. An app runs on the framework you wrote, so it works once you have done the engine lessons
+before it. Your notes go in a paper notebook and in `course/NOTEBOOK/` ([how to take notes](course/docs/NOTES.md)).
+Nothing is tied to a calendar.
+
+</details>
+
+## What the code looks like
+
+An app is a class. `Run` gives it a device, a target and a frame loop, and anything that can fail returns a
+`Result`. These are cut from the course's answers for three apps; the full files are in `reference/reference_apps/`.
 
 <table>
   <tr>
@@ -53,14 +92,6 @@ with something you can do:
     <td align="center"><sub>App 140a · a path tracer, without<br>and with next event estimation</sub></td>
   </tr>
 </table>
-
-<sub>Each picture is what that app draws once its lesson is done, captured from a real run.</sub>
-
-## What code on FRG looks like
-
-These are short pieces of the course's own answers for the three apps above (the files are in
-`reference/reference_apps/`). An app is a class derived from `FRG::Framework::App`. `Run` gives it a device, a
-target and a frame loop, and every call that can fail returns a `Result`.
 
 <details open>
 <summary><b>App 56a: the whole <code>main.cpp</code>, and the frame that runs the compute shader</b></summary>
@@ -135,76 +166,34 @@ vkCmdDispatch(cb, groups_.x, groups_.y, groups_.z);
 
 </details>
 
-## How to start
+## Start
 
-The course runs on **Windows only** (Windows 11, x64). It needs no graphics card, because every check also
-runs on lavapipe, a Vulkan driver that runs on the CPU.
-
-1. **Install the tools**: Visual Studio Build Tools with "Desktop development with C++", CMake and the Vulkan SDK
-   ([Requirements](#requirements)). Then open a *new* Command Prompt, because one that was already open does not see
-   the SDK. [course/docs/WINDOWS-SETUP.md](course/docs/WINDOWS-SETUP.md) walks through each install.
-2. **Get the course**:
+1. **Install** Visual Studio Build Tools (with "Desktop development with C++"), CMake and the Vulkan SDK. Then open a
+   *new* Command Prompt, so it sees the SDK. [WINDOWS-SETUP.md](course/docs/WINDOWS-SETUP.md) walks through each one.
+2. **Get the course:**
    ```
    git clone https://github.com/aryvector/frg-framework-for-rendering-on-gpus.git
-   cd frg-framework-for-rendering-on-gpus\course
    ```
-3. **Check the PC**: run `frg\CheckSetup.bat`, or open the hub's **Setup** page, which runs it for you. It lists
-   what is installed and what is missing.
-4. **Open the course**, in one of two ways:
-   - **FRG Hub** (recommended). Download `FRG.Hub_0.2.0_x64-setup.exe` from the
-     [latest release](https://github.com/aryvector/frg-framework-for-rendering-on-gpus/releases) and run it. It
-     installs for you only, with no administrator prompt. Windows may warn that the publisher is unknown, because
-     the setup program is not signed. On first start the hub says "Choose your course folder": choose the `course` folder
-     you cloned.
-   - **The scripts.** Double-click `course\OpenCourse.bat`. It shows the pages in your browser, served on this PC
-     only, and opens the first lesson or the one where you left off. Keep its window open while you work.
-5. **Start Lesson 01.** Open the `course` folder in VS Code and write the code there. Run the lesson's checks with
-   **Run tests** in the hub, with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> in VS Code, or with
-   `frg\TestEngine.bat 1`. At first they fail and name what to write. When they all pass, the lesson turns green.
+3. **Install FRG Hub.** Download `FRG.Hub_0.2.0_x64-setup.exe` from the
+   [latest release](https://github.com/aryvector/frg-framework-for-rendering-on-gpus/releases) and run it. It
+   installs for you only, with no administrator prompt. Windows may warn about an unknown publisher, because the setup
+   program is not signed. When the hub asks you to "Choose your course folder", pick the `course` folder you cloned.
+4. **Open Setup** in the hub. It checks your tools and says what is missing.
+5. **Open Lesson 01** and write the code in VS Code. Press **Run tests** until it turns green.
 
-## How the course works
-
-```mermaid
-flowchart LR
-    warm["Warm-up<br/>a fixit"] --> read["Read: the problem,<br/>then where the code goes"]
-    read --> build["Write it,<br/>one step at a time"]
-    build --> run{"Run the checks"}
-    run -->|"something fails"| build
-    run -->|"all pass"| green["Lesson turns green"]
-```
-
-- **A part** is four or five chapters of four to eight lessons. Each chapter ends with a review page. Maths days and
-  surprise recall pages sit between chapters. Nothing is tied to a calendar.
-- **A lesson** opens with a warm-up, a *fixit*: a small program with a bug in it to find and fix (151 lessons have
-  one). Then it explains the problem and walks you through the code in steps.
-- **A step never hands you the lines.** It gives a *trace* instead: code that calls your function, with a comment
-  after each line saying what is true once it has run. Questions to answer *by hand* come before you write. Hints,
-  and then the author's code, wait behind a press-and-hold under *When you are stuck*.
-- **Checks decide when a lesson is done.** When its checks pass, the lesson is recorded and turns green on its page,
-  on the course map and in the hub. If a later change breaks it, it turns red, and the page lists each failing check.
-- **Your notes** go in a paper notebook and in `course/NOTEBOOK/` ([how to take notes](course/docs/NOTES.md)).
-
-| Kind of lesson | How many | You write | Checked by |
-|---|---|---|---|
-| Engine | 74 | the library's functions, in `frg/src/` | `frg\TestEngine.bat NN` |
-| Shader (Parts 1 and 2) | 24 | a shader | `shadertool.bat --check` against a spec in `shader-specs/` |
-| App (Lesson 56 on) | 51 | two apps each, in `Apps/NNa` and `Apps/NNb` | `RunApps.bat NNa` |
-| Testing (52, 53, 54, 72, 113) | 5 | tests, in `testing/NN-*/MyTests.cpp` | `JudgeTests.bat NN` |
-| Maths days | 24 | written work | a Mark complete button |
-
-### FRG Hub
-
-FRG Hub, in `hub/`, is a desktop app for taking the course. It shows the lesson pages in one window, with a Run
-button for each check in a panel under the lesson, the output and the result, your picture beside the lesson's, and
-your progress. It changes no course file and opens no network port. You still write code in VS Code, and
-`OpenCourse.bat` keeps working without it. [hub/README.md](hub/README.md) covers its settings, testing and
-uninstalling. Uninstalling it keeps your course folder, your progress and your projects.
+No hub? Double-click `course\OpenCourse.bat` to read the lessons in your browser, and run the checks with
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> in VS Code or the commands below.
 
 <details>
-<summary><b>Build the hub yourself</b></summary>
+<summary><b>More about FRG Hub</b></summary>
 
-Building the setup program needs Rust and `tauri-cli` ([hub/README.md](hub/README.md) says how to install them). In
-a Command Prompt, from the repo folder:
+FRG Hub, in `hub/`, shows the lesson pages in one window, with a button for each check, the output, your picture
+beside the lesson's, and your progress. It changes no course file and opens no network port.
+[hub/README.md](hub/README.md) covers its settings and uninstalling; uninstalling keeps your course folder, progress
+and projects.
+
+To build the setup program yourself, you need Rust and `tauri-cli` ([hub/README.md](hub/README.md) says how). In a
+Command Prompt, from the repo folder:
 
 ```
 cd hub\src-tauri
@@ -216,7 +205,7 @@ The setup program is `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.2.0_x64
 
 </details>
 
-### The commands you will use
+## Commands
 
 Run them from the `course` folder. The hub runs the same scripts for you.
 
@@ -321,16 +310,13 @@ finds them.
 
 ## After the course
 
-FRG Hub has two pages for what comes next.
+Two pages in FRG Hub:
 
-- **Projects.** Your own apps, built with the framework you wrote. Start one from an empty window app, an offscreen
-  picture app, or a copy of an app lesson's app you finished. Each project is a folder in `course\Projects\` (git
-  ignores it) with its code, a status, a to-do list and your notes. **Build and run** builds your framework and the
-  project and runs it, offscreen or in a window. Nothing in a project is graded.
-- **Export FRG.** Once every engine lesson passes, your framework can leave the course. The hub makes a folder of its
-  own with FRG's code, the libraries it uses with their licences, a CMake build, a `build.bat` and the apps you
-  choose. It builds that folder and runs one of its apps before it hands it over. Until then, the **Export FRG** page says it
-  opens when every engine lesson passes, and names the lessons still to go.
+- **Projects**: your own apps on your library. Start from an empty window app, an offscreen picture app, or a copy of
+  an app you finished. **Build and run** builds and runs it. Projects live in `course\Projects\`, which git ignores.
+- **Export FRG**: your library as a folder of its own, with a CMake build, `build.bat`, its third-party libraries and
+  their licences, and the apps you pick. The hub builds it and runs one app before handing it over. It opens once
+  every engine lesson passes; until then the page lists the lessons still to go.
 
 ## Requirements
 
