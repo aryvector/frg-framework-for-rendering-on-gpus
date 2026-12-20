@@ -114,7 +114,7 @@ all along: <code>pc.u_camera.xyz - v_world</code> is "there minus here".</p></de
 <p>The framework's memory allocator. It asks Vulkan for a few large blocks of GPU memory and hands out ranges of them to
 buffers and images. Its bookkeeping, which bytes of a block are free, is a class of its own, <code>FreeList</code>, tested
 without a GPU. Every buffer and image from Lesson 15 on gets its memory here.</p>
-<p><strong>Time:</strong> about three hours, in two sittings: the warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps
+<p><strong>Time:</strong> about three hours, in two sittings. The warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps
 12 to 16 (the allocator; its tests from Step 13 on need a GPU). Step 11 is a good place to stop.</p>
 <div class="fig"><!-- diagram:l11-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -148,7 +148,8 @@ without a GPU. Every buffer and image from Lesson 15 on gets its memory here.</p
 <h3><span class="num">Step 1</span>One allocation per resource does not scale</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>What it is for.</strong> Most of what the GPU works on (a model's corners, a picture, a shader's numbers) lives in a buffer or
-an image, and needs memory for its bytes; Lesson 04's push constants are the exception, handed to a draw directly. Three words, one at a time.</p>
+an image, and needs memory for its bytes. Lesson 04's push constants are the exception, handed to a draw directly.
+Three words, one at a time.</p>
 <p>A <dfn id="term-buffer" data-forms="buffer|buffers" data-def="A Vulkan object that stands for a run of bytes the GPU will use: how many, and what for. It has no memory of its own; its bytes are device memory bound to it.">buffer</dfn>
 is a Vulkan object that stands for a run of bytes the GPU will use: how many, and what for (a shader's data, the
 source of a copy, ...). Its handle has the type <code>VkBuffer</code> (a handle is a number naming an object the driver keeps:
@@ -199,8 +200,8 @@ checks it (read in layer 1.4.357's source; not run here, since this machine's li
 messenger that returns <code>VK_TRUE</code>, as the tests' does, the layer stops the call. With one that returns <code>VK_FALSE</code>, as
 FRG's own does, the call reaches the driver, and what the driver does then is undefined: <code>vkAllocateMemory</code> has no
 error code that means "too many".</p>
-<p>The times are wall-clock times, measured on 3 December 2026, in <a href="renders/11/make.out"><code>renders/make.out</code></a>: the
-best of seven runs with 100 to 5000 allocations alive (0.49 to 1.05 µs), and three cold runs of 1000 (1.22 to 1.47 µs).
+<p>The times are wall-clock times, measured on 3 December 2026, in <a href="renders/11/make.out"><code>renders/make.out</code></a>. They are the best of seven runs
+with 100 to 5000 allocations alive (0.49 to 1.05 µs), and three cold runs of 1000 (1.22 to 1.47 µs).
 The free list's times are Going deeper's table, for 16 ranges. This machine's GPU is a software one, lavapipe; a
 hardware driver's allocation usually involves the operating system, which was not measured here.</p></details>
 <p>So the framework asks Vulkan for a few large <dfn id="term-memory-block" data-forms="memory block|memory blocks" data-def="One large vkAllocateMemory that the allocator carves into ranges for many buffers and images.">memory blocks</dfn>,
@@ -275,8 +276,8 @@ skips, the <em>padding</em>, count against the range. The tests' own example:</p
   <text x="20" y="162" text-anchor="start" font-size="12" fill="#2D3748">64 bytes do not fit in the 44 left: refused. Take(44, 256) fits exactly.</text>
 </svg></div>
 <p>The padding is not lost: it stays free, as a range of its own. (Step 14's first trace shows it on the course's
-machine: 3 bytes at offset 0, then an allocation with Step 1's buffer's requirements, 1000 bytes aligned to 64, at 64;
-1003 bytes in use, not 1064.)</p>
+machine: 3 bytes at offset 0, then an allocation with the requirements of Step 1's buffer, 1000 bytes aligned to 64,
+at 64. 1003 bytes in use, not 1064.)</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Merging, or fragmentation</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -324,7 +325,7 @@ machine: 3 bytes at offset 0, then an allocation with Step 1's buffer's requirem
 <p>Without merging, a block used and freed for hours ends up in thousands of small ranges. It can be nearly empty and
 still unable to serve a large request: plenty free, none of it in one piece. That is
 <dfn id="term-fragmentation" data-forms="fragmentation|fragmented" data-def="Free memory split into many small ranges, so a large request fails though the total free would hold it.">fragmentation</dfn>,
-and it looks like running out of memory on a machine that has memory free. So the free list reports two numbers:
+and it looks like running out of memory on a machine with memory free. So the free list reports two numbers:
 <code>TotalFree</code>, all the free bytes, and <code>LargestFree</code>, the largest single range. The gap between them is the
 fragmentation.</p>
 <p>Merging is by touching, not by being free. After <code>Give(a)</code> above, <code>a</code> and the free range at the end are both free, but
@@ -355,8 +356,8 @@ Result&lt;uint32_t&gt; none = device.FindMemoryType(0x0, 0);      // none holds 
   out to the memory, and an invalidate throws away the cache's old copy before the CPU reads. Coherent or not, the
   CPU's writes reach only work submitted after them. The GPU's writes reach the CPU only after a <em>barrier</em>, a command
   that makes what follows wait for earlier writes, and a <em>fence</em>, a flag the GPU sets when a submission has finished.
-  The whole order: <a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16, Step 4</a> (flush and invalidate: Lesson 16; fences: Lesson 15;
-  barriers: Lesson 26).</li>
+  The whole order: <a href="16-mapped-memory-coherent-or-not.html#step-4">Lesson 16, Step 4</a> (flush and invalidate in Lesson 16, fences in Lesson 15,
+  barriers in Lesson 26).</li>
 <li><strong>Cached</strong> mapped memory keeps a copy in the CPU's cache, which makes reading it back fast.</li>
 </ul>
 <p>A caller says what it wants with a <code>MemoryUsage</code>. Each usage is a list of property sets, best first, and the first set
@@ -461,8 +462,8 @@ destructor and moves (Lesson 01's Going deeper said so). A block never freed is 
 the device is destroyed (<code>VUID-vkDestroyDevice-device-05137</code>). Step 13
 has the contract.</p>
 <p><strong>Slots stay.</strong> Every allocation names its block by its index in the allocator's list. <code>TrimEmptyBlocks</code> frees blocks
-with nothing live in them, but leaves each one's place in the list, empty: erasing it would change the index of every
-block after it.</p>
+with nothing live, but leaves each one's place in the list, empty: erasing it would change the index of every block
+after it.</p>
 <p>The allocator is not thread-safe, as its header says: a program that allocates from several threads guards it with a
 lock.</p>
 <details><summary>Deeper: why the moves cannot be left to the compiler, measured</summary><p>A defaulted move constructor would happen to work: a moved <code>std::vector</code> is left empty (MSVC's standard library does
@@ -482,9 +483,14 @@ only prints, shows the same report for one block never freed (<a href="renders/1
 <h3><span class="num">Step 8</span>One file</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Everything goes in <code>frg/src/GpuMemory/MemoryAllocator.cpp</code>, which is new. Start it as every <code>.cpp</code> starts
-(<a href="05-instance.html#step-7">Lesson 05, Step 7</a>): its module's <code>Pch.hpp</code>, its own header, the other headers whose names it uses,
-using lines for <code>FRG::Core</code> and <code>FRG::Devices</code> (the log, <code>Result</code> and the device live there), and the definitions
-inside <code>namespace FRG::GpuMemory</code>.</p>
+(<a href="05-instance.html#step-7">Lesson 05, Step 7</a>):</p>
+<ul>
+<li>its module's <code>Pch.hpp</code></li>
+<li>its own header</li>
+<li>the other headers whose names it uses</li>
+<li>using lines for <code>FRG::Core</code> and <code>FRG::Devices</code> (the log, <code>Result</code> and the device live there)</li>
+<li>the definitions inside <code>namespace FRG::GpuMemory</code>.</li>
+</ul>
 <p><code>MemoryAllocator.hpp</code> holds the declarations, and the private <code>Block</code> each allocator keeps: its memory, size, memory
 type, mapped pointer, how many allocations are live in it, and its <code>FreeList</code>, called <code>ranges</code>. The header also declares
 five functions and one <code>Block</code> field that are Lesson 16's, each marked so in its comment: <code>MappedAlignment</code>,
@@ -907,7 +913,7 @@ Result&lt;MemoryAllocator&gt; AllocatorBuilder::Build(const Device&amp; device) 
 <h3><span class="num">Step 13</span>Creating, owning and counting</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;MemoryAllocator&gt; Create(const Devices::Device&amp; device, const AllocatorDesc&amp; desc = {});   ~MemoryAllocator();   MemoryAllocator(MemoryAllocator&amp;&amp; other) noexcept;   MemoryAllocator&amp; operator=(MemoryAllocator&amp;&amp; other) noexcept;   AllocatorStats Stats() const noexcept;</code></div>
 <p><code>Create</code> makes an allocator for a device. The destructor and the moves are Step 7's owner, written out. <code>Stats</code> adds up
-the blocks that have memory: their number and bytes, the bytes used (size less <code>TotalFree</code>), the live allocations, and
+the blocks with memory: their number and bytes, the bytes used (size less <code>TotalFree</code>), the live allocations, and
 the largest free range.</p>
 <p>From here on the traces run on the GPU. <code>device</code> is a <code>Device</code> made as Lesson 10 makes one, with the validation layer
 on, as the tests' own does. <code>~0u</code> as the type bits means every bit set: any memory type will do. <code>Result</code> (Lesson 10)
@@ -1259,10 +1265,10 @@ allocation's (Deeper, below).</p>
 <p><strong>Write</strong> <code>Free</code> and <code>TrimEmptyBlocks</code>.</p>
 <details><summary>Deeper: why the memory check is a guard, not a guarantee</summary><p><code>TrimEmptyBlocks</code> frees only blocks with nothing live, so an allocation can name a trimmed slot only if it was freed
 already. If the slot now holds a new block, a second <code>Free</code> would give the old range to it and corrupt its list.
-Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value:
-on the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
-times in 1000, in two runs, and some value freed before it 992 and 976 times (with layer 1.4.357, never:
-<a href="renders/11/layer.out"><code>renders/layer.out</code></a>). Freeing twice stays the caller's bug. Without the comparison, all 23
+Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value.
+On the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
+times in 1000, in two runs. It got some value freed before it 992 and 976 times. With layer 1.4.357 it never did
+(<a href="renders/11/layer.out"><code>renders/layer.out</code></a>). Freeing twice stays the caller's bug. Without the comparison, all 23
 tests still pass (<a href="renders/11/mutations.out"><code>renders/mutations.out</code></a>).</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Before you index <code>blocks_</code> with the allocation's block index, what must you know about that index?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What is a <code>Block{}</code>? Which of its members say "empty slot" to the rest of your code?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>void MemoryAllocator::Free(const Allocation&amp; allocation) noexcept
 {
@@ -1332,10 +1338,11 @@ TestEngine.bat 11 upto
 <tr><td>Memory for device addresses is allocated with the flag</td><td>Step 15</td><td></td></tr>
 </table>
 <p><strong>Done when</strong> the summary says 23 passing (not skipped: Step 8), and <code>TestEngine.bat 11 upto</code> passes too.</p>
-<div class="box"><span class="box-title">At work</span><p>Out-of-memory reports from a long-running program are rarely a leak. The first question is whether the memory is free
-but in pieces (<code>largestFreeRange</code> far below what was asked for), free but of the wrong memory type, or really used up;
-<code>AllocatorStats</code> answers the first and the last. A test that allocates and frees in a random order for a few thousand
-rounds, then checks that every block is one range again, catches the merge bugs a test that frees in order never sees.</p></div>
+<div class="box"><span class="box-title">At work</span><p>Out-of-memory reports from a long-running program are rarely a leak. The first question: is the memory free but in
+pieces (<code>largestFreeRange</code> far below what was asked for), free but of the wrong memory type, or really used up?
+<code>AllocatorStats</code> answers the first and the last. Write a test that allocates and frees in a random order for a few
+thousand rounds, then checks that every block is one range again. It catches merge bugs a test that frees in order
+never sees.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-16">Mark this step done</button></div>
 </div>
 
@@ -1343,9 +1350,9 @@ rounds, then checks that every block is one range again, catches the merge bugs 
 <details><summary>A sorted vector or a linked list?</summary><p>The free list is a sorted <code>std::vector</code>. A linked list (<code>std::list</code>) looks like the textbook choice: inserting and
 erasing in the middle cost nothing, where a vector shifts every element after the place. Measured on the course's
 machine (an AMD Ryzen 5 9600X, as Windows names it; MSVC 19.51 with <code>/O2</code>), a free list like Step 2's, written both
-ways, timed over 20,000 random takes and gives in a list of holes 256 bytes long, aligned to 256, followed by one large
-free range at the end; best of five, in three runs, per operation, as <a href="renders/11/make.out"><code>renders/make.out</code></a> prints them (wall-clock time,
-measured on 3 December 2026):</p>
+ways, was timed over 20,000 random takes and gives. Both versions held holes 256 bytes long, aligned to 256, followed
+by one large free range at the end. The table gives the best of five, in three runs, per operation, as
+<a href="renders/11/make.out"><code>renders/make.out</code></a> prints them (wall-clock time, measured on 3 December 2026):</p>
 <table>
 <thead>
 <tr>
@@ -1381,23 +1388,23 @@ measured on 3 December 2026):</p>
 </tbody>
 </table>
 <p>With 16 ranges the vector is faster both ways: 29 to 38 percent less time than the list in each run (by arithmetic on
-the table). Asking 256 bytes, the first hole fits, and with thousands of ranges the vector loses badly: every take and
+the table). Asking 256 bytes, the first hole fits. With thousands of ranges the vector loses badly: every take and
 give near the front shifts thousands of ranges behind it, while the list only relinks two nodes. Asking 512 bytes, no
 256-byte hole fits, so first fit walks past every 256-byte hole before it finds room further on. The walk is the cost,
-and the list pays more for it: about 2.5 to 2.7 times the vector's time with 256 ranges, and 4.8 to 5.0 times with 4096,
-in each of the three runs (by arithmetic on the table). Each step of the list's walk follows a pointer to a node of its
-own, where the vector's ranges lie side by side in memory; whether that is where the time goes was not measured. (The
-list's nodes here were allocated in order; a long-running program scatters them over the heap, and that case was not
-measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's list stays
-short, and short is where the vector is faster, and simpler.</p></details>
+and the list pays more for it. The list takes about 2.5 to 2.7 times the vector's time with 256 ranges, and 4.8 to 5.0 times
+with 4096, in each of the three runs (by arithmetic on the table). Each step of the list's walk follows a pointer to a
+node of its own, where the vector's ranges lie side by side in memory; whether that is where the time goes was not
+measured. (The list's nodes here were allocated in order; a long-running program scatters them over the heap, and that
+case was not measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's
+list stays short, and short is where the vector is faster, and simpler.</p></details>
 <details><summary>What the allocator does not do</summary><p>It does not reliably detect an allocation freed twice: <code>Give</code> would insert the range again, and the list would claim
 memory free that is not (Step 15's comparison catches only some cases). It does not keep apart resources that should
-have an allocation of their own: <code>VkMemoryDedicatedRequirements</code>, core since Vulkan 1.1, says when a driver prefers
+have an allocation of their own. <code>VkMemoryDedicatedRequirements</code>, core since Vulkan 1.1, says when a driver prefers
 that for a resource (<code>prefersDedicatedAllocation</code>) and when it requires it (<code>requiresDedicatedAllocation</code>, where
 sub-allocating the resource is invalid). And it does not respect <code>bufferImageGranularity</code>, the
 limit on how close a linear resource (a buffer) and an optimal-tiled image may sit in one block. On the course's
 machine it is 64 bytes, and images there ask for an alignment of 64 anyway (every image <a href="renders/11/alloc_best.cpp"><code>renders/alloc_best.cpp</code></a> made;
-both numbers are in <a href="renders/11/layout.out"><code>renders/layout.out</code></a>); on a GPU with a larger granularity,
+both numbers are in <a href="renders/11/layout.out"><code>renders/layout.out</code></a>). On a GPU with a larger granularity,
 Vulkan requires the gap, and this allocator would not leave it. <a href="26-images-and-layouts.html#step-18">Lesson 26, Step 18</a> makes each
 image keep the gap itself.</p></details>
 

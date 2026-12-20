@@ -106,8 +106,8 @@ It is Step 1's bug again, with a number in place of the file. Here it is in the 
 The tests in this lesson use plain `int`s as handles, so you can follow each one by name: handle 7, handle 42.
 
 @details Deeper: the rule a leak breaks, and handles you never destroy
-Destroying the device, or the *instance* (your program's connection to Vulkan, made first and destroyed last: Lesson 05),
-while objects made from it are still alive breaks a rule of the Vulkan specification:
+The *instance* is your program's connection to Vulkan, made first and destroyed last (Lesson 05). Destroying the
+device or the instance while objects made from it are still alive breaks a rule of the Vulkan specification:
 `VUID-vkDestroyDevice-device-05137` and `VUID-vkDestroyInstance-instance-00629`. A VUID is the specification's name for
 one rule (Lesson 03). The validation layer, a checking layer Vulkan can load between your program and the driver,
 reports each broken rule by its VUID (Lesson 05 introduces it, Lesson 10 connects it).
@@ -660,8 +660,8 @@ and why `operator bool` is `explicit`.
 @details Deeper: how the tests themselves were tested
 36 wrong versions of my answer, each with one mistake, were run. 24 of them (a missing check, a step in the wrong
 order, a member left out of `Swap`) fail at least one of these tests. 10 never reach the tests, because the build
-refuses them: 9 break the compiler's own rules (a `noexcept` or a `const` left out, `explicit` or a default argument
-written again, a return type written where there is none or cut short), and one, the move constructor's `noexcept`
+refuses them. 9 break the compiler's own rules (a `noexcept` or a `const` left out, `explicit` or a default argument
+written again, a return type written where there is none or cut short). The tenth, the move constructor's `noexcept`
 taken off its declaration too, stops at a `static_assert` in `TestCraft.cpp`. 2 pass all 12, and the steps say so where
 they belong: an `operator bool` that is always `false` (Step 6), and a deleter copied instead of moved (Step 9). One
 more, Step 10's temporary and `Swap`, is correct and passes all 12.
@@ -684,9 +684,9 @@ pipeline layouts, descriptor pools, command pools, fences, semaphores and more, 
 its own `vkDestroyX` function.
 
 One way to wrap them is one class each: `OwnedBuffer`, `OwnedImage`, `OwnedSampler`. It is easy to write and reads well
-at the call site. It also means dozens of copies of the same move constructor, the same move assignment and the same check
-in the same destructor: as many chances to make a mistake that only one of them contains. Here is that mistake, in a
-move assignment that is easy to write and easy to miss:
+at the call site. It also means dozens of copies of the same move constructor, the same move assignment and the same
+check in the same destructor. That is as many chances to make a mistake that only one copy contains. Here is that
+mistake, in a move assignment that is easy to write and easy to miss:
 
 ```
 OwnedImage& operator=(OwnedImage&& other) {
@@ -712,9 +712,9 @@ Step 10).
 The template cannot know whether it holds a buffer or a fence, so something has to supply the destroy call. There are
 three ways to hold that something:
 
-- **A function pointer, stored as a member.** Every wrapper carries eight more bytes (on a 64-bit build), every destroy is an indirect
-  call the compiler usually cannot inline, and it cannot carry context: `vkDestroyBuffer` needs the `VkDevice`, and a
-  function taking only the handle has nowhere to keep it. For most Vulkan objects it does not work at all.
+- **A function pointer, stored as a member.** Every wrapper carries eight more bytes (on a 64-bit build). Every
+  destroy is an indirect call the compiler usually cannot inline. And the pointer cannot carry context:
+  `vkDestroyBuffer` needs the `VkDevice`, and a function taking only the handle has nowhere to keep it. For most Vulkan objects it does not work at all.
 - **A `std::function`.** A lambda can capture the device, so context works. It costs 64 bytes per wrapper, may
   allocate on the heap, and calls through an indirection: the wrong trade for a class meant to be as cheap as the
   handle. (64 bytes is what MSVC 19.51's standard library measures; other libraries differ.)
@@ -761,9 +761,14 @@ A conversion operator without `explicit` can fire anywhere its target type would
 `bool`, and a `bool` then becomes an `int` under the ordinary arithmetic rules: for a wrapper that holds a handle,
 `handle + 1` quietly becomes `true + 1`, which is 2. Nothing warns, because every step is legal.
 
-Marking it `explicit` removes it from ordinary conversions but keeps it in the places that ask for a truth value by
-their nature: the conditions of `if`, `while` and `for`, the operands of `&&`, `||` and `!`, and the condition of `?:`. So `if (handle)` still reads naturally while
-`handle + 1` stops compiling. `std::unique_ptr` and `std::optional` do exactly this, for exactly this reason.
+Marking it `explicit` removes it from ordinary conversions. But it stays in the places that ask for a truth value by
+their nature:
+
+- the conditions of `if`, `while` and `for`
+- the operands of `&&`, `||` and `!`
+- the condition of `?:`.
+
+So `if (handle)` still reads naturally while `handle + 1` stops compiling. `std::unique_ptr` and `std::optional` do exactly this, for exactly this reason.
 @end
 
 @details Why the default constructor is = default rather than {}
@@ -797,8 +802,8 @@ relying on them knowing the cascade.
 32-bit processor, whose pointers are 4 bytes), most Vulkan handles, buffers and images among them, are 64-bit
 integers, not pointers, so they do not fit. (Checked here through the switch `vulkan_core.h` sets for such a build; no
 32-bit build was run.) You can force it with
-casts and a custom deleter, and some codebases do; the result is a type whose null checks compare something other than
-what they say, and whose error messages talk about pointers that do not exist. Writing the class yourself is cheaper
+casts and a custom deleter, and some codebases do. The result is a type whose null checks compare something other than
+what they say. Its error messages talk about pointers that do not exist. Writing the class yourself is cheaper
 than explaining that for years.
 @end
 

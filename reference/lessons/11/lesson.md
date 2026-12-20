@@ -19,7 +19,7 @@ The framework's memory allocator. It asks Vulkan for a few large blocks of GPU m
 buffers and images. Its bookkeeping, which bytes of a block are free, is a class of its own, `FreeList`, tested
 without a GPU. Every buffer and image from Lesson 15 on gets its memory here.
 
-**Time:** about three hours, in two sittings: the warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps
+**Time:** about three hours, in two sittings. The warm-up and Steps 1 to 11 (the free list, no GPU needed), then Steps
 12 to 16 (the allocator; its tests from Step 13 on need a GPU). Step 11 is a good place to stop.
 
 @figure route
@@ -31,7 +31,8 @@ without a GPU. Every buffer and image from Lesson 15 on gets its memory here.
 ## Step 1 · One allocation per resource does not scale {background}
 
 **What it is for.** Most of what the GPU works on (a model's corners, a picture, a shader's numbers) lives in a buffer or
-an image, and needs memory for its bytes; Lesson 04's push constants are the exception, handed to a draw directly. Three words, one at a time.
+an image, and needs memory for its bytes. Lesson 04's push constants are the exception, handed to a draw directly.
+Three words, one at a time.
 
 A {{buffer|buffer|buffer,buffers|A Vulkan object that stands for a run of bytes the GPU will use: how many, and what for. It has no memory of its own; its bytes are device memory bound to it.}}
 is a Vulkan object that stands for a run of bytes the GPU will use: how many, and what for (a shader's data, the
@@ -70,8 +71,8 @@ messenger that returns `VK_TRUE`, as the tests' does, the layer stops the call. 
 FRG's own does, the call reaches the driver, and what the driver does then is undefined: `vkAllocateMemory` has no
 error code that means "too many".
 
-The times are wall-clock times, measured on 3 December 2026, in `renders/make.out`: the
-best of seven runs with 100 to 5000 allocations alive (0.49 to 1.05 µs), and three cold runs of 1000 (1.22 to 1.47 µs).
+The times are wall-clock times, measured on 3 December 2026, in `renders/make.out`. They are the best of seven runs
+with 100 to 5000 allocations alive (0.49 to 1.05 µs), and three cold runs of 1000 (1.22 to 1.47 µs).
 The free list's times are Going deeper's table, for 16 ranges. This machine's GPU is a software one, lavapipe; a
 hardware driver's allocation usually involves the operating system, which was not measured here.
 @end
@@ -126,8 +127,8 @@ skips, the *padding*, count against the range. The tests' own example:
 @figure align
 
 The padding is not lost: it stays free, as a range of its own. (Step 14's first trace shows it on the course's
-machine: 3 bytes at offset 0, then an allocation with Step 1's buffer's requirements, 1000 bytes aligned to 64, at 64;
-1003 bytes in use, not 1064.)
+machine: 3 bytes at offset 0, then an allocation with the requirements of Step 1's buffer, 1000 bytes aligned to 64,
+at 64. 1003 bytes in use, not 1064.)
 
 ## Step 4 · Merging, or fragmentation {background}
 
@@ -138,7 +139,7 @@ Give back three neighbouring ranges, and the free list should hold one range, no
 Without merging, a block used and freed for hours ends up in thousands of small ranges. It can be nearly empty and
 still unable to serve a large request: plenty free, none of it in one piece. That is
 {{fragmentation|fragmentation|fragmentation,fragmented|Free memory split into many small ranges, so a large request fails though the total free would hold it.}},
-and it looks like running out of memory on a machine that has memory free. So the free list reports two numbers:
+and it looks like running out of memory on a machine with memory free. So the free list reports two numbers:
 `TotalFree`, all the free bytes, and `LargestFree`, the largest single range. The gap between them is the
 fragmentation.
 
@@ -170,8 +171,8 @@ The properties, one at a time:
   out to the memory, and an invalidate throws away the cache's old copy before the CPU reads. Coherent or not, the
   CPU's writes reach only work submitted after them. The GPU's writes reach the CPU only after a *barrier*, a command
   that makes what follows wait for earlier writes, and a *fence*, a flag the GPU sets when a submission has finished.
-  The whole order: [Lesson 16, Step 4](lesson:16#step-4) (flush and invalidate: Lesson 16; fences: Lesson 15;
-  barriers: Lesson 26).
+  The whole order: [Lesson 16, Step 4](lesson:16#step-4) (flush and invalidate in Lesson 16, fences in Lesson 15,
+  barriers in Lesson 26).
 - **Cached** mapped memory keeps a copy in the CPU's cache, which makes reading it back fast.
 
 A caller says what it wants with a `MemoryUsage`. Each usage is a list of property sets, best first, and the first set
@@ -231,8 +232,8 @@ the device is destroyed (`VUID-vkDestroyDevice-device-05137`). Step 13
 has the contract.
 
 **Slots stay.** Every allocation names its block by its index in the allocator's list. `TrimEmptyBlocks` frees blocks
-with nothing live in them, but leaves each one's place in the list, empty: erasing it would change the index of every
-block after it.
+with nothing live, but leaves each one's place in the list, empty: erasing it would change the index of every block
+after it.
 
 The allocator is not thread-safe, as its header says: a program that allocates from several threads guards it with a
 lock.
@@ -252,9 +253,13 @@ only prints, shows the same report for one block never freed (`renders/layer.out
 ## Step 8 · One file {background}
 
 Everything goes in `frg/src/GpuMemory/MemoryAllocator.cpp`, which is new. Start it as every `.cpp` starts
-([Lesson 05, Step 7](lesson:5#step-7)): its module's `Pch.hpp`, its own header, the other headers whose names it uses,
-using lines for `FRG::Core` and `FRG::Devices` (the log, `Result` and the device live there), and the definitions
-inside `namespace FRG::GpuMemory`.
+([Lesson 05, Step 7](lesson:5#step-7)):
+
+- its module's `Pch.hpp`
+- its own header
+- the other headers whose names it uses
+- using lines for `FRG::Core` and `FRG::Devices` (the log, `Result` and the device live there)
+- the definitions inside `namespace FRG::GpuMemory`.
 
 `MemoryAllocator.hpp` holds the declarations, and the private `Block` each allocator keeps: its memory, size, memory
 type, mapped pointer, how many allocations are live in it, and its `FreeList`, called `ranges`. The header also declares
@@ -521,7 +526,7 @@ bit to `VkMemoryAllocateFlags` first.)
 ## Step 13 · Creating, owning and counting {think sim=13} `static Core::Result<MemoryAllocator> Create(const Devices::Device& device, const AllocatorDesc& desc = {});   ~MemoryAllocator();   MemoryAllocator(MemoryAllocator&& other) noexcept;   MemoryAllocator& operator=(MemoryAllocator&& other) noexcept;   AllocatorStats Stats() const noexcept;`
 
 `Create` makes an allocator for a device. The destructor and the moves are Step 7's owner, written out. `Stats` adds up
-the blocks that have memory: their number and bytes, the bytes used (size less `TotalFree`), the live allocations, and
+the blocks with memory: their number and bytes, the bytes used (size less `TotalFree`), the live allocations, and
 the largest free range.
 
 From here on the traces run on the GPU. `device` is a `Device` made as Lesson 10 makes one, with the validation layer
@@ -725,10 +730,10 @@ allocation's (Deeper, below).
 @details Deeper: why the memory check is a guard, not a guarantee
 `TrimEmptyBlocks` frees only blocks with nothing live, so an allocation can name a trimmed slot only if it was freed
 already. If the slot now holds a new block, a second `Free` would give the old range to it and corrupt its list.
-Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value:
-on the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
-times in 1000, in two runs, and some value freed before it 992 and 976 times (with layer 1.4.357, never:
-`renders/layer.out`). Freeing twice stays the caller's bug. Without the comparison, all 23
+Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value.
+On the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
+times in 1000, in two runs. It got some value freed before it 992 and 976 times. With layer 1.4.357 it never did
+(`renders/layer.out`). Freeing twice stays the caller's bug. Without the comparison, all 23
 tests still pass (`renders/mutations.out`).
 @end
 
@@ -782,10 +787,11 @@ Memory for device addresses is allocated with the flag
 **Done when** the summary says 23 passing (not skipped: Step 8), and `TestEngine.bat 11 upto` passes too.
 
 @box At work
-Out-of-memory reports from a long-running program are rarely a leak. The first question is whether the memory is free
-but in pieces (`largestFreeRange` far below what was asked for), free but of the wrong memory type, or really used up;
-`AllocatorStats` answers the first and the last. A test that allocates and frees in a random order for a few thousand
-rounds, then checks that every block is one range again, catches the merge bugs a test that frees in order never sees.
+Out-of-memory reports from a long-running program are rarely a leak. The first question: is the memory free but in
+pieces (`largestFreeRange` far below what was asked for), free but of the wrong memory type, or really used up?
+`AllocatorStats` answers the first and the last. Write a test that allocates and frees in a random order for a few
+thousand rounds, then checks that every block is one range again. It catches merge bugs a test that frees in order
+never sees.
 @end
 
 # Going deeper
@@ -794,9 +800,9 @@ rounds, then checks that every block is one range again, catches the merge bugs 
 The free list is a sorted `std::vector`. A linked list (`std::list`) looks like the textbook choice: inserting and
 erasing in the middle cost nothing, where a vector shifts every element after the place. Measured on the course's
 machine (an AMD Ryzen 5 9600X, as Windows names it; MSVC 19.51 with `/O2`), a free list like Step 2's, written both
-ways, timed over 20,000 random takes and gives in a list of holes 256 bytes long, aligned to 256, followed by one large
-free range at the end; best of five, in three runs, per operation, as `renders/make.out` prints them (wall-clock time,
-measured on 3 December 2026):
+ways, was timed over 20,000 random takes and gives. Both versions held holes 256 bytes long, aligned to 256, followed
+by one large free range at the end. The table gives the best of five, in three runs, per operation, as
+`renders/make.out` prints them (wall-clock time, measured on 3 December 2026):
 
 | free ranges in the list | asking 256: vector | list | asking 512: vector | list |
 |---|---|---|---|---|
@@ -805,26 +811,26 @@ measured on 3 December 2026):
 | 4096 | 490.6 to 499.9 ns | 20.0 to 20.4 ns | 1,126.0 to 1,153.2 ns | 5,529.5 to 5,596.8 ns |
 
 With 16 ranges the vector is faster both ways: 29 to 38 percent less time than the list in each run (by arithmetic on
-the table). Asking 256 bytes, the first hole fits, and with thousands of ranges the vector loses badly: every take and
+the table). Asking 256 bytes, the first hole fits. With thousands of ranges the vector loses badly: every take and
 give near the front shifts thousands of ranges behind it, while the list only relinks two nodes. Asking 512 bytes, no
 256-byte hole fits, so first fit walks past every 256-byte hole before it finds room further on. The walk is the cost,
-and the list pays more for it: about 2.5 to 2.7 times the vector's time with 256 ranges, and 4.8 to 5.0 times with 4096,
-in each of the three runs (by arithmetic on the table). Each step of the list's walk follows a pointer to a node of its
-own, where the vector's ranges lie side by side in memory; whether that is where the time goes was not measured. (The
-list's nodes here were allocated in order; a long-running program scatters them over the heap, and that case was not
-measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's list stays
-short, and short is where the vector is faster, and simpler.
+and the list pays more for it. The list takes about 2.5 to 2.7 times the vector's time with 256 ranges, and 4.8 to 5.0 times
+with 4096, in each of the three runs (by arithmetic on the table). Each step of the list's walk follows a pointer to a
+node of its own, where the vector's ranges lie side by side in memory; whether that is where the time goes was not
+measured. (The list's nodes here were allocated in order; a long-running program scatters them over the heap, and that
+case was not measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's
+list stays short, and short is where the vector is faster, and simpler.
 @end
 
 @details What the allocator does not do
 It does not reliably detect an allocation freed twice: `Give` would insert the range again, and the list would claim
 memory free that is not (Step 15's comparison catches only some cases). It does not keep apart resources that should
-have an allocation of their own: `VkMemoryDedicatedRequirements`, core since Vulkan 1.1, says when a driver prefers
+have an allocation of their own. `VkMemoryDedicatedRequirements`, core since Vulkan 1.1, says when a driver prefers
 that for a resource (`prefersDedicatedAllocation`) and when it requires it (`requiresDedicatedAllocation`, where
 sub-allocating the resource is invalid). And it does not respect `bufferImageGranularity`, the
 limit on how close a linear resource (a buffer) and an optimal-tiled image may sit in one block. On the course's
 machine it is 64 bytes, and images there ask for an alignment of 64 anyway (every image `renders/alloc_best.cpp` made;
-both numbers are in `renders/layout.out`); on a GPU with a larger granularity,
+both numbers are in `renders/layout.out`). On a GPU with a larger granularity,
 Vulkan requires the gap, and this allocator would not leave it. [Lesson 26, Step 18](lesson:26#step-18) makes each
 image keep the gap itself.
 @end

@@ -14,13 +14,13 @@ missing in the other: before you open a hint, work out by hand where their shade
 # Before you start
 
 @outcome
-How to read what a shader became: its SPIR-V, as `spirv-dis` prints it, and the machine code a driver made of that,
-here the course's software GPU's. One question followed all the way down: what happens to an `if`. In SPIR-V it is a
-branch between blocks; on the course's GPU it is not a jump at all, and a branch-free rewrite turns out to be the
-longer of the two. Then the same picture written both ways, and the eight checks in `shader-specs/lesson20.spec`
+How to read what a shader became: its SPIR-V, as `spirv-dis` prints it, and the machine code a driver, here the
+course's software GPU, made of that. One question followed all the way down: what happens to an `if`. In SPIR-V it is
+a branch between blocks; on the course's GPU it is not a jump, and a branch-free rewrite turns out to be the longer of
+the two. Then the same picture written both ways, and the eight checks in `shader-specs/lesson20.spec`
 passing, and the two of `shader-specs/lesson20-size.spec`, which draws it at another size.
 
-**Time:** about an hour and a half: ten minutes of warm-up, forty-five of reading real listings, then six questions
+**Time:** about an hour and a half. Ten minutes of warm-up, forty-five of reading real listings, then six questions
 and one shader of your own, written two ways, with no lines given.
 
 @figure route
@@ -123,9 +123,9 @@ shadertool.bat --file yours.frag --headless --size 64 64 > asm.txt 2>&1
 ```
 
 The three `set` lines hold until you close that command prompt, so every `shadertool.bat` run in it prints its
-listing; open a new one for other work. lavapipe prints the listing only when `shadertool` has a console window of
-its own, as it has when started from a command prompt; `> asm.txt` then sends it to the file (Lesson 13's Going
-deeper). This works only where lavapipe is the device, as on the course's machine.
+listing. Open a new one for other work. lavapipe prints the listing only when `shadertool` has a console window of its
+own, as it has when started from a command prompt. `> asm.txt` then sends it to the file (Lesson 13's Going deeper).
+This works only where lavapipe is the device, as on the course's machine.
 A hardware GPU's driver ignores `GALLIVM_DEBUG` and has its own tool for this; none was used here. The machine here has
 no GPU, so whether the variable picks lavapipe beside a GPU was not tested. (`--headless` also writes the picture, to
 `out.png`.)
@@ -136,9 +136,9 @@ piece of code starts. The fragment shader for blocks of pixels a triangle covers
 
 Its instructions work on 8 pixels at once. Lesson 12, Step 1 gave the words for this. A lane is one arithmetic unit
 running the shader for one pixel, and the lanes that share one instruction are a subgroup. A vector register holds
-several numbers side by side and works on all of them with one instruction; a `ymm` register is one of x86's 256-bit
-vector registers, so it holds 8 floats, one per lane. llvmpipe, the part of lavapipe that compiles shaders with the
-compiler toolkit LLVM, builds for 256-bit vectors on this machine, and that is why the subgroup is 8 lanes wide here.
+several numbers side by side and works on all of them with one instruction. A `ymm` register is one of x86's 256-bit
+vector registers, so it holds 8 floats, one per lane. llvmpipe is the part of lavapipe that compiles shaders with the
+compiler toolkit LLVM. It builds for 256-bit vectors on this machine, which is why the subgroup is 8 lanes wide here.
 `vmulps` multiplies 8 pairs of floats, `vaddps` adds them, `vsubps` subtracts.
 
 The listing is in AT&T syntax: the destination is the **last** operand, and the sources come before it in reverse
@@ -157,7 +157,7 @@ The compiler, the disassembler, the device as `shadertool --info` reports it, th
 ## Step 4 · What became of the if {background}
 
 Where `branch.frag`'s `if` was, the machine code has no jump. The shader's own part, after `uv` is made and before the
-colour is stored, is seven instructions. Four of the driver's own lines come first, between `uv` and these seven: they
+colour is stored, is seven instructions. Four of the driver's own lines come first, between `uv` and these seven. They
 count the lanes at work and store the alpha, 1.0 (`lessons/renders/20/part.py` leaves them out):
 
 @terminal renders/make.out 60-66
@@ -182,7 +182,7 @@ So the `else` side is worked out for all 8 lanes, and the `if` side's three resu
 
 This is called predication. It means the seven instructions cost the same whether a subgroup's lanes agree or not. In
 this lesson's picture they always agree. That was measured at the checks' size with two votes from Lesson 19, Step 2's
-table: `subgroupAll(b)` is true when `b` is true in every active lane of the subgroup, and `subgroupAny(b)` when it is
+table. `subgroupAll(b)` is true when `b` is true in every active lane of the subgroup, and `subgroupAny(b)` when it is
 true in any. A subgroup agrees when all its lanes, or none, are left of the middle:
 
 @terminal renders/make.out 130-130
@@ -197,8 +197,8 @@ its F and VL parts, which these use, and its DQ part, which has `kortestb` (belo
 @terminal renders/make.out 86-87
 
 No CPU without them was run. lavapipe was told the CPU has AVX but not AVX-512 (the environment variable
-`GALLIUM_OVERRIDE_CPU_CAPS=avx`), and then it chose another way: it compiles `branch.frag` to nine instructions, and
-still no jump:
+`GALLIUM_OVERRIDE_CPU_CAPS=avx`). Then it chose another way. It compiles `branch.frag` to nine instructions, and still
+no jump:
 
 @terminal renders/make.out 89-99
 
@@ -239,8 +239,8 @@ Step 1's three shaders, and two more ways to choose: a ternary over the two expr
 @terminal renders/make.out 1-5
 
 Of the first three, only the `if` has a branch. The ternary is one `OpSelect`, and `mix` and `step` are two `OpExtInst`
-calls. Lesson 12, Step 5 taught both of the other instructions: `OpSelect` picks one of two values that both exist
-already, per lane, and `OpSwitch` is the jump a `switch` makes, to one of several blocks, after an `OpSelectionMerge`.
+calls. Lesson 12, Step 5 taught both of the other instructions. `OpSelect` picks one of two values that both exist
+already, per lane. `OpSwitch` is the jump a `switch` makes, to one of several blocks, after an `OpSelectionMerge`.
 Its Deeper box also found that a ternary with work on a side becomes a branch, as the `if` does, because GLSL works
 out only the side a `?:` chooses. Between two values already worked out there is nothing to skip, and it chooses with
 `OpSelect`.
@@ -270,11 +270,11 @@ works out what both sides need (five), makes `t` and `1 - t` (two), and blends (
 
 "Branch-free is faster" is a rule about divergence (Lesson 02, Step 5): where the lanes of a subgroup disagree and the
 branch is a jump, the group runs both sides one after the other. Here the `if` did not jump, so removing it only added
-arithmetic. The listing is how you would know.
+arithmetic.
 
 @details Deeper: the whole function, counted
-The whole `fs_variant_whole` function is mostly the driver's code around the shader's own part: 142 instructions in
-all, the `if`'s 7 among them, and in each count eight of the `vmulps` lie outside the shader's own part:
+The whole `fs_variant_whole` function is mostly the driver's code around the shader's own part. It is 142
+instructions in all, the `if`'s 7 among them. In each count, eight of the `vmulps` lie outside the shader's own part:
 
 @terminal renders/make.out 53-55
 @end
@@ -285,7 +285,7 @@ A count of instructions is not a time. Lesson 14 measured times, and on a hardwa
 memory read or a long wait, which a count does not show. What a listing settles is what happened: whether the branch
 became a jump, how an expression was built, whether a value was computed once or for every pixel. The two code checks
 in this lesson are about the SPIR-V, because one version of glslang is expected to make the same SPIR-V on every
-machine (one machine was used here); the machine code is this machine's, and the numbers above were read from it,
+machine (one machine was used here). The machine code is this machine's, and the numbers above were read from it,
 once.
 
 # Part 2 · Where the code goes
@@ -294,8 +294,8 @@ once.
 
 **Draw two colours, split down the middle of the picture: first with an `if`, then the same picture with no branch.**
 `uv` is the pixel's centre over the picture's size, 0 to 1 across and down. Left of the middle, the colour is the warm
-(1.0, 0.3, 0.1), scaled by how far down the pixel is; from the middle on, the cool (0.1, 0.4, 1.0), scaled by how far
-up it is.
+(1.0, 0.3, 0.1), scaled by how far down the pixel is. From the middle on, it is the cool (0.1, 0.4, 1.0), scaled by
+how far up it is.
 
 The picture's size arrives as `u_resolution` in the push-constant block (Step 2), which Step 10 gives. Run your
 shader with both specs:
@@ -349,7 +349,7 @@ Each part, and what it does to the picture:
   size only; at any other, the split moves.
 
 Written the same way as `branch.frag`, your first shader's SPIR-V matches Step 2's listing, ids and all (measured with
-glslang 16.4.0 and the declarations Step 10 gives); written another way, the ids differ, because the compiler numbers
+glslang 16.4.0 and the declarations Step 10 gives). Written another way, the ids differ, because the compiler numbers
 things in the order it meets them (Going deeper).
 
 ## Step 9 · Work it with numbers {think}
@@ -472,12 +472,12 @@ The checks test the cases where this goes wrong, each at one pixel or in the com
 
 - **the two pixels beside the split**, 159 and 160 on row 100: one colour or the other, with no blend;
 - **each half, a quarter and three quarters down**: (80, 50) and (80, 150) on the left, (240, 50) and (240, 150) on
-  the right, which say which way each half grows brighter and that each has its own colour;
+  the right. They say which way each half grows brighter, and that each has its own colour;
 - **the SPIR-V**: no `OpBranchConditional`, and no `OpSelectionMerge`;
 - **another size**, in `lesson20-size.spec`: the picture at 400 by 200, where the split is between pixels 199 and 200.
 
 **Done when** all eight of `lesson20.spec` and both of `lesson20-size.spec` pass with your second shader, and you have
-found, in your own SPIR-V, the first one's merge and branch and the second one's two `OpExtInst` lines. Step 11 lists
+found, in your own SPIR-V, the first shader's merge and branch and the second's two `OpExtInst` lines. Step 11 lists
 every check and what it measures.
 @hint
 The first shader is the task said as code: one condition, two assignments to one colour. For the second, give each
@@ -554,8 +554,8 @@ Each count is "`lesson20.spec`, then `lesson20-size.spec`".
   passes, and its `OpSelectionMerge` fails the second.
 - **`step`'s arguments swapped**, `step(uv.x, 0.5)`: 2 of 8, then 0 of 2. The halves trade colours: (80, 50) is
   rgb(19, 76, 191).
-- **`mix`'s colours swapped**, `mix(right, left, ...)`: 2 of 8, then 0 of 2, the same picture as the swapped `step`:
-  measured, no pixel of the two differs.
+- **`mix`'s colours swapped**, `mix(right, left, ...)`: 2 of 8, then 0 of 2, the same picture as the swapped `step`.
+  Measured, no pixel of the two differs.
 - **the two factors swapped**, `1 − uv.y` on the left and `uv.y` on the right: 4 of 8, then 2 of 2. (80, 50) is
   rgb(191, 57, 19), brightest at the top. The pixels beside the split still pass, because there `uv.y` is 0.5025 and
   `1 − uv.y` 0.4975: one level apart, inside the tolerance of 3.
@@ -566,9 +566,9 @@ Each count is "`lesson20.spec`, then `lesson20-size.spec`".
 - **the size written in**, `gl_FragCoord.xy / vec2(320.0, 200.0)`: 8 of 8, then 1 of 2. At 320 by 200 the numbers are
   right; at 400 by 200 they put pixel 199 at `uv.x` 0.623, so it comes out cool, measured rgb(13, 51, 127), where the
   check wants warm.
-- **a ternary between `left` and `right`**, `uv.x < 0.5 ? left : right`: 8 of 8, then 2 of 2, and that one is not a
-  mistake: it is one `OpSelect`, no branch. The task asks for `mix` and `step` so that your listing has `OpExtInst`
-  lines to read.
+- **a ternary between `left` and `right`**, `uv.x < 0.5 ? left : right`: 8 of 8, then 2 of 2. That one is not a
+  mistake, since it is one `OpSelect`, no branch. The task asks for `mix` and `step` so that your listing has
+  `OpExtInst` lines to read.
 @end
 
 # Run the checks

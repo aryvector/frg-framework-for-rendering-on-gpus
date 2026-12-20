@@ -117,8 +117,8 @@ fence was meant to avoid.</p></details>
 its memory is coherent. Some GPUs also offer mapped memory that is not coherent, where the CPU's writes and the GPU's
 reach each other only when the program asks. This lesson adds the asking: <code>Flush</code> and <code>Invalidate</code>, on the allocator
 and on <code>Buffer</code>, and an allocator that keeps two allocations in such memory from getting in each other's way.</p>
-<p><strong>Time:</strong> about two and a half hours, in one or two sittings: the warm-up and Steps 1 to 8 (caches, atoms, the order
-of a round trip), then Steps 9 to 14 (the code). Step 8 is a good place to stop.</p>
+<p><strong>Time:</strong> about two and a half hours, in one or two sittings. The warm-up and Steps 1 to 8 cover caches, atoms and the
+order of a round trip; then Steps 9 to 14 are the code. Step 8 is a good place to stop.</p>
 <div class="fig"><!-- diagram:l16-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l16-route" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -151,8 +151,8 @@ A GPU offers its memory as a few <em>memory types</em>, each with a set of prope
 Host-visible memory is memory the CPU can <em>map</em>: <code>vkMapMemory</code> gives the CPU a pointer to it. FRG's allocator takes
 memory in large <em>blocks</em> and carves each into allocations (<a href="11-memory-allocator.html#step-1">Lesson 11, Step 1</a>), and it maps each
 block once, when it is made. Lesson 11 named a second property, <em>coherent</em>: the hardware keeps the CPU's <span class="no-term">view</span> of
-those bytes the same as the memory, with no call from the program (the GPU's side needs more: Step 4). This lesson
-is about host-visible memory without that property.</p>
+those bytes the same as the memory, with no call from the program. The GPU's side needs more (Step 4). This lesson is
+about host-visible memory without that property.</p>
 <p><strong>Where it sits.</strong> A CPU does not write straight to memory. It writes into its <em>cache</em>: a small, fast copy, inside the
 CPU, of the bytes it has used lately, which it writes out to memory later. Once bytes are in the cache, the CPU also
 reads the cache's copy. The GPU reads and writes the memory itself. So one mapped byte can be in two places at once.</p>
@@ -236,9 +236,9 @@ memory is coherent (Step 5).</p>
 <div class="bite" id="step-2" data-title="Step 2 · Atoms">
 <h3><span class="num">Step 2</span>Atoms</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>Hardware keeps memory in step in runs of bytes, not byte by byte (the course's machine's CPU caches 64 at a time: the
-first line of the run in this step's Deeper box). Vulkan gives the unit as one of the device's limits, <code>nonCoherentAtomSize</code>, a power of
-two: 64 on the course's GPU. An
+<p>Hardware keeps memory in step in runs of bytes, not byte by byte. This machine's CPU caches 64 at a time (the first
+line of the run in this step's Deeper box). Vulkan gives the unit as one of the device's limits,
+<code>nonCoherentAtomSize</code>, a power of two: 64 on the course's GPU. An
 <dfn id="term-atom" data-forms="atom|atoms" data-def="A run of nonCoherentAtomSize bytes, starting at a multiple of it: the unit in which mapped memory that is not coherent is flushed and invalidated.">atom</dfn>
 is a run of that many bytes that starts at a multiple of it: bytes 0 to 63, 64 to 127, and so on.</p>
 <p>A flush or an invalidate is told what to work on by a <code>VkMappedMemoryRange</code>: a memory, an offset in it, and a size.
@@ -343,9 +343,9 @@ VkPhysicalDeviceLimits::nonCoherentAtomSize."</p></details>
 <h3><span class="num">Step 4</span>The order of a round trip</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Lesson 15's read-back is the whole trip: the CPU writes a buffer, the GPU copies it into a second one, the CPU reads the
-second. Two words from Lesson 15, Step 4: a <em>submit</em> hands a command buffer, a list of commands written down for the
-GPU, to a queue, which runs it; a <em>fence</em> is a flag the GPU sets when that work has finished, and the CPU can wait on
-it. One word is new here. A <em>barrier</em> is a command recorded between two pieces of work that makes the first one's
+second. Two words come from Lesson 15, Step 4. A <em>submit</em> hands a command buffer, a list of commands written down for
+the GPU, to a queue, which runs it. A <em>fence</em> is a flag the GPU sets when that work has finished, and the CPU can wait
+on it. One word is new here. A <em>barrier</em> is a command recorded between two pieces of work that makes the first one's
 writes visible to what comes after it. <a href="26-images-and-layouts.html">Lesson 26</a> teaches barriers; this lesson needs only one. It names
 two things: a <em>stage</em>, a part of the GPU's work (here the copy; <code>HOST</code> stands for the CPU), and an <em>access</em>, the kind
 of use (here the CPU's reads).</p>
@@ -387,9 +387,9 @@ of use (here the CPU's reads).</p>
 <li><strong>Flush before the submit.</strong> A submit makes the CPU's writes visible to the work it submits, but in memory that is
   not coherent only the writes that have been flushed.</li>
 <li><strong>A barrier after the GPU's writes, then the fence.</strong> A fence says the work has run, not that its writes are visible
-  to the CPU. What makes them visible is a chain of three: a memory barrier from the writes' stage to
-  <code>VK_PIPELINE_STAGE_2_HOST_BIT</code>, with <code>VK_ACCESS_2_HOST_READ_BIT</code>, recorded after the writes; then the fence and the
-  CPU's wait on it; then, in memory that is not coherent, the invalidate. This lesson's last test records that barrier,
+  to the CPU. A chain of three makes them visible. First, a memory barrier from the writes' stage to
+  <code>VK_PIPELINE_STAGE_2_HOST_BIT</code>, with <code>VK_ACCESS_2_HOST_READ_BIT</code>, recorded after the writes. Then the fence and the
+  CPU's wait on it. Then, in memory that is not coherent, the invalidate. This lesson's last test records that barrier,
   and so does Lesson 15's read-back test.</li>
 <li><strong>Invalidate after the wait, never before.</strong> The invalidate makes visible only GPU writes that have already reached
   memory; invalidated early, the cache may fetch the bytes again while the GPU is still writing them.</li>
@@ -415,7 +415,7 @@ order of its work, not the CPU's cache.</p>
 <div class="bite" id="step-5" data-title="Step 5 · What this machine can show, and what it cannot">
 <h3><span class="num">Step 5</span>What this machine can show, and what it cannot</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The course's GPU has one memory type (<a href="11-memory-allocator.html#step-14">Lesson 11, Step 14</a> met it: type 0, the only one), with four
+<p>The course's GPU has one memory type, type 0 (<a href="11-memory-allocator.html#step-14">Lesson 11, Step 14</a> met it), with four
 properties at once: device-local, host-visible, coherent and cached. The program in Step 2's Deeper box printed it:</p>
 <pre><code>memory type 0: DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED</code></pre>
 <p>So here <code>IsCoherent</code> is true for every allocation, <code>Flush</code> and <code>Invalidate</code> return at once without calling Vulkan, and
@@ -425,9 +425,9 @@ or <code>Allocate</code> raising an alignment.</p>
 <p>The page's traces go one step further, and say so where they do. Their file puts a stand-in in front of
 <code>vkGetPhysicalDeviceMemoryProperties</code>: once a trace sets <code>pretend.notCoherent = true</code>, it reports memory type 0 without
 <code>HOST_COHERENT</code>. The allocator then behaves as on a GPU whose memory is not coherent: it raises alignments, and it calls
-<code>vkFlushMappedMemoryRanges</code> and <code>vkInvalidateMappedMemoryRanges</code>, which two more stand-ins count in <code>calls.flushes</code>
-and <code>calls.invalidates</code>, keeping the last range in <code>calls.last</code>. The memory is still coherent, so this shows the calls and their ranges, not a lost byte.
-Nothing here was run on a GPU whose memory is not coherent.</p>
+<code>vkFlushMappedMemoryRanges</code> and <code>vkInvalidateMappedMemoryRanges</code>. Two more stand-ins count them in <code>calls.flushes</code> and
+<code>calls.invalidates</code>, with the last range in <code>calls.last</code>. The memory is still coherent, so this shows the calls
+and their ranges, not a lost byte. Nothing here was run on a GPU whose memory is not coherent.</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · Three ways to count a byte</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -468,7 +468,7 @@ Nothing here was run on a GPU whose memory is not coherent.</p>
 <p>The allocator does the work because it has what a flush needs: the block's <code>VkDeviceMemory</code> and size, whether its
 memory type is coherent, and the device's atom. The buffer checks its own bounds and forwards.</p>
 <p><strong>One flush, by numbers.</strong> In memory reported as not coherent (Step 5), 100 bytes are allocated, then a 1000-byte
-buffer, whose allocation starts at 128 in the block: a buffer here needs an alignment of 64
+buffer. Its allocation starts at 128 in the block: a buffer here needs an alignment of 64
 (<a href="15-buffers-and-staging.html#step-3">Lesson 15, Step 3</a>), and 100 rounded up to it is 128, with the atom rule or without. Then
 <code>buffer.Flush(3u, 5u)</code>:</p>
 <table>
@@ -527,7 +527,7 @@ bool tooBig = size &gt; 4096u - offset;    // true: compared with what is left, 
 </code></pre>
 <p><code>UINT64_MAX</code> is 2^64 - 1. An end of 49 for a range that starts at 100 is nonsense. Asking whether the size is more
 than what is left cannot wrap, because the offset is inside the memory.</p>
-<p>Rounding up has the same trap. The usual way to round up to a multiple of 64 is to add 63, then round down; near the
+<p>Rounding up has the same trap. The usual way to round up to a multiple of 64 is to add 63, then round down. Near the
 top that sum wraps too: 2^64 - 6, plus 63, is 57, which rounds down to 0.</p>
 <p>And the last atom can be short. A large allocation gets a block of exactly its own size
 (<a href="11-memory-allocator.html#step-14">Lesson 11, Step 14</a>). In a block of 4090 bytes the last atom starts at 4032 and holds 58 bytes; an
@@ -589,7 +589,7 @@ Not implemented yet: lesson 16 needs 7 functions.
     Buffer::Invalidate(unsigned long long, unsigned long long) const
 
 Write these, then run  TestEngine.bat 16  again.</code></pre>
-<p>Seven functions, and not eight: <code>Allocate</code> is not on the list, because you wrote it in Lesson 11 and it links. Step 11
+<p>Seven functions, not eight: <code>Allocate</code> is not on the list, because you wrote it in Lesson 11 and it links. Step 11
 changes it all the same, and no waiting test points you to it: Step 11 is your reminder.</p>
 <p>Four of the six tests that run on your GPU also fail on a validation-layer error (Step 14 says what happens with no
 GPU).</p>
@@ -794,8 +794,8 @@ with before it is added?</p></div><div class="frg-reveal-stage" data-hold="Hold 
 <div class="bite" id="step-11" data-title="Step 11 · Allocations that start on an atom">
 <h3><span class="num">Step 11</span>Allocations that start on an atom</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>Result&lt;Allocation&gt; Allocate(VkDeviceSize size, VkDeviceSize alignment, uint32_t typeBits, MemoryUsage usage);</code></div>
-<p>Lesson 11's <code>Allocate</code> chooses a memory type with <code>FindMemoryType</code> (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>), asks each
-block of that type to <code>Take</code> the size at the alignment (<a href="11-memory-allocator.html#step-10">Lesson 11, Step 10</a>), and makes a new
+<p>Lesson 11's <code>Allocate</code> chooses a memory type with <code>FindMemoryType</code> (<a href="10-error-handling.html#step-33">Lesson 10, Step 33</a>). It asks
+each block of that type to <code>Take</code> the size at the alignment (<a href="11-memory-allocator.html#step-10">Lesson 11, Step 10</a>), and makes a new
 block, mapped if host-visible, when none has room. Two things change; the contract names them.</p>
 <p>Here <code>allocator</code> is a Lesson 11 allocator on the course's GPU, <code>pretend</code> is Step 5's stand-in, and <code>HostCached</code> is the
 usage that accepts cached memory that is not coherent (<a href="11-memory-allocator.html#step-5">Lesson 11, Step 5</a>).</p>
@@ -1150,27 +1150,27 @@ TestEngine.bat 16 upto
 </table>
 <p><strong>Done when</strong> all 10 pass, and <code>TestEngine.bat 16 upto</code> passes too. Six of them run on your GPU: without a Vulkan
 device they are reported as skipped, so check the summary says 10 passing.</p>
-<div class="box"><span class="box-title">At work</span><p>A missing flush is a bug that passes on one GPU and fails on another: on coherent memory forgetting it costs nothing,
-so it can ship unnoticed, and appear only on hardware with memory that is not coherent, where the specification no
+<div class="box"><span class="box-title">At work</span><p>A missing flush is a bug that passes on one GPU and fails on another. On coherent memory forgetting it costs nothing,
+so it can ship unnoticed. It appears only on hardware with memory that is not coherent. There the specification no
 longer guarantees the GPU sees the bytes: a flush "must be called in order to guarantee that writes to the memory object
 from the host are made available" (Step 4). Then the GPU reads old or half-written data, sometimes, depending on what
-the cache did (not run here: Step 5). Engines therefore call <code>Flush</code> after every write the GPU
-is to see and <code>Invalidate</code> before every read of what it wrote, coherent or not, and let a coherent memory type make
-those calls free, as <code>IsCoherent</code> does here. A review of upload code asks two questions of every mapped write: where is
+the cache did (not run here: Step 5). Engines therefore call <code>Flush</code> after every write the GPU is to see and
+<code>Invalidate</code> before every read of what it wrote, coherent or not. They let a coherent memory type make those calls
+free, as <code>IsCoherent</code> does here. A review of upload code asks two questions of every mapped write: where is
 it flushed, and is the flush before the submit?</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 
 <h2 id="sec-going-deeper">Going deeper</h2>
-<details><summary>Why Allocate does not round the size up to an atom</summary><p>It could: then each allocation would also end on an atom. It is not needed for the rule of
-Step 3, because the next allocation starts on an atom whatever the size of this one, so the bytes between this
-allocation's end and the next atom are padding that no one else owns. Rounding the size as well would only make the
+<details><summary>Why Allocate does not round the size up to an atom</summary><p>It could: then each allocation would also end on an atom. It is not needed for the rule of Step 3, because the next
+allocation starts on an atom whatever the size of this one. So the bytes between this allocation's end and the next
+atom are padding that no one else owns. Rounding the size as well would only make the
 padding part of the allocation, and change what <code>Allocation::size</code> reports.</p></details>
 <details><summary>What changes on a GPU with non-coherent memory</summary><p><code>Allocate</code> raises alignments in that memory, so slightly more of each block goes to padding. <code>Flush</code> and <code>Invalidate</code>
 reach Vulkan, and their cost is the cache work, which is expected to grow with the range (not measured here: this
-machine has no such memory): flush what was written, not the whole buffer, when only part of it changed. <code>HostVisible</code> asks only for coherent memory (Lesson 11, Step 5), so the place
-this matters first is <code>HostCached</code>, whose second choice is cached memory that is not coherent, and <code>DeviceLocal</code>,
-whose last choice is any memory type at all.</p></details>
+machine has no such memory). So flush what was written, not the whole buffer, when only part of it changed.
+<code>HostVisible</code> asks only for coherent memory (Lesson 11, Step 5). So this matters first in <code>HostCached</code>, whose second
+choice is cached memory that is not coherent, and in <code>DeviceLocal</code>, whose last choice is any memory type at all.</p></details>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
 <ul>

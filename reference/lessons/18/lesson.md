@@ -20,7 +20,7 @@ each. Why `gl_FragCoord` alone is the wrong ruler inside a viewport, and what to
 the same idea for the layers of an image, described here. The fourteen checks in `shader-specs/lesson18.spec` passing,
 and the three of `shader-specs/lesson18-size.spec`, which draws the same picture at another size.
 
-**Time:** about an hour and a half: fifteen minutes of warm-up, thirty of reading, then six questions and one shader
+**Time:** about an hour and a half. Fifteen minutes of warm-up, thirty of reading, then six questions and one shader
 of your own, with no lines given.
 
 @figure route
@@ -31,12 +31,12 @@ of your own, with no lines given.
 
 ## Step 1 · Several rectangles, one draw {background}
 
-A vertex shader places each vertex in clip space (Lesson 03, Step 2): once divided by `w`, x and y run from -1 to +1,
+A vertex shader places each vertex in clip space (Lesson 03, Step 2). Once divided by `w`, x and y run from -1 to +1,
 with -1 at the picture's left edge and at its top. A {{viewport|viewport|viewport,viewports|The rectangle of the picture a primitive is drawn into: the GPU maps the -1 to 1 square of clip space onto it.}} is the rectangle of pixels that square is
 mapped onto. So far there has been one, the whole picture.
 
 Make the viewport the right half of a picture 320 pixels wide, from x = 160 to x = 320. Then clip x = -1 lands on
-x = 160, clip x = 0 on 240, and clip x = +1 on 320: the -1 to +1 range is stretched over the viewport's 160 pixels, and
+x = 160, clip x = 0 on 240, and clip x = +1 on 320. The -1 to +1 range is stretched over the viewport's 160 pixels, and
 [[moved]] to start at its left edge. That mapping, from the divided -1 to +1 square to the viewport's pixels in the
 picture, is the *viewport transform* ([Lesson 24](lesson:24) writes it out in full).
 
@@ -48,9 +48,9 @@ sets up two viewports, side by side.
 
 @details Deeper: what a program sets up for several viewports
 - `viewportCount` in the pipeline's viewport state, and `scissorCount` equal to it;
-- the rectangles themselves: in the pipeline, or, when they are dynamic state as in `shadertool`, set while recording
-  with one `vkCmdSetViewport` and one `vkCmdSetScissor` that set them all (dynamic state is a setting given with the
-  draw instead of fixed in the pipeline, as Lesson 08, Step 4's Deeper box said);
+- the rectangles themselves: in the pipeline, or, when they are dynamic state as in `shadertool`, set while recording.
+  One `vkCmdSetViewport` and one `vkCmdSetScissor` set them all. Dynamic state is a setting given with the draw
+  instead of fixed in the pipeline, as Lesson 08, Step 4's Deeper box said;
 - the `multiViewport` feature, for more than one.
 
 On the course's machine, Windows 11, measured:
@@ -125,12 +125,12 @@ without it). Each use also needs a feature, through a capability:
 
 - a feature (Lesson 06) is an optional ability of a GPU, turned on when a program creates the device;
 - a capability (Lesson 08, Step 3's box) is a line near the top of the compiled shader's SPIR-V, the binary form
-  Vulkan reads (Lesson 17, Step 2): `OpCapability` and a name, for something the code uses.
+  Vulkan reads (Lesson 17, Step 2). It is `OpCapability` and a name, for something the code uses.
 
-Vulkan accepts a shader only when the feature each of its capabilities needs is turned on; in Lesson 08, reading `gl_PrimitiveID` declared Geometry, which needs
-`geometryShader`. Reading `gl_ViewportIndex` declares MultiViewport, which needs `multiViewport`. `shadertool` turns
-that feature on whenever the GPU has it; lavapipe, the course's GPU, has it (Step 1's box), and no hardware GPU was
-checked here.
+Vulkan accepts a shader only when the feature each of its capabilities needs is turned on. In Lesson 08, reading
+`gl_PrimitiveID` declared Geometry, which needs `geometryShader`. Reading `gl_ViewportIndex` declares MultiViewport,
+which needs `multiViewport`. `shadertool` turns that feature on whenever the GPU has it; lavapipe, the course's GPU,
+has it (Step 1's box), and no hardware GPU was checked here.
 
 @details Deeper: every use, its capability and its feature
 Without the `#extension` line, glslang, the GLSL compiler `shadertool` runs (Lesson 08, Step 3), refuses the vertex
@@ -142,14 +142,14 @@ columns; another glslang version was not checked, and may word it differently):
 It names the [[extensions]] that would allow the write; the first of them is the one `shadertool`'s vertex shader uses.
 
 A pipeline can have optional stages between the vertex shader and the rasteriser, and then the last of them writes
-`gl_ViewportIndex`: a geometry shader, which can turn each primitive into others, or the tessellation stages, a pair
-that cut each primitive into many smaller ones, the second of them the tessellation evaluation shader (Lesson 08,
-Step 3's Deeper box met both). This course writes neither. A *mesh shader* replaces the vertex shader and makes the
-primitives itself ([Lesson 90](lesson:90)).
+`gl_ViewportIndex`. They are a geometry shader, which can turn each primitive into others, or the tessellation stages,
+a pair that cut each primitive into many smaller ones. The second is the tessellation evaluation shader
+(Lesson 08, Step 3's Deeper box met both). This course writes neither. A *mesh shader* replaces the vertex shader
+and makes the primitives itself ([Lesson 90](lesson:90)).
 
-Measured, compiled for Vulkan 1.3 as `shadertool` compiles, with `glslangValidator` and `spirv-dis` (Lesson 17, Step 2:
-the SPIR-V disassembler), one line per shader (every module also declares the capability of its stage: Shader,
-Geometry or Tessellation):
+Measured with `glslangValidator` and `spirv-dis`, the SPIR-V disassembler (Lesson 17, Step 2), compiling for Vulkan
+1.3 as `shadertool` does. Every module also declares the capability of its stage (Shader, Geometry or Tessellation).
+One line per shader:
 
 @terminal renders/make.out 4-10
 
@@ -178,22 +178,24 @@ viewport, a fragment has two different answers to "where am I?":
 
 @figure coords
 
-Lesson 02, Step 3 gave `gl_FragCoord`: the position of the pixel being coloured, in pixels, measured to the pixel's
-centre, so the top-left pixel is at (0.5, 0.5) and the one to its right at (1.5, 0.5). Its shader turned it into 0 to 1
+Lesson 02, Step 3 gave `gl_FragCoord`: the position of the pixel being coloured, in pixels, measured to its centre.
+So the top-left pixel is at (0.5, 0.5) and the one to its right at (1.5, 0.5). Its shader turned it into 0 to 1
 across a picture 800 pixels wide with `gl_FragCoord.x / 800.0`. It counts across the whole framebuffer: in the right
 viewport it runs from 160 to 320, not from 0. It is not wrong, but a picture placed by it alone ignores the viewports:
 a disc at the framebuffer's centre lands on the split. To use it, the fragment shader must subtract the viewport's own
 corner, which means knowing how `shadertool` laid the viewports out. `v_uv` runs from 0 to 1 across whichever viewport
 the fragment is in (Step 2). For the same picture in each viewport, measure with `v_uv`.
 
-One more trap, which Lesson 07, Step 10 met on a picture wider than tall: a radius in 0-to-1 units is a different
-number of pixels across and down, so the disc comes out an oval. Here a viewport is 160 pixels wide and 200 tall, so a
-radius in `v_uv` units reaches fewer pixels across than down: an ellipse, taller than wide.
+Lesson 07, Step 10 met one more trap, on a picture wider than tall. A radius in 0-to-1 units is a different number of
+pixels across and down, so the disc comes out an oval. Here a viewport is 160 pixels wide and 200 tall, so a radius
+in `v_uv` units reaches fewer pixels across than down: an ellipse, taller than wide.
 
-Three wrong discs against the lesson's checks (the maintainer's shaders, not in your copy): `naive.frag` measures with
-`gl_FragCoord` from the framebuffer's centre; `ellipse.frag` takes a radius of 0.25 in `v_uv` units; `square.frag`
-measures in the viewport's pixels, which is right, but compares the distance across and the distance down each with
-40, which draws a square:
+Three wrong discs against the lesson's checks (the maintainer's shaders, not in your copy):
+
+- `naive.frag` measures with `gl_FragCoord` from the framebuffer's centre;
+- `ellipse.frag` takes a radius of 0.25 in `v_uv` units;
+- `square.frag` measures in the viewport's pixels, which is right, but compares the distances across and down each
+  with 40, which draws a square.
 
 @terminal renders/make.out 16-30
 
@@ -262,7 +264,7 @@ Each part, and what it does to the picture:
 
 - **`i` chooses the colour**, whatever the [[layout]]. Choosing by where the pixel is instead, `gl_FragCoord.x` against
   half the width, draws the same two colours here and the wrong ones in any other [[layout]] of viewports. Pixels
-  cannot tell the two apart, so one check reads the compiled shader: it passes only if the shader marks a variable as
+  cannot tell the two apart, so one check reads the compiled shader. It passes only if the shader marks a variable as
   the built-in ViewportIndex, which glslang does only for a shader that uses it.
 - **`pixel` from `v_uv`**: Step 4's ruler, which needs no knowledge of where `shadertool` put each viewport.
 - **`size` from `W` and `H`.** Half the width and all of the height, because the two viewports split the framebuffer
@@ -338,8 +340,8 @@ with `gl_FragCoord`, and draws white within 40: how far from that centre is pixe
 @hint
 The difference is (80.5, 0.5).
 @worked
-`√(80.5² + 0.5²) = 80.50`, twice the radius: no white at the right viewport's centre, the check "The right viewport has
-its disc at its own centre too" fails, and the disc sits on the split instead, white at (150, 100). Step 4 ran that
+`√(80.5² + 0.5²) = 80.50`, twice the radius: no white at the right viewport's centre. The check "The right viewport
+has its disc at its own centre too" fails, and the disc sits on the split instead, white at (150, 100). Step 4 ran that
 shader, `naive.frag`: six checks fail.
 @end
 
@@ -406,10 +408,10 @@ The checks test the cases where this goes wrong, each at one pixel or in the com
 Step 10 lists every check and what it measures.
 @hint
 Two decisions for each fragment, in that order. First its colour: the index says which viewport it is in, and each
-has its own colour. Then whether it is in the disc: find where the fragment is in its viewport's own pixels (`v_uv`
-runs 0 to 1, so it needs scaling by one viewport's size, which `pc.u_resolution` gives you), take its distance from the
-viewport's centre in those same pixels, and compare that with 40. If a check fails, its hint names the piece to look
-at.
+has its own colour. Then whether it is in the disc. Find where the fragment is in its viewport's own pixels: `v_uv`
+runs 0 to 1, so it needs scaling by one viewport's size, which `pc.u_resolution` gives you. Take the fragment's
+distance from the viewport's centre in those pixels, and compare that with 40. If a check fails, its hint names the
+piece to look at.
 @answer
 ```
 #version 450
@@ -449,9 +451,9 @@ maintainer's runs, kept out of your copy because each holds the answer with one 
 - **the colour chosen by `gl_FragCoord.x`**, against half the width: every pixel comes out right, and only the check
   on the compiled shader fails. 13 of 14.
 - **the two colours swapped**, `== 1` for orange: 6 of 14; every check that wants a viewport's colour fails.
-- **Step 4's three wrong discs**, each made in this answer: the disc measured in the framebuffer's pixels, 8 of 14; a
-  radius of 0.25 in `v_uv` units, 12 of 14; a square, the larger of the two distances against 40, 13 of 14. Step 4's run
-  shows the same checks failing.
+- **Step 4's three wrong discs**, each made in this answer. The disc measured in the framebuffer's pixels: 8 of 14. A
+  radius of 0.25 in `v_uv` units: 12 of 14. A square, the larger of the two distances against 40: 13 of 14. Step 4's
+  run shows the same checks failing.
 - **the whole framebuffer as the size**, `pc.u_resolution` not halved: 13 of 14. Across, the disc is then measured in
   half-pixels: it reaches only 20 pixels to each side, and (119, 100) keeps the viewport's colour.
 - **the centre in `v_uv` units**, `pixel - 0.5`: 10 of 14. The centre is then half a pixel from the viewport's top-left
@@ -459,14 +461,17 @@ maintainer's runs, kept out of your copy because each holds the answer with one 
 - **the squared distance against 40**, `dot(pixel - 0.5 * viewport, pixel - 0.5 * viewport) < 40.0`: 12 of 14. That is a disc of radius √40, about 6.3 pixels,
   and the two checks at 39.5 pixels fail.
 - **the size written in**, `vec2(160.0, 200.0)`: all fourteen of `lesson18.spec` pass, because at 320 by 200 the
-  numbers are right. `lesson18-size.spec` catches it, 2 of 3: at 480 by 200 it counts 240 pixels across as 160, so
+  numbers are right. `lesson18-size.spec` catches it, 2 of 3. At 480 by 200 it counts 240 pixels across as 160. So
   the disc reaches 60 pixels to each side of the centre, not 40 (measured: 120 pixels wide and 80 tall), and
   (161, 100) is white.
 
-`lesson18-size.spec` also catches these, measured: the disc in the framebuffer's pixels and the centre in `v_uv` units
-(1 of 3), the whole framebuffer as the size and the squared distance (both fail "The disc still reaches 40 pixels
-across"), the radius in `v_uv` units and the colours swapped (both fail "And no further, at this size too"). The
-colour by `gl_FragCoord.x` and the square pass it, and `lesson18.spec` catches them.
+`lesson18-size.spec` also catches these, measured:
+
+- the disc in the framebuffer's pixels and the centre in `v_uv` units (1 of 3);
+- the whole framebuffer as the size and the squared distance (both fail "The disc still reaches 40 pixels across");
+- the radius in `v_uv` units and the colours swapped (both fail "And no further, at this size too").
+
+The colour by `gl_FragCoord.x` and the square pass it, and `lesson18.spec` catches them.
 @end
 
 # Run the checks
@@ -513,9 +518,9 @@ hardware GPU.
 @box At work
 In a renderer, the viewport index [[moves]] the choice of rectangle into the shader: the scene is walked, and its draws
 recorded, once, for all the [[views]]. Test such code with more than one viewport, as these checks do. With one
-full-screen viewport, the framebuffer's centre is the viewport's (Step 7's second line, with the corner at 0), and the
-first of Step 4's wrong discs looks right: measured at 320 by 200, it draws a round white disc of radius 40 at the
-centre.
+full-screen viewport, the framebuffer's centre is the viewport's (the second line of Step 7, with the corner at 0),
+and the first of Step 4's wrong discs looks right. Measured at 320 by 200, it draws a round white disc of radius 40 at
+the centre.
 @end
 
 # Going deeper

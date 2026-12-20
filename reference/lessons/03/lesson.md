@@ -20,8 +20,8 @@ a hint: that reasoning is the skill. The second one needs Lesson 01 passing: if 
 A fragment shader that colours a flat square by where each pixel sits on the square, not on the screen: red grows
 along one side of it and green along the other. It passes the five checks in `shader-specs/lesson03.spec`.
 
-**Time:** about two and a half hours: twenty minutes of warm-up, an hour of reading with pictures, two short shader
-edits, and then a triangle of your own, both stages, with no lines given (Step 10).
+**Time:** about two and a half hours. Twenty minutes of warm-up, an hour of reading with pictures, two short shader
+edits, then a triangle of your own, both stages, with no lines given (Step 10).
 
 @figure route
 
@@ -55,8 +55,8 @@ void main()
 }
 ```
 
-Lesson 02's `gl_FragCoord` was a built-in, a variable the GPU fills in. A vertex shader uses two built-ins: one the
-GPU fills in, and one the shader fills in for the GPU to read:
+Lesson 02's `gl_FragCoord` was a built-in, a variable the GPU fills in. A vertex shader uses two built-ins, one the
+GPU fills in and one the shader fills in for the GPU to read:
 
 | Built-in | Who fills it in | What it holds |
 |---|---|---|
@@ -180,8 +180,8 @@ between is not material 6. An integer input of a fragment shader must be `flat`;
 
 ## Step 6 · What arrives in this lesson's shader {background}
 
-This lesson's spec file (Lesson 02, Step 7) draws `shadertool`'s plane, a flat square seen from above at an angle, with `shadertool`'s own
-vertex shader. Among its outputs is this one:
+This lesson's spec file (Lesson 02, Step 7) draws `shadertool`'s plane, a flat square seen from above at an angle,
+with `shadertool`'s own vertex shader. Among its outputs is this one:
 
 ```
 layout(location = 0) out vec2 v_uv;      // (0, 0) at one corner of the plane, (1, 1) at the opposite one
@@ -192,7 +192,8 @@ screen (shader code calls it `uv`). So your fragment shader declares a `vec2` in
 
 What if it declares something else? Each shader is valid alone, so that is no compile error. The mismatch exists only
 once Vulkan joins the shaders of a draw, with its other settings, into one object: the pipeline, which Lesson 02,
-Step 6 named (Lesson 21 builds one; `vkCreateGraphicsPipelines`, below, makes one). Run Step 3's `triangle.frag`, which reads a `vec3`, on this plane:
+Step 6 named (Lesson 21 builds one; `vkCreateGraphicsPipelines`, below, makes one). Run Step 3's `triangle.frag`,
+which reads a `vec3`, on this plane:
 
 ```
 shadertool.bat --file triangle.frag --geometry plane --headless --out nowire.png --size 256 256
@@ -205,11 +206,12 @@ shadertool.bat --file triangle.frag --geometry plane --headless --out nowire.png
 @image 03-nowire.png What it drew anyway: the plane, with the two numbers that were written read as red and green, and whatever the third happened to be (here 0) as blue.
 
 The message comes from the *validation layer* (Lesson 10 sets it up; here version 1.4.357, on the course's software
-GPU), a checking layer Vulkan can load between a program and the driver, the graphics card maker's software (Lesson
-01, Step 2). It checks each call against the rules of Vulkan's specification, the document that defines Vulkan. It names the location and the component (2, the third
-number) that nobody wrote, and the input that reads it, a `vec3`. Then it quotes the broken rule ("The Vulkan spec states:": here "spec" means the specification, not a file in
-`shader-specs`) and links to it. The
-end of the link, cut in two by the wrapping, is the rule's name, `VUID-RuntimeSpirv-OpEntryPoint-08743`: a
+GPU). Vulkan can load this checking layer between a program and the driver, the graphics card maker's software
+(Lesson 01, Step 2). It checks each call against the rules of Vulkan's specification, the document that defines
+Vulkan. It names the location and the component (2, the third number) that nobody wrote, and the input that reads it,
+a `vec3`. Then it quotes the broken rule ("The Vulkan spec states:": here "spec" means the specification, not a file
+in `shader-specs`) and links to it. The end of the link, cut in two by the wrapping, is the rule's name,
+`VUID-RuntimeSpirv-OpEntryPoint-08743`: a
 {{VUID|vuid|VUID,VUIDs|A valid usage ID: the name the Vulkan specification gives one rule, of a command, a structure or a shader's interface, such as VUID-RuntimeSpirv-OpEntryPoint-08743. The validation layer names the rule it saw broken by it.}},
 a valid usage [[ID]]. `shadertool` only prints the report and carries on, so there is a picture. Without the layer,
 nothing says anything: with `--no-validation` added, no message, exit code 0, the same picture (measured).
@@ -242,7 +244,7 @@ not `gl_FragCoord` | Step 9's second and third checks catch it (measured with St
 
 ## Step 8 · Do not trust the range {think}
 
-Every corner's `v_uv` is between 0 and 1, and on this plane every pixel's is too: a shader painting red where `v_uv`
+Every corner's `v_uv` is between 0 and 1, and on this plane every pixel's is too. A shader painting red where `v_uv`
 is outside 0 to 1 and green elsewhere gives 5,268 green pixels and no red ones. It is not promised, though: in some
 settings the blend is worked out just past the triangle's edge, and lands outside (Deeper, below).
 
@@ -254,7 +256,7 @@ GLSL has built-in *functions* too, ready to call: `clamp(x, low, high)` gives `x
 
 @details Deeper: when the blend lands outside the corners' range
 With multisampling ([Lesson 45](lesson:45)), coverage is tested at several points of each pixel. A pixel whose centre
-is outside the triangle, but with one of those points inside, is still shaded, and the specification lets the GPU
+is outside the triangle, but with one of those points inside, is still shaded. The specification lets the GPU
 work the blend out anywhere in the pixel: at its centre, say, which is past the edge. There one weight is below 0, so
 the value is beyond the corners' range. Declaring the input `centroid in` makes the GPU pick a point inside both the
 pixel and the triangle; the price is that derivatives of it ([Lesson 07](lesson:7)) are less exact. No later lesson in
@@ -305,8 +307,8 @@ Everything this needs is in Steps 1 to 5.
 
 @practice
 **Draw one triangle, with a vertex shader and a fragment shader of your own.** Each corner is given as a point in the
-256 by 256 picture, in pixels from its top-left corner (x to the right, y down, so (256, 256) is the bottom-right
-corner of the picture), with the colour it carries:
+256 by 256 picture, in pixels from its top-left corner, with the colour it carries. In the picture, x runs right and y
+down, so (256, 256) is its bottom-right corner.
 
 | Vertex | Its corner, in pixels | Its colour |
 |---|---|---|
@@ -328,9 +330,14 @@ Write the two files, `corners.vert` and `corners.frag`, and run them together:
 shadertool.bat --file corners.frag --vert corners.vert --check shader-specs/lesson03-corners.spec --verbose
 ```
 
-**Done when** all 9 checks pass. They read a pixel near each corner, the centre, the middle of the right edge, two
-pixels outside that must stay black, how much of the picture is lit, and the compiled fragment shader, for
-`gl_FragCoord`. If the validation layer reports an error, a tenth check, "The shader runs without validation errors",
+**Done when** all 9 checks pass. They read:
+
+- a pixel near each corner, the centre and the middle of the right edge;
+- two pixels outside that must stay black;
+- how much of the picture is lit;
+- the compiled fragment shader, for `gl_FragCoord`.
+
+If the validation layer reports an error, a tenth check, "The shader runs without validation errors",
 appears and fails (Step 6 shows the usual cause). Each failing check says what is usually behind it.
 
 Give both files on every run. Without `--vert`, `shadertool` uses its own vertex shader, a `vec2` at location 0 over
@@ -404,7 +411,7 @@ Measured with the checks and validation layer 1.4.357, on the course's software 
   message. The fragment shader's input decides (Step 5). Take it out anyway: the vertex file would claim something
   the picture does not do.
 - **the wire at two locations**, the output at 1 and the input at 0: 3 of 10. The triangle is drawn with a value
-  nobody wrote: black here, on the course's GPU (another GPU may show anything), and the tenth check fails: the
+  nobody wrote: black here, on the course's GPU (another GPU may show anything). The tenth check fails: the
   validation layer names `VUID-RuntimeSpirv-OpEntryPoint-08743`, Step 6's rule.
 - **the colours in the other order**, blue first: 6 of 9. The top corner is blue and the left one red; green stays in
   the middle of the list, so its check passes.

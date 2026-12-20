@@ -109,8 +109,8 @@ test until the camera looked down.</p></details>
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 25 · Rasterisation rules, sample locations and depth bias
 
   19 of 19 passing.</code></pre></div>
-<p>Which samples a triangle covers, exactly, down to a sample that lies on an edge; where the samples of a pixel are when
-there are several; and what Vulkan adds to a depth so that one of two surfaces in one plane wins. Ten functions write
+<p>Which samples a triangle covers, exactly, down to a sample on an edge. Where the samples of a pixel are when there are
+several. What Vulkan adds to a depth so that one of two surfaces in one plane wins. Ten functions write
 the specification's rules out, and one more Vulkan 1.0 feature reaches the device. Seven of the 19 tests need a GPU,
 and six of those check the rules against what it draws.</p>
 <p><strong>Time:</strong> about two and a half hours, in two sittings: the warm-up and Steps 1 to 9 (the rules, each measured on a
@@ -153,9 +153,9 @@ GPU), then Steps 10 to 19 (the code). Step 9 is a good place to stop.</p>
 <p><strong>What it is for.</strong> Two triangles that share an edge must leave no crack between them and draw no pixel twice.</p>
 <p><strong>Where it sits.</strong> The rasteriser is the fixed stage between the vertex and fragment shaders that finds the pixels a
 triangle covers (<a href="03-glsl-fluency.html#step-4">Lesson 03, Step 4</a>). It works in <em>framebuffer coordinates</em>, which Lesson 24, Step
-12 brings a vertex to: pixels, x to the right and y down the screen, pixel (x, y) covering x to x + 1 across and y to
-y + 1 down. In each pixel it tests one point, the pixel's <em>sample</em>. With one sample a pixel, the sample is the pixel's
-centre, (x + 0.5, y + 0.5), and the pixel is drawn when its centre is inside the triangle.</p>
+12 brings a vertex to. They are pixels, x to the right and y down the screen. Pixel (x, y) covers x to x + 1 across
+and y to y + 1 down. In each pixel it tests one point, the pixel's <em>sample</em>. With one sample a pixel, the sample is
+the pixel's centre, (x + 0.5, y + 0.5), and the pixel is drawn when its centre is inside the triangle.</p>
 <p><strong>One triangle, by numbers.</strong> The triangle (2.5, 2.5), (10.5, 2.5), (2.5, 10.5) has rows of centres on all three of
 its edges. Drawn into a 16 by 16 image on the course's GPU (<code>#</code>: lit):</p>
 <pre><code>== triangle (2.5, 2.5), (10.5, 2.5), (2.5, 10.5): pixel centres lie on all three of its edges
@@ -833,7 +833,7 @@ give one.</p>
 <p><strong>Where it sits.</strong> Before it tests any sample, a GPU rounds every vertex position onto a fine grid, a fixed number of
 steps a pixel. The number of steps is its
 <dfn id="term-subpixel-precision" data-forms="subpixel precision" data-def="The number of bits of a framebuffer position a GPU keeps below the pixel (VkPhysicalDeviceLimits::subPixelPrecisionBits): with 8, positions are rounded to steps of 1/256 of a pixel before rasterisation.">subpixel precision</dfn>,
-given as a number of bits, <code>VkPhysicalDeviceLimits::subPixelPrecisionBits</code>: with 8 bits a pixel has 2^8 = 256 steps,
+given as a number of bits, <code>VkPhysicalDeviceLimits::subPixelPrecisionBits</code>. With 8 bits a pixel has 2^8 = 256 steps,
 and x = 640 steps is 640 / 256 = 2.5 pixels. Vulkan asks every GPU for at least 4 bits, sixteenths of a pixel. The
 course's GPU has 8:</p>
 <pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits)
@@ -896,7 +896,7 @@ limits a GPU of a given generation promises, beyond the minimum.</p></details>
 <p><strong>Where it sits.</strong> For an edge from a to b and a sample p, all three on the grid:</p>
 <p>E(a, b, p) = (b.x - a.x)(p.y - a.y) - (b.y - a.y)(p.x - a.x)</p>
 <p>It is twice the signed area of the triangle a, b, p. With y running down the screen, E is positive when a, b, p run
-clockwise on the screen, negative when they run the other way, and 0 when p is on the line through a and b.</p>
+clockwise on the screen, and negative when they run the other way. E is 0 when p is on the line through a and b.</p>
 <div class="fig"><!-- diagram:l25-edge -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l25-edge" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -952,11 +952,14 @@ clockwise on the screen, negative when they run the other way, and 0 when p is o
 </tbody>
 </table>
 <p>Turn the edge round, from b to a, and every sign turns with it: p = (128, 256) gives -65536.</p>
-<p><strong>From one edge to a triangle.</strong> A triangle a, b, c is clockwise when E(a, b, c) is above 0. A sample is then
-<em>inside</em> when the edge functions of all three edges (a to b, b to c, c to a) are above 0, <em>on an edge</em> when none is
-below 0 and one or two are 0, and <em>outside</em> when any is below 0. A counter-clockwise triangle is turned round first,
-by swapping b and c, so one test serves both windings. A triangle whose E(a, b, c) is 0 has no area, and covers
-nothing:</p>
+<p><strong>From one edge to a triangle.</strong> A triangle a, b, c is clockwise when E(a, b, c) is above 0. A sample is then:</p>
+<ul>
+<li><em>inside</em> when the edge functions of all three edges (a to b, b to c, c to a) are above 0;</li>
+<li><em>on an edge</em> when none is below 0 and one or two are 0;</li>
+<li><em>outside</em> when any is below 0.</li>
+</ul>
+<p>A counter-clockwise triangle is turned round first, by swapping b and c, so one test serves both windings. A triangle
+whose E(a, b, c) is 0 has no area, and covers nothing:</p>
 <pre><code>== a triangle of no area: (2.5, 2.5), (10.5, 10.5), (6.5, 6.5), all on one line through centres
   . . . . . . . . . . . . . . . . 
   . . . . . . . . . . . . . . . . 
@@ -1104,9 +1107,13 @@ each centre counted:</p>
 <p>Inside lit and outside not is the specification's rule, for every GPU. The top-left rule on an edge is this GPU's
 choice; another may settle edges another way, as long as a shared edge's centres are covered once. So the tests check
 the first on every GPU, and the second only as "exactly once".</p>
-<details><summary>Deeper: the dots round the fan&#x27;s border</summary><p>53 centres round the fan stay at 0. 37 are outside it. The other 16 lie exactly on its outer edges: column 15 from row 1
-to row 8 (x = 15.5) on its right edge, row 15 from column 8 to column 14 (y = 15.5) on its bottom edge, and its top
-corner, (8.5, 0.5). Right and bottom edges are not kept. The top corner is on two edges of each of the two triangles
+<details><summary>Deeper: the dots round the fan&#x27;s border</summary><p>53 centres round the fan stay at 0. 37 are outside it. The other 16 lie exactly on its outer edges:</p>
+<ul>
+<li>column 15 from row 1 to row 8 (x = 15.5), on its right edge;</li>
+<li>row 15 from column 8 to column 14 (y = 15.5), on its bottom edge;</li>
+<li>its top corner, (8.5, 0.5).</li>
+</ul>
+<p>Right and bottom edges are not kept. The top corner is on two edges of each of the two triangles
 that meet there, and in each, one of the two runs down. The centres on its left edge (x = 0.5, rows 8 to 14) and at
 its corner (1.5, 1.5) are lit. The vertex order does not change a picture either: Step 1's triangle, its vertices in
 the other order, is <a href="renders/25/make.out"><code>renders/make.out</code></a> lines 38 to 54, the same as Step 1's.</p></details>
@@ -1417,12 +1424,12 @@ passes each.</p>
 <p><strong>What it is for.</strong> A decal, a poster on a wall or a road marking on a road, is drawn in the same plane as the
 <span class="no-term">surface</span> under it, and must show.</p>
 <p><strong>Where it sits.</strong> The depth test, which Lesson 21, Step 19 turns on with <code>SetDepthTest</code>, keeps for each pixel the
-depth of what was drawn there last. A <em>fragment</em> is Lesson 23's word (its Step 4): one pixel a primitive covers, with the
-values the fragment shader is run for there; with several samples a pixel, it also carries a bit for each sample it
+depth of what was drawn there last. A <em>fragment</em> is Lesson 23's word (its Step 4): one pixel a primitive covers, with
+the values the fragment shader is run for there. With several samples a pixel, it also carries a bit for each sample it
 covers (the specification, Vulkan 1.4.357: "Each fragment includes a coverage mask with a single bit for each sample in
-the fragment"). A fragment is drawn only if
-its depth passes the comparison with the depth kept. With <code>VK_COMPARE_OP_LESS</code>, it passes only
-when it is less, that is nearer. So the decal wins a pixel only where its depth is less than the wall's.</p>
+the fragment"). A fragment is drawn only if its depth passes the comparison with the depth kept. With
+<code>VK_COMPARE_OP_LESS</code>, it passes only when it is less, that is nearer. So the decal wins a pixel only where its depth is
+less than the wall's.</p>
 <p><strong>One decal, by numbers.</strong> A wall over the whole image, then a decal over part of it, in the same plane, on the
 course's GPU (<code>d</code>: the decal won, <code>w</code>: the wall stayed):</p>
 <pre><code>== a decal drawn over a wall in the same plane, depth test LESS: of the pixel centres the decal covers, how many it wins
@@ -1445,9 +1452,9 @@ course's GPU (<code>d</code>: the decal won, <code>w</code>: the wall stayed):</
   . . . . . . . . . . . . . . . . </code></pre>
 <p>The decal won 26 of the 45 centres it covers, in no simple pattern. This is
 <dfn id="term-z-fighting" data-forms="z-fighting" data-def="Two surfaces at the same depth, each winning the depth test at some pixels and losing at others, because their depths differ only by rounding: a speckle that changes as the camera moves.">z-fighting</dfn>.
-The two are one plane, but not the same triangles: the decal's corners are other points of the plane, each depth
-rounded to a float, and each triangle's depth at a pixel is worked out from its own corners. The decal's depth minus
-the wall's, at each centre, in steps of 2^-24:</p>
+The two are one plane, but not the same triangles. The decal's corners are other points of the plane, each depth
+rounded to a float. Each triangle's depth at a pixel is worked out from its own corners. The decal's depth minus the
+wall's, at each centre, in steps of 2^-24:</p>
 <pre><code>== the decal's depth minus the wall's at each centre the decal covers, row by row, in steps of 2^-24
   -0.5 0 -0.5 -1 0 -1 0 -1 -1 -1 -0.5 0 -0.5 0 -1 0 -1 -1 -1 -0.5 0 0 0 -1 0 -1 -1 0 -1 0 -1 -1 -1 0 0
   0 -2 -1 0 0 0 -1 -1 0 -1
@@ -1653,9 +1660,14 @@ exactly; the whole-number formats are less tidy on it (Deeper, below).</p>
   steps added:          1      1      2      2      2      4      4     10   1000     -2     -2     -4
 == X8_D24_UNORM_PACK32, flat at z = 4194304 / 16777215: the bias in steps of the format (1 / 16777215)
   constant factor:   0.25    0.5      1    1.5      2      3      4     10   1000     -1     -2     -3
-  steps added:          1      1      2      2      2      4      4     10   1000     -1     -2     -3</code></pre><p>Large factors shift the depth one step each. Small ones land on whole steps, up to about one more than the factor:
-0.25 and 0.5 add 1, factors 1, 1.5 and 2 all add 2, 3 and 4 both add 4; and -1 takes it 2 down on D16 but 1 down on
-D24. What this GPU does fits no single r, and why was not found out here. On such an image, a factor of a few is the
+  steps added:          1      1      2      2      2      4      4     10   1000     -1     -2     -3</code></pre><p>Large factors shift the depth one step each. Small ones land on whole steps, up to about one more than the factor:</p>
+<ul>
+<li>0.25 and 0.5 add 1;</li>
+<li>factors 1, 1.5 and 2 all add 2;</li>
+<li>3 and 4 both add 4;</li>
+<li>a factor of -1 takes it 2 down on D16 but 1 down on D24.</li>
+</ul>
+<p>What this GPU does fits no single r, and why was not found out here. On such an image, a factor of a few is the
 safe way to be sure of a step.</p></details>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The slope</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
@@ -1663,8 +1675,8 @@ safe way to be sure of a step.</p></details>
 <div class="bite" id="step-8" data-title="Step 8 · The slope">
 <h3><span class="num">Step 8</span>The slope</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p><strong>What m is for.</strong> On a <span class="no-term">surface</span> seen at a slant, depth changes fast across a pixel, so a small difference in where
-two triangles' depths are worked out is a large difference in depth, and a constant may not be enough (reasoning: on
+<p><strong>What m is for.</strong> On a <span class="no-term">surface</span> seen at a slant, depth changes fast across a pixel. So a small difference in where
+two triangles' depths are worked out is a large difference in depth. A constant may then not be enough (reasoning: on
 this GPU a constant of -1 was enough for Step 6's decal).</p>
 <p><strong>Where it sits.</strong> m is how fast the triangle's depth changes per pixel at its steepest. With dz/dx the change of
 depth for one pixel to the right and dz/dy for one pixel down:</p>
@@ -1699,13 +1711,18 @@ depth for one pixel to the right and dz/dy for one pixel down:</p>
 Because the specification allows either form, FRG's <code>MaxDepthSlope</code> (Step 17) gives both. (The lines with a clamp
 are Step 18's.)</p>
 <details><summary>Deeper: a decal off the coarsest grid, on another GPU</summary><p>The GPU test of the decal (Step 18) puts its corners on the grid of sixteenths of a pixel, the coarsest grid Vulkan
-allows (Step 2), so that no GPU's snapping <span class="no-term">moves</span> them and the decal's plane is the wall's on every GPU. Its first decal
-had corners off that grid, at (3.3, 2.7), (13.1, 4.9) and (6.2, 12.6). On the learner's AMD Radeon RX 9070 XT
-(9 November) that decal came out 0.030011 in front of the wall, where <code>DepthBias</code> gives 0.030000; the test allows a
-difference of 10^-5. That GPU is not here: the number is the one that run reported, and it was not repeated.</p>
-<p><a href="renders/25/snapdecal.py"><code>renders/snapdecal.py</code></a> works out what snapping would do, under stated assumptions: the corners snapped to steps of
-1/256, their depths left as given, the depth taken at pixel (5, 3)'s centre from the plane through the snapped corners,
-a bias of -1 and -1 with the larger part of the slope, and r = 2^-24:</p><pre><code>slope from the snapped corners: m (larger part) 0.0299987; decal in front of the wall by 0.03001087
+allows (Step 2). It puts them there so that no GPU's snapping <span class="no-term">moves</span> them and the decal's plane is the wall's on
+every GPU. Its first decal had corners off that grid, at (3.3, 2.7), (13.1, 4.9) and (6.2, 12.6). On the learner's
+AMD Radeon RX 9070 XT (9 November) that decal came out 0.030011 in front of the wall, where <code>DepthBias</code> gives
+0.030000; the test allows a difference of 10^-5. That GPU is not here: the number is the one that run reported, and
+it was not repeated.</p>
+<p><a href="renders/25/snapdecal.py"><code>renders/snapdecal.py</code></a> works out what snapping would do, under stated assumptions:</p>
+<ul>
+<li>the corners snapped to steps of 1/256, their depths left as given;</li>
+<li>the depth taken at pixel (5, 3)'s centre from the plane through the snapped corners;</li>
+<li>a bias of -1 and -1 with the larger part of the slope;</li>
+<li>r = 2^-24.</li>
+</ul><pre><code>slope from the snapped corners: m (larger part) 0.0299987; decal in front of the wall by 0.03001087
 slope from the unsnapped corners: m (larger part) 0.0300000; decal in front of the wall by 0.03001215
 DepthBias with the unsnapped slope: 0.03000006</code></pre><p>With the slope taken from the snapped corners too, 0.0300109, near the 0.030011 reported: a GPU that works out depth
 from the snapped corners tilts the decal's plane a little. That run did not print the GPU's <code>subPixelPrecisionBits</code>,
@@ -1725,7 +1742,7 @@ reports through a <em>messenger</em>, the object it calls with each message (Les
 then depends on the messenger. The tests' messenger stops every call the layer reports as an error. FRG's own, the one
 an app has, lets the call go on.</p>
 <p><strong>One pipeline, by numbers.</strong> A clamp of 0.01, on a device made without <code>depthBiasClamp</code>, the pipeline made by hand on
-the course's GPU: first under the tests' messenger, then under FRG's:</p>
+the course's GPU, first under the tests' messenger, then under FRG's:</p>
 <pre><code>== a depth bias clamp of 0.01 on a device without depthBiasClamp, created by hand, the tests' messenger on (it stops a call the layer reports)
   created: no, result -1000011001
   validation: VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754
@@ -1808,13 +1825,18 @@ builder.SetDepthClamp(true).SetDepthBiasClamp(true);    // features.depthClamp: 
 </code></pre>
 <p><strong>The row.</strong> <code>kFeatures10</code>, in <code>Device.cpp</code> (Lesson 23, Step 10), has one row for each Vulkan 1.0 feature FRG asks for:
 the feature's field in <code>DeviceFeatures</code>, its field in Vulkan's <code>VkPhysicalDeviceFeatures</code>, and its name. In my code
-four <span class="no-term">helpers</span> walk the rows (yours may be named otherwise): <code>Lacking10</code> names what the GPU lacks, <code>Wanted10</code>
-switches on what was asked for, <code>AnyWanted10</code> says whether anything was, and <code>Report10</code> fills in, row by row, what
-<code>EnabledFeatures</code> reports. So a new feature is one row, and no line more in <code>Create</code>.</p>
+four <span class="no-term">helpers</span> walk the rows (yours may be named otherwise):</p>
+<ul>
+<li><code>Lacking10</code> names what the GPU lacks;</li>
+<li><code>Wanted10</code> switches on what was asked for;</li>
+<li><code>AnyWanted10</code> says whether anything was;</li>
+<li><code>Report10</code> fills in, row by row, what <code>EnabledFeatures</code> reports.</li>
+</ul>
+<p>So a new feature is one row, and no line more in <code>Create</code>.</p>
 <p><strong>The contract.</strong> <code>SetDepthBiasClamp</code> stores its flag in the description's features and returns the builder. One more
 row in <code>kFeatures10</code> pairs <code>DeviceFeatures::depthBiasClamp</code> with <code>VkPhysicalDeviceFeatures::depthBiasClamp</code>, named
 <code>"depthBiasClamp"</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The setter written, the row left out. A device made with <code>SetDepthBiasClamp(true)</code>: what does its <code>EnabledFeatures().depthBiasClamp</code> say? Does the device have the feature?</p><details><summary>The answer</summary><p>It says false, and the device does not have it: <code>Wanted10</code> never switches on a feature with no row, and <code>EnabledFeatures</code> reports only what <code>Create</code> sent (Lesson 23, Step 10).</p></details></li><li><p>Then Step 9's pipeline, a clamp of 0.01, built on that device, now, before Step 12. What happens in an app, and what in the tests? And once Step 12 is written?</p><details><summary>The answer</summary><p>Now your <code>MissingDeviceFeatures</code> has no clamp rule, so nothing asks: <code>Build</code> hands the pipeline to Vulkan, the device lacks the feature, and the layer reports <code>VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754</code>. In an app, under FRG's messenger, the pipeline is made all the same: Step 9's run is this case, a device without the feature and a pipeline handed to Vulkan, and so is the measured "rule left out" of Step 12's By hand. In the tests their messenger stops the call: the clamp test stops at "Build failed: vkCreateGraphicsPipelines" (<a href="renders/25/rowleftout-step-11.txt"><code>renders/rowleftout-step-11.txt</code></a>, a run of the lesson with the row left out). Once Step 12 is written, both refuse before any Vulkan call: <code>FeatureUnsupported</code>, "a depth bias clamp of 0.01 needs the depthBiasClamp feature: DeviceBuilder::SetDepthBiasClamp(true)", the fix you already made; the missing row is what is wrong (<a href="renders/25/rowleftout-step-12.txt"><code>renders/rowleftout-step-12.txt</code></a>).</p></details></li><li><p>The row's name misspelt, <code>"depthBiasClmap"</code>. Which test fails?</p><details><summary>The answer</summary><p>None. The name is used only in the refusal for a GPU that lacks the feature, and the course's GPU has it (Step 2's measurement, its third line). It is checked only by reading it.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The setter written, the row left out. A device made with <code>SetDepthBiasClamp(true)</code>: what does its <code>EnabledFeatures().depthBiasClamp</code> say? Does the device have the feature?</p><details><summary>The answer</summary><p>It says false, and the device does not have it: <code>Wanted10</code> never switches on a feature with no row, and <code>EnabledFeatures</code> reports only what <code>Create</code> sent (Lesson 23, Step 10).</p></details></li><li><p>Then Step 9's pipeline, a clamp of 0.01, built on that device, now, before Step 12. What happens in an app, and what in the tests? And once Step 12 is written?</p><details><summary>The answer</summary><p>Now your <code>MissingDeviceFeatures</code> has no clamp rule, so nothing asks: <code>Build</code> hands the pipeline to Vulkan, the device lacks the feature, and the layer reports <code>VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754</code>. In an app, under FRG's messenger, the pipeline is made all the same. Step 9's run is this case, a device without the feature and a pipeline handed to Vulkan. So is the measured "rule left out" of Step 12's By hand. In the tests their messenger stops the call: the clamp test stops at "Build failed: vkCreateGraphicsPipelines" (<a href="renders/25/rowleftout-step-11.txt"><code>renders/rowleftout-step-11.txt</code></a>, a run of the lesson with the row left out). Once Step 12 is written, both refuse before any Vulkan call: <code>FeatureUnsupported</code>, "a depth bias clamp of 0.01 needs the depthBiasClamp feature: DeviceBuilder::SetDepthBiasClamp(true)", the fix you already made. The missing row is what is wrong (<a href="renders/25/rowleftout-step-12.txt"><code>renders/rowleftout-step-12.txt</code></a>).</p></details></li><li><p>The row's name misspelt, <code>"depthBiasClmap"</code>. Which test fails?</p><details><summary>The answer</summary><p>None. The name is used only in the refusal for a GPU that lacks the feature, and the course's GPU has it (Step 2's measurement, its third line). It is checked only by reading it.</p></details></li></ol></div>
 <p><strong>Write</strong> the setter and the row, in <code>frg/src/Devices/Device.cpp</code>.</p>
 <details><summary>Need a reminder? A pointer to a member</summary><p><code>&amp;DeviceFeatures::depthClamp</code> names a field of the struct, not of one object: it is the field's place in any
 <code>DeviceFeatures</code>. Given one, <code>features.*want</code> reads that field of <code>features</code>. That is how one loop over the rows reaches
@@ -1856,9 +1878,15 @@ std::vector&lt;std::string&gt; missing = MissingDeviceFeatures(b.Desc(), none);
                                                     // missing: one message, &quot;a depth bias clamp of 0.01 needs the
                                                     // depthBiasClamp feature: DeviceBuilder::SetDepthBiasClamp(true)&quot;
 </code></pre>
-<p><strong>The contract.</strong> One message more, exactly that one with the clamp's value in it, when the bias is on, its clamp is
-not 0, <code>VK_DYNAMIC_STATE_DEPTH_BIAS</code> is not among the dynamic states, and the device lacks <code>depthBiasClamp</code> (the VUID's
-four conditions). Otherwise the list is what it was.</p>
+<p><strong>The contract.</strong> One message more, exactly that one with the clamp's value in it, when the VUID's four conditions
+hold:</p>
+<ul>
+<li>the bias is on;</li>
+<li>its clamp is not 0;</li>
+<li><code>VK_DYNAMIC_STATE_DEPTH_BIAS</code> is not among the dynamic states;</li>
+<li>the device lacks <code>depthBiasClamp</code>.</li>
+</ul>
+<p>Otherwise the list is what it was.</p>
 <p>Further cases, each a change to the trace:</p>
 <table>
 <thead>
@@ -2021,7 +2049,7 @@ specifier - int assumed</code>. <code>noexcept</code> goes on every definition (
 'FRG::Rasterizer::EdgeFunction': redefinition; different exception specifications</code>.</p>
 <p><strong>Write</strong> both, in the new file.</p>
 <details><summary>Need a reminder? std::ldexp</summary><p><code>std::ldexp(3.0, 2)</code> is 3.0 x 2^2, 12.0, as a <code>double</code>. Multiplying by a power of two is exact in a <code>float</code> or a
-<code>double</code>, as long as the result is in range: so a <code>float</code> scale is exact too, and passes this lesson's tests as well
+<code>double</code>, as long as the result is in range. So a <code>float</code> scale is exact too, and passes this lesson's tests as well
 (<a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>, "13 snap: a float scale (passes)"). My code multiplies in <code>double</code>.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which standard function rounds to the nearest whole number, and a half-way value to the even one? (<code>std::round</code> and
 <code>std::llround</code> take half-way away from 0.)</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>In <code>EdgeFunction</code>, what type are the four differences already, and is there anything left to convert?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Rasterization.cpp</code></p><pre><code>SubpixelPosition SnapToSubpixel(float x, float y, uint32_t bits) noexcept
@@ -2102,7 +2130,7 @@ round. Then: no area, <code>Outside</code>; any edge function below 0, <code>Out
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never turns the triangle round. The first row's triangle, at (4.5, 4.5)?</p><details><summary>The answer</summary><p><code>Outside</code>, where it should be <code>Inside</code>: counter-clockwise, every edge function is below 0.</p></details></li><li><p>A version that does not refuse a triangle of no area. The third row?</p><details><summary>The answer</summary><p><code>OnEdge</code>: every point of the line is exactly on all three of its edges, so all three edge functions are 0.</p></details></li><li><p>A version that rounds the sample down in place of to the nearest. The sixth row?</p><details><summary>The answer</summary><p><code>Outside</code>: 639.6 floored is 639, one step left of the edge. A sample must be rounded as a vertex is.</p></details></li><li><p>A version that snaps the vertices with 8 bits whatever <code>bits</code> says. The eighth row?</p><details><summary>The answer</summary><p><code>Outside</code>, where it should be <code>OnEdge</code>.</p></details></li></ol></div>
-<p><strong>Also required.</strong> The default argument <code>= 8u</code> is written in the header only (Lesson 01, Step 4): on the definition
+<p><strong>Also required.</strong> The default argument <code>= 8u</code> is written in the header only (Lesson 01, Step 4). On the definition
 again, MSVC 19.51 refuses it: <code>error C2572: 'FRG::Rasterizer::ClassifySample': redefinition of default argument:
 parameter 1</code>. The 1 is not the parameter's place: cl counts only the default arguments written again, and <code>= 8u</code> is
 the first.</p>
@@ -2335,9 +2363,19 @@ gives one equation:</p>
 <li>0.5 = 16 a + 0 b</li>
 <li>0.75 = 16 a + 16 b</li>
 </ul>
-<p>Two equations in two unknowns are solved by <em>Cramer's rule</em>: with det = x1 y2 - x2 y1, a = (z1 y2 - z2 y1) / det and
-b = (x1 z2 - x2 z1) / det. Here det = 16 x 16 - 16 x 0 = 256, a = (0.5 x 16 - 0.75 x 0) / 256 = 8 / 256 = 1/32, and
-b = (16 x 0.75 - 16 x 0.5) / 256 = 4 / 256 = 1/64. det is Step 3's edge function of the three vertices again: twice
+<p>Two equations in two unknowns are solved by <em>Cramer's rule</em>:</p>
+<ul>
+<li>det = x1 y2 - x2 y1;</li>
+<li>a = (z1 y2 - z2 y1) / det;</li>
+<li>b = (x1 z2 - x2 z1) / det.</li>
+</ul>
+<p>Here:</p>
+<ul>
+<li>det = 16 x 16 - 16 x 0 = 256;</li>
+<li>a = (0.5 x 16 - 0.75 x 0) / 256 = 8 / 256 = 1/32;</li>
+<li>b = (16 x 0.75 - 16 x 0.5) / 256 = 4 / 256 = 1/64.</li>
+</ul>
+<p>det is Step 3's edge function of the three vertices again: twice
 the area. At 0 there is no area and no plane, and nothing comes back.</p>
 <p><strong>The contract.</strong> <code>DepthSlopeOf</code> gives a and b by Cramer's rule, or nothing for a triangle of no area. <code>MaxDepthSlope</code>
 gives Step 8's length, or, with <code>approximate</code>, its larger part.</p>
@@ -2391,7 +2429,7 @@ gives Step 8's length, or, with <code>approximate</code>, its larger part.</p>
 <details><summary>Deeper: why double</summary><p>A large triangle has long edges and small depth changes, and a <code>float</code> product of the two keeps only 24 bits. So the
 answer works in <code>double</code> until the result. That is a margin, not a measured need: a <code>float</code> version passes this
 lesson's tests (<a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>).</p></details>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version with dz/dx and dz/dy swapped. What is <code>s</code>?</p><details><summary>The answer</summary><p>dzdx 1/64 and dzdy 1/32. The length and the larger part do not change, so of the 19 tests only "DepthSlopeOf finds how fast depth changes across a triangle" sees it (<a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version whose approximate form adds the two parts' sizes in place of taking the larger. What is <code>larger</code>? Is that one of Vulkan's forms, and which tests notice?</p><details><summary>The answer</summary><p>3/64 = 0.046875, and no. It fails "MaxDepthSlope is the slope's length, or the larger of its two parts", and both GPU tests, "The GPU adds the depth bias DepthBias computes" and "A depth bias lets a decal win over the wall it lies on": the course's GPU applies the larger part (Step 8), and neither form now gives it (<a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version that ignores <code>approximate</code>. What is <code>larger</code>?</p><details><summary>The answer</summary><p>0.0349386, the length again.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version with dz/dx and dz/dy swapped. What is <code>s</code>?</p><details><summary>The answer</summary><p>dzdx 1/64 and dzdy 1/32. The length and the larger part do not change, so of the 19 tests only "DepthSlopeOf finds how fast depth changes across a triangle" sees it (<a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version whose approximate form adds the two parts' sizes in place of taking the larger. What is <code>larger</code>? Is that one of Vulkan's forms, and which tests notice?</p><details><summary>The answer</summary><p>3/64 = 0.046875, and no. It fails "MaxDepthSlope is the slope's length, or the larger of its two parts". It also fails both GPU tests, "The GPU adds the depth bias DepthBias computes" and "A depth bias lets a decal win over the wall it lies on". They fail because the course's GPU applies the larger part (Step 8), and neither form now gives it (<a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version that ignores <code>approximate</code>. What is <code>larger</code>?</p><details><summary>The answer</summary><p>0.0349386, the length again.</p></details></li></ol></div>
 <p><strong>Write</strong> <code>DepthSlopeOf</code> and <code>MaxDepthSlope</code>.</p>
 <details><summary>Need a reminder? std::optional</summary><p>A <code>std::optional&lt;DepthSlope&gt;</code> holds a <code>DepthSlope</code> or nothing. <code>return DepthSlope{...};</code> gives one with a value,
 <code>std::nullopt</code> is the nothing. <code>s.has_value()</code> asks which, and <code>*s</code> is the value.</p></details>
@@ -2423,8 +2461,8 @@ float MaxDepthSlope(const DepthSlope&amp; slope, bool approximate) noexcept
 <div class="bite-meta"><span class="chip quick">quick</span><code>float MinimumResolvableDifference(VkFormat format, float maxDepth) noexcept;   float DepthBias(float maxSlope, float r, float constantFactor, float slopeFactor, float clamp) noexcept;</code></div>
 <p><code>MinimumResolvableDifference</code> is Step 7's r; <code>maxDepth</code> is the triangle's largest depth. <code>DepthBias</code> is Step 7's o,
 with dbclamp, the clamp, which is the last argument of Lesson 21's <code>SetDepthBias(constant, slope, clamp)</code>. It has three
-cases, and Step 8's run has all three on the GPU: the ceiling and the floor on its lines with a clamp of 0.01 or
--0.01, and no clamp on its lines with a clamp of 0:</p>
+cases, and Step 8's run has all three on the GPU. Its lines with a clamp of 0.01 or -0.01 show the ceiling and the
+floor, and its lines with a clamp of 0 show no clamp:</p>
 <ul>
 <li>above 0, a ceiling: the bias is at most the clamp;</li>
 <li>below 0, a floor: at least the clamp;</li>
@@ -2501,11 +2539,11 @@ clamp.</p>
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that takes e from <code>std::frexp</code>, which writes 0.5 as 0.5 x 2^0. What is <code>r</code>?</p><details><summary>The answer</summary><p>2^-23, twice what it should be: <code>std::frexp</code> counts e one higher than <code>std::ilogb</code>, which writes 0.5 as 1.0 x 2^-1.</p></details></li><li><p>A version that counts the hidden bit, 2^(e - 24). What is <code>r</code>, and which test notices?</p><details><summary>The answer</summary><p>2^-25. "MinimumResolvableDifference: 2^-n for a fixed-point format, 2^(e - 23) for a float one", and "The GPU adds the depth bias DepthBias computes": the course's GPU applies 2^-24 at 0.5 (Step 7; <a href="renders/25/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version that asks <code>maxDepth == 0</code> in place of "not a normal number". <code>D32_SFLOAT</code> at infinity?</p><details><summary>The answer</summary><p>Infinity, where it should be 0. <code>std::ilogb</code> of infinity is <code>INT_MAX</code> (the Deeper box below), and 2 to nearly that power is infinite.</p></details></li><li><p>A version that takes a clamp of 0 as a ceiling. What is <code>o</code>?</p><details><summary>The answer</summary><p>0. A clamp of 0 is no clamp at all.</p></details></li><li><p>A version that clamps only the slope part, then adds the constant's. What is <code>c</code>?</p><details><summary>The answer</summary><p>0.01 + 100 r, above the ceiling. The clamp is on the whole sum.</p></details></li></ol></div>
-<details><summary>Deeper: why one check covers four values</summary><p>0, infinity and NaN have no exponent to take: <code>std::ilogb</code> returns numbers at the ends of an <code>int</code> for them
-(<code>INT_MIN</code> for 0, <code>INT_MAX</code> for infinity and NaN, as measured here with MSVC 19.51 and its C library, the UCRT), and
-taking 23 from <code>INT_MIN</code> overflows, while 2 to the power <code>INT_MAX</code> - 23 is infinite. A denormal, a float too small to be written 1.f x 2^e, has an e of -127 or below, and its r,
-2^-150 or less, is below the smallest float there is, 2^-149: it would round to 0 anyway. <code>std::isnormal</code> is false for
-all four, so one check gives 0 for each.</p></details>
+<details><summary>Deeper: why one check covers four values</summary><p>0, infinity and NaN have no exponent to take. <code>std::ilogb</code> returns numbers at the ends of an <code>int</code> for them
+(<code>INT_MIN</code> for 0, <code>INT_MAX</code> for infinity and NaN, as measured here with MSVC 19.51 and its C library, the UCRT).
+Taking 23 from <code>INT_MIN</code> overflows, while 2 to the power <code>INT_MAX</code> - 23 is infinite. A denormal, a float too small to
+be written 1.f x 2^e, has an e of -127 or below. Its r, 2^-150 or less, is below the smallest float there is, 2^-149,
+so it would round to 0 anyway. <code>std::isnormal</code> is false for all four, so one check gives 0 for each.</p></details>
 <p><strong>Write</strong> both.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Two formats share each answer. How can one <code>switch</code> give both the same <code>return</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>For a float format, which standard function gives e with 1 &lt;= |maxDepth| / 2^e &lt; 2, and what must be true of
 <code>maxDepth</code> before you ask it?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>The clamp has three cases. Which of them returns the sum as it is?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Rasterizer/Rasterization.cpp</code></p><pre><code>float MinimumResolvableDifference(VkFormat format, float maxDepth) noexcept
@@ -2577,28 +2615,31 @@ TestEngine.bat 25 upto
 </table>
 <p><strong>Done when</strong> all 19 pass, and <code>TestEngine.bat 25 upto</code> passes too. On a machine without a GPU, the GPU tests are
 skipped, and say so.</p>
-<details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/25/mutations.py"><code>renders/mutations.py</code></a> makes 46 small changes to the reference implementation's code for this lesson, each aimed at
+<details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/25/mutations.py"><code>renders/mutations.py</code></a> makes 46 small changes to the reference implementation's code for this lesson. Each is aimed at
 one thing Steps 11 to 18 ask (a sample floored instead of rounded, <code>!std::isnormal</code> written as <code>== 0</code>, a floor clamp
-left out, among them), and runs these tests on each; <a href="renders/25/mutations.out"><code>renders/mutations.out</code></a> says which test caught it. 42 were
-caught. The four that pass are the ones the steps say no test can tell apart: the row's name misspelt (Step 11), the
-clamp printed with <code>"%f"</code> (Step 12), and the snap's scale and the slope's arithmetic in <code>float</code> instead of <code>double</code>
-(Steps 13 and 17).</p></details>
-<div class="box"><span class="box-title">At work</span><p>A GPU test may demand what the specification requires of every GPU, and must accept every form of what it leaves to
-the GPU (the edge rule, the form of m), or it fails a correct GPU, as fixit 23a's line check did. And for decals: give
+left out, among them). The script runs these tests on each; <a href="renders/25/mutations.out"><code>renders/mutations.out</code></a> says which test caught it. 42 were
+caught. The four that pass are the ones the steps say no test can tell apart:</p>
+<ul>
+<li>the row's name misspelt (Step 11);</li>
+<li>the clamp printed with <code>"%f"</code> (Step 12);</li>
+<li>the snap's scale and the slope's arithmetic in <code>float</code> instead of <code>double</code> (Steps 13 and 17).</li>
+</ul></details>
+<div class="box"><span class="box-title">At work</span><p>A GPU test may demand what the specification requires of every GPU. It must accept every form of what is left to the
+GPU (the edge rule, the form of m), or it fails a correct GPU, as fixit 23a's line check did. And for decals: give
 one of the two <span class="no-term">surfaces</span> a bias, and choose the factors by measuring, as Step 6 did.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-19">Mark this step done</button></div>
 </div>
 
 <h2 id="sec-going-deeper">Going deeper</h2>
-<details><summary>Why whole numbers</summary><p>With floats, "is this centre exactly on the edge?" depends on the order of the multiplications, and two triangles that
-share an edge could each work out the edge function with a different rounding: a centre could fall outside both, a
-crack, or inside both. On the grid of Step 2 the edge function is exact, so the two triangles get exactly opposite
+<details><summary>Why whole numbers</summary><p>With floats, "is this centre exactly on the edge?" depends on the order of the multiplications. Two triangles that
+share an edge could each work out the edge function with a different rounding. A centre could then fall outside both,
+a crack, or inside both. On the grid of Step 2 the edge function is exact, so the two triangles get exactly opposite
 values for every sample, and the top-left rule (or any rule like it) settles a 0 once. This is why the grid exists, and
 why it is a limit of the device: more bits are finer positions, but larger products to keep exact.</p></details>
 <details><summary>What a GPU does with all those samples</summary><p>Testing every sample of every pixel one by one would be slow. The edge functions are linear: along a row, each changes
 by the same amount per pixel, so one addition per edge moves to the next sample, and many samples can be tested at once.
 That is the method of Pineda's paper "A Parallel Algorithm for Polygon Rasterization" (SIGGRAPH 1988). How a particular
-GPU walks a triangle (in tiles, in what order) is not documented here and was not measured: the rules say which
+GPU walks a triangle (in tiles, in what order) is not documented here and was not measured. The rules say which
 samples must be covered, not how a GPU gets there, and the course's GPU is a CPU rasteriser.</p></details>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>

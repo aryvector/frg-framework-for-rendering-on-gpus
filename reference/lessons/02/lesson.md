@@ -108,22 +108,23 @@ GLSL reads like C, and differs from C++ in four ways that matter:
 | floats first | the 32-bit `float` is what a GPU is fastest at: use it unless you have measured a reason not to |
 
 @details Deeper: why GLSL is built this way
-**No pointers or recursion.** The compiler inlines function calls (puts a copy of the function's body where it is
-called) and keeps each run's variables in registers (Step 5) wherever it can; Lesson 13 shows when they spill to memory. There is
-no general stack per run to recurse on or point into. An extension adds a kind of pointer into buffers; Lesson 75
-uses it.
+**No pointers or recursion.** Wherever it can, the compiler inlines function calls (puts a copy of the function's
+body where it is called) and keeps each run's variables in registers (Step 5). Lesson 13 shows when they spill to
+memory. There is no general stack per run to recurse on or point into. An extension adds a kind of pointer into
+buffers; Lesson 75 uses it.
 
 **Vectors.** Graphics is vector maths, so the language has it. On today's GPUs a `vec3` multiply is three ordinary
 multiplies for each run: the speed comes from running many pixels at once (Step 5), not from the vector. A swizzle
 usually costs nothing, because each component sits in a register of its own.
 
 **Floats.** Integer adds and bit operations are fast too. Integer division is slow: most GPUs have no instruction for
-it, and the compiler builds it from several (not measured here). `double` is much slower on gaming GPUs, and optional in Vulkan, which
-calls the ability `shaderFloat64`. How much slower? Nvidia publishes the GeForce RTX 4090 at a peak of 82.6 TFLOPS (trillion operations a second) in
-`float`: 16,384 arithmetic units (Step 5 calls them lanes), two operations a cycle in a fused multiply-add (a multiply
-and an add as one instruction), at 2.52 GHz. Each of its streaming multiprocessors (Nvidia's block of lanes) has two
-`double` units for every 128 `float` lanes, a rate of 1 to 64, which makes 1.29 TFLOPS in `double`. These are
-Nvidia's figures, not measured here; this page checked only the arithmetic.
+it, and the compiler builds it from several (not measured here). `double` is much slower on gaming GPUs, and
+optional in Vulkan, which calls the ability `shaderFloat64`. How much slower? Nvidia publishes the GeForce RTX 4090
+at a peak of 82.6 TFLOPS (trillion operations a second) in `float`. That is 16,384 arithmetic units (Step 5 calls
+them lanes), two operations a cycle in a fused multiply-add (a multiply and an add as one instruction), at 2.52 GHz.
+Each of its streaming multiprocessors (Nvidia's block of lanes) has two `double` units for every 128 `float` lanes, a
+rate of 1 to 64, which makes 1.29 TFLOPS in `double`. These are Nvidia's figures, not measured here; this page
+checked only the arithmetic.
 @end
 
 ## Step 5 · Your shader never runs alone {background}
@@ -141,9 +142,9 @@ The lanes that share one instruction stream form a
 {{subgroup|subgroup|subgroups|The group of lanes that run one instruction stream together; its size belongs to the hardware.}}:
 Vulkan's neutral name, where each vendor has its own (the Deeper box below lists them).
 
-How many lanes a subgroup has belongs to the hardware, not to your code. lavapipe, the GPU made of software that this
-course checks its shaders on, reported 8 on the machine these pages were made on (measured: Windows 11,
-`llvmpipe (LLVM 21.1.7, 256 bits)`); public sources give 32 for Nvidia. So code asks, and never assumes: the engine
+How many lanes a subgroup has belongs to the hardware, not to your code. This course checks its shaders on
+lavapipe, the GPU made of software. On the machine these pages were made on, it reported 8 (measured: Windows 11,
+`llvmpipe (LLVM 21.1.7, 256 bits)`). Public sources give 32 for Nvidia. So code asks, and never assumes: the engine
 reads the size from the device in Lesson 10.
 
 Sharing one instruction stream has a consequence when an `if` (a branch) sends some lanes of a subgroup one way and
@@ -157,8 +158,9 @@ The branch itself is not the cost; lanes of one subgroup disagreeing is.
 @details Deeper: the few extra runs along a triangle's edge
 Inside a subgroup, a fragment shader's pixels run in 2 by 2 squares called quads, so the hardware can tell how fast a
 value changes from one pixel to the next (Lesson 07, Step 4). A quad on a triangle's edge can have pixels outside the
-triangle. GPUs commonly run all four anyway, and throw away what the outside ones compute: those are Step 2's few extra
-runs (a claim about hardware that the software GPU here cannot show). Lesson 07, Step 5 names them helper invocations and says when a quad is run as four.
+triangle. GPUs commonly run all four anyway, and throw away what the outside ones compute: those are Step 2's few
+extra runs (a claim about hardware that the software GPU here cannot show). Lesson 07, Step 5 names them helper
+invocations and says when a quad is run as four.
 @end
 
 @details Deeper: subgroup sizes by hardware
@@ -293,11 +295,12 @@ The three picture checks need a GPU (the software one counts); the check on the 
 **Done when** all four pass.
 
 @box At work
-The first test of any graphics stack (the compiler, driver and GPU that turn a shader into a picture) is this lesson's: one constant colour, read back, compared within a tolerance.
-If that fails, nothing more complicated can be trusted, and the failure is already narrow. The checks split as a real
-test suite does. The SPIR-V check tests what the GLSL compiler produced, before any driver sees it, so its failure is
-about the shader. A pixel check can fail anywhere between your shader and the picture, the driver's own compiler
-included: that is why the shader in it is one so simple that it is unlikely to be the cause.
+The first test of any graphics stack (the compiler, driver and GPU that turn a shader into a picture) is this
+lesson's: one constant colour, read back, compared within a tolerance. If that fails, nothing more complicated can be
+trusted, and the failure is already narrow. The checks split as a real test suite does. The SPIR-V check tests what
+the GLSL compiler produced, before any driver sees it, so its failure is about the shader. A pixel check can fail
+anywhere between your shader and the picture, the driver's own compiler included. That is why the shader in it is so
+simple that it is unlikely to be the cause.
 @end
 
 # Your turn
@@ -345,8 +348,8 @@ void main()
 }
 ```
 
-Why it is right at the pixels the checks read: the last column's centre is at 255.5 (Step 3: positions are measured to
-the pixel's centre), so `t` there is 0.998, and the stored colour is rgb(255, 128, 0). Halfway across, at column 128,
+Why it is right at the pixels the checks read: the last column's centre is at 255.5 (Step 3 measures positions to
+the pixel's centre). So `t` there is 0.998, and the stored colour is rgb(255, 128, 0). Halfway across, at column 128,
 `t` is 0.502 and the colour is rgb(128, 64, 0). In this picture a pixel's red is its column number, and its green half
 of that, rounded (measured: column 64 is rgb(64, 32, 0)). A multiply and a divide, and nothing to decide: no branch.
 

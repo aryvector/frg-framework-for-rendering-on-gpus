@@ -99,12 +99,12 @@ instead (Lesson 18, Step 4), the shader would not need to know where any viewpor
 <span class="ok">  ok       No branch in the SPIR-V</span>
 <span class="ok">  ok       No merge either</span>
   8 of 8 passing.</code></pre></div>
-<p>How to read what a shader became: its SPIR-V, as <code>spirv-dis</code> prints it, and the machine code a driver made of that,
-here the course's software GPU's. One question followed all the way down: what happens to an <code>if</code>. In SPIR-V it is a
-branch between blocks; on the course's GPU it is not a jump at all, and a branch-free rewrite turns out to be the
-longer of the two. Then the same picture written both ways, and the eight checks in <code>shader-specs/lesson20.spec</code>
+<p>How to read what a shader became: its SPIR-V, as <code>spirv-dis</code> prints it, and the machine code a driver, here the
+course's software GPU, made of that. One question followed all the way down: what happens to an <code>if</code>. In SPIR-V it is
+a branch between blocks; on the course's GPU it is not a jump, and a branch-free rewrite turns out to be the longer of
+the two. Then the same picture written both ways, and the eight checks in <code>shader-specs/lesson20.spec</code>
 passing, and the two of <code>shader-specs/lesson20-size.spec</code>, which draws it at another size.</p>
-<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, forty-five of reading real listings, then six questions
+<p><strong>Time:</strong> about an hour and a half. Ten minutes of warm-up, forty-five of reading real listings, then six questions
 and one shader of your own, written two ways, with no lines given.</p>
 <div class="fig"><!-- diagram:l20-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -312,9 +312,9 @@ set GALLIVM_DEBUG=asm
 shadertool.bat --file yours.frag --headless --size 64 64 &gt; asm.txt 2&gt;&amp;1
 </code></pre>
 <p>The three <code>set</code> lines hold until you close that command prompt, so every <code>shadertool.bat</code> run in it prints its
-listing; open a new one for other work. lavapipe prints the listing only when <code>shadertool</code> has a console window of
-its own, as it has when started from a command prompt; <code>&gt; asm.txt</code> then sends it to the file (Lesson 13's Going
-deeper). This works only where lavapipe is the device, as on the course's machine.
+listing. Open a new one for other work. lavapipe prints the listing only when <code>shadertool</code> has a console window of its
+own, as it has when started from a command prompt. <code>&gt; asm.txt</code> then sends it to the file (Lesson 13's Going deeper).
+This works only where lavapipe is the device, as on the course's machine.
 A hardware GPU's driver ignores <code>GALLIVM_DEBUG</code> and has its own tool for this; none was used here. The machine here has
 no GPU, so whether the variable picks lavapipe beside a GPU was not tested. (<code>--headless</code> also writes the picture, to
 <code>out.png</code>.)</p>
@@ -323,9 +323,9 @@ piece of code starts. The fragment shader for blocks of pixels a triangle covers
 <code>fs_variant_whole:</code> (Lesson 13's Going deeper), so search <code>asm.txt</code> for that.</p>
 <p>Its instructions work on 8 pixels at once. Lesson 12, Step 1 gave the words for this. A lane is one arithmetic unit
 running the shader for one pixel, and the lanes that share one instruction are a subgroup. A vector register holds
-several numbers side by side and works on all of them with one instruction; a <code>ymm</code> register is one of x86's 256-bit
-vector registers, so it holds 8 floats, one per lane. llvmpipe, the part of lavapipe that compiles shaders with the
-compiler toolkit LLVM, builds for 256-bit vectors on this machine, and that is why the subgroup is 8 lanes wide here.
+several numbers side by side and works on all of them with one instruction. A <code>ymm</code> register is one of x86's 256-bit
+vector registers, so it holds 8 floats, one per lane. llvmpipe is the part of lavapipe that compiles shaders with the
+compiler toolkit LLVM. It builds for 256-bit vectors on this machine, which is why the subgroup is 8 lanes wide here.
 <code>vmulps</code> multiplies 8 pairs of floats, <code>vaddps</code> adds them, <code>vsubps</code> subtracts.</p>
 <p>The listing is in AT&amp;T syntax: the destination is the <strong>last</strong> operand, and the sources come before it in reverse
 order. <code>vsubps %ymm18, %ymm0, %ymm21</code> means <code>ymm21 = ymm0 - ymm18</code>. Constants are loaded into registers before the
@@ -347,7 +347,7 @@ the CPU: AMD Ryzen 5 9600X 6-Core Processor; the system: Microsoft Windows 11 Pr
 <h3><span class="num">Step 4</span>What became of the if</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Where <code>branch.frag</code>'s <code>if</code> was, the machine code has no jump. The shader's own part, after <code>uv</code> is made and before the
-colour is stored, is seven instructions. Four of the driver's own lines come first, between <code>uv</code> and these seven: they
+colour is stored, is seven instructions. Four of the driver's own lines come first, between <code>uv</code> and these seven. They
 count the lanes at work and store the alpha, 1.0 (<code>lessons/renders/20/part.py</code> leaves them out):</p>
 <pre><code>    vsubps %ymm18, %ymm0, %ymm21
     vcmpltps %ymm1, %ymm17, %k1
@@ -473,7 +473,7 @@ only in the lanes whose bit is 1; the lanes whose bit is 0 keep their old value.
 </svg></div>
 <p>This is called predication. It means the seven instructions cost the same whether a subgroup's lanes agree or not. In
 this lesson's picture they always agree. That was measured at the checks' size with two votes from Lesson 19, Step 2's
-table: <code>subgroupAll(b)</code> is true when <code>b</code> is true in every active lane of the subgroup, and <code>subgroupAny(b)</code> when it is
+table. <code>subgroupAll(b)</code> is true when <code>b</code> is true in every active lane of the subgroup, and <code>subgroupAny(b)</code> when it is
 true in any. A subgroup agrees when all its lanes, or none, are left of the middle:</p>
 <pre><code>pixels in a subgroup whose lanes disagree: 0 of 64000</code></pre>
 <p>So every group pays for both sides, though none of them needs both.</p>
@@ -481,8 +481,8 @@ true in any. A subgroup agrees when all its lanes, or none, are left of the midd
 its F and VL parts, which these use, and its DQ part, which has <code>kortestb</code> (below; the DQ line is in
 <code>lessons/renders/20/claims.out</code>, section 3b):</p><pre><code>this CPU has avx512f (lavapipe's own report, GALLIUM_DUMP_CPU=true)
 this CPU has avx512vl (lavapipe's own report, GALLIUM_DUMP_CPU=true)</code></pre><p>No CPU without them was run. lavapipe was told the CPU has AVX but not AVX-512 (the environment variable
-<code>GALLIUM_OVERRIDE_CPU_CAPS=avx</code>), and then it chose another way: it compiles <code>branch.frag</code> to nine instructions, and
-still no jump:</p><pre><code>branch    162 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 3; written under a mask: 0
+<code>GALLIUM_OVERRIDE_CPU_CAPS=avx</code>). Then it chose another way. It compiles <code>branch.frag</code> to nine instructions, and still
+no jump:</p><pre><code>branch    162 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 3; written under a mask: 0
 branch    its own part, after uv and before the stores: 9 instructions
     vcmpltps %ymm3, %ymm8, %ymm8
     vsubps %ymm9, %ymm0, %ymm12
@@ -527,8 +527,8 @@ ternary.frag: 102 lines of SPIR-V; OpSelectionMerge 0, OpBranchConditional 0, Op
 inline_ternary.frag: 104 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 1, OpSwitch 0, OpSelect 0, OpExtInst calls 0
 switch.frag: 113 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 0, OpSwitch 1, OpSelect 0, OpExtInst calls 0</code></pre>
 <p>Of the first three, only the <code>if</code> has a branch. The ternary is one <code>OpSelect</code>, and <code>mix</code> and <code>step</code> are two <code>OpExtInst</code>
-calls. Lesson 12, Step 5 taught both of the other instructions: <code>OpSelect</code> picks one of two values that both exist
-already, per lane, and <code>OpSwitch</code> is the jump a <code>switch</code> makes, to one of several blocks, after an <code>OpSelectionMerge</code>.
+calls. Lesson 12, Step 5 taught both of the other instructions. <code>OpSelect</code> picks one of two values that both exist
+already, per lane. <code>OpSwitch</code> is the jump a <code>switch</code> makes, to one of several blocks, after an <code>OpSelectionMerge</code>.
 Its Deeper box also found that a ternary with work on a side becomes a branch, as the <code>if</code> does, because GLSL works
 out only the side a <code>?:</code> chooses. Between two values already worked out there is nothing to skip, and it chooses with
 <code>OpSelect</code>.</p>
@@ -584,9 +584,9 @@ how each is used. The compiler has interleaved the parts, so they are grouped he
 works out what both sides need (five), makes <code>t</code> and <code>1 - t</code> (two), and blends (nine): 5 + 1 + 2 + 9 = 17.</p>
 <p>"Branch-free is faster" is a rule about divergence (Lesson 02, Step 5): where the lanes of a subgroup disagree and the
 branch is a jump, the group runs both sides one after the other. Here the <code>if</code> did not jump, so removing it only added
-arithmetic. The listing is how you would know.</p>
-<details><summary>Deeper: the whole function, counted</summary><p>The whole <code>fs_variant_whole</code> function is mostly the driver's code around the shader's own part: 142 instructions in
-all, the <code>if</code>'s 7 among them, and in each count eight of the <code>vmulps</code> lie outside the shader's own part:</p><pre><code>branch    142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
+arithmetic.</p>
+<details><summary>Deeper: the whole function, counted</summary><p>The whole <code>fs_variant_whole</code> function is mostly the driver's code around the shader's own part. It is 142
+instructions in all, the <code>if</code>'s 7 among them. In each count, eight of the <code>vmulps</code> lie outside the shader's own part:</p><pre><code>branch    142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
 nobranch  152 instructions; vmulps 18, vaddps 7, vsubps 2, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 1
 ternary   142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3</code></pre></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · What a listing can and cannot tell you</a><button type="button" data-step="step-5">Mark this step done</button></div>
@@ -599,7 +599,7 @@ ternary   142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1,
 memory read or a long wait, which a count does not show. What a listing settles is what happened: whether the branch
 became a jump, how an expression was built, whether a value was computed once or for every pixel. The two code checks
 in this lesson are about the SPIR-V, because one version of glslang is expected to make the same SPIR-V on every
-machine (one machine was used here); the machine code is this machine's, and the numbers above were read from it,
+machine (one machine was used here). The machine code is this machine's, and the numbers above were read from it,
 once.</p>
 <div class="step-next"><a href="#step-7">Next: Step 7 · The task</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
@@ -612,8 +612,8 @@ once.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>Draw two colours, split down the middle of the picture: first with an <code>if</code>, then the same picture with no branch.</strong>
 <code>uv</code> is the pixel's centre over the picture's size, 0 to 1 across and down. Left of the middle, the colour is the warm
-(1.0, 0.3, 0.1), scaled by how far down the pixel is; from the middle on, the cool (0.1, 0.4, 1.0), scaled by how far
-up it is.</p>
+(1.0, 0.3, 0.1), scaled by how far down the pixel is. From the middle on, it is the cool (0.1, 0.4, 1.0), scaled by
+how far up it is.</p>
 <p>The picture's size arrives as <code>u_resolution</code> in the push-constant block (Step 2), which Step 10 gives. Run your
 shader with both specs:</p>
 <pre><code>shadertool.bat --file yours.frag --check shader-specs/lesson20.spec --verbose
@@ -677,7 +677,7 @@ numbers:</p>
   size only; at any other, the split moves.</li>
 </ul>
 <p>Written the same way as <code>branch.frag</code>, your first shader's SPIR-V matches Step 2's listing, ids and all (measured with
-glslang 16.4.0 and the declarations Step 10 gives); written another way, the ids differ, because the compiler numbers
+glslang 16.4.0 and the declarations Step 10 gives). Written another way, the ids differ, because the compiler numbers
 things in the order it meets them (Going deeper).</p>
 <div class="step-next"><a href="#step-9">Next: Step 9 · Work it with numbers</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
@@ -786,12 +786,12 @@ layout(push_constant) uniform PC
 <ul>
 <li><strong>the two pixels beside the split</strong>, 159 and 160 on row 100: one colour or the other, with no blend;</li>
 <li><strong>each half, a quarter and three quarters down</strong>: (80, 50) and (80, 150) on the left, (240, 50) and (240, 150) on
-  the right, which say which way each half grows brighter and that each has its own colour;</li>
+  the right. They say which way each half grows brighter, and that each has its own colour;</li>
 <li><strong>the SPIR-V</strong>: no <code>OpBranchConditional</code>, and no <code>OpSelectionMerge</code>;</li>
 <li><strong>another size</strong>, in <code>lesson20-size.spec</code>: the picture at 400 by 200, where the split is between pixels 199 and 200.</li>
 </ul>
 <p><strong>Done when</strong> all eight of <code>lesson20.spec</code> and both of <code>lesson20-size.spec</code> pass with your second shader, and you have
-found, in your own SPIR-V, the first one's merge and branch and the second one's two <code>OpExtInst</code> lines. Step 11 lists
+found, in your own SPIR-V, the first shader's merge and branch and the second's two <code>OpExtInst</code> lines. Step 11 lists
 every check and what it measures.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>The first shader is the task said as code: one condition, two assignments to one colour. For the second, give each
 colour a name of its own, then turn the condition into a number, 0 on the left and 1 on the right, and let <code>mix</code> use
 that number to pick. Mind the order of <code>step</code>'s two arguments: the edge comes first. If a check fails, its hint names
@@ -857,8 +857,8 @@ checks were measured against, each made in the second shader alone (the maintain
   passes, and its <code>OpSelectionMerge</code> fails the second.</li>
 <li><strong><code>step</code>'s arguments swapped</strong>, <code>step(uv.x, 0.5)</code>: 2 of 8, then 0 of 2. The halves trade colours: (80, 50) is
   rgb(19, 76, 191).</li>
-<li><strong><code>mix</code>'s colours swapped</strong>, <code>mix(right, left, ...)</code>: 2 of 8, then 0 of 2, the same picture as the swapped <code>step</code>:
-  measured, no pixel of the two differs.</li>
+<li><strong><code>mix</code>'s colours swapped</strong>, <code>mix(right, left, ...)</code>: 2 of 8, then 0 of 2, the same picture as the swapped <code>step</code>.
+  Measured, no pixel of the two differs.</li>
 <li><strong>the two factors swapped</strong>, <code>1 − uv.y</code> on the left and <code>uv.y</code> on the right: 4 of 8, then 2 of 2. (80, 50) is
   rgb(191, 57, 19), brightest at the top. The pixels beside the split still pass, because there <code>uv.y</code> is 0.5025 and
   <code>1 − uv.y</code> 0.4975: one level apart, inside the tolerance of 3.</li>
@@ -869,9 +869,9 @@ checks were measured against, each made in the second shader alone (the maintain
 <li><strong>the size written in</strong>, <code>gl_FragCoord.xy / vec2(320.0, 200.0)</code>: 8 of 8, then 1 of 2. At 320 by 200 the numbers are
   right; at 400 by 200 they put pixel 199 at <code>uv.x</code> 0.623, so it comes out cool, measured rgb(13, 51, 127), where the
   check wants warm.</li>
-<li><strong>a ternary between <code>left</code> and <code>right</code></strong>, <code>uv.x &lt; 0.5 ? left : right</code>: 8 of 8, then 2 of 2, and that one is not a
-  mistake: it is one <code>OpSelect</code>, no branch. The task asks for <code>mix</code> and <code>step</code> so that your listing has <code>OpExtInst</code>
-  lines to read.</li>
+<li><strong>a ternary between <code>left</code> and <code>right</code></strong>, <code>uv.x &lt; 0.5 ? left : right</code>: 8 of 8, then 2 of 2. That one is not a
+  mistake, since it is one <code>OpSelect</code>, no branch. The task asks for <code>mix</code> and <code>step</code> so that your listing has
+  <code>OpExtInst</code> lines to read.</li>
 </ul></div></details></div>
 <div class="step-next"><a href="#step-11">Next: Step 11 · Run the checks</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>

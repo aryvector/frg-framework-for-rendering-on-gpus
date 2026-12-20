@@ -8,9 +8,9 @@ shape: 4
 # Before you start
 
 @outcome
-Everything an instance needs before it is created: version numbers that compare the way Vulkan means them, a plan of
-which extensions and layers to turn on, the framework's log, and a builder that describes the instance. Lesson 10 adds
-the call that creates it.
+Everything an instance needs before it is created. Version numbers compare the way Vulkan means them, a plan says
+which extensions and layers to turn on, the framework's log works, and a builder describes the instance. Lesson 10
+adds the call that creates it.
 
 **Time:** about four hours, in two or three sittings. Good places to stop: after Step 10 (versions and plans done),
 and after Step 15 (the log first works).
@@ -102,9 +102,9 @@ Lesson 10, Step 5).
 
 Ask for a name this machine does not have, and `vkCreateInstance` fails with `VK_ERROR_EXTENSION_NOT_PRESENT` or
 `VK_ERROR_LAYER_NOT_PRESENT`. That code does not say which name was missing. So FRG plans first: it compares what it
-wants with what the loader lists, and only then creates. Each name it wants is either **required** (the program cannot
-run without it: a window needs `VK_KHR_surface`) or **optional** (used when present: a machine without the Vulkan SDK
-has no validation layer, and the program should still run). One plan, by names:
+wants with what the loader lists, and only then creates. Each name is **required** or **optional**. The program
+cannot run without a required one: a window needs `VK_KHR_surface`. An optional one is used when present: a machine
+without the Vulkan SDK has no validation layer, and the program should still run. One plan, by names:
 
 | Name | Asked for as | The loader lists it? | In the plan |
 |---|---|---|---|
@@ -745,8 +745,8 @@ may share between threads. No test reads a live message's time: checked only by 
 **Write** the constructor, the destructor, `Enabled`, the two `operator<<`, and `LogDebug()` to `LogCritical()`.
 
 @details Deeper: my code's time, run outside the tests
-My code was run outside the tests (`renders/compilers.out`): a message's time matches Windows' own clock, and with the
-C library told it is in Pacific time (`TZ=PST8PDT`) it is eight hours earlier, so `localtime_s` gives local time.
+My code was run outside the tests (`renders/compilers.out`). A message's time matches Windows' own clock. With the C
+library told it is in Pacific time (`TZ=PST8PDT`), the time is eight hours earlier. So `localtime_s` gives local time.
 @end
 
 @details Need a reminder? std::source_location
@@ -780,7 +780,7 @@ Which level does `Enabled()` compare with, and where does it find it? What if no
 
 ## Step 15 · Streaming text and numbers {quick sim=15} `operator<<(std::string_view), (const char*), (char), (bool), (long long), (unsigned long long), (double), (float), (const std::filesystem::path&)`
 
-Nine `operator<<` overloads. Each appends a value's text to the message and returns the message, so that the next
+Nine `operator<<` overloads. Each appends a value's text to the message and returns the message, so the next
 `<<` continues it. The header already writes `std::string`, `int`, `long`, `unsigned` and `unsigned long` in terms of
 these, so these nine cover every type the framework streams.
 
@@ -827,8 +827,12 @@ Which one overload does the real appending, and how can the others hand their te
 ## Step 16 · Streaming Vulkan values {quick sim=16} `operator<<(VkResult), (VkFormat), (VkPresentModeKHR), (VkExtent2D)`
 
 `VK_ERROR_DEVICE_LOST` is much easier to read in a log than `-4`. Four more overloads stream Vulkan's values as words:
-`VkResult` (what a Vulkan call returned), `VkFormat` (how each pixel of a picture is stored; images are [Lesson 26](lesson:26)'s), `VkPresentModeKHR` (how
-finished pictures are handed to the screen) and `VkExtent2D` (a width and a height).
+
+- `VkResult` (what a Vulkan call returned)
+- `VkFormat` (how each pixel of a picture is stored; images are [Lesson 26](lesson:26)'s)
+- `VkPresentModeKHR` (how finished pictures are handed to the screen)
+- `VkExtent2D` (a width and a height).
+
 `frg/include/Core/VkNames.hpp` (given) has a `NameOf` for each of the three enums: it returns the value's name, or an
 empty string for a value it does not know.
 
@@ -1046,9 +1050,9 @@ A: `0x80000000` alone: the portability bit is gone.
 **Write** the fourteen setters, in `Instance.cpp`.
 
 @details Need a reminder? Taking a string by value, then moving it
-A function that keeps a string can take it by value, `void Keep(std::string s)`, and move it on where it is kept: a
-caller passing a temporary then pays no copy at all, and a caller passing a named string pays the one copy that
-cannot be avoided.
+A function that keeps a string can take it by value, `void Keep(std::string s)`, and move it on where it is kept. A
+caller passing a temporary then pays no copy. A caller passing a named string pays the one copy that cannot be
+avoided.
 @end
 
 @nudge
@@ -1079,8 +1083,8 @@ builder.AddExtensionStruct(&features);     // extensionStructs: &features
 builder.AddExtensionStruct(&settings);     // extensionStructs: &features, &settings     bugs 0
 ```
 
-**The contract.** A structure is appended after those added before, unless it is a null pointer, the same structure
-again, or a second of a type Vulkan allows once: that is a bug, reported with `AssertionFailed`, and nothing is added.
+**The contract.** A structure is appended after those added before. These are bugs instead: a null pointer, the same
+structure again, a second of a type Vulkan allows once. Each is reported with `AssertionFailed`, and nothing is added.
 
 Then, one after another, on the same builder:
 
@@ -1111,9 +1115,10 @@ A: The builder must still describe a valid instance. Adding the structure anyway
 @details Deeper: which types may repeat in an instance's chain
 `VUID-VkInstanceCreateInfo-sType-unique` requires each `sType` in the chain to be unique, "with the exception of
 structures of type `VkDebugUtilsMessengerCreateInfoEXT`, `VkExportMetalObjectCreateInfoEXT`, or
-`VkLayerSettingsCreateInfoEXT`". The table covers every kind of chain, so it lists more than these three: the registry
-of Vulkan-Docs 1.4.357 (`vk.xml`) marks 16 types `allowduplicate`, and the others cannot be in an instance's chain at
-all (`VUID-VkInstanceCreateInfo-pNext-pNext` lists the seven structure types that can). The counts and the texts are in `renders/registry.out`.
+`VkLayerSettingsCreateInfoEXT`". The table covers every kind of chain, so it lists more than these three. The registry
+of Vulkan-Docs 1.4.357 (`vk.xml`) marks 16 types `allowduplicate`. The others cannot be in an instance's chain at all:
+`VUID-VkInstanceCreateInfo-pNext-pNext` lists the seven structure types that can. The counts and the texts are in
+`renders/registry.out`.
 @end
 
 @nudge
@@ -1185,14 +1190,15 @@ A Windows path keeps only the file's name | `std::filesystem::path(file).filenam
 beside them.
 
 @details Deeper: how the tests themselves were tested
-75 wrong versions of the reference engine's Lesson 05 code (which passes the same 39 tests as my answer), each with one
-mistake, were run (`renders/mutations.out`). 68 of them (a column made narrower, a Windows path cut at the last `/`, a
-lock left out, a list sorted, a flag replaced instead of added to) fail at least one of these tests. 3 never reach the
-tests: the compiler refuses them
-(`static` written again on `FromPacked`, `constexpr` or `noexcept` left off `WithoutPatch`). 4 pass all 39, and the
-steps say so where they belong, as "checked only by reading it": the default level before any `Reset` and
-`MemorySink`'s own lock (Steps 12 and 13), a message at `Off` (Step 14), and the message part of an assertion's line
-(Step 18).
+75 wrong versions of the reference engine's Lesson 05 code (which passes the same 39 tests as my answer), each with
+one mistake, were run (`renders/mutations.out`). 68 of them fail at least one of these tests. Among them: a column
+made narrower, a Windows path cut at the last `/`, a lock left out, a list sorted, a flag replaced instead of added
+to. 3 never reach the tests: the compiler refuses them (`static` written again on `FromPacked`, `constexpr` or
+`noexcept` left off `WithoutPatch`). 4 pass all 39, and the steps say so where they belong, as "checked only by reading it":
+
+- the default level before any `Reset`, and `MemorySink`'s own lock (Steps 12 and 13)
+- a message at `Off` (Step 14)
+- the message part of an assertion's line (Step 18).
 @end
 
 @box At work

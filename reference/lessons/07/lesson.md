@@ -17,7 +17,8 @@ what their tests never try before you open a hint.
 A disc whose edge stays about one pixel wide at any picture size, because your shader measures one pixel, and the nine
 checks in `shader-specs/lesson07.spec` passing.
 
-**Time:** about an hour and a half: ten minutes of warm-up, forty of reading with pictures, three short edits, then Step 13, a shader of your own.
+**Time:** about an hour and a half. Ten minutes of warm-up, forty of reading with pictures, three short edits, then
+Step 13, a shader of your own.
 
 @figure route
 
@@ -32,11 +33,15 @@ x, y and z by w. After that division, x and y from -1 to +1 cover the picture, -
 Step 2). Here is what w is for: give a far point a larger w, and the division puts it nearer the middle of the
 picture, and smaller. That is all perspective is.
 
-This vertex shader draws `shadertool`'s plane, a flat square whose vertices bring three inputs, each at a location (Lesson 03, Step 3 used the
-number to wire one shader to the next; here it numbers the plane's vertex data that the vertex shader reads, which
-Lesson 21, Step 16 sets up): a position (location 0), a normal
-(location 1: the direction the square faces, which lighting uses from Lesson 09) and `in_uv` (location 2), a coordinate across the square from 0 to 1 each way. It sets w to each point's
-distance:
+This vertex shader draws `shadertool`'s plane, a flat square. Its vertices bring three inputs, each at a location.
+Lesson 03, Step 3 used the number to wire one shader to the next; here it numbers the plane's vertex data this shader
+reads, which Lesson 21, Step 16 sets up. The inputs:
+
+- a position (location 0);
+- a normal (location 1), the direction the square faces, which lighting uses from Lesson 09;
+- `in_uv` (location 2), a coordinate across the square from 0 to 1 each way.
+
+This shader sets w to each point's distance:
 
 ```
 // road.vert
@@ -70,8 +75,9 @@ Every corner starts at height 0.9; the division lifts the far ones:
 The floor covers rows 157 to 242, and its far edge is a quarter as wide as its near one: a floor seen from above.
 
 @details Deeper: why road.vert declares in_normal
-Leave it out and the picture is the same, but the validation layer (Lesson 05's checking layer, 1.4.357 here) warns
-"Vertex attribute at location 1 not consumed by vertex shader": the plane supplies a normal, so the shader declares it.
+Leave it out and the picture is the same, but the validation layer (Lesson 05's checking layer, 1.4.357 here)
+warns "Vertex attribute at location 1 not consumed by vertex shader". The plane supplies a normal, so the shader
+declares it.
 @end
 
 ## Step 2 · Blending on a surface seen at an angle {background}
@@ -191,8 +197,8 @@ which of its smaller, ready-averaged copies to read (Lesson 29).
 
 @details Deeper: fine against coarse, and why sixteen
 In the words of the GLSL reference page, a coarse derivative "will possibly, but not necessarily, include the value for
-the current fragment", so which pixels it subtracts is the device's choice; P0's, as in the figure, is the one the
-Vulkan specification says a coarse derivative should use. GLSL 4.50 has `dFdxFine`, `dFdxCoarse` and the others for
+the current fragment". So which pixels it subtracts is the device's choice. The Vulkan specification says a coarse
+derivative should use P0's, as in the figure. GLSL 4.50 has `dFdxFine`, `dFdxCoarse` and the others for
 when you must choose, and every Vulkan device supports them, with no feature to turn on. The software GPU this page was
 made on draws fine and coarse alike, so the page cannot show the difference.
 
@@ -213,8 +219,9 @@ real, though: blended from the triangle's corners at a point outside the triangl
 the edge come out right. Lesson 08 shows `gl_HelperInvocation`, the built-in that tells a shader it is a helper.
 
 @details Deeper: what a helper may not do, and what helpers cost
-The Vulkan specification says a helper's stores and atomic operations (a read, change and write of memory as one step,
-with no other run's access between; Lesson 57 teaches them) have no effect outside its own variables. GPUs
+The Vulkan specification says a helper's stores and atomic operations have no effect outside its own variables. An
+atomic operation is a read, change and write of memory as one step, with no other run's access between; Lesson 57
+teaches them. GPUs
 commonly run fragments in whole quads, so a triangle covering one pixel can take four lanes for that one pixel: a claim
 about hardware that the software GPU here cannot show.
 @end
@@ -310,7 +317,7 @@ shadertool.bat --file yours.frag --check shader-specs/lesson07.spec --verbose
 
 ## Step 10 · Round on a picture of any shape {think}
 
-`p` runs from -0.5 to 0.5 both across and down, so on a wide picture one unit of `p` is more pixels across than down.
+`p` runs from -0.5 to 0.5 across and down, so on a wide picture one unit of `p` is more pixels across than down.
 Step 9's shader with `--headless --out wide.png --size 384 256`:
 
 @image 07-oval.png,07-round.png Step 9's shader on a picture 384 by 256: an oval 192 pixels wide and 128 tall. Then this step's: a disc 128 by 128.
@@ -371,8 +378,8 @@ The shader is branch-free | the compiled SPIR-V has no `OpBranchConditional`
 GPU, lavapipe; none from a hardware GPU.
 
 @box At work
-A driver's derivatives are tested this lesson's way: draw something whose derivative is known exactly (on Step 4's
-floor, `dFdy(v_uv.y)` is 0.3 / (128 y²), y being the height on the screen after the divide), read the picture back,
+A driver's derivatives are tested this lesson's way. Draw something whose derivative is known exactly: on Step 4's
+floor, `dFdy(v_uv.y)` is 0.3 / (128 y²), y being the height on the screen after the divide. Read the picture back,
 compare within a tolerance. Look where drivers differ: at triangle edges, where helpers supply the neighbour; between
 the two halves of a quad; and between the fine and coarse forms. Khronos's conformance test suite for Vulkan drivers has
 a group of such tests, `dEQP-VK.glsl.derivate.*` (`dEQP-VK.glsl.derivate.dfdx.texture.basic.float_highp` is one).
@@ -411,10 +418,10 @@ The 11 checks look where a width in pixels is easy to get wrong:
 
 - **a square's middle**: the floor's blue;
 - **near and far**: a line covers its pixel at the near edge, where a square is 31 pixels tall, and at the far one,
-  where it is 3 (Step 2); near you it has ended 1.7 pixels from its centre;
+  where it is 3 (Step 2). Near you it has ended 1.7 pixels from its centre;
 - **the middle line**, `v_uv.x` = 1/2, exactly between pixel columns 127 and 128, so each is half line;
-- **the slanted lines**, often passing between the two pixels of one quad: once in a quad's bottom row and once in its
-  top row, because a coarse `fwidth` may take a whole quad's differences at P0 (Step 4);
+- **the slanted lines**, often passing between the two pixels of one quad. Checked once in a quad's bottom row and
+  once in its top row, because a coarse `fwidth` may take a whole quad's differences at P0 (Step 4);
 - **a crossing**, the whole picture's brightness, and in the compiled shader an `fwidth` and no branch.
 
 Each check that fails says what is usually behind it.
@@ -430,11 +437,12 @@ shadertool.bat --file grid.frag --vert lessons/renders/07/road.vert --check shad
 **Done when** all 11 checks pass.
 @hint
 Three questions, one after another, each answered by something on this page. How far is this pixel from the nearest
-line, counted in squares? Multiply `v_uv` by 8 and the lines are at the whole numbers: `fract`, the part after the
-point, says how far you are past the last one, and the next one is the rest of the way. How many squares is one pixel, here? Step 7 asked that of
-the disc's `d` with `fwidth`; ask it of a number that changes evenly across the floor, because the distance to the
-nearest line turns round at the line. Divide one by the other and the distance is in pixels, and Step 11's band turns a
-distance into an amount of line. Two directions, and a pixel is on a line if it is on either.
+line, counted in squares? Multiply `v_uv` by 8 and the lines are at the whole numbers. `fract`, the part after the
+point, says how far you are past the last one; the next one is the rest of the way. How many squares is one pixel,
+here? Step 7 asked that of the disc's `d` with `fwidth`; ask it of a number that changes evenly across the floor,
+because the distance to the nearest line turns round at the line. Divide one by the other and the distance is in
+pixels, and Step 11's band turns a distance into an amount of line. Two directions, and a pixel is on a line if it
+is on either.
 @answer
 Count in squares, `g = v_uv * 8.0`, so the lines are where `g` is a whole number. The nearest line is `fract(g)` back
 or `1.0 - fract(g)` ahead, whichever is less. `fwidth(g)` is how many squares one pixel spans here, so dividing by it
@@ -460,26 +468,27 @@ void main()
 }
 ```
 
-Why `fwidth(g)` and not `fwidth` of the distance, as Step 7 took `fwidth(d)`: the disc's `d` keeps rising through its
+Why `fwidth(g)` and not `fwidth` of the distance, as Step 7 took `fwidth(d)`? The disc's `d` keeps rising through its
 edge, but the distance to the nearest line falls towards a line and rises again after it. Where a line passes between
-the two pixels of one quad, the distance hardly changes across the quad, `fwidth` of it is small, and divided by it the
-pixel looks further from the line than it is. `g` changes evenly, so `fwidth(g)` is one pixel's worth of squares
+the two pixels of one quad, the distance hardly changes across the quad, and `fwidth` of it is small. Divided by it,
+the pixel looks further from the line than it is. `g` changes evenly, so `fwidth(g)` is one pixel's worth of squares
 wherever the pixel is.
 
 The mistakes the checks were measured against, each made in this answer alone (the maintainer's
 `turn/variants.py` and `turn/variants.out`, not in your copy):
 
 - **a width in squares, not pixels**: dividing by a fixed 0.03 instead of `fwidth(g)` makes a line about one pixel wide
-  near you and about a tenth of one far away, where it fades out (4 of 11 pass); a fixed 0.3, wide enough far away,
-  makes the near lines about nine pixels wide (3 of 11).
+  near you, and about a tenth of one far away, where it fades out (4 of 11 pass). A fixed 0.3, wide enough far
+  away, makes the near lines about nine pixels wide (3 of 11).
 - **`fwidth(v_uv)`, not `fwidth(v_uv * 8.0)`**: a pixel's width in the wrong unit, eight times too small, and the
   lines all but vanish (4 of 11).
 - **`fwidth` of the distance**: the slanted lines break into dashes (9 of 11). Only the two checks beside a slanted
-  line catch it: pixel (194, 217), in a quad's bottom row, comes out rgb(54, 63, 124), nearly the floor's blue, instead
-  of rgb(192, 168, 91); pixel (154, 236), in a top row, the floor's own rgb(38, 51, 128) instead of rgb(146, 133, 102).
-  On a GPU whose `fwidth` is coarse in the way Vulkan recommends, from the quad's top-left pixel, the first is not
-  enough: emulated, (194, 217) comes out rgb(174, 155, 95), within that check's tolerance. The second fails with fine
-  derivatives and with each of the four ways a coarse `fwidth` may pair a quad's pixels (emulated, all five).
+  line catch it. Pixel (194, 217), in a quad's bottom row, comes out rgb(54, 63, 124), nearly the floor's blue,
+  instead of rgb(192, 168, 91). Pixel (154, 236), in a top row, comes out the floor's own rgb(38, 51, 128) instead
+  of rgb(146, 133, 102). On a GPU whose `fwidth` is coarse in the way Vulkan recommends, from the quad's top-left
+  pixel, the first is not enough: emulated, (194, 217) comes out rgb(174, 155, 95), within that check's tolerance.
+  The second fails with fine derivatives and with each of the four ways a coarse `fwidth` may pair a quad's pixels
+  (emulated, all five).
 - **`dFdx` or `dFdy` alone**: `dFdx` alone loses the lines across the floor, whose `v_uv.y` does not change along a
   row; `dFdy` alone loses the line down the middle (7 of 11 each).
 - **`fract(g)` alone**: each line is drawn on one side of its place only, and the line one square in from the near
@@ -488,20 +497,22 @@ The mistakes the checks were measured against, each made in this answer alone (t
 - **added, not the larger**: at a crossing the two make about 1.8, `mix` goes past the line colour, and blue drops to
   36 (10 of 11: only the crossing's check sees it). `min` instead draws only the crossings (4 of 11).
 - **two pixels wide**, `smoothstep(0.0, 2.0, ...)`, and **a hard edge** with `step` or an `if`: the pixels near a line
-  come out too bright, the middle line among them (6, 7 and 6 of 11; the `if` also fails the branch-free check).
+  come out too bright, the middle line among them (6, 7 and 6 of 11). The `if` also fails the branch-free check.
 - **`noperspective` on `v_uv`**: the squares are blended evenly across the screen, as in Step 2's right-hand picture,
   and the lines bend (4 of 11). This is valid Vulkan, and validation layer 1.4.357 reports nothing (measured with
-  Step 2's shaders), although `road.vert` writes `v_uv` smooth: the specification's Interface Matching rules let interpolation decorations (the qualifiers, as SPIR-V stores them: Lesson 17) differ between stages, and
-  the fragment shader's decides.
+  Step 2's shaders), although `road.vert` writes `v_uv` smooth. The specification's Interface Matching rules let
+  interpolation decorations (the qualifiers, as SPIR-V stores them; Lesson 17) differ between stages, and the
+  fragment shader's decides.
 - **plain `fwidth`, as the rule asks**: `fwidthFine(g)` draws this picture too on the course's GPU, but it compiles to
   another instruction and fails "The width comes from fwidth" (10 of 11).
 - **the colours swapped**: yellow squares with dark lines (4 of 11).
 
 There is no mirror check, although the floor looks symmetric. Its two slanted edges pass exactly through a pixel centre
-on every row, and on the course's GPU the rasteriser counts that pixel in on the left edge and out on the right: 86
+on every row. On the course's GPU the rasteriser counts that pixel in on the left edge and out on the right: 86
 pixels, one per row, are floor on the left and black at their mirror image. Seven more differ from theirs by at
-most one level of 255 in any colour channel (93 in all, measured: `claims.out`). Vulkan decides only for an edge two triangles share,
-where exactly one of them covers the pixel; for the floor's outer edges, which side is the device's choice.
+most one level of 255 in any colour channel (93 in all, measured: `claims.out`). Vulkan decides only for an edge two
+triangles share, where exactly one of them covers the pixel; for the floor's outer edges, which side is the device's
+choice.
 @end
 
 # Going deeper
@@ -515,16 +526,17 @@ costs a square root that `fwidth` does not.
 @end
 
 @details Why 1 / w changes evenly across the screen
-After the division, a point's screen position is `x / w`; a straight line on the floor stays a straight line on the
-screen, and along it `1 / w` is a straight-line function of screen position, while `w` itself is not.
+After the division, a point's screen position is `x / w`. A straight line on the floor stays a straight line on the
+screen. Along it, `1 / w` is a straight-line function of screen position, while `w` itself is not.
 @end
 
 @details Quads, triangles and VK_KHR_shader_quad_control
 The rule in Step 6 names every pixel of the triangle because a device may compute derivatives over more than one quad.
-The device extension `VK_KHR_shader_quad_control`, which a device may or may not offer (the course's software GPU
-lists it, but `shadertool` does not turn it on, and nothing in this course was run with it), lets a shader ask for quad
-derivatives (in GLSL, `#extension GL_EXT_shader_quad_control : require` and `layout(quad_derivatives) in;`), after
-which only the quad has to agree: an `if` that never splits a quad becomes safe. Without it, the safe habit is the one
+The device extension `VK_KHR_shader_quad_control` is one a device may or may not offer. The course's software GPU
+lists it, but `shadertool` does not turn it on, and nothing in this course was run with it. The extension lets a
+shader ask for quad derivatives (in GLSL, `#extension GL_EXT_shader_quad_control : require` and
+`layout(quad_derivatives) in;`). After that, only the quad has to agree: an `if` that never splits a quad becomes
+safe. Without it, the safe habit is the one
 in Step 6.
 @end
 

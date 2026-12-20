@@ -259,8 +259,8 @@ and many of them need to be told more. <code>vkDestroyBuffer</code> must be give
   <text x="470" y="174" text-anchor="start" font-size="12" fill="#9B2C2C">behaviour.</text>
 </svg></div>
 <p>The tests in this lesson use plain <code>int</code>s as handles, so you can follow each one by name: handle 7, handle 42.</p>
-<details><summary>Deeper: the rule a leak breaks, and handles you never destroy</summary><p>Destroying the device, or the <em>instance</em> (your program's connection to Vulkan, made first and destroyed last: Lesson 05),
-while objects made from it are still alive breaks a rule of the Vulkan specification:
+<details><summary>Deeper: the rule a leak breaks, and handles you never destroy</summary><p>The <em>instance</em> is your program's connection to Vulkan, made first and destroyed last (Lesson 05). Destroying the
+device or the instance while objects made from it are still alive breaks a rule of the Vulkan specification:
 <code>VUID-vkDestroyDevice-device-05137</code> and <code>VUID-vkDestroyInstance-instance-00629</code>. A VUID is the specification's name for
 one rule (Lesson 03). The validation layer, a checking layer Vulkan can load between your program and the driver,
 reports each broken rule by its VUID (Lesson 05 introduces it, Lesson 10 connects it).</p>
@@ -857,8 +857,8 @@ running the steps in order:</p>
 and why <code>operator bool</code> is <code>explicit</code>.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>36 wrong versions of my answer, each with one mistake, were run. 24 of them (a missing check, a step in the wrong
 order, a member left out of <code>Swap</code>) fail at least one of these tests. 10 never reach the tests, because the build
-refuses them: 9 break the compiler's own rules (a <code>noexcept</code> or a <code>const</code> left out, <code>explicit</code> or a default argument
-written again, a return type written where there is none or cut short), and one, the move constructor's <code>noexcept</code>
+refuses them. 9 break the compiler's own rules (a <code>noexcept</code> or a <code>const</code> left out, <code>explicit</code> or a default argument
+written again, a return type written where there is none or cut short). The tenth, the move constructor's <code>noexcept</code>
 taken off its declaration too, stops at a <code>static_assert</code> in <code>TestCraft.cpp</code>. 2 pass all 12, and the steps say so where
 they belong: an <code>operator bool</code> that is always <code>false</code> (Step 6), and a deleter copied instead of moved (Step 9). One
 more, Step 10's temporary and <code>Swap</code>, is correct and passes all 12.</p></details>
@@ -875,9 +875,9 @@ the buffers made from it.</p></div>
 pipeline layouts, descriptor pools, command pools, fences, semaphores and more, each met later in the course. Each has
 its own <code>vkDestroyX</code> function.</p>
 <p>One way to wrap them is one class each: <code>OwnedBuffer</code>, <code>OwnedImage</code>, <code>OwnedSampler</code>. It is easy to write and reads well
-at the call site. It also means dozens of copies of the same move constructor, the same move assignment and the same check
-in the same destructor: as many chances to make a mistake that only one of them contains. Here is that mistake, in a
-move assignment that is easy to write and easy to miss:</p>
+at the call site. It also means dozens of copies of the same move constructor, the same move assignment and the same
+check in the same destructor. That is as many chances to make a mistake that only one copy contains. Here is that
+mistake, in a move assignment that is easy to write and easy to miss:</p>
 <pre><code>OwnedImage&amp; operator=(OwnedImage&amp;&amp; other) {
     image_ = other.image_;              // what about the image we already held?
     other.image_ = VK_NULL_HANDLE;
@@ -896,9 +896,9 @@ Step 10).</p></details>
 <details><summary>Why the deleter is a template parameter, stored by value</summary><p>The template cannot know whether it holds a buffer or a fence, so something has to supply the destroy call. There are
 three ways to hold that something:</p>
 <ul>
-<li><strong>A function pointer, stored as a member.</strong> Every wrapper carries eight more bytes (on a 64-bit build), every destroy is an indirect
-  call the compiler usually cannot inline, and it cannot carry context: <code>vkDestroyBuffer</code> needs the <code>VkDevice</code>, and a
-  function taking only the handle has nowhere to keep it. For most Vulkan objects it does not work at all.</li>
+<li><strong>A function pointer, stored as a member.</strong> Every wrapper carries eight more bytes (on a 64-bit build). Every
+  destroy is an indirect call the compiler usually cannot inline. And the pointer cannot carry context:
+  <code>vkDestroyBuffer</code> needs the <code>VkDevice</code>, and a function taking only the handle has nowhere to keep it. For most Vulkan objects it does not work at all.</li>
 <li><strong>A <code>std::function</code>.</strong> A lambda can capture the device, so context works. It costs 64 bytes per wrapper, may
   allocate on the heap, and calls through an indirection: the wrong trade for a class meant to be as cheap as the
   handle. (64 bytes is what MSVC 19.51's standard library measures; other libraries differ.)</li>
@@ -932,9 +932,14 @@ int n = handle + 1;           // compiles, and means nothing
 <p>A conversion operator without <code>explicit</code> can fire anywhere its target type would be accepted. So <code>handle</code> becomes a
 <code>bool</code>, and a <code>bool</code> then becomes an <code>int</code> under the ordinary arithmetic rules: for a wrapper that holds a handle,
 <code>handle + 1</code> quietly becomes <code>true + 1</code>, which is 2. Nothing warns, because every step is legal.</p>
-<p>Marking it <code>explicit</code> removes it from ordinary conversions but keeps it in the places that ask for a truth value by
-their nature: the conditions of <code>if</code>, <code>while</code> and <code>for</code>, the operands of <code>&amp;&amp;</code>, <code>||</code> and <code>!</code>, and the condition of <code>?:</code>. So <code>if (handle)</code> still reads naturally while
-<code>handle + 1</code> stops compiling. <code>std::unique_ptr</code> and <code>std::optional</code> do exactly this, for exactly this reason.</p></details>
+<p>Marking it <code>explicit</code> removes it from ordinary conversions. But it stays in the places that ask for a truth value by
+their nature:</p>
+<ul>
+<li>the conditions of <code>if</code>, <code>while</code> and <code>for</code></li>
+<li>the operands of <code>&amp;&amp;</code>, <code>||</code> and <code>!</code></li>
+<li>the condition of <code>?:</code>.</li>
+</ul>
+<p>So <code>if (handle)</code> still reads naturally while <code>handle + 1</code> stops compiling. <code>std::unique_ptr</code> and <code>std::optional</code> do exactly this, for exactly this reason.</p></details>
 <details><summary>Why the default constructor is = default rather than {}</summary><p>Declare any constructor and the compiler stops writing the default one for you, on the reasoning that you have now said
 how the type is built. <code>= default</code> asks for the generated one back.</p>
 <p><code>{}</code> would also give you a default constructor, and at the call site you cannot tell them apart. The compiler can: a
@@ -956,8 +961,8 @@ relying on them knowing the cascade.</p></details>
 32-bit processor, whose pointers are 4 bytes), most Vulkan handles, buffers and images among them, are 64-bit
 integers, not pointers, so they do not fit. (Checked here through the switch <code>vulkan_core.h</code> sets for such a build; no
 32-bit build was run.) You can force it with
-casts and a custom deleter, and some codebases do; the result is a type whose null checks compare something other than
-what they say, and whose error messages talk about pointers that do not exist. Writing the class yourself is cheaper
+casts and a custom deleter, and some codebases do. The result is a type whose null checks compare something other than
+what they say. Its error messages talk about pointers that do not exist. Writing the class yourself is cheaper
 than explaining that for years.</p></details>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>

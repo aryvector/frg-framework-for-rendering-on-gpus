@@ -19,8 +19,9 @@ The first work your framework gives the GPU: buffers with Lesson 11's memory bou
 or copied in from a staging buffer. Around them, what makes the GPU work at all (command pools and buffers, a queue, a
 fence, `ImmediateSubmit`), names for the validation layer's reports, and `HostBuffer`, a filled buffer in one call.
 
-**Time:** about four hours, in two or three sittings: the warm-up and Steps 1 to 13 (the routes in, fences, pools),
-then Steps 14 to 20 (buffers on the GPU, submitting, staging, a buffer in one call). Step 13 is a good place to stop.
+**Time:** about four hours, in two or three sittings. First the warm-up and Steps 1 to 13 (the routes in, fences,
+pools), then Steps 14 to 20 (buffers on the GPU, submitting, staging, a buffer in one call). Step 13 is a good
+place to stop.
 
 @figure route
 
@@ -31,12 +32,12 @@ then Steps 14 to 20 (buffers on the GPU, submitting, staging, a buffer in one ca
 ## Step 1 · Two kinds of memory, and the way into each {background}
 
 **What it is for.** A model's corners, a shader's numbers: the GPU reads them from a buffer. Lesson 11, Step 1 taught
-the word: a *buffer* is a Vulkan object that stands for a run of bytes the GPU will use, how many and what for, with
-no memory of its own; its bytes are device memory bound to it. This lesson makes buffers and fills them.
+the word. A *buffer* is a Vulkan object that stands for a run of bytes the GPU will use, how many and what for, with
+no memory of its own. Its bytes are device memory bound to it. This lesson makes buffers and fills them.
 
-**Where it sits.** How bytes get in depends on the memory behind the buffer. Lesson 11, Step 5 named the two kinds:
-*host-visible* memory can be mapped, so the CPU has a pointer to it; *device-local* memory is the memory the GPU reads
-fastest, and on many GPUs the CPU cannot see it at all.
+**Where it sits.** How bytes get in depends on the memory behind the buffer. Lesson 11, Step 5 named the two kinds.
+*Host-visible* memory can be mapped, so the CPU has a pointer to it. *Device-local* memory is what the GPU reads
+fastest, and on many GPUs the CPU cannot see it.
 
 @figure routes
 
@@ -76,8 +77,9 @@ against what is left after the offset (256 - 16 = 240). Lesson 11, Step 10 met t
 ## Step 3 · A buffer and its memory, one object {background}
 
 [Lesson 11, Step 1](lesson:11#step-1) made a buffer by hand, in four calls in the order Vulkan fixes: create it, ask
-what memory it needs (its *memory requirements*: a size, an alignment, the memory types that will do), allocate that,
-bind the two. Lesson 11's allocator now does the allocating. On the course's machine, for 1000 bytes that a copy reads:
+what memory it needs, allocate that, bind the two. Its *memory requirements* are a size, an alignment and the memory
+types that will do. Lesson 11's allocator now does the allocating. On the course's machine, for 1000 bytes that a
+copy reads:
 
 | You call | What exists afterwards |
 |---|---|
@@ -117,7 +119,7 @@ A {{fence|fence|fence,fences|A flag the GPU sets when a submission has finished,
 flag the GPU sets when a submission has finished. The CPU can wait on it, ask without waiting, or lower it again (*reset*
 it) for the next use.
 
-`ImmediateSubmit` does all of it in one call, for work done once, an upload at load time say, and waits until the GPU
+`ImmediateSubmit` does it all in one call, for work done once, an upload at load time say, and waits until the GPU
 has finished. In a frame loop that wait would make the CPU and the GPU take turns: [Lesson 37](lesson:37) measures how
 long the CPU waits with one, two and three frames in flight.
 
@@ -154,13 +156,13 @@ which buffer. Vulkan's `VK_EXT_debug_utils` extension, which FRG's instance enab
 and from then on the layer can name it too.
 
 Each report lists the objects it is about (the callback's `pObjects`, each with its `pObjectName`), whatever its text
-says. A raw-Vulkan program names a buffer `named-probe`, made without `TRANSFER_DST` usage, then fills it; it prints the
+says. A raw-Vulkan program names a buffer `named-probe`, made without `TRANSFER_DST` usage, then fills it. It prints the
 layer's version, the message, then each listed object with its name (type 9 is a buffer, type 6 the command buffer):
 
 @terminal renders/names2.out 1-10
 
 This text names the buffer, so the name stands beside its handle. A fill at an offset that is not a multiple of 4 gets
-a message whose text names no object; the buffer and its name are still in the list (the same program, its fourth
+a message whose text names no object. The buffer and its name are still in the list (the same program, its fourth
 case):
 
 @terminal renders/names2.out 41-46
@@ -242,7 +244,7 @@ Further cases, the tests' own:
 
 @byhand
 Q: A version checks the end as a sum, `offset + byteCount > bufferSize`. Which row of the table does it get wrong, and what does it answer?
-A: The fourth: `Direct`, where it should be `Rejected`: Step 2's wrap round to 7.
+A: The fourth, `Direct` where it should be `Rejected`: Step 2's wrap round to 7.
 Q: A version asks about host-visible memory before it asks whether the write fits. Which rows does it get wrong?
 A: The first, second, fourth and tenth: every host-visible write that does not fit becomes `Direct`. The tests of the bounds use host-visible memory to catch exactly that.
 Q: A version answers 0 bytes with `Direct` before it checks the bounds. Which row does it get wrong?
@@ -369,7 +371,7 @@ device.SetObjectName(VK_OBJECT_TYPE_BUFFER, 0u, "nothing");        // nothing ha
 Q: A version passes the empty name on to Vulkan. What do reports about the buffer say after the trace's third line?
 A: No name. An empty name removes "any previously set name" (the specification's words, Vulkan-Docs 1.4.357).
 Q: A version passes the null handle on. What happens on the fourth line?
-A: Layer 1.4.357 reports `VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588`: a null handle is not an object. In an app, FRG's messenger lets the call go on; the layer also reports `VUID-VkDebugUtilsObjectNameInfoEXT-objectType-02590`, and on the course's machine the program is then killed for touching memory it may not (an access violation, exception code `0xC0000005`). In the tests the layer stops the call, nothing crashes, and the naming test fails: "it reported 5" (renders/messengers.out, renders/mutations.out).
+A: Layer 1.4.357 reports `VUID-vkSetDebugUtilsObjectNameEXT-pNameInfo-02588`: a null handle is not an object. In an app, FRG's messenger lets the call go on. The layer also reports `VUID-VkDebugUtilsObjectNameInfoEXT-objectType-02590`. On the course's machine the program is then killed for touching memory it may not (an access violation, exception code `0xC0000005`). In the tests the layer stops the call, nothing crashes, and the naming test fails: "it reported 5" (renders/messengers.out, renders/mutations.out).
 Q: Vulkan reads the name up to a zero byte. Does a `std::string_view` end in one?
 A: Not necessarily: it is a pointer and a length, and may point into the middle of another string. Every name the tests pass happens to end in one, so this is checked only by reading your code.
 
@@ -401,7 +403,7 @@ A `std::string` made from the `string_view`: what does its `c_str()` end in?
 
 A `Fence` owns one `VkFence` (Step 4) in a `UniqueHandle` (Lesson 01), and keeps the `VkDevice` beside it for `Wait`
 and `Reset`: the deleter's copy is private to `UniqueHandle`. `FenceBuilder` fills a `FenceDesc`. A frame loop needs a
-fence made signalled, so that its very first wait does not block for ever; a one-off submission's starts unsignalled.
+fence made signalled, so its first wait does not block for ever; a one-off submission's starts unsignalled.
 
 ```
 Fence fence = Fence::Create(device).Value();           // made unsignalled: nothing will signal it
@@ -556,7 +558,7 @@ A: The buffer is bound to the wrong bytes: the block's first ones, which another
   equal, so keeping it instead goes unseen (renders/mutations.out): checked only by reading it.
 - A failed `vkCreateBuffer` or `vkBindBufferMemory` is logged and returned as `VulkanCallFailed` by hand, since
   `FRG_CHECK` would return before `Create` could log.
-- A failed `Allocate` has logged itself (Lesson 11, Step 14): add a frame with `Context`
+- A failed `Allocate` has logged itself (Lesson 11, Step 14). Add a frame with `Context`
   ([Lesson 10, Step 15](lesson:10#step-15)), and log nothing (renders/logonce.out: one Error record each).
 - The create info is `MakeBufferCreateInfo`'s; `Build` is `Create`. `Buffer.cpp` gets `FRG_LOG_CATEGORY_FILE(Buffer)`
   and a deleter, as `Sync.cpp`.
@@ -912,11 +914,12 @@ device they are reported as skipped, and without the validation layer the naming
 summary says 27 passing.
 
 @box At work
-Most "nothing renders" reports about uploads are one of Step 1's routes taken wrongly: a copy into a buffer without
-`TRANSFER_DST` (layer 1.4.357 reports `VUID-vkCmdCopyBuffer-dstBuffer-00120`, renders/names2.out line 12), a staging
-buffer freed before its copy ran, or a host-visible assumption on a GPU where device-local memory is not. Named objects
-let the reports say which buffer. A test of a copy reads the destination back with a pattern that changes every round,
-so that a copy that never ran cannot pass on the previous round's data, as `ImmediateSubmit`'s test does.
+Most "nothing renders" reports about uploads are one of Step 1's routes taken wrongly. One is a copy into a buffer
+without `TRANSFER_DST` (layer 1.4.357 reports `VUID-vkCmdCopyBuffer-dstBuffer-00120`, renders/names2.out line 12).
+The others are a staging buffer freed before its copy ran, and a host-visible assumption on a GPU where device-local
+memory is not. Named objects let the reports say which buffer. A test of a copy reads the destination back with a
+pattern that changes every round, so a copy that never ran cannot pass on the previous round's data, as
+`ImmediateSubmit`'s test does.
 @end
 
 # Going deeper

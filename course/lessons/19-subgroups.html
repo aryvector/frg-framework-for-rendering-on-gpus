@@ -95,7 +95,7 @@ instruction. This lesson names the operations, measures which pixels share a sub
 the course's GPU, and shows that a subgroup is not always full. Then a shader that replaces each pixel's value by the
 mean over its subgroup, divided by the right count. The seven checks in <code>shader-specs/lesson19.spec</code> passing, and the
 one of <code>shader-specs/lesson19-narrow.spec</code>, which draws the same ramp narrow.</p>
-<p><strong>Time:</strong> about an hour and a quarter: ten minutes of warm-up, thirty-five of reading with measurements, then six
+<p><strong>Time:</strong> about an hour and a quarter. Ten minutes of warm-up, thirty-five of reading with measurements, then six
 questions and one shader of your own, with no lines given.</p>
 <div class="fig"><!-- diagram:l19-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -196,14 +196,14 @@ value to all the others. In GLSL, <code>subgroupAdd(x)</code> adds <code>x</code
 <p>A subgroup operation is over the <em>active</em> lanes: the lanes running the shader for a pixel at that moment. Step 4
 shows lanes that are not.</p>
 <details><summary>Deeper: lanes need not run in lockstep</summary><p>Vulkan does not promise that lanes run in lockstep, the same instruction at the same moment (some GPUs schedule each
-lane on its own), but it does promise that at a subgroup operation the active lanes are brought together.</p></details>
+lane on its own). But it does promise that at a subgroup operation the active lanes are brought together.</p></details>
 <p><code>subgroupAdd</code> is one SPIR-V instruction (SPIR-V: the list of instructions every Vulkan driver reads, Lesson 02,
 Step 6), <code>OpGroupNonUniformFAdd</code> for a float, and it writes and reads no memory. How many machine instructions a driver
 makes of it is the driver's choice; Lesson 20 shows how to read them.</p>
 <details><summary>Deeper: the same sum without subgroup operations</summary><p>A compute shader (a shader that runs for items of work rather than pixels, in groups; Lesson 55 teaches them) can add
 its values another way. Each run of the shader in a group writes its value to shared memory (memory the runs of one
-group share, Lesson 57), all of them wait at <code>barrier()</code> (a line in the shader that every run of the group must reach
-before any goes on, so all have written; Lesson 57, Step 3), and then they read the values back. A fragment shader has
+group share, Lesson 57). All of them wait at <code>barrier()</code> (a line in the shader that every run of the group must reach
+before any goes on, so all have written; Lesson 57, Step 3). Then they read the values back. A fragment shader has
 neither shared memory nor <code>barrier()</code>, so for a fragment shader a subgroup operation is the only way.</p></details>
 <div class="step-next"><a href="#step-2">Next: Step 2 · The operations, and who supports them</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
@@ -215,8 +215,8 @@ neither shared memory nor <code>barrier()</code>, so for a fragment shader a sub
 (bit 0) to <code>Quad</code> (bit 7). Vulkan 1.1 groups the operations into those eight sets; later versions and extensions add a
 few more. A GPU says which sets it supports, and in which shader stages (the box below says where).</p>
 <p>In GLSL each set is turned on with an <code>#extension</code> line. Lesson 18, Step 2 met one: an <code>#extension</code> line, under
-<code>#version</code>, turns on a named piece of GLSL beyond the core language, and <code>require</code> makes the compiler stop with an
-error if it does not support that extension. Two of the basic set's built-in variables come up all through this
+<code>#version</code>, turns on a named piece of GLSL beyond the core language. <code>require</code> makes the compiler stop with an error
+if it does not support that extension. Two of the basic set's built-in variables come up all through this
 lesson. <code>gl_SubgroupSize</code> is the subgroup's width, its number of lanes: 8 here. <code>gl_SubgroupInvocationID</code> is this
 lane's number in it, 0 to 7 here (Step 3 reads it for every pixel). Every set's extension other than basic's turns
 basic on with it:</p>
@@ -283,7 +283,7 @@ subgroup ops: basic vote arithmetic ballot shuffle shuffle_relative clustered qu
 all), so a fragment shader with subgroup operations needs the fragment bit too.</p>
 <p>The stages, and the smallest and largest subgroup size (Going deeper), are in <code>vulkaninfo</code>'s output, which <code>--info</code>
 does not print. Type <code>vulkaninfo</code>; the Vulkan SDK also has it as <code>vulkaninfoSDK</code>, which prints the same subgroup lines
-on the course's machine. Its subgroup lines on the course's GPU, with their indentation taken out: the fragment,
+on the course's machine. Its subgroup lines on the course's GPU, with their indentation taken out, show the fragment,
 compute, task and mesh stages, and not the vertex stage:</p><pre><code>subgroupSupportedStages: count = 4
 SHADER_STAGE_FRAGMENT_BIT
 SHADER_STAGE_COMPUTE_BIT
@@ -306,9 +306,9 @@ rest as techniques.</p>
 <h3><span class="num">Step 3</span>Which pixels share a subgroup</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>In a fragment shader, one lane is one pixel, so a subgroup is a group of pixels. Which pixels is the driver's choice,
-not the shader's. Measured on the course's GPU, by colouring every pixel with a value taken from its subgroup's first
-active lane (<code>subgroupBroadcastFirst</code>, from the <code>Ballot</code> set), so a subgroup shows as one block of colour, magnified 16
-times:</p>
+not the shader's. The measurement on the course's GPU colours every pixel with a value from its subgroup's first
+active lane (<code>subgroupBroadcastFirst</code>, from the <code>Ballot</code> set). So a subgroup shows as one block of colour, magnified
+16 times:</p>
 <figure class="render"><img src="images/19-corner.png" width="512" height="256" alt="The top-left corner of the picture, 32 by 16 pixels, magnified: most blocks are 4 pixels across and 2 down, one subgroup of 8 lanes each."><figcaption>The top-left corner of the picture, 32 by 16 pixels, magnified: most blocks are 4 pixels across and 2 down, one subgroup of 8 lanes each.</figcaption></figure>
 <p>Each pixel's lane number, <code>gl_SubgroupInvocationID</code>, read along two rows of the picture:</p>
 <pre><code>gl_SubgroupInvocationID, row 100 x 160 to 167: [0, 1, 4, 5, 0, 1, 4, 5]
@@ -364,12 +364,12 @@ were in part-full subgroups. Where they are, red here:</p>
 edge, so the lanes there have no pixel to run. The two red lines are not edges of the triangle <code>shadertool</code> draws;
 the first box below measures where they come from.</p>
 <p>What matters is that it can happen on any GPU, wherever a triangle ends.</p>
-<details><summary>Deeper: where the two lines come from</summary><p><code>shadertool</code> draws one triangle, twice the viewport's width and height (Lesson 18, Step 2). In clip space, where the
-screen runs from -1 to 1 (Lesson 03, Step 2), its corners are at (-1, -1), (3, -1) and (-1, 3), and its long edge is
-the line x + y = 2. The two red lines run from the top-left corner (-1, -1) to (2, 0) and to (0, 2): to where that long
-edge crosses x = 2 and y = 2, twice the screen's size. The same measurement with the two far corners <span class="no-term">moved</span> to
-other places, each part-full pixel measured against the long edge and those two lines, and counted by which of them it
-is nearest:</p><pre><code>far corners at 1.9: 264 part-full pixels, the farthest 2.3 pixels from those lines
+<details><summary>Deeper: where the two lines come from</summary><p><code>shadertool</code> draws one triangle, twice the viewport's width and height (Lesson 18, Step 2). In clip space the screen
+runs from -1 to 1 (Lesson 03, Step 2). There the triangle's corners are at (-1, -1), (3, -1) and (-1, 3), and its
+long edge is the line x + y = 2. The two red lines run from the top-left corner (-1, -1) to (2, 0) and to (0, 2): to
+where that long edge crosses x = 2 and y = 2, twice the screen's size. The same measurement with the two far corners
+<span class="no-term">moved</span> to other places, each part-full pixel measured against the long edge and those two lines, and counted by
+which of them it is nearest:</p><pre><code>far corners at 1.9: 264 part-full pixels, the farthest 2.3 pixels from those lines
 far corners at 2.1: 1152 part-full pixels, the farthest 3.0 pixels from those lines
     nearest the long edge: 216; nearest the two lines from the corner: 936
 far corners at 3: 1272 part-full pixels, the farthest 3.1 pixels from those lines
@@ -438,9 +438,9 @@ where <code>x</code> is so small that both answers round to the same colour.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>A subgroup operation takes only the active lanes (Step 1). Lesson 02, Step 5 named divergence: lanes of one
 subgroup taking different sides of an <code>if</code>. Inside an <code>if</code> that some lanes skipped, those lanes are not active, so
-<code>subgroupAdd</code> there adds only the lanes that went in. Sometimes that is what is wanted; here it never is, so the shader
-has no branch at all, and the checks look for none in its SPIR-V: no <code>OpBranchConditional</code>, the jump to one of two
-blocks (Lesson 12, Step 5). A branch is not only an <code>if</code>. A ternary, <code>c ? a : b</code>, gives <code>a</code> where <code>c</code> is true and <code>b</code>
+<code>subgroupAdd</code> there adds only the lanes that went in. Sometimes that is what is wanted. Here it never is, so the
+shader has no branch. The checks look for none in its SPIR-V: no <code>OpBranchConditional</code>, the jump to one of two blocks
+(Lesson 12, Step 5). A branch is not only an <code>if</code>. A ternary, <code>c ? a : b</code>, gives <code>a</code> where <code>c</code> is true and <code>b</code>
 where it is false, and Lesson 12, Step 5 measured that one with a computation on a side is compiled to a branch too.
 So is one that divides only when the count is not 0 (measured here: it fails the branch check).</p>
 <div class="step-next"><a href="#step-7">Next: Step 7 · The task</a><button type="button" data-step="step-6">Mark this step done</button></div>
@@ -521,8 +521,8 @@ colour = (mean, mean / 2, 1 − mean)
 <ul>
 <li><strong>The ramp, <code>x</code>.</strong> Half a pixel short of 0 at the first pixel and of 1 at the last (Lesson 04, Step 6): 0.0016 and
   0.9984 at the checks' 320 by 200. Red and green rise with <code>x</code> and blue falls, so a mistake in the mean shows in
-  every channel at once, and the two pixels the checks read, a quarter and three quarters across, are far
-  apart in colour.</li>
+  every channel at once. And the two pixels the checks read, a quarter and three quarters across, are far apart in
+  colour.</li>
 <li><strong><code>sum</code>.</strong> The add is in the <code>Arithmetic</code> set, so the shader needs that set's <code>#extension</code> line (Step 2).</li>
 <li><strong><code>n</code>.</strong> Step 5's last row: the only count right in a part-full subgroup.</li>
 <li><strong><code>mean = sum / n</code>.</strong> A subgroup here is a block of 4 by 2 neighbouring pixels (Step 3), and the mean of a ramp over
@@ -605,9 +605,8 @@ number. Adding the left edges instead, <code>2 × 806 / 320 = 5.0375</code>, is 
 level, which is why the picture looks unchanged; the checks at (80, 100) and (240, 100) allow 16 either way.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.875" data-tol="0.005"><div class="practice-q"><p><strong>The width, at an edge.</strong> A subgroup cut by a triangle's edge has 7 active lanes, their values all close to 0.6.
 Dividing its sum by the subgroup's width, 8, gives what fraction of the right mean?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>The sum holds 7 values. One division is by 7, the other by 8.</p></div><div class="frg-full"><p><code>(sum / 8) / (sum / 7) = 7 / 8 = 0.875</code>: an eighth too dark, at every pixel of that subgroup and only there. Two
-pixels in full subgroups and the brightness of the whole picture cannot see it; that is why one check reads a pixel
-whose subgroup has a single active lane, where dividing by 8 gives an eighth. Answering 1.143 is the ratio upside
-down.</p></div></details></div>
+pixels in full subgroups and the brightness of the whole picture cannot see it. So one check reads a pixel whose
+subgroup has a single active lane, where dividing by 8 gives an eighth. Answering 1.143 is the ratio upside down.</p></div></details></div>
 <div class="practice frg-question" data-answer="0.625" data-tol="0.01"><div class="practice-q"><p><strong>The sum left undivided.</strong> In a full subgroup the sum is about 8 times <code>x</code>. Stored, each channel is clamped to
 0 to 1. What is the picture's mean brightness, the mean of red, green and blue over the picture, from 0 to 1?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Red is <code>8x</code>, clamped: 1 from <code>x</code> = 1/8 on. Green is <code>4x</code>, 1 from <code>x</code> = 1/4 on. Blue is <code>1 − 8x</code>, 0 from <code>x</code> = 1/8 on.
 Average each over <code>x</code> from 0 to 1, then average the three.</p></div><div class="frg-full"><p>Red averages <code>1 − 1/16 = 0.9375</code> (it climbs for the first eighth, half way on average, then stays at 1), green
@@ -648,8 +647,8 @@ run Step 7's two commands.</p>
 <li><strong>a quarter and three quarters across</strong>, (80, 100) and (240, 100): within 16 levels of the ramp. A sum left
   undivided, or divided by a number far off, misses both;</li>
 <li><strong>a subgroup with one active lane</strong>, pixel (256, 53) on the course's GPU, on one of Step 4's lines of part-full
-  subgroups: its mean is its own value, rgb(204, 102, 51), and a count that includes lanes that took no part makes it
-  far darker;</li>
+  subgroups: its mean is its own value, rgb(204, 102, 51). A count that includes lanes that took no part makes it far
+  darker;</li>
 <li><strong>the whole picture's brightness</strong>, between 0.40 and 0.43: the ramp's is 0.417, an undivided sum's 0.624;</li>
 <li><strong>the compiled shader</strong>: a subgroup add is there (<code>OpGroupNonUniformFAdd</code>), no conditional branch, and no read of
   <code>gl_SubgroupSize</code>;</li>
@@ -659,19 +658,19 @@ run Step 7's two commands.</p>
   the same. The mean is one number for every lane of a subgroup; each pixel's own <code>x</code>, or a running total, is not.</li>
 </ul>
 <p><strong>On your GPU.</strong> These checks were run on the course's GPU only, whose subgroups are 8 lanes in blocks of 4 by 2. A
-hardware GPU most likely has wider ones: Lesson 02, Step 5's table, a guide that was not measured here, gives 32
-lanes for Nvidia, 32 or 64 for AMD and 8 to 32 for Intel, laid out as each driver chooses. What a correct shader does
-there was computed, not run: the box after this task has the numbers.</p>
-<p>So a correct shader should pass on yours. What changes is what the checks catch: there, (256, 53) is most likely in a
-full subgroup, where a count that is wrong only in part-full subgroups gives nearly the right colour, and that check
-may pass it. The check on <code>gl_SubgroupSize</code> still catches that one on any GPU, and the count stays yours to get right by
-reading your shader. If a correct shader does fail a colour check on your GPU, its line says which pixel and what it
-read: your GPU groups pixels in a way not computed here, and the note is worth keeping in your NOTEBOOK.</p>
+hardware GPU most likely has wider ones. The table in Lesson 02, Step 5, a guide not measured here, gives 32 lanes
+for Nvidia, 32 or 64 for AMD and 8 to 32 for Intel, laid out as each driver chooses. What a correct shader does there
+was computed, not run: the box after this task has the numbers.</p>
+<p>So a correct shader should pass on yours. What changes is what the checks catch. There, (256, 53) is most likely in a
+full subgroup. There a count that is wrong only in part-full subgroups gives nearly the right colour, and that check
+may pass it. The check on <code>gl_SubgroupSize</code> still catches that one on any GPU, and the count stays yours to get right
+by reading your shader. If a correct shader does fail a colour check on your GPU, its line says which pixel and what
+it read. Then your GPU groups pixels in a way not computed here, and the note is worth keeping in your NOTEBOOK.</p>
 <p><strong>Done when</strong> all seven of <code>lesson19.spec</code> pass, and the one of <code>lesson19-narrow.spec</code>. Step 11 lists every check and
 what it measures.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Two operations over the same lanes: one adds the values, one counts the lanes that gave one. Draw the ramp from <code>x</code>
-first: six of the seven checks pass, and the seventh wants the add (the narrow spec fails too: each column has its own
-colour). Then add the extension line the add needs, and
-replace <code>x</code> by the mean before the colour. If a check fails, its hint names the piece to look at.</p></div><div class="frg-full"><pre><code>#version 450
+first. Six of the seven checks pass, and the seventh wants the add (the narrow spec fails too: each column has its own
+colour). Then add the extension line the add needs, and replace <code>x</code> by the mean before the colour. If a check fails,
+its hint names the piece to look at.</p></div><div class="frg-full"><pre><code>#version 450
 // Lesson 19, Step 10: each pixel's value replaced by the mean across its subgroup.
 #extension GL_KHR_shader_subgroup_arithmetic : require   // for subgroupAdd; basic comes with it
 layout(location = 0) out vec4 out_color;
@@ -705,7 +704,7 @@ and <code>turn/variants.out</code>, not in your copy). Each count is "<code>less
   0.354, and (256, 53) rgb(6, 3, 249).</li>
 <li><strong>divided by <code>8.0</code></strong>: 6 of 7, then 1 of 1. Only (256, 53) fails, rgb(26, 13, 229): an eighth of its value, because
   its subgroup has one active lane. On this GPU the picture is identical to dividing by <code>gl_SubgroupSize</code>, wrong at
-  1,264 pixels by up to 223 levels; on a GPU of 32 lanes it would be four times the mean in every full subgroup
+  1,264 pixels by up to 223 levels. On a GPU of 32 lanes it would be four times the mean in every full subgroup
   (arithmetic: 32 values over 8; no such GPU was run here).</li>
 <li><strong>divided by <code>float(gl_SubgroupSize)</code></strong>: 5 of 7, then 1 of 1. (256, 53) fails as for 8, and "The count does not read
   the subgroup's width" fails on any GPU.</li>
@@ -723,14 +722,15 @@ and <code>turn/variants.out</code>, not in your copy). Each count is "<code>less
   extension, as in Step 2.</li>
 </ul>
 <p>So every mistake measured fails at least one check on the course's GPU.</p></div></details></div>
-<details><summary>Deeper: wider subgroups, computed</summary><p>Computed, not run (the maintainer's <code>turn/layouts.py</code>, not in your copy): what the correct shader stores for 32 lanes
-in blocks of 8 by 4, 4 by 8 and 16 by 2, and for 64 lanes in 8 by 8, 16 by 4 and 32 by 2, at every <span class="no-term">alignment</span> of
-the block, full or cut by any straight edge of the triangle being drawn:</p>
+<details><summary>Deeper: wider subgroups, computed</summary><p>These numbers were computed, not run (the maintainer's <code>turn/layouts.py</code>, not in your copy). They are what the
+correct shader stores for 32 lanes in blocks of 8 by 4, 4 by 8 and 16 by 2. For 64 lanes the blocks are 8 by 8, 16
+by 4 and 32 by 2. Each is taken at every <span class="no-term">alignment</span> of the block, full or cut by any straight edge of the triangle
+being drawn:</p>
 <ul>
 <li>at the three checked pixels, every channel stays within 13 levels of the spec's colour in a full subgroup, and
-  within 15 in one cut by an edge, both in blocks of 32 by 2; the tolerance is 16. The widest block for which 16
-  still holds at those pixels: 41 columns for a full subgroup; for one cut by an edge, 35 columns in blocks of 2 rows
-  and 32 in blocks of 4 rows (taller blocks were not computed for this);</li>
+  within 15 in one cut by an edge, both in blocks of 32 by 2. The tolerance is 16. The widest block for which 16
+  still holds at those pixels is 41 columns for a full subgroup. For one cut by an edge, it is 35 columns in blocks
+  of 2 rows and 32 in blocks of 4 rows (taller blocks were not computed for this);</li>
 <li>the picture's mean brightness stays between 0.4165 and 0.4173, inside the check's 0.40 to 0.43;</li>
 <li>the narrow spec's quad gets one colour wherever a quad's four pixels are in one subgroup. Vulkan's quad operations
   (Step 2's table) work on a quad as four lanes of one subgroup, so a GPU that offers them in fragment shaders keeps
@@ -777,11 +777,11 @@ the block, full or cut by any straight edge of the triangle being drawn:</p>
 <p>Lesson 19 is done when both pass (Step 10). Only <code>lesson19.spec</code> records its result on the course's progress page;
 <code>lesson19-narrow.spec</code> prints a heading that also starts "Lesson 19" ("Lesson 19 · Subgroup operations, drawn
 narrow") and records nothing, so a pass on the narrow ramp never hides a failure of the first.</p>
-<div class="box"><span class="box-title">At work</span><p>Subgroup operations are how the fastest reductions, prefix sums and compactions are written on a GPU, and why they
-are fast is also why they are easy to get wrong: they depend on which lanes are active and how many there are, which
-the hardware decides. Production code does not write a subgroup size into a shader unless it has asked for that size
-or set it (Vulkan's subgroup size control, or a variant built for each GPU), and code reviews look for exactly that,
-along with reductions inside branches. Either can make a shader right on one GPU and wrong on another.</p></div>
+<div class="box"><span class="box-title">At work</span><p>The fastest reductions, prefix sums and compactions on a GPU are written with subgroup operations. What makes them
+fast also makes them easy to get wrong: they depend on which lanes are active and how many there are, which the
+hardware decides. Production code does not write a subgroup size into a shader unless it has asked for that size or
+set it (Vulkan's subgroup size control, or a variant built for each GPU). Code reviews look for exactly that, along
+with reductions inside branches. Either can make a shader right on one GPU and wrong on another.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 
@@ -789,10 +789,10 @@ along with reductions inside branches. Either can make a shader right on one GPU
 <details><summary>gl_SubgroupSize is not always one number</summary><p>A GPU reports a smallest and a largest subgroup size, and on some GPUs they differ. A pipeline can ask for a fixed size
 (Vulkan's subgroup size control). Without that, a shader module of SPIR-V 1.6 or later, which is what <code>shadertool</code>
 compiles to (<code>--target-env vulkan1.3</code>), gets in <code>gl_SubgroupSize</code> the size of its own subgroup. For compute shaders
-the Vulkan specification (1.4.357, "Varying Subgroup Size") keeps that size the same within one dispatch; for the other
-stages, a fragment shader among them, it says "every subgroup may have a different size even within a single command",
-which for a fragment shader is one draw. A number written into
-a shader is right only if every subgroup it ever runs in is that size. On the course's GPU the smallest and largest
+the Vulkan specification (1.4.357, "Varying Subgroup Size") keeps that size the same within one dispatch. For the
+other stages, a fragment shader among them, it says "every subgroup may have a different size even within a single
+command". For a fragment shader that command is one draw. A number written into a shader is right only if every
+subgroup it ever runs in is that size. On the course's GPU the smallest and largest
 are both 8 (Step 2's <code>vulkaninfo</code> lines), and the module is SPIR-V 1.6:</p><pre><code>step-10.frag, compiled as shadertool does (--target-env vulkan1.3): SPIR-V 1.6</code></pre><p>Lesson 12 showed the reported size changing with an environment variable of the driver's. Set to 512 bits, <code>--info</code>
 reports 16. What a fragment shader's subgroups then hold could not be seen: at that width <code>shadertool</code> crashed before
 writing a picture on every shader it was given, the plain ramp with no subgroup operation among them (exit code

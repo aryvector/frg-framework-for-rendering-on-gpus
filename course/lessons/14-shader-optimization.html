@@ -125,9 +125,9 @@ reason rather than the symptom.</p></details>
 <p>How to find out what makes a shader slow before changing anything: measure, change one thing, measure again. What the
 compiler already does for you, so that some hand "optimisations" change nothing at all; and what only you know about a
 shader, which is where the real gains are. Then a colleague's 64-light shader made many times faster on the course's
-GPU, with its picture unchanged to within one level of 255, by a shader you work out with numbers first and then write
-with no lines given. The ten checks in <code>shader-specs/lesson14.spec</code> passing, and <code>--bench</code> showing the difference.</p>
-<p><strong>Time:</strong> about an hour and three quarters: ten minutes of warm-up, fifty of reading with measurements, then six
+GPU, its picture unchanged to within one level of 255. You work the faster shader out with numbers first, then write
+it with no lines given. The ten checks in <code>shader-specs/lesson14.spec</code> passing, and <code>--bench</code> showing the difference.</p>
+<p><strong>Time:</strong> about an hour and three quarters. Ten minutes of warm-up, fifty of reading with measurements, then six
 questions and one shader of your own, with no lines given, measured before and after.</p>
 <div class="fig"><!-- diagram:l14-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -262,8 +262,8 @@ the picture, so none of them is a fix: they are questions, asked of the clock. M
 <ul>
 <li><strong>32 lights instead of 64</strong> takes about half the time: the cost is per light, for every pixel.</li>
 <li><strong>Without <code>exp</code></strong>, with a cheaper falloff in its place, saves little, if anything: 20 to 22 ms against the
-  colleague's 23 to 24 here, a gap about the size of the variation between runs, or smaller (At work, at the end of
-  Step 11). The <code>exp</code> is a small part of the cost.</li>
+  colleague's 23 to 24 here. The gap is about the size of the variation between runs, or smaller (At work, at the end
+  of Step 11). The <code>exp</code> is a small part of the cost.</li>
 <li><strong>Without the colour's <code>cos</code></strong>, one fixed colour for every light: about 60 per cent of the time is gone. The
   colour, <code>0.5 + 0.5 * cos(...)</code> on three channels, computed again for every light at every pixel, is most of the cost.</li>
 <li><strong>Only the 64 distances</strong>, with nothing else: 3.9 to 4.1 ms. Just visiting 64 lights at every pixel costs that much.</li>
@@ -285,7 +285,7 @@ instructions, x86 <em>machine code</em>, and with <code>GALLIVM_DEBUG=asm</code>
 shader and the one with <code>* 0.125</code> compile to exactly the same machine code, so the difference between them is only
 the clock varying from run to run.</p>
 <p>Dividing by 8 and multiplying by 0.125 give exactly the same result for every number, because 8 is a power of two:
-0.125 is held exactly, and both work out the same true value, then round it the same way. So that change is safe for
+0.125 is held exactly. Both work out the same true value, then round it the same way. So that change is safe for
 any compiler to make. Dividing by 3 is different: 1/3 cannot be held exactly, so <code>x * (1.0 / 3.0)</code> can round
 differently from <code>x / 3.0</code>. Two one-line shaders, <code>x / 3.0</code> and <code>x / 8.0</code>, counted in their machine code: lavapipe
 keeps one division for <code>x / 3.0</code> and has none for <code>x / 8.0</code>. The division is <code>vdivps %ymm3, %ymm16, %ymm16</code>: <code>vdivps</code>
@@ -298,12 +298,12 @@ compiled shaders in detail.</p>
 <details><summary>Deeper: where Vulkan allows it</summary><p>The rearranging, and how far a division may be off, are both in the Vulkan specification's appendix "Vulkan
 Environment for SPIR-V", read in Vulkan-Docs 1.4.357.
 "Evaluation of Expressions" lets a driver "rearrange floating-point operations using any of the mathematical
-properties governing the expressions in precise arithmetic", with "a different number of rounding steps"; a shader can forbid it for one operation with the
-NoContraction decoration. "Precision of Individual Operations" gives <code>OpFDiv</code>, the division, an error of 2.5 ULP in
-single precision (for a divisor whose size is from 2^-126 to 2^126): a ULP, a unit in the last place, is the gap
-between one float and the next. A division may be that far off, so a driver may compute it a less exact way that stays within it, such as a multiply by 1/3:
-on the course's machine's CPU, <code>x * (1.0 / 3.0)</code> was never more than 1 ULP from <code>x / 3.0</code> in two million floats
-tried.</p></details>
+properties governing the expressions in precise arithmetic", with "a different number of rounding steps". A shader
+can forbid it for one operation with the NoContraction decoration. "Precision of Individual Operations" gives
+<code>OpFDiv</code>, the division, an error of 2.5 ULP in single precision (for a divisor whose size is from 2^-126 to 2^126): a
+ULP, a unit in the last place, is the gap between one float and the next. A division may be that far off, so a driver
+may compute it a less exact way that stays within it, such as a multiply by 1/3. On the CPU of the course's machine,
+<code>x * (1.0 / 3.0)</code> was never more than 1 ULP from <code>x / 3.0</code> in two million floats tried.</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · What only you know</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -322,7 +322,7 @@ what the shader asked for. You know two things about this shader that it cannot:
   are near without looking at the others.</li>
 </ul>
 <p>The first can be used with an <code>if</code>: work out the distance, and only when it is under the limit, compute the colour and
-the <code>exp</code>. Measured, that is 7.4 to 7.9 ms, 2.9 to 3.2 times faster, and over the 320 by 200 picture it changes 7,614 of
+the <code>exp</code>. Measured, that is 7.4 to 7.9 ms, 2.9 to 3.2 times faster. Over the 320 by 200 picture it changes 7,614 of
 the 64,000 pixels, 12 per cent of them, each by one level of 255.</p>
 <p>The second goes further. Measure the picture in <em>grid units</em>: one cell of the grid is 1 wide, and every position is
 <span class="no-term">moved</span> half a cell so that every light's centre lands on whole numbers. Then only the four centres round the pixel
@@ -435,9 +435,9 @@ vec3(0.0, 0.33, 0.67)))</code>, and brightness <code>exp(-dot(d, d) * 800.0)</co
 </div>
 
 <h2 id="sec-part-3-work-it-out">Part 3 · Work it out</h2>
-<p>From here this lesson gives no lines of your own shader. It gives the colleague's shader, to measure, and then the
-four-light version whole, as maths; asks you to work it with numbers first; then asks for the shader, and the checks
-say whether it draws the colleague's picture. A hint and the answer wait behind each question and the task.</p>
+<p>From here this lesson gives no lines of your own shader. It gives the colleague's shader, to measure, then the
+four-light version whole, as maths. It asks you to work it with numbers first, then for the shader, and the checks say
+whether it draws the colleague's picture. A hint and the answer wait behind each question and the task.</p>
 
 <div class="bite" id="step-7" data-title="Step 7 · The colleague&#x27;s shader, measured: you do not write this one">
 <h3><span class="num">Step 7</span>The colleague's shader, measured: you do not write this one</h3>
@@ -445,7 +445,7 @@ say whether it draws the colleague's picture. A hint and the answer wait behind 
 <p><strong>You do not write this one.</strong> It is the colleague's file, the "before" you measure, as a fixit gives you a
 colleague's code. It is in your copy already, as <code>lessons/renders/14/slow.frag</code> in the course folder. It starts with
 the output and the push-constant block of Lesson 04, Step 1: the small block of numbers <code>shadertool</code> hands to each
-draw. The shader finds each member by the byte it starts at, not by its name, so it declares the members in order up
+draw. The shader finds each member by the byte it starts at, not by its name. So it declares the members in order up
 to the last one it reads, here <code>u_resolution</code>, the picture's size in pixels. The members after it could be left out;
 it keeps them, as Lesson 04 does, so every shader starts from the same block.</p>
 <pre><code>#version 450
@@ -620,14 +620,14 @@ for each of the four cells (x, y), only when 0 ≤ x ≤ 7 and 0 ≤ y ≤ 7:
   numbers too: a pixel near the left edge has <code>g.x</code> about -0.3, and ⌊-0.3⌋ is -1. GLSL's vector of two whole numbers is
   <code>ivec2</code>: <code>ivec2(3, -1)</code> holds the <code>int</code>s 3 and -1. Turning a <code>float</code> into an <code>int</code>, as <code>ivec2(...)</code> of a <code>vec2</code> does,
   rounds towards zero instead: -0.3 gives 0.
-  On this grid that changes no pixel (cell -1 has no light, and cell 1 is more than a cell away), so the tenth check
+  On this grid that changes no pixel (cell -1 has no light, and cell 1 is more than a cell away). So the tenth check
   looks for the rounding down in the compiled shader, a <code>Floor</code>.</li>
 <li><strong>The other 60 lights are left out.</strong> Every other centre is at least one cell away in x or in y, where a light adds
   almost nothing (Step 4's figure). Near one corner of its square, a light outside the square can be nearer than the
   square's far corner; it is still a whole cell away in x or in y.</li>
-<li><strong>Only when 0 ≤ x ≤ 7 and 0 ≤ y ≤ 7</strong>: at the picture's edge a corner can be cell -1 or cell 8, where the
-  colleague's shader has no light, so that cell adds nothing. <span class="no-term">Moving</span> it into the grid instead, the nearest edge cell,
-  would count an edge light more than once.</li>
+<li><strong>Only when 0 ≤ x ≤ 7 and 0 ≤ y ≤ 7</strong>: at the picture's edge a corner can be cell -1 or cell 8. The
+  colleague's shader has no light there, so that cell adds nothing. <span class="no-term">Moving</span> it into the grid instead, the nearest
+  edge cell, would count an edge light more than once.</li>
 <li><strong><code>i = 8 × y + x</code></strong>: the same index the 64-light loop gave the light in that cell, so the same colour.</li>
 <li><strong>The skip is a branch, and fine here</strong>: the cells outside the grid are only round the picture's edge, so
   neighbouring pixels nearly always skip together, or not at all (Lesson 12, Step 4). Nine checks read pixels and one looks for a
@@ -642,9 +642,9 @@ for each of the four cells (x, y), only when 0 ≤ x ≤ 7 and 0 ≤ y ≤ 7:
 <p>Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
 before you look at a hint.</p>
 <div class="practice frg-question" data-answer="28" data-tol="0.5"><div class="practice-q"><p><strong>Which light.</strong> The light in cell (4, 3), column 4 and row 3: what is its index <code>i</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>Each row holds 8 lights, and the colleague's loop counts along a row before it <span class="no-term">moves</span> down.</p></div><div class="frg-full"><p><code>i = 8 × 3 + 4 = 28</code>: three whole rows of 8, then 4 along. Check it against the colleague's shader: <code>28 % 8 = 4</code> and
-<code>28 / 8 = 3</code>. The other way round, <code>8 × 4 + 3 = 35</code>, is another light's colour: the check "A light in the middle keeps
-its own colour" reads light 28's centre, pixel (179, 87), and a shader with the index the other way round gives
-rgb(5, 218, 154) there instead of rgb(10, 141, 227), measured.</p></div></details></div>
+<code>28 / 8 = 3</code>. The other way round, <code>8 × 4 + 3 = 35</code>, is another light's colour. The check "A light in the middle keeps
+its own colour" reads light 28's centre, pixel (179, 87). Measured, a shader with the index the other way round gives
+rgb(5, 218, 154) there instead of rgb(10, 141, 227).</p></div></details></div>
 <div class="practice frg-question" data-answer="0.5625" data-tol="0.005"><div class="practice-q"><p><strong>A pixel between two lights.</strong> Pixel (42, 12), the check "Between two lights, both still add": its <code>uv.x</code> is
 <code>42.5 / 320</code>. What is <code>g.x</code>?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p><code>g.x = uv.x × 8 - 0.5</code>. Keep four decimals.</p></div><div class="frg-full"><p><code>42.5 / 320 = 0.1328</code>, <code>× 8 = 1.0625</code>, <code>- 0.5 = 0.5625</code>. Rounded down, 0: the four cells are columns 0 and 1, the
 lights between which the pixel sits, light 0 and light 1. Without the <code>- 0.5</code>, <code>g.x</code> would be 1.0625, rounded down
@@ -805,8 +805,8 @@ black, and it took 0.61 ms against the answer's 1.36 (one run each), because it 
 hardware GPU the ratio between the two shaders will differ from the course's machine's, and was not measured here.</p>
 <div class="box"><span class="box-title">At work</span><p>A performance number is worth having only with what was held fixed beside it: the picture size, the number of frames,
 which statistic (the median here), the driver and the machine. A change claimed to make something faster comes with
-the before and after, measured the same way, and the size of the variation between runs: here, 22 to 24 ms over
-seven runs of one shader in one session, so a change of 2 ms would have meant nothing. When two drivers, or two
+the before and after, measured the same way, and the size of the variation between runs. Here it was 22 to 24 ms
+over seven runs of one shader in one session, so a change of 2 ms would have meant nothing. When two drivers, or two
 versions of a compiler, are compared on one shader, the same rule holds: change one thing, and measure it the same
 way every time.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-11">Mark this step done</button></div>
@@ -814,18 +814,19 @@ way every time.</p></div>
 
 <h2 id="sec-going-deeper">Going deeper</h2>
 <details><summary>An if around a little work may not be a branch at all</summary><p>The <code>if</code> of Step 4 put the colour and the <code>exp</code> both inside it. Putting only the <code>exp</code> inside, and leaving the colour
-outside, gives the same picture. glslang, the GLSL compiler of Lesson 02, compiled both versions with a
-branch: SPIR-V's <code>OpSelectionMerge</code> and an <code>OpBranchConditional</code> of their own (Lesson 12, Step 5), beside the one
-<code>OpBranchConditional</code> the colleague's loop has. But lavapipe then compiled the <code>exp</code>-only version without a jump: its
-machine code has the same five jumps as the colleague's shader, where the version with both inside has seven (both
-counts, of the SPIR-V and of the machine code, are in <code>lessons/renders/14/recheck.out</code>). Without a jump, the <code>exp</code> is
+outside, gives the same picture. glslang, the GLSL compiler of Lesson 02, compiled both versions with a branch. Both
+had SPIR-V's <code>OpSelectionMerge</code> and an <code>OpBranchConditional</code> of their own (Lesson 12, Step 5), beside the one
+<code>OpBranchConditional</code> the colleague's loop has. But lavapipe then compiled the <code>exp</code>-only version without a jump. Its
+machine code has the same five jumps as the colleague's shader, where the version with both inside has seven. Both
+counts, of the SPIR-V and of the machine code, are in <code>lessons/renders/14/recheck.out</code>. Without a jump, the <code>exp</code> is
 worked out for every pixel and the result kept or dropped, so that <code>if</code> cannot skip any work. That is Lesson 12, Step 2's point,
 measured again here: whether an <code>if</code> becomes a jump is the driver's choice, one level below the SPIR-V, and only the
 machine code shows it.</p></details>
 <details><summary>How the times were made</summary><p>Every time in Steps 1 to 11 is from shadertool's <code>--headless --size 1024 1024 --frames 20 --bench</code> on the course's
-machine (Windows 11, an AMD Ryzen 5 9600X with 12 logical processors, and lavapipe, which gives its name as
-<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>: Mesa 25.2.8, Vulkan 1.4.318), taking the median of frames 2 to 20. Two scripts of
-the maintainer's, not in your copy, made them in one session on 3 December 2026, one straight after the other.
+machine. That is Windows 11, an AMD Ryzen 5 9600X with 12 logical processors, and lavapipe, which gives its name as
+<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>: Mesa 25.2.8, Vulkan 1.4.318. Each time is the median of frames 2 to 20. Two
+scripts of the maintainer's, not in your copy, made them in one session on 3 December 2026, one straight after the
+other.
 <code>make.py</code> wrote <code>lessons/renders/14/make.out</code>: three runs of each shader, and the one run of the colleague's shader
 and of the faster one shown in Steps 1 and 10. <code>recheck.py</code> wrote <code>lessons/renders/14/recheck.out</code>: three more runs of
 each of those two, and Step 11's one run each of the answer and of the answer with the size written in. <code>--bench</code>

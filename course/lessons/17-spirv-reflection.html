@@ -101,12 +101,12 @@ in an unsigned variable, can be anything.</p></details>
 <div class="box outcome-box"><span class="box-title">What you will have at the end</span><pre><code>Lesson 17 · SPIR-V reflection
 
   37 of 37 passing.</code></pre></div>
-<p>A reader for SPIR-V, the compiled form of every shader. From a module's words it finds which stage the shader is, what
-it reads from the stage before it and writes for the next, which buffers and images it expects and where, and how
-large its push-constant block is. Then a check that two stages agree, which names the location where they do not. No
-GPU is needed: the tests run on SPIR-V words, or on facts written by hand.</p>
-<p><strong>Time:</strong> about three hours, in two sittings: the warm-up and Steps 1 to 10 (the format, then cutting it into
-instructions and reading strings), then Steps 11 to 16 (facts, sizes, descriptors, the reflection itself, the stage
+<p>A reader for SPIR-V, the compiled form of every shader. From a module's words it finds the shader's stage, and what it
+reads from the stage before it and writes for the next. It finds which buffers and images it expects and where, and
+how large its push-constant block is. Then a check that two stages agree, which names the location where they do not.
+No GPU is needed: the tests run on SPIR-V words, or on facts written by hand.</p>
+<p><strong>Time:</strong> about three hours, in two sittings. First the warm-up and Steps 1 to 10 (the format, then cutting it into
+instructions and reading strings). Then Steps 11 to 16 (facts, sizes, descriptors, the reflection itself, the stage
 check). Step 10 is a good place to stop.</p>
 <div class="fig"><!-- diagram:l17-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -140,9 +140,10 @@ check). Step 10 is a good place to stop.</p>
 <h3><span class="num">Step 1</span>Two descriptions of the same bytes</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Lesson 04 met a push-constant block: a small block of numbers a program hands to a draw directly, without a buffer. The
-shader declares it, as <code>layout(push_constant) uniform PC { ... } pc;</code>, with its members up to the last one it reads,
-in order, because it finds each by the byte it starts at, not by its name (<a href="04-color-from-math.html#step-1">Lesson 04, Step 1</a>). The program fills the same bytes from a C++ struct. So the block
-is described twice, and nothing connects the two descriptions:</p>
+shader declares it as <code>layout(push_constant) uniform PC { ... } pc;</code>, its members in order up to the last one it
+reads. It needs that order because it finds each by the byte it starts at, not by its name
+(<a href="04-color-from-math.html#step-1">Lesson 04, Step 1</a>). The program fills the same bytes from a C++ struct. So the block is described
+twice, and nothing connects the two descriptions:</p>
 <div class="fig"><!-- diagram:l17-drift -->
 <svg viewBox="0 0 760 206" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l17-drift" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -171,7 +172,7 @@ is described twice, and nothing connects the two descriptions:</p>
 <p>The same is true of everything a shader expects from outside: the values the stage before it writes, the buffers and
 images it reads, and the numbers each is found by. Written twice, they drift apart the first time one side changes.</p>
 <p>For the C++ struct against the GLSL block, nothing reports the drift. For the rest, the validation layer does, when it
-is on: Khronos's checking layer between your program and the driver (<a href="10-error-handling.html#step-5">Lesson 10, Step 5</a>), which
+is on: Khronos's checking layer between your program and the driver (<a href="10-error-handling.html#step-5">Lesson 10, Step 5</a>). It
 reports each broken rule of the specification by its VUID, the rule's name (<a href="03-glsl-fluency.html#step-6">Lesson 03, Step 6</a>). It
 is off in a release build. It reports as a <em>pipeline</em> is made: the Vulkan object that holds a draw's shaders and
 settings, which Lesson 02, Step 6 named (Lesson 21 builds one).</p>
@@ -354,7 +355,7 @@ word 5:</p>
 </ul>
 <p>A count that fits can still be too small for its opcode: an OpName of one word has no id and no name. The walk does not
 know what each opcode needs, so it keeps such an instruction. Whatever reads an instruction's operands later checks its
-length first, and skips an instruction that is too short (Step 11).</p>
+length first, and skips one that is too short (Step 11).</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · The entry point: a string, then a stage</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -598,10 +599,16 @@ answers questions, each a lookup:</p>
 <h3><span class="num">Step 6</span>Sizes, and the push block</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>A pipeline must be told how many bytes of push constants its shaders read (Lesson 21), so the reader works out the
-block's size from its type. Types are built from smaller types: an int or a float has a width in bits; a vector is a
-component type and a count; a matrix is a column type and a column count (a <code>mat3</code> is three <code>vec3</code> columns); an array
-is an element type and a length; a struct is its members. The compiler decorates each member of a block with its
-<em>Offset</em>, the byte it starts at, and the size is where the furthest member ends:</p>
+block's size from its type. Types are built from smaller types:</p>
+<ul>
+<li>an int or a float has a width in bits;</li>
+<li>a vector is a component type and a count;</li>
+<li>a matrix is a column type and a column count (a <code>mat3</code> is three <code>vec3</code> columns);</li>
+<li>an array is an element type and a length;</li>
+<li>a struct is its members.</li>
+</ul>
+<p>The compiler decorates each member of a block with its <em>Offset</em>, the byte it starts at, and the size is where the
+furthest member ends:</p>
 <div class="fig"><!-- diagram:l17-block -->
 <svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l17-block" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -759,8 +766,8 @@ it works on instructions known to fit inside the module.</p>
 <p>It returns a <code>Result</code> (Lesson 10): the value, or an <code>Error</code> saying why there is none. <code>HasValue()</code> asks which,
 <code>Value()</code> gives the value, and <code>GetError().Code()</code> the error's code. A <code>Result</code> is made from an <code>Error</code> of a code and
 a message, as in <code>Result&lt;int&gt; bad{Error{ErrorCode::OutOfMemory, "no memory left"}};</code>
-(<a href="10-error-handling.html#step-2">Lesson 10, Step 2</a>), and that constructor is not <code>explicit</code>: a function whose result is a <code>Result</code>
-can simply <code>return</code> an <code>Error</code>.</p>
+(<a href="10-error-handling.html#step-2">Lesson 10, Step 2</a>). That constructor is not <code>explicit</code>: a function whose result is a <code>Result</code> can
+<code>return</code> an <code>Error</code>.</p>
 <p>An instruction is a <code>SpirvInstruction</code>: its opcode, and <code>words</code>, a <code>std::span</code> over its words in the module (a <span class="no-term">view</span> of
 them, not a copy).</p>
 <pre><code>std::vector&lt;uint32_t&gt; module = {
@@ -950,9 +957,13 @@ SpirvFacts facts = GatherSpirvFacts(split.Value());
 </code></pre>
 <p><strong>The contract.</strong> Each instruction of the table below that has the words it needs, kept by id; the stage from the
 execution model (Step 4); LocalSize's sizes, or LocalSizeId's constants, 1 for a missing one. Nothing fails.</p>
-<p>What a module does not say stays at the value a new <code>SpirvFacts</code> starts with. The instructions it keeps, their operands
-by word number (word 0 is always the count and opcode), the fewest words each must have (Step 3), what the compute
-module has, and what goes in the facts:</p>
+<p>What a module does not say stays at the value a new <code>SpirvFacts</code> starts with. The instructions it keeps, with:</p>
+<ul>
+<li>their operands by word number (word 0 is always the count and opcode);</li>
+<li>the fewest words each must have (Step 3);</li>
+<li>what the compute module has;</li>
+<li>what goes in the facts.</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -1025,7 +1036,7 @@ module has, and what goes in the facts:</p>
 </tr>
 </tbody>
 </table>
-<p><code>spirv-dis</code> writes a result id first, before the <code>=</code>; in the words it is where the table says. An OpMemberDecorate
+<p><code>spirv-dis</code> writes a result id before the <code>=</code>; in the words it is where the table says. An OpMemberDecorate
 other than Offset and MatrixStride (7, which goes in <code>memberMatrixStrides</code> the same way) is not kept, and neither is
 any other instruction.</p>
 <p>Opcodes 19 (OpTypeVoid) to 32 (OpTypePointer) are every type a resource, an interface variable or a block is made of;
@@ -1034,8 +1045,9 @@ type of the scene a ray query reads (<a href="125-ray-queries-from-a-fragment-sh
 <p>Further cases. The fragment and vertex modules give <code>ShaderStage::Fragment</code> and <code>ShaderStage::Vertex</code>. Only 4 and 5
 are told apart by the tests: a new <code>SpirvFacts</code> already says <code>ShaderStage::Vertex</code>, so model 0, like the rest of Step
 4's table, is checked only by reading it. An answer with no <code>case 0</code> passes all 37 tests, and the vertex module still
-comes out Vertex; it shows only when another entry point came first, whose stage is then kept (run in this lesson's
-traces). RayGeneration and Miss swapped, or an unknown model taken as Vertex, pass every test too (measured). Step 5's LocalSizeId, in a module of its own:</p>
+comes out Vertex. The gap shows only when another entry point came first: its stage is then kept (run in this lesson's
+traces). RayGeneration and Miss swapped, or an unknown model taken as Vertex, pass every test too (measured). Step 5's
+LocalSizeId, in a module of its own:</p>
 <pre><code>std::vector&lt;uint32_t&gt; module = {
     0x07230203u, 0x00010300u, 0u, 32u, 0u,   // a header
     0x0006014bu, 1u, 38u, 10u, 11u, 12u,     // count 6, OpExecutionModeId (331): LocalSizeId (38),
@@ -1230,7 +1242,8 @@ Sizing it asks itself again and again, until the stack runs out and the program 
 call is: 0 from outside, each part asked with <code>depth + 1</code>, and past 32 the answer is 0. A vector, a struct, an array
 and a matrix of themselves each size 0.</p>
 <p>The limit must stop no real type. The tests size a push block <code>{ float x; C c; }</code>, where <code>C</code> holds a struct that holds a
-struct that holds a <code>vec4</code>, as glslang lays it out: <code>c</code> at Offset 16, so 32 bytes, its deepest float five levels down.</p>
+struct that holds a <code>vec4</code>. In glslang's layout, <code>c</code> is at Offset 16, so 32 bytes, its deepest float five levels
+down.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose depth limit is 2. What is that push block's size?</p><details><summary>The answer</summary><p>16. <code>c</code> is sized 0, because the limit stopped a real type, so the furthest end is <code>c</code>'s Offset, 16.</p></details></li><li><p>A version whose vector asks its component's size without passing <code>depth</code> on, so at 0 every time. The vector of itself?</p><details><summary>The answer</summary><p>It never stops: each call asks the same vector at depth 0 again, until the stack runs out. Measured: the test program crashed (<a href="renders/17/mutations.out"><code>renders/mutations.out</code></a>, "the vector component asked at depth 0").</p></details></li><li><p>A version that sizes a struct by its last member's end. The struct declared out of order?</p><details><summary>The answer</summary><p>16: the <code>vec4</code> at Offset 0, declared last, ends at 16. The float at 32 is forgotten.</p></details></li><li><p>A version that sizes a struct's members without their MatrixStride. The struct of the matrix member?</p><details><summary>The answer</summary><p>48: three columns of 16 bytes, not of 32.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The default arguments, <code>= 0u</code>, are written in the header only (the rule of <a href="01-unique-handle.html#step-4">Lesson 01, Step 4</a>):
 written again on the definition, MSVC 19.51 refuses them (<code>error C2572: 'FRG::Shaders::SpirvSizeOf': redefinition of
@@ -1401,9 +1414,15 @@ UniformConstant, from the type it holds. The kinds, from zero; each is taught fu
 glslangValidator (<code>-V --target-env vulkan1.3</code>), and reflected with this lesson's code: each gave the type in its row.
 Without their <code>rgba8</code>, the two image rows do not compile, and neither does the subpass input without its
 <code>input_attachment_index</code>.</p>
-<p>In SPIR-V, an image is OpTypeImage (25), whose operands after its id are the sampled type, <em>Dim</em> (1 is 2D, 5 Buffer, 6
-SubpassData), Depth, Arrayed, MS, <em>Sampled</em> (1: read with a sampler; 2: read and written without one) and the format.
-OpTypeSampledImage (27) is an image with its sampler; OpTypeSampler is 26.</p>
+<p>In SPIR-V, an image is OpTypeImage (25). Its operands after its id are:</p>
+<ul>
+<li>the sampled type;</li>
+<li><em>Dim</em> (1 is 2D, 5 Buffer, 6 SubpassData);</li>
+<li>Depth, Arrayed, MS;</li>
+<li><em>Sampled</em> (1: read with a sampler; 2: read and written without one);</li>
+<li>the format.</li>
+</ul>
+<p>OpTypeSampledImage (27) is an image with its sampler; OpTypeSampler is 26.</p>
 <pre><code>SpirvFacts f;                                               // f: no types yet
 f.types[1] = SpirvType{22u, {32u}};                         // %1: a float
 f.types[2] = SpirvType{25u, {1u, 1u, 0u, 0u, 0u, 1u, 0u}};  // %2: OpTypeImage of %1, Dim 2D, Sampled 1
@@ -1511,9 +1530,9 @@ how older SPIR-V wrote a storage buffer: a Uniform variable whose type carries t
 <div class="bite-meta"><span class="chip think">think it through</span><code>Result&lt;ReflectionResult&gt; ReflectSpirv(std::span&lt;const uint32_t&gt; spirv);</code></div>
 <p><code>ReflectSpirv</code> is the function the rest of FRG calls: Steps 9 to 13 in one, from a module's words to a
 <code>ReflectionResult</code> (the header). It first cuts the module and gathers its facts. <code>FRG_TRY(declaration, expression)</code>
-(<a href="10-error-handling.html#step-6">Lesson 10, Step 6</a>) declares your variable with the expression's value when it succeeds, and
-otherwise returns its error from the function at once: a damaged module reaches the caller as its error, not as an
-empty interface that looks like a shader with no inputs.</p>
+(<a href="10-error-handling.html#step-6">Lesson 10, Step 6</a>) declares your variable with the expression's value when it succeeds,
+and otherwise returns its error from the function at once. So a damaged module reaches the caller as its error, not as
+an empty interface that looks like a shader with no inputs.</p>
 <pre><code>Result&lt;ReflectionResult&gt; r = ReflectSpirv(spv17::kCompute);
 const ReflectionResult&amp; compute = r.Value();
                   // compute.stage: ShaderStage::Compute   entryPointName: &quot;main&quot;   local size: 4, 1, 1
@@ -1526,9 +1545,9 @@ const ReflectionResult&amp; compute = r.Value();
 then each variable by its storage class, as below, with the bindings sorted by set then binding, and the inputs and
 outputs by location.</p>
 <h3>Each variable, by its storage class</h3>
-<p>A variable's type is always a pointer: an OpTypePointer (32), whose operands are a storage class and the type it points
-to (Step 5's figure: <code>%18</code> points to <code>%17</code>). What the variable holds is that pointed-to type. Then its storage class
-(Step 7) says what it is. The fragment shader of the tests declares nine variables, in this order:</p>
+<p>A variable's type is always a pointer, an OpTypePointer (32). Its operands are a storage class and the type it points
+to (in Step 5's figure, <code>%18</code> points to <code>%17</code>). What the variable holds is that pointed-to type. Then its storage
+class (Step 7) says what it is. The fragment shader of the tests declares nine variables, in this order:</p>
 <table>
 <thead>
 <tr>
@@ -1804,10 +1823,10 @@ another width, in the order of the inputs, each naming <code>location N</code>. 
 </tr>
 </tbody>
 </table>
-<p>The widths must be equal, not "at least as wide": an output wider than its input is allowed only when the device enables
-the <code>maintenance4</code> feature (core in Vulkan 1.3, but still a feature to enable). This check does not know which device it
-is for, so it asks for the rule that holds on every one. The rest of each message is yours: the tests look only for
-<code>location N</code>.</p>
+<p>The widths must be equal, not "at least as wide". An output wider than its input is allowed only when the device
+enables the <code>maintenance4</code> feature (core in Vulkan 1.3, but still a feature to enable). This check does not know which
+device it is for, so it asks for the rule that holds on every one. The rest of each message is yours: the tests look
+only for <code>location N</code>.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that loops over the producer's outputs and looks for an input at each. Which locations does it report in the trace?</p><details><summary>The answer</summary><p>1 and 3, and not 2. Location 3, which is legal, is reported, and location 2, which is not, is missed.</p></details></li><li><p>Why a list of strings, and not an <code>Error</code>?</p><details><summary>The answer</summary><p>A mismatch is not a failure of this function: the caller decides whether to refuse the pipeline or log a warning, and may want every problem at once, not the first.</p></details></li></ol></div>
 <p><strong>Write</strong> <code>ValidateStageInterface</code>.</p>
 <details><summary>Need a reminder? std::find_if</summary><p><code>std::find_if(v.begin(), v.end(), test)</code> gives the first element for which <code>test(element)</code> is true, or <code>v.end()</code> when
@@ -1859,9 +1878,9 @@ a uniform buffer read at set 0, binding 0; the layout has a storage buffer there
       OpTypeStruct as Uniform Full list of mappings can be found at
       https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-resources-storage-class-correspondence
       (VkDescriptorSetLayout from VkPipelineLayoutCreateInfo::pSetLayouts[0]).
-    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre><p>The same program, its messenger now returning <code>VK_TRUE</code>, as the messenger the GPU tests add from Lesson 11 on does
-(this lesson's tests use no GPU): for every case the layer
-reports, layer 1.4.357 stops the call itself, and no pipeline is made (this run prints only each message's VUID):</p><pre><code>== the same pipelines, the messenger returning VK_TRUE, as the tests' messenger does (each message's VUID only)
+    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre><p>Below, the same program's messenger now returns <code>VK_TRUE</code>, as the messenger the GPU tests add from Lesson 11 on does
+(this lesson's tests use no GPU). For every case the layer reports, layer 1.4.357 stops the call itself, and no
+pipeline is made. This run prints only each message's VUID:</p><pre><code>== the same pipelines, the messenger returning VK_TRUE, as the tests' messenger does (each message's VUID only)
 the layer: VK_LAYER_KHRONOS_validation 1.4.357
 the GPU: llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318
 == two stages (maintenance4 not enabled)
@@ -1957,25 +1976,30 @@ TestEngine.bat 17 upto
 <p><strong>Done when</strong> all 37 pass, and <code>TestEngine.bat 17 upto</code> passes too.</p>
 <div class="box"><span class="box-title">At work</span><p>A reflection is only as trustworthy as the module it reads. Engines reflect the SPIR-V they actually load, never a
 cached description written beside it, for the same reason this lesson exists: two descriptions drift. When a pipeline
-fails to create with a <span class="no-term">layout</span> error, or a shader reads zeros, the first question is what reflection says the shader
-expects, and the second is what the C++ side provided; a mismatch between the two is usually the whole bug.</p></div>
+fails to create with a <span class="no-term">layout</span> error, or a shader reads zeros, first ask what reflection says the shader expects,
+then what the C++ side provided. A mismatch between the two is usually the whole bug.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-16">Mark this step done</button></div>
 </div>
 
 <h2 id="sec-going-deeper">Going deeper</h2>
 <details><summary>Why a hand-written reader and not a library</summary><p>SPIRV-Reflect and SPIRV-Cross are the usual libraries, and an engine would use one. Writing the reader once is how the
-format stops being opaque: after this lesson, <code>spirv-dis</code> output is something you can read, and Lesson 20, which reads
-what the driver made of a shader, starts from there. The reader is also a parser of input you did not write, and every
+format stops being opaque. After this lesson you can read <code>spirv-dis</code> output, and Lesson 20, which reads what the
+driver made of a shader, starts from there. The reader is also a parser of input you did not write, and every
 rule it follows (check the header, distrust the counts, never read past an end) applies to any binary format.</p></details>
 <details><summary>Where this reader stops</summary><p>The libraries handle much more of the format. This one <span class="no-term">handles</span> what the course's shaders use, and its header lists
-where it stops: row-major matrices (a member decorated RowMajor is sized as column-major, GLSL's default), pointers
-into buffers (<a href="75-buffer-device-address.html">Lesson 75</a>: 8 bytes in a block, 0 here), per-vertex arrays of geometry, tessellation and mesh stages,
-interface blocks, packed components, arrays of arrays, and more than one entry point in a module (the last one's stage
-and name are kept, and every resource of the module is reflected, whichever entry point uses it). Two entries with equal
-keys, the same set and binding or the same location, can come out in either order: <code>std::sort</code> does not keep ties as
-they were; <code>std::stable_sort</code> would.</p></details>
+where it stops:</p>
+<ul>
+<li>row-major matrices (a member decorated RowMajor is sized as column-major, GLSL's default);</li>
+<li>pointers into buffers (<a href="75-buffer-device-address.html">Lesson 75</a>: 8 bytes in a block, 0 here);</li>
+<li>per-vertex arrays of geometry, tessellation and mesh stages;</li>
+<li>interface blocks, packed components, arrays of arrays;</li>
+<li>more than one entry point in a module (the last one's stage and name are kept, and every resource of the module is
+  reflected, whichever entry point uses it).</li>
+</ul>
+<p>Two entries with equal keys, the same set and binding or the same location, can come out in either order:
+<code>std::sort</code> does not keep ties as they were; <code>std::stable_sort</code> would.</p></details>
 <details><summary>Where BufferBlock went</summary><p>The StorageBuffer storage class came with the <span class="no-term">extension</span> SPV_KHR_storage_buffer_storage_class and became core in SPIR-V
-1.3. One storage buffer, compiled by glslang (<a href="renders/17/bufferblock.py"><code>renders/bufferblock.py</code></a>): for Vulkan 1.0 it writes BufferBlock and the
+1.3. Here glslang compiles one storage buffer (<a href="renders/17/bufferblock.py"><code>renders/bufferblock.py</code></a>). For Vulkan 1.0 it writes BufferBlock and the
 Uniform class, for Vulkan 1.3 Block and StorageBuffer:</p><pre><code>== glslangValidator -V --target-env vulkan1.0
 ; Version: 1.0
                OpDecorate %8 BufferBlock

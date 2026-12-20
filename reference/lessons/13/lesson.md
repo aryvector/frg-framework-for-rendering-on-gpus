@@ -14,13 +14,12 @@ paper what its free list holds after three neighbouring ranges are given back.
 # Before you start
 
 @outcome
-Where a shader's values live while it runs, why the number of them alive at once decides how many groups of pixels a
-GPU can keep ready, and how a GPU uses those groups to hide the time it waits for memory. Then a shader that adds eight
-lights as it goes, holding one running sum instead of eight terms, worked out with numbers first and then written with
-no lines given. The eight checks in `shader-specs/lesson13.spec`
-passing.
+Where a shader's values live while it runs. Why the number alive at once decides how many groups of pixels a GPU can
+keep ready. How a GPU uses those groups to hide the time it waits for memory. Then a shader that adds eight lights as
+it goes, holding one running sum instead of eight terms, worked out with numbers first and then written with no lines
+given. The eight checks in `shader-specs/lesson13.spec` passing.
 
-**Time:** about an hour and a half: fifteen minutes of warm-up, forty-five of reading with measurements, then six
+**Time:** about an hour and a half. Fifteen minutes of warm-up, forty-five of reading with measurements, then six
 questions and one shader of your own, with no lines given.
 
 @figure route
@@ -58,7 +57,7 @@ vector general-purpose registers VGPRs; Step 3 divides the 512 up.
 
 The MI355X is one of AMD's CDNA accelerators, built for compute programs. AMD's 2020 white paper on the first CDNA
 GPU, the MI100, "Introducing AMD CDNA Architecture", says "the AMD CDNA [[family]] removes all of the fixed-function
-hardware that is designed to accelerate graphics tasks"; AMD's white papers on CDNA 3 and CDNA 4 say nothing about
+hardware that is designed to accelerate graphics tasks". AMD's white papers on CDNA 3 and CDNA 4 say nothing about
 graphics hardware. Its numbers are used here because AMD published them whole; AMD's graphics GPUs have numbers of
 their own, not given here.
 
@@ -80,9 +79,9 @@ paper over" (the ROCm blog; a stall is a wave waiting, a grey stretch in the fig
 in AMD's words for the MI355X, is "the number of wavefronts resident on a SIMD divided by the maximum that SIMD can
 hold (8)". Four waves resident is 4 of 8, an occupancy of 50%.
 
-More is wanted for Step 2's reason. AMD's GDC 2017 talk on its earlier graphics GPUs, GCN, makes a related point: in
+More is wanted for Step 2's reason. AMD's GDC 2017 talk on its earlier graphics GPUs, GCN, makes a related point. In
 one clock the hardware can issue instructions to several units at once, but only from different waves on the same
-SIMD, so "prefer high enough wave occupancy as this can increase IPC (instructions per clock)".
+SIMD. So its advice: "prefer high enough wave occupancy as this can increase IPC (instructions per clock)".
 
 The registers decide it, and the arithmetic is exact. Each wave needs its registers for every one of its lanes, and
 they are handed out in groups of 8 ("VGPRs round up to groups of 8"), so:
@@ -109,22 +108,27 @@ The whole curve, from that formula:
 Registers are not the only limit (the box below says what else is). This course measured no hardware GPU.
 
 @details Deeper: the other limits, and other GPUs
-The blog names three more limits: the shared memory a group of waves working together uses ("LDS (Local Data Share)
-— 160 KB, shared across all four SIMDs", the four of one compute unit), the scalar registers, and how many such groups
-a compute unit can hold at once. "Your occupancy is the minimum of the four, then clamped by the hardware caps (8
+The blog names three more limits:
+
+- the shared memory a group of waves working together uses ("LDS (Local Data Share) — 160 KB, shared across all four
+  SIMDs", the four of one compute unit);
+- the scalar registers;
+- how many such groups a compute unit can hold at once.
+
+"Your occupancy is the minimum of the four, then clamped by the hardware caps (8
 waves/SIMD, 32 waves/CU)" (CU: compute unit). For AMD's older GCN GPUs the numbers differ: "Each SIMD
 has capacity for 10 waves (64 lanes/wave)" (GDC 2017).
 @end
 
 ## Step 4 · Steps, not a slope, and not a score {background}
 
-The curve in Step 3 is a staircase. A change that saves registers only helps if it crosses a step: from 100 registers
-to 96, the waves go from 4 to 5; from 100 to 98, nothing changes, because 98 still rounds up to 104. So a small
+The curve in Step 3 is a staircase. A change that saves registers only helps if it crosses a step. From 100 registers
+to 96, the waves go from 4 to 5. From 100 to 98, nothing changes, because 98 still rounds up to 104. So a small
 saving often buys nothing, and occasionally a whole wave.
 
-But more waves is not always faster. If a shader rarely waits, it has nothing to hide, and the registers it uses to keep values close may be worth more. AMD again: "maximizing occupancy
-is usually the wrong goal", and for their compute programs that are mostly matrix arithmetic "the sweet spot is
-routinely 2–4 waves/SIMD, not 8". Occupancy is a budget for hiding waits. Whether a shader needs more of it is a
+But more waves is not always faster. If a shader rarely waits, it has nothing to hide, and the registers it uses to
+keep values close may be worth more. AMD again: "maximizing occupancy is usually the wrong goal", and for their
+compute programs that are mostly matrix arithmetic "the sweet spot is routinely 2–4 waves/SIMD, not 8". Occupancy is a budget for hiding waits. Whether a shader needs more of it is a
 measurement, not a rule: Lesson 14 is about making it.
 
 What is true without measuring: a term added as soon as it is made costs no register after that. This lesson's task
@@ -198,11 +202,12 @@ values, as there, or lower it, as in the next paragraph.
 
 @details Deeper: why ctl32.frag spills
 lavapipe's compiler unrolls the loop: the machine code works out the 32 sines one after another, with no loop of its
-own (make.out counts 32 float-to-int conversions in it, one in each sine's range reduction). And the factor `5.0 - 0.25 * k` comes in pairs that differ only in sign, such as 2.0 at k = 12 and -2.0 at
-k = 28, eleven pairs in all, so `p.y` times one factor of a pair is minus `p.y` times the other. A compiler can use
-that: make the product once, at the first sine of a pair, and keep it until the second sine, which subtracts it.
-In the machine code, seven of the nine stores are first read back by a subtraction, `vsubps`, which is what keeping
-such a product for its pair's second sine looks like (the reads were counted; which value each store holds was not).
+own (make.out counts 32 float-to-int conversions in it, one in each sine's range reduction). And the factor
+`5.0 - 0.25 * k` comes in pairs that differ only in sign, such as 2.0 at k = 12 and -2.0 at k = 28. There are eleven
+pairs in all. So `p.y` times one factor of a pair is minus `p.y` times the other. A compiler can use that: make the
+product once, at the first sine of a pair, and keep it until the second sine, which subtracts it. In the machine code,
+seven of the nine stores are first read back by a subtraction, `vsubps`. That is what keeping such a product for its
+pair's second sine looks like. The reads were counted; which value each store holds was not.
 With 0.3 in place of 0.25, so that no factor is minus another, the loop stores nothing to the stack.
 @end
 
@@ -217,9 +222,9 @@ the first value is needed with the last, as in `live32.frag`. The habit does not
 
 **Eight soft lights on a ring round the middle of the picture, added up as they are made: a running sum, and no array
 of terms.** Light `i`, for `i` from 0 to 7, sits 0.35 from the middle of the picture, `i` × 45 degrees round from
-straight right; its brightness at a pixel falls off as `e` to the power of minus 120 times the squared distance from
-its centre, in fractions of the picture; the colour is the sum of the eight brightnesses times (1.0, 0.8, 0.5), a warm
-white.
+straight right. Its brightness at a pixel falls off as `e` to the power of minus 120 times the squared distance from
+its centre, in fractions of the picture. The colour is the sum of the eight brightnesses times (1.0, 0.8, 0.5), a
+warm white.
 
 @figure ring
 
@@ -333,8 +338,8 @@ At its own centre light 0's term is 0.999, so the sum there is about 2 instead o
 times 255. The picture stores levels from 0 to 255.
 @worked
 `2 × 0.999 × 0.8 × 255 = 407.6`, more than the picture can hold, so it stores 255. Red, about 509, is past 255 too, and
-blue, about 254.7, rounds to 255: the pixel is white, rgb(255, 255, 255), measured, where the check "The first light, at angle 0, is at full
-brightness" expects rgb(255, 204, 127). Between lights 0 and 1 the second light 0 adds as well: measured,
+blue, about 254.7, rounds to 255. Measured, the pixel is white, rgb(255, 255, 255), where the check "The first light,
+at angle 0, is at full brightness" expects rgb(255, 204, 127). Between lights 0 and 1 the second light 0 adds as well: measured,
 rgb(89, 72, 45) at (159, 124).
 @end
 
@@ -353,10 +358,11 @@ Step 4's staircase, buys a whole wave. A running sum in place of eight kept term
 ## Step 9 · Your shader {think}
 
 @practice
-**Draw Step 7's ring of lights, holding one running sum and no array of terms.** The output and the push-constant block are Lesson 04's (Step 1 there). The block is the small block of
-numbers `shadertool` hands to each draw; the shader finds each member by the byte it starts at, not by its name, so it
-declares every member up to the last one it reads, in order. The ones after may be left out; this lesson keeps the
-whole block, so every shader starts from the same one. Start a file with them:
+**Draw Step 7's ring of lights, holding one running sum and no array of terms.** The output and the push-constant
+block are Lesson 04's (Step 1 there). The block is the small block of numbers `shadertool` hands to each draw. The
+shader finds each member by the byte it starts at, not by its name. So it declares every member up to the last one it
+reads, in order. The ones after may be left out; this lesson keeps the whole block, so every shader starts from the
+same one. Start a file with them:
 
 ```
 #version 450
@@ -492,18 +498,18 @@ made.
 The five shaders, and `ctl32.frag` with 0.3 in place of 0.25, were drawn 64 by 64 with `shadertool --headless`, with
 `GALLIVM_DEBUG=asm` set, which makes lavapipe print the machine code it makes, on every run: each shader was drawn
 twice, and both runs printed it. Run shadertool from a command prompt: started with no console window, lavapipe
-printed nothing at all (the last line of `renders/make.out`). lavapipe prints several functions for each shader; the fragment shader for blocks
-of pixels a triangle covers completely is the one named `fs_variant_whole`, and the counts are of its lines. An
-instruction is counted as a store to the stack when it moves a `%ymm` register to a fixed offset from `%rsp`, and as
-inside the loop when it comes after the function's first `jmp` and before the backward `jmp` that closes the loop. A
-store before the loop is counted as a constant when the value it stores was read from a fixed address and copied into
-every lane. Of the stores before the loop, eight are lavapipe's own, the same in every shader here; the rest are the
-shader's constants, put on the stack once because no register is left to keep them in through the loop: 5 for
-`live4.frag`, 23 for `live32.frag`. For `ctl32`, each store inside the loop is followed to the first instruction that reads it back. `array.frag` and
-`accumulate.frag` hold the lines of Step 9's answer, so they are the maintainer's, not in your copy; their counts are
-in `renders/make.out`, which is. Comparing the two, every instruction matched once the long constant addresses (nine digits or more) were left
-out: they are where the shader's constants happen to be loaded, and change from run to
-run. The last run was on 3 December 2026.
+printed nothing at all (the last line of `renders/make.out`). For each shader, lavapipe prints several functions. The
+one named `fs_variant_whole` is the fragment shader for blocks of pixels a triangle covers completely, and the counts
+are of its lines. An instruction is counted as a store to the stack when it moves a `%ymm` register to a fixed offset
+from `%rsp`. It is counted as inside the loop when it comes after the function's first `jmp` and before the backward
+`jmp` that closes the loop. A store before the loop is counted as a constant when the value it stores was read from a
+fixed address and copied into every lane. Of the stores before the loop, eight are lavapipe's own, the same in every
+shader here. The rest are the shader's constants, put on the stack once because no register is left to keep them in
+through the loop. There are 5 for `live4.frag` and 23 for `live32.frag`. For `ctl32`, each store inside the loop is
+followed to the first instruction that reads it back. `array.frag` and `accumulate.frag` hold the lines of Step 9's
+answer, so they are the maintainer's, not in your copy; their counts are in `renders/make.out`, which is. Comparing
+the two, every instruction matched once the long constant addresses (nine digits or more) were left out: they are
+where the shader's constants happen to be loaded, and change from run to run. The last run was on 3 December 2026.
 @end
 
 @details Where to find a real GPU's register count
@@ -518,7 +524,7 @@ shader tools; none were run for this course, so none are described here.
   https://rocm.blogs.amd.com/software-tools-optimization/occupancy-math-mi355x/README.html
 - AMD, "CDNA4 Instruction Set Architecture Reference Guide" (5 August 2025), Section 1.1: a wavefront is "A collection
   of 64 work-items"; Section 3.6.4: "A wave may have up to 512 total VGPRs", "allocated in groups of eight". The guide
-  gives no number of waves a SIMD holds: the 8 is the ROCm blog's.
+  gives no number of waves a SIMD holds. The 8 is the ROCm blog's.
   https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/instruction-set-architectures/amd-instinct-cdna4-instruction-set-architecture.pdf
 - AMD, "Introducing AMD CDNA Architecture" (2020), the white paper on the MI100:
   https://www.amd.com/content/dam/amd/en/documents/instinct-business-docs/white-papers/amd-cdna-white-paper.pdf

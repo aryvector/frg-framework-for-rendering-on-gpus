@@ -21,9 +21,14 @@ failure to go at last, the two calls Lessons 05 and 06 prepared: creating the in
 loader and GPU. Last, four pieces the framework's apps lean on: steps joined with `&&`, a GPU asked what it lacks, an
 app's needs turned into a device, and a device's extension functions loaded by name.
 
-**Time:** about eight hours, in four sittings: the warm-up and Steps 1 to 16 (Result and Error), Steps 17 to 22 (the
-command line), Steps 23 to 34 (the instance and the device), then Steps 35 to 39 (steps joined with `&&`, and what an
-app needs of a GPU). Each of those is a good place to stop.
+**Time:** about eight hours, in four sittings:
+
+- the warm-up and Steps 1 to 16 (Result and Error);
+- Steps 17 to 22 (the command line);
+- Steps 23 to 34 (the instance and the device);
+- then Steps 35 to 39 (steps joined with `&&`, and what an app needs of a GPU).
+
+Each of those is a good place to stop.
 
 @figure route
 
@@ -139,7 +144,7 @@ A bare "file not found" says almost nothing: which file, trying to do what? An `
   std::source_location::current()`, as on `LogWarning()` (Lesson 05, Step 4). A default argument is worked out where
   the call is written, so the error records the file and line that made it, with nothing typed.
 - **What each caller was attempting:** on its way up, a caller can add a *frame*, `Context("building the lit
-  material")`: a sentence, and the caller's own place, recorded the same way.
+  material")`. A frame is a sentence, and the caller's own place, recorded the same way.
 
 A program of four functions, each calling the next, with the file not there:
 
@@ -272,9 +277,9 @@ FRG_ASSERT(5u < v.size(), "index 5 of a vector of 3");     // a bug: logged as C
 
 A missing file is a **failure**: it happens, on someone's machine, and the caller decides what to do. A `Result`
 carries it. An index past the end of an array is a **bug**: it must never happen, and carrying on only [[moves]] the
-damage somewhere harder to find. `FRG_ASSERT(condition, message)` is for bugs (Lesson 05, Step 18): it calls
-`AssertionFailed`, which logs the condition as Critical, at its line, and stops the program, unless a test has set a
-handler that records the report and returns.
+damage somewhere harder to find. `FRG_ASSERT(condition, message)` is for bugs (Lesson 05, Step 18). It calls
+`AssertionFailed`, which logs the condition as Critical, at its line, and stops the program. A test can set a handler
+that records the report and returns instead.
 
 The two never mix. A bug is never returned as an `Error`, because no caller can handle "the program is wrong". A
 failure never stops the program, because a missing file is not the program's fault. The command line, next, has both.
@@ -324,7 +329,7 @@ person at the keyboard still overrides it.
 @details Deeper: Windows hands argv over in the ANSI code page
 `argv` arrives in Windows' ANSI code page, not UTF-8: on this machine code page 1252, whatever the console's is
 (`chcp 65001` changes nothing). Started with `é.png` and `日本.png`, a program's `argv` holds the bytes
-`E9 2E 70 6E 67`, `é` as one byte where UTF-8 has two, and `3F 3F 2E 70 6E 67`, `??.png`: characters outside the
+`E9 2E 70 6E 67`, `é` as one byte where UTF-8 has two, and `3F 3F 2E 70 6E 67`, `??.png`. Characters outside the
 code page are lost before the parser sees them (`renders/claims.out`). `Arguments.hpp`'s first comment says what to
 do about it.
 @end
@@ -400,12 +405,12 @@ gathers a version's features as `VkBool32` fields of one structure each, `VkPhys
 `vkCreateDevice`: correct, and no help. `Create` asks the GPU first, and names each feature missing.
 
 **It merges, never chains twice.** `Create` fills its own three structures from what `DeviceFeatures` asks, each only
-where the GPU's version knows it (Lesson 06, Step 13's gates) and only when something in it is wanted: a feature
-switched on and never used can cost performance. Some features have no setter (`vulkanMemoryModel`, say), so you pass
-your own `VkPhysicalDeviceVulkan12Features`. Chained beside `Create`'s, that would be two structures of one type in
-one chain, which Vulkan forbids. So a structure of yours of one of those three types is merged into `Create`'s, field
-by field. Anything else of yours is linked in front of `Create`'s chain, with `LinkExtensionStructs` (Lesson 06, Step
-14):
+where the GPU's version knows it (Lesson 06, Step 13's gates). It fills one only when something in it is wanted: a
+feature switched on and never used can cost performance. Some features have no setter (`vulkanMemoryModel`, say), so
+you pass your own `VkPhysicalDeviceVulkan12Features`. Chained beside `Create`'s, that would be two structures of one
+type in one chain, which Vulkan forbids. So a structure of yours of one of those three types is merged into
+`Create`'s, field by field. Anything else of yours is linked in front of `Create`'s chain, with `LinkExtensionStructs`
+(Lesson 06, Step 14):
 
 @figure merge
 
@@ -452,12 +457,17 @@ reported as skipped, never as passed.
 In the traces below, the log writes into a `MemorySink` (Lesson 05, Step 4), as the tests' does, so a comment can say
 what it holds. Where an assertion is expected, a handler records it and returns (Lesson 05, Step 18).
 
-Every trace was run on this course's machine, and "here" on this page means that machine: Windows 11, MSVC 19.51
-(Visual Studio 2026), the Vulkan SDK 1.4.357's loader and validation layer, FRG's own messenger (which answers
-`VK_FALSE`), and one GPU, *lavapipe*. Lavapipe is Mesa's software Vulkan driver: it draws on the CPU, through the LLVM
-compiler, so it calls itself `llvmpipe (LLVM 21.1.7, 256 bits)`, reports the type "CPU", and speaks Vulkan 1.4.318.
-The layers other programs install for themselves (a GPU maker's, a screen recorder's) were hidden from the loader, so
-the layers it lists are the SDK's nine. No real GPU was checked: on yours, the names, counts and sizes will differ.
+Every trace was run on this course's machine, and "here" on this page means that machine:
+
+- Windows 11, MSVC 19.51 (Visual Studio 2026);
+- the Vulkan SDK 1.4.357's loader and validation layer;
+- FRG's own messenger (which answers `VK_FALSE`);
+- one GPU, *lavapipe*.
+
+Lavapipe is Mesa's software Vulkan driver: it draws on the CPU, through the LLVM compiler, so it calls itself
+`llvmpipe (LLVM 21.1.7, 256 bits)`, reports the type "CPU", and speaks Vulkan 1.4.318. The layers other programs
+install for themselves (a GPU maker's, a screen recorder's) were hidden from the loader, so the layers it lists are
+the SDK's nine. No real GPU was checked: on yours, the names, counts and sizes will differ.
 
 ## Step 12 · Asking what a Result holds {quick sim=12} `bool HasValue() const noexcept;   explicit operator bool() const noexcept;`
 
@@ -489,11 +499,11 @@ A: Yes. It asks whether a value is held, not what the value is.
 
 **Also required.** All four in `Result.hpp`, below `// YOUR IMPLEMENTATION GOES HERE.`: a template's bodies must be
 seen by every file that uses it (Lesson 01, Step 4). `Result<void>` is a full specialisation, an ordinary class, so
-its two start with `inline`, not a template line: without it, every `.cpp` that includes the header defines them again,
-and the link fails: the MSVC linker (link.exe 14.51) says `error LNK2005` (`already defined in a.obj`), then
-`fatal error LNK1169: one or more multiply defined symbols found` (`renders/claims.out`). `noexcept` again on all four, as declared;
-`explicit` not again, which MSVC 19.51 refuses outside the class (error C2178, `'operator bool' cannot be declared with
-'explicit' specifier`).
+its two start with `inline`, not a template line. Without it, every `.cpp` that includes the header defines them
+again, and the link fails. The MSVC linker (link.exe 14.51) says `error LNK2005` (`already defined in a.obj`), then
+`fatal error LNK1169: one or more multiply defined symbols found` (`renders/claims.out`). `noexcept` again on all
+four, as declared; `explicit` not again, which MSVC 19.51 refuses outside the class (error C2178,
+`'operator bool' cannot be declared with 'explicit' specifier`).
 
 @details Need a reminder? A template's member defined below its class
 The definition names the class in full and repeats the template line: `template <typename T>`, then
@@ -660,9 +670,9 @@ Q: Why does `Context` return the error, and not `void`?
 A: So that it can sit inside a `return`: `return result.GetError().Context("loading a.frag");`, as `FRG_TRY` does.
 
 **Also required.** `NameOf` is a `switch` with one `case` per code and no `default`, so that a compiler can warn when a
-code is added and forgotten: MSVC 19.51 does, with warning C4062 (`enumerator 'E::B' in switch of enum 'E' is not
-handled`), but only when that warning is switched on with `/w14062`; at `TestEngine.bat`'s `/W3`, and at `/W4`, it says
-nothing (`renders/claims.out`). `"Unknown"` is returned after the `switch`. A `VkResult`'s name comes from
+code is added and forgotten. MSVC 19.51 does, with warning C4062 (`enumerator 'E::B' in switch of enum 'E' is not
+handled`), but only when that warning is switched on with `/w14062`. At `TestEngine.bat`'s `/W3`, and at `/W4`, it
+says nothing (`renders/claims.out`). `"Unknown"` is returned after the `switch`. A `VkResult`'s name comes from
 `NameOf(VkResult)` in Lesson 05's `Core/VkNames.hpp`, which gives an empty name for one it does not know. The default
 arguments stay in the header: MSVC 19.51 refuses one written again on the definition (error C2572, `redefinition of
 default argument`).
@@ -718,11 +728,14 @@ Inside the overload for a temporary, `message` has a name. What kind of object i
 ## Step 17 · Declaring options {think sim=17} `Arguments(std::string program, std::string description);   Arguments& AddFlag(std::string name, std::string help, bool defaultOn = false);   Arguments& SetRange(double min, double max);   the other 19 Add and Set functions`
 
 The declaring half of the command line, in a new file, `frg/src/Core/Arguments.cpp`, inside `namespace FRG::Core`:
-the constructor, which keeps the program's name and description; the fifteen `Add` functions, each of which declares
-one option; and the six `Set` functions, each of which changes the option declared last. Every option is one
-`ArgumentSpec` (in the header): its name, help, type, its default as text, and the rules on it. Declaring only fills a
-spec in and appends it to the member `specs_`. Step 8 showed what the declarations are for. Three parts: the
-declarations, a programmer's mistakes, the setters.
+
+- the constructor, which keeps the program's name and description;
+- the fifteen `Add` functions, each declaring one option;
+- the six `Set` functions, each changing the option declared last.
+
+Every option is one `ArgumentSpec` (in the header): its name, help, type, its default as text, and the rules on it.
+Declaring only fills a spec in and appends it to the member `specs_`. Step 8 showed what the declarations are for.
+Three parts: the declarations, a programmer's mistakes, the setters.
 
 ### Declaring
 
@@ -787,7 +800,7 @@ A: The function must go on to return something harmless after the report, so the
 
 ### The setters
 
-Each changes the option declared last: `SetShortName` gives its letter, `SetRange` its range (both in the first
+Each changes the option declared last. `SetShortName` gives its letter, `SetRange` its range (both in the first
 trace), and these four the rest:
 
 ```
@@ -946,8 +959,8 @@ std::string line = parsed->Describe();
                 // --out="my shots/a.png" --frames=1 --own --mistake=none
 ```
 
-**The contract.** Every option that has a value, in declaration order, as `--name=value` (a flag as `--name`, or
-`--no-name` when off though declared on; a list once per value), then the positionals; a value with a space quoted.
+**The contract.** Every option with a value, in declaration order, as `--name=value`. A flag as `--name`, or
+`--no-name` when off though declared on; a list once per value. Then the positionals; a value with a space quoted.
 
 Two more:
 
@@ -1006,9 +1019,9 @@ each word is read in turn, then each option not given is filled; the first mista
 | `AddFlag("validation", "", true)`, then `--no-validation` | `validation` off |
 
 A letter that takes a value may only come last in its group, and a dash followed by a digit is a value, not letters.
-No test gives a value letter in the middle of a group, or a word such as `-5` where an option could start: versions
-that get those wrong pass every test
-(`renders/mutations.out`, "20 parse"), so this sentence and the `-5` row below hold them.
+No test gives a value letter in the middle of a group, or a word such as `-5` where an option could start. Versions
+that get those wrong pass every test (`renders/mutations.out`, "20 parse"), so this sentence and the `-5` row below
+hold them.
 
 ### Unknown names
 
@@ -1021,9 +1034,9 @@ that get those wrong pass every test
 | `--zebra` | `unknown option --zebra` |
 
 The suggestion is the declared long name nearest by *edit distance*: the number of single letters that must be
-inserted, deleted or replaced to turn one word into the other, if it is two or fewer. On a tie the first declared is
-suggested. Positionals are never found or suggested by name: a positional `frames`, and the word `--framez`, give
-`unknown option --framez`.
+inserted, deleted or replaced to turn one word into the other. Only a name two or fewer away is suggested. On a tie
+the first declared is suggested. Positionals are never found or suggested by name: a positional `frames`, and the
+word `--framez`, give `unknown option --framez`.
 
 ### Positionals, `--`, lists and required options
 
@@ -1126,10 +1139,11 @@ undeclared name, the wrong type, or no value is the program's bug: an assertion,
 The types in words, for the messages: `a path`, `text`, `a choice`, `a flag`, `a boolean`, `a list`, `a positional`, or
 the number type's C++ name; `T` by its C++ name.
 
-**Also required.** Each specialisation starts `template <>` and lives in `Arguments.cpp`: the header's own `Get<T>`
-refuses to compile for any other `T`, with a message listing the nine (`Get<std::vector<int>>` stops with "Get
-supports std::string, std::filesystem::path, bool, int, ...", MSVC 19.51's error C2338). The tests count every assertion, so an
-undeclared name is reported once, by the one private `Find` every reader calls. A list given nothing is an empty list.
+**Also required.** Each specialisation starts `template <>` and lives in `Arguments.cpp`. The header's own `Get<T>`
+refuses to compile for any other `T`, with a message listing the nine. `Get<std::vector<int>>` stops with "Get
+supports std::string, std::filesystem::path, bool, int, ...", MSVC 19.51's error C2338. The tests count every
+assertion, so an undeclared name is reported once, by the one private `Find` every reader calls. A list given nothing
+is an empty list.
 
 @nudge
 Nine specialisations each find the option, check it, and read it. Which parts can a helper do for all nine?
@@ -1166,8 +1180,9 @@ std::string help = wide.Help();
 
 @figure help
 
-**The contract.** Each row is a left column (the names, the value name) and a description, starting two past the widest
-left column of at most 28 (a wider one gets a line of its own), wrapped word by word, at most 80 characters a line.
+**The contract.** Each row is a left column (the names, the value name) and a description. Descriptions start two past
+the widest left column of at most 28 (a wider one gets a line of its own), wrapped word by word, at most 80 characters
+a line.
 
 What each declaration adds to its row, from two of the tests' helps:
 
@@ -1267,8 +1282,8 @@ without the macros compiles too; built for 32 bits, MSVC 19.51 refuses it (error
 
 The callback's last argument, `pUserData`, is what FRG chose (Step 9): the address of your `DebugCallback`, or null.
 `Create` calls these, so this trace shows them once Step 25 is written too. The last function the trace calls is
-the tests' own (`Test10Creation.cpp`): it asks the instance's GPU for a device with a queue priority of 2, where 0 to 1 is
-allowed, which the validation layer always reports (`VUID-VkDeviceQueueCreateInfo-pQueuePriorities-00383`).
+the tests' own (`Test10Creation.cpp`). It asks the instance's GPU for a device with a queue priority of 2, where 0 to
+1 is allowed. The validation layer always reports it (`VUID-VkDeviceQueueCreateInfo-pQueuePriorities-00383`).
 
 ```
 int heard = 0;
@@ -1319,8 +1334,13 @@ What is in `pUserData`, and what does null mean there?
 ## Step 25 · Creating the instance {think sim=25} `static Core::Result<Instance> Create(const InstanceDesc& desc);   Result<Instance> Build() const;`
 
 `Instance::Create` turns an `InstanceDesc` (Lesson 05's description, which `InstanceBuilder` fills) into a working
-instance: at a version the loader can give, with every required extension and layer, and, when validating, the two
-messengers of Step 9. When it cannot, the error says what stopped it, logged once (Step 6). On success it logs one
+instance:
+
+- at a version the loader can give;
+- with every required extension and layer;
+- when validating, with the two messengers of Step 9.
+
+When it cannot, the error says what stopped it, logged once (Step 6). On success it logs one
 Info line saying what it got. `InstanceBuilder::Build` is `Create` with the builder's description.
 
 ```
@@ -1357,7 +1377,7 @@ A: The extensions a missing layer would have brought are missing with it, so the
 Q: With the layer hidden, a version that takes "validating" from the request alone. What does its Info line say?
 A: `validation on`, while nothing is checked. The loader itself offers `VK_EXT_debug_utils`, so the messenger is made without complaint, and no layer ever calls it.
 Q: A device that was never destroyed is reported inside `vkDestroyInstance`. Which messenger hears it?
-A: Only the one chained into the instance's `pNext`: the lasting one was destroyed just before (`messenger_` is declared after `instance_`: Step 9's figure).
+A: Only the one chained into the instance's `pNext`, because the lasting one was destroyed just before (`messenger_` is declared after `instance_`: Step 9's figure).
 
 **Also required.**
 - The instance's `pNext`: your structures in your order (`LinkExtensionStructs`, Lesson 06, Step 14), then the messenger's create info.
@@ -1419,9 +1439,14 @@ this machine the two counts never differ, so no test here catches a list left at
 ## Step 27 · Describing a GPU {think sim=27} `DeviceDescription DescribePhysicalDevice(VkPhysicalDevice device, VkSurfaceKHR surface);`
 
 Lesson 06 judged GPUs by `DeviceDescription`s its tests filled in by hand (Lesson 06, Step 10). This fills one from
-Vulkan for a real GPU, in your `frg/src/Devices/PhysicalDevice.cpp`: the handle, the name, the type, the Vulkan
-version, the subgroup size and operations, the device-local memory, every extension, and every queue family with what
-it can do. With a surface (the window as Vulkan sees it, Lesson 36), each family also says whether it can present to
+Vulkan for a real GPU, in your `frg/src/Devices/PhysicalDevice.cpp`:
+
+- the handle, the name, the type, the Vulkan version;
+- the subgroup size and operations, the device-local memory;
+- every extension;
+- every queue family with what it can do.
+
+With a surface (the window as Vulkan sees it, Lesson 36), each family also says whether it can present to
 it. Here `instance` is made as in Step 25, and `gpu` is its one GPU.
 
 ```
@@ -1565,8 +1590,9 @@ auto device = DeviceBuilder().SetPresentRequired(false)
                                                         // enabled, and no validation error
 ```
 
-**The contract.** `Merge` walks the fields by position, from the first up to just past the last, never to `sizeof`, and
-sets in `Create`'s each field set in yours; a field the GPU lacks is added to the lacking text as `feature K of VERSION`.
+**The contract.** `Merge` walks the fields by position, from the first up to just past the last, never to `sizeof`. It
+sets each field of `Create`'s that is set in yours. A field the GPU lacks is added to the lacking text as
+`feature K of VERSION`.
 
 After `sType` and `pNext`, these structures hold nothing but `VkBool32` fields: 12 for 1.1, 47 for 1.2, 15 for 1.3. So
 field `k` of yours sits beside field `k` of `Create`'s, and one loop merges every field without naming any. The walk
@@ -1582,9 +1608,12 @@ Two more, through `DeviceBuilder::AddExtensionStruct`:
 | every byte `0xFF`, then its 47 fields cleared but `vulkanMemoryModel` | a device: the 4 bytes of padding are no feature |
 | `timelineSemaphore` on, and no setter used | a device on which a timeline semaphore is made with no validation error |
 
-`Create` (Step 31) calls `Merge` for each of the three types with its range and its label: 1.1 from
-`storageBuffer16BitAccess` to `shaderDrawParameters`, 1.2 from `samplerMirrorClampToEdge` to
-`subgroupBroadcastDynamicId`, 1.3 from `robustImageAccess` to `maintenance4`; each label is `Vulkan 1.X (0 is FIRST)`.
+`Create` (Step 31) calls `Merge` for each of the three types with its label, `Vulkan 1.X (0 is FIRST)`, and its range:
+
+- 1.1 from `storageBuffer16BitAccess` to `shaderDrawParameters`;
+- 1.2 from `samplerMirrorClampToEdge` to `subgroupBroadcastDynamicId`;
+- 1.3 from `robustImageAccess` to `maintenance4`.
+
 The end is the last field's offset plus the size of a `VkBool32`.
 
 @byhand
@@ -1753,7 +1782,7 @@ type with fewer would do. On an example GPU with four types:
 @figure memory
 
 This machine has one memory type, with all four properties (device-local, host-visible, host-coherent, host-cached:
-Lesson 11, Step 5 says what each means), so the order cannot show here, and no test catches a walk from the last type
+Lesson 11, Step 5 says what each means). So the order cannot show here, and no test catches a walk from the last type
 down (`renders/mutations.out`, "33 memory").
 
 @byhand
@@ -1774,9 +1803,10 @@ A *texel* is one pixel of an image (Lesson 26). A *format* says how a texel is s
 8-bit numbers, red, green, blue and alpha (Lesson 49, Step 1). A *depth format* stores a distance instead of a colour,
 for the depth test: `VK_FORMAT_D32_SFLOAT` is one 32-bit float. An *attachment* is an image a draw writes into: a colour
 attachment receives the colours, a depth attachment the depths (Lesson 21 draws into them). *Tiling* is how an image's
-texels are laid out in memory: in plain rows (linear), or in the GPU's own arrangement (optimal), and what a GPU can do
-with a format depends on it (Lesson 50, Step 1). `FindSupportedFormat` returns the first of your candidate formats this
-GPU supports, for a tiling, for every use asked; `FindSupportedDepthFormat`, a depth format it can draw into.
+texels are laid out in memory: in plain rows (linear), or in the GPU's own arrangement (optimal). What a GPU can do
+with a format depends on the tiling (Lesson 50, Step 1). `FindSupportedFormat` returns the first of your candidate
+formats this GPU supports, for a tiling, for every use asked; `FindSupportedDepthFormat`, a depth format it can draw
+into.
 
 ```
 auto colour = device->FindSupportedFormat({VK_FORMAT_R64G64B64A64_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT},
@@ -1862,8 +1892,8 @@ own tests: steps joined with `&&`, then `MoveInto`. Between them is a good place
 ### Steps joined with &&
 
 `return CreateDevice() && CreateBuffers() && CreatePipeline();` runs the steps in order and stops at the first that
-fails, with no code of yours: each `Result` becomes a `bool` through its explicit `operator bool` (Step 12), which the
-built-in `&&` may use, and `&&` never runs its right side when its left is false. The new constructor turns the `bool`
+fails, with no code of yours. Each `Result` becomes a `bool` through its explicit `operator bool` (Step 12), which the
+built-in `&&` may use. `&&` never runs its right side when its left is false. The new constructor turns the `bool`
 it gives back into a `Result<void>`. `Ok()` is success, said in a word. `Failed(code, detail)` is a failure your own code
 finds: made, logged once where it is found, and returned.
 
@@ -2001,9 +2031,14 @@ Where does a Vulkan 1.0 feature live, and where do all the others?
 
 ## Step 37 · Enabling what was asked {think sim=37} `Result<void> ApplyTo(DeviceBuilder& builder, VkPhysicalDevice gpu);   bool IsEnabled(VkStructureType sType, size_t offset) const noexcept;   bool IsExtensionEnabled(std::string_view name) const noexcept;`
 
-`ApplyTo(builder, gpu)` turns the set into what Lesson 06's `DeviceBuilder` takes, for one GPU: the GPU itself, compute
-if it was asked for, the extensions, and the feature structures that switch on every required feature and each
-optional one the GPU has. A GPU lacking anything required is refused before the builder is touched. Afterwards
+`ApplyTo(builder, gpu)` turns the set into what Lesson 06's `DeviceBuilder` takes, for one GPU:
+
+- the GPU itself;
+- compute, if it was asked for;
+- the extensions;
+- the feature structures that switch on every required feature and each optional one the GPU has.
+
+A GPU lacking anything required is refused before the builder is touched. Afterwards
 `IsEnabled(member)` and `IsExtensionEnabled(name)` say what was switched on, so an app can ask before it uses an optional
 feature. `gpu` is the instance's one GPU, as in Step 27.
 
@@ -2207,9 +2242,12 @@ a run recorded as one command line (`Describe`) can be repeated exactly, by you 
 # Going deeper
 
 @details Why not exceptions
-The strongest case for exceptions: error handling leaves the main path, so code reads as what it does; a constructor can
-fail properly, without `Create` functions; an error cannot be ignored silently, the way a return value can; and cleanup
-is automatic, through destructors, which this course relies on anyway.
+The strongest case for exceptions:
+
+- error handling leaves the main path, so code reads as what it does;
+- a constructor can fail properly, without `Create` functions;
+- an error cannot be ignored silently, the way a return value can;
+- cleanup is automatic, through destructors, which this course relies on anyway.
 
 The case against, for this framework. A thrown exception is cheap only when nothing is thrown: throwing walks the
 stack's unwind tables, work a plain return never does. Many
@@ -2222,7 +2260,7 @@ that ignoring a failure at least draws a warning.
 # Where this shows up next
 
 - [Lesson 11](lesson:11) allocates memory from the device, and picks each allocation's memory type with `FindMemoryType`.
-- [Lesson 37](lesson:37) writes the Framework module on this lesson's pieces: every app's command line is declared
-  with `Arguments`, the GPU is chosen with `Missing` and the device made with `ApplyTo`, and the device's extension
+- [Lesson 37](lesson:37) writes the Framework module on this lesson's pieces. Every app's command line is declared
+  with `Arguments`. The GPU is chosen with `Missing` and the device made with `ApplyTo`. The device's extension
   functions are loaded once with `DeviceFunctions::Load`. From [Lesson 56](lesson:56) on, every app is built on it.
 - Every `Create` in FRG from here on returns a `Result`.

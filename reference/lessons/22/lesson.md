@@ -15,12 +15,12 @@ what the four materials differ in.
 # Before you start
 
 @outcome
-How a draw's vertices become points, lines and triangles: how many each topology makes, which vertices each one has and
-in what order, which vertex gives it its `flat` outputs, and how primitive restart cuts one indexed draw into several
+How a draw's vertices become points, lines and triangles. How many each topology makes, which vertices each one has and
+in what order, and which vertex gives it its `flat` outputs. How primitive restart cuts one indexed draw into several
 strips. Seven small functions write the specification's rules out so they can be tested, and one more rule goes into
 Lesson 21's `Validate`.
 
-**Time:** about two hours: fifteen minutes of warm-up, half an hour of reading and pictures, then six steps, each
+**Time:** about two hours. Fifteen minutes of warm-up, half an hour of reading and pictures, then six steps, each
 checked.
 
 @figure route
@@ -59,7 +59,7 @@ program can ask them and a test can check a GPU against them.
 
 @details Deeper: which comes first, shading or assembly
 The specification describes assembly first (Vulkan-Docs 1.4.357: "Once primitives are assembled, they proceed to the
-vertex shading stage of the pipeline"); a GPU may shade the vertices first and assemble them after, and either order
+vertex shading stage of the pipeline"). A GPU may shade the vertices first and assemble them after, and either order
 draws the same primitives. A vertex that an index buffer repeats may be shaded once and the result reused. Whether a
 vertex left over at the end (Step 2) is shaded at all "is implementation-dependent", in the same chapter's words.
 @end
@@ -101,16 +101,15 @@ winding is the front, and with back faces culled the others are not drawn (`SetF
 Step 17).
 
 Two neighbouring triangles wind the same way only when they walk their shared edge in opposite directions. Taken in
-plain order, triangle 1 (1, 2, 3) walks the edge from 1 to 2 just as triangle 0 (0, 1, 2) does, so it winds the other
-way:
+plain order, triangle 1 (1, 2, 3) walks the edge from 1 to 2 as triangle 0 (0, 1, 2) does, so it winds the other way:
 
 @figure winding
 
 So Vulkan swaps the last two vertices of every odd triangle, and the whole strip winds one way. Here it is on the
-course's GPU, Mesa's lavapipe on Windows 11: Vulkan run on the CPU (it names itself `llvmpipe (LLVM 21.1.7, 256
-bits)`: Lesson 06, Step 1). Back faces are culled. Each letter is one pixel of a 16 by 16 picture, `.` is nothing,
-and each triangle is filled in one colour, its first vertex's (Step 4 says why): red for triangle 0, green for
-triangle 1. First the strip, then the same two triangles as a list in plain order:
+course's GPU, lavapipe from Mesa on Windows 11: Vulkan run on the CPU (it names itself `llvmpipe (LLVM 21.1.7, 256
+bits)`; Lesson 06, Step 1). Back faces are culled. Each letter is one pixel of a 16 by 16 picture, and `.` is nothing.
+Each triangle is filled in one colour, its first vertex's (Step 4 says why): red for triangle 0, green for triangle 1.
+First the strip, then the same two triangles as a list in plain order:
 
 @terminal renders/make.out 1-39
 
@@ -164,10 +163,10 @@ A line strip with adjacency is a line strip with one extra neighbour at each end
 strip with adjacency spends 6 vertices on its first triangle and 2 on each after it.
 
 A **patch list** cuts the vertices into patches of the size the pipeline gives (`SetPatchControlPoints`, Lesson 21,
-Step 14), for the tessellation stages, which turn each patch into new points, lines or triangles. In the
-specification's words (Vulkan-Docs 1.4.357), patch lists "are never passed to vertex post-processing, and as such no
-provoking vertex is defined for patch primitives" (vertex post-processing: the fixed steps after the vertex stages,
-such as clipping and the viewport, Lesson 24).
+Step 14), for the tessellation stages, which turn each patch into new points, lines or triangles. The specification
+(Vulkan-Docs 1.4.357) says patch lists "are never passed to vertex post-processing, and as such no provoking vertex is
+defined for patch primitives". Vertex post-processing is the fixed steps after the vertex stages, such as clipping and
+the viewport (Lesson 24).
 
 @details Deeper: what a device needs for these five
 Each needs a *feature* (Step 6 says what that is). The four topologies with adjacency need `geometryShader` (`VUID-VkPipelineInputAssemblyStateCreateInfo-topology-00429`; a VUID
@@ -198,10 +197,10 @@ below), so Step 13 makes `Validate` refuse it, before anything is created.
 
 @details Deeper: a triangle list with restart on, created anyway
 The rules are `VUID-VkPipelineInputAssemblyStateCreateInfo-topology-06252` and `-06253`. Lesson 21, Step 4 showed the
-two messengers that hear the validation layer (the layer is Lesson 10, Step 5; a messenger, Lesson 10, Step 9): the
-tests' own answers `VK_TRUE`, and the layer then stops the call; FRG's own answers `VK_FALSE`, and the call goes on.
-The measuring program printed what the answer's `Validate` says (Step 13), then called `vkCreateGraphicsPipelines`
-itself, without `Build`: once with both messengers, where the tests' `VK_TRUE` stops the call, then with FRG's alone
+two messengers that hear the validation layer (the layer is Lesson 10, Step 5; a messenger, Lesson 10, Step 9). The
+tests' own answers `VK_TRUE`, and the layer then stops the call. FRG's own answers `VK_FALSE`, and the call goes on.
+The measuring program printed what the answer's `Validate` says (Step 13). Then it called `vkCreateGraphicsPipelines`
+itself, without `Build`. First it used both messengers, where the tests' `VK_TRUE` stops the call, then FRG's alone
 (layer 1.4.357, as Step 3's first lines say):
 
 @terminal renders/make.out 78-89
@@ -305,8 +304,8 @@ catches every value no `case` names.
 @end
 
 @details Deeper: why a default here, when Lesson 21's switch had none
-Lesson 21, Step 8's `switch` over FRG's own `ShaderStage` had no `default`, so that, with warning C4062 turned on, the
-compiler can name any stage left out (`TestEngine.bat`'s `/W3` leaves it off: Lesson 21, Step 8).
+Lesson 21, Step 8's `switch` over FRG's own `ShaderStage` had no `default`, so that the compiler can name any stage
+left out, with warning C4062 turned on. `TestEngine.bat`'s `/W3` leaves that warning off (Lesson 21, Step 8).
 `VkPrimitiveTopology` is Vulkan's: it also holds `VK_PRIMITIVE_TOPOLOGY_MAX_ENUM`, which is no topology, and a newer
 header can add topologies. A `switch` over it with every topology and no `default` makes MSVC 19.51, with C4062 on
 (`/w14062`), say `enumerator 'VK_PRIMITIVE_TOPOLOGY_MAX_ENUM' in switch of enum 'VkPrimitiveTopology' is not handled`
@@ -360,7 +359,7 @@ A: `{6, 7, 8}`: vertices 7 and 8 are not in a draw of 7.
 Q: A version that takes every strip triangle in plain order. What is `s1`, and what does Step 3's picture do with it?
 A: `{1, 2, 3}`: it winds the other way, so with back faces culled it disappears.
 Q: A version that lists the fan's shared vertex first. What is `f0`?
-A: `{0, 1, 2}`: the same triangle, wound the same way, but not in the specification's order: whatever reads the list, a geometry shader or a test, sees vertex 0 first.
+A: `{0, 1, 2}`: the same triangle, wound the same way, but not in the specification's order. Whatever reads the list, a geometry shader or a test, sees vertex 0 first.
 Q: A version whose patch starts at its index, not its index times the patch size. Patch 1 of 9 vertices in patches of 3?
 A: `{1, 2, 3}`, where it should be `{3, 4, 5}`: patches would overlap.
 Q: `PrimitiveVertices(kStrip, 5u, 3u)`?
@@ -679,12 +678,12 @@ part is checked only by reading it.
 @end
 
 @box At work
-Topology bugs are quiet. A mesh exported as a strip and drawn as a list is a scatter of wrong triangles; a strip whose
-winding was "fixed" by hand has every second triangle culled; a flat-shaded mesh from an OpenGL tool has its colours on
+Topology bugs are quiet. A mesh exported as a strip and drawn as a list is a scatter of wrong triangles. A strip whose
+winding was "fixed" by hand has every second triangle culled. A flat-shaded mesh from an OpenGL tool has its colours on
 the wrong faces until someone asks which vertex provokes. The cure is the same each time: print what the specification
 says the primitives are, as this lesson's functions do, and compare it with what the GPU drew. Engines also meet
 restart through mesh exporters that join strips with it, and through index buffers that must never contain the restart
-value by accident: with restart on, a 16-bit index can name 65,535 vertices, not 65,536, because 0xFFFF no longer
+value by accident. With restart on, a 16-bit index can name 65,535 vertices, not 65,536, because 0xFFFF no longer
 names one.
 @end
 
@@ -692,9 +691,9 @@ names one.
 
 @details Why strips were once everything, and now matter less
 A strip sends each triangle after the first with one new vertex, where a list sends three. When vertices crossed a slow
-bus every frame, that was most of the cost, and meshes were cut into strips with care. Today vertices sit in GPU memory
-and are reused through an index buffer and the GPU's cache of recently shaded vertices, so an indexed triangle list,
-which needs no restart and no winding rule, is the usual choice. Strips remain where geometry is generated in a
+bus every frame, that was most of the cost, and meshes were cut into strips with care. Today vertices sit in GPU
+memory. They are reused through an index buffer and the GPU's cache of recently shaded vertices. So an indexed triangle
+list, which needs no restart and no winding rule, is the usual choice. Strips remain where geometry is generated in a
 strip-like order: terrain rows, ribbons, trails.
 @end
 

@@ -182,8 +182,11 @@ every GPU, picks the best with this lesson's functions, and, if none qualifies, 
 lacked.
 
 The builder has a setter for a handful of features, and Vulkan has hundreds. So an app says what it needs in a
-`DeviceFeatureSet` instead (Steps 16 and 17): a queue that can draw, or compute too; the extensions it must have, and
-those it would like; and any feature at all.
+`DeviceFeatureSet` instead (Steps 16 and 17):
+
+- a queue that can draw, or compute too
+- the extensions it must have, and those it would like
+- any feature
 
 **A feature is two numbers.** Vulkan turns a feature on when it is handed a structure of the right type with that one
 member set to `VK_TRUE`. So a feature is the structure's type, and where its member starts, counted in bytes from the
@@ -219,19 +222,19 @@ needs a GPU. [Lesson 10](lesson:10) adds the two calls that do: one asks a GPU w
 a `DeviceBuilder` from it. [Lesson 37](lesson:37)'s framework takes a feature set when an app creates its device.
 
 @details Deeper: how many features, and the structures not to chain yourself
-The headers this course is checked with (1.4.357) list 267 structures of features, with 633 feature members in them
-(534 different names: a feature that a Vulkan version took in appears both in its own structure and in that
-version's), counted over `kFeatureStructs`, the given table of feature structures.
+The headers this course is checked with (1.4.357) list 267 structures of features, with 633 feature members in them,
+counted over `kFeatureStructs`, the given table of feature structures. The members have 534 different names: a feature
+that a Vulkan version took in appears both in its own structure and in that version's.
 
 One kind of structure is not for `AddExtensionStruct`: one whose features a Vulkan version later took in, such as
 `VkPhysicalDeviceMaintenance4Features` (taken into Vulkan 1.3). On a Vulkan 1.3 device FRG chains its own
-`VkPhysicalDeviceVulkan13Features` whenever dynamic rendering, synchronization2 or demote to helper invocation is on
-(all three on by default; the third is what a shader's `discard` needs once glslang 15.4 and later compile it to a
-demote, Lesson 10, Step 30), and Vulkan forbids both structures in one chain. Measured with plain Vulkan, validation
+`VkPhysicalDeviceVulkan13Features` whenever dynamic rendering, synchronization2 or demote to helper invocation is on.
+All three are on by default. The third is what a shader's `discard` needs once glslang 15.4 and later compile it to a
+demote (Lesson 10, Step 30). And Vulkan forbids both structures in one chain. Measured with plain Vulkan, validation
 layer 1.4.357 and lavapipe, through a messenger that returns `VK_FALSE` as FRG's own does (Lesson 10 teaches both):
-the layer reports `VUID-VkDeviceCreateInfo-pNext-06532`, and the call goes on and makes the device
-(`renders/make.out`, which records the layer's version). Ask through a `VkPhysicalDeviceVulkan13Features` of your own
-instead, with `maintenance4` set: Lesson 10 merges it into the framework's.
+the layer reports `VUID-VkDeviceCreateInfo-pNext-06532`. The call goes on and makes the device (`renders/make.out`,
+which records the layer's version). Ask through a `VkPhysicalDeviceVulkan13Features` of your own instead, with
+`maintenance4` set: Lesson 10 merges it into the framework's.
 @end
 
 # Part 2 · Where the code goes
@@ -251,9 +254,9 @@ instead, with `maintenance4` set: Lesson 10 merges it into the framework's.
 uses, and its definitions inside `namespace FRG::Devices { ... }`. A file that calls `AssertionFailed` or
 `MayRepeatInChain`, from the Core module, also needs `using namespace FRG::Core;` above that namespace.
 
-Run `TestEngine.bat 6` before writing anything. One test passes already: it only reads
-the builder's defaults, which the header gives. Of the 41 others, 18 wait first for `Flags`: its own six tests, and
-the twelve device-selection tests, which build every GPU's set of operations with `|` (Step 9):
+Run `TestEngine.bat 6` before writing anything. One test passes already: it only reads the builder's defaults, which
+the header gives. Of the 41 others, 18 wait first for `Flags`. They are its own six tests, and the twelve
+device-selection tests, which build every GPU's set of operations with `|` (Step 9):
 
 @terminal sim/step-0.txt 4-9
 
@@ -302,7 +305,7 @@ A: True. The equal-masks version says false: it refuses a GPU because it offers 
 Q: A version of `Contains` that answers "at least one". In the trace, what is `all`?
 A: True, where it should be false: a GPU without Arithmetic would be taken.
 Q: `has.Contains(SubgroupOps{})` and `has.Intersects(SubgroupOps{})`: nothing asked for. What is each?
-A: `Contains` is true: every bit of nothing is there. `Intersects` is false: there is no bit to share. The first is forced by the tests: the requirements most device tests use as they are (made by the tests' own helper, `Test06Device.cpp` lines 38 to 45) ask for no subgroup operation, and those tests expect a suitable GPU, so a `Contains` that said false there would refuse every GPU. No test asks the second; it follows from the contract.
+A: `Contains` is true: every bit of nothing is there. `Intersects` is false: there is no bit to share. The first is forced by the tests. The requirements most device tests use as they are (made by the tests' own helper, `Test06Device.cpp` lines 38 to 45) ask for no subgroup operation. Those tests expect a suitable GPU, so a `Contains` that said false there would refuse every GPU. No test asks the second; it follows from the contract.
 
 **Also required.** Each definition outside the class has the shape Lesson 01, Step 4 showed: the line
 `template <typename EnumT>`, then the class named as `Flags<EnumT>::`. `constexpr` and `noexcept` are written again.
@@ -351,10 +354,9 @@ ops &= SubgroupOp::Basic;                            // ops:  Basic             
 
 Why the mixed ones? `|=` is a member, so the bit converts to a set through `Flags`' one-bit constructor. The free
 operators are templates, and a template's enum type is worked out from the arguments exactly as written, with no
-conversion tried: in `ops | SubgroupOp::Vote` the right side is not a `Flags<...>`, so the two-set operator does not
-match.
-Without the mixed ones, MSVC 19.51 says `error C2678: binary '|': no operator found which takes a left-hand operand of
-type ...`, and of the two-set operator, `could not deduce template argument`.
+conversion tried. In `ops | SubgroupOp::Vote` the right side is not a `Flags<...>`, so the two-set operator does not
+match. Without the mixed ones, MSVC 19.51 says `error C2678: binary '|': no operator found which takes a left-hand
+operand of type ...`, and of the two-set operator, `could not deduce template argument`.
 
 @byhand
 Q: A two-set `&` that ORs where it should AND. In the trace, what is `both`'s mask?
@@ -436,7 +438,7 @@ there is one, and that the first holds the word "variant".
 | two families that both do everything | family 0: the first |
 | one family, which cannot present | refused: "no queue family satisfies all requirements"; with `need.needsPresent = false`, suitable |
 
-The score's weights must be far apart, so that the type always decides: discrete, integrated, virtual, CPU, then
+The score's weights must be far apart, so the type always decides: discrete, integrated, virtual, CPU, then
 "other". Any such weights pass; mine are 1,000,000, 500,000, 200,000, 10,000 and 0, so the trace's GPU scores
 1,000,008. A 24 GiB discrete GPU beats a 1 GiB one, and 1,024 GiB of integrated still loses to a discrete GPU with none.
 
@@ -540,7 +542,7 @@ What tells you "nothing chosen yet", without a special score?
 
 `FeatureChain` links FRG's own feature structures (Step 5). A `ChainNode` is Step 5's two members, `sType` and
 `pNext`. The chain keeps pointers to nodes it does not own in `std::vector<ChainNode*> nodes_`, in the order they
-came: the links are the nodes' own `pNext`s, and the list is how it finds the last node, and all of them again.
+came. The links are the nodes' own `pNext`s, and the list is how it finds the last node, and all of them again.
 
 ```
 FeatureChain chain;                 // chain: empty. Head() is null, Length() is 0
@@ -551,8 +553,9 @@ added = chain.Add(&b);              // added: true.  chain: a b      a -> b -> n
 added = chain.Add(&c);              // added: true.  chain: a b c    a -> b -> c -> null
 ```
 
-**The contract.** `Add` refuses null or a held type (`false`, nothing changed); else it ends the chain with the node, `true`.
-`Head`: the first, or null; `Length`: how many; `Contains`: whether a type is held; `Reset` unlinks, then forgets.
+**The contract.** `Add` refuses null or a held type (`false`, nothing changed); else it ends the chain with the node,
+`true`. `Head` gives the first, or null; `Length`, how many; `Contains`, whether a type is held. `Reset` unlinks, then
+forgets.
 
 Further cases, after the trace:
 
@@ -629,7 +632,7 @@ is never compared?
 ## Step 14 · Two helpers every builder shares {think sim=14} `void AppendExtensionStruct(std::vector<void*>& structures, void* structure);   void* LinkExtensionStructs(const std::vector<void*>& structures, void* tail = nullptr) noexcept;`
 
 Every builder from here on keeps a list of your structures and chains them into its create-info, as Lesson 05's
-`InstanceBuilder` did by hand (Step 5); these two, in `FeatureChain.cpp`, do it once for every builder.
+`InstanceBuilder` did by hand (Step 5). These two, in `FeatureChain.cpp`, do it once for every builder.
 
 The trace makes each structure with only its first member written, `{VK_STRUCTURE_TYPE_...}`, as Lesson 05 made its
 `VkApplicationInfo`; every other member is zero.
@@ -710,9 +713,9 @@ variables around it, here `assertions`.
 In `AppendExtensionStruct`, which question must come before anything reads the structure's type?
 
 @nudge
-A loop down a list, from the last index to 0, with a `size_t` index: `i >= 0` is always true for a `size_t`
-(MSVC 19.51 says nothing, even at `/W4`: its `warning C4296: '>=': expression is always true` comes only when asked
-for, with `/w14296` or `/Wall`). Where else can the test that ends the loop go?
+A loop down a list, from the last index to 0, with a `size_t` index: `i >= 0` is always true for a `size_t`.
+MSVC 19.51 says nothing, even at `/W4`. Its `warning C4296: '>=': expression is always true` comes only when asked
+for, with `/w14296` or `/Wall`. Where else can the test that ends the loop go?
 
 @mine
 
@@ -784,8 +787,12 @@ A feature is Step 6's two numbers, a type and an offset. The header's `Require` 
 whether the GPU must have the feature.
 
 `kFeatureStructs`, in the given `Devices/FeatureStructs.hpp` (generated from Vulkan's registry), lists every feature
-structure: its type, its name, the extension or Vulkan version it comes from, its size, and its members, each an
-offset and a name.
+structure:
+
+- its type and its name
+- the extension or Vulkan version it comes from
+- its size
+- its members, each an offset and a name
 
 ```
 DeviceFeatureSet set;                                           // asks for graphics; nothing else
@@ -799,7 +806,7 @@ set.Require(&VkPhysicalDeviceVulkan12Features::shaderFloat16);  // features: [FE
 set.Require(&VkPhysicalDeviceFeatures::samplerAnisotropy);      // still 2 features; the first now required
 ```
 
-(92 and 44 are Step 6's table's; the types are shortened from `VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_...`.)
+(92 and 44 are from Step 6's table; the types are shortened from `VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_...`.)
 
 **The contract.** Each extension and feature is kept once: a required extension leaves the optional list, and a
 feature asked twice stays in its first place, required if either asking was. Each function returns the set.
@@ -824,14 +831,15 @@ set.AddFeature(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT, 21u, 
 ```
 
 `DescriptorIndexing` asks, with `Require`, for the six Vulkan 1.2 features a bindless table needs
-([Lesson 42](lesson:42): one array of every texture a shader may read, each picked by its number), in the order the
-header names them, so that none is forgotten. Asked twice, the set still holds six.
+([Lesson 42](lesson:42): one array of every texture a shader may read, each picked by its number). It asks in the
+header's order, so none is forgotten. Asked twice, the set still holds six.
 
 **Each asking function comes twice.** A `&` after a member function's brackets means it is called on a named set,
 and returns that set. A `&&` there means it is called on a set made in the same line,
-`DeviceFeatureSet{}.ComputeOperations()`, and returns it as one to move from: a set cannot be copied (it owns Step 17's
-structures), and [Lesson 37](lesson:37)'s `CreateDevice` takes it by value. ([Lesson 10, Step 3](lesson:10#step-3)
-teaches these *ref-qualifiers* in full.) The header gives the `&&` forms; each calls your `&` form.
+`DeviceFeatureSet{}.ComputeOperations()`. It returns the set as one to move from, since a set cannot be copied (it
+owns Step 17's structures) and [Lesson 37](lesson:37)'s `CreateDevice` takes it by value.
+([Lesson 10, Step 3](lesson:10#step-3) teaches these *ref-qualifiers* in full.) The header gives the `&&` forms; each
+calls your `&` form.
 
 @byhand
 Q: A `RequireExtension` that appends the name but leaves the optional list alone. After the trace's fourth line?
@@ -870,10 +878,10 @@ Before appending a feature, what must you look for among the requests already ke
 
 ## Step 17 · Naming a feature, and the structures that enable it {think sim=17} `static std::string NameOf(const FeatureRequest& request);   static FeatureStructures MakeStructures(std::span<const FeatureRequest> features);   void* Find(VkStructureType sType) const noexcept;   std::vector<void*> Pointers() const;`
 
-The rest of `DeviceFeatureSet.cpp`. `NameOf` gives a feature's name as a person reads it: Lesson 10 puts it into the
+The rest of `DeviceFeatureSet.cpp`. `NameOf` gives a feature's name as a person reads it. Lesson 10 puts it into the
 line that says what a GPU lacks, and "shaderFloat16 (Vulkan 1.2)" can be looked up where "feature 44 of type 51"
 cannot. `MakeStructures` makes the structures that turn a list of features on, and returns them in a
-`FeatureStructures`, which owns them. Here `set` is Step 16's first trace's.
+`FeatureStructures`, which owns them. Here `set` comes from Step 16's first trace.
 
 ```
 std::string first = DeviceFeatureSet::NameOf(set.Features()[0]);   // "samplerAnisotropy (Vulkan 1.0)"
@@ -894,9 +902,9 @@ void* none = made.Find(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);  
 `unknown feature`. `MakeStructures`: one zeroed structure per type, `sType` set, asked members `VK_TRUE`.
 
 A structure is made from bytes: the code knows it only by its type number, not as a C++ type. The table entry gives
-its size; that many zero bytes is a valid structure with every feature off, once its `sType` is written into it
-(through `VkBaseOutStructure`, as in Step 14). Turning a feature on is writing 4 bytes, a `VkBool32` holding `VK_TRUE`,
-at its offset.
+its size; that many zero bytes is a valid structure with every feature off, once its `sType` is written (through
+`VkBaseOutStructure`, as in Step 14). Turning a feature on is writing 4 bytes, a `VkBool32` holding `VK_TRUE`, at its
+offset.
 
 Further cases:
 
@@ -911,7 +919,7 @@ Further cases:
 Q: A version that makes a structure for every feature, not every type. The third row?
 A: 3 structures, two of them of the mesh-shader type: a type twice in one chain (Step 5).
 Q: A version that checks the type but not the offset. The last row?
-A: 1 structure, and its 4 bytes land at 21 to 24: three in `meshShader`, which now reads 256, and one in the member after it. At an offset past the structure's size it writes outside its block: measured with MSVC 19.51's AddressSanitizer, a request at offset 64 gave `heap-buffer-overflow`, a write of 4 bytes 24 bytes past the end of a 40-byte block (`renders/make.out`).
+A: 1 structure, and its 4 bytes land at 21 to 24: three in `meshShader`, which now reads 256, and one in the member after it. At an offset past the structure's size it writes outside its block. Measured with MSVC 19.51's AddressSanitizer, a request at offset 64 gave `heap-buffer-overflow`: a write of 4 bytes 24 bytes past the end of a 40-byte block (`renders/make.out`).
 Q: What does `NameOf` give for the mesh-shader type at offset 21? No test checks this one.
 A: "unknown feature": no member starts there. It follows from the contract.
 
@@ -1006,14 +1014,14 @@ The structures enable exactly what was asked, one per type, in the order asked |
 
 @box At work
 Deciding which devices a test suite may run on is this lesson's logic: requirements, a reason for every device left
-out, and the same choice every run. When a test is skipped on one machine and runs on another, the rejection text is
-what tells you whether that was right.
+out, and the same choice every run. When a test is skipped on one machine and runs on another, the rejection text
+tells you whether that was right.
 @end
 
 # Going deeper
 
 @details Why the score is an int, and the weights are what they are
-The score is a sum of whole numbers, a weight and whole GiB, so an `int` holds it exactly, and two devices tie only
+The score is a sum of whole numbers, a weight and whole GiB. So an `int` holds it exactly, and two devices tie only
 when their type and their whole GiB are the same: that is what Step 11's tie rule is about. Counted in fractions of a
 GiB, devices a few MiB apart would no longer tie, and the choice would turn on small differences. An `int` also has
 room: the weights are at most a million, far below its limit of 2,147,483,647.
@@ -1037,8 +1045,9 @@ marked repeatable (counted over the table), so the feature query has no such cas
 
 # Where this shows up next
 
-- [Lesson 10](lesson:10) builds the device: it describes every GPU, chooses with Steps 10 and 11, chains the
-  framework's feature structures with Steps 12 and 13 and yours in front of them with Step 14, and creates it. It also
+- [Lesson 10](lesson:10) builds the device. It describes every GPU and chooses with Steps 10 and 11. It chains the
+  framework's feature structures with Steps 12 and 13 and yours in front of them with Step 14, and creates the
+  device. It also
   asks a GPU what it lacks of a `DeviceFeatureSet`, naming each missing feature with Step 17's `NameOf`, and fills a
   builder from the set with Step 17's structures.
 - [Lesson 19](lesson:19) is about the subgroup operations a GPU may require; Step 10 is where a missing one becomes a

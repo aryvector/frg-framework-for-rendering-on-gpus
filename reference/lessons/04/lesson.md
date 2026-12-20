@@ -16,7 +16,8 @@ One fixit from Lesson 02, about ten minutes. Work out the cause before you open 
 A ramp across the picture, black at the left edge to full red at the right, exact at both ends, with no `if`, and the
 six checks in `shader-specs/lesson04.spec` passing.
 
-**Time:** about an hour and a half: ten minutes of warm-up, forty of reading with pictures, three short edits, then Step 12, a shader of your own.
+**Time:** about an hour and a half. Ten minutes of warm-up, forty of reading with pictures, three short edits, then
+Step 12, a shader of your own.
 
 @figure route
 
@@ -72,11 +73,11 @@ Four words declare the block:
 | `pc` | the name the code reads it by: `pc.u_resolution` |
 
 Its seven members are the ones `shadertool` writes, in the order it writes them. The shader finds each one by the byte
-it starts at, not by its name: `u_resolution` starts at byte 96, because `u_mvp` (a `mat4`: 16 floats, 64 bytes) and
+it starts at, not by its name. `u_resolution` starts at byte 96, because `u_mvp` (a `mat4`: 16 floats, 64 bytes) and
 two `vec4`s (16 bytes each) come first. So the shader declares every member up to the last one it reads, the unread
-ones before it included: declared alone, `u_resolution` would start at byte 0 and read the first two numbers of `u_mvp`. The
-members after it could be left out (measured: Step 10's shader without them passes all six checks); this lesson keeps
-the whole block, so every shader can start from the same one.
+ones before it included: declared alone, `u_resolution` would start at byte 0 and read the first two numbers of
+`u_mvp`. The members after it could be left out (measured: Step 10's shader without them passes all six checks); this
+lesson keeps the whole block, so every shader can start from the same one.
 
 `gl_FragCoord.xy` is a swizzle (Lesson 02, Step 4): the letters pick its first two components, x and y. Dividing a
 `vec2` by a `vec2` divides x by x and y by y: the pixel centred at (64.5, 192.5) gets `uv` (0.252, 0.752).
@@ -148,8 +149,8 @@ out_color = vec4(color, 1.0);
 
 This picture is square, and that hides a trap. A picture's aspect ratio is its width divided by its height: 2 for one
 128 pixels wide and 64 tall. There `uv` still runs from 0 to 1 both ways, so one unit of `uv` is 128 pixels across but
-64 down, and a circle in `uv` comes out twice as wide as it is tall (measured: 76 pixels across, 38 down). Measure in units that are the same both ways, from
-a centre given in those units too:
+64 down. So a circle in `uv` comes out twice as wide as it is tall (measured: 76 pixels across, 38 down). Measure in
+units that are the same both ways, from a centre given in those units too:
 
 ```
 float aspect = pc.u_resolution.x / pc.u_resolution.y;   // 2 for a 2:1 picture
@@ -157,9 +158,9 @@ uv.x *= aspect;                                         // one unit is the heigh
 float dist = distance(uv, vec2(0.5 * aspect, 0.5));     // the centre, in the same units
 ```
 
-Stretching `uv.x` alone is not enough: the centre `vec2(0.5, 0.5)` is still in the old units, a quarter of the way
-across (measured: the circle spans columns 13 to 50 of 128). Measured on a 128 by 64 picture against checks for a circle of radius 19 pixels in its middle: the stretch
-alone passes 1 of 4, the three lines above pass 4 of 4.
+Stretching `uv.x` alone is not enough. The centre `vec2(0.5, 0.5)` is still in the old units, a quarter of the way
+across (measured: the circle spans columns 13 to 50 of 128). Measured on a 128 by 64 picture against checks for a
+circle of radius 19 pixels in its middle: the stretch alone passes 1 of 4, the three lines above pass 4 of 4.
 
 ## Step 5 · The built-in functions worth knowing today {background}
 
@@ -184,13 +185,13 @@ GLSL into SPIR-V, a list of instructions every Vulkan driver reads ([Lesson 02, 
   has an instruction of its own, `OpDot`, so a ramp made with `dot` alone fails that check (measured).
 - The other forbids `OpBranchConditional`, the instruction an `if` usually compiles to (Step 2's does), as Lesson 02,
   Step 11's check did. The reason is [Lesson 02, Step 5](lesson:2#step-5): neighbouring pixels run as a group that
-  follows one stream of instructions, and when an `if` sends some one way and some the other, the group runs both
-  sides, one after the other. `step`, `smoothstep`, `clamp` and `mix` do what an `if` would, with no branch.
+  follows one stream of instructions. When an `if` sends some one way and some the other, the group runs both sides,
+  one after the other. `step`, `smoothstep`, `clamp` and `mix` do what an `if` would, with no branch.
 
 ## Step 6 · Where the first and last pixels are {background}
 
 `gl_FragCoord` is measured to the centre of each pixel. In a row 256 pixels wide the first centre is at 0.5 and the last
-at 255.5, so dividing by the width gives 0.002 at one end and 0.998 at the other: never 0, never 1. Each end falls
+at 255.5. So dividing by the width gives 0.002 at one end and 0.998 at the other: never 0, never 1. Each end falls
 short by 1/512 of the range. That is half a colour level (one of the 256 values a channel's byte holds, Lesson 02,
 Steps 7 and 9), too small to see. Four pixels wide, each end falls short by an eighth:
 
@@ -211,8 +212,10 @@ that shows pixel values:
 | `x / width` | 32, 96, 159, 223 |
 | `(x - 0.5) / (width - 1)` | 0, 85, 170, 255 |
 
-It matters wherever a coordinate looks something up: a gradient that must start at its first colour and end at its
-last, a table of four values that must be read at exactly its four entries.
+It matters wherever a coordinate looks something up:
+
+- a gradient that must start at its first colour and end at its last;
+- a table of four values that must be read at exactly its four entries.
 
 # Part 2 · Where the code goes
 
@@ -294,7 +297,7 @@ Step 6's second row, 0, 85, 170, 255: no check can see that part.
 
 @box At work
 Step 6 is a testing lesson as much as a shader one. When a bug is smaller than a test's tolerance, change the test's
-size or input until the bug is larger than the tolerance (four pixels, not 256), rather than tightening the tolerance
+size or input until the bug outgrows the tolerance (four pixels, not 256). Do that rather than tighten the tolerance
 until honest rounding fails too.
 @end
 
@@ -339,10 +342,12 @@ void main()
 }
 ```
 
-Measured with the checks (the maintainer's `turn/variants.py` and `turn/variants.out`, not in your copy): adding the
-two instead lights everything (outside the inner circle, or inside the outer, is every pixel) and fails six checks,
-the centre among them. `step` in place of `smoothstep` fails the two soft-edge checks and the `smoothstep` one; an `if`
-around the colour, the soft edges and the branch-free check.
+Measured with the checks (the maintainer's `turn/variants.py` and `turn/variants.out`, not in your copy):
+
+- Adding the two instead lights everything (outside the inner circle, or inside the outer, is every pixel) and fails
+  six checks, the centre among them.
+- `step` in place of `smoothstep` fails the two soft-edge checks and the `smoothstep` one.
+- An `if` around the colour fails the soft edges and the branch-free check.
 @end
 
 # Going deeper
@@ -378,11 +383,11 @@ everywhere: the largest red is 0.
 
 @details Where this page's measurements come from
 - The check results after Steps 8 to 10, and in the outcome, come from the simulation of those steps recorded on 3
-  November; Step 11's command, run on Windows on each step's shader, prints the same text and reads the same picture
+  November. Step 11's command, run on Windows on each step's shader, prints the same text and reads the same picture
   (`lessons/renders/04/make.out`).
 - The pictures of Steps 1 to 4 and 12, and the numbers of Steps 4, 6, 9 and 10, come from runs of `shadertool.bat` on
-  Windows 11, on the course's software GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`), with validation layer
-  1.4.357 loaded (the checking layer of Lesson 03, Step 6; Lesson 10 sets it up). They are in
+  Windows 11. The runs used the course's software GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`), with validation
+  layer 1.4.357 loaded (the checking layer of Lesson 03, Step 6; Lesson 10 sets it up). They are in
   `lessons/renders/04/make.out`, and in `claims.out` beside it for Step 1's shortened block, Step 5's `dot` ramp,
   Step 8's grey ramp and Step 10's `smoothstep` ramp. Step 12's check count and mistakes come from runs of the same
   tool, in the maintainer's `turn/variants.out`. The scripts that made them read the maintainer's files, so only their

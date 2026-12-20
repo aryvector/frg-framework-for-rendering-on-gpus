@@ -15,13 +15,13 @@ run it, work out by hand what their check computes for an offset near the larges
 # Before you start
 
 @outcome
-A reader for SPIR-V, the compiled form of every shader. From a module's words it finds which stage the shader is, what
-it reads from the stage before it and writes for the next, which buffers and images it expects and where, and how
-large its push-constant block is. Then a check that two stages agree, which names the location where they do not. No
-GPU is needed: the tests run on SPIR-V words, or on facts written by hand.
+A reader for SPIR-V, the compiled form of every shader. From a module's words it finds the shader's stage, and what it
+reads from the stage before it and writes for the next. It finds which buffers and images it expects and where, and
+how large its push-constant block is. Then a check that two stages agree, which names the location where they do not.
+No GPU is needed: the tests run on SPIR-V words, or on facts written by hand.
 
-**Time:** about three hours, in two sittings: the warm-up and Steps 1 to 10 (the format, then cutting it into
-instructions and reading strings), then Steps 11 to 16 (facts, sizes, descriptors, the reflection itself, the stage
+**Time:** about three hours, in two sittings. First the warm-up and Steps 1 to 10 (the format, then cutting it into
+instructions and reading strings). Then Steps 11 to 16 (facts, sizes, descriptors, the reflection itself, the stage
 check). Step 10 is a good place to stop.
 
 @figure route
@@ -33,9 +33,10 @@ check). Step 10 is a good place to stop.
 ## Step 1 · Two descriptions of the same bytes {background}
 
 Lesson 04 met a push-constant block: a small block of numbers a program hands to a draw directly, without a buffer. The
-shader declares it, as `layout(push_constant) uniform PC { ... } pc;`, with its members up to the last one it reads,
-in order, because it finds each by the byte it starts at, not by its name ([Lesson 04, Step 1](lesson:4#step-1)). The program fills the same bytes from a C++ struct. So the block
-is described twice, and nothing connects the two descriptions:
+shader declares it as `layout(push_constant) uniform PC { ... } pc;`, its members in order up to the last one it
+reads. It needs that order because it finds each by the byte it starts at, not by its name
+([Lesson 04, Step 1](lesson:4#step-1)). The program fills the same bytes from a C++ struct. So the block is described
+twice, and nothing connects the two descriptions:
 
 @figure drift
 
@@ -43,7 +44,7 @@ The same is true of everything a shader expects from outside: the values the sta
 images it reads, and the numbers each is found by. Written twice, they drift apart the first time one side changes.
 
 For the C++ struct against the GLSL block, nothing reports the drift. For the rest, the validation layer does, when it
-is on: Khronos's checking layer between your program and the driver ([Lesson 10, Step 5](lesson:10#step-5)), which
+is on: Khronos's checking layer between your program and the driver ([Lesson 10, Step 5](lesson:10#step-5)). It
 reports each broken rule of the specification by its VUID, the rule's name ([Lesson 03, Step 6](lesson:3#step-6)). It
 is off in a release build. It reports as a *pipeline* is made: the Vulkan object that holds a draw's shaders and
 settings, which Lesson 02, Step 6 named (Lesson 21 builds one).
@@ -109,7 +110,7 @@ The file may come from anywhere, damaged or made by hand, so two counts cannot b
 
 A count that fits can still be too small for its opcode: an OpName of one word has no id and no name. The walk does not
 know what each opcode needs, so it keeps such an instruction. Whatever reads an instruction's operands later checks its
-length first, and skips an instruction that is too short (Step 11).
+length first, and skips one that is too short (Step 11).
 
 ## Step 4 · The entry point: a string, then a stage {background}
 
@@ -183,10 +184,16 @@ answers questions, each a lookup:
 ## Step 6 · Sizes, and the push block {background}
 
 A pipeline must be told how many bytes of push constants its shaders read (Lesson 21), so the reader works out the
-block's size from its type. Types are built from smaller types: an int or a float has a width in bits; a vector is a
-component type and a count; a matrix is a column type and a column count (a `mat3` is three `vec3` columns); an array
-is an element type and a length; a struct is its members. The compiler decorates each member of a block with its
-*Offset*, the byte it starts at, and the size is where the furthest member ends:
+block's size from its type. Types are built from smaller types:
+
+- an int or a float has a width in bits;
+- a vector is a component type and a count;
+- a matrix is a column type and a column count (a `mat3` is three `vec3` columns);
+- an array is an element type and a length;
+- a struct is its members.
+
+The compiler decorates each member of a block with its *Offset*, the byte it starts at, and the size is where the
+furthest member ends:
 
 @figure block
 
@@ -260,8 +267,8 @@ it works on instructions known to fit inside the module.
 It returns a `Result` (Lesson 10): the value, or an `Error` saying why there is none. `HasValue()` asks which,
 `Value()` gives the value, and `GetError().Code()` the error's code. A `Result` is made from an `Error` of a code and
 a message, as in `Result<int> bad{Error{ErrorCode::OutOfMemory, "no memory left"}};`
-([Lesson 10, Step 2](lesson:10#step-2)), and that constructor is not `explicit`: a function whose result is a `Result`
-can simply `return` an `Error`.
+([Lesson 10, Step 2](lesson:10#step-2)). That constructor is not `explicit`: a function whose result is a `Result` can
+`return` an `Error`.
 
 An instruction is a `SpirvInstruction`: its opcode, and `words`, a `std::span` over its words in the module (a [[view]] of
 them, not a copy).
@@ -402,9 +409,13 @@ SpirvFacts facts = GatherSpirvFacts(split.Value());
 **The contract.** Each instruction of the table below that has the words it needs, kept by id; the stage from the
 execution model (Step 4); LocalSize's sizes, or LocalSizeId's constants, 1 for a missing one. Nothing fails.
 
-What a module does not say stays at the value a new `SpirvFacts` starts with. The instructions it keeps, their operands
-by word number (word 0 is always the count and opcode), the fewest words each must have (Step 3), what the compute
-module has, and what goes in the facts:
+What a module does not say stays at the value a new `SpirvFacts` starts with. The instructions it keeps, with:
+
+- their operands by word number (word 0 is always the count and opcode);
+- the fewest words each must have (Step 3);
+- what the compute module has;
+- what goes in the facts.
+
 
 | The instruction, and its words | Fewest words | In the compute module (`spirv-dis`) | In the facts |
 |---|---|---|---|
@@ -419,7 +430,7 @@ module has, and what goes in the facts:
 | OpVariable (59): 1 its pointer type, 2 the id, 3 the storage class | 4 | `%19 = OpVariable %18 StorageBuffer` | a `SpirvVariable` of 18, 19 and 12 |
 | a type, opcode 19 to 32, or 5341: 1 the id, then its operands | 2 | `%9 = OpTypeVector %6 3` (opcode 23) | `types[9]` is opcode 23, operands 6, 3 |
 
-`spirv-dis` writes a result id first, before the `=`; in the words it is where the table says. An OpMemberDecorate
+`spirv-dis` writes a result id before the `=`; in the words it is where the table says. An OpMemberDecorate
 other than Offset and MatrixStride (7, which goes in `memberMatrixStrides` the same way) is not kept, and neither is
 any other instruction.
 
@@ -430,8 +441,9 @@ type of the scene a ray query reads ([Lesson 125](lesson:125)), and has no opera
 Further cases. The fragment and vertex modules give `ShaderStage::Fragment` and `ShaderStage::Vertex`. Only 4 and 5
 are told apart by the tests: a new `SpirvFacts` already says `ShaderStage::Vertex`, so model 0, like the rest of Step
 4's table, is checked only by reading it. An answer with no `case 0` passes all 37 tests, and the vertex module still
-comes out Vertex; it shows only when another entry point came first, whose stage is then kept (run in this lesson's
-traces). RayGeneration and Miss swapped, or an unknown model taken as Vertex, pass every test too (measured). Step 5's LocalSizeId, in a module of its own:
+comes out Vertex. The gap shows only when another entry point came first: its stage is then kept (run in this lesson's
+traces). RayGeneration and Miss swapped, or an unknown model taken as Vertex, pass every test too (measured). Step 5's
+LocalSizeId, in a module of its own:
 
 ```
 std::vector<uint32_t> module = {
@@ -532,7 +544,8 @@ call is: 0 from outside, each part asked with `depth + 1`, and past 32 the answe
 and a matrix of themselves each size 0.
 
 The limit must stop no real type. The tests size a push block `{ float x; C c; }`, where `C` holds a struct that holds a
-struct that holds a `vec4`, as glslang lays it out: `c` at Offset 16, so 32 bytes, its deepest float five levels down.
+struct that holds a `vec4`. In glslang's layout, `c` is at Offset 16, so 32 bytes, its deepest float five levels
+down.
 
 @byhand
 Q: A version whose depth limit is 2. What is that push block's size?
@@ -592,8 +605,14 @@ glslangValidator (`-V --target-env vulkan1.3`), and reflected with this lesson's
 Without their `rgba8`, the two image rows do not compile, and neither does the subpass input without its
 `input_attachment_index`.
 
-In SPIR-V, an image is OpTypeImage (25), whose operands after its id are the sampled type, *Dim* (1 is 2D, 5 Buffer, 6
-SubpassData), Depth, Arrayed, MS, *Sampled* (1: read with a sampler; 2: read and written without one) and the format.
+In SPIR-V, an image is OpTypeImage (25). Its operands after its id are:
+
+- the sampled type;
+- *Dim* (1 is 2D, 5 Buffer, 6 SubpassData);
+- Depth, Arrayed, MS;
+- *Sampled* (1: read with a sampler; 2: read and written without one);
+- the format.
+
 OpTypeSampledImage (27) is an image with its sampler; OpTypeSampler is 26.
 
 ```
@@ -655,9 +674,9 @@ A `case` that declares variables needs its body in braces. Which case declares t
 
 `ReflectSpirv` is the function the rest of FRG calls: Steps 9 to 13 in one, from a module's words to a
 `ReflectionResult` (the header). It first cuts the module and gathers its facts. `FRG_TRY(declaration, expression)`
-([Lesson 10, Step 6](lesson:10#step-6)) declares your variable with the expression's value when it succeeds, and
-otherwise returns its error from the function at once: a damaged module reaches the caller as its error, not as an
-empty interface that looks like a shader with no inputs.
+([Lesson 10, Step 6](lesson:10#step-6)) declares your variable with the expression's value when it succeeds,
+and otherwise returns its error from the function at once. So a damaged module reaches the caller as its error, not as
+an empty interface that looks like a shader with no inputs.
 
 ```
 Result<ReflectionResult> r = ReflectSpirv(spv17::kCompute);
@@ -675,9 +694,9 @@ outputs by location.
 
 ### Each variable, by its storage class
 
-A variable's type is always a pointer: an OpTypePointer (32), whose operands are a storage class and the type it points
-to (Step 5's figure: `%18` points to `%17`). What the variable holds is that pointed-to type. Then its storage class
-(Step 7) says what it is. The fragment shader of the tests declares nine variables, in this order:
+A variable's type is always a pointer, an OpTypePointer (32). Its operands are a storage class and the type it points
+to (in Step 5's figure, `%18` points to `%17`). What the variable holds is that pointed-to type. Then its storage
+class (Step 7) says what it is. The fragment shader of the tests declares nine variables, in this order:
 
 | Variable | Storage class, and its type | It becomes | Why |
 |---|---|---|---|
@@ -783,10 +802,10 @@ Further cases:
 | a `vec4` written and a `vec2` read, at location 3 | one, naming location 3: the widths must be equal |
 | no outputs, one input at location 7 | one, naming location 7 |
 
-The widths must be equal, not "at least as wide": an output wider than its input is allowed only when the device enables
-the `maintenance4` feature (core in Vulkan 1.3, but still a feature to enable). This check does not know which device it
-is for, so it asks for the rule that holds on every one. The rest of each message is yours: the tests look only for
-`location N`.
+The widths must be equal, not "at least as wide". An output wider than its input is allowed only when the device
+enables the `maintenance4` feature (core in Vulkan 1.3, but still a feature to enable). This check does not know which
+device it is for, so it asks for the rule that holds on every one. The rest of each message is yours: the tests look
+only for `location N`.
 
 @byhand
 Q: A version that loops over the producer's outputs and looks for an input at each. Which locations does it report in the trace?
@@ -818,9 +837,9 @@ A pipeline [[layout]] that disagrees with a shader's resources is reported the s
 
 @terminal renders/make.out 130-144
 
-The same program, its messenger now returning `VK_TRUE`, as the messenger the GPU tests add from Lesson 11 on does
-(this lesson's tests use no GPU): for every case the layer
-reports, layer 1.4.357 stops the call itself, and no pipeline is made (this run prints only each message's VUID):
+Below, the same program's messenger now returns `VK_TRUE`, as the messenger the GPU tests add from Lesson 11 on does
+(this lesson's tests use no GPU). For every case the layer reports, layer 1.4.357 stops the call itself, and no
+pipeline is made. This run prints only each message's VUID:
 
 @terminal renders/make.out 153-172
 @end
@@ -888,32 +907,37 @@ An output nothing consumes is not an error | only inputs looked at
 @box At work
 A reflection is only as trustworthy as the module it reads. Engines reflect the SPIR-V they actually load, never a
 cached description written beside it, for the same reason this lesson exists: two descriptions drift. When a pipeline
-fails to create with a [[layout]] error, or a shader reads zeros, the first question is what reflection says the shader
-expects, and the second is what the C++ side provided; a mismatch between the two is usually the whole bug.
+fails to create with a [[layout]] error, or a shader reads zeros, first ask what reflection says the shader expects,
+then what the C++ side provided. A mismatch between the two is usually the whole bug.
 @end
 
 # Going deeper
 
 @details Why a hand-written reader and not a library
 SPIRV-Reflect and SPIRV-Cross are the usual libraries, and an engine would use one. Writing the reader once is how the
-format stops being opaque: after this lesson, `spirv-dis` output is something you can read, and Lesson 20, which reads
-what the driver made of a shader, starts from there. The reader is also a parser of input you did not write, and every
+format stops being opaque. After this lesson you can read `spirv-dis` output, and Lesson 20, which reads what the
+driver made of a shader, starts from there. The reader is also a parser of input you did not write, and every
 rule it follows (check the header, distrust the counts, never read past an end) applies to any binary format.
 @end
 
 @details Where this reader stops
 The libraries handle much more of the format. This one [[handles]] what the course's shaders use, and its header lists
-where it stops: row-major matrices (a member decorated RowMajor is sized as column-major, GLSL's default), pointers
-into buffers ([Lesson 75](lesson:75): 8 bytes in a block, 0 here), per-vertex arrays of geometry, tessellation and mesh stages,
-interface blocks, packed components, arrays of arrays, and more than one entry point in a module (the last one's stage
-and name are kept, and every resource of the module is reflected, whichever entry point uses it). Two entries with equal
-keys, the same set and binding or the same location, can come out in either order: `std::sort` does not keep ties as
-they were; `std::stable_sort` would.
+where it stops:
+
+- row-major matrices (a member decorated RowMajor is sized as column-major, GLSL's default);
+- pointers into buffers ([Lesson 75](lesson:75): 8 bytes in a block, 0 here);
+- per-vertex arrays of geometry, tessellation and mesh stages;
+- interface blocks, packed components, arrays of arrays;
+- more than one entry point in a module (the last one's stage and name are kept, and every resource of the module is
+  reflected, whichever entry point uses it).
+
+Two entries with equal keys, the same set and binding or the same location, can come out in either order:
+`std::sort` does not keep ties as they were; `std::stable_sort` would.
 @end
 
 @details Where BufferBlock went
 The StorageBuffer storage class came with the [[extension]] SPV_KHR_storage_buffer_storage_class and became core in SPIR-V
-1.3. One storage buffer, compiled by glslang (`renders/bufferblock.py`): for Vulkan 1.0 it writes BufferBlock and the
+1.3. Here glslang compiles one storage buffer (`renders/bufferblock.py`). For Vulkan 1.0 it writes BufferBlock and the
 Uniform class, for Vulkan 1.3 Block and StorageBuffer:
 
 @terminal renders/bufferblock.out 5-12

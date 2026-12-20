@@ -15,10 +15,10 @@ before you look for the line.
 
 @outcome
 A sphere lit the way games lit things for decades: a little light everywhere, a matte part that follows the angle to
-the light, and a small white highlight, each one line of shader whose physics you can say. The ten checks in
+the light, and a small white highlight. Each is one shader line whose physics you can say. The ten checks in
 `shader-specs/lesson09.spec` passing.
 
-**Time:** about an hour and three quarters: ten minutes of warm-up, forty-five of reading with pictures, then six
+**Time:** about an hour and three quarters. Ten minutes of warm-up, forty-five of reading with pictures, then six
 questions and one shader of your own, with no lines given.
 
 @figure route
@@ -123,9 +123,9 @@ the blend is never shorter than 0.9988, and no pixel changes by more than 12 lev
 is why the checks draw the low-poly sphere.
 
 @details Deeper: which pixel this page calls the highlight's centre
-Pixel (152, 109), the one the checks read. Measured, it is in the highlight's bright middle and not at its very peak:
-the highlight term alone is 0.855 there, its brightest pixel is (150, 104), 5.4 pixels away, and the blended normal at
-(152, 109) is 0.9761 long.
+Pixel (152, 109), the one the checks read. Measured, it is in the highlight's bright middle, not at its very peak.
+The highlight term alone is 0.855 there, and its brightest pixel is (150, 104), 5.4 pixels away. The blended normal
+at (152, 109) is 0.9761 long.
 @end
 
 ## Step 5 · What arrives in this lesson's shader {background}
@@ -236,7 +236,7 @@ Steps 2 and 3 gave `max(0, N · L)` and `pow(..., 32)`. The rest, part by part:
   (1, 1, 1), so multiplying by it changes nothing, and it is left out.
 - **`max(0, ...)` inside the `pow`**: where the normal turns away from `H`, `N · H` is negative, and `pow` of a
   negative number is undefined in GLSL. The `max` makes it 0 first.
-- **`+`, not `×`**: the highlight is the light itself, [[reflected]]: white on a red [[surface]].
+- **`+`, not `×`**: the highlight is the [[reflected]] light itself, white on a red [[surface]].
 
 ## Step 8 · Work it with numbers {think}
 
@@ -348,18 +348,18 @@ void main()
 }
 ```
 
-The mistakes the checks were measured against, each made in this answer alone, on the course's software GPU
-(lavapipe) with validation layer 1.4.357 loaded (the maintainer's runs, kept out of your copy because each holds the
-answer with one change):
+The checks were measured against the mistakes below, each made in this answer alone. The runs used the course's
+software GPU (lavapipe) with validation layer 1.4.357 loaded. They are the maintainer's, kept out of your copy because
+each holds the answer with one change.
 
 - **`N` left unnormalised**: the highlight's centre, pixel (152, 109), comes out rgb(255, 168, 168), pink, not white.
 - **`L` the wrong way round**, `v_world - pc.u_light.xyz`: the side facing away is lit, and the lit side dark.
 - **`L` left unnormalised**: it is 4.4 to 6.4 long, so the lit side's pixel, (147, 77), and the rim's come out white.
-- **`H` not normalised**: `L + V` is longer than 1, so `N · H` passes 1 and the highlight floods out: the lit side's
+- **`H` not normalised**: `L + V` is longer than 1, so `N · H` passes 1 and the highlight floods out. The lit side's
   pixel, (147, 77), and the rim's come out white.
 - **no `max` on the diffuse**: the side facing away, pixel (100, 174), turns black, darker than the ambient alone.
 - **no `max` inside the `pow`**: on the course's GPU the dark edge, pixel (82, 163), turns black. A `max` around the
-  `pow` instead draws the same picture as the answer on this GPU (measured), so no check can see it; it is still
+  `pow` instead draws the same picture as the answer on this GPU (measured), so no check can see it. It is still
   wrong, because it clamps a result that is already undefined.
 - **exponent 24 or 40**: the rim, pixel (163, 106), is rgb(255, 200, 200) or rgb(255, 153, 153), where 32 gives
   rgb(255, 174, 174).
@@ -398,29 +398,39 @@ cannot fail proves nothing.
 @end
 
 @details Deeper: what was measured, and on what
-The measurements of Steps 4 and 5, of Step 10's table and of Going deeper are in `lessons/renders/09/make.out`, run
-with `shadertool` on Windows 11, on Mesa's software GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`, which reports
-Vulkan 1.4.318), and validation layer 1.4.357 loaded. The rest (the camera's and the light's positions, that the
-sphere's normal is its point, that `v_uv` and the block's last four members may be left out, the compiled shader's
-instructions, and the page's commands) are in `lessons/renders/09/claims.out`. The scripts and shaders that made them
+The measurements of Steps 4 and 5, of Step 10's table and of Going deeper are in `lessons/renders/09/make.out`. They
+were run with `shadertool` on Windows 11, on Mesa's software GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`,
+which reports Vulkan 1.4.318), with validation layer 1.4.357 loaded. The rest are in `lessons/renders/09/claims.out`:
+
+- the camera's and the light's positions;
+- that the sphere's normal is its point;
+- that `v_uv` and the block's last four members may be left out;
+- the compiled shader's instructions;
+- the page's commands.
+
+The scripts and shaders that made them
 read this lesson's answer, so they are kept out of your copy; their outputs are not.
 @end
 
 # Going deeper
 
 @details Why ambient is a constant here, and what replaces it
-Real light from everywhere is the light the rest of the scene bounces back, and it is not the same in every direction:
-in a room with sun on the floor, the floor sends far more light up to the ceiling than the ceiling sends down. A
+Real light from everywhere is the light the rest of the scene bounces back. It is not the same in every direction.
+In a room with sun on the floor, the floor sends far more light up to the ceiling than the ceiling sends down. A
 constant is the cheapest stand-in. Lesson 40 replaces it with light gathered from an image of the surroundings.
 @end
 
 @details Phong's version, and why Blinn's is the one games used
 Phong's original specular term [[reflects]] `L` about the normal, `R = reflect(-L, N)`, and uses `dot(R, V)`. Blinn's
-halfway vector gives nearly the same spot with different exponents, and for a light and a camera far away, `H` is the
+halfway vector gives nearly the same spot with different exponents. For a light and a camera far away, `H` is the
 same for every pixel, so it could be computed once instead of a `reflect` per pixel. At the same exponent, Blinn's spot
 is broader than Phong's; matching them takes three to four times the exponent. Measured on this sphere, counting the
-pixels where the highlight is at least half its peak: Blinn with 32 gives 393, Phong with 32 only 118, Phong with 10
-gives 375 and Phong with 8 gives 466.
+pixels where the highlight is at least half its peak:
+
+- Blinn with 32 gives 393;
+- Phong with 32 only 118;
+- Phong with 10 gives 375;
+- Phong with 8 gives 466.
 @end
 
 # Where this shows up next

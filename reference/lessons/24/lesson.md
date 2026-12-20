@@ -73,9 +73,9 @@ when -w <= x <= w, -w <= y <= w and 0 <= z <= w.
 
 @figure volume
 
-Each of the six inequalities (two in each of the three) is one **plane**: x = -w is the left plane, x = w the right, y = -w the top,
-y = w the bottom. z = 0 is the **near plane**, nearest the camera, and z = w the **far plane**. A position exactly on a
-plane is inside.
+The six inequalities (two in each of the three) are one **plane** each: x = -w is the left plane, x = w the right,
+y = -w the top, y = w the bottom. The **near plane**, z = 0, is nearest the camera; the **far plane** is z = w. A
+position exactly on a plane is inside.
 
 **Four positions, by numbers:**
 
@@ -102,7 +102,7 @@ and (0.5, -0.5, 0.5, 1). The course's GPU:
 
 @terminal renders/make.out 138-154
 
-It runs from row 4 down to the bottom, widening as it goes. Divide first and see what goes wrong: follow the edge
+It runs from row 4 down to the bottom, widening as it goes. Divide first and see what goes wrong. Follow the edge
 from the second vertex to the third, s of the way along, each point divided by its own w:
 
 | s | y | w | y / w |
@@ -129,7 +129,7 @@ its polygons with the GPU's pictures of these triangles, away from their edges.
 
 @details Deeper: the specification's words for the new vertex
 The specification (Vulkan-Docs 1.4.357, the version this page cites throughout, "Primitive Clipping") gives the new
-point of a clipped line segment as P = t P1 + (1 - t) P2, and clips a polygon one half-space at a time with the same t.
+point of a clipped line segment as P = t P1 + (1 - t) P2. It clips a polygon one half-space at a time with the same t.
 Step 13 writes the same point as a + t (b - a): its t runs from a to b, which is the specification's rule with t and
 1 - t swapped.
 @end
@@ -146,7 +146,7 @@ Inside the canvas it is exactly the triangle's own shape there, its upper-left h
 there.
 
 What a program can get wrong is the viewport itself (Step 5): its corners must stay within the device's
-`viewportBoundsRange`, and its size within `maxViewportDimensions`. The course's GPU's:
+`viewportBoundsRange`, and its size within `maxViewportDimensions`. On the course's GPU:
 
 @terminal renders/make.out 1-3
 
@@ -172,12 +172,17 @@ From normalised device coordinates (x_d, y_d, z_d) to the framebuffer, the pictu
 - y_f = (height / 2) y_d + y + height / 2
 - z_f = minDepth + (maxDepth - minDepth) z_d
 
-Step 1's vertex, through a viewport at (0, 0), 16 by 16, depth 0 to 1: x_f = 8 × 0.5 + 0 + 8 = 12, y_f = 8 × (-0.5) +
-0 + 8 = 4, z_f = 0.5. Pixel 12 of 16 across, 4 down, at depth 0.5.
+Step 1's vertex, through a viewport at (0, 0), 16 by 16, depth 0 to 1:
+
+- x_f = 8 × 0.5 + 0 + 8 = 12
+- y_f = 8 × (-0.5) + 0 + 8 = 4
+- z_f = 0.5
+
+Pixel 12 of 16 across, 4 down, at depth 0.5.
 
 A **depth image** holds one number per pixel: the z_f of what was drawn there (Lesson 21, Step 19's depth test reads
 it). Two triangles whose depth runs from -0.5 at the left edge to 1.5 at the right, read back along row 8 (0.500 is the
-clear value: nothing drawn):
+clear value, nothing drawn):
 
 @terminal renders/make.out 4-23
 
@@ -188,8 +193,9 @@ depths into it:
 
 `minDepth` may be larger than `maxDepth`: a range from 1 to 0 turns the depths round (Step 6 shows one).
 
-A negative height turns the picture over. With y at the bottom edge (y = 16) and a height of -16, Step 1's vertex,
-y_d = -0.5, lands at (-8) × (-0.5) + 16 - 8 = 12: 4 rows from the bottom. A triangle in the top half, with the usual viewport and with the flipped one:
+A negative height turns the picture over. Take y at the bottom edge (y = 16) and a height of -16. Step 1's vertex,
+y_d = -0.5, lands at (-8) × (-0.5) + 16 - 8 = 12, 4 rows from the bottom. A triangle in the top half, with the usual
+viewport and with the flipped one:
 
 @terminal renders/make.out 36-69
 
@@ -204,14 +210,14 @@ time the viewport maps it.
 
 ## Step 6 · Depth clamp {background}
 
-**What it is for.** A shadow map is a depth image drawn from a light's point of [[view]]: a [[surface]] farther from the light
-than the depth stored there is in shadow (Lesson 25 meets them again, with depth bias). An object between the light and
-the near plane would be clipped away and cast no shadow at all.
+**What it is for.** A shadow map is a depth image drawn from a light's point of [[view]]. A [[surface]] farther from the
+light than the depth stored there is in shadow (Lesson 25 meets them again, with depth bias). An object between the
+light and the near plane would be clipped away and cast no shadow.
 
 With
 {{depth clamp|depth-clamp|depth clamp|A pipeline setting that turns off clipping at the near and far planes and instead clamps each fragment's depth to the viewport's depth range.}}
-on, nothing is cut at the near or far plane (the side planes still cut), and the depth of each fragment (each pixel
-it covers, Lesson 02) is clamped to the viewport's depth range instead. Lesson 21, Step 17's
+on, nothing is cut at the near or far plane (the side planes still cut). Instead, the depth of each fragment (each
+pixel it covers, Lesson 02) is clamped to the viewport's depth range. Lesson 21, Step 17's
 `GraphicsPipelineBuilder::SetDepthClamp` turns it on in a pipeline. Step 5's ramp:
 
 @figure clamp
@@ -272,8 +278,8 @@ off. Depth clamp's pipeline is made by hand, past `Build`; the two shaders go th
 @terminal renders/make.out 189-200
 
 The course's GPU made each pipeline; with a rule broken, the specification does not say what a driver does. The
-validation layer (Lesson 10, Step 5: it checks every call against the specification's rules; 1.4.357) names each rule
-broken: depth clamp's, and the distances' (`pCode-08740`: the shader uses a SPIR-V capability the device has not
+validation layer (Lesson 10, Step 5; 1.4.357) checks every call against the specification's rules. It names each rule
+broken: depth clamp's, and the distances' (`pCode-08740`, a shader using a SPIR-V capability the device has not
 enabled). This lesson makes `Build` refuse depth clamp, with the fix in the message (the last three lines).
 
 | File | What goes in it | Steps |
@@ -291,7 +297,7 @@ Run `TestEngine.bat 24` before writing anything. Sixteen tests wait for the nine
 @terminal sim/step-0.txt 4-11
 
 Two fail rather than wait: Lesson 23's `MissingDeviceFeatures` and `Build` are yours already, and neither knows depth
-clamp. The second shows the tests' messenger at work: the layer's report stops the call, and no pipeline is made:
+clamp. The second shows the tests' messenger at work. The layer's report stops the call, and no pipeline is made:
 
 @terminal sim/step-0.txt 26-40
 
@@ -309,10 +315,11 @@ Three setters on Lesson 06's `DeviceBuilder`, the same shape as Lesson 23, Step 
 your `frg/src/Devices/Device.cpp`.
 
 The table is Lesson 23, Step 10's: Vulkan 1.0's features, one row each. A row names its feature three times: as a field
-of FRG's `DeviceFeatures`, as a field of Vulkan's `VkPhysicalDeviceFeatures` (each through a pointer to a member: which
-field, of any such object), and as text for a message. Four small functions, in my code `Lacking10`, `Wanted10`,
-`AnyWanted10` and `Report10`, walk the rows: for each, `Create` refuses a GPU that lacks it, turns it on, and reports it
-in `EnabledFeatures`. A feature with a row reaches the device; one without a row does not. Lesson 23's table:
+of FRG's `DeviceFeatures`, as a field of Vulkan's `VkPhysicalDeviceFeatures`, and as text for a message. Each field is
+named through a pointer to a member: which field, of any such object. Four small functions, in my code `Lacking10`,
+`Wanted10`, `AnyWanted10` and `Report10`, walk the rows: for each, `Create` refuses a GPU that lacks it, turns it on,
+and reports it in `EnabledFeatures`. A feature with a row reaches the device; one without a row does not. Lesson 23's
+table:
 
 ```
 struct Feature10
@@ -595,9 +602,9 @@ An OpenGL clipper's near plane is w + z (its z starts at -w): wrong for Vulkan.
 
 ### One edge, one plane, by numbers
 
-The edge from a = (0, 0, 0.5, 1) to b = (3, 0, 0.5, 1), and the right plane: d(a) = 1, d(b) = 1 - 3 = -2. d changes
-evenly along the edge, so it is 0 at t = d(a) / (d(a) - d(b)) = 1/3 of the way. The new vertex is a + t (b - a) =
-(1, 0, 0.5, 1), on the plane x = w. w is mixed too: from (0, 0, 0.5, 1) to (4, 0, 0.5, 3), t is 1/2, and the new
+The edge from a = (0, 0, 0.5, 1) to b = (3, 0, 0.5, 1), and the right plane: d(a) = 1, d(b) = 1 - 3 = -2. Along the
+edge d changes evenly, so it is 0 at t = d(a) / (d(a) - d(b)) = 1/3 of the way. The new vertex is a + t (b - a) =
+(1, 0, 0.5, 1), on the plane x = w. Its w is mixed too: from (0, 0, 0.5, 1) to (4, 0, 0.5, 3), t is 1/2, and the new
 vertex is (2, 0, 0.5, 2).
 
 @figure cut
@@ -617,9 +624,9 @@ std::vector<ClipPosition> whole = ClipPolygon(triangle, false);
                                         // whole: the 3 vertices as they were: no near plane
 ```
 
-**The contract.** Returns the polygon's part inside the view volume, its vertices in order: the vertices inside (on a
-plane counts), and a new vertex wherever an edge crosses a plane, at a + t (b - a). Empty when nothing is inside; with
-`depthClip` false, only the four side planes cut.
+**The contract.** Returns the polygon's part inside the view volume, its vertices in order. They are the vertices
+inside (on a plane counts), and a new vertex wherever an edge crosses a plane, at a + t (b - a). Empty when nothing is
+inside; with `depthClip` false, only the four side planes cut.
 
 Further cases:
 
@@ -634,11 +641,10 @@ Further cases:
 | Step 3's triangle with a vertex behind the viewer | 4 to 6 vertices, every w above 0: the two in front, and the picture's two lower corners |
 
 Worked exactly, each lower corner comes once: 4 vertices. My code gives 6, each corner twice, a few hundred-millionths
-apart. Each corner is made by a side plane's pass; in floats it comes out a hair inside the bottom plane, y = w, not on
-it, so at the bottom plane's pass the edge from it strictly crosses, and the strict test of the By-hand questions below
-makes it again. Your code
-may round otherwise: 4, 5 or 6 are all right. The test asks only that every vertex has w above 0 and lies in the view
-volume, to within a float's rounding.
+apart. Each corner is made by a side plane's pass. In floats it comes out a hair inside the bottom plane, y = w, not on
+it. So at the bottom plane's pass the edge from it strictly crosses, and the strict test of the By-hand questions below
+makes it again. Your code may round otherwise: 4, 5 or 6 are all right. The test asks only that every vertex has w
+above 0 and lies in the view volume, to within a float's rounding.
 
 @byhand
 Q: A version whose near plane is OpenGL's, w + z. What does `cut` hold in the trace?
@@ -721,7 +727,7 @@ yours. An empty list when it breaks none.
 
 With a negative height (Step 5), either y or y + height can be the lower edge. Depth outside 0 to 1 needs
 `VK_EXT_depth_range_unrestricted`, which FRG does not enable. Further cases, each an empty list: depth 1 to 0;
-`FlippedViewport(1920, 1080)`; and, on the course's GPU's limits, that and the 16 by 16 canvas.
+`FlippedViewport(1920, 1080)`; and, on the course's GPU limits, that and the 16 by 16 canvas.
 
 @byhand
 Q: The width check written as "the width is at most 0". What does a NaN width give?
@@ -794,22 +800,22 @@ vertices to 1/256 of a pixel (`subPixelPrecisionBits` 8, Step 4) and its rule fo
 Lesson 25's.
 
 @details Deeper: how the tests themselves were tested
-Of 38 small changes to the reference engine's code for this lesson, each a mistake a learner could make (the near plane at
-z <= 0, a NaN width let through, a negative height refused, the closing edge left out, a feature's row left out ...),
-35 are caught by these tests (`renders/mutations.py`, `renders/mutations.out`). The 3 that pass are the ones the steps
-call "checked only by reading". Two of the 35, a distance feature's row left out, are caught only through the
-validation layer's report: with layer 1.4.357 they are caught (`renders/mutations-rows.out`), and with no layer they
-pass (`renders/mutations-nolayer.out`). All of it ran on lavapipe; no hardware GPU was tried.
+Each of 38 small changes to the reference engine's code for this lesson is a mistake a learner could make. Among them
+are the near plane at z <= 0, a NaN width let through, a negative height refused, the closing edge left out and a
+feature's row left out. These tests catch 35 of them (`renders/mutations.py`, `renders/mutations.out`). The 3 that
+pass are the ones the steps call "checked only by reading". Two of the 35, a distance feature's row left out, are
+caught only through the validation layer's report: with layer 1.4.357 they are caught (`renders/mutations-rows.out`),
+and with no layer they pass (`renders/mutations-nolayer.out`). All of it ran on lavapipe; no hardware GPU was tried.
 @end
 
 @box At work
-A clipper has awkward cases that a test with friendly triangles never meets: a vertex behind the eye, an edge exactly
-on a plane, w close to 0, a triangle with all three vertices outside but its middle on the screen. The habit this
-lesson's tests show is the one that finds them: write the specification's rule as a reference, draw the awkward case,
-and compare every pixel, leaving out only what the specification leaves to the GPU. The same goes for depth: read the
-depth image back and compare numbers, because a picture of depth hides errors smaller than a colour step, and those are
-the ones that turn into z-fighting: two [[surfaces]] at nearly the same depth, each
-winning the depth test at some pixels (Lesson 25, Step 6).
+A clipper has awkward cases that a test with friendly triangles never meets. They are a vertex behind the eye, an edge
+exactly on a plane, w close to 0, and a triangle with all three vertices outside but its middle on the screen. This
+lesson's tests show the habit that finds them. Write the specification's rule as a reference, draw the awkward case,
+and compare every pixel. Leave out only what the specification leaves to the GPU. The same goes for depth. Read the
+depth image back and compare numbers, because a picture of depth hides errors smaller than a colour step. Those errors
+turn into z-fighting: two [[surfaces]] at nearly the same depth, each winning the depth test at some pixels (Lesson 25,
+Step 6).
 @end
 
 # Going deeper
@@ -819,7 +825,7 @@ A perspective projection puts a vertex's distance from the viewer into w. Dividi
 things small; dividing z by it is what gives depth its uneven precision, fine near the viewer and coarse far away. Clip
 coordinates are the last place where everything is still linear: a straight edge is a straight line in x, y, z and w
 together, so cutting it there with a plane is exact. After the divide, an edge through w = 0 is not a line segment any
-more, but two pieces running off to opposite infinities, and no rule in normalised device coordinates can put it back
+more, but two pieces running off to opposite infinities. No rule in normalised device coordinates can put it back
 together.
 @end
 
