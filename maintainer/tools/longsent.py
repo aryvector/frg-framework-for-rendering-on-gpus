@@ -163,10 +163,14 @@ def main(argv):
         rows = scan(md)
         c = counts(rows)
         if listing:
+            from plaincheck import trace_literals, flat   # a trace that quotes the sentence: keep it word for word
+            quoted = [flat(q) for q in trace_literals()]
             print('== %s  %s' % (name, ' '.join('%s %d' % kv for kv in c.items())))
             for no, n, why, s in rows:
                 if why:
-                    print('%d\t%s\t%d\t%s' % (no, ','.join(why), n, s))
+                    fs = flat(s)
+                    traced = any(q in fs or fs in q for q in quoted)
+                    print('%d\t%s\t%d\t%s' % (no, ','.join(why + ['traced'] * traced), n, s))
         else:
             print(name, ' '.join('%s %d' % kv for kv in c.items()))
         total = c if total is None else {k: total[k] + c[k] for k in c}

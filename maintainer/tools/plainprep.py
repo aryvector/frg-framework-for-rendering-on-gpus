@@ -4,6 +4,7 @@ Per lesson, before any edit:
   work/backups/plainD/NN.lesson.md      a copy of reference/lessons/NN/lesson.md (never overwritten)
   work/scratch/plainD/cand/NN.txt       longsent.py --list NN
   work/scratch/plainD/words/NN.txt      words.py of the built page: its "required" is the editor's limit
+  work/scratch/plainD/leaks/NN.txt      leaks.py NN's last line (shader pages show given lines; the count must not change)
 Prints one line per lesson: NN, candidates, required. Refuses a lesson whose page source already differs from git's
 copy (an edit before the backup would make the backup wrong).
 """
@@ -23,7 +24,7 @@ def run(*cmd):
 
 
 def main(argv):
-    for d in ('backups/plainD', 'scratch/plainD/cand', 'scratch/plainD/words'):
+    for d in ('backups/plainD', 'scratch/plainD/cand', 'scratch/plainD/words', 'scratch/plainD/leaks'):
         (WORK / d).mkdir(parents=True, exist_ok=True)
     for a in argv:
         nn = a.zfill(2)
@@ -43,6 +44,9 @@ def main(argv):
         if 'required' not in line:
             sys.exit(f'{nn}: words.py gave no "required" line\n{words.stderr}')
         (WORK / 'scratch/plainD/words' / f'{nn}.txt').write_text(line + '\n', encoding='utf-8')
+        leaks = run(sys.executable, f'{TOOLS_DIR}/style4/leaks.py', nn)   # shader pages show given lines: not 0
+        (WORK / 'scratch/plainD/leaks' / f'{nn}.txt').write_text(leaks.stdout.strip().splitlines()[-1] + '\n',
+                                                                 encoding='utf-8')
         n_cand = sum(1 for x in cand.stdout.splitlines() if x and not x.startswith('=='))
         print(nn, 'candidates', n_cand, line.split(': ', 1)[1].split(',')[0])
 

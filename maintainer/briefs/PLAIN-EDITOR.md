@@ -10,7 +10,9 @@ hours; every sentence that needs a second reading costs them the thread (RULES.m
 - The candidate list: `work/scratch/plainD/cand/NN.txt`, made by `python maintainer/tools/longsent.py --list NN`.
   Each line is `LINE<tab>WHY<tab>WORDS<tab>SENTENCE`; WHY is `long` (over 35 words), `poss` (two possessives at most
   one word apart) or `colons` (two or more colons outside quotes). A long sentence may run over several lines from
-  LINE on.
+  LINE on. A WHY that also says `traced` means some lesson's `renders/traces.cpp` quotes part of the sentence: that
+  part must stay word for word, with its line breaks (batch 01-27: editing such text broke Lessons 14, 19, 29, 43
+  and 44's traces). Split around it or keep the sentence.
 - A backup of the page is already made; do not make another.
 - The page's required reading before the edit: `work/scratch/plainD/words/NN.txt` (the `words.py` line of the built
   page). That number is your limit.
@@ -56,7 +58,8 @@ Keep the file's wrapping: prose lines at most 118 characters, a paragraph re-wra
 2. Make the edits with the Edit tool, a few large edits rather than many small ones, top to bottom.
 3. Run `python maintainer/tools/plaincheck.py work/backups/plainD/NN.lesson.md reference/lessons/NN/lesson.md`. It
    must print `plaincheck: same`. If it lists a lost or added token, put it back, unless it went with a deleted
-   closing line; then name it in the report.
+   closing line; then name it in the report. A `trace quote lost` line is never acceptable: put that text back
+   exactly as the backup has it.
 4. Build the page and count its required reading:
    `python maintainer/tools/heavy.py python maintainer/tools/build_one.py NN`, then
    `python maintainer/tools/style4/words.py course/lessons/NN-*.html`. The build must report "0 faults" and no

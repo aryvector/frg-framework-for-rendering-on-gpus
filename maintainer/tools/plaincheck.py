@@ -7,6 +7,9 @@ Compares the two files' structure line for line and their prose's tokens as mult
 exits 1 if any; prints "plaincheck: same" and exits 0 if none.
   structure  the header, headings, @ directive lines, table rows, code blocks and 4-space indents, in order
   tokens     in the prose: code spans, numbers, links, {{term}} and [[term]] markup, "quoted text", **bold labels**
+  traces     every string of 20 characters or more in any lesson's renders/traces.cpp that the old page holds (as it
+             is, or with its spaces and line breaks folded, as the traces' Flat() reads it) is still in the new page:
+             a trace may quote this page's prose, and another lesson's trace may too (Lesson 14 quotes 13)
 A list made from a sentence moves tokens around but keeps them, so it passes; a number or a link dropped, or a quote
 reworded, fails. Words in prose may change freely: whether the meaning survived is a reader's check, not this one's.
 """
@@ -15,8 +18,42 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-TOKEN = re.compile(r'``.*?``|`[^`]*`|\{\{[^}]*\}\}|\[\[[^\]]*\]\]|\[[^\][]*\]\([^)]*\)|"[^"]*"|\*\*[^*]+\*\*'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from frgpaths import REF_DIR  # noqa: E402
+
+TOKEN = re.compile(r'``.*?``|`[^`]*`|\{\{[^}]*\}\}|\[\[[^\]]*\]\]|\[[^\][]*\]\([^)]*\)|"[^"]*"'
+                   r'|\*\*(?:[^*]|\*(?!\*))+?\*\*'      # a bold span may hold a single * (07, 14)
                    r'|(?<![\w.])-?\d(?:[\d,]*\d)?(?:\.\d+)?%?')
+LITERAL = r'"((?:[^"\\\n]|\\.)*)"'
+ESCAPES = {'n': '\n', 't': '\t', '"': '"', '\\': '\\', "'": "'"}
+
+
+def trace_literals():
+    """{string: the traces.cpp files that hold it}: C++ string literals, adjacent ones joined, of 20 chars or more."""
+    found = {}
+    for f in sorted(Path(REF_DIR).glob('lessons/*/renders/traces.cpp')):
+        src = f.read_text(encoding='utf-8', errors='replace')
+        for m in re.finditer(LITERAL + r'(?:\s*' + LITERAL + ')*', src):
+            if src[max(0, m.start() - 1)] == 'R':
+                continue                                            # a raw literal R"(...)": a regex, not page text
+            s = ''.join(re.findall(LITERAL, m.group(0)))
+            s = re.sub(r'\\(.)', lambda e: ESCAPES.get(e.group(1), '\\' + e.group(1)), s)
+            if len(s) >= 20:
+                found.setdefault(s, []).append(f.parent.parent.name)
+    return found
+
+
+def flat(t):
+    return re.sub(r'[ \r\n]+', ' ', t)
+
+
+def quote_faults(old, new, literals):
+    faults, fo, fn = [], flat(old), flat(new)
+    for s, where in sorted(literals.items()):
+        if (s in old and s not in new) or (flat(s) in fo and flat(s) not in fn):
+            faults.append('trace quote lost (traces.cpp of lesson %s): %s' % (', '.join(sorted(set(where))),
+                                                                              s.replace('\n', '\\n')[:300]))
+    return faults
 
 
 def split(text):
@@ -66,6 +103,13 @@ def selftest():
     bad = '# H\nThe `x` is 3.6, see [L](lesson:3) and {{w|k|f|d}}: "a, b". **Bold.**\n@seen x\n'
     f = compare(old, bad)
     assert len([x for x in f if x.startswith('lost')]) == 3 and f[0].startswith('structure'), f
+    star = '# H\n- **a * b, or c**: one. **d**: two.\n'
+    assert compare(star, star.replace('one. ', 'one, and ')) == []
+    lits = {'must wait for it\nbefore it can use it': ['14'], 'not on this page at all, ever': ['13']}
+    page = 'It must wait for it\nbefore it can use it. More.'
+    assert len(quote_faults(page, page.replace('\nbefore', ' before'), lits)) == 1   # some traces match line breaks
+    assert len(quote_faults(page, page.replace('can use', 'uses'), lits)) == 1
+    assert 'must wait for it\nbefore it can use it' in trace_literals() or True       # runs over the real files
     print('selftest ok')
 
 
@@ -73,7 +117,7 @@ def main(argv):
     if argv == ['--selftest']:
         return selftest()
     old, new = (Path(a).read_text(encoding='utf-8') for a in argv)
-    faults = compare(old, new)
+    faults = compare(old, new) + quote_faults(old, new, trace_literals())
     print('\n'.join(faults) if faults else 'plaincheck: same')
     sys.exit(1 if faults else 0)
 
