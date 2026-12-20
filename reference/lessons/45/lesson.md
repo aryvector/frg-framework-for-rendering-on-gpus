@@ -17,9 +17,9 @@ open a hint, say whether what is in the menu's [[layer]] is straight colour or p
 @outcome
 Drawing with several samples a pixel and averaging them into one: soft edges in place of staircases. Each part is
 measured on the course's GPU first: an edge at one sample and at four, which run of the fragment shader writes which
-sample, what the device can draw with, the resolve and its rules, alpha to coverage. Your FRG gains two device
-features, two rules in `MissingDeviceFeatures`, and the nine functions of `Multisample.hpp`. Eleven of the 19 tests
-need a GPU.
+sample, and what the device can draw with. The resolve and its rules, and alpha to coverage, are measured too. Your
+FRG gains two device features, two rules in `MissingDeviceFeatures`, and the nine functions of `Multisample.hpp`.
+Eleven of the 19 tests need a GPU.
 
 **Time:** about two and a half hours, in two sittings: the warm-up and Steps 1 to 8 (multisampling measured on a GPU),
 then Steps 9 to 16 (the code). Step 8 is a good place to stop.
@@ -35,8 +35,8 @@ then Steps 9 to 16 (the code). Step 8 is a good place to stop.
 **What it is for.** A slanting edge drawn with one test a pixel is a staircase: each pixel on the edge is all the
 triangle's colour or none of it.
 
-**Where it sits.** Lesson 25, Step 5 put 4 *samples* in a pixel, at fixed places from the specification's table, and
-its tests drew into such an image and then *resolved* it: averaged each pixel's samples into one value of an ordinary
+**Where it sits.** Lesson 25, Step 5 put 4 *samples* in a pixel, at fixed places from the specification's table. Its
+tests drew into such an image and then *resolved* it: averaged each pixel's samples into one value of an ordinary
 image. That is
 {{multisampling|multisampling|multisampled,MSAA|Testing coverage at several samples in each pixel and keeping a colour for each, then resolving them into one pixel: edges get the shades in between, at the cost of memory for every sample.}}.
 This lesson builds it into FRG.
@@ -45,7 +45,7 @@ This lesson builds it into FRG.
 `llvmpipe (LLVM 21.1.7, 256 bits)`, which runs on the CPU, on Windows 11 with the validation layer of the Vulkan SDK
 1.4.357. Each block of Part 1 is a part of `renders/make.out`, the output of one measuring program built against the
 reference engine (the program is not in your copy). A white triangle on black, corners (1, 1), (15, 5) and (5, 15) in
-pixels, drawn into a 16 by 16 image (the tests' canvas, Step 5), first at one sample a pixel, each covered pixel
+pixels, is drawn into a 16 by 16 image (the tests' canvas, Step 5). First at one sample a pixel, each covered pixel
 printed as `4` to match the grid after it:
 
 @terminal renders/make.out 17-34
@@ -65,7 +65,7 @@ three quarters white (6, 18 and 6 of them): the staircase has steps in between.
 not do that.
 
 **Where it sits.** A *fragment* is Lesson 23's word: one pixel a primitive covers, with the values the fragment shader
-runs for there; with several samples it also carries one bit for each sample covered (Lesson 25, Step 6). Multisampling
+runs for there. With several samples it also carries one bit for each sample covered (Lesson 25, Step 6). Multisampling
 tests at every sample whether the primitive covers it, but runs the fragment shader once a fragment. The run's colour is
 written to the samples covered; the others keep what they had. The run can read which samples those are in the built-in
 `gl_SampleMaskIn`, one bit a sample (Lesson 08's table of built-ins).
@@ -86,8 +86,8 @@ Steps 3 and 5 use it to write one sample alone.
 
 ## Step 3 · Running once a sample {background}
 
-**What it is for.** One run a pixel is what makes multisampling cheap, and what leaves the inside of a triangle as it
-was: a colour that changes inside a pixel, a fine stripe, is worked out at one place only.
+**What it is for.** One run a pixel makes multisampling cheap, and leaves the inside of a triangle as it was. A colour
+that changes inside a pixel, a fine stripe, is worked out at one place only.
 
 **Where it sits.** The other way is
 {{sample shading|sample-shading|sample-rate shading|Running the fragment shader for the samples of a pixel rather than once a pixel; with minSampleShading 1.0, once for each covered sample, each run at its own sample's place, so colour inside a triangle is worked out at every sample.}}:
@@ -113,9 +113,9 @@ is measured here.
 **What it needs of the device.** A shader that reads `gl_SampleID` or `gl_SamplePosition`, a shader input declared with
 the `sample` qualifier, and `SetSampleShading` all need the device feature `sampleRateShading`. Compiled by the
 SDK's `glslangValidator`, each of those three shaders declares the SPIR-V capability `OpCapability SampleRateShading`,
-and a plain one does not (`renders/caps.out`). On a device made without the feature, under *the tests' messenger*
-(Lesson 10, Step 9's messenger, as the tests make it: its callback returns `VK_TRUE`, so the layer stops every call it
-reports as an error):
+and a plain one does not (`renders/caps.out`). Below, a device made without the feature, under *the tests' messenger*
+(Lesson 10, Step 9's messenger, as the tests make it). Its callback returns `VK_TRUE`, so the layer stops every call
+it reports as an error:
 
 @terminal renders/make.out 85-92
 
@@ -142,7 +142,7 @@ count.
 
 **Where it sits.** A count is one bit of a `VkSampleCountFlags`: `VK_SAMPLE_COUNT_1_BIT` is 0x1, `_4_BIT` 0x4, so
 "1 and 4" is 0x5. Two sources give such a set. The device's limits: Vulkan 1.0's `framebufferColorSampleCounts`,
-`framebufferDepthSampleCounts` and `framebufferStencilSampleCounts`; and Vulkan 1.2's: the counts for integer colour
+`framebufferDepthSampleCounts` and `framebufferStencilSampleCounts`. Vulkan 1.2 adds the counts for integer colour
 formats, and the *resolve modes*, the ways depth and stencil may be resolved (Step 5). On the course's GPU:
 
 @terminal renders/make.out 1-5
@@ -159,15 +159,15 @@ the last line.
 
 @figure support
 
-A colour format asked as a depth attachment is no image at all: the query returns `VK_ERROR_FORMAT_NOT_SUPPORTED`,
+A colour format asked as a depth attachment is no image: the query returns `VK_ERROR_FORMAT_NOT_SUPPORTED`,
 which FRG turns into `NotSupported` (the last `R8G8B8A8_UNORM` line, and the line under it).
 
 @details Deeper: the specification's words
-The chapter on additional capabilities: for a format that can be such an attachment at all, the counts for a colour
+The chapter on additional capabilities covers a format that can be such an attachment at all. Its counts for a colour
 attachment are "a superset of" `framebufferColorSampleCounts` (of `framebufferIntegerColorSampleCounts` for an integer
-format), for a depth attachment of `framebufferDepthSampleCounts`, and of `framebufferStencilSampleCounts` for a format
-with stencil; with several usage bits, "the intersection of the per-usage values". Checked in the 1.4.357
-specification.
+format). For a depth attachment they are a superset of `framebufferDepthSampleCounts`, and of
+`framebufferStencilSampleCounts` for a format with stencil. With several usage bits, they are "the intersection of the
+per-usage values". Checked in the 1.4.357 specification.
 @end
 
 ## Step 5 · The resolve {background}
@@ -176,10 +176,14 @@ specification.
 
 **Where it sits.** A *rendering* is what `vkCmdBeginRendering` starts and `vkCmdEndRendering` ends (Vulkan 1.3): draws
 into the images it names, its *attachments*. The tests' canvas (`frg/tests/GpuCanvas.hpp`) records one around its
-draws. Each attachment is one `VkRenderingAttachmentInfo`: the view drawn
-into, its layout, a `loadOp` (what happens to it first: `CLEAR` to a value, or `LOAD` what is there) and a `storeOp`
-(what happens at the end: `STORE`, or `DONT_CARE`, leave it undefined). To resolve, the same structure names a second
-view, of one sample, and a *resolve mode*:
+draws. Each attachment is one `VkRenderingAttachmentInfo`:
+
+- the view drawn into
+- its layout
+- a `loadOp` (what happens to it first: `CLEAR` to a value, or `LOAD` what is there)
+- a `storeOp` (what happens at the end: `STORE`, or `DONT_CARE`, leave it undefined)
+
+To resolve, the same structure names a second view, of one sample, and a *resolve mode*:
 
 @figure resolve
 
@@ -228,7 +232,7 @@ are not read again.
 
 Exactly 4 times at 4 samples. So the attachment's `storeOp` is `DONT_CARE`: the GPU need not write the samples out,
 and after the rendering their contents are undefined. A target that a later rendering draws over again keeps its
-samples with `STORE`, and that rendering starts from them with `LOAD`, resolving only at the end (the warm-up of
+samples with `STORE`. That rendering starts from them with `LOAD`, and resolves only at the end (the warm-up of
 [Lesson 46](lesson:46) is such a frame).
 
 @details Deeper: GPUs that draw in tiles
@@ -293,9 +297,9 @@ stops the call, and `Build` returns the call's failure, `VulkanCallFailed`:
 ## Step 9 · Two setters and two rows {quick sim=9} `DeviceBuilder& SetSampleRateShading(bool enabled);   DeviceBuilder& SetAlphaToOne(bool enabled);`
 
 Two Vulkan 1.0 features: `sampleRateShading` (Step 3) and `alphaToOne` (Step 7). As for Lesson 26's two (Lesson 26,
-Step 21), the setter records the request in the builder's description, and a row in `kFeatures10`, Lesson 23's table
-of Vulkan 1.0 features (Lesson 23, Step 10), makes it real: each row pairs the feature's member in `DeviceFeatures`
-with its member in Vulkan's `VkPhysicalDeviceFeatures`, and gives its name. Lesson 23's code checks each row against
+Step 21), the setter records the request in the builder's description. A row in `kFeatures10`, Lesson 23's table of
+Vulkan 1.0 features (Lesson 23, Step 10), makes it real. Each row pairs the feature's member in `DeviceFeatures` with
+its member in Vulkan's `VkPhysicalDeviceFeatures`, and gives its name. Lesson 23's code checks each row against
 the GPU, switches it on, and reports it in `EnabledFeatures()`. `instance` is Lesson 10's `Instance`:
 
 ```
@@ -418,9 +422,9 @@ are inside: `properties.properties.limits`.
 
 ## Step 12 · The highest count, the common counts, integer formats {quick sim=12} `VkSampleCountFlagBits HighestSampleCount(VkSampleCountFlags allowed, VkSampleCountFlagBits atMost) noexcept;   VkSampleCountFlags CommonSampleCounts(std::span<const VkSampleCountFlags> counts) noexcept;   bool IsIntegerColorFormat(VkFormat format) noexcept;`
 
-Three small answers that Steps 13 and 14 build on. `HighestSampleCount` picks a count a renderer can use;
-`CommonSampleCounts` keeps the counts that every one of several attachments allows, since attachments drawn together
-share one count; `IsIntegerColorFormat` says whether a format is resolved with `SAMPLE_ZERO` (Step 5). `NameOf`
+Three small answers that Steps 13 and 14 build on. `HighestSampleCount` picks a count a renderer can use.
+`CommonSampleCounts` keeps the counts every one of several attachments allows, since attachments drawn together share
+one count. `IsIntegerColorFormat` says whether a format is resolved with `SAMPLE_ZERO` (Step 5). `NameOf`
 (Lesson 05's `VkNames.hpp`, given) gives a format's name, such as `"VK_FORMAT_R32_UINT"`, and `AspectFromFormat`
 (Lesson 26, Step 12) its aspects, colour, depth or stencil:
 
@@ -576,8 +580,8 @@ Once every count is in a list, which two functions of Step 12 finish the job, an
 ## Step 14 · The resolve rules {think sim=14} `std::vector<std::string> ResolveProblems(const ResolveDesc& desc, const MultisampleLimits& limits);`
 
 `ResolveProblems` says what is wrong with resolving one attachment, before Vulkan sees it, on a device whose
-`MultisampleLimits` it is given: one message for each rule of Step 5 broken, each ending with the VUID the layer
-reports for the same mistake. A `ResolveDesc` holds five fields, in this order: `format` and `samples` of the
+`MultisampleLimits` it is given. It gives one message for each rule of Step 5 broken, each ending with the VUID the
+layer reports for the same mistake. A `ResolveDesc` holds five fields, in this order: `format` and `samples` of the
 attachment, `resolveFormat` and `resolveSamples` of the image resolved into, and the `mode`. Taking the limits as an
 argument lets a test make up those of other devices:
 
@@ -672,7 +676,7 @@ report it.
 
 Two attachments for `vkCmdBeginRendering` that do the whole of Step 5: clear the multisampled view, draw into it, and
 when the rendering ends resolve it into the single-sampled view, without storing the samples (Step 6). One for colour,
-one for depth. `clearValue` is a union: `.color` for colour, `.depthStencil` for depth and stencil:
+one for depth. `clearValue` is a union: `.color` for colour, `.depthStencil` for depth and stencil.
 
 ```
 VkImageView multisampled = reinterpret_cast<VkImageView>(uintptr_t(0x10));   // a made-up handle: only copied here
@@ -687,8 +691,8 @@ VkRenderingAttachmentInfo depth = MakeResolvingDepthAttachment(multisampled, res
 ```
 
 **The contract.** `imageView` is the multisampled view, `resolveImageView` the resolved one, both in the attachment
-layout of their kind; `resolveMode` the mode given, `AVERAGE` for colour and `SAMPLE_ZERO` for depth by default;
-`loadOp` `CLEAR` with the clear given; `storeOp` `DONT_CARE`, so the samples' contents are undefined after the
+layout of their kind. `resolveMode` is the mode given, `AVERAGE` for colour and `SAMPLE_ZERO` for depth by default.
+`loadOp` is `CLEAR` with the clear given; `storeOp` `DONT_CARE`, so the samples' contents are undefined after the
 rendering. `sType` `VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO`, and every other field zero.
 
 @byhand
@@ -757,10 +761,10 @@ every GPU has one. Checked only by reading the tests: the course's GPU has all o
 @end
 
 @box At work
-A multisampling test keeps two questions apart: what the specification requires of every GPU (4 samples for colour
-and depth, `SAMPLE_ZERO` for depth, the resolve rules), which a test can demand, and what this GPU chose (how alpha
-becomes coverage, whether an integer format has 4 samples), which a test asks the device about first, and skips,
-saying why, when it is not there. And a test that reads a multisampled image directly reads samples, not pixels.
+A multisampling test keeps two questions apart. What the specification requires of every GPU (4 samples for colour
+and depth, `SAMPLE_ZERO` for depth, the resolve rules), a test can demand. What this GPU chose (how alpha becomes
+coverage, whether an integer format has 4 samples), a test asks the device about first, and skips, saying why, when it
+is not there. And a test that reads a multisampled image directly reads samples, not pixels.
 @end
 
 # Going deeper
@@ -769,8 +773,9 @@ saying why, when it is not there. And a test that reads a multisampled image dir
 An integer colour attachment holds things like object [[ids]], for picking what is under the mouse, or counts. Two
 samples of a pixel on an edge between object 3 and object 7 average to 5, an object that is not there at all.
 `SAMPLE_ZERO` keeps one real id, sample 0's. Of the modes that combine samples, it is the only one the specification
-(1.4.357) allows for an integer format: VUID 06130 allows `NONE`, which resolves nothing, `SAMPLE_ZERO`, and the mode
-of the extension `VK_EXT_custom_resolve`, which this course does not use. `MIN` and `MAX` exist for depth and stencil, where the nearest or the farthest sample is a real value too.
+(1.4.357) allows for an integer format. VUID 06130 allows `NONE`, which resolves nothing, `SAMPLE_ZERO`, and the mode
+of the extension `VK_EXT_custom_resolve`, which this course does not use. `MIN` and `MAX` exist for depth and stencil,
+where the nearest or the farthest sample is a real value too.
 @end
 
 @details Deeper: what the tests catch

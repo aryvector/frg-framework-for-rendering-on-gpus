@@ -98,7 +98,7 @@ Step 1; reasoned, not run).</p></details>
 <p>The table that Lesson 41's slots number: one descriptor set with one binding, an array of textures that every shader
 reads by index. Its binding needs four flags. With any one left out, the validation layer said nothing here, so the
 flags come from the specification's rules, not from a test. Your FRG gains 14 functions; 4 of the 12 tests need a GPU.</p>
-<p><strong>Time:</strong> about an hour and a half: ten minutes of warm-up, thirty of reading with measurements, then four steps,
+<p><strong>Time:</strong> about an hour and a half. Ten minutes of warm-up, thirty of reading with measurements, then four steps,
 each checked.</p>
 <div class="fig"><!-- diagram:l42-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -148,8 +148,8 @@ void main() { for (int i = 0; i &lt; 3; ++i) outBuf.v[i] = texture(textures[i], 
 <p><code>textures[]</code> has no size: the set says how many there are. <code>textures[i]</code> picks a texture by number. An <code>#extension</code>
 line turns on a named piece of GLSL beyond the core language (<a href="18-viewport-arrays.html#step-2">Lesson 18</a>, Step 2). Indexing this
 array with a variable needs <code>GL_EXT_nonuniform_qualifier</code>, the second line. The extension is named for a word it adds,
-<code>nonuniformEXT</code>, which this shader does not use. Without the line, <code>glslangValidator</code>, the command-line tool of
-glslang, the compiler <code>shadertool</code> runs (Lesson 08, Step 3), refuses the shader:</p>
+<code>nonuniformEXT</code>, which this shader does not use. <code>glslangValidator</code> is the command-line tool of glslang, the compiler
+<code>shadertool</code> runs (Lesson 08, Step 3). Without the line, it refuses the shader:</p>
 <pre><code>== without.comp: exit code 2
 ERROR: without.comp:5: 'variable index' : required extension not requested: GL_EXT_nonuniform_qualifier</code></pre>
 <p>Three parts from earlier lessons make the table:</p>
@@ -305,8 +305,8 @@ left out, the run broke that flag's rule from Step 2, with no message. What a ru
 may do differently. So the flags come from Step 2's rules: a test that passes without one proves nothing about it.</p>
 <details><summary>Deeper: why the layer said nothing with one update flag left</summary><p>The specification's two rules for a set written while a command buffer uses it are written only for bindings created
 without either update flag. The sentence that <span class="no-term">invalidates</span> a command buffer applies only when "any of the descriptor
-bindings that are updated were not created with" the <code>UPDATE_AFTER_BIND</code> or <code>UPDATE_UNUSED_WHILE_PENDING</code> bit; and
-<code>VUID-vkUpdateDescriptorSets-None-03047</code>, that a set written must not be in use by a pending command buffer, holds
+bindings that are updated were not created with" the <code>UPDATE_AFTER_BIND</code> or <code>UPDATE_UNUSED_WHILE_PENDING</code> bit.
+<code>VUID-vkUpdateDescriptorSets-None-03047</code> says a set written must not be in use by a pending command buffer. It holds
 only "for bindings which were created without" either bit. So with one update flag the writes break no VUID: they go
 beyond what Step 2's descriptions allow, and no VUID states that. The layer has no check to run, and these runs did
 not try its GPU-assisted checks.</p></details>
@@ -323,7 +323,7 @@ reads index 0 is recorded after slow GPU work, and submitted. While it is pendin
   red got index 0; removed while pending, then green got index 0
   the dispatch, recorded to read red, read green
   validation: nothing</code></pre>
-<p>Green took index 0, and in this run, the only one made, the dispatch recorded to read red read green, with no message:
+<p>Green took index 0. In this run, the only one made, the dispatch recorded to read red read green, with no message:
 the table's binding has both update flags (Step 3's Deeper box). Which colour it reads is a race. It read green
 because the CPU's <code>Remove</code> and <code>Add</code> ran before the GPU reached the dispatch, queued behind the slow work; a GPU that
 reached the dispatch first would read red. That case was not run. The table's defence is Lesson 41's: made with the
@@ -348,12 +348,12 @@ not timed. Nothing in FRG calls <code>GroupWrites</code> yet: the table's <code>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The table's set layout declares <code>capacity</code> elements, and <code>VARIABLE_DESCRIPTOR_COUNT</code> makes that an upper bound. The
 set gets its real size when it is allocated, from a <code>VkDescriptorSetVariableDescriptorCountAllocateInfo</code> chained to the
-allocate info: Lesson 30 declared <code>DescriptorAllocator::Allocate(layout, variableCount)</code> and left it to this lesson
+allocate info. Lesson 30 declared <code>DescriptorAllocator::Allocate(layout, variableCount)</code> and left it to this lesson
 (<a href="30-descriptors.html#step-9">Lesson 30</a>, Step 9). Without the chained count, the specification says, "the variable lengths are
 considered to be zero": every write into the binding is outside the set. FRG's table asks for its whole capacity.</p>
 <details><summary>Deeper: a smaller count does not save the device&#x27;s limits</summary><p>The specification (v1.4.357, at <code>VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT</code>) says: "For the purposes of
 counting against limits such as <code>maxDescriptorSet*</code> and <code>maxPerStageDescriptor*</code>, the full value of descriptorCount
-is counted", except for inline uniform blocks, which the table does not hold. That is the set layout's count, not the
+is counted". Inline uniform blocks are the exception, and the table holds none. That is the set layout's count, not the
 count a set is allocated with. A renderer that must stay under the device's limits makes the <span class="no-term">layout</span>'s <code>capacity</code>
 smaller; a smaller variable count does not help.</p></details>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Three files</a><button type="button" data-step="step-6">Mark this step done</button></div>
@@ -391,9 +391,15 @@ smaller; a smaller variable count does not help.</p></details>
 </tr>
 </tbody>
 </table>
-<p><code>BindlessTable.hpp</code> declares the table and its members: <code>sets_</code>, Lesson 30's allocator, which owns the pool the set
-comes from; <code>set_</code>, the one set; <code>capacity_</code>; <code>slots_</code>, Lesson 41's <code>BindlessIndexAllocator</code>; <code>layout_</code>, the set
-layout, kept because a set may not be written once its <span class="no-term">layout</span> is destroyed; and <code>device_</code>, for the writes.</p>
+<p><code>BindlessTable.hpp</code> declares the table and its members:</p>
+<ul>
+<li><code>sets_</code>, Lesson 30's allocator, which owns the pool the set comes from</li>
+<li><code>set_</code>, the one set</li>
+<li><code>capacity_</code></li>
+<li><code>slots_</code>, Lesson 41's <code>BindlessIndexAllocator</code></li>
+<li><code>layout_</code>, the set layout, kept because a set may not be written once its <span class="no-term">layout</span> is destroyed</li>
+<li><code>device_</code>, for the writes</li>
+</ul>
 <p>Run <code>TestEngine.bat 42</code> from the <code>frg</code> folder before writing anything. All 12 tests wait, and the list names the 14
 functions to write. MSVC 19.51 spells each parameter type as the compiler sees it, so a <code>VkImageView</code> shows as
 <code>VkImageView_T*</code>:</p>
@@ -925,11 +931,15 @@ TestEngine.bat printed "The tests did not fail: they crashed (exit code -1073741
 access violation: the program read or wrote memory it may not touch. The line under it, "crash came later, somewhere
 unrelated to the mistake.", is the end of TestEngine.bat's general advice for a crash. It does not fit these 2: the
 mutation is the only change from a run that passes, so the mutation caused the crash. The 3 that pass are the ones
-the steps say no test can tell apart: a capacity of 0 not refused, the descriptor's image layout
-<code>VK_IMAGE_LAYOUT_GENERAL</code>, and a full table refused with another code and message.</p></details>
-<div class="box"><span class="box-title">At work</span><p>Bindless tables are where renderers keep every texture, and their bugs are quiet: Step 3 broke rules with no message
-and no wrong result, and Step 4 rewrote a descriptor in use and got the wrong texture, still with no message. Tests
-for such code check the rules they can see, as this lesson's do.</p></div>
+the steps say no test can tell apart:</p>
+<ul>
+<li>a capacity of 0 not refused</li>
+<li>the descriptor's image layout <code>VK_IMAGE_LAYOUT_GENERAL</code></li>
+<li>a full table refused with another code and message</li>
+</ul></details>
+<div class="box"><span class="box-title">At work</span><p>Bindless tables are where renderers keep every texture, and their bugs are quiet. Step 3 broke rules with no message
+and no wrong result. Step 4 rewrote a descriptor in use and got the wrong texture, still with no message. Tests for
+such code check the rules they can see, as this lesson's do.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 

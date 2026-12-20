@@ -111,7 +111,7 @@ the shader declares as a <code>buffer</code>.</p></details>
 call, carrying one write per binding. Then FRG's <code>DescriptorWriter</code>, which collects the writes and applies them, and
 <code>ValidateDescriptorWrites</code>, a check of the writes against the set layout that runs without a GPU. Your FRG gains 11
 functions; 2 of the 18 tests need a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty minutes for Steps 1 to 9 (what a write is, measured on the
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty minutes for Steps 1 to 9 (what a write is, measured on the
 course's GPU), then four build steps. Step 9 is a good place to stop.</p>
 <div class="fig"><!-- diagram:l31-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -150,8 +150,8 @@ until written (Lesson 30, Step 4).</p>
 <p><strong>Where it sits.</strong> A binding declared with a count of 4 (<code>AddBinding</code>'s count, Lesson 30, Step 11) is an array of 4
 descriptors, its <em>elements</em> 0 to 3. A <em>write</em> is one <code>VkWriteDescriptorSet</code>: which set, which binding, from which
 element, how many descriptors, their type, and a pointer to what they describe. <code>vkUpdateDescriptorSets</code> takes a list
-of writes and performs them "in the order they appear in the array" (the Vulkan specification, version 1.4.357, the
-version of the SDK installed here; every quotation on this page is from it).</p>
+of writes and performs them "in the order they appear in the array". Every quotation on this page is from the Vulkan
+specification, version 1.4.357, the version of the SDK installed here.</p>
 <p><strong>One write, by numbers.</strong> Binding 1 an array of 4 sampled images, and a write of 2 descriptors from element 2:</p>
 <div class="fig"><!-- diagram:l31-write -->
 <svg viewBox="0 0 760 262" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -266,7 +266,7 @@ the validation layer (Lesson 10, Step 5), at the update, or by nothing.</p>
 binding" in the set layout, here 0. A uniform buffer breaks 00319: the type "must match the type of dstBinding". Two
 descriptors where binding 0 holds one break 00321, because no binding comes after it (Step 4 says why that matters).</p>
 <p>A report does not stop a call by itself. The layer hands its message to a messenger (Lesson 10, Step 5). FRG's
-messenger answers <code>VK_FALSE</code>, and the call goes on to the driver; the tests' messenger answers <code>VK_TRUE</code>, and the
+messenger answers <code>VK_FALSE</code>, and the call goes on to the driver. The tests' messenger answers <code>VK_TRUE</code>, and the
 layer stops the call, as a rule (Step 6 has a report that did not stop its call). Every run on this page keeps the
 tests' messenger, except those marked "let through" (FRG's way) and those with every layer off. Measured, each run a
 process of its own:</p>
@@ -280,7 +280,7 @@ process of its own:</p>
     where it died: an access violation in VkLayer_khronos_validation.dll</code></pre>
 <p>An access violation is a touch of memory the process may not use. A wrong write passed on is undefined; here it was a
 crash, in all 40 runs.</p>
-<details><summary>Deeper: writes to a binding that holds no descriptors</summary><p>A binding number the set layout skips, or one declared with a count of 0, breaks 00316: the binding "must be a binding
+<details><summary>Deeper: writes to a binding that holds no descriptors</summary><p>A binding number the set layout skips, or one declared with a count of 0, breaks 00316. The binding "must be a binding
 with a non-zero descriptorCount", and "Bindings that are not specified have a descriptorCount and stageFlags of zero".
 A set layout of no bindings at all has a rule of its own, 10009: the binding "must be a binding with a non-zero ...
 bindingCount". Each case in processes of its own, with the layer (stopping what it reports) and with every layer
@@ -540,7 +540,7 @@ second write wins silently. Two writes to one binding meet only where their elem
   <text x="20" y="232" text-anchor="start" font-size="12" fill="#2D3748">Each bar is one write, [first, first + count), on its own line. Element 3, ringed, is in both of the second pair.</text>
 </svg></div>
 <p>The layer can report a binding or element never written only later, at a dispatch or draw that uses it. The check
-finds them at once: it sorts one binding's writes by their first element and walks them with one number, how far the
+finds them at once. It sorts one binding's writes by their first element and walks them with one number, how far the
 elements are covered so far:</p>
 <div class="fig"><!-- diagram:l31-gaps -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -835,7 +835,7 @@ samplers:</p>
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds the first element and the count in 32 bits. 2 from element 4,294,967,295 into a binding of 4?</p><details><summary>The answer</summary><p>Only <code>binding 0 has 7 of its 4 elements never written, the first at element 0: ...</code>. 4,294,967,295 + 2 wraps round to 1 in 32 bits, which is not past 4, so nothing "runs past". The walk then meets a range that ends before it starts: elements 0 to 3 count as missing before its start, its end moves the mark to 1, and elements 1 to 3 are counted again.</p></details></li><li><p>A version that finds the highest binding among those with descriptors only. The first table's write to binding 2?</p><details><summary>The answer</summary><p>The same words with 00315 in place of 00316: binding 0 becomes the highest, and 2 looks past it.</p></details></li><li><p>A version that takes a binding of count 0 as declared. The same write?</p><details><summary>The answer</summary><p><code>the write of elements 0 to 0 of binding 2 runs past its 0: one write, one binding (VUID-VkWriteDescriptorSet-dstArrayElement-00321)</code>, and no "does not declare".</p></details></li><li><p>A version that, finding an earlier range this one meets, does not stop looking. One uniform buffer written three times?</p><details><summary>The answer</summary><p>Three "written twice" messages: one for the second write, two for the third, which meets both earlier ones.</p></details></li><li><p>A version that reports two writes to one binding whatever their elements. 1 from 0, 1 from 1, 6 from 2, into 8?</p><details><summary>The answer</summary><p>Two "written twice" messages, for writes that meet nowhere: a bindless table written a slot at a time would be reported at every slot.</p></details></li><li><p>A version that walks the ranges in the order they were written. 2 from 2, then 2 from 0, into 4?</p><details><summary>The answer</summary><p><code>binding 0 has 2 of its 4 elements never written, the first at element 0: ...</code>. [2, 4) comes first, starts past the mark at 0, and moves the mark to 4, the end: the walk stops before [0, 2) is seen.</p></details></li><li><p>A version whose walk counts a range's start without the limit of the binding's count. 2 from 4,294,967,295 into 4?</p><details><summary>The answer</summary><p><code>binding 0 has 4294967295 of its 4 elements never written, the first at element 0: ...</code>, after the "runs past" message, in place of <code>binding 0 is never written</code>.</p></details></li><li><p>A version that walks a <code>PARTIALLY_BOUND</code> binding like any other. 2 from 2 into 4, <code>PARTIALLY_BOUND</code>?</p><details><summary>The answer</summary><p><code>binding 0 has 2 of its 4 elements never written, the first at element 0: ...</code>, where that binding is allowed its gaps.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds the first element and the count in 32 bits. 2 from element 4,294,967,295 into a binding of 4?</p><details><summary>The answer</summary><p>Only <code>binding 0 has 7 of its 4 elements never written, the first at element 0: ...</code>. 4,294,967,295 + 2 wraps round to 1 in 32 bits, which is not past 4, so nothing "runs past". The walk then meets a range that ends before it starts. Elements 0 to 3 count as missing before its start, its end moves the mark to 1, and elements 1 to 3 are counted again.</p></details></li><li><p>A version that finds the highest binding among those with descriptors only. The first table's write to binding 2?</p><details><summary>The answer</summary><p>The same words with 00315 in place of 00316: binding 0 becomes the highest, and 2 looks past it.</p></details></li><li><p>A version that takes a binding of count 0 as declared. The same write?</p><details><summary>The answer</summary><p><code>the write of elements 0 to 0 of binding 2 runs past its 0: one write, one binding (VUID-VkWriteDescriptorSet-dstArrayElement-00321)</code>, and no "does not declare".</p></details></li><li><p>A version that, finding an earlier range this one meets, does not stop looking. One uniform buffer written three times?</p><details><summary>The answer</summary><p>Three "written twice" messages: one for the second write, two for the third, which meets both earlier ones.</p></details></li><li><p>A version that reports two writes to one binding whatever their elements. 1 from 0, 1 from 1, 6 from 2, into 8?</p><details><summary>The answer</summary><p>Two "written twice" messages, for writes that meet nowhere: a bindless table written a slot at a time would be reported at every slot.</p></details></li><li><p>A version that walks the ranges in the order they were written. 2 from 2, then 2 from 0, into 4?</p><details><summary>The answer</summary><p><code>binding 0 has 2 of its 4 elements never written, the first at element 0: ...</code>. [2, 4) comes first, starts past the mark at 0, and moves the mark to 4, the end: the walk stops before [0, 2) is seen.</p></details></li><li><p>A version whose walk counts a range's start without the limit of the binding's count. 2 from 4,294,967,295 into 4?</p><details><summary>The answer</summary><p><code>binding 0 has 4294967295 of its 4 elements never written, the first at element 0: ...</code>, after the "runs past" message, in place of <code>binding 0 is never written</code>.</p></details></li><li><p>A version that walks a <code>PARTIALLY_BOUND</code> binding like any other. 2 from 2 into 4, <code>PARTIALLY_BOUND</code>?</p><details><summary>The answer</summary><p><code>binding 0 has 2 of its 4 elements never written, the first at element 0: ...</code>, where that binding is allowed its gaps.</p></details></li></ol></div>
 <p><strong>Write</strong> <code>ValidateDescriptorWrites</code> (Step 9 says where).</p>
 <details><summary>Need a reminder? std::find_if, std::map, and sorting pairs</summary><p><code>std::find_if(v.begin(), v.end(), predicate)</code> gives an iterator to the first element for which the predicate (a lambda)
 is true, or <code>v.end()</code>. <code>m[key]</code> on a <code>std::map</code> gives the value for that key, and makes an empty one first if there is
@@ -1234,7 +1234,7 @@ DescriptorWriter&amp; DescriptorWriter::Reset() noexcept
 <p><code>Update</code> gives Step 11's list to Vulkan in one <code>vkUpdateDescriptorSets</code> call, with the device's handle,
 <code>Device::Handle()</code> (Lesson 10, Step 28). The call's last two parameters are copies from set to set (<a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html">Lesson
 32</a>): none here. In the trace, <code>set</code> is what Lesson 30's <code>Allocate</code> returned for a set layout of one storage
-buffer at binding 0 (a <code>Result</code>: <code>*set</code> is the set), and <code>out</code> a host-visible buffer of 1,024 bytes (Lesson 15):</p>
+buffer at binding 0 (a <code>Result</code>; <code>*set</code> is the set). <code>out</code> is a host-visible buffer of 1,024 bytes (Lesson 15):</p>
 <pre><code>DescriptorWriter writer;
 writer.WriteBuffer(0u, out.Handle(), 0u, VK_WHOLE_SIZE, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);   // writer: 1 write
 writer.Update(device, *set);           // set: binding 0 points at out, all of it; fill.comp, dispatched through set, fills out
@@ -1290,14 +1290,19 @@ TestEngine.bat 31 upto
 they are skipped, and say so. Both watch the validation layer, where it is installed, and fail on any validation error.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/31/mutations.py"><code>renders/mutations.py</code></a> makes 33 small changes to the reference engine's code for this lesson, each aimed at one thing
 Steps 10 to 13 ask, and runs these tests on each; <a href="renders/31/mutations.out"><code>renders/mutations.out</code></a> says which test caught it. 29 were caught.
-The 4 that pass leave every message the tests look for as it was: in Step 10, a write to a binding of count 0, or of
-no descriptors, checked further, and a wrong type that ends the write's checks; in Step 12, a <code>Reset</code> that clears only
-the writes (Step 12 says why no test can tell).</p></details>
+The 4 that pass leave every message the tests look for as it was:</p>
+<ul>
+<li>in Step 10, a write to a binding of count 0, or of no descriptors, checked further, and a wrong type that ends the
+  write's checks;</li>
+<li>in Step 12, a <code>Reset</code> that clears only the writes (Step 12 says why no test can tell).</li>
+</ul></details>
 <div class="box"><span class="box-title">At work</span><p>"The texture is black" and "the texture is the wrong one" are often descriptors: written with the wrong binding or
-layout, written after the command buffer was recorded, or not written at all. The habits: write a set, then record
-the command buffer that uses it, and write it again only after that command buffer's fence; check a set's writes
-against its set layout in tests and debug builds; and when a picture is wrong, run with the validation layer before
-reading shaders.</p></div>
+layout, written after the command buffer was recorded, or not written at all. The habits:</p>
+<ul>
+<li>write a set, then record the command buffer that uses it, and write it again only after that command buffer's fence;</li>
+<li>check a set's writes against its set layout in tests and debug builds;</li>
+<li>when a picture is wrong, run with the validation layer before reading shaders.</li>
+</ul></div>
 <div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 

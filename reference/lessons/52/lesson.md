@@ -15,13 +15,13 @@ Before you open a hint, write down how many bytes a BC1 level of 2 by 2 takes, a
 # Before you start
 
 @outcome
-Tests that ask the device before they test: a test that needs a feature, a format feature or a limit asks for it, and
-is skipped, with its reason, where the device lacks it; a test that needs nothing runs everywhere. You write tests, not
-framework code: eight tests of `PlanTexture`, a small function given to you that fits a texture to the device. Then a
-judge runs your tests on the correct `PlanTexture` and on seven planted bugs, on this GPU and on two pretend smaller
-ones, and says what they missed.
+Tests that ask the device before they test: a test that needs a feature, a format feature or a limit asks for it.
+Where the device lacks it, the test is skipped, with its reason. A test that needs nothing runs everywhere. You write
+tests, not framework code: eight tests of `PlanTexture`, a small function given to you that fits a texture to the
+device. Then a judge runs your tests on the correct `PlanTexture` and on seven planted bugs, on this GPU and on two
+pretend smaller ones, and says what they missed.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps of tests, each
 judged.
 
 @figure route
@@ -38,7 +38,7 @@ A test that needs something of the GPU can end three ways.
 
 It **passes**: the GPU had what it needed, and the code did the right thing. It **fails**: the GPU had what it needed,
 and something was wrong, in the code or in the test. Or it is **skipped**: the GPU lacks what the test needs, so there
-is nothing to check here. The course's GPU tests have been skipped on a machine with no GPU since Lesson 10, and
+is nothing to check here. Since Lesson 10, the course's GPU tests have been skipped on a machine with no GPU.
 [Lesson 23](lesson:23#step-16), Step 16 says the next part: "on a GPU without what a test needs, it is skipped, and the
 reason is printed beside it". The macro that does it is `FRG_REQUIRE_GPU_SUPPORT(condition, reason)`, in
 `frg/tests/GpuSupport.hpp`: unless the condition holds, the test is recorded as skipped, with the reason, and returns.
@@ -48,7 +48,7 @@ taken away (Step 5 shows how):
 
 @terminal renders/skip.out 1-3
 
-Lesson 48 has 19 tests: 18 ran and passed, and the cube array test was skipped. Its line says that it checked nothing
+Lesson 48 has 19 tests: 18 ran and passed, and the cube array test was skipped. Its line says it checked nothing
 here, and why. This lesson is about the two ways of getting a skip wrong:
 
 - A test that **does not ask** fails on a GPU that lacks what it needs, which is not a bug. Or it passes there,
@@ -95,9 +95,9 @@ Format Support: 32-bit Components" table, `VK_FORMAT_R32G32B32A32_SFLOAT` must b
 its `SAMPLED_IMAGE_FILTER_LINEAR` column is empty. In the 16-bit table, `VK_FORMAT_R16G16B16A16_SFLOAT` must be both.
 This GPU filters both: lines 6 and 7 above. Bit 12, `0x1000`, is `SAMPLED_IMAGE_FILTER_LINEAR`, and `0x...dd83` has it.
 
-So an HDR texture, high dynamic range, whose colours are floating-point numbers that may go beyond 0 to 1, has a choice
-on each device: 32-bit floats, which keep every bit, where they can be filtered; 16-bit floats, whose filtering is
-promised, where not. A test of that choice is two tests, one for each kind of device.
+An HDR texture, high dynamic range, has floating-point colours that may go beyond 0 to 1. So it has a choice on each
+device: 32-bit floats, which keep every bit, where they can be filtered; 16-bit floats, whose filtering is promised,
+where not. A test of that choice is two tests, one for each kind of device.
 
 ## Step 4 · The limits, and what they promise {background}
 
@@ -123,16 +123,16 @@ the device questions. The environment variable `FRG_PRETEND` says what to take a
 @terminal renders/make.out 14-25
 
 The 2D limit is 4096, with 13 levels; `imageCubeArray` is false; `R32G32B32A32_SFLOAT` has lost bit 12 (`0x...cd83`). A
-device that turns `imageCubeArray` on is refused with -8, `VK_ERROR_FEATURE_NOT_PRESENT`, as a real GPU without it would
-refuse it. The device also says Vulkan 1.3 (`the device's apiVersion 1.3.0`), on purpose.
+device that turns `imageCubeArray` on is refused with -8, `VK_ERROR_FEATURE_NOT_PRESENT`, as a real GPU without it
+would. The device also says Vulkan 1.3 (`the device's apiVersion 1.3.0`), on purpose.
 
 @details Deeper: why the smaller GPU says Vulkan 1.3
 Vulkan 1.4 requires `imageCubeArray`, `samplerAnisotropy` and a 2D limit of at least 8192 (the same SDK profile);
 Vulkan 1.3 requires none of the three. So whenever `FRG_PRETEND` takes anything away, the pretend layer says the device
 is a 1.3 device, which may lack them, and FRG accepts a 1.3 device (its floor, `kApiFloor` in
 `Devices/ApiVersion.hpp`). The judge never pretends a smaller `maxSamplerAnisotropy`: the Vulkan specification's limits
-table (1.4.357; read there, not run here) makes 16 the least that a device which supports `samplerAnisotropy` may
-report, and 1 the least for one that does not. The pretend layer has no setting for that limit.
+table (1.4.357; read there, not run here) makes 16 the least a device that supports `samplerAnisotropy` may report.
+For one that does not, the least is 1. The pretend layer has no setting for that limit.
 @end
 
 Each [[layer]] sees what the one below it says, so their order decides which device the validation layer checks against.
@@ -153,13 +153,13 @@ through. The judge puts the validation layer first.
 
 @details Deeper: the rule the first run breaks, and the real tool
 02251 says an image's creation limits must not be undefined. The specification measures an image against the device's
-answer to `vkGetPhysicalDeviceImageFormatProperties2` for that kind of image, and the pretend layer answers that
-question with `VK_ERROR_FORMAT_NOT_SUPPORTED` for any usage that needs a feature it took away (read in
-`PretendLayer.cpp`). After that error the image's creation limits are undefined, and 02251 is named after the first of
-them, the mip levels. What the layer reports on a real GPU without the feature was not run: there is no such GPU on
-this machine. The real tool for this job is the Khronos Profiles layer, `VK_LAYER_KHRONOS_profiles`, in the Vulkan
-SDK, which reads a whole device description from a file; the course's own layer is built from source by the judge, so
-it needs nothing installed.
+answer to `vkGetPhysicalDeviceImageFormatProperties2` for that kind of image. The pretend layer answers that question
+with `VK_ERROR_FORMAT_NOT_SUPPORTED` for any usage that needs a feature it took away (read in `PretendLayer.cpp`).
+After that error the image's creation limits are undefined, and 02251 is named after the first of them, the mip
+levels. What the layer reports on a real GPU without the feature was not run: there is no such GPU on this machine.
+The real tool for this job is the Khronos Profiles layer, `VK_LAYER_KHRONOS_profiles`, in the Vulkan SDK. It reads a
+whole device description from a file. The course's own layer is built from source by the judge, so it needs nothing
+installed.
 @end
 
 ## Step 6 · The test matrix, and the judge {background}
@@ -177,8 +177,8 @@ seven planted bugs. It runs every build in three worlds: this GPU as it is, the 
 
 Your tests pass the judge when, on the correct code, each passes or skips exactly as that world's device calls for, and
 every planted bug makes at least one test fail somewhere. Bugs 02 and 05 are caught only on the smaller GPU (the
-figure's last row, measured with this lesson's reference tests: `renders/matrix.out`): code written on a GPU with 32-bit
-filtering and a 16384 limit, which never asked, is right there and wrong elsewhere.
+figure's last row, measured with this lesson's reference tests in `renders/matrix.out`). Code that never asked,
+written on a GPU with 32-bit filtering and a 16384 limit, is right there and wrong elsewhere.
 
 # Part 2 · Where the code goes
 
@@ -288,10 +288,10 @@ worlds where they had nothing to check: five problems.
 ## Step 8 · Tests that run everywhere {think sim=8}
 
 The first two tests. "PlanTexture fits a texture too large for the device, and keeps its shape" checks the header's
-promise for a size the device cannot make: halved, width and height together, until it fits the largest image of that
-kind, and the full mip chain of the size that fits. "Every plan PlanTexture makes is an image the device can make" asks
-the device itself, through `Image::Create` ([Lesson 26](lesson:26#step-19), Step 19). `kit` is a kit from
-`FRG::Test::MakeKit()`; `QueryImageLimits` gives a `Result<ImageLimits>`, and `->` reads its value:
+promise for a size the device cannot make. The plan halves it, width and height together, until it fits the largest
+image of that kind, and has the full mip chain of the size that fits. "Every plan PlanTexture makes is an image the
+device can make" asks the device itself, through `Image::Create` ([Lesson 26](lesson:26#step-19), Step 19). `kit` is
+a kit from `FRG::Test::MakeKit()`; `QueryImageLimits` gives a `Result<ImageLimits>`, and `->` reads its value:
 
 ```
 ImageDesc ofPlan;                                  // 2D, R8G8B8A8_UNORM, extent 0 x 0: the extent is not asked about
@@ -310,8 +310,8 @@ Result<Image> image = Image::Create(kit->gpu.device, *kit->allocator, thin->imag
 `MipLevelCount` ([Lesson 26](lesson:26#step-12), Step 12) counts a full chain: 15 for 16384, 14 for 12288.
 
 **The contract.** Both tests run in every world: `judge.txt` gives them no "needs" line. The first fails unless each
-plan exists, fits `most`, keeps width : height exactly, and has the full chain of its own size; the second unless the
-plan of each kind of request its hint names (8-bit, sRGB, HDR, a cube, an odd size) is an image the device makes.
+plan exists, fits `most`, keeps width : height exactly, and has the full chain of its own size. The second fails
+unless the plan of each kind of request its hint names (8-bit, sRGB, HDR, a cube, an odd size) is an image the device makes.
 
 Four bugs show here. A bug's plan that cannot be made comes back as `NotSupported`, because `PlanTexture` checks its
 plan with `CheckImageSupport` (Lesson 50, Step 11) before returning it:
@@ -327,8 +327,8 @@ plan with `CheckImageSupport` (Lesson 50, Step 11) before returning it:
 Bug 05 is right on this GPU, whose limit is 16384. On the smaller GPU, whose limit is 4096, `most` is 4096, `wide` asks
 for 16384 x 8192, and bug 05 keeps it: the first test fails at its plan, "3 reasons" (`renders/matrix.out`).
 
-For the second test, on this GPU: `{1000u, 600u}`, the same with `srgb`, 512 x 512 with `hdr`, 256 x 256 with
-`cubes = 1`, and `thin` each give a plan, and `Image::Create` makes each plan's image with no validation error.
+For the second test, on this GPU, these each give a plan: `{1000u, 600u}`, the same with `srgb`, 512 x 512 with
+`hdr`, 256 x 256 with `cubes = 1`, and `thin`. `Image::Create` makes each plan's image with no validation error.
 
 @byhand
 Q: A first test that asks only for `wide`. Does it catch bug 03?
@@ -367,8 +367,8 @@ empty, passing in worlds where they should have skipped (Step 7).
 ## Step 9 · A format feature, both ways {think sim=9}
 
 The two tests of the floating-point format. "PlanTexture picks 32-bit floats where the device can filter them" and
-"PlanTexture takes 16-bit floats where 32-bit ones cannot be filtered" plan the same HDR texture, and each runs only on
-the kind of device its answer is right for. `QueryFormatFeatures` ([Lesson 50](lesson:50#step-8), Step 8) gives a
+"PlanTexture takes 16-bit floats where 32-bit ones cannot be filtered" plan the same HDR texture. Each runs only on the
+kind of device its answer is right for. `QueryFormatFeatures` ([Lesson 50](lesson:50#step-8), Step 8) gives a
 format's features; `optimal` is the 64-bit set for optimal tiling, which textures use:
 
 ```
@@ -413,8 +413,7 @@ judge prints it beside the skip, and does not compare the words.
 **Write** the two tests.
 
 @nudge
-Both tests ask the same question, one each way. Where should the question live so that the two can never ask it
-differently?
+Both tests ask the same question, one each way. Where should the question live so the two can never ask it differently?
 
 @nudge
 `FRG_REQUIRE_GPU_SUPPORT` needs the question's answer, and the answer needs a physical device. Where in the test is
@@ -514,8 +513,8 @@ Bug 06 keeps the request on any device: on `kit`, 8 asked gives 8, and the secon
 VUID-VkSamplerCreateInfo-anisotropyEnable-01070, "If the samplerAnisotropy feature is not enabled, anisotropyEnable
 must be VK_FALSE", the tests' messenger stops the call, and the watch counts the error.
 
-Every world here reports 16 (`renders/make.out` lines 4, 17 and 30), so a test that expects 16, not the device's own
-number, passes here; on a GPU that reports more it fails on the correct code. Nothing here runs that: it is checked
+Every world here reports 16 (`renders/make.out` lines 4, 17 and 30). So a test that expects 16, not the device's own
+number, passes here. On a GPU that reports more, it fails on the correct code. Nothing here runs that: it is checked
 only by reading.
 
 **Write** the two tests.
@@ -551,16 +550,16 @@ says so: that test is unchecked on your machine.
 
 @box At work
 A larger test suite meets the same question: a test that needs what a device lacks must say so, not pass, and no one
-device runs every test, so the suite runs on several. Where the other devices are not at hand, they can be pretended:
-this course does it with `FRG_PRETEND`, and the Vulkan SDK's Khronos Profiles layer (Step 5's Deeper box) does it from a
+device runs every test, so the suite runs on several. Where other devices are not at hand, they can be pretended.
+This course does it with `FRG_PRETEND`. The Vulkan SDK's Khronos Profiles layer (Step 5's Deeper box) does it from a
 device description file. A test that skips everywhere you run it is checked nowhere.
 @end
 
 # Going deeper
 
 @details Why the judge asks each world with plain Vulkan
-The judge decides which tests must skip by asking the device itself, not your framework and not your tests: a bug in
-your framework or a wrong question in your test cannot then make the judge expect the wrong thing.
+The judge decides which tests must skip by asking the device itself, not your framework and not your tests. So a bug
+in your framework or a wrong question in your test cannot make the judge expect the wrong thing.
 @end
 
 # Where this shows up next

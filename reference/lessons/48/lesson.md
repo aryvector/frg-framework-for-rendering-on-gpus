@@ -15,13 +15,13 @@ a first start: before you open a hint, write down the five fields of a cache's h
 # Before you start
 
 @outcome
-An image can be a row (1D), a stack of [[layers]] (a 2D array), a volume (3D), a cube or a cube array, and one image
-can be seen through several views: one [[layer]], one cube, one slice. This lesson measures each on the course's GPU.
-Your FRG gains `ImageView.hpp`'s nine functions and the view's deleter: the size of a mip level, the rules a view must
-keep, the create info and the copy of a level, a view of your own, and an upload and a mip chain recorded. 9 of the 19
-tests need a GPU.
+An image can be a row (1D), a stack of [[layers]] (a 2D array), a volume (3D), a cube or a cube array. One image can
+be seen through several views: one [[layer]], one cube, one slice. This lesson measures each on the course's GPU. Your
+FRG gains `ImageView.hpp`'s nine functions and the view's deleter. The functions give the size of a mip level, the
+rules a view must keep, the create info and the copy of a level, your own view, and a recorded upload and mip chain. 9
+of the 19 tests need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty for Steps 1 to 8 (five shapes of image and their views,
+**Time:** about two hours. Ten minutes of warm-up, thirty for Steps 1 to 8 (five shapes of image and their views,
 measured on the course's GPU), then six build steps. Step 8 is a good place to stop.
 
 @figure route
@@ -39,13 +39,13 @@ is one volume: fog, a colour grading table, a voxel grid. A cube array is severa
 shadow cube for each of several lights.
 
 **Where it sits.** The images so far were 2D. An array [[layer]] is one of several pictures of one size in one image
-(Lesson 18, Step 5); Lesson 26, Step 8 drew into one, and a cube map is six of them, looked up by a direction (Lesson
+(Lesson 18, Step 5). Lesson 26, Step 8 drew into one, and a cube map is six of them, looked up by a direction (Lesson
 40). `VkImageCreateInfo::imageType` has two more types: `VK_IMAGE_TYPE_1D`, a row of texels with no height, and
 `VK_IMAGE_TYPE_3D`, a volume with a depth. With [[layers]] and cubes, five shapes:
 
 @figure kinds
 
-**One device, by numbers.** Every run on this page is on the course's GPU, Mesa's lavapipe, on Windows 11, with the
+**One device, by numbers.** Every run on this page is on the course's GPU, lavapipe from Mesa, on Windows 11, with the
 Vulkan SDK 1.4.357 and its validation layer. How large each shape may be is the device's to say:
 
 @terminal renders/make.out 1-2
@@ -74,7 +74,7 @@ little more than the texels in both; the reason is the driver's own.
 between two slices they do different things.
 
 **Where it sits.** Each image was filled by a copy and read by a small compute shader, with nearest or linear filtering
-(Lesson 28, Step 1: nearest takes the texel the coordinate lies in, linear blends the nearest centres). A compute
+(Lesson 28, Step 1). Nearest takes the texel the coordinate lies in; linear blends the nearest centres. A compute
 shader runs outside any drawing: the program starts it with a *dispatch*, a command that runs it a given number of
 times (here once), and it writes what it computes into a buffer. Each one here reads the image at fixed coordinates
 and writes every value it gets. Compute shaders and their pipelines are Lesson 55's; the tests' own helper makes them
@@ -117,16 +117,17 @@ volume.
 
 **Where it sits.** An
 {{image view range|view-range|subresource range,VkImageSubresourceRange|The part of an image a view sees: an aspect, the first mip level and how many, the first layer and how many (for a 2D view of a 3D image, the first slice and how many).}}
-is what a view says it sees: the aspect (which part of each texel: colour, or depth, or stencil), the first level and
+is what a view says it sees: the aspect (which part of each texel, colour or depth or stencil), the first level and
 how many, the first [[layer]] and how many.
 
 @figure views
 
 A 2D view of one [[layer]] is the attachment that draws into that [[layer]]. A view of a 3D image can be 2D too, one
-slice, when the image was made with `VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT`, which "specifies that the image can be
-used to create a VkImageView of type VK_IMAGE_VIEW_TYPE_2D or VK_IMAGE_VIEW_TYPE_2D_ARRAY". As an attachment that is
-allowed. Sampled, it is not, unless the device enabled the `sampler2DViewOf3D` feature of `VK_EXT_image_2d_view_of_3d`,
-an extension FRG never asks for, and the image was made with its `VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT`.
+slice, when the image was made with `VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT`. That flag "specifies that the image
+can be used to create a VkImageView of type VK_IMAGE_VIEW_TYPE_2D or VK_IMAGE_VIEW_TYPE_2D_ARRAY". As an attachment
+that is allowed. Sampled, it is not, unless the device enabled the `sampler2DViewOf3D` feature of
+`VK_EXT_image_2d_view_of_3d`, an extension FRG never asks for, and the image was made with its
+`VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT`.
 
 **One slice, by numbers.** A 2D view of slice 2 of Step 3's volume, sampled:
 
@@ -174,11 +175,15 @@ view: Step 12 meets one that breaks two rules and gets one report.
 **What it is for.** A texture is filled from a staging buffer by a copy (Lesson 15, Step 1). Each region of a copy
 names one mip level of some [[layers]].
 
-**Where it sits.** A region, `VkBufferImageCopy`, holds where in the buffer it starts (`bufferOffset`), how the buffer
-is laid out (`bufferRowLength`, `bufferImageHeight`), which aspect, level and [[layers]] (`imageSubresource`), and where
-in the level and how much (`imageOffset`, `imageExtent`; `imageOffset.z` is the first slice of a 3D image). A row length
-and an image height of 0 mean "packed": "If either of these values is zero, that aspect of the buffer memory is
-considered to be tightly packed according to the imageExtent". The usual copy is a whole level:
+**Where it sits.** A region, `VkBufferImageCopy`, holds:
+
+- where in the buffer it starts (`bufferOffset`);
+- how the buffer is laid out (`bufferRowLength`, `bufferImageHeight`);
+- which aspect, level and [[layers]] (`imageSubresource`);
+- where in the level and how much (`imageOffset`, `imageExtent`; `imageOffset.z` is the first slice of a 3D image).
+
+A row length and an image height of 0 mean "packed": "If either of these values is zero, that aspect of the buffer
+memory is considered to be tightly packed according to the imageExtent". The usual copy is a whole level:
 
 @figure copy
 
@@ -195,14 +200,22 @@ all twelve [[layers]].
 |---|---|---|
 | `frg/src/Resources/ImageView.cpp` (new) | what `ImageView.hpp` declares | 9 to 14 |
 
-A new file starts as frg/src/README.md shows every `.cpp`: the module's `Pch.hpp`, the headers of what it uses, `using`
-lines for the other modules it names (here `FRG::Core` and `FRG::Devices`), then its definitions inside the module's
-namespace, `FRG::Resources`.
+A new file starts as frg/src/README.md shows every `.cpp`:
 
-`ImageView.hpp` is new and given. Its `ImageViewDesc` describes one view: `type` (2D unless set), `format`
-(`VK_FORMAT_UNDEFINED`, the image's own, unless set), `range` (Step 5's range: colour, level 0, one level, [[layer]] 0,
-one [[layer]], unless set), `components` (the swizzle; each channel reads itself unless set) and `debugName`. Run
-`TestEngine.bat 48` from the `frg` folder before writing anything. All 19 tests wait (the first two shown):
+- the module's `Pch.hpp`;
+- the headers of what it uses;
+- `using` lines for the other modules it names (here `FRG::Core` and `FRG::Devices`);
+- then its definitions inside the module's namespace, `FRG::Resources`.
+
+`ImageView.hpp` is new and given. Its `ImageViewDesc` describes one view:
+
+- `type` (2D unless set);
+- `format` (`VK_FORMAT_UNDEFINED`, the image's own, unless set);
+- `range` (Step 5's range: colour, level 0, one level, [[layer]] 0, one [[layer]], unless set);
+- `components` (the swizzle; each channel reads itself unless set);
+- `debugName`.
+
+Run `TestEngine.bat 48` from the `frg` folder before writing anything. All 19 tests wait (the first two shown):
 
 @terminal sim/step-0.txt 4-9
 
@@ -297,6 +310,7 @@ what the image has.
 The list is the type, the cube, the slices, the levels, the [[layers]], the samples and the format. Vulkan has more
 rules that it leaves out: the usage an image needs before it can have a view at all (Lesson 26, Step 7), and what the
 format supports (Lesson 50). Two meanings first:
+
 - `VK_REMAINING_MIP_LEVELS` and `VK_REMAINING_ARRAY_LAYERS`, as a count, mean "the rest, from the first". Both are
   `~0u`, 4,294,967,295.
 - A 2D or 2D_ARRAY view of a 3D image is a *view of slices*. With `VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT` its
@@ -304,16 +318,25 @@ format supports (Lesson 50). Two meanings first:
   without it, the image's one [[layer]]. Vulkan also accepts Step 5's `VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT` for a
   2D view; FRG never enables its extension, so `ImageViewProblems` does not consider it.
 
-Further cases. An image is written as its type, its size, its levels and [[layers]] where they are not 1, and its flags;
-a view as its type, then its levels and its [[layers]] (first, and how many), "the rest" for `VK_REMAINING_...`.
-`imageCubeArray` is on unless a row says off. The last column names each message by its VUID's number, in order. In
-full, a VUID is `VUID-VkImageViewCreateInfo-` followed by `subResourceRange-01021`; `image-` with 01003, 02724, 04970,
-04972, 06723, 06724, 06728 or 12397; `viewType-` with 01004, 02960, 02961, 02962 or 02963; `subresourceRange-` with
-01478, 01718, 02725 or 06725; `imageViewType-` with 04973 or 04974; 01720's is
-`VUID-VkImageSubresourceRange-levelCount-01720`, a rule of the range itself.
+Further cases. An image is written as its type, its size, its levels and [[layers]] where they are not 1, and its
+flags. A view is written as its type, then its levels and [[layers]] (first, and how many), "the rest" for
+`VK_REMAINING_...`. `imageCubeArray` is on unless a row says off. The last column names each message by its VUID's
+number, in order. In full, a VUID is `VUID-VkImageViewCreateInfo-` followed by:
 
-First the type. Which view types each image type allows is the specification's compatibility table: 1D and 1D_ARRAY of
-a 1D image; 2D and 2D_ARRAY of a 2D or a 3D image; CUBE and CUBE_ARRAY of a 2D image; 3D of a 3D image.
+- `subResourceRange-01021`;
+- `image-` with 01003, 02724, 04970, 04972, 06723, 06724, 06728 or 12397;
+- `viewType-` with 01004, 02960, 02961, 02962 or 02963;
+- `subresourceRange-` with 01478, 01718, 02725 or 06725;
+- `imageViewType-` with 04973 or 04974.
+
+01720's is `VUID-VkImageSubresourceRange-levelCount-01720`, a rule of the range itself.
+
+First the type. The specification's compatibility table says which view types each image type allows:
+
+- 1D and 1D_ARRAY of a 1D image;
+- 2D and 2D_ARRAY of a 2D or a 3D image;
+- CUBE and CUBE_ARRAY of a 2D image;
+- 3D of a 3D image.
 
 | The image | The view | `problems`, by VUID |
 |---|---|---|
@@ -369,10 +392,17 @@ unless a row says otherwise:
 | 1 [[layer]], `R8G8B8A8_UNORM` | 2D in `R8G8B8A8_UNORM`, or in `UNDEFINED` | nothing: `UNDEFINED` is the image's own |
 
 A format's name is `NameOf` of it ([Lesson 05](lesson:5#step-16), Step 16: `Core/VkNames.hpp`). Nothing, too, for each
-view the tests try as valid: a 1D view of a 1D image; a 1D_ARRAY of 4 [[layers]]; a 2D view of [[layer]] 3 of 4; a
-2D_ARRAY of the rest of 4 levels and 4 [[layers]], from level 1 and [[layer]] 1; a CUBE of 6, and a 2D view of one of
-its faces; a 3D view of all 3 levels; with the flag, a 2D view of slice 3 and a 2D_ARRAY of slices 0 and 1 at level 1;
-2D and 2D_ARRAY views of a 4-sample image; an SRGB view of a mutable UNORM image.
+view the tests try as valid:
+
+- a 1D view of a 1D image;
+- a 1D_ARRAY of 4 [[layers]];
+- a 2D view of [[layer]] 3 of 4;
+- a 2D_ARRAY of the rest of 4 levels and 4 [[layers]], from level 1 and [[layer]] 1;
+- a CUBE of 6, and a 2D view of one of its faces;
+- a 3D view of all 3 levels;
+- with the flag, a 2D view of slice 3 and a 2D_ARRAY of slices 0 and 1 at level 1;
+- 2D and 2D_ARRAY views of a 4-sample image;
+- an SRGB view of a mutable UNORM image.
 
 @byhand
 Q: A version that leaves out the `VK_REMAINING_MIP_LEVELS` test before 01718. The 2D view of the rest of the levels, of the 3D image of one level?
@@ -506,6 +536,7 @@ Further case: a 2D view of [[layers]] 0 and 1, with no name, is `the image view 
 04973's message.
 
 **Also required**, each checked only by reading, since no test of this lesson can see it:
+
 - a negative result of `vkCreateImageView` is `Error(ErrorCode::VulkanCallFailed, "vkCreateImageView", result)`,
   the error `FRG_CHECK` makes ([Lesson 10](lesson:10#step-6), Step 6), logged once and returned: no test makes a
   valid view fail;
@@ -557,8 +588,8 @@ Result<void> ran = ImmediateSubmit(device, pool, [&](VkCommandBuffer cb) {
 });   // ran: success; layer 0 holds up's first 64 bytes, layer 1 the next 64; the image in TRANSFER_SRC_OPTIMAL
 ```
 
-Lesson 26's `TransitionImage` records a barrier that [[moves]] an image, or one range of it, from one layout to another,
-and `ComputeBarrierMasks` (Lesson 26, Step 13) says whether such a move is valid: a move to `UNDEFINED` or
+Lesson 26's `TransitionImage` records a barrier that [[moves]] an image, or one range of it, from one layout to
+another. `ComputeBarrierMasks` (Lesson 26, Step 13) says whether such a move is valid: a move to `UNDEFINED` or
 `PREINITIALIZED` is not.
 
 **The contract.** The whole image from `UNDEFINED` (what it held is thrown away) to `TRANSFER_DST_OPTIMAL`, through
@@ -636,7 +667,7 @@ A: Every byte 0, and levels 2 and 3 too: a nearest blit copies one texel of each
 Q: A version whose barrier before each blit [[moves]] the whole image, not level i-1. What does the layer say?
 A: Validation layer 1.4.357 reports six errors. At each of the three blits, VUID-vkCmdBlitImage-dstImageLayout-00226: the level it writes was moved to `TRANSFER_SRC_OPTIMAL` with the rest. Three times, VUID-VkImageMemoryBarrier2-oldLayout-01197: a later barrier says `TRANSFER_DST_OPTIMAL` of levels the first one had already moved to `TRANSFER_SRC_OPTIMAL`. Each reported call is stopped (Step 6): no blit runs, and levels 1 to 3 read back as 0.
 Q: A version that leaves out the move after the loop. The trace's last level, copied out as if in `TRANSFER_SRC_OPTIMAL`?
-A: Validation layer 1.4.357 reports VUID-vkCmdDraw-None-09600 at the copy's submission, `vkQueueSubmit2`: the command buffer expects level 3 in `TRANSFER_SRC_OPTIMAL`, and it is in `TRANSFER_DST_OPTIMAL`. Unlike the reported view of Step 6 and the reported blits above, this reported call was not stopped: under the tests' messenger the submission still went to the GPU, `ImmediateSubmit` returned a `ValidationFailed` error, and the bytes read back right, every byte of levels 1 to 3 128. The test fails on the validation error.
+A: Validation layer 1.4.357 reports VUID-vkCmdDraw-None-09600 at the copy's submission, `vkQueueSubmit2`: the command buffer expects level 3 in `TRANSFER_SRC_OPTIMAL`, and it is in `TRANSFER_DST_OPTIMAL`. Unlike the reported view of Step 6 and the reported blits above, this reported call was not stopped. Under the tests' messenger the submission still went to the GPU, and `ImmediateSubmit` returned a `ValidationFailed` error. The bytes read back right, every byte of levels 1 to 3 at 128. The test fails on the validation error.
 
 **Write** `RecordMipChain`.
 
@@ -694,7 +725,7 @@ validation is part of it); the last two also where the GPU cannot blit `R8G8B8A8
 
 @box At work
 Keep the few views an image needs (the whole of it for sampling, one per [[layer]] or face for drawing into) beside
-the image, made where the image is made, each checked by the framework: the validation layer let one broken view of
+the image, made where the image is made. Have the framework check each: the validation layer let one broken view of
 Step 6 through, and without the layer nothing checks. And mind Step 3's rounding when a shader computes a [[layer]]
 number: write the [[layer]] as a whole number, `float(i)`, not a sum that may land on a half.
 @end
@@ -703,16 +734,19 @@ number: write the [[layer]] as a whole number, `float(i)`, not a sum that may la
 
 @details A slice of a volume, sampled
 Each VUID names the structure or the command its rule belongs to. Step 5's run listed three, in the order they were
-reported. Two are rules of `VkDescriptorImageInfo`, the structure a descriptor write reads,
-VUID-VkDescriptorImageInfo-imageView-07796 ("If imageView is a 2D view created from a 3D image, then the image must
-have been created with VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT set") and
-VUID-VkDescriptorImageInfo-descriptorType-06714 (the `sampler2DViewOf3D` feature). The third is a rule of
+reported. Two are rules of `VkDescriptorImageInfo`, the structure a descriptor write reads:
+
+- VUID-VkDescriptorImageInfo-imageView-07796 ("If imageView is a 2D view created from a 3D image, then the image must
+  have been created with VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT set");
+- VUID-VkDescriptorImageInfo-descriptorType-06714 (the `sampler2DViewOf3D` feature).
+
+The third is a rule of
 `vkCmdDispatch`, VUID-vkCmdDispatch-None-08114: a descriptor the shader uses must be valid. Under the tests' messenger
 (Step 6) a reported call stops in the layer, and the output kept its -1.
 @end
 
 @details Why rule 04972 is never broken alone
-A multisampled image is read sample by sample, by a shader that names the sample, and never filtered; Vulkan allows it
+A multisampled image is read sample by sample, by a shader that names the sample, and never filtered. Vulkan allows it
 only for 2D images with one mip level, and not for cubes (VUID-VkImageCreateInfo-samples-02257, at image creation). So
 of a 4-sample image only 2D and 2D_ARRAY views can be made: rule 04972 can only be broken together with another one,
 01003 for a cube view, as Step 6 measured.

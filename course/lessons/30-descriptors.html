@@ -199,10 +199,9 @@ piece measured on the GPU), then Steps 10 to 20 (the code). Step 9 is a good pla
 resource is: which buffer, which image. The shader finds it by two numbers: its <em>set</em>, a group of descriptors bound
 together, and its <em>binding</em>, its place in that group. Its <em>descriptor type</em> says what kind of resource it points to.</p>
 <p><strong>One shader, by numbers.</strong> <code>fill.comp</code>, the shader this lesson's tests run, is a <em>compute shader</em>: it runs on its own,
-not as part of a draw, over a grid of work items, in groups of the size it declares, here <code>local_size_x = 64</code>: groups
-of 64 (Lesson 17, Step 2;
-<a href="55-compute-pipelines.html">Lesson 55</a> in full). Each run writes <code>i * 7 + 1</code> into word <code>i</code> of a buffer, <code>i</code> being the run's number,
-<code>gl_GlobalInvocationID.x</code>:</p>
+not as part of a draw. It covers a grid of work items, in groups of the size it declares:
+<code>local_size_x = 64</code>, groups of 64 (Lesson 17, Step 2; <a href="55-compute-pipelines.html">Lesson 55</a> in full). Each run writes <code>i * 7 + 1</code>
+into word <code>i</code> of a buffer, <code>i</code> being the run's number, <code>gl_GlobalInvocationID.x</code>:</p>
 <pre><code>#version 450
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) buffer Out { uint v[]; } outBuf;
@@ -213,7 +212,7 @@ write, the kind for large arrays. <code>uniform</code> in its place would make i
 reads, the kind for a few constants such as a camera's matrices (Lesson 17, Step 13 has every descriptor type).</p>
 <p>The GPU finds the buffer through a
 <dfn id="term-descriptor-set" data-forms="descriptor set|descriptor sets" data-def="A group of descriptors bound together for a draw or a dispatch, allocated from a descriptor pool in the shape of a descriptor set layout. The shader finds each descriptor in it by its binding number.">descriptor set</dfn>:
-one descriptor for each binding. Before any set exists, a set layout says what each binding of the set will hold, and
+one descriptor for each binding. Before any set exists, a set layout says what each binding will hold, and
 it must say what the shader says, field by field:</p>
 <div class="fig"><!-- diagram:l30-ask -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -289,10 +288,14 @@ is the list of set layouts in set order: Lesson 21, Step 24's <code>Build</code>
 the pipeline builder. A
 <dfn id="term-descriptor-pool" data-forms="descriptor pool|descriptor pools" data-def="An object that sets are allocated from: made with a number of sets and a number of descriptors of each type, and reset all at once.">descriptor pool</dfn>
 is where sets come from.</p>
-<p><strong>The whole path, by numbers.</strong> Made by hand on the course's GPU: a set layout of one storage buffer, a pool, a set, a
-256-word buffer written into it, <code>fill.comp</code>'s pipeline made with the set layout, the set <em>bound</em> (attached to the
-command buffer for the commands after it, with <code>vkCmdBindDescriptorSets</code>), and a <em>dispatch</em>: <code>vkCmdDispatch</code>, the
-command that runs a compute shader, here 4 groups of 64 runs:</p>
+<p><strong>The whole path, by numbers.</strong> Made by hand on the course's GPU:</p>
+<ul>
+<li>a set layout of one storage buffer, a pool, a set;</li>
+<li>a 256-word buffer written into it;</li>
+<li><code>fill.comp</code>'s pipeline made with the set layout;</li>
+<li>the set <em>bound</em> (attached to the command buffer for the commands after it, with <code>vkCmdBindDescriptorSets</code>);</li>
+<li>a <em>dispatch</em> (<code>vkCmdDispatch</code>, the command that runs a compute shader), here 4 groups of 64 runs.</li>
+</ul>
 <pre><code>== fill.comp through set 0, binding 0: 256 of 256 words as the shader wrote them
   validation: nothing</code></pre>
 <p>Every word as the shader wrote it, and nothing from the validation layer. The next three steps are what happens when
@@ -302,18 +305,19 @@ Every run on this page is on it, on Windows 11, with this validation layer:</p>
 <pre><code>== the validation layer: VK_LAYER_KHRONOS_validation 1.4.357</code></pre>
 <p>The validation layer is Khronos's layer that checks every call against the specification's rules (Lesson 10, Step 5)
 and names each broken rule by its VUID (Lesson 03, Step 6). It reports to <em>messengers</em>, objects it calls with each
-message (Lesson 10, Step 9). Two listen in every run of <a href="renders/30/make.out"><code>renders/make.out</code></a> and <code>make30b.out</code>. The tests' messenger stops each call the layer
-reports as an error, so the driver never gets it; Steps 3 and 8 also switch it off for a second call, to see what the
-driver does with it. FRG's own messenger logs each message and lets the call go on: its log gives the lines
-<code>validation (ERROR): ...</code>, and <code>validation: nothing</code> means the layer reported no warning and no error.</p>
+message (Lesson 10, Step 9). Two listen in every run of <a href="renders/30/make.out"><code>renders/make.out</code></a> and <code>make30b.out</code>. The tests' messenger
+stops each call the layer reports as an error, so the driver never gets it. Steps 3 and 8 also switch it off for a
+second call, to see what the driver does with it. FRG's own messenger logs each message and lets the call go on: its
+log gives the lines <code>validation (ERROR): ...</code>, and <code>validation: nothing</code> means the layer reported no warning and no
+error.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · A set layout that disagrees with the shader</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
 <div class="bite" id="step-3" data-title="Step 3 · A set layout that disagrees with the shader">
 <h3><span class="num">Step 3</span>A set layout that disagrees with the shader</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>The same shader with a set layout whose binding 0 is a uniform buffer, then with one that has no binding 0 at all.
-Each pipeline is made twice: under the tests' messenger, then with it switched off:</p>
+<p>The same shader with a set layout whose binding 0 is a uniform buffer, then with one that has no binding 0.
+Each pipeline is made twice, under the tests' messenger, then with it switched off:</p>
 <pre><code>== fill.comp's storage buffer with a layout of a uniform buffer, the tests' messenger on: vkCreateComputePipelines returned -1000011001, no pipeline
   validation (ERROR): VUID-VkComputePipelineCreateInfo-layout-07990, in vkCreateComputePipelines()
 == the same, the tests' messenger switched off: vkCreateComputePipelines returned 0, a pipeline made
@@ -396,9 +400,13 @@ and thrown away together, so FRG uses that. After a reset, the course's GPU hand
 <pre><code>== the first pool after vkResetDescriptorPool: one set asked for, result 0
   validation: nothing</code></pre>
 <details><summary>Deeper: one set at a time</summary><p>A pool made with <code>VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT</code> also allows <code>vkFreeDescriptorSets</code>, one set at a
-time. The price is fragmentation: the specification promises that fragmentation does not make an allocation fail only
-while no set has been freed since the pool was made or reset, or while every set allocated since then, and the one
-asked for, has the same number of descriptors of each type. FRG resets whole pools, which keeps that promise.</p></details>
+time. The price is fragmentation. The specification promises that fragmentation does not make an allocation fail only
+while one of these holds:</p>
+<ul>
+<li>no set has been freed since the pool was made or reset;</li>
+<li>every set allocated since then, and the one asked for, has the same number of descriptors of each type.</li>
+</ul>
+<p>FRG resets whole pools, which keeps that promise.</p></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · How many</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -686,10 +694,10 @@ A type whose total is 0 gets no entry: Vulkan allows no pool size of 0 (VUID-VkD
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds <code>setCount</code> for each binding, forgetting its count. What is <code>need</code>?</p><details><summary>The answer</summary><p>{UNIFORM_BUFFER, 4}, {COMBINED_IMAGE_SAMPLER, 4}: room for 4 textures where the 4 sets take 64. A binding of 16 looks like one line in the code, which is how pools come out too small.</p></details></li><li><p>A version that appends one entry per binding. The second row?</p><details><summary>The answer</summary><p>{UNIFORM_BUFFER, 3} twice. The test "Bindings of the same type are merged into one requirement" expects one entry.</p></details></li><li><p>A version that keeps a total of 0. The third row?</p><details><summary>The answer</summary><p>{UNIFORM_BUFFER, 0}, which Vulkan refuses in a pool (VUID 00302).</p></details></li></ol></div>
-<p><strong>Also required.</strong> The new file starts with its module's <code>Pch.hpp</code>, then <code>&lt;Descriptors/DescriptorSetLayout.hpp&gt;</code>; then a
-<code>using namespace</code> line for each of <code>FRG::Core</code>, <code>FRG::Devices</code> and <code>FRG::Shaders</code>; then <code>namespace FRG::Descriptors {</code>,
-open to the end of the file, around every function of Steps 10 to 15 and 17 to 19 (<code>frg/src/README.md</code> shows the
-shape).</p>
+<p><strong>Also required.</strong> The new file starts with its module's <code>Pch.hpp</code>, then <code>&lt;Descriptors/DescriptorSetLayout.hpp&gt;</code>. Then
+a <code>using namespace</code> line for each of <code>FRG::Core</code>, <code>FRG::Devices</code> and <code>FRG::Shaders</code>. Then
+<code>namespace FRG::Descriptors {</code>, open to the end of the file, around every function of Steps 10 to 15 and 17 to 19
+(<code>frg/src/README.md</code> shows the shape).</p>
 <p><strong>Write</strong> <code>ComputePoolRequirements</code>, in the new file.</p>
 <details><summary>Need a reminder? std::find_if</summary><p><code>std::find_if(v.begin(), v.end(), pred)</code> returns an iterator to the first element for which <code>pred</code> gives true, or
 <code>v.end()</code> if none does. <code>pred</code> is often a lambda: <code>[&amp;](const PoolRequirement&amp; r) { return r.type == wanted; }</code>. It
@@ -843,11 +851,11 @@ DescriptorSetLayoutBuilder&amp; DescriptorSetLayoutBuilder::SetDebugName(std::st
 <h3><span class="num">Step 12</span>The create-info</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>void AssembleDescriptorSetLayout(const DescriptorSetLayoutDesc&amp; desc, DescriptorSetLayoutAssembly&amp; out);</code></div>
 <p><code>AssembleDescriptorSetLayout</code> turns a description into the <code>VkDescriptorSetLayoutCreateInfo</code> that
-<code>vkCreateDescriptorSetLayout</code> takes (Step 14). It writes into <code>out</code>, a <code>DescriptorSetLayoutAssembly</code>: the create-info
-<code>info</code>, and what it points at: <code>bindings</code>, one <code>VkDescriptorSetLayoutBinding</code> per binding, and the binding flags,
-<code>bindingFlags</code> and <code>flagsInfo</code>. A create-info is pointers to arrays, which must live until Vulkan has read them: in
-<code>out</code>, which cannot be copied or moved, so no pointer into it is left dangling (Lesson 21, Step 13 did the same for a
-pipeline). <code>s</code> is a made-up sampler handle:</p>
+<code>vkCreateDescriptorSetLayout</code> takes (Step 14). It writes into <code>out</code>, a <code>DescriptorSetLayoutAssembly</code>, which
+holds the create-info <code>info</code>, and what it points at: <code>bindings</code>, one <code>VkDescriptorSetLayoutBinding</code> per binding, and
+the binding flags, <code>bindingFlags</code> and <code>flagsInfo</code>. A create-info is pointers to arrays, which must live until Vulkan
+has read them. They live in <code>out</code>, which cannot be copied or moved, so no pointer into it is left dangling (Lesson 21,
+Step 13 did the same for a pipeline). <code>s</code> is a made-up sampler handle:</p>
 <pre><code>DescriptorSetLayoutBuilder b;
 b.AddBinding(0u, VK_DESCRIPTOR_TYPE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT).SetImmutableSamplers({s});
 b.AddBinding(3u, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT, 64u);
@@ -1069,7 +1077,8 @@ Otherwise Step 12's assembly, here on the stack, then <code>vkCreateDescriptorSe
 <code>VulkanCallFailed</code> naming the call, logged once. The set layout owns its handle, keeps a copy of the bindings, and is
 named with the description's name.</p>
 <p>The test of this step uses <code>fill</code> for real: a set from a pool made by hand, a buffer written into it, and <code>fill.comp</code>
-run with a pipeline made for the set layout, as Step 2's measurement did. Every word filled, and nothing from the layer.</p>
+run with a pipeline made for the set layout. Step 2's measurement did the same. Every word filled, and nothing from
+the layer.</p>
 <p>Further cases:</p>
 <table>
 <thead>
@@ -1089,7 +1098,7 @@ run with a pipeline made for the set layout, as Step 2's measurement did. Every 
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never asks <code>ValidateDescriptorSetLayout</code>. What is <code>twice</code> in an app, and in the tests?</p><details><summary>The answer</summary><p>In an app, FRG's messenger lets the call through: the driver makes the set layout, binding 0 twice, and the layer reports 00279 (measured in the trace's run; Step 8's run too). In the tests, their messenger stops the call (<a href="renders/30/make.out"><code>renders/make.out</code></a> line 25: -1000011001 for the same call made by hand), and the test "Build refuses a set layout that breaks a rule, before Vulkan sees it" fails.</p></details></li><li><p>A version whose error says only "the descriptor set layout is not valid", without the messages. Which test notices?</p><details><summary>The answer</summary><p>The same one: it looks for "declared twice" in the error's detail.</p></details></li><li><p>A version that does not keep the bindings. What is <code>fill-&gt;Bindings()</code>?</p><details><summary>The answer</summary><p>Empty. Step 18's allocator counts a set's descriptors from it, and Lesson 31 checks writes against it.</p></details></li><li><p>A version that does not name the set layout. Which test notices?</p><details><summary>The answer</summary><p>None reads the name (<a href="renders/30/mutations.out"><code>renders/mutations.out</code></a>): checked only by reading it. The name is what the layer's messages show for the set layout (Lesson 15, Step 11's <code>SetObjectName</code>).</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never asks <code>ValidateDescriptorSetLayout</code>. What is <code>twice</code> in an app, and in the tests?</p><details><summary>The answer</summary><p>In an app, FRG's messenger lets the call through: the driver makes the set layout, binding 0 twice, and the layer reports 00279 (measured in the trace's run; Step 8's run too). In the tests, their messenger stops the call (<a href="renders/30/make.out"><code>renders/make.out</code></a> line 25: -1000011001 for the same call made by hand). The test "Build refuses a set layout that breaks a rule, before Vulkan sees it" fails.</p></details></li><li><p>A version whose error says only "the descriptor set layout is not valid", without the messages. Which test notices?</p><details><summary>The answer</summary><p>The same one: it looks for "declared twice" in the error's detail.</p></details></li><li><p>A version that does not keep the bindings. What is <code>fill-&gt;Bindings()</code>?</p><details><summary>The answer</summary><p>Empty. Step 18's allocator counts a set's descriptors from it, and Lesson 31 checks writes against it.</p></details></li><li><p>A version that does not name the set layout. Which test notices?</p><details><summary>The answer</summary><p>None reads the name (<a href="renders/30/mutations.out"><code>renders/mutations.out</code></a>): checked only by reading it. The name is what the layer's messages show for the set layout (Lesson 15, Step 11's <code>SetObjectName</code>).</p></details></li></ol></div>
 <p><strong>Also required.</strong>
 - The handle goes into a <code>UniqueHandle</code> (Lesson 01, Step 5) whose <code>LayoutDeleter</code> holds the device's handle;
   the deleter calls <code>vkDestroyDescriptorSetLayout</code> only when it has both a device and a handle.
@@ -1167,7 +1176,7 @@ b.AddFromReflection(vertex, 0u).AddFromReflection(fragment, 0u);
                                                      //   stages VERTEX | FRAGMENT
 </code></pre>
 <p><strong>The contract.</strong> For each reflected binding of set <code>set</code>: a number already in the description gets the shader's stage
-ORed into its stages, and nothing else changes; a new number is added with <code>AddBinding</code>, its type and count as
+ORed into its stages, and nothing else changes. A new number is added with <code>AddBinding</code>, its type and count as
 reflected, a count of 0 too. The stage bit is Lesson 21, Step 8's <code>ToVulkan</code> of the reflection's stage.</p>
 <p>Further cases:</p>
 <table>
@@ -1197,7 +1206,7 @@ reflected, a count of 0 too. The stage bit is Lesson 21, Step 8's <code>ToVulkan
 </tbody>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds every reflected binding, its number already there or not. The trace's bindings?</p><details><summary>The answer</summary><p>Two, both numbered 0: Step 13's rule then refuses the set layout at <code>Build</code>. The test "A binding two stages declare becomes one binding with both stages" expects binding 0 once: two bindings in all, with its fragment shader's binding 1, where this version gives three.</p></details></li><li><p>A version that ignores <code>set</code>. The second row?</p><details><summary>The answer</summary><p>binding 0, from set 0, added for set 1. The test asks <code>fill.comp</code>'s reflection for set 1 and expects nothing.</p></details></li><li><p>A version that always uses <code>VK_SHADER_STAGE_COMPUTE_BIT</code>. The trace's stages?</p><details><summary>The answer</summary><p>COMPUTE alone. <code>fill.comp</code>'s test still passes (it is a compute shader); the two-stage test fails.</p></details></li></ol></div>
-<p><strong>Also required.</strong> <code>DescriptorSetLayout.hpp</code> only declares the name <code>ReflectionResult</code>: reading its members needs
+<p><strong>Also required.</strong> <code>DescriptorSetLayout.hpp</code> only declares the name <code>ReflectionResult</code>. Reading its members needs
 <code>&lt;Shaders/SpirvReflection.hpp&gt;</code> in your file (MSVC 19.51 without it: <code>error C2027: use of undefined type
 'FRG::Shaders::ReflectionResult'</code>).</p>
 <p><strong>Write</strong> <code>AddFromReflection</code>.</p>
@@ -1316,7 +1325,7 @@ added.</p>
 </table>
 <p>The reason for the fifth row: a pool's <code>maxSets</code> must be above 0
 (VUID-VkDescriptorPoolCreateInfo-descriptorPoolOverallocation-09227, an NVIDIA feature aside). The assertion's
-condition is <code>"sets per pool &gt; 0"</code>. A description made without the builder is Step 18's <code>Create</code>'s to refuse.</p>
+condition is <code>"sets per pool &gt; 0"</code>. Refusing a description made without the builder is the job of Step 18's <code>Create</code>.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version of <code>MakeDescriptorPoolSizes</code> that does not multiply by <code>setsPerPool</code>. The trace's last <code>sizes</code>?</p><details><summary>The answer</summary><p>STORAGE_IMAGE 2: a pool with room for one set's images.</p></details></li><li><p>A version of <code>SetDescriptorsPerSet</code> that clears the list on every call. The first row?</p><details><summary>The answer</summary><p>ACCELERATION_STRUCTURE_KHR 10 alone: the storage images are gone.</p></details></li><li><p>A version that adds a type set twice. The trace's last <code>sizes</code>?</p><details><summary>The answer</summary><p>STORAGE_IMAGE 50: (3 + 2) times 10.</p></details></li><li><p>A version of <code>SetSetsPerPool</code> that stores 0 after the assertion. The fifth row?</p><details><summary>The answer</summary><p><code>setsPerPool</code> 0. The test expects 256.</p></details></li></ol></div>
 <p><strong>Write</strong> the five, in your file.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>MakeDescriptorPoolSizes</code> is Step 10's merge again. What changes, and what stays?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>How does <code>SetDescriptorsPerSet</code> know whether it is the first call?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/DescriptorSetLayout.cpp</code></p><pre><code>std::vector&lt;VkDescriptorPoolSize&gt; MakeDescriptorPoolSizes(const DescriptorPoolDesc&amp; desc)
@@ -1396,10 +1405,10 @@ Result&lt;VkDescriptorSet&gt; b = sets-&gt;Allocate(*one);    // b: another; by 
 Result&lt;VkDescriptorSet&gt; c = sets-&gt;Allocate(*one);    // c: another, from a second pool; 2 pools
 </code></pre>
 <p><strong>The contract.</strong> <code>Allocate</code> first refuses a set that no pool of this description could ever hold: <code>OutOfMemory</code>,
-naming the type and what to raise. Then it moves forward from the pool it is using while the set does not fit: one
-more set within <code>setsPerPool</code>, and, for each type, what the pool has handed out plus the set's need within the pool's
-size. Past the last pool it makes a new one, with exactly the sizes it counts against. It asks that pool for the set,
-then counts the set and its descriptors there.</p>
+naming the type and what to raise. Then it moves forward from its current pool while the set does not fit.
+Fitting means one more set within <code>setsPerPool</code>, and, for each type, what the pool has handed out plus the set's need
+within the pool's size. Past the last pool it makes a new one, with exactly the sizes it counts against. It asks that
+pool for the set, then counts the set and its descriptors there.</p>
 <p>Further cases, <code>two</code> a set layout of two storage buffers:</p>
 <table>
 <thead>
@@ -1436,9 +1445,9 @@ then counts the set and its descriptors there.</p>
 </tbody>
 </table>
 <p>A type is named in a message by <code>DescriptorTypeName</code>, a helper of yours in an unnamed namespace above <code>Allocate</code>
-(Lesson 31 uses it too): <code>sampler</code>, <code>combined image sampler</code>, <code>sampled image</code>, <code>storage image</code>, <code>uniform buffer</code>,
-<code>storage buffer</code>, <code>dynamic uniform buffer</code> and <code>dynamic storage buffer</code> for those eight types, and any other as
-<code>descriptor type</code> and its number.</p>
+(Lesson 31 uses it too). It names eight types: <code>sampler</code>, <code>combined image sampler</code>, <code>sampled image</code>,
+<code>storage image</code>, <code>uniform buffer</code>, <code>storage buffer</code>, <code>dynamic uniform buffer</code> and <code>dynamic storage buffer</code>. Any other
+is <code>descriptor type</code> and its number.</p>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that counts only sets. The second row?</p><details><summary>The answer</summary><p>1 pool: 6 sets fit its 10. It is asked for 12 buffers of its 10, and hands out all six, every result 0, with nothing from the layer (<a href="renders/30/make30b.out"><code>renders/make30b.out</code></a>), so only the pool count shows it. The test "A pool is full when its descriptors run out, not only its sets" expects 2.</p></details></li><li><p>A version that never counts what it handed out. The trace's <code>c</code>, and the first row?</p><details><summary>The answer</summary><p>Every set comes from the first pool: 1 pool at the end. The pool of 2 hands out all 7 (<a href="renders/30/make30b.out"><code>renders/make30b.out</code></a>).</p></details></li><li><p>A version without the check for the impossible set. The third row?</p><details><summary>The answer</summary><p>A set, from a new pool asked for 2 buffers of its 1 (Step 5); the next such set opens another pool, and so on. The test expects <code>OutOfMemory</code>.</p></details></li><li><p>A version that makes each pool with <code>maxSets</code> one larger than <code>setsPerPool</code>. Which test notices?</p><details><summary>The answer</summary><p>None: the allocator still counts against <code>setsPerPool</code> (<a href="renders/30/mutations.out"><code>renders/mutations.out</code></a>). Checked only by reading it.</p></details></li></ol></div>
 <p><strong>Also required.</strong>
 - <code>Create</code> keeps the device's address, so the <code>Device</code> must stay where it is while the allocator lives, as for
@@ -1658,14 +1667,19 @@ TestEngine.bat 30 upto
 </table>
 <p><strong>Done when</strong> all 20 pass, and <code>TestEngine.bat 30 upto</code> passes too. Eight need a GPU; on a machine without one they
 are skipped, and say so.</p>
-<details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/30/mutations.py"><code>renders/mutations.py</code></a> makes 49 small changes to the reference implementation's code for this lesson, each aimed at
+<details><summary>Deeper: how the tests themselves were tested</summary><p><a href="renders/30/mutations.py"><code>renders/mutations.py</code></a> makes 49 small changes to the reference implementation's code for this lesson. Each is aimed at
 one thing Steps 10 to 19 ask (a binding's array length not counted, a variable count judged by the binding added last,
-a pool's count of descriptors left out, among them), and runs these tests on each; <a href="renders/30/mutations.out"><code>renders/mutations.out</code></a> says which
-test caught it. 39 were caught. The 10 that pass are the ones the steps say no test can tell apart: in
-Steps 11 and 17 <code>AddFlags</code> replacing the flags; in Step 12 the assembly not emptied, <code>data()</code> taken even when empty, and
-the set layout's flags left out; in Step 13 a binding named by its place; in Step 14 the name not set; in Step 18 the
-sets not counted, and a <code>maxSets</code> one larger; in Step 19 only the first pool reset. Counting only descriptors, and not
-sets, passes because in no test do the sets run out before the buffers.</p></details>
+a pool's count of descriptors left out, among them). The script runs these tests on each; <a href="renders/30/mutations.out"><code>renders/mutations.out</code></a> says
+which test caught it. 39 were caught. The 10 that pass are the ones the steps say no test can tell apart:</p>
+<ul>
+<li>in Steps 11 and 17, <code>AddFlags</code> replacing the flags;</li>
+<li>in Step 12, the assembly not emptied, <code>data()</code> taken even when empty, and the set layout's flags left out;</li>
+<li>in Step 13, a binding named by its place;</li>
+<li>in Step 14, the name not set;</li>
+<li>in Step 18, the sets not counted, and a <code>maxSets</code> one larger;</li>
+<li>in Step 19, only the first pool reset.</li>
+</ul>
+<p>Counting only descriptors, and not sets, passes because in no test do the sets run out before the buffers.</p></details>
 <div class="box"><span class="box-title">At work</span><p>Descriptor pools are where "works on my GPU" hides: a renderer can run for months with pools far too small, until it
 meets a driver that refuses. Its own counts, and a test that reads them, find that on the developer's machine.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-20">Mark this step done</button></div>
@@ -1674,7 +1688,7 @@ meets a driver that refuses. Its own counts, and a test that reads them, find th
 <h2 id="sec-going-deeper">Going deeper</h2>
 <details><summary>Which set number for what</summary><p>A pipeline layout is a list of set layouts, and the specification advises ordering them by how often they change:
 "Place the least frequently changing descriptor sets near the start of the pipeline layout". The common choice: set 0
-for the frame (the camera, the lights), set 1 for the material, set 2 for the object. Two pipeline layouts made with
+for the frame (the camera, the lights), set 1 for the material, set 2 for the object. Two pipeline layouts with
 identically defined set layouts for sets 0 to N, and identical push-constant ranges, are "compatible for set N": the
 sets bound for 0 to N stay bound when the pipeline changes. A renderer that switches material binds set 1 and set 2
 again, and keeps set 0. With 4 sets the minimum (Step 6), that leaves one spare.</p></details>
@@ -1685,7 +1699,7 @@ again, and keeps set 0. With 4 sets the minimum (Step 6), that leaves one spare.
   layout's bindings, which <code>Build</code> kept for it.</li>
 <li><a href="32-push-descriptors-dynamic-offsets-and-descriptor-copies.html">Lesson 32</a> is push descriptors, dynamic offsets and descriptor copies: sets with no pool at all, and one
   set reused at different offsets.</li>
-<li><a href="41-bindless-indexing.html">Lesson 41</a> hands out the slots of a bindless table, and <a href="42-the-bindless-table.html">Lesson 42</a> is the table itself: the
+<li><a href="41-bindless-indexing.html">Lesson 41</a> hands out the slots of a bindless table. <a href="42-the-bindless-table.html">Lesson 42</a> is the table itself: the
   binding flags of Step 8, a binding given its capacity by hand, and, in its Step 9, the variable-count <code>Allocate</code>.</li>
 <li><a href="55-compute-pipelines.html">Lesson 55</a> builds compute pipelines, with their own <code>AddDescriptorSetLayout</code>, and dispatches them.</li>
 </ul>

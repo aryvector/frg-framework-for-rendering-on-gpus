@@ -15,8 +15,8 @@ its side: before you open a hint, write down what T, B and N are on each face.
 
 @outcome
 What a [[reflection]] model must keep to: send back no more light than arrives, summed over every direction it can leave
-in. How to measure that for a model, by adding it up over the hemisphere; what Lesson 09's Blinn–Phong gets wrong
-(its highlight loses energy as it gets shinier, and makes some when it is broad); the factor that mends most of it,
+in. How to measure that for a model, by adding it up over the hemisphere. What Lesson 09's Blinn–Phong gets wrong:
+its highlight loses energy as it gets shinier, and makes some when it is broad. The factor that mends most of it,
 and what it does not mend. Measured: the sums, and the sphere drawn each way. Then you work the model with numbers, and
 write it as a BRDF with no lines given: the four checks in `shader-specs/lesson35.spec` passing.
 
@@ -31,9 +31,14 @@ and one shader of your own, with no lines given.
 
 ## Step 1 · Shinier, and duller {background}
 
-Lesson 09 lit a sphere with Blinn–Phong. At each pixel it used four directions, each of length 1: `N`, straight out of
-the [[surface]]; `L`, towards the light; `V`, towards the camera; and `H`, the *halfway vector*, `L + V` made length 1
-again (Lesson 09, Step 3). Its highlight is the cosine between `N` and `H`, never below 0, raised to a power, the
+Lesson 09 lit a sphere with Blinn–Phong. At each pixel it used four directions, each of length 1:
+
+- `N`, straight out of the [[surface]];
+- `L`, towards the light;
+- `V`, towards the camera;
+- `H`, the *halfway vector*, `L + V` made length 1 again (Lesson 09, Step 3).
+
+Its highlight is the cosine between `N` and `H`, never below 0, raised to a power, the
 *shininess* s, 32 there, and it is added to the rest of the colour:
 
 ```
@@ -127,15 +132,15 @@ arrives for every s in the table. The factor is an approximation: close to 1, no
 Where the factor comes from, and why it errs on the side of more, is in Going deeper.
 
 On the sphere (Step 1's "normalised" lines), the light in the highlight at s = 128 is now 0.80 of s = 8's, while its
-peak climbs from 0.25 to 2.00: the narrow highlight is the bright one.
+peak climbs from 0.25 to 2.00. The narrow highlight is the bright one.
 
 @image 35-normalised-8.png,35-normalised-128.png The normalised highlight: with s = 8 (left) broad and dim; with s = 128 (right) small and bright white.
 
 @details Deeper: why the sphere's 0.80 is not 1
 The picture is not the sum the factor is made for. Step 3 adds up, at one point of the [[surface]], the light leaving
-towards every direction of its hemisphere; the picture adds up, over the sphere's points, the light leaving each one
+towards every direction of its hemisphere. The picture adds up, over the sphere's points, the light leaving each one
 towards a single camera. The factor brings the first close to 1, and says nothing exact about the second. Nor is the
-slant of the light the reason: with the light [[moved]] to the camera, so that it falls square on where the highlight
+slant of the light the reason. With the light [[moved]] to the camera, so that it falls square on where the highlight
 is, s = 128 keeps less of s = 8's light, not more:
 
 @terminal renders/make.out 41-44
@@ -172,10 +177,10 @@ Four things, each the subject of a later lesson.
   Lesson 39 builds one from the [[surface]]'s tiny facets.
 
 @details Deeper: the division, measured
-The same `pow` as a distribution of facets, with its factor (s + 2) / (2π) in place of (s + 8) / (8π), divided by 4
-times the cosine to L times the cosine to V, as Lesson 39's model is (its other two terms left out), sends back 1.000
-straight down and, at 60 degrees, 0.971, 0.999 and 1.000 at s = 32, 128 and 256 (the columns: s, then 0 and 60
-degrees):
+The same `pow` as a distribution of facets, with its factor (s + 2) / (2π) in place of (s + 8) / (8π), is divided by 4
+times the cosine to L times the cosine to V. Lesson 39's model does the same (its other two terms left out).
+The result sends back 1.000 straight down and, at 60 degrees, 0.971, 0.999 and 1.000 at s = 32, 128 and 256. The
+columns are s, then 0 and 60 degrees:
 
 @terminal renders/make.out 28-32
 @end
@@ -195,16 +200,25 @@ does, and Step 10 takes the model apart symbol by symbol.
 
 ## Step 8 · The checks, measured {background}
 
-The checks draw the sphere 256 by 256 with the light at (4, 2, 0), and read three pixels: the top of the highlight,
-the pixel where the light arrives most slanted of the three (the smallest cosine, 0.42), and a pixel of almost only
-diffuse light (there the whole model is at most 2 from the diffuse light alone: the line under the table). At each,
-the lesson's model, how far each wrong model is from it, in its channel furthest off, and the cosine to the light:
+The checks draw the sphere 256 by 256 with the light at (4, 2, 0), and read three pixels:
+
+- the top of the highlight;
+- the pixel where the light arrives most slanted of the three (the smallest cosine, 0.42);
+- a pixel of almost only diffuse light. There the whole model is at most 2 from the diffuse light alone (the line
+  under the table).
+
+At each, the lesson's model, how far each wrong model is from it, in its channel furthest off, and the cosine to the
+light:
 
 @terminal renders/make.out 45-54
 
-"plain" is the lobe without the factor; "no cosL" the highlight added outside the cosine; "no / pi" the diffuse
-without the division; "on all" the factor on the diffuse as well; "L09" Lesson 09's model with this lesson's colour
-and without its ambient. Every wrong model is 35 or more off at one pixel at least. Another GPU may round a channel
+- "plain": the lobe without the factor;
+- "no cosL": the highlight added outside the cosine;
+- "no / pi": the diffuse without the division;
+- "on all": the factor on the diffuse as well;
+- "L09": Lesson 09's model with this lesson's colour and without its ambient.
+
+Every wrong model is 35 or more off at one pixel at least. Another GPU may round a channel
 differently from lavapipe; the tolerance of 8 allows for that. Run through the checks:
 
 @terminal renders/make.out 55-61
@@ -217,13 +231,14 @@ Each leaves every pixel as it is:
 So no check can see either, and both are checked by reading your code. Step 10 says what each `max` is for.
 
 @details Deeper: why no pixel shows them
-Where the light falls and the camera sees, N is within 90 degrees of both L and V almost everywhere, so of H, halfway
-between them: dot(N, H) is above 0 there, and the `max` inside the `pow` changes nothing. Where dot(N, H) is below 0,
-the `pow` without its `max` has no defined value (Step 10): lavapipe draws those pixels black with the `max` and
-without it, which says nothing about another GPU. The `max` on the cosine cannot show in any picture of this model:
-with the `max` inside the `pow`, the BRDF f is never negative, so where the cosine is negative the colour is 0 or less,
-and the picture stores a colour below 0 as 0, the same 0 the `max` gives. Lesson 09 caught the `pow` with a check on
-the side facing away, which its ambient light keeps from black; this model has no ambient light.
+Where the light falls and the camera sees, N is within 90 degrees of both L and V almost everywhere. So the same is
+true of H, halfway between them, and dot(N, H) is above 0 there. The `max` inside the `pow` then changes nothing.
+Where dot(N, H) is below 0, the `pow` without its `max` has no defined value (Step 10): lavapipe draws those pixels
+black with the `max` and without it, which says nothing about another GPU. The `max` on the cosine cannot show in any
+picture of this model. With the `max` inside the `pow`, the BRDF f is never negative. So where the cosine is negative
+the colour is 0 or less, and the picture stores a colour below 0 as 0, the same 0 the `max` gives. Lesson 09 caught
+the `pow` with a check on the side facing away, which its ambient light keeps from black; this model has no ambient
+light.
 @end
 
 # Part 2 · Where the code goes
@@ -269,9 +284,9 @@ Each part, and what it is for:
   the diffuse and the highlight alike (Step 5).
 - **`kSpecular ×` the lobe, the same in all three channels**: the light is white and so is the highlight, not tinted by
   the albedo. 0.3 keeps the two parts' sum below 1 (Step 6).
-- **`max(0, N · H)` inside the power**: `pow` of a negative number is undefined in GLSL (Lesson 09, Step 7):
-  where N faces away from H the lobe must be 0, not whatever the device makes of it.
-- **`(s + 8) / (8π)`**: Step 4's factor, on the lobe only: the diffuse part is right as it is (Step 2).
+- **`max(0, N · H)` inside the power**: `pow` of a negative number is undefined in GLSL (Lesson 09, Step 7).
+  Where N faces away from H, the lobe must be 0, not whatever the device makes of it.
+- **`(s + 8) / (8π)`**: Step 4's factor, on the lobe only. The diffuse part is right as it is (Step 2).
 - **A constant**: s is a constant here, so the factor is one too. A material with its own s per pixel would work the
   factor out per pixel.
 
@@ -378,7 +393,7 @@ command.
 
 The checks test the cases where this model goes wrong, each at one pixel or in the compiled shader:
 
-- **the top of the highlight**: the factor, exactly: too little or too much shows here;
+- **the top of the highlight**: the factor, exactly. Too little or too much shows here;
 - **a pixel where the light arrives at a slant**, the cosine 0.42: the highlight fades with the cosine;
 - **a pixel of almost only diffuse light**: the albedo over π, with no factor on it;
 - **the compiled shader**: the lobe is a `pow`.
@@ -437,11 +452,11 @@ The diffuse part is albedo over pi | pixel (185, 125): 61
 The lobe is a pow | `GLSL.Pow`
 
 @box At work
-A [[reflection]] model is tested the way Steps 3 and 4 tested this one: send light in from a direction, add up what
-comes back over every direction, and check that it is no more than came in, and how close to it a [[surface]] that should
-lose nothing comes. A renderer's tests do that for every material, at many angles and many settings, because a model
-that makes energy shows most plainly when light bounces many times, as in Lessons 134 onwards, where each bounce
-multiplies the excess.
+A [[reflection]] model is tested the way Steps 3 and 4 tested this one. Send light in from a direction and add up what
+comes back over every direction. Check that it is no more than came in, and how close a [[surface]] that should lose
+nothing comes to it. A renderer's tests do that for every material, at many angles and many settings, because a model
+that makes energy shows most plainly when light bounces many times. In Lessons 134 onwards, each bounce multiplies the
+excess.
 @end
 
 # Going deeper
@@ -453,10 +468,10 @@ the sums of this lesson match to four places:
 @terminal renders/make.out 15-20
 
 Its reciprocal, the exact factor, is (s + 2)(s + 4) / (8π (s + 2^(-s/2))), close to (s + 6) / (8π) for large s. The
-factor in use, (s + 8) / (8π), is the reciprocal of the simpler fit 8π / (s + 8): 2.79 at s = 1 against the exact 2.86,
-0.63 at s = 32 against 0.66. A fit below the exact sum makes a factor above the exact one, which is why the normalised
-column of Step 3 sits a little above 1. Why 8, then: it is the smallest whole number that keeps the fit below the exact
-sum for every s, checked from 0.01 to 256:
+factor in use, (s + 8) / (8π), is the reciprocal of the simpler fit 8π / (s + 8). The fit is 2.79 at s = 1 against
+the exact 2.86, 0.63 at s = 32 against 0.66. A fit below the exact sum makes a factor above the exact one, which is
+why the normalised column of Step 3 sits a little above 1. Why 8, then: it is the smallest whole number that keeps
+the fit below the exact sum for every s, checked from 0.01 to 256:
 
 @terminal renders/make.out 21-27
 

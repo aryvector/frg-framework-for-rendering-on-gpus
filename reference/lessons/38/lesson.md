@@ -15,14 +15,14 @@ belongs to.
 # Before you start
 
 @outcome
-Why a [[surface]] that is hardly shiny looked at square on becomes a mirror at a glancing angle, and how a shader says
-so: Schlick's Fresnel term, the share of the light [[reflected]] at the [[surface]], which grows from a few per cent
-towards all of it. Why the light [[reflected]] must then be taken from the diffuse, so that the two together send back
+Why a [[surface]] that is hardly shiny looked at square on becomes a mirror at a glancing angle. How a shader says so:
+Schlick's Fresnel term, the share of the light [[reflected]] at the [[surface]]. It grows from a few per cent towards
+all of it. Why the light [[reflected]] must then be taken from the diffuse, so that the two together send back
 no more than arrives. Worked out: the term at each angle, and what each way of combining the two sends back over the
 hemisphere. Measured: a plane drawn each way, with a glare on its far part that only the Fresnel term makes. Then you
 work the model with numbers and write the shader yourself, with the four checks in `shader-specs/lesson38.spec` passing.
 
-**Time:** about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then five
+**Time:** about an hour and a quarter. Ten minutes of warm-up, forty of reading with measurements, then five
 questions and one shader of your own, with no lines given.
 
 @figure route
@@ -49,32 +49,36 @@ edge and low down, drawn with this lesson's model (left) and with Lesson 35's mo
 
 @image 38-right.png,38-no-fresnel.png The plane lit from beyond its far edge: left, with the Fresnel term, a glare where the light comes back towards the eye; right, with a fixed share of 0.04, only a faint highlight.
 
-The glare is the Fresnel effect: the share of the light a [[surface]] [[reflects]], rather than lets in, depends on the
-angle at which the light meets it, and light coming from beyond the plane meets it at a slant.
+The glare is the Fresnel effect. The share of the light a [[surface]] [[reflects]], rather than lets in, depends on the
+angle at which the light meets it. Light coming from beyond the plane meets it at a slant.
 
 Each picture on this page, and each colour or value read back from one, was drawn with `shadertool` on the course's
 software GPU, Mesa's lavapipe on Windows 11, `llvmpipe (LLVM 21.1.7, 256 bits)` (Lesson 02, Step 5). The outputs it
 shows are in `lessons/renders/38/make.out`.
 
 @details Deeper: how the measurements were made
-Five of the maintainer's scripts (not in your copy) made the numbers on this page: `measure38.py`, whose output is
-`make.out`; `turn/questions.py`, which works Step 10's answers; `turn/variants.py`, which makes each mistake of Step
-11's list in the answer and runs the checks on it; `turn/scenes/s38.py`, behind the one mistake no check sees; and
-`commands.py`, which types Step 12's command as printed, whose output is `commands.out`. Step 2's table and the sums
-over the hemisphere (Step 4, and Step 10's fifth question) are arithmetic, not drawn: the sums are worked the way Lesson
-35, Step 2 works them, here with the hemisphere cut into 1,000 rings by 2,000 slices, each weighted by its solid angle.
-Each script that runs `shadertool` records that every run had the validation layer (Lesson 10, Step 5: the layer that
-checks every call against Vulkan's rules). A render with `--strict` exits with an error on any validation error; a run
-with `--check` counts a validation error as one more failing check, so its total would not read "of 4". Every render was
-made with `--strict` and exited without an error, every total reads "of 4", and Step 12's command reported no validation
-error. `make.out`'s sections "the validation layer of the runs above" and "the GPU (shadertool --info)" name the layer,
-1.4.357, and the GPU.
+Five of the maintainer's scripts (not in your copy) made the numbers on this page:
+
+- `measure38.py`, whose output is `make.out`;
+- `turn/questions.py`, which works Step 10's answers;
+- `turn/variants.py`, which makes each mistake of Step 11's list in the answer and runs the checks on it;
+- `turn/scenes/s38.py`, behind the one mistake no check sees;
+- `commands.py`, which types Step 12's command as printed, whose output is `commands.out`.
+
+Step 2's table and the sums over the hemisphere (Step 4, and Step 10's fifth question) are arithmetic, not drawn: the
+sums are worked the way Lesson 35, Step 2 works them, here with the hemisphere cut into 1,000 rings by 2,000 slices,
+each weighted by its solid angle. Each script that runs `shadertool` records that every run had the validation layer
+(Lesson 10, Step 5: the layer that checks every call against Vulkan's rules). A render with `--strict` exits with an
+error on any validation error; a run with `--check` counts a validation error as one more failing check, so its total
+would not read "of 4". Every render was made with `--strict` and exited without an error, every total reads "of 4",
+and Step 12's command reported no validation error. `make.out`'s sections "the validation layer of the runs above" and
+"the GPU (shadertool --info)" name the layer, 1.4.357, and the GPU.
 @end
 
 ## Step 2 · Schlick's Fresnel term {background}
 
 For a [[surface]] such as plastic, wood, paint or water, light that meets it square on, along the normal, is mostly let
-in, and a few per cent [[reflected]]; light that meets it at a glancing angle, almost along the [[surface]], is almost
+in, and a few per cent [[reflected]]. Light that meets it at a glancing angle, almost along the [[surface]], is almost
 all [[reflected]]. The exact share comes from Fresnel's equations; graphics uses Schlick's approximation of them:
 
 ```
@@ -92,17 +96,17 @@ square on. F0 is the share [[reflected]] square on: this lesson uses 0.04, `kF0`
 That is the road: seen from above, 4 per cent; seen along its [[surface]], most of the light.
 
 @details Deeper: where 0.04 comes from
-For a material in air, F0 = ((n − 1) / (n + 1))², where n is the material's refractive index: how many times slower
-light travels in it than in a vacuum (air's is about 1). Glass and most plastics have n = 1.5, so F0 = (0.5 / 2.5)² =
-0.04; water has n = 1.33, so F0 = 0.020. Lesson 143 bends light through glass with n.
+For a material in air, F0 = ((n − 1) / (n + 1))², where n is the material's refractive index. The index is how many
+times slower light travels in the material than in a vacuum (air's is about 1). Glass and most plastics have n = 1.5,
+so F0 = (0.5 / 2.5)² = 0.04; water has n = 1.33, so F0 = 0.020. Lesson 143 bends light through glass with n.
 @end
 
 ## Step 3 · Which angle {background}
 
 For the highlight of a light, the angle is not between the normal and the light, nor between the normal and the eye.
-Lesson 35's lobe is the light [[reflected]] by the parts of the [[surface]] that face H: those parts are the ones that
-send L towards V, and for each of them the light meets it at the angle between H and L, which is the same as the angle
-between H and V. So the cosine Schlick needs is the dot product of H and V, H · V:
+Lesson 35's lobe is the light [[reflected]] by the parts of the [[surface]] that face H. Only those parts send L
+towards V. For each of them the light meets it at the angle between H and L, which is the same as the angle between H
+and V. So the cosine Schlick needs is the dot product of H and V, H · V:
 
 @figure angle
 
@@ -115,7 +119,7 @@ is N · L, the angle at which the light meets the plane as a whole: Step 11's an
 
 The light that F [[reflects]] at the [[surface]] does not go into it, so it cannot also come out as diffuse light. The
 diffuse part is the light that went in: times (1 − F). That is the usual approximation: the diffuse leaving towards
-each V is times 1 − F of that V's H, the same F the specular part uses; it is not exact, but the sums below show it
+each V is times 1 − F of that V's H, the same F the specular part uses. It is not exact, but the sums below show it
 keeps the total at about 1. Lesson 35's rule (Step 2 there): summed over the hemisphere, every direction V above the
 [[surface]], the BRDF times the cosine towards V may not come to more than 1, all the light that arrived. With a white
 albedo, (1, 1, 1), so that the diffuse alone sends back exactly 1, what three ways of adding the specular send back,
@@ -127,32 +131,35 @@ light at each angle:
 
 Lesson 35's model, at this lesson's s = 8 with its fixed specular of 0.3 beside the whole diffuse, sends back more
 than arrived at every angle. F on the lobe alone still sends back more than 1. F on the lobe and (1 − F) on the
-diffuse stays just above 1 square on, because the factor (s + 8) / (8π) is a fit a little above the exact one (Lesson
-35's Going deeper), and below 1 at every slant. Lesson 35's model was safe only because its albedo's red was 0.5: a
-white [[surface]] shows the gain.
+diffuse stays just above 1 square on. That is because the factor (s + 8) / (8π) is a fit a little above the exact one
+(Lesson 35's Going deeper). This lesson's model stays below 1 at every slant. Lesson 35's model was safe only
+because its albedo's red was 0.5: a white [[surface]] shows the gain.
 
 ## Step 5 · What the sum does not show {background}
 
 At a glancing angle F is large, so the specular part should send back much more there, and the sum hardly shows it:
-Step 4's last column falls from square on to 85 degrees. The lobe is the reason: Lesson 35, Step 6 measured that the
-normalised Blinn–Phong lobe itself sends back less at a slant, because it lacks the division by 4 cos(to L) cos(to V)
-that a lobe made of facets has (facets: the tiny flat parts a rough [[surface]] is made of, each a small mirror; Step
-3's "parts of the [[surface]]"). Lesson 39 builds that lobe, with the term that says how much of it the facets shadow,
-and with it the specular part rises at a glancing angle as F says. This lesson's model keeps Lesson 35's lobe.
+Step 4's last column falls from square on to 85 degrees. The lobe is the reason. Lesson 35, Step 6 measured that the
+normalised Blinn–Phong lobe itself sends back less at a slant. That is because it lacks the division by
+4 cos(to L) cos(to V) that a lobe made of facets has. Facets are the tiny flat parts a rough [[surface]] is made of,
+each a small mirror (Step 3's "parts of the [[surface]]"). Lesson 39 builds that lobe, with the term that says how
+much of it the facets shadow, and with it the specular part rises at a glancing angle as F says. This lesson's model
+keeps Lesson 35's lobe.
 
 ## Step 6 · F on the plane {background}
 
-F itself, drawn as grey over the same plane and read back: down the middle from the far edge to the near one; the
-same with the light [[moved]] in front of the plane, above and behind the camera; then F, and the angle between L and
-V, over the whole plane with the light beyond it:
+F itself, drawn as grey over the same plane and read back:
+
+- down the middle from the far edge to the near one;
+- the same with the light [[moved]] in front of the plane, above and behind the camera;
+- then F, and the angle between L and V, over the whole plane with the light beyond it.
 
 @terminal renders/make.out 27-32
 
-With the light beyond the plane, L and V make a wide angle everywhere, the angle between H and V is half of it, and F
+With the light beyond the plane, L and V make a wide angle everywhere, and the angle between H and V is half of it. F
 is more than twice F0 everywhere, up to four and a half times. With the light behind the camera, L and V nearly agree,
 H is close to V, and F is F0 all the way down the middle. How much brighter each picture is than the same plane with
-the diffuse alone, at the pixel where it is most above it (channel values out of 255), with the light beyond the plane
-and then behind the camera:
+the diffuse alone, at the pixel where it is most above it (channel values out of 255). The light is beyond the plane,
+then behind the camera:
 
 @terminal renders/make.out 37-42
 
@@ -169,9 +176,13 @@ it, in its channel furthest off:
 
 @terminal renders/make.out 11-15
 
-"no F" is no Fresnel at all, F0 on the lobe and the whole diffuse; "N.V" F of N · V; "no 1-F" the diffuse not
-reduced; "F both" the diffuse times F instead of (1 − F); "L35" Lesson 35's model, `kSpecular` 0.3, at this lesson's
-s = 8. Every wrong model is 16 or more off at one pixel at least. Each check allows 8 in each channel, because another
+- "no F": no Fresnel at all, F0 on the lobe and the whole diffuse.
+- "N.V": F of N · V.
+- "no 1-F": the diffuse not reduced.
+- "F both": the diffuse times F instead of (1 − F).
+- "L35": Lesson 35's model, `kSpecular` 0.3, at this lesson's s = 8.
+
+Every wrong model is 16 or more off at one pixel at least. Each check allows 8 in each channel, because another
 GPU may round a channel differently; these colours are lavapipe's, and no other GPU has been tried. Run through the
 checks:
 
@@ -278,7 +289,7 @@ H is half-way between L and V. How far is H from V, then?
 H is half-way, so the angle between H and V is half of 130, 65 degrees, and `H · V = cos 65° = 0.423`. Over the plane,
 L and V are always about this far apart (Step 6), so the cosine stays between about 0.32 and 0.45. The cosine of the
 whole angle, `cos 130° = −0.643`, is the cosine of the angle between L and V itself, not of the one at which the light
-meets the facets; it would make `1 − cos` 1.64 and F far above 1.
+meets the facets. It would make `1 − cos` 1.64 and F far above 1.
 @end
 
 @question 0.1016 0.002
@@ -287,8 +298,8 @@ meets the facets; it would make `1 − cos` 1.64 and F far above 1.
 `1 − 0.423` first, then its fifth power, then times `1 − F0`, then add F0.
 @worked
 `1 − 0.4226 = 0.5774`; `0.5774⁵ = 0.0642`; `× 0.96 = 0.0616`; `+ 0.04 = 0.1016`: two and a half times F0, between
-Step 2's values at 60 and 70 degrees. The usual slips, each a mistake the answer below measures: the cosine itself to
-the fifth power, `0.4226⁵`, gives F = 0.053, close to F0 again; the fifth power alone, without F0, gives 0.064; F0
+Step 2's values at 60 and 70 degrees. The usual slips are each a mistake the answer below measures. The cosine itself
+to the fifth power, `0.4226⁵`, gives F = 0.053, close to F0 again. The fifth power alone, without F0, gives 0.064. F0
 added to the whole fifth power, `0.04 + 0.0642`, gives 0.104, only 0.003 more, and that one passes every check (the
 answer says why). The fourth power gives 0.147.
 @end
@@ -299,8 +310,8 @@ diffuse left out), and F there is 0.165. What would the specular part be with F0
 @hint
 The specular part is F times everything else the lobe has: change only the F.
 @worked
-`62 × 0.04 / 0.165 = 15.0`. With the whole diffuse, red 95 at this pixel (measured), that is Lesson 35's model with F0,
-and `95 + 15 = 110`, against the 109 that model draws there (`make.out`'s section "each model's rgb at the three
+`62 × 0.04 / 0.165 = 15.0`. With the whole diffuse, red 95 at this pixel (measured), that is Lesson 35's model with F0.
+That model gives `95 + 15 = 110`, against the 109 it draws there (`make.out`'s section "each model's rgb at the three
 pixels", "no F"; the parts are each rounded to a whole level). In blue, the channel furthest off, it draws 56 against
 the answer's 96: the difference Step 7's table gives for "no F" at the glare. The ratio upside down,
 `62 × 0.165 / 0.04`, is about 256, more than a channel can hold.
@@ -355,7 +366,7 @@ The checks test where the split shows, at three pixels and in the compiled shade
 
 Step 1's left-hand picture is the plane this model draws. Run the checks with Step 12's command.
 
-**Done when** all four pass, and your F is F0 with the cosine 1 and exactly 1 with the cosine 0: one way of writing
+**Done when** all four pass, and your F is F0 with the cosine 1 and exactly 1 with the cosine 0. One way of writing
 Schlick's term wrong passes every check (the answer below says which, and why).
 @hint
 Write it in this order: the four directions, the cosine to the light, the lobe and its factor, then F, then the
@@ -383,11 +394,11 @@ Why it is written so. The first seven lines are Lesson 35's code, unchanged, and
 is `F`, and the `f` line uses it twice: `(1.0 - F)` on the diffuse and `F` on the lobe, so the light is split once.
 
 The mistakes the checks were measured against, each made in this answer alone (the maintainer's `turn/variants.py`,
-not in your copy). Four are Step 7's wrong models, and each passes as many of the four checks as Step 7 counted: no
-Fresnel, F of `N · V` (the colleague's of fixit 38a), the whole diffuse, and F on both. Ten more:
+not in your copy). Four are Step 7's wrong models, and each passes as many of the four checks as Step 7 counted. They
+are no Fresnel, F of `N · V` (the colleague's of fixit 38a), the whole diffuse, and F on both. Ten more:
 
-- **F0 on the lobe, the diffuse times `1 − F`**: 2 of 4, the glare (94, 59, 50), darker than with no Fresnel at all:
-  the diffuse lost the share F, and the lobe never got it.
+- **F0 on the lobe, the diffuse times `1 − F`**: 2 of 4, the glare (94, 59, 50), darker than with no Fresnel at all,
+  since the diffuse lost the share F and the lobe never got it.
 - **F of `N · L`**: 3 of 4, the glare too dark, (128, 92, 82). **`1 − F0` on the diffuse**: 2 of 4, the glare
   (152, 112, 101), too bright.
 - **the cosine for `1 − cos`**: 2 of 4, F stays near F0 everywhere and the glare is (107, 67, 56). **The fifth power
@@ -396,15 +407,15 @@ Fresnel, F of `N · V` (the colleague's of fixit 38a), the whole diffuse, and F 
 - **the lobe without its factor**: 2 of 4, the glare (176, 141, 131). **The lobe times the albedo**: 2 of 4, the glare
   tinted, (110, 61, 48). **H not normalised**: 1 of 4, the glare (70, 41, 33).
 
-One mistake passes all four, measured. **F0 plus the whole fifth power**, Schlick's term without the `(1 − F0)`: F is at
-most `0.04 × (1 − cos)⁵` too large (the second question's slip), and on this plane no pixel is more than 2 off and the
-glare is 1.5 levels brighter on average. Drawn in 18 scenes, the plane and the sphere lit from many places, it [[moves]]
-no pixel by more than 3 levels and no patch's mean by more than 1.85 (the maintainer's `turn/scenes/s38.py`, not in your
-copy). A check that must pass a correct shader on any GPU needs a margin of a few levels: when a GPU stores a colour it
-may keep either of the two levels nearest to it (Vulkan specification 1.4.357, "Conversion From Floating-Point to
-Normalized Fixed-Point": it should round to the nearest, and need not; the passage is in
-`lessons/renders/38/spec.excerpt.txt`). So no check can see it. It is still wrong: at a glancing angle its F is 1.04,
-more light [[reflected]] than arrives. The Done-when's test, F at the cosines 1 and 0, finds it.
+One mistake passes all four, measured. **F0 plus the whole fifth power**, Schlick's term without the `(1 − F0)`: F is
+at most `0.04 × (1 − cos)⁵` too large (the second question's slip). On this plane no pixel is more than 2 off and the
+glare is 1.5 levels brighter on average. The mistake was drawn in 18 scenes, the plane and the sphere lit from many
+places. There it [[moves]] no pixel by more than 3 levels and no patch's mean by more than 1.85 (the maintainer's
+`turn/scenes/s38.py`, not in your copy). A check that must pass a correct shader on any GPU needs a margin of a few
+levels, because a GPU that stores a colour may keep either of the two levels nearest to it (Vulkan specification
+1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point": it should round to the nearest, and need not; the
+passage is in `lessons/renders/38/spec.excerpt.txt`). So no check can see it. It is still wrong: at a glancing angle
+its F is 1.04, more light [[reflected]] than arrives. The Done-when's test, F at the cosines 1 and 0, finds it.
 
 Two pass all four, and are not mistakes. **F of `L · H`** in place of `H · V`: the same angle (Step 3's figure), and
 the picture is the answer's to within 1 level. **No `max` in Schlick's term**: the picture is the answer's exactly;
@@ -427,7 +438,7 @@ The shader uses pow | `GLSL.Pow`
 
 @box At work
 A renderer's tests check each shading model as Step 4 checked this one, with a white albedo, the worst case, and at
-many light angles; and a check of a picture reads where the wrong models differ most, as Step 7's did.
+many light angles. A check of a picture reads where the wrong models differ most, as Step 7's did.
 @end
 
 # Going deeper

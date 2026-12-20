@@ -111,7 +111,7 @@ buffer holding them one after another, as Lesson 48, Step 7 says.</p></details>
 floats are made. Measured on the course's GPU: how it rounds a float into bytes when it clears an image, and what a
 shader reads from bytes the CPU wrote. Your FRG gains <code>Formats.hpp</code>'s nine functions, which read and write one texel of
 122 of the 215 formats the given table describes. 11 tests; 3 need a GPU.</p>
-<p><strong>Time:</strong> about two hours: ten minutes of warm-up, forty minutes for Steps 1 to 8 (what a texel's bytes mean, measured
+<p><strong>Time:</strong> about two hours. Ten minutes of warm-up, forty minutes for Steps 1 to 8 (what a texel's bytes mean, measured
 on the course's GPU), then five build steps. Step 8 is a good place to stop.</p>
 <div class="fig"><!-- diagram:l49-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -244,8 +244,8 @@ and the last component specified is in the least-significant bits of the underly
 lowest bits: "a 10-bit R component in bits 0..9". A packed word, and a component of more than one byte, is stored "by
 the host endianness", the CPU's own byte order. The x86-64 CPU here is little-endian: the lowest byte of a number comes
 first in memory, so the word 0xFF123456 is stored as the bytes 56 34 12 FF (Step 11's trace reads them back). An X in a
-name is unused bits, where the name puts it: X8_D24's X comes first, so its depth is the low
-24 bits of 32; R10X6's X comes last, so its red is the top 10 bits of 16.</p>
+name is unused bits, where the name puts it. X8_D24's X comes first, so its depth is the low 24 bits of 32. R10X6's X
+comes last, so its red is the top 10 bits of 16.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Normalized numbers</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
@@ -291,8 +291,8 @@ is such an integer. UNORM (unsigned) c of b bits reads as c / (2^b - 1). SNORM (
 <pre><code>== the conversions at their edges
   UNORM 8: 128 reads as 0.501961; 0.5 writes as 128 (0.5 x 255 = 127.5)
   SNORM 8: -128 and -127 read as -1.0 and -1.0; -1.0 writes as -127</code></pre>
-<p>An 8-bit SNORM is a signed integer, -128 to 127: one more number below 0 than above it. -128 is past -1, and
-"implementations must clamp it to -1.0", so -128 and -127 both read -1. The other way, a float to UNORM bytes, is
+<p>An 8-bit SNORM is a signed integer, -128 to 127: one more number below 0 than above it. The code -128 is past -1,
+and "implementations must clamp it to -1.0", so -128 and -127 both read -1. The other way, a float to UNORM bytes, is
 convertFloatToUint(f × (2^b - 1), b), which "returns one of the two unsigned binary integer values with exactly b bits
 which are closest to the floating-point value r". "Implementations should round to nearest": should, not must. So a
 GPU may take the other of the two nearest, and a test of the bytes a GPU wrote allows one step (Step 5).</p>
@@ -367,11 +367,11 @@ largest finite half float is 65504, 0x7BFF; the next would be 65536. A half floa
 be.</p>
 <p><strong>Where it sits.</strong> <code>vkCmdClearColorImage</code> sets every texel of an image to one colour, given as floats for a format that
 is not an integer one (<a href="102-variable-rate-shading.html">Lesson 102</a> fills an app's target with it). The GPU converts the floats into the
-image's bytes. Every measured run on this page is on the course's GPU, Mesa's lavapipe, <code>llvmpipe (LLVM 21.1.7, 256
+image's bytes. Every measured run here is on the course's GPU, lavapipe from Mesa, <code>llvmpipe (LLVM 21.1.7, 256
 bits)</code>, on Windows 11; no hardware GPU was measured.</p>
 <p><strong>2000 floats, by numbers.</strong> A 1 by 1 image cleared to 2000 random floats, one after another, each copied out and
-compared with this lesson's conversions. The floats run from 0 to 1 for UNORM and from -1 to 1 for SNORM; for the half
-float, a coin toss picks 0 to 1 or -70000 to 70000 for each, so that some lie past the largest half float. The counts
+compared with this lesson's conversions. The floats run from 0 to 1 for UNORM and from -1 to 1 for SNORM. For the half
+float, a coin toss picks 0 to 1 or -70000 to 70000 for each, so some lie past the largest half float. The counts
 are this one draw's (<code>std::mt19937</code>, seed 49, in <a href="renders/49/measure49.cpp"><code>renders/measure49.cpp</code></a>):</p>
 <pre><code>== the GPU clearing a 1 x 1 image to 2000 random floats, beside this lesson's
    conversions
@@ -395,11 +395,11 @@ are allowed. At the floats nearest each half step of R8_UNORM, the <code>float</
 two rules take different sides: they agree on 128 of the 255.</p>
 <p>The half floats differ in 1040 of 2000, by one step, the GPU's nearer 0 every time. That is allowed: "The rounding mode
 is not defined". 67 of them are 65520 or more from 0, where <code>FloatToSmallFloat</code> (Step 10) gives infinity and the GPU
-kept 65504, also allowed: "Finite values whose magnitude is larger than that of any representable finite value may be
-rounded either to the closest representable finite value or to the appropriately signed infinity". So a check of a
-GPU's bytes allows one step for each normalized and floating-point component. The tests also allow one step of the
-code for SRGB (Step 6 says why) and none for an integer. No run above clears those; the tests' GPU clear test (Step 14)
-clears <code>R8G8B8A8_SRGB</code> and four integer formats with these allowances, and passes on this GPU
+kept 65504. That is also allowed: "Finite values whose magnitude is larger than that of any representable finite value
+may be rounded either to the closest representable finite value or to the appropriately signed infinity". So a check
+of a GPU's bytes allows one step for each normalized and floating-point component. The tests also allow one step of
+the code for SRGB (Step 6 says why) and none for an integer. No run above clears those. The tests' GPU clear test
+(Step 14) clears <code>R8G8B8A8_SRGB</code> and four integer formats with these allowances, and passes on this GPU
 (<a href="renders/49/mutations.out"><code>renders/mutations.out</code></a>, its first line).</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · Measured: what a shader reads</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
@@ -478,7 +478,7 @@ byte, and its depth as <code>X8_D24_UNORM_PACK32</code>.</p>
 </tbody>
 </table>
 <p>The table calls <code>R16G16_S10_5_NV</code>'s components SINT (Going deeper says why), so read as an integer its 1.0, stored as
-32, would read 32. The YCbCr formats with chroma subsampling or planes are not in the table at all.</p>
+32, would read 32. The YCbCr formats with chroma subsampling or planes are not in the table.</p>
 <p><em>SRGB</em> is UNORM bytes holding the sRGB encoding of light (<a href="46-gamma-and-colour.html">Lesson 46</a>, Step 1: half the light is stored as
 188 of 255). Decoded, its R, G and B are light; its alpha is never encoded.</p>
 <div class="step-next"><a href="#step-8">Next: Step 8 · One new file</a><button type="button" data-step="step-7">Mark this step done</button></div>
@@ -1024,8 +1024,8 @@ by reading it.</p>
 bytes, or 5, is <code>InvalidArgument</code>: <code>VK_FORMAT_R8G8B8A8_UNORM has 4 bytes a texel, not 3</code> (<code>5</code>). Names come
 from <code>FormatInfo::name</code>, or, for a format the table lacks, from <code>NameOf</code> (<code>Core/VkNames.hpp</code>, given), the name of any
 <code>VkFormat</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose loop runs over all four entries of <code>components</code>, not <code>componentCount</code>. What is <code>r</code>?</p><details><summary>The answer</summary><p><code>rgba[0]</code> is a NaN. The three unused entries are UNORM components of 0 bits, whose largest number is 0, so 0 / 0;
-their name, 0, is not G, B or A, so each lands in slot 0, over the 0.2 (<a href="renders/49/worked.out"><code>renders/worked.out</code></a>).</p></details></li><li><p>A version that decodes UNORM through Step 9's <code>UnormToFloat</code>. What is <code>r-&gt;rgba[0]</code>?</p><details><summary>The answer</summary><p>0.20000000298023224, <code>float(0.2)</code> made a <code>double</code>: not 0.2, and the test compares exactly.</p></details></li><li><p>A version without sign extension. <code>R16_SINT</code>'s FF FF?</p><details><summary>The answer</summary><p>65535.</p></details></li><li><p>A version that does not refuse <code>R16G16_S10_5_NV</code>. The bytes 20 00 20 00, two 1.0s in its fixed point?</p><details><summary>The answer</summary><p>32, 32, 0, 1: the table's SINT reads 1.0 as 32.</p></details></li><li><p>A version that takes any X in the name for padding. <code>X8_D24_UNORM_PACK32</code>?</p><details><summary>The answer</summary><p>Refused as <code>NotSupported</code>, though its depth decodes; the decoding and depth tests fail (<a href="renders/49/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version that places each number by its position. What is <code>t</code>?</p><details><summary>The answer</summary><p>1, 0, 0, 1: blue read as red.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose loop runs over all four entries of <code>components</code>, not <code>componentCount</code>. What is <code>r</code>?</p><details><summary>The answer</summary><p><code>rgba[0]</code> is a NaN. The three unused entries are UNORM components of 0 bits, whose largest number is 0, so 0 / 0.
+Their name, 0, is not G, B or A, so each lands in slot 0, over the 0.2 (<a href="renders/49/worked.out"><code>renders/worked.out</code></a>).</p></details></li><li><p>A version that decodes UNORM through Step 9's <code>UnormToFloat</code>. What is <code>r-&gt;rgba[0]</code>?</p><details><summary>The answer</summary><p>0.20000000298023224, <code>float(0.2)</code> made a <code>double</code>: not 0.2, and the test compares exactly.</p></details></li><li><p>A version without sign extension. <code>R16_SINT</code>'s FF FF?</p><details><summary>The answer</summary><p>65535.</p></details></li><li><p>A version that does not refuse <code>R16G16_S10_5_NV</code>. The bytes 20 00 20 00, two 1.0s in its fixed point?</p><details><summary>The answer</summary><p>32, 32, 0, 1: the table's SINT reads 1.0 as 32.</p></details></li><li><p>A version that takes any X in the name for padding. <code>X8_D24_UNORM_PACK32</code>?</p><details><summary>The answer</summary><p>Refused as <code>NotSupported</code>, though its depth decodes; the decoding and depth tests fail (<a href="renders/49/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A version that places each number by its position. What is <code>t</code>?</p><details><summary>The answer</summary><p>1, 0, 0, 1: blue read as red.</p></details></li></ol></div>
 <p><strong>Write</strong> <code>DecodeTexel</code>.</p>
 <details><summary>Need a reminder? std::optional, std::bit_cast, and an arithmetic shift</summary><p><code>std::optional&lt;Error&gt;</code> holds an <code>Error</code> or nothing; <code>if (auto e = f())</code> tests it, and <code>*e</code> is the error.
 <code>std::bit_cast&lt;float&gt;(uint32_t{...})</code> reads the same 32 bits as a <code>float</code>. Since C++20, <code>&gt;&gt;</code> on a negative <code>int64_t</code>
@@ -1145,11 +1145,14 @@ big.rgba[0] = 300.0;                              // big.rgba: 300, 0, 0, 1
 Result&lt;std::vector&lt;std::byte&gt;&gt; u = EncodeTexel(VK_FORMAT_R8_UINT, big);   // *u: 255: clamped, not wrapped round to 44
 Result&lt;std::vector&lt;std::byte&gt;&gt; s = EncodeTexel(VK_FORMAT_D24_UNORM_S8_UINT, big);   // s: the error DecodeTexel gives
 </code></pre>
-<p><strong>The contract.</strong> The same refusals as Step 12. Each component is taken from the slot of its name and converted back:
-normalized as Step 9 writes them (SRGB's R, G and B through Lesson 46's curve first, its alpha not), integers rounded
-to the nearest whole number and clamped to their range, small floats as Step 10 writes them, a 32-bit float as the
-value made a <code>float</code>, a 64-bit one as the <code>double</code>. Then each is put where Step 11 reads it, in <code>blockBytes</code> bytes that
-start as zeros.</p>
+<p><strong>The contract.</strong> The same refusals as Step 12. Each component is taken from the slot of its name and converted back:</p>
+<ul>
+<li>normalized as Step 9 writes them (SRGB's R, G and B through Lesson 46's curve first, its alpha not);</li>
+<li>integers rounded to the nearest whole number and clamped to their range;</li>
+<li>small floats as Step 10 writes them;</li>
+<li>a 32-bit float as the value made a <code>float</code>, a 64-bit one as the <code>double</code>.</li>
+</ul>
+<p>Then each is put where Step 11 reads it, in <code>blockBytes</code> bytes that start as zeros.</p>
 <p>Further cases:</p>
 <table>
 <thead>
@@ -1324,21 +1327,28 @@ they are skipped, and say so. A format the GPU cannot clear or sample is left ou
 tests still need ten formats each, the depth test one.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>53 wrong versions of the reference engine's code for this lesson were run, each with one mistake against a rule of
 Steps 9 to 13, through <code>TestEngine.bat 49</code> (<a href="renders/49/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/49/mutations.out"><code>renders/mutations.out</code></a>). 50 of them fail at least
-one of the 11 tests. 3 pass all 11, and the steps say so where they belong: a <code>FloatToUnorm</code> without its NaN check
-(Step 9), an <code>EncodeTexel</code> without UNORM's NaN check (Step 13), and an <code>ExtractComponents</code> without its guard for a short
-or compressed texel (Step 11).</p></details>
-<div class="box"><span class="box-title">At work</span><p>A test that compares pixels needs two things from this lesson: the bytes of the reference written by the same rules
-the GPU reads, and a tolerance that is the format's own: one step for normalized and floating-point components, one
-step of the code for SRGB and none for integers (Steps 5 and 6). A wider tolerance hides
-bugs; a tighter one fails on a correct GPU that rounds the other way. <a href="53-testing-checking-results.html">Lesson 53</a> is about choosing
-tolerances.</p></div>
+one of the 11 tests. 3 pass all 11, and the steps say so where they belong:</p>
+<ul>
+<li>a <code>FloatToUnorm</code> without its NaN check (Step 9);</li>
+<li>an <code>EncodeTexel</code> without UNORM's NaN check (Step 13);</li>
+<li>an <code>ExtractComponents</code> without its guard for a short or compressed texel (Step 11).</li>
+</ul></details>
+<div class="box"><span class="box-title">At work</span><p>A test that compares pixels needs two things from this lesson:</p>
+<ul>
+<li>the bytes of the reference, written by the same rules the GPU reads;</li>
+<li>a tolerance that is the format's own: one step for normalized and floating-point components, one step of the code
+  for SRGB and none for integers (Steps 5 and 6).</li>
+</ul>
+<p>A wider tolerance hides bugs; a tighter one fails on a correct GPU that rounds the other way. <a href="53-testing-checking-results.html">Lesson 53</a>
+is about choosing tolerances.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 
 <h2 id="sec-going-deeper">Going deeper</h2>
 <details><summary>Why SNORM has two minus ones</summary><p>With b bits, a signed integer runs from -2^(b-1) to 2^(b-1) - 1: one more number below 0 than above it. Dividing by
 2^(b-1) - 1 makes 1 and 0 exact, and leaves the lowest number just below -1. The codes used, -127 to 127 of 8 bits, are
-symmetric, so v and -v are written as c and -c; -128 is left over, and reading it as -1 keeps every read in [-1, 1].
+symmetric, so v and -v are written as c and -c. The code -128 is left over, and reading it as -1 keeps every read in
+[-1, 1].
 The cost is one wasted code.</p></details>
 <details><summary>The table and the registry</summary><p><code>FormatTable.hpp</code> was generated from an older registry, of Vulkan 1.3: its 215 formats are exactly that registry's
 formats less the YCbCr ones with chroma subsampling or planes. The registry of the SDK installed here, 1.4.357, has

@@ -15,12 +15,12 @@ you open a hint, say whether the number the shader writes is a stored number or 
 # Before you start
 
 @outcome
-A pipeline cache, saved to a file at the end of one run of a program and loaded at the start of the next, so that a
-driver which keeps its compiled pipelines can skip that work. Your FRG gains `InspectCache`, which judges a cache file
-before it is used, `PipelineCache` (create, save, load) and the builder's two `SetCache`: nine functions, and 15
-tests, 7 of which need your GPU.
+A pipeline cache, saved to a file at the end of one run of a program and loaded at the start of the next. So a driver
+that keeps its compiled pipelines can skip that work. Your FRG gains `InspectCache`, which judges a cache file before
+it is used, `PipelineCache` (create, save, load) and the builder's two `SetCache`: nine functions, and 15 tests, 7 of
+which need your GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then five build steps. Step 10
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then five build steps. Step 10
 is a good place to stop.
 
 @figure route
@@ -36,8 +36,8 @@ fixed settings. Building one is when the *driver*, the graphics card maker's sof
 binary form a shader is compiled to for Vulkan) into the GPU's own instructions
 ([Lesson 02, Step 6](lesson:2#step-6)). A program does that again for every pipeline at every start. A
 {{pipeline cache|pipeline-cache|pipeline caches,VkPipelineCache|The driver's store of compiled pipeline code, a VkPipelineCache. Pipelines built through it may leave their code in it and later ones take it from there; saved with vkGetPipelineCacheData and loaded with vkCreatePipelineCache, it lasts from one run of a program to the next. What a driver keeps in it is the driver's choice: the course's GPU keeps nothing.}}
-is a place for that work: a pipeline built through it may leave its compiled code there, and a later pipeline built
-through the same cache may take it from there instead of compiling again. Saved to a file, it lasts until the next run.
+is a place for that work. A pipeline built through it may leave its compiled code there. A later one built through
+the same cache may take it from there instead of compiling again. Saved to a file, it lasts until the next run.
 
 **Where it sits.** Between two runs of one program:
 
@@ -138,8 +138,8 @@ pipeline cache there.
 
 A pipeline cache may be used by several threads at once: the specification (1.4.357) says its use "is internally
 synchronized, and the same pipeline cache object can be used in multiple threads simultaneously". A program that uses
-a cache from one thread at a time can say so with the flag `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`:
-then "the implementation may skip any unnecessary processing needed to support simultaneous modification from multiple
+a cache from one thread at a time can say so with the flag `VK_PIPELINE_CACHE_CREATE_EXTERNALLY_SYNCHRONIZED_BIT`.
+Then "the implementation may skip any unnecessary processing needed to support simultaneous modification from multiple
 threads where allowed". The flag needs Vulkan 1.3's `pipelineCreationCacheControl`, a *feature*: an optional
 capability a device must be asked for when it is made ([Lesson 06](lesson:6)). FRG's `DeviceBuilder` never asks for
 this one. Under the tests' messenger (Step 4), first without the feature, then with it asked for by a
@@ -176,8 +176,8 @@ inside `PipelineCache`, is the cache's deleter, as Lesson 21's `PipelineDeleter`
 @terminal sim/step-0.txt 37-53
 
 Eight of the tests need no GPU; seven need one, and none of them draws. From Step 10 on, the GPU traces run as those
-tests do: `device` is a `Device` made with validation layer 1.4.357, under a messenger that returns `VK_TRUE`, and each
-trace's files are written in the folder the program runs in, `<this folder>` in the comments.
+tests do. `device` is a `Device` made with validation layer 1.4.357, under a messenger that returns `VK_TRUE`. Each
+trace writes its files in the folder the program runs in, `<this folder>` in the comments.
 
 # Part 3 · Build it
 
@@ -206,8 +206,8 @@ CacheVerdict v3 = InspectCache(blob, here);              // WrongUuid
 (Step 3) are compared with `device`'s in the header's order, and the first that differs names the verdict; none:
 `Usable`.
 
-The order is size, version, vendor, device, UUID: size and version say how to read the rest, and another
-manufacturer's card is always another model too, so "another vendor" is the more useful thing to say. Further cases,
+The order is size, version, vendor, device, UUID. Size and version say how to read the rest. Another manufacturer's
+card is always another model too, so "another vendor" is the more useful thing to say. Further cases,
 the tests' own, each a variation of Step 3's blob:
 
 | The blob | Verdict |
@@ -231,7 +231,7 @@ A: `Usable`: the byte that changed is the 16th, and it is never looked at.
 Q: A version that reads the vendor from byte 12 and the device from byte 8. What is `v1`?
 A: `WrongVendor`: it reads the vendor as 0, and this GPU's is 0x10005.
 
-**Also required.** Copy each field out of the blob with `std::memcpy`, not through a pointer cast to `uint32_t*`: the
+**Also required.** Copy each field out of the blob with `std::memcpy`, not through a pointer cast to `uint32_t*`. The
 bytes of a file need not sit where a `uint32_t` may be read, and copying bytes is always allowed. On x64 a version
 with casts gives the same verdicts, even for a blob at an odd address, so this is checked only by reading it.
 `noexcept` again on the definition.
@@ -334,7 +334,7 @@ Vulkan (`EXTERNALLY_SYNCHRONIZED` gives the one validation error, 02892), and th
 
 `SaveToFile` writes the cache's bytes, as the driver gives them, to a file. Vulkan gives a cache's bytes the way it
 gives every list ([Lesson 10, Step 23](lesson:10#step-23)): `vkGetPipelineCacheData` with a null pointer says how many
-there are, and the same call with a [[buffer]] of that many fills it.
+there are. The same call with a [[buffer]] of that many fills it.
 
 ```
 auto cache = PipelineCache::Create(device);
@@ -352,8 +352,8 @@ failure (either call, or the file) is one Error, logged once and returned.
 The full path is `std::filesystem::absolute(path).generic_string()`: a relative path in a log does not say which folder
 the program ran in, and `generic_string` writes `/` on every system. The second call writes back how many bytes it
 wrote, and that is the number that goes to the file. It may return `VK_INCOMPLETE` if the cache grew between the
-calls (another thread building through it): a success, since "Any data written to pData is valid and can be provided
-as the pInitialData member" (the specification, 1.4.357). Only a negative result is a failure.
+calls (another thread building through it). That is a success, since "Any data written to pData is valid and can be
+provided as the pInitialData member" (the specification, 1.4.357). Only a negative result is a failure.
 
 @byhand
 Q: Open the file as a text stream, `std::ofstream out(path)`. What would a blob byte of 10 become in the file?
@@ -421,8 +421,8 @@ verdict into its reason, each telling the reader what to do:
 | `vkCreatePipelineCache` fails on usable bytes | `was refused by the driver` |
 
 No test makes a file that is there and cannot be opened. On a file whose reading is denied to everyone, a copy of the
-answer's two lines says `could not be read`, and of a missing one `does not exist yet` (renders/perm47.out); in your
-code that row is checked only by reading it. Vulkan took even the 100 x's (Step 4), so no run here reaches "refused":
+answer's two lines says `could not be read`. On a missing one it says `does not exist yet` (renders/perm47.out). In
+your code that row is checked only by reading it. Vulkan took even the 100 x's (Step 4), so no run here reaches "refused":
 that row is checked only by reading it too.
 
 @byhand
@@ -534,8 +534,8 @@ A cache is saved, loaded, and used again | all of it, end to end, but the bytes 
 are skipped, and say so.
 
 @box At work
-A pipeline cache is an optimisation that must never change what a program does: the same pipelines are built, with or
-without it, and a test can only check what is around it, as this lesson's do. Whether it saves time is a question for
+A pipeline cache is an optimisation that must never change what a program does. The same pipelines are built, with or
+without it. A test can only check what is around it, as this lesson's do. Whether it saves time is a question for
 each GPU and driver, answered by timing a cold start and a warm one on that machine, with the driver's own disk cache
 in mind (Step 6). A program can build its pipelines at start-up or on a loading screen, so that a missing or foreign
 cache costs time there and not in the middle of play.

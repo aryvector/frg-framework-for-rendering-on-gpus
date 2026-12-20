@@ -14,15 +14,15 @@ which angle Schlick's term needs for one light's highlight.
 # Before you start
 
 @outcome
-The specular part built the way physically based renderers build it: a rough [[surface]] as countless tiny mirrors, with
-three terms, how many face the right way (D, GGX's distribution), how many of those neither the light nor the eye is
-blocked from (G, Smith's shadowing), and what each [[reflects]] (F, Lesson 38's Fresnel), divided by
+The specular part built the way physically based renderers build it: a rough [[surface]] as countless tiny mirrors.
+Three terms: how many face the right way (D, GGX's distribution), how many of those neither the light nor the eye is
+blocked from (G, Smith's shadowing), and what each [[reflects]] (F, Lesson 38's Fresnel). All divided by
 4 cos(to L) cos(to V). Worked out: that the distribution adds up as it must, and what the lobe sends back at each angle
 with and without G; measured: the sphere drawn each way. Then you work the model with numbers and write the shader
 yourself, with the six checks in `shader-specs/lesson39.spec` passing, and the one in
 `shader-specs/lesson39-low.spec`, the same model on the low-poly sphere.
 
-**Time:** about an hour and a half: ten minutes of warm-up, fifty of reading with measurements, then five questions
+**Time:** about an hour and a half. Ten minutes of warm-up, fifty of reading with measurements, then five questions
 and one shader of your own, with no lines given.
 
 @figure route
@@ -36,7 +36,7 @@ and one shader of your own, with no lines given.
 N is the [[surface]]'s normal, L and V point towards the light and the eye, and H is half-way between L and V (Lesson
 09, Step 3). A lobe is the shape of a BRDF: how much light it sends towards each direction (Lesson 35, Step 3).
 Lesson 35's lobe, the cosine between N and H to a power s, was a shape chosen to look right. Lessons 35 and 38 found
-what it gets wrong: it sends back less light the more the light is at a slant (Lesson 35, Step 6), so the rise that
+what it gets wrong: it sends back less light the more the light is at a slant (Lesson 35, Step 6). So the rise that
 Fresnel's reflectance promises at a glancing angle does not appear (Lesson 38, Step 5). The microfacet model starts
 from what a rough [[surface]] is:
 
@@ -44,7 +44,7 @@ from what a rough [[surface]] is:
 
 Seen close enough, it is made of flat facets, each a perfect mirror. A mirror sends light from L to V only if its
 normal is H. So the light a rough [[surface]] sends towards the eye is the share of its facets that face H, times what
-each of them [[reflects]], less those that cannot be reached. Lesson 35, Step 6's Deeper box already measured one form
+each [[reflects]], less those that cannot be reached. Lesson 35, Step 6's Deeper box already measured one form
 of this, (s + 2) / (2π) × (N · H)^s / (4 cos(to L) cos(to V)), and found it kept the light at 60 degrees (0.971 to
 1.000); Step 5 shows what happens at a steeper slant.
 
@@ -74,7 +74,7 @@ spreads them out.
 ## Step 3 · The division by 4 cos cos {background}
 
 The BRDF (Lesson 35, Step 2) is, of the light arriving from L, how much leaves towards V, per unit of solid angle. D
-counts facets per unit of the directions they face; the BRDF needs light per unit of the directions it leaves in, and
+counts facets per unit of the directions they face. The BRDF needs light per unit of the directions it leaves in, and
 per unit of the [[surface]]'s own area as the light and the eye see it. Turning one into the other gives Cook and
 Torrance's form of the specular part:
 
@@ -82,7 +82,7 @@ Torrance's form of the specular part:
 
 The 4 cos(to L) cos(to V) is that change of units, worked out in the papers (Walter and others, 2007, for GGX); it is
 not derived here. Cook and Torrance's own paper (1982) has π where the 4 is; the 4 is what the change of units gives,
-and it is the form renderers use under their name. Without it, the lobe has the wrong strength at every angle, and
+and is the form renderers use under their name. Without it, the lobe has the wrong strength at every angle, and
 Step 7 measures it at the highlight.
 
 ## Step 4 · G: facets in shadow, facets hidden {background}
@@ -93,8 +93,8 @@ the eye cannot see.
 @figure shadowing
 
 G is the share of the facets facing H that the light and the eye both reach. Smith's form multiplies one factor for
-the light and one for the eye, and real-time renderers take Schlick's approximation of each, with k as Karis gave it
-for a light in 2013's "Real Shading in Unreal Engine 4":
+the light and one for the eye. Real-time renderers take Schlick's approximation of each, with k as Karis gave it for
+a light in 2013's "Real Shading in Unreal Engine 4":
 
 ```
 k = (roughness + 1)² / 8
@@ -105,14 +105,14 @@ Each factor is close to 1 when its cosine is near 1, and falls to 0 as the cosin
 
 ## Step 5 · What the lobe sends back {background}
 
-Every facet a perfect mirror, F = 1, so that the lobe alone is measured: what it sends back, summed over the
+Every facet a perfect mirror, F = 1, so that the lobe alone is measured. What it sends back, summed over the
 hemisphere, for three roughnesses, with G and without, the light at each angle from the normal:
 
 @terminal renders/make.out 9-16
 
 Without G, the lobe sends back about 1 square on for roughness 0.25 and 0.4 (0.996, 0.975), but 0.709 for 0.8; and
 more than arrives at a slant: 1.498 at 85 degrees for roughness 0.4, 3.972 for 0.8. The 0.709 is the wide spread of a
-rough [[surface]]'s facets: light square on comes back above the [[surface]] only from a facet facing within 45 degrees
+rough [[surface]]'s facets. Light square on comes back above the [[surface]] only from a facet facing within 45 degrees
 of N, and for roughness 0.8 those are 0.709 of the facets' projected area, the same numbers as the sums square on:
 
 @terminal renders/make.out 49-50
@@ -120,10 +120,11 @@ of N, and for roughness 0.8 those are 0.709 of the facets' projected area, the s
 At a slant, the division by 4 cos cos grows without limit as the cosines fall, and only G, falling with them, holds it
 back. With G, every sum is at most 1.
 
-Two things take light away with G, and the same sums with two other forms of G tell them apart: k = a / 2, Karis's
-form before he remaps the roughness (he keeps the remapping for lights alone: "if applied to image-based lighting, the
-results at glancing angles will be much too dark"; image-based lighting is light taken from a picture of the
-surroundings, Lesson 40's subject), and Smith's exact term for GGX, G1 = 2 / (1 + sqrt(1 + a² tan²(angle))):
+Two things take light away with G, and the same sums with two other forms of G tell them apart. One form is
+k = a / 2, Karis's form before he remaps the roughness. He keeps the remapping for lights alone: "if applied to
+image-based lighting, the results at glancing angles will be much too dark". Image-based lighting is light taken
+from a picture of the surroundings, Lesson 40's subject. The other is Smith's exact term for GGX,
+G1 = 2 / (1 + sqrt(1 + a² tan²(angle))):
 
 @terminal renders/make.out 38-48
 
@@ -131,8 +132,8 @@ For a rough [[surface]] the sum is below 1 even square on, and with every form o
 That is light a facet sends into another facet, lost to this model, which counts one bounce; renderers that care add
 it back, and this course does not. The steep fall at a slant for a smooth [[surface]], 0.179 at 85 degrees for
 roughness 0.25, is not that: with Smith's exact G the same sum is 0.886. Schlick's form with k = a / 2 takes it to
-0.668, and the rest, the larger part, is Karis's remap: the roughness remapped to (roughness + 1) / 2 before it is
-squared, which makes k = (roughness + 1)² / 8 and brings the sum to 0.179. Karis took that change from Disney, he
+0.668, and the rest, the larger part, is Karis's remap. It takes the roughness to (roughness + 1) / 2 before
+squaring it, which makes k = (roughness + 1)² / 8 and brings the sum to 0.179. Karis took that change from Disney, he
 writes, to reduce "hotness".
 
 ## Step 6 · With Fresnel, and the diffuse {background}
@@ -141,10 +142,10 @@ Roughness 0.4, Lesson 38's F of H · V on the facets (Step 3 there), and a white
 
 @terminal renders/make.out 17-19
 
-The specular part now rises at a slant: from 0.037 square on, through a dip to 0.035 at 30 degrees, to 0.063 at 75
-and 0.065 at 85, what Lesson 38 promised the facets would give. With the diffuse, the sum stays within about 1 per
-cent of 1, from 0.994 to 1.011: the split by (1 − F) of H · V is not exact for every direction at once, and a little
-over 1 at 75 and 85 degrees (1.011, 1.004) is what it costs here.
+The specular part now rises at a slant, as Lesson 38 promised the facets would: from 0.037 square on, through a dip
+to 0.035 at 30 degrees, to 0.063 at 75 and 0.065 at 85. With the diffuse, the sum stays within about 1 per cent of 1,
+from 0.994 to 1.011. The split by (1 − F) of H · V is not exact for every direction at once. A little over 1 at 75
+and 85 degrees (1.011, 1.004) is what it costs here.
 
 @image 39-right.png,39-no-g.png The sphere lit by the lesson's model: left, with G; right, without G, the highlight brighter, and two white pixels on the lit edge (Step 7 measures such a pixel in the checks' picture, and says why).
 
@@ -156,10 +157,10 @@ arithmetic, with no GPU. The outputs Steps 2 to 7 show are in `lessons/renders/3
 
 @details Deeper: how the measurements were made
 Six of the maintainer's scripts (not in your copy) made the numbers on this page: `measure39.py`, whose output is
-`make.out`; `turn/questions.py`, which works Step 10's answers; `turn/variants.py`, which makes each mistake Step
-11's answer lists, one at a time, and runs both specs on it; `turn/edge.py`, which counts the pixels "no G" leaves far
-too bright; `turn/scenes/p39b.py`, which draws the other scenes of Step 11's answer; and `commands.py`, which types
-Step 12's commands as printed, whose output is `commands.out`. Each script that runs `shadertool` records that every
+`make.out`, and `turn/questions.py`, which works Step 10's answers. `turn/variants.py` makes each mistake Step 11's
+answer lists, one at a time, and runs both specs on it. `turn/edge.py` counts the pixels "no G" leaves far too bright,
+and `turn/scenes/p39b.py` draws the other scenes of Step 11's answer. `commands.py` types Step 12's commands as
+printed; its output is `commands.out`. Each script that runs `shadertool` records that every
 run had the validation layer (Lesson 10, Step 5: the layer that checks every call against Vulkan's rules). A render
 with `--strict` exits with an error on any validation error; a run with `--check` counts a validation error as one
 more failing check, so its total would not read "of 6" or "of 1". Every total reads "of 6" or "of 1", Step 12's
@@ -168,23 +169,27 @@ commands reported no validation error, and every render was made with `--strict`
 1.4.357, and the GPU.
 @end
 
-The checks draw the sphere 256 by 256 with the light at (4, 2, 0), as Lesson 35 did, and read three pixels: the top
-of the highlight, its edge, and the diffuse away from it. (Two more checks, a pixel on the upper rim and the mean of
-the highlight's core, and a second scene on the low-poly sphere, are there for mistakes these three pixels do not
-show; Step 11 says which.) At each pixel, the lesson's model and how far each wrong one is from it, in its channel
+The checks draw the sphere 256 by 256 with the light at (4, 2, 0), as Lesson 35 did, and read three pixels. They are
+the top of the highlight, its edge, and the diffuse away from it. (Two more checks, a pixel on the upper rim and the
+mean of the highlight's core, and a second scene on the low-poly sphere, are there for mistakes these three pixels do
+not show. Step 11 says which.) At each pixel, the lesson's model and how far each wrong one is from it, in its channel
 furthest off:
 
 @terminal renders/make.out 20-24
 
-"no G" is G = 1; "no 4cc" the specular not divided by 4 cos cos; "a" GGX with a = roughness instead of its square;
-"G(V)" G of the eye's cosine alone; "no /pi" the diffuse without the division; "L38" Lesson 38's lobe at the
-matching shininess, s = 2 / a² − 2, a common match between the two. Every wrong model is 14 or more off at the top of
-the highlight. Which way each is off, + too bright:
+- "no G" is G = 1;
+- "no 4cc" the specular not divided by 4 cos cos;
+- "a" GGX with a = roughness instead of its square;
+- "G(V)" G of the eye's cosine alone;
+- "no /pi" the diffuse without the division;
+- "L38" Lesson 38's lobe at the matching shininess, s = 2 / a² − 2, a common match between the two.
+
+Every wrong model is 14 or more off at the top of the highlight. Which way each is off, + too bright:
 
 @terminal renders/make.out 33-37
 
-Without G, without the division by 4 cos cos and with G of the eye alone the highlight is too bright; without the
-division by π the whole sphere is far too bright; with a = roughness, its peak is spread out and too dark, and Lesson
+Without G, without the division by 4 cos cos and with G of the eye alone, the highlight is too bright. Without the
+division by π the whole sphere is far too bright. With a = roughness, its peak is spread out and too dark, and Lesson
 38's lobe is too dark too. Without G, one pixel on the lit edge of the checks' picture is far worse than too bright (the
 larger picture above has two such), its brightest:
 
@@ -297,7 +302,7 @@ What each part does to the picture:
 
 ## Step 10 · Work it with numbers {think}
 
-Each answer is a number. Type it and press Check; the page keeps nothing. Work each one on paper or with a calculator
+Each answer is a number. Type it and press Check; the page keeps nothing. Work each on paper or with a calculator
 before you look at a hint.
 
 @question 5.093 0.03
@@ -349,7 +354,7 @@ facets facing H are in shadow, or hidden. With k and `1 − k` swapped, `0.1 / (
 @hint
 With G it is times `G1(0.1) × G1(0.1)`. Everything else is the same.
 @worked
-`G = 0.31201 × 0.31201 = 0.09735`, and `1 / 0.09735 = 10.27`. The division by `4 × 0.1 × 0.1 = 0.04`, a hundredth of
+`G = 0.31201 × 0.31201 = 0.09735`, and `1 / 0.09735 = 10.27`. Dividing by `4 × 0.1 × 0.1 = 0.04`, a hundredth of
 the `4 × 1 × 1` square on, makes the lobe a hundred times larger, and G, 0.097, leaves it 9.7 times larger: without G,
 Step 5's sums pass 1 at a slant. With one factor only, `1 / 0.312 = 3.2`: Step 7's "G(V)".
 @end
@@ -384,7 +389,7 @@ scene and in the compiled shader (Step 12 lists each pixel and its colour):
   list names them);
 - **a `pow`** in the compiled shader, Schlick's;
 - **on the low-poly sphere**, `lesson39-low.spec`, the top of the highlight: between the vertices of 6 rings
-  and 12 sectors the blended normal is up to 6.5 per cent short (Lesson 09, Step 4), so the `normalize` shows here.
+  and 12 sectors the blended normal is up to 6.5 per cent short (Lesson 09, Step 4). So the `normalize` shows here.
 
 Three rules no check sees on this sphere: the floor under the division, `N · V` kept from going below 0, and the
 diffuse times `1 − F`. The answer below says why each passes.
@@ -437,33 +442,37 @@ more:
 - **no F on the specular**: 1 of 6 and 0 of 1, the highlight white. **The specular times the albedo**: 3 of 6 and 0 of
   1, (95, 53, 42).
 - **N not normalised**: 5 of 6 and 0 of 1. On this fine sphere the blended normal is short by at most 0.0012 (Lesson
-  09's Step 4 measured its shortest, 0.9988): the top of the highlight is 7 too dark, (134, 113, 107), and the core's
+  09's Step 4 measured its shortest, 0.9988). The top of the highlight is 7 too dark, (134, 113, 107), and the core's
   mean fails, 0.4020, 6.1 levels too dark. On the low-poly sphere the top of the highlight is (58, 38, 32), 83 too
   dark.
 - **the fifth power multiplied out, `x * x * x * x * x`, with no `pow`**: the picture is the answer's exactly, and only
   the `pow` check fails, 5 of 6: the task asks for `pow`.
 
 Three pass every check, measured, and are still wrong. **The whole diffuse, no `1 − F`**: F is about 0.04 on this
-sphere, so the diffuse is 4 per cent too bright: no pixel is more than 4 off, and the core's mean is 0.4327, inside
-its 3 levels. In four more scenes, the sphere lit from three other places and the low-poly sphere (a fifth, lit from
-behind, shows the eye no lit pixel), the most it [[moved]] a pixel where the answer is steady was 8 levels, and a
-patch's mean 1.8 levels beyond the answer's own spread, the answer drawn with its sample [[moved]] by up to a quarter
-of a pixel (the maintainer's `turn/scenes/`, not in your copy): too little for a check that must pass a correct
-shader on any GPU. **No floor on the division**: on this sphere it changes one pixel, the rim's (188, 142), where
-cosV is 0 and the division is 0 by 0: drawn black on lavapipe, where the model gives (52, 29, 23). That pixel is
-the last one the sphere covers in its row, so a check there would fail a correct shader on a GPU that covers the edge
-a little differently; no check reads it. **`N · V` not kept from going
-below 0**: it goes below 0 only on the rim, and one pixel changes, the same (188, 142), by 3 levels: G goes negative
-there and takes the specular part below 0 (the floor keeps the divisor at 0.001).
+sphere, so the diffuse is 4 per cent too bright. No pixel is more than 4 off, and the core's mean is 0.4327, inside
+its 3 levels. Four more scenes were drawn: the sphere lit from three other places, and the low-poly sphere (a fifth,
+lit from behind, shows the eye no lit pixel). In them, the most it [[moved]] a pixel where the answer is steady was 8
+levels, and a patch's mean 1.8 levels beyond the answer's own spread, the answer drawn with its sample [[moved]] by up
+to a quarter of a pixel (the maintainer's `turn/scenes/`, not in your copy). The mistake changes too little for a
+check that must pass a correct shader on any GPU. **No floor on the division**: on this sphere it changes one pixel.
+It is the rim's (188, 142), where cosV is 0 and the division is 0 by 0: drawn black on lavapipe, where the model gives
+(52, 29, 23). That pixel is the last one the sphere covers in its row, so a check there would fail a correct shader
+on a GPU that covers the edge a little differently; no check reads it. **`N · V` not kept from going below 0**: it
+goes below 0 only on the rim, and one pixel changes, the same (188, 142), by 3 levels. G goes negative there and takes
+the specular part below 0 (the floor keeps the divisor at 0.001).
 
-Four more were checked and pass, as they should: G1 written as a function, D's denominator as `1 − (1 − a²) cos²`
-and F with `mix`; `N · V` kept at 1e-4 or more instead of 0; F of `L · H`; k with `pow`.
+Four more were checked and pass, as they should:
+
+- G1 written as a function, D's denominator as `1 − (1 − a²) cos²` and F with `mix`;
+- `N · V` kept at 1e-4 or more instead of 0;
+- F of `L · H`;
+- k with `pow`.
 @end
 
 @details Deeper: why 8 levels, and 3
 When a GPU stores a colour it may keep either of the two levels nearest to it (Vulkan specification 1.4.357,
-"Conversion From Floating-Point to Normalized Fixed-Point": it should round to the nearest, and need not), and it
-may take a pixel's sample at a slightly different place. The answer drawn so on lavapipe (the maintainer's
+"Conversion From Floating-Point to Normalized Fixed-Point": it should round to the nearest, and need not). It may
+also take a pixel's sample at a slightly different place. The answer drawn so on lavapipe (the maintainer's
 `turn/variants.py`): its colour stored rounded down or up [[moves]] the core's mean by about half a level; its
 sample [[moved]] by up to a quarter of a pixel [[moves]] the mean by 0.35 of a level at most, and no checked pixel by
 more than 3 levels. So 8 levels for a pixel and 3 for the mean pass a correct shader with room to spare. The sample was
@@ -499,9 +508,9 @@ On the low-poly sphere, the highlight is where the facets put it: pixel (170, 10
 
 @box At work
 A microfacet BRDF is checked with what is called a white furnace test: every facet a perfect mirror, the [[surface]]
-lit equally from every direction by white light, as inside a furnace; a model that loses nothing then vanishes against
+lit equally from every direction by white light, as inside a furnace. A model that loses nothing then vanishes against
 the background. Looked at from one direction, it sends back the same sum as Step 5's, light from one direction and
-everything sent back added up (the two are equal because a BRDF is the same with L and V swapped), so Step 5's table,
+everything sent back added up. The two are equal because a BRDF is the same with L and V swapped. So Step 5's table,
 at many angles and roughnesses, is the test. A sum above 1 for the lobe alone, F = 1, is a bug; a sum below 1 is the
 light Step 5 says this model loses. Renderers keep such sums as tests, so that a change to D or G that breaks them is
 found before it is seen.

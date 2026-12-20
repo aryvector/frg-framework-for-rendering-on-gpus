@@ -20,7 +20,7 @@ floats are made. Measured on the course's GPU: how it rounds a float into bytes 
 shader reads from bytes the CPU wrote. Your FRG gains `Formats.hpp`'s nine functions, which read and write one texel of
 122 of the 215 formats the given table describes. 11 tests; 3 need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty minutes for Steps 1 to 8 (what a texel's bytes mean, measured
+**Time:** about two hours. Ten minutes of warm-up, forty minutes for Steps 1 to 8 (what a texel's bytes mean, measured
 on the course's GPU), then five build steps. Step 8 is a good place to stop.
 
 @figure route
@@ -65,8 +65,8 @@ and the last component specified is in the least-significant bits of the underly
 lowest bits: "a 10-bit R component in bits 0..9". A packed word, and a component of more than one byte, is stored "by
 the host endianness", the CPU's own byte order. The x86-64 CPU here is little-endian: the lowest byte of a number comes
 first in memory, so the word 0xFF123456 is stored as the bytes 56 34 12 FF (Step 11's trace reads them back). An X in a
-name is unused bits, where the name puts it: X8_D24's X comes first, so its depth is the low
-24 bits of 32; R10X6's X comes last, so its red is the top 10 bits of 16.
+name is unused bits, where the name puts it. X8_D24's X comes first, so its depth is the low 24 bits of 32. R10X6's X
+comes last, so its red is the top 10 bits of 16.
 
 ## Step 3 · Normalized numbers {background}
 
@@ -83,8 +83,8 @@ is such an integer. UNORM (unsigned) c of b bits reads as c / (2^b - 1). SNORM (
 
 @terminal renders/make.out 14-16
 
-An 8-bit SNORM is a signed integer, -128 to 127: one more number below 0 than above it. -128 is past -1, and
-"implementations must clamp it to -1.0", so -128 and -127 both read -1. The other way, a float to UNORM bytes, is
+An 8-bit SNORM is a signed integer, -128 to 127: one more number below 0 than above it. The code -128 is past -1,
+and "implementations must clamp it to -1.0", so -128 and -127 both read -1. The other way, a float to UNORM bytes, is
 convertFloatToUint(f × (2^b - 1), b), which "returns one of the two unsigned binary integer values with exactly b bits
 which are closest to the floating-point value r". "Implementations should round to nearest": should, not must. So a
 GPU may take the other of the two nearest, and a test of the bytes a GPU wrote allows one step (Step 5).
@@ -124,12 +124,12 @@ be.
 
 **Where it sits.** `vkCmdClearColorImage` sets every texel of an image to one colour, given as floats for a format that
 is not an integer one ([Lesson 102](lesson:102) fills an app's target with it). The GPU converts the floats into the
-image's bytes. Every measured run on this page is on the course's GPU, Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256
+image's bytes. Every measured run here is on the course's GPU, lavapipe from Mesa, `llvmpipe (LLVM 21.1.7, 256
 bits)`, on Windows 11; no hardware GPU was measured.
 
 **2000 floats, by numbers.** A 1 by 1 image cleared to 2000 random floats, one after another, each copied out and
-compared with this lesson's conversions. The floats run from 0 to 1 for UNORM and from -1 to 1 for SNORM; for the half
-float, a coin toss picks 0 to 1 or -70000 to 70000 for each, so that some lie past the largest half float. The counts
+compared with this lesson's conversions. The floats run from 0 to 1 for UNORM and from -1 to 1 for SNORM. For the half
+float, a coin toss picks 0 to 1 or -70000 to 70000 for each, so some lie past the largest half float. The counts
 are this one draw's (`std::mt19937`, seed 49, in `renders/measure49.cpp`):
 
 @terminal renders/make.out 19-33
@@ -142,11 +142,11 @@ two rules take different sides: they agree on 128 of the 255.
 
 The half floats differ in 1040 of 2000, by one step, the GPU's nearer 0 every time. That is allowed: "The rounding mode
 is not defined". 67 of them are 65520 or more from 0, where `FloatToSmallFloat` (Step 10) gives infinity and the GPU
-kept 65504, also allowed: "Finite values whose magnitude is larger than that of any representable finite value may be
-rounded either to the closest representable finite value or to the appropriately signed infinity". So a check of a
-GPU's bytes allows one step for each normalized and floating-point component. The tests also allow one step of the
-code for SRGB (Step 6 says why) and none for an integer. No run above clears those; the tests' GPU clear test (Step 14)
-clears `R8G8B8A8_SRGB` and four integer formats with these allowances, and passes on this GPU
+kept 65504. That is also allowed: "Finite values whose magnitude is larger than that of any representable finite value
+may be rounded either to the closest representable finite value or to the appropriately signed infinity". So a check
+of a GPU's bytes allows one step for each normalized and floating-point component. The tests also allow one step of
+the code for SRGB (Step 6 says why) and none for an integer. No run above clears those. The tests' GPU clear test
+(Step 14) clears `R8G8B8A8_SRGB` and four integer formats with these allowances, and passes on this GPU
 (`renders/mutations.out`, its first line).
 
 ## Step 6 · Measured: what a shader reads {background}
@@ -198,7 +198,7 @@ So the lesson's functions refuse six kinds of format, each with its reason:
 | 64-bit integers, such as `R64_UINT` | a `double` cannot hold every one exactly |
 
 The table calls `R16G16_S10_5_NV`'s components SINT (Going deeper says why), so read as an integer its 1.0, stored as
-32, would read 32. The YCbCr formats with chroma subsampling or planes are not in the table at all.
+32, would read 32. The YCbCr formats with chroma subsampling or planes are not in the table.
 
 *SRGB* is UNORM bytes holding the sRGB encoding of light ([Lesson 46](lesson:46), Step 1: half the light is stored as
 188 of 255). Decoded, its R, G and B are light; its alpha is never encoded.
@@ -495,8 +495,8 @@ from `FormatInfo::name`, or, for a format the table lacks, from `NameOf` (`Core/
 
 @byhand
 Q: A version whose loop runs over all four entries of `components`, not `componentCount`. What is `r`?
-A: `rgba[0]` is a NaN. The three unused entries are UNORM components of 0 bits, whose largest number is 0, so 0 / 0;
-their name, 0, is not G, B or A, so each lands in slot 0, over the 0.2 (`renders/worked.out`).
+A: `rgba[0]` is a NaN. The three unused entries are UNORM components of 0 bits, whose largest number is 0, so 0 / 0.
+Their name, 0, is not G, B or A, so each lands in slot 0, over the 0.2 (`renders/worked.out`).
 Q: A version that decodes UNORM through Step 9's `UnormToFloat`. What is `r->rgba[0]`?
 A: 0.20000000298023224, `float(0.2)` made a `double`: not 0.2, and the test compares exactly.
 Q: A version without sign extension. `R16_SINT`'s FF FF?
@@ -548,10 +548,13 @@ Result<std::vector<std::byte>> s = EncodeTexel(VK_FORMAT_D24_UNORM_S8_UINT, big)
 ```
 
 **The contract.** The same refusals as Step 12. Each component is taken from the slot of its name and converted back:
-normalized as Step 9 writes them (SRGB's R, G and B through Lesson 46's curve first, its alpha not), integers rounded
-to the nearest whole number and clamped to their range, small floats as Step 10 writes them, a 32-bit float as the
-value made a `float`, a 64-bit one as the `double`. Then each is put where Step 11 reads it, in `blockBytes` bytes that
-start as zeros.
+
+- normalized as Step 9 writes them (SRGB's R, G and B through Lesson 46's curve first, its alpha not);
+- integers rounded to the nearest whole number and clamped to their range;
+- small floats as Step 10 writes them;
+- a 32-bit float as the value made a `float`, a 64-bit one as the `double`.
+
+Then each is put where Step 11 reads it, in `blockBytes` bytes that start as zeros.
 
 Further cases:
 
@@ -627,17 +630,22 @@ tests still need ten formats each, the depth test one.
 @details Deeper: how the tests themselves were tested
 53 wrong versions of the reference engine's code for this lesson were run, each with one mistake against a rule of
 Steps 9 to 13, through `TestEngine.bat 49` (`renders/mutations.py`, `renders/mutations.out`). 50 of them fail at least
-one of the 11 tests. 3 pass all 11, and the steps say so where they belong: a `FloatToUnorm` without its NaN check
-(Step 9), an `EncodeTexel` without UNORM's NaN check (Step 13), and an `ExtractComponents` without its guard for a short
-or compressed texel (Step 11).
+one of the 11 tests. 3 pass all 11, and the steps say so where they belong:
+
+- a `FloatToUnorm` without its NaN check (Step 9);
+- an `EncodeTexel` without UNORM's NaN check (Step 13);
+- an `ExtractComponents` without its guard for a short or compressed texel (Step 11).
 @end
 
 @box At work
-A test that compares pixels needs two things from this lesson: the bytes of the reference written by the same rules
-the GPU reads, and a tolerance that is the format's own: one step for normalized and floating-point components, one
-step of the code for SRGB and none for integers (Steps 5 and 6). A wider tolerance hides
-bugs; a tighter one fails on a correct GPU that rounds the other way. [Lesson 53](lesson:53) is about choosing
-tolerances.
+A test that compares pixels needs two things from this lesson:
+
+- the bytes of the reference, written by the same rules the GPU reads;
+- a tolerance that is the format's own: one step for normalized and floating-point components, one step of the code
+  for SRGB and none for integers (Steps 5 and 6).
+
+A wider tolerance hides bugs; a tighter one fails on a correct GPU that rounds the other way. [Lesson 53](lesson:53)
+is about choosing tolerances.
 @end
 
 # Going deeper
@@ -645,7 +653,8 @@ tolerances.
 @details Why SNORM has two minus ones
 With b bits, a signed integer runs from -2^(b-1) to 2^(b-1) - 1: one more number below 0 than above it. Dividing by
 2^(b-1) - 1 makes 1 and 0 exact, and leaves the lowest number just below -1. The codes used, -127 to 127 of 8 bits, are
-symmetric, so v and -v are written as c and -c; -128 is left over, and reading it as -1 keeps every read in [-1, 1].
+symmetric, so v and -v are written as c and -c. The code -128 is left over, and reading it as -1 keeps every read in
+[-1, 1].
 The cost is one wasted code.
 @end
 

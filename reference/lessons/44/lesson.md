@@ -7,7 +7,7 @@ time: about an hour and a quarter: ten minutes of warm-up, thirty of reading wit
 # Warm-up
 
 One fixit from Lesson 43, about ten minutes. A colleague reverses depth in one line, and the right half of the
-picture looks exactly like the left: before you open a hint, say when the depth was rounded: before `1 - z` or after.
+picture looks exactly like the left. Before you open a hint, say when the depth was rounded: before `1 - z` or after.
 
 @fixit 43a
 
@@ -16,13 +16,13 @@ picture looks exactly like the left: before you open a hint, say when the depth 
 @outcome
 Why see-through [[surfaces]] must be drawn in order, and how to draw some of them into a [[layer]] of their own without
 changing the picture. Worked out in numbers: Porter and Duff's over, the rule that puts one see-through colour in
-front of another, with the colour written in two ways, straight and premultiplied; the same three colours in two
-orders; and the same three through a [[layer]], where only premultiplied over, the form the GPU's blending can do,
-gives the same picture. Measured: the lesson's picture and four wrong ones, drawn by a shader on the course's GPU.
+front of another, with the colour written in two ways, straight and premultiplied. The same three colours in two
+orders. The same three through a [[layer]], where only premultiplied over, the form the GPU's blending can do, gives
+the same picture. Measured: the lesson's picture and four wrong ones, drawn by a shader on the course's GPU.
 Then you work the maths with numbers, and write the shader yourself, with no lines given, until the six checks in
 `shader-specs/lesson44.spec` pass.
 
-**Time:** about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then five
+**Time:** about an hour and a quarter. Ten minutes of warm-up, thirty of reading with measurements, then five
 questions and one shader of your own, with no lines given.
 
 @figure route
@@ -80,7 +80,7 @@ box below); the checks allow 8 either side.
 
 @details Deeper: how a GPU rounds 127.5
 The specification (Vulkan-Docs 1.4.357, "Conversion From Floating-Point to Normalized Fixed-Point") turns a colour into
-an 8-bit number by taking one of "the two unsigned binary integer values with exactly b bits which are closest", and
+an 8-bit number by taking one of "the two unsigned binary integer values with exactly b bits which are closest". It
 says only that implementations "should" round to nearest. 127.5 is exactly between 127 and 128, so either is allowed;
 the course's GPU stores 128.
 @end
@@ -111,7 +111,7 @@ nearer, so the order the draws arrive in is the order they are put together.
 ## Step 4 · A group of its own {background}
 
 Renderers often draw some see-through things into a [[layer]] of their own first, a transparent image the size of the
-screen, and then put the whole [[layer]] over the scene: a user interface over a game, or a glass object of several
+screen. Then they put the whole [[layer]] over the scene: a user interface over a game, or a glass object of several
 parts that should fade out as one. The [[layer]] starts transparent, colour 0 and alpha 0. Here green and blue go into
 it, and the [[layer]] then goes over red over black:
 
@@ -132,7 +132,7 @@ and putting that over with the straight formula multiplies it by 0.75 again.
 @end
 
 Premultiplied over is associative: putting green and blue together first, then the pair over red, gives what drawing
-the three one by one gave (Going deeper has the algebra), so a [[layer]] of its own changes nothing. The straight
+the three one by one gave (Going deeper has the algebra). So a [[layer]] of its own changes nothing. The straight
 formula is not associative, because it leaves out the division of Step 2. True straight over, with
 the division, would be associative too, but the blend unit cannot divide, so in a renderer premultiplied over is the
 form that works through a [[layer]].
@@ -155,7 +155,7 @@ wrote `BlendStateFor`; two of its four modes are for see-through colour:
 
 @details Deeper: the blend equation and the two modes' factors
 Vulkan's blend equation for `VK_BLEND_OP_ADD`, quoted from the specification (Vulkan-Docs 1.4.357), is
-`R = Rs0 × Sr + Rd × Dr` for each colour channel and `A = As0 × Sa + Ad × Da` for alpha: the source colour times a
+`R = Rs0 × Sr + Rd × Dr` for each colour channel and `A = As0 × Sa + Ad × Da` for alpha. Each is the source colour times a
 source factor, plus the colour already in the attachment, the image being drawn into, times a destination factor.
 `AlphaBlend`'s colour factors are `VK_BLEND_FACTOR_SRC_ALPHA` for the source and
 `VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA` for what is there (alpha: `VK_BLEND_FACTOR_ONE` and
@@ -164,28 +164,29 @@ source factor, plus the colour already in the attachment, the image being drawn 
 there, colour and alpha alike.
 @end
 
-This lesson's shader does all of it in GLSL, so that the order is written in your code and the checks can read it; the
+This lesson's shader does all of it in GLSL, so the order is written in your code and the checks can read it; the
 blend unit was not run here, and its arithmetic above comes from the equation in the specification.
 
 ## Step 6 · What a renderer does with it {background}
 
-The usual arrangement, not measured in this lesson: the opaque [[surfaces]] first, in any order, with the depth test
-and depth writes on; then the see-through ones, sorted far to near by their distance from the camera, with the depth
-test on, so that an opaque [[surface]] in front still hides them, and depth writes off, so that a see-through
-[[surface]] drawn too early does not throw away one behind it that arrives later (that one is then put over it, in
-the wrong order, but it is not lost).
+The usual arrangement, not measured in this lesson:
+
+- The opaque [[surfaces]] first, in any order, with the depth test and depth writes on.
+- Then the see-through ones, sorted far to near by their distance from the camera. The depth test is on, so an opaque
+  [[surface]] in front still hides them. Depth writes are off, so a see-through [[surface]] drawn too early does not
+  throw away one behind it that arrives later. That one is then put over it, in the wrong order, but it is not lost.
 
 Sorting whole objects is not sorting every pixel, and it goes wrong, for example, in these three ways:
 
 @figure sorting
 
 Two simple ways round it, each with its own look. Additive blending, Lesson 21's `Additive` with all four factors
-`ONE`, adds the colour to what is there: a sum does not depend on the order of its terms (in exact arithmetic; how an
-8-bit target rounds each sum was not measured), but it only ever brightens, which suits fire and sparks and not glass.
+`ONE`, adds the colour to what is there. A sum does not depend on the order of its terms (in exact arithmetic; how an
+8-bit target rounds each sum was not measured). But it only ever brightens, which suits fire and sparks and not glass.
 And a
 {{cut-out|cut-out|cut-outs|A surface drawn from a picture with holes: the fragment shader discards where alpha is below a threshold, and the rest is drawn opaque, with depth writes on.}},
-a leaf or a [[fence]] drawn from a picture with holes, is not blended at all: the shader discards the fragments whose
-alpha is below a threshold, and the rest is drawn with the opaque [[surfaces]], blending off and depth writes on, so the
+a leaf or a [[fence]] drawn from a picture with holes, is not blended at all. The shader discards the fragments whose
+alpha is below a threshold. The rest is drawn with the opaque [[surfaces]], blending off and depth writes on, so the
 depth test orders it as in Step 1. Its edges are hard: a pixel is in or out.
 
 @details Deeper: the ways this lesson does not cover
@@ -226,11 +227,14 @@ The same picture done with the straight formula throughout, `AlphaBlend`'s arith
 @image 44-straight.png The straight formula throughout: the left panel is the same as the lesson's, because everything there goes over opaque black; in the right panel the green and the blue, which went through the layer, come out darker, multiplied by their alpha a second time: 0 48 96 where only green and blue overlap, not 0 64 128.
 
 The checks read five pixels, each where the lesson's picture is one colour over a 7 by 7 patch (a `*` would mark
-one that is not): where the three overlap in each panel, where only green and blue overlap in the right panel, where
-blue is alone in the left one, and where only red and green overlap in the left one. At each, the lesson's picture
-and four wrong ones: the order reversed everywhere; the straight formula throughout (the column "straight
-alpha"); premultiplied over given colours that were never premultiplied; and colours whose alpha stays 0.5 outside
-their disc ("alpha outside"):
+one that is not). They are where the three overlap in each panel, where only green and blue overlap in the right
+panel, where blue is alone in the left one, and where only red and green overlap in the left one. At each, the
+lesson's picture and four wrong ones:
+
+- the order reversed everywhere;
+- the straight formula throughout (the column "straight alpha");
+- premultiplied over given colours that were never premultiplied;
+- colours whose alpha stays 0.5 outside their disc ("alpha outside").
 
 @terminal renders/make.out 12-19
 
@@ -241,7 +245,7 @@ binary form a shader is compiled to for Vulkan):
 @terminal renders/make.out 20-25
 
 Each wrong picture fails at least one check. The last pixel is there for "alpha outside": the near disc does not
-reach it, and a colour that still covers half the pixel where its disc is not darkens everything behind it, to
+reach it. A colour that still covers half the pixel where its disc is not darkens everything behind it, to
 32 64 0. At the other four pixels that picture is the lesson's.
 
 # Part 2 · Where the code goes
@@ -251,7 +255,7 @@ reach it, and a colour that still covers half the pixel where its disc is not da
 **Draw the two panels: three discs, `kFar`, `kMid` and `kNear`, each of radius `kRadius`; on the left put over opaque
 black far to near; on the right, `kMid` and `kNear` into a transparent [[layer]] first, then the [[layer]] over `kFar`
 over black; all with premultiplied over.** The checks draw `shadertool`'s [[quad]], the flat square that fills the
-picture, 512 by 256, read the five pixels of Step 7, and look for `length` in the compiled shader; Step 12 has the
+picture, 512 by 256, read the five pixels of Step 7, and look for `length` in the compiled shader. Step 12 has the
 command that runs them. To look at your own picture exactly as the checks see it, write it to a file and open
 `mine.png`:
 
@@ -393,7 +397,7 @@ the panel.
 @practice
 **Draw Step 9's two panels**, Step 8's task, every line of Step 9's maths in GLSL. The input is the [[quad]]'s
 `v_uv`, as Lesson 03, Step 7 declared it, the push-constant block is Lesson 04's, and the lesson's constants follow,
-straight colours as a material would give them; start a file with them:
+straight colours as a material would give them. Start a file with them:
 
 ```
 #version 450
@@ -459,7 +463,7 @@ The lines from `far` on are Step 9's maths, line for line. The others:
   middle, so the centres are offsets from the middle.
 - **`1.0 - step(kRadius, ...)`**: `step(edge, x)` is 0 below the edge and 1 from it on, so this is 1 inside the disc
   and 0 outside.
-- **`grouped ? viaLayer : inOrder`**: it picks one of two values, both already computed: glslang, the GLSL compiler
+- **`grouped ? viaLayer : inOrder`**: it picks one of two values, both already computed. glslang, the GLSL compiler
   `shadertool` runs, compiles it to `OpSelect`, a choice between two values, not a branch.
 
 The mistakes the checks were measured against, each made in this answer alone (the maintainer's
@@ -506,7 +510,7 @@ A disc is a distance from its centre | `length` in the SPIR-V
 A picture that goes dark where a [[layer]] is, a user interface whose panels come out darker than designed, is Step 4:
 premultiplied colour multiplied by its alpha a second time. The test that catches it is this lesson's: draw the same
 things once directly and once through a [[layer]], and compare. A picture that changes as the camera walks round,
-glass in front of what it should be behind, is the order of Step 3: the sort of Step 6 went wrong, or cannot be right
+glass in front of what it should be behind, is the order of Step 3. The sort of Step 6 went wrong, or cannot be right
 for those [[surfaces]].
 @end
 
@@ -525,6 +529,6 @@ is associative too.
 # Where this shows up next
 
 - [Lesson 45](lesson:45) is about multisampling and resolve. Its Step 7 is alpha to coverage, one of the ways Step 6
-  left out: with several samples in a pixel, alpha chooses how many of them a cut-out covers, so its edge gets shades
+  left out. With several samples in a pixel, alpha chooses how many of them a cut-out covers, so its edge gets shades
   in between without sorting.
 - [Lesson 46](lesson:46) is about gamma and colour spaces, and the colour in which blending is right.

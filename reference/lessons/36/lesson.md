@@ -21,8 +21,8 @@ drawn into and handed back, frame after frame. The choices made before it exists
 the two signals and the fence of each frame; the three barriers a frame needs, each measured wrong. Your FRG gains 51
 functions in `Swapchain.cpp`, `Sync.cpp` and `Device.cpp`.
 
-**Time:** about three hours, in two sittings: the warm-up and Steps 1 to 13 (the frame loop measured, then the
-choices and the plan, which need no GPU), then Steps 14 to 20 (the swapchain and its frames on the GPU). Step 13 is a
+**Time:** about three hours, in two sittings. First the warm-up and Steps 1 to 13: the frame loop measured, then the
+choices and the plan, which need no GPU. Then Steps 14 to 20: the swapchain and its frames on the GPU. Step 13 is a
 good place to stop.
 
 @figure route
@@ -52,9 +52,10 @@ For each frame, the *frame slot* (Step 4) and the image the acquire returned:
 The swapchain had 3 images, and every acquire returned image 0. Which image an acquire returns is the presentation
 engine's choice, not the program's.
 
-Every `renders/make.out` block on this page comes from the maintainer's measuring program (not shipped: it writes
-the frame loop of Steps 16 and 17 by hand), built against the reference engine and run on Mesa's lavapipe on Windows 11 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a
-GPU in software), with validation layer 1.4.357 and FRG's own messenger, which lets a reported call go on:
+Every `renders/make.out` block on this page comes from the maintainer's measuring program. It is not shipped: it
+writes the frame loop of Steps 16 and 17 by hand. Built against the reference engine, it ran on Mesa's lavapipe on
+Windows 11 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software). It used validation layer 1.4.357 and FRG's own
+messenger, which lets a reported call go on:
 
 @terminal renders/make.out 31-31
 
@@ -125,8 +126,8 @@ than one frame in flight. So a frame's command buffer, its signals and its fence
 
 **Where it sits.** A
 {{semaphore|semaphore|semaphore,semaphores|A signal from one piece of GPU work to another: one submission or present signals it, another waits on it. The CPU cannot wait on a binary semaphore; it waits on a fence.}}
-is such a signal: the acquire signals one when the presentation engine has finished reading the image (*image
-available*), and the frame's submit waits on it; the submit signals a second (*render finished*), and the present waits
+is such a signal. The acquire signals one when the presentation engine has finished reading the image (*image
+available*), and the frame's submit waits on it. The submit signals a second (*render finished*), and the present waits
 on that. A fence, which the submit signals too, is what the CPU waits on. (These are binary semaphores; Lesson 59 has
 another kind.)
 
@@ -151,9 +152,9 @@ semaphore per slot and once per image:
 @terminal renders/make.out 25-30
 
 Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be
-told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands images back in its own order, it is what
-keeps a present from losing its semaphore; Lesson 37 works out frame by frame when a per-slot semaphore is reused too
-early.
+told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands
+images back in its own order, it keeps a present from losing its semaphore. Lesson 37 works out frame by frame when a
+per-slot semaphore is reused too early.
 
 One more order, inside a frame's start: wait on the slot's fence, acquire, and only then reset the fence. An acquire
 can fail (Step 8); with the fence already reset, no submit follows to signal it, and the next wait on that slot never
@@ -192,12 +193,13 @@ presented is never handed back. The same program, going on after each failure:
 
 @terminal renders/make.out 55-63
 
-Each failed frame returned before its slot moved on, so every frame used slot 0; and before its present, so its
-image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held all
-three. The specification (1.4.357, the window system chapter), with S the swapchain's images and M the surface's
-`minImageCount`: `vkAcquireNextImageKHR` "should not be called if the number of images that the application has
-currently acquired is greater than S-M", and "Acquiring too many images at once may block indefinitely". Here S-M is
-3 - 1 = 2. The layer reported that acquire, `VUID-vkAcquireNextImageKHR-surface-07783`: "Application has already
+Each failed frame returned before its slot moved on, so every frame used slot 0. It returned before its present too,
+so its image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held
+all three. In the specification (1.4.357, the window system chapter), S counts the swapchain's images and M is the
+surface's `minImageCount`. `vkAcquireNextImageKHR` "should not be called if the number of images that the
+application has currently acquired is greater than S-M", and "Acquiring too many images at once may block
+indefinitely". Here S-M is 3 - 1 = 2. The layer reported that acquire,
+`VUID-vkAcquireNextImageKHR-surface-07783`: "Application has already
 previously acquired 3 images from swapchain" (the last line of `renders/make.messages.txt`, the layer's whole
 messages). This driver did not block: the program crashed inside that fourth `BeginFrame`.
 
@@ -240,15 +242,15 @@ VkImageMemoryBarrier should be 0, and the dstStageMask parameter should be VK_PI
 synchronization2's terms that destination is NONE: the barrier orders nothing after the change.
 
 That is enough because of the signal. For `vkQueueSubmit2`, the specification says the signal waits for "every command
-in the same batch that the signal operation is defined in, and all commands that occur earlier in submission order",
-limited by the signal's stage; and `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT` "specifies all operations performed by all
+in the same batch that the signal operation is defined in, and all commands that occur earlier in submission order".
+The signal's stage limits that. And `VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT` "specifies all operations performed by all
 commands supported on the queue it is used with". A layout change is an operation of a command, the barrier, so a
 signal at ALL_COMMANDS waits for it without the barrier's help. A program that signals at COLOR_ATTACHMENT_OUTPUT needs
 the change ordered before that stage, by the barrier. Lesson 26's table names COLOR_ATTACHMENT_OUTPUT as the destination
 for `PRESENT_SRC_KHR`, which is right with either signal stage; FRG signals at ALL_COMMANDS, where NONE would do too.
 Khronos's [synchronization examples](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples) say the
-same for a render pass: with the semaphore signalled at ALL_COMMANDS, the dependency that would order the change "could
-be omitted", and then the render pass's implicit dependency, whose destination stage is NONE, is the one that applies.
+same for a render pass. With the semaphore signalled at ALL_COMMANDS, the dependency that would order the change "could
+be omitted". Then the render pass's implicit dependency, whose destination stage is NONE, applies.
 
 **Eight frames, by numbers.** The swapchain built with that row's destination stage NONE, synchronization validation
 on:
@@ -273,7 +275,7 @@ cannot be resized: it is replaced.
 `VK_SUBOPTIMAL_KHR` means the image is usable but no longer the best fit: draw the frame, and recreate afterwards. The
 present can say either. The caller recreates, because only the caller knows when it wants the new size. A minimised
 window has a size of 0 x 0, and no swapchain can be that size: the specification says one "cannot be created until the
-size changes", so `PlanSwapchain` returns `Error{WindowMinimized}`, which the caller waits out.
+size changes". So `PlanSwapchain` returns `Error{WindowMinimized}`, which the caller waits out.
 
 `Recreate` waits for the device to go idle, then builds a new swapchain with the old one passed as `oldSwapchain`, so
 the driver may reuse what it can, and destroys the old one. Passing it is also required: "If oldSwapchain is
@@ -303,10 +305,14 @@ recreates when its window says it was resized, and handles the two results when 
 | `frg/src/Devices/Device.cpp` (yours) | `DeviceBuilder::SetSurface` | 14 |
 
 `frg/include/Presentation/Swapchain.hpp` declares everything; its comments say what each function does. The new file
-starts as `frg/src/README.md` shows: the module's `Pch.hpp`, its own header and the headers it uses, a `using
-namespace` line for each other module it names (Core, Devices, GpuMemory, Resources, Commands, Sync), then the
-definitions inside `namespace FRG::Presentation`. Run `TestEngine.bat 36` before writing anything. All 25 tests wait
-(the first two shown), and the list of what to write follows:
+starts as `frg/src/README.md` shows:
+
+- the module's `Pch.hpp`, its own header and the headers it uses;
+- a `using namespace` line for each other module it names (Core, Devices, GpuMemory, Resources, Commands, Sync);
+- then the definitions inside `namespace FRG::Presentation`.
+
+Run `TestEngine.bat 36` before writing anything. All 25 tests wait (the first two shown), and the list of what to
+write follows:
 
 @terminal sim/step-0.txt 4-9
 
@@ -417,7 +423,7 @@ b.AddQueueFamily(0u).AddQueueFamily(0u);           // an assertion; queueFamilie
 ```
 
 **The contract.** Each setter stores its value in its own field. The first `AddPresentMode` and the first
-`AddDepthFormat` replace the default list; usage and flags are added bit by bit; a 0 count, 0 frames, 0 layers or a
+`AddDepthFormat` replace the default list. Usage and flags are added bit by bit. A 0 count, 0 frames, 0 layers or a
 family named twice is an assertion, and nothing is stored.
 
 `AssertionFailed` ([Lesson 05, Step 18](lesson:5#step-18)) reports a bug in the calling code. The default lists are
@@ -467,8 +473,8 @@ Result<SwapchainPlan> none = PlanSwapchain(caps, SwapchainDesc{});
     // WindowMinimized: "the window is minimised (0 x 0): wait until it has a size"
 ```
 
-**The contract.** No formats is refused first. Then the four choices, and a flag for each fallback; then the checks,
-in order: a side of 0 is `WindowMinimized`, and usage, transform, composite alpha and array layers the surface cannot
+**The contract.** No formats is refused first. Then the four choices, and a flag for each fallback. Then the checks,
+in order. A side of 0 is `WindowMinimized`. Usage, transform, composite alpha and array layers the surface cannot
 give are `NotSupported`, each naming what is missing.
 
 A `SwapchainDesc` made with no arguments holds the header's defaults: `B8G8R8A8_UNORM`, FIFO, 3 images, 2 frames in
@@ -547,9 +553,13 @@ images (`CONCURRENT`); otherwise `EXCLUSIVE`.
 
 @figure create_info
 
-Further cases: one family gives `EXCLUSIVE` with a count of 0; a structure given to `AddExtensionStruct` comes back as
-`pNext` (`LinkExtensionStructs`, [Lesson 06, Step 14](lesson:6#step-14)); no old swapchain gives a null `oldSwapchain`;
-the default `clipped` is `VK_TRUE`.
+Further cases:
+
+- one family gives `EXCLUSIVE` with a count of 0;
+- a structure given to `AddExtensionStruct` comes back as `pNext` (`LinkExtensionStructs`,
+  [Lesson 06, Step 14](lesson:6#step-14));
+- no old swapchain gives a null `oldSwapchain`;
+- the default `clipped` is `VK_TRUE`.
 
 @byhand
 Q: A version that shares the images whenever a family is named. What does it make of one family?
@@ -620,9 +630,14 @@ A: A variable declared inside the braces is gone at the closing brace, and the c
 
 ## Step 15 · The swapchain, made {think sim=15} `static Core::Result<Swapchain> Create(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const Surface& surface, const SwapchainDesc& desc);   ~Swapchain();   VkFormat ColorFormat() const noexcept;   VkFormat DepthFormat() const noexcept;   VkExtent2D Extent() const noexcept;   uint32_t ImageCount() const noexcept;   Result<void> Build(VkExtent2D extent, VkSwapchainKHR old);   Core::Result<Swapchain> Build(const Devices::Device& device, GpuMemory::MemoryAllocator& allocator, const Surface& surface) const;`
 
-`Create` makes everything a frame needs: the swapchain from Steps 12 and 13, a view of each of its images with a
-render-finished semaphore for each, a depth image its size, and the frame slots of Step 4. It does that through the
-private `Build`, which `Recreate` (Step 18) calls again. With the log captured:
+`Create` makes everything a frame needs:
+
+- the swapchain from Steps 12 and 13;
+- a view of each of its images, with a render-finished semaphore for each;
+- a depth image its size;
+- the frame slots of Step 4.
+
+It does that through the private `Build`, which `Recreate` (Step 18) calls again. With the log captured:
 
 ```
 Swapchain sc = SwapchainBuilder().SetExtent(160u, 120u).AddUsage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
@@ -637,8 +652,8 @@ is found; a minimised window is returned unlogged.
 
 Further cases: asked for `R16G16B16A16_SFLOAT`, MAILBOX and 2 images without depth, the log has two warnings,
 "Present mode VK_PRESENT_MODE_MAILBOX_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR" and "Format
-VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB", then "Swapchain created: 304 x 201,
-VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images", and `DepthFormat()` is `VK_FORMAT_UNDEFINED`.
+VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB". Then "Swapchain created: 304 x 201,
+VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images" follows, and `DepthFormat()` is `VK_FORMAT_UNDEFINED`.
 
 The pieces, each from an earlier lesson:
 
@@ -648,7 +663,7 @@ The pieces, each from an earlier lesson:
   render depth into, or `NotSupported`, unlogged; `Image::Create` ([Lesson 26, Step 19](lesson:26#step-19)) makes it.
 - A slot: `CommandPool::Create` ([Lesson 15, Step 13](lesson:15#step-13)) with `VK_COMMAND_POOL_CREATE_TRANSIENT_BIT`,
   `AllocatePrimary` (its error is `FRG_CHECK`'s, unlogged), a `Semaphore`, and a fence made signalled
-  ([Lesson 15, Step 12](lesson:15#step-12)), so the first wait on each slot returns at once.
+  ([Lesson 15, Step 12](lesson:15#step-12)). So the first wait on each slot returns at once.
 - An error a callee has logged is returned with a frame added (`Context`, [Lesson 10, Step 15](lesson:10#step-15));
   one nothing has logged yet is logged here, at Error.
 
@@ -672,13 +687,13 @@ A: `BeginFrame` waits on the slot's fence first, with no time limit. A fence not
 - No old swapchain passed also passes every test here (renders/mutations.out), but only because this driver returned
   success where the specification says the create must fail with `VK_ERROR_NATIVE_WINDOW_IN_USE_KHR` (Step 8). A driver that
   follows the specification fails it.
-- The log: a Warning per fallback (the first mode asked for and the one got; the format asked for and the one got),
-  then at Info `"Swapchain created: "` or `"Swapchain recreated: "` with `DescribeSwapchain` of the plan, its count
-  Vulkan's. No test reads the log, so what is logged and how often (the warnings, the Info line, each failure once, a
-  minimised window not at all) is checked only by reading it: a `WindowMinimized` logged as a failure passes every test
-  (renders/mutations.out).
+- The log: a Warning per fallback (the first mode asked for and the one got; the format asked for and the one got).
+  Then at Info `"Swapchain created: "` or `"Swapchain recreated: "` with `DescribeSwapchain` of the plan, its count
+  Vulkan's. No test reads the log, so what is logged and how often is checked only by reading it: the warnings, the
+  Info line, each failure once, a minimised window not at all. A `WindowMinimized` logged as a failure passes every
+  test (renders/mutations.out).
 - The deleter calls `vkDestroySwapchainKHR` with the device. The destructor waits for the device to go idle when it
-  has a swapchain, the result ignored; every test waits for the device itself first, so a missing wait passes them
+  has a swapchain, the result ignored. Every test waits for the device itself first, so a missing wait passes them
   all: checked only by reading it.
 - The slots are made only while there are fewer than `framesInFlight` (at least 1); made again at every `Build`, every
   test still passes: checked only by reading it.
@@ -752,9 +767,9 @@ A: The CPU has already waited, on the slot's fence; and the frame cannot go on w
 **Write** `BeginFrame`, in `Swapchain.cpp`.
 
 @details Need a reminder? An array of two, one or two used
-`int pair[2]{};` makes an array of two `int`s, both 0. An array's name is a pointer to its first element, so a
+`int pair[2]{};` makes an array of two `int`s, both 0. An array's name is a pointer to its first element. So a
 structure that takes a count and a pointer, as `VkDependencyInfo` takes its image barriers, can be given the array and
-1 or 2: it reads that many from the start.
+1 or 2. It reads that many from the start.
 @end
 
 @nudge
@@ -859,13 +874,13 @@ with its wait taken out:
 
 @terminal renders/recreate.out
 
-Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on), and the
-layer reported the old depth image (01000), the old semaphores
-(05149) and the old swapchain's images (01282) destroyed while work that uses them may still run.
+Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on). The
+layer reported the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282)
+destroyed while work that uses them may still run.
 
 @byhand
 Q: Why is waiting for the whole device "the usual way", and not a guaranteed one?
-A: Idle is defined by fences, and a present signals none: the Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.
+A: Idle is defined by fences, and a present signals none. The Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.
 Q: The test is called "Recreate gives a swapchain of the new size". What does it check of the size?
 A: Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. A window keeps its own size, as the trace shows.
 
@@ -879,7 +894,7 @@ A: Nothing: it recreates at 96 x 72 after three frames, and runs three more, wat
 
 ## Step 19 · The swapchain's handle and images {quick sim=19} `VkSwapchainKHR Handle() const noexcept;   std::span<const Resources::Image> Images() const noexcept;`
 
-Two accessors, for code that acquires and presents on its own: the framework of [Lesson 37](lesson:37) keeps one frame
+Two accessors, for code that acquires and presents on its own. The framework of [Lesson 37](lesson:37) keeps one frame
 in flight and records its frames its own way, with its own calls to `vkAcquireNextImageKHR` and `vkQueuePresentKHR`.
 
 ```
@@ -953,8 +968,8 @@ DONE_WHEN_MUTATIONS
 @box At work
 A renderer's frame loop is this lesson's, with more in the frame: the same acquire, an image-available semaphore and a
 fence per slot, a render-finished semaphore per image, the same three barriers. Debug builds usually run with the
-validation layer, and its synchronization part belongs in the build that tests the renderer: in Steps 5 and 6 no
-Vulkan call returned an error, and the layer's messages were the only sign. Swapchain recreation is tested by resizing
+validation layer. Its synchronization part belongs in the build that tests the renderer: in Steps 5 and 6 no Vulkan
+call returned an error, and the layer's messages were the only sign. Swapchain recreation is tested by resizing
 and minimising a real window in a loop, on more than one driver: this machine's said "success" after a resize
 (Step 8), and another's may say out of date.
 @end
@@ -963,7 +978,7 @@ and minimising a real window in a loop, on more than one driver: this machine's 
 
 @details Present fences, and present modes changed without recreating
 `VK_EXT_swapchain_maintenance1` (and its later KHR version) adds a fence to `vkQueuePresentKHR`
-(`VkSwapchainPresentFenceInfoEXT`), signalled when the present has finished with its semaphores: with it, the
+(`VkSwapchainPresentFenceInfoEXT`), signalled when the present has finished with its semaphores. With it, the
 render-finished semaphore could be kept per slot after all, and freed exactly. The same extension lets a swapchain made
 with several present modes (`VkSwapchainPresentModesCreateInfoEXT`, the structure the create-info test chains) switch
 between them at a present, without recreating. FRG uses neither. `AddExtensionStruct` chains the create-time
@@ -974,7 +989,7 @@ itself, so a renderer using them changes `EndFrame`.
 @details Why the default is 3 images and 2 frames in flight
 With FIFO, one image is on the screen and one waits for the next refresh; a third lets the program draw while both
 are taken, so the GPU does not wait for the screen. Two frames in flight let the CPU record frame k + 1 while the GPU
-draws frame k; a third would let the CPU run further ahead, and make what is shown one frame older still. The
+draws frame k. A third would let the CPU run further ahead, and make what is shown one frame older still. The
 window here allows from 1 image, so the swapchain got the 3 it asked for.
 @end
 

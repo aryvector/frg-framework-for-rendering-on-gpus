@@ -20,7 +20,7 @@ decision looks like on a floor that runs to the horizon. Then you make the decis
 derivatives, until the sixteen checks in `shader-specs/lesson29.spec` and the one in `shader-specs/lesson29-wide.spec`
 pass.
 
-**Time:** about an hour and a half: ten minutes of warm-up, forty-five of reading with measurements, then six
+**Time:** about an hour and a half. Ten minutes of warm-up, forty-five of reading with measurements, then six
 questions and one shader of your own, with no lines given.
 
 @figure route
@@ -37,16 +37,15 @@ Five words from earlier lessons come first, because every step of this one uses 
   image a shader reads: `texture(u_tex, uv)` reads it at a coordinate `uv` from 0 to 1 on each axis, whatever the
   image's size (Lesson 27, Step 1).
 - A *filter* is what is done with the texels around a coordinate: *nearest* takes the one texel the coordinate lies
-  in, *linear* blends the four nearest texel centres by distance (Lesson 28, Steps 1 and 3). A texel's centre is its
+  in. *Linear* blends the four nearest texel centres by distance (Lesson 28, Steps 1 and 3). A texel's centre is its
   middle, (i + 0.5) / size on each axis (Lesson 27, Step 1).
 - An image's *mip levels* are its full picture, level 0, and its halvings, each half the width and height of the one
   before, down to 1 by 1. A 16 by 16 image has five: 16, 8, 4, 2 and 1 texels a side (Lesson 26, Step 1).
 - A *sampler* is the small object that says how a shader reads an image: which filter, how mip levels blend, what
   happens past the edge. It holds no image data (Lesson 26, Step 10).
 - A *derivative* is how much a value changes from one pixel to its neighbour: `dFdx` across, `dFdy` down. Fragment
-  shaders run in *quads*, 2 by 2 neighbouring pixels at the same instruction, and each derivative is a subtraction
-  within the quad: if `v` is 0.30 at one pixel and 0.34 at the next one across, `dFdx(v)` is 0.04 there (Lesson 07,
-  Step 4).
+  shaders run in *quads*, 2 by 2 neighbouring pixels at the same instruction. Each derivative is a subtraction within
+  the quad: if `v` is 0.30 at one pixel and 0.34 at the next one across, `dFdx(v)` is 0.04 there (Lesson 07, Step 4).
 
 In this lesson "level" always means a mip level. A channel's 0 to 255, which Lesson 28 also called levels, is counted
 here in *brightness steps*: the two greys of a checkerboard, 230 and 30, are 200 steps apart.
@@ -78,10 +77,10 @@ measured.
 The levels cost a third more memory than level 0 alone: each level is a quarter of the one before, and
 1 + 1/4 + 1/16 + ... comes to 4/3.
 
-A blit reads one level and writes the next, so between the blit that writes level k and the one that reads it there
-must be a barrier (Lesson 26, Step 2: a command that makes the second command wait for the first), one level at a time:
-the range form of `TransitionImage` (Lesson 26, Step 14), which [[moves]] one level. `shadertool` does it so, in
-`shadertool/src/shadertool.cpp`; Lesson 48's `RecordMipChain` records the whole chain.
+A blit reads one level and writes the next. So between the blit that writes level k and the one that reads it there
+must be a barrier (Lesson 26, Step 2: a command that makes the second wait for the first). The barrier covers one
+level at a time: the range form of `TransitionImage` (Lesson 26, Step 14), which [[moves]] one level. `shadertool`
+does it so, in `shadertool/src/shadertool.cpp`; Lesson 48's `RecordMipChain` records the whole chain.
 
 The pictures and numbers of Steps 1 to 7 (`lessons/renders/29/make.out`) were drawn by the maintainer's measuring
 script (not in your copy) with `shadertool --strict`, with validation layer 1.4.357 loaded. The validation layer
@@ -94,9 +93,9 @@ renders. The GPU reports Vulkan 1.4.318 (`lessons/renders/29/claims.out`).
 
 Which level is right at a pixel depends on how many texels of level 0 lie between it and its neighbour. That count is
 a derivative of the position in texels. Vulkan's specification (Vulkan-Docs 1.4.357, the version quoted all through
-this lesson) turns the derivatives into a level in these stages, when filtering is not anisotropic (anisotropic
-filtering, Lesson 28, Step 9, reads several samples along the direction a [[surface]] is squeezed; Going deeper has its
-λ):
+this lesson) turns the derivatives into a level in the stages below, when filtering is not anisotropic. Anisotropic
+filtering (Lesson 28, Step 9) reads several samples along the direction a [[surface]] is squeezed; Going deeper has
+its λ.
 
 @figure spec_lambda
 
@@ -107,8 +106,8 @@ The figure's names, one at a time:
   next pixel across.
 - *ρ* (rho) is a *scale factor*: texels of level 0 per pixel, one for each direction, ρ_x across and ρ_y down. ρ_max is
   the larger of the two.
-- *λ* (lambda) is the *level of detail*, Lesson 28, Step 7's word: here λ = log2(ρ_max). log2 x is the power of 2 that
-  gives x: log2 4 = 2, because 2 × 2 = 4.
+- *λ* (lambda) is the *level of detail*, the word of Lesson 28, Step 7. Here λ = log2(ρ_max), and log2 x is the
+  power of 2 that gives x: log2 4 = 2, because 2 × 2 = 4.
 
 So λ is 0 at one texel a pixel, 1 at two and 2 at four: one level more each time the texels a pixel covers double, in
 the direction where they cover more. At 0 and below the texture is magnified (Lesson 28, Step 7: one texel covers at
@@ -116,39 +115,40 @@ least a pixel), and level 0 is read.
 
 ## Step 3 · The GPU's λ, measured {background}
 
-The specification lets a GPU approximate each scale factor: ρ_x may be any function that rises with each of m_ux and
-m_vx, without jumps, between the larger of the two and √2 times their sum, and the same for ρ_y. So two GPUs may choose different levels at the same pixel.
+The specification lets a GPU approximate each scale factor. ρ_x may be any function that rises with each of m_ux and
+m_vx, without jumps, between the larger of the two and √2 times their sum. The same goes for ρ_y. So two GPUs may
+choose different levels at the same pixel.
 
 `textureQueryLod(u_tex, uv)` asks the GPU what it would choose. It returns two numbers: `.x` is the level it reads
 (Step 4), and `.y` is its λ, including any bias (a number added to λ, Step 6); this step's runs give none. On
-the floor's rows 124 to 255, against the formula worked out in a shader two ways, with the length of each change,
-√(m_ux² + m_vx²), and with its larger component in place of the length:
+the floor's rows 124 to 255, the GPU's λ against the formula worked out in a shader two ways. One takes the length of
+each change, √(m_ux² + m_vx²), the other its larger component in place of the length:
 
 @terminal renders/make.out 10-14
 
 The course's GPU uses the lengths: the two agree to 0.011 of a level, less than one of the 64 steps (0.016) this GPU
 snaps the blend between two levels to (the Deeper box below). The larger component would be up to half a level lower,
 the most where a change points diagonally: a change of (1, 1) has length √2 and larger component 1, and log2 √2 is 0.5.
-Another GPU may use the larger component, or another formula the specification allows, so this lesson's checks, which
-expect the course's GPU's choice, are this GPU's answer, not Vulkan's only one.
+Another GPU may use the larger component, or another formula the specification allows. So this lesson's checks expect
+this GPU's choice, not Vulkan's only one.
 
 @details Deeper: the precision, and the order of textureQueryLod's two numbers
 The specification: "The LOD must be computed with mipmapPrecisionBits of accuracy", and the fraction that blends two
 levels (Step 5) is "quantized to the number of mipmap precision bits". `vulkaninfo` gives `mipmapPrecisionBits` 6 on
 the course's GPU (`lessons/renders/29/claims.out`): 2^6 = 64 steps to a level. Vulkan 1.4 asks for at least 6; a
-device of Vulkan 1.3 or earlier may have 4. No bound ties a GPU's λ to the length formula: the scale-factor bounds
-above let it be up to half a level below it (the larger component, at least the length / √2) and up to a whole level
-above it (√2 times the sum, at most 2 times the length).
+device of Vulkan 1.3 or earlier may have 4. No bound ties a GPU's λ to the length formula. The scale-factor bounds
+above let it be up to half a level below it (the larger component, at least the length / √2). They also let it be up
+to a whole level above it (√2 times the sum, at most 2 times the length).
 
 Vulkan-Docs 1.4.357 gives `OpImageQueryLod`'s result, the instruction `textureQueryLod` compiles to (Step 12), as
 "(λ', d_l - level_base)", λ first, as 1.3.275 did with "(λ', d_l)". From Vulkan-Docs 1.4.359 on it reads
-"(d_l - level_base, λ')": the order GLSL 4.50 gives ("the mipmap array(s) that would be accessed in the x component",
-"the computed level of detail relative to the base level in the y component"), and the order measured here.
+"(d_l - level_base, λ')". That is the order GLSL 4.50 gives ("the mipmap array(s) that would be accessed in the x
+component", "the computed level of detail relative to the base level in the y component"), and the order measured here.
 @end
 
 ## Step 4 · Which level each pixel reads {background}
 
-`textureQueryLod`'s `.x` is the level actually read: λ clamped into the chain, 0 to 6 here (with the linear mipmap
+`textureQueryLod`'s `.x` is the level read: λ clamped into the chain, 0 to 6 here (with the linear mipmap
 mode used here; nearest rounds it, Step 5). Coloured by level, red for
 0, then orange, yellow, green, blue, violet and grey for 6, blended between:
 
@@ -160,8 +160,8 @@ The numbers are down the middle column, 128. Most of the floor is magnified and 
 other levels get thinner towards the horizon, because the floor's distance grows faster and faster there.
 
 One line breaks the order: just under the horizon, a thin yellow-green line where the level drops back to about 2.6
-(row 116 above). In those three rows, 115 to 117, the floor's code holds the distance at 50 (Step 8 says why), so the
-coordinate does not change down the picture at all: the change down is 0, and λ comes from the change across alone,
+(row 116 above). In those three rows, 115 to 117, the floor's code holds the distance at 50 (Step 8 says why). So the
+coordinate does not change down the picture: the change down is 0, and λ comes from the change across alone,
 which is small.
 
 ## Step 5 · Between two levels {background}
@@ -173,9 +173,9 @@ linear reads both levels and blends them, nearest reads the nearer one. `Sampler
 @figure blend
 
 On the floor, with nearest and with linear, and the brightness spread of two bands of rows. A pixel's brightness is the
-mean of its red, green and blue; the spread is the *standard deviation* of the brightness (Lesson 28, Step 8: how far the pixels scatter from their mean; 100 for a checkerboard of 230 and 30,
-0 for an even grey). The far band, rows 130 to 137, is where levels 2 and 3 meet; the near band, rows 142 to 154, is
-nearer the camera:
+mean of its red, green and blue. The spread is the *standard deviation* of the brightness, how far the pixels scatter
+from their mean (Lesson 28, Step 8). It is 100 for a checkerboard of 230 and 30, 0 for an even grey. The far band,
+rows 130 to 137, is where levels 2 and 3 meet; the near band, rows 142 to 154, is nearer the camera:
 
 @image 29-floor-mip-nearest.png,29-floor-mip-linear.png The floor with mipmap mode nearest (left) and linear (right). On the left, a line across the floor where the level read jumps from 2, still squares, to 3, all grey.
 
@@ -206,7 +206,7 @@ The specification, in its LOD operation: "λ' = λ_base + clamp(sampler.bias + s
 maxSamplerLodBias)", then λ' clamped to `minLod` and `maxLod`. `maxSamplerLodBias` is 16 on the course's GPU
 (`claims.out`). The sampler's own bias, `mipLodBias`, may be at most that far from 0, either way, to begin with: "The
 absolute value of mipLodBias must be less than or equal to VkPhysicalDeviceLimits::maxSamplerLodBias"
-(VUID-VkSamplerCreateInfo-mipLodBias-01069; a VUID is the specification's name for one rule, Lesson 03, Step 6).
+(VUID-VkSamplerCreateInfo-mipLodBias-01069). A VUID is the specification's name for one rule (Lesson 03, Step 6).
 `SamplerBuilder` sets the bias with `SetLodBias` and the range with `SetLodRange` (Lesson 26, Step 22).
 
 A negative bias, within that limit, brings back what mipmaps took away, the noise included. It suits a texture that looks too soft, and it
@@ -214,17 +214,18 @@ is how temporal upscalers ask for sharper textures: they move each pixel's sampl
 frames. AMD's FidelityFX FSR 2 README: "Applying a negative mipmap biasing will typically generate an upscaled image
 with better texture detail", with the bias "mipBias = log2(renderResolution/displayResolution) - 1.0".
 
-`minLod` keeps the large levels from being read before they have been loaded: streamed textures arrive smallest level
+`minLod` keeps the large levels from being read before they have been loaded. Streamed textures arrive smallest level
 first, and the lowest level allowed comes down as the larger ones arrive (Lesson 76 does this, in the shader). A
-sampler's `minLod` is shared by every texture sampled with it, so a renderer streaming many textures gives the limit to
-each texture instead: to its image view, with the extension `VK_EXT_image_view_min_lod`, or in the shader, with a
-clamp operand on the sample that the feature `shaderResourceMinLod` allows. This course uses neither.
+sampler's `minLod` is shared by every texture sampled with it. So a renderer streaming many textures gives the limit to
+each texture instead. It puts the limit on the texture's image view, with the extension `VK_EXT_image_view_min_lod`,
+or in the shader, with a clamp operand on the sample that the feature `shaderResourceMinLod` allows. This course uses
+neither.
 @end
 
 ## Step 7 · The level by hand {background}
 
 `texture()` works λ out by itself. `textureLod(u_tex, uv, lambda)` takes λ from the shader instead (the
-specification's λ_base becomes the shader's number), and from there everything is as for `texture()`: the sampler's
+specification's λ_base becomes the shader's number). From there everything is as for `texture()`: the sampler's
 bias and range still apply, then the levels are picked and blended. So a shader can work λ out itself, with `dFdx` and
 `dFdy`, and give it to `textureLod`. On the floor, against `texture()`:
 
@@ -245,27 +246,27 @@ change across is the larger. The task's second set of checks makes the change ac
 (Step 9), and catches it there.
 
 @details Deeper: what another GPU may draw at the six pixels where two levels blend
-Vulkan lets a GPU do two things that shift the blend of two levels: snap λ's fraction to as few as 4 bits (Step 3's
-Deeper box: a Vulkan 1.3 device may have 4), and round the stored 8-bit value up or down. Emulated in the answer's
-shader on the course's GPU, with the two levels blended by hand, they put pixels (232, 144) and (52, 134) 4 brightness
-steps from what `texture()` draws here. So the checks centre those six pixels, and the second set's one, (128, 160),
-which also blends two levels, on the range a correct shader can draw, within 5; no emulated case is more than 3 from
-the centres (the maintainer's `turn/snap.py` and `turn/snap.out`,
-not in your copy).
+Vulkan lets a GPU do two things that shift the blend of two levels. It may snap λ's fraction to as few as 4 bits (in
+Step 3's Deeper box, a Vulkan 1.3 device may have 4). It may also round the stored 8-bit value up or down. Emulated in
+the answer's shader on the course's GPU, with the two levels blended by hand, they put pixels (232, 144) and (52, 134)
+4 brightness steps from what `texture()` draws here. So the checks centre those six pixels on the range a correct
+shader can draw, within 5, and the second set's one too: (128, 160), which also blends two levels. No emulated case is
+more than 3 from the centres (the maintainer's `turn/snap.py` and `turn/snap.out`, not in your copy).
 @end
 
 ## Step 8 · Derivatives need neighbours {background}
 
 λ comes from derivatives, and a derivative is a subtraction within the quad (Step 1). Lesson 07, Step 6 gave the
-rule: `dFdx` and `dFdy` must run where every pixel of the triangle takes the same path, because inside an `if` that some
-pixels skip, the neighbour may not have computed the value. A `texture()` call takes derivatives behind the scenes, so
-inside such an `if` its result is undefined.
+rule: `dFdx` and `dFdy` must run where every pixel of the triangle takes the same path. The reason: inside an `if`
+that some pixels skip, the neighbour may not have computed the value. A `texture()` call takes derivatives behind the
+scenes, so inside such an `if` its result is undefined.
 
-That is why this lesson's floor works out its coordinate and its sample for every pixel, sky included, with no `if` at
-all, and picks the colour at the end. Above the horizon there is no floor, and in the three rows just under it the
-real distance is more than 50, rising steeply, to over 400 in row 115, so the floor's code holds it at 50 in both
-places: every quad has numbers to take derivatives of, and the price is Step 4's thin line. `textureLod`, given a λ worked out outside the `if`, can be called anywhere, as can
-`textureGrad`, which is given the derivatives (Lesson 07, Step 6's Deeper box).
+That is why this lesson's floor works out its coordinate and its sample for every pixel, sky included, with no `if`,
+and picks the colour at the end. Above the horizon there is no floor. In the three rows just under it the
+real distance is more than 50, rising steeply, to over 400 in row 115. So the floor's code holds it at 50 in both
+places: every quad has numbers to take derivatives of, and the price is Step 4's thin line. `textureLod`, given a λ
+worked out outside the `if`, can be called anywhere, as can `textureGrad`, which is given the derivatives (Lesson 07,
+Step 6's Deeper box).
 
 # Part 2 · Where the code goes
 
@@ -277,21 +278,21 @@ up to the sky and the compiled shader.
 
 The second set, `shader-specs/lesson29-wide.spec`, draws the same floor with `checks-256x4.png`: the same two greys in
 squares of 4 texels, but 256 texels across and 4 down. The position in texels is the coordinate times the texture's
-size, so on this texture it [[moves]] much further across than down from pixel to pixel, and the change across, not the
+size. So on this texture it [[moves]] much further across than down from pixel to pixel, and the change across, not the
 change down, decides the level.
 
 Start your file with the lines below. The first four are Lesson 27, Step 9's declarations, each a word from earlier:
 
-- a *location* is the number that connects one stage's output to the next stage's input (Lesson 03, Step 3): `v_uv`
+- a *location* is the number that connects one stage's output to the next stage's input (Lesson 03, Step 3). `v_uv`
   is `shadertool`'s coordinate, arriving at location 0, and `out_color` is this shader's output at location 0, the
   pixel's colour;
 - `u_tex` is the texture, found through a *descriptor*, a small record that tells a shader where one resource is, by a
-  set number and a binding number (Lesson 17, Step 7): here set 0, binding 0, where `shadertool` binds it.
+  set number and a binding number (Lesson 17, Step 7). It is set 0, binding 0, where `shadertool` binds it.
 
 In Lesson 27 they end with the *push-constant block* of Lesson 04, Step 1: a small block of data handed to each draw
 directly. The shader finds each member by the byte it starts at, so it declares the members in order up to the last
 one it reads, and may leave out those after. This one reads none, so the whole block is left out here, and the checks
-pass with it or without it (`claims.out`). Then the floor's coordinate, given as a function:
+pass with or without it (`claims.out`). Then the floor's coordinate, given as a function:
 
 ```
 #version 450
@@ -402,9 +403,9 @@ to 118, measured), it becomes −2.1 to 1.7, and the sampler reads level 0 nearl
 
 @question 1.78 0.03
 **A pixel of the floor, off the middle.** At pixel (64, 140), work λ out from `FloorUv` as the GPU does in a 2 by 2
-quad: the position at this pixel, at the next pixel down (row 141) and at the next across (column 65).
+quad. Take the position at this pixel, at the next pixel down (row 141) and at the next across (column 65).
 @hint
-The position in texels is 64 × 0.25 × (p.x × depth, depth) = 16 × (p.x × depth, depth), with depth = 1 / (p.y + 0.1),
+The position in texels is 64 × 0.25 × (p.x × depth, depth) = 16 × (p.x × depth, depth). Here depth = 1 / (p.y + 0.1),
 p.x = (column + 0.5) / 256 × 2 − 1 and p.y = (row + 0.5) / 256 × 2 − 1. Work it at the three pixels, take the two
 changes, and their lengths.
 @worked
@@ -413,9 +414,9 @@ row down, depth = 1 / 0.20547 = 4.8669, position (−38.631, 77.871). One column
 (−39.526, 80.949). The change down is (1.527, −3.078), length 3.436; the change across is (0.632, 0), length 0.632.
 ρ = 3.436 and λ = log2 3.436 = 1.78: levels 1 and 2, blended. The GPU's own, measured at this pixel, is 1.78. The
 change down is diagonal here, so the larger component, 3.078, gives 1.62, a sixth of a level too low. This is also the
-question behind the fixit you will meet in Lesson 30: chosen for the change across, the slower one, λ = log2 0.632 =
-−0.66, level 0, and a pixel that steps more than 3 texels down reads one and skips the rest; that is the noise. From
-`uv`'s derivatives: −4.22. Without `log2`: 3.44. The two lengths added: 2.02.
+question behind the fixit you will meet in Lesson 30. That fixit chooses the level for the change across, the slower
+one: λ = log2 0.632 = −0.66, level 0. So a pixel that steps more than 3 texels down reads one and skips the rest; that
+is the noise. From `uv`'s derivatives: −4.22. Without `log2`: 3.44. The two lengths added: 2.02.
 @end
 
 @question 0.63 0.01
@@ -439,7 +440,7 @@ p.y = 115.5 / 128 − 1 = −0.09766, and below = 0.00234: just above 0, so row 
 gives −0.00547, the last row of sky: the check "Just above the horizon, the sky", rgb(89, 140, 217), reads it. The
 usual slip is the row's top edge in place of its centre, 115 / 128 − 1 + 0.1 = −0.0016, which would make row 115 sky.
 With the horizon in the middle (no 0.1) every row down to 127 is sky, and pixel (128, 126), the check "At the
-horizon, the average", is blue instead of grey; with no sky at all, row 114 is floor, grey 130.
+horizon, the average", is blue instead of grey. With no sky at all, row 114 is floor, grey 130.
 @end
 
 ## Step 12 · Your shader {think}
@@ -450,7 +451,7 @@ horizon, the average", is blue instead of grey; with no sky at all, row 114 is f
 - the coordinate comes from `FloorUv()`, and the sample and its λ are worked out for every pixel, sky included;
 - the position in texels is the coordinate times `textureSize(u_tex, 0)`;
 - its changes are taken with the plain `dFdx` and `dFdy`. The checks read the shader as SPIR-V, the form a shader is
-  compiled to for Vulkan, a list of instructions (Lesson 17, Step 2), and `dFdxFine` and `dFdxCoarse` are other
+  compiled to for Vulkan, a list of instructions (Lesson 17, Step 2). `dFdxFine` and `dFdxCoarse` are other
   instructions there, not the one they look for;
 - ρ is the larger of the two changes' lengths, and λ is `log2` of it (the GLSL call: `log(ρ) / log(2.0)` is the same
   number, but not the call the checks look for);
@@ -463,9 +464,15 @@ horizon, the average", is blue instead of grey; with no sky at all, row 114 is f
 
 @image 29-lambda.png What the first checks expect, as the answer draws it on the course's GPU: the floor of checks.png to the horizon, its squares blending to an even grey with distance, and the sky's blue above.
 
-Step 13 runs both sets: its table lists the first set's checks, and the line after it the second's. Each pixel is read against what a correct shader draws there:
-within 3, within 5 at the six of the first set where two levels blend and at the second set's one (Step 7's Deeper box
-says why 5), and the sky within 2. **Done when** all sixteen of the first set and the one of the second pass.
+Step 13 runs both sets: its table lists the first set's checks, and the line after it the second's. Each pixel is
+read against what a correct shader draws there:
+
+- within 3;
+- within 5 at the six of the first set where two levels blend, and at the second set's one (Step 7's Deeper box says
+  why 5);
+- the sky within 2.
+
+**Done when** all sixteen of the first set and the one of the second pass.
 @hint
 Work it in Step 10's order, one line each: the position in texels, its change across, its change down, ρ, λ, then
 the sample at λ. Then the sky, chosen at the end with the same 0.1 as `FloorUv`. If the far floor comes out as noise
@@ -498,21 +505,21 @@ the texture 256 by 4:
   fails: at (128, 126) the grey is 30, a dark square, where it should be 130.
 - **derivatives of `uv`**, not of the position in texels: 9 of 16 and 0 of 1, the same seven checks (Step 11's third
   question).
-- **the smaller of the two lengths**, or **the change across alone**: 9 of 16 each, the same picture: the far floor
+- **the smaller of the two lengths**, or **the change across alone**: 9 of 16 each, the same picture. The far floor
   is noise, and (128, 126) is 45. On the texture 256 by 4, where the change across is the larger, the smaller fails
   (0 of 1) and the change across alone passes (1 of 1).
 - **the change down alone**, `length(dy)`: 16 of 16 and 0 of 1. On `checks.png` the picture is the answer's, pixel for
   pixel (Step 7); on the texture 256 by 4, pixel (128, 160) is 230, a sharp square, where the answer gives 215.
 - **the larger component, not the length**: 10 of 16 and 1 of 1. The six checks between close up and the horizon
   fail: at (232, 144), 40 where the answer gives 59.
-- **the two lengths added**: 10 of 16 and 1 of 1, the same six checks, the other way: too blurry, (232, 144) is 71.
+- **the two lengths added**: 10 of 16 and 1 of 1, the same six checks, the other way. Too blurry: (232, 144) is 71.
 - **ρ itself, no `log2`**: 9 of 16 and 0 of 1, the six checks and the check for `log2`.
 - **`log(rho) / log(2.0)`**: 15 of 16 and 1 of 1. The same picture, pixel for pixel; only the check for the `log2`
   call fails.
 - **`dFdxFine` and `dFdyFine`**: 14 of 16 and 1 of 1. The same picture on this GPU; the two checks for the plain
   derivatives fail.
 - **`texture()`**, the GPU choosing: 14 of 16, its two checks. **`textureGrad`** with `uv`'s derivatives and no λ of
-  your own: 15 of 16, only the check for `log2` fails, and on this GPU its picture is the answer's, pixel for pixel
+  your own: 15 of 16, only the check for `log2` fails. On this GPU its picture is the answer's, pixel for pixel
   (0 of 65,536 pixels differ). **λ from `textureQueryLod`**: 14 of 16. Each 1 of 1 on the second set.
 - **an `if` around the derivatives and the sample**, the sky in its `else`: 15 of 16 and 1 of 1. On the course's GPU
   the picture is right; only the check for no conditional branch fails. Step 8 says why it is still wrong.
@@ -556,9 +563,10 @@ The second set reads one pixel, (128, 160), on `checks-256x4.png` (Step 9): grey
 
 @box At work
 Mipmap selection is where two correct GPUs differ in what they draw, so a test of it compares with a tolerance, or
-reads λ itself with `textureQueryLod` and checks it against Step 3's bounds. Test scenes put a [[surface]] at a glancing angle, because there the two
-scale factors differ most and the approximations part ways; and they test the bias and the LOD range on their own,
-because a GPU that ignores `minLod` draws a perfect picture until a streamed texture is only half loaded.
+reads λ itself with `textureQueryLod` and checks it against Step 3's bounds. Test scenes put a [[surface]] at a
+glancing angle, because there the two scale factors differ most and the approximations part ways. They test the bias
+and the LOD range on their own, because a GPU that ignores `minLod` draws a perfect picture until a streamed texture is
+only half loaded.
 @end
 
 # Going deeper
@@ -566,9 +574,9 @@ because a GPU that ignores `minLod` draws a perfect picture until a streamed tex
 @details Anisotropic filtering and λ
 With anisotropic filtering on (Lesson 28, Step 9), the specification divides by η, the ratio of the two scale factors
 (at most `maxAnisotropy`): λ = log2(ρ_max / η). A floor squeezed four times one way reads a level two sharper than
-without, and takes about four samples along the squeezed direction to make up for it: the specification's N = ⌈η⌉,
-which a GPU may round up, and "The particular scheme for anisotropic texture filtering is implementation-dependent". That is Lesson 28, Step 9's
-floor, where the squares lasted closer to the horizon.
+without. It takes about four samples along the squeezed direction to make up for it: the specification's N = ⌈η⌉,
+which a GPU may round up, and "The particular scheme for anisotropic texture filtering is implementation-dependent".
+That is Lesson 28, Step 9's floor, where the squares lasted closer to the horizon.
 @end
 
 # Where this shows up next

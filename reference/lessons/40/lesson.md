@@ -14,14 +14,14 @@ which number GGX's distribution is written in, the roughness or its square.
 # Before you start
 
 @outcome
-A sphere lit by its surroundings instead of by one light: the surroundings stored as a
+A sphere lit by its surroundings, stored as a
 {{cube map|cube-map|cube map,cube maps,cube map's|Six square images, the faces of a cube round the viewer, looked up by a direction rather than a coordinate: the face is the one the direction's component largest in size points at.}},
-the diffuse part from everything that arrives over the hemisphere round the normal, and the specular part from the
-one direction a mirror sends the eye's ray, weighted by Lesson 38's Fresnel. Worked out: what arrives at a
-[[surface]] against what the one face along its normal holds, and how many directions the shader must gather.
-Measured: the sphere drawn each way. Then you work the model with numbers and write the shader yourself, with the
-five checks in `shader-specs/lesson40.spec` passing, and the one check of each of two test scenes:
-`lesson40-low.spec`, the low-poly sphere, and `lesson40-spot.spec`, a spot of light.
+instead of by one light. The diffuse part comes from everything that arrives over the hemisphere round the normal;
+the specular part from the one direction a mirror sends the eye's ray, weighted by Lesson 38's Fresnel. Worked out:
+what arrives at a [[surface]] against what the one face along its normal holds, and how many directions the shader
+must gather. Measured: the sphere drawn each way. Then you work the model with numbers and write the shader
+yourself. It must pass the five checks in `shader-specs/lesson40.spec`, and the one check of each of two test
+scenes: `lesson40-low.spec`, the low-poly sphere, and `lesson40-spot.spec`, a spot of light.
 
 **Time:** about an hour and a quarter: ten minutes of warm-up, forty of reading with measurements, then five
 questions and one shader of your own, with no lines given.
@@ -83,19 +83,20 @@ is drawn below the middle of the picture.
 ## Step 3 · What arrives at a surface {background}
 
 Lesson 35, Step 2: Lambert's BRDF is the albedo / π, the albedo being the share of the arriving light the [[surface]]
-sends back, and the light a [[surface]] sends back is the BRDF times the light arriving. With one light, what arrives
+sends back. The light a [[surface]] sends back is the BRDF times the light arriving. With one light, what arrives
 is one number times the cosine to the light. With light from every direction, what arrives is the sum over the
 hemisphere above the [[surface]]: from each direction, its light times its cosine to N. That sum is the
 {{irradiance|irradiance|irradiance|The light arriving at a surface, per unit of its area: from every direction above it, the light from that direction times its cosine to the normal, added up.}}
-E. Lambert's part is then albedo / π times E, and E / π is an average: the cosine over the hemisphere adds up to π
+E. Lambert's part is then albedo / π times E. The cosine over the hemisphere adds up to π
 ([Maths day M5](maths:5), Part three), so E / π is the cosine-weighted average of the light over the hemisphere.
 
 @figure hemisphere
 
 So the diffuse is the albedo times that average, not the albedo times the one face along N. The two, for a [[surface]]
-facing each way, the average summed as Lesson 35 summed its hemisphere: here the whole sphere of directions, cut into
-1,000 rings by 2,000 slices, each weighted by its solid angle (the area it covers on a sphere of radius 1), and only
-the directions above the [[surface]] counted:
+facing each way, are below. The average is summed as Lesson 35 summed its hemisphere, but over the whole sphere of
+directions. That sphere is cut into 1,000 rings by 2,000 slices,
+each weighted by its solid angle (the area it covers on a sphere of radius 1). Only the directions above the
+[[surface]] count:
 
 @terminal renders/make.out 8-16
 
@@ -115,8 +116,8 @@ exactly as the cosine does:
 
 @figure disc
 
-The average of k rings by k slices against the exact sum, at the seven normals of Step 3, in levels of the colour the
-sphere ends up with (albedo times kEnvironment times the average, times 255):
+The average of k rings by k slices against the exact sum, at the seven normals of Step 3. Counted in levels of the
+sphere's final colour (albedo times kEnvironment times the average, times 255):
 
 @terminal renders/make.out 17-24
 
@@ -138,11 +139,11 @@ at the [[surface]]; the eye's ray arrives as −V, and where it goes after the b
 @figure mirror
 
 How much the mirror sends back is Lesson 38's Fresnel term, F: Schlick's `F = F0 + (1 − F0) × (1 − cos θ)⁵` (Lesson
-38, Step 2), the share of the light a [[surface]] sends back at the angle θ, F0 square on (4 per cent here), and nearly
-all of it at a glancing angle. Lesson 38, Step 3 said why its cosine is N · V here: the light that reaches the eye
-comes from V mirrored about N, so the part of the [[surface]] facing H faces N, H is N, and H · V is N · V. The light
-F sends back is not let in, so the diffuse is times (1 − F), as in Lesson 38, Step 4; here with the one F of N · V for
-every direction the diffuse gathers, which is the usual approximation.
+38, Step 2). It is the share of the light a [[surface]] sends back at the angle θ: F0 square on (4 per cent here), and
+nearly all of it at a glancing angle. Lesson 38, Step 3 said why its cosine is N · V here. The light that reaches the
+eye comes from V mirrored about N. So the part of the [[surface]] facing H faces N, H is N, and H · V is N · V. The
+light F sends back is not let in, so the diffuse is times (1 − F), as in Lesson 38, Step 4. Here the diffuse uses the
+one F of N · V for every direction it gathers, which is the usual approximation.
 
 The test for this is called the white furnace: a [[surface]] lit equally from every direction by white light, as
 inside a furnace, must send back exactly what arrives. (Lesson 134, Step 3 uses a furnace to check a path tracer.)
@@ -156,8 +157,8 @@ Without the (1 − F) it sends back more, up to twice as much at the rim, where 
 ## Step 6 · What real renderers do instead {background}
 
 256 lookups for every pixel is what makes this lesson's sum easy to see, and slow. One frame of 256 by 256, on the
-course's software GPU, which is the CPU (`shadertool --bench`: each frame timed on the CPU's clock from the submit to
-the wait's end, and the median of frames 2 to 20 taken; five runs of each shader, in turn):
+course's software GPU, which is the CPU. With `shadertool --bench`, each frame timed on the CPU's clock from the
+submit to the wait's end, and the median of frames 2 to 20 taken; five runs of each shader, in turn:
 
 @terminal renders/make.out 49-52
 
@@ -166,28 +167,33 @@ and a real GPU was not measured here.
 Renderers do the sum once, before drawing: the average round every direction N is stored as a second, small cube map,
 an irradiance map, and the shader reads it once, along N. The map is remade only when the environment changes. A
 rough [[surface]]'s specular part is done the same way, with blurrier copies of the environment in a cube map's mip
-levels (Lesson 29: level 0 is the image at full size, and each level after it half the width and height of the one
-before; here used for roughness rather than distance), and Going deeper says more. `shadertool` binds one cube map,
-so this lesson gathers in the shader.
+levels. (Lesson 29: level 0 is the image at full size, and each level after it half the width and height of the one
+before; here used for roughness rather than distance.) Going deeper says more. `shadertool` binds one cube map, so
+this lesson gathers in the shader.
 
 ## Step 7 · The checks, measured {background}
 
-The checks draw the sphere 256 by 256 at time 0 in these surroundings, and read three pixels; the fourth and fifth
+The checks draw the sphere 256 by 256 at time 0 in these surroundings, and read three pixels. The fourth and fifth
 checks look in the compiled shader (the SPIR-V of Lesson 17: the instructions a shader is compiled to) for a
-`reflect` and for a `textureLod`; Step 11 adds two test scenes. At each pixel, the lesson's model and how far each
+`reflect` and for a `textureLod`. Step 11 adds two test scenes. At each pixel, the lesson's model and how far each
 wrong one is from it, in its channel furthest off:
 
 @terminal renders/make.out 25-29
 
-"face N" is the diffuse from the face along N; "N both" that, with N for the mirror too; "R diff" the diffuse
-from the one face R points at; "no cos" the directions spread evenly over the hemisphere rather than the disc, so not
-weighted by the cosine; "no 1-F" the whole diffuse; "F0" the mirror times F0 instead of F; "one col" the diffuse from
-one colour, the average of the six faces: the average over every direction, each face a sixth of them, Lesson 09's
-constant at its best. Every wrong model is 15 or more off at one pixel at least. Which way each is off, + too bright:
+- "face N": the diffuse from the face along N;
+- "N both": that, with N for the mirror too;
+- "R diff": the diffuse from the one face R points at;
+- "no cos": the directions spread evenly over the hemisphere rather than the disc, so not weighted by the cosine;
+- "no 1-F": the whole diffuse;
+- "F0": the mirror times F0 instead of F;
+- "one col": the diffuse from one colour, the average of the six faces. That is the average over every direction,
+  each face a sixth of them, Lesson 09's constant at its best.
+
+Every wrong model is 15 or more off at one pixel at least. Which way each is off, + too bright:
 
 @terminal renders/make.out 30-34
 
-And what the three pixels face: F, N and R, each drawn as a colour and read back in 8 bits:
+And what the three pixels face (F, N and R), each drawn as a colour and read back in 8 bits:
 
 @terminal renders/make.out 45-48
 
@@ -340,7 +346,7 @@ from N is the direction it gives?
 @worked
 `r = √0.25 = 0.5` and the height is `√0.75 = 0.866`: `sin θ = 0.5`, θ = 30 degrees. A quarter of the rings lie
 within 30 degrees of N, where the cosine is largest. With `r = u` and the height left at `√(1 − u)`, the direction
-is 0.25 across and 0.866 up, `atan(0.25 / 0.866) = 16.1` degrees from N: every ring crowds
+is 0.25 across and 0.866 up, `atan(0.25 / 0.866) = 16.1` degrees from N. So every ring crowds
 towards N, and the first pixel is 9 too bright in red, (207, 121, 84). Spread evenly over the hemisphere, height
 `1 − u = 0.75`, `acos 0.75 = 41.4` degrees: too few near N, Step 7's "no cos".
 @end
@@ -378,23 +384,23 @@ given, and are not the answer. Then write `main` yourself. The rules:
 - `N` and `V` each unit length, `V` from the point on the [[surface]] towards the camera;
 - R is the eye's ray bounced about N, with GLSL's `reflect`;
 - F is Schlick's term of `N · V`, with F0 `kF0`, the cosine kept from going below 0;
-- the diffuse's light is the plain average of the cube map over `kRings` by `kRings` directions round N, built as
-  Step 9 builds them: two directions T and B at right angles to N from a cross product, the middle of each ring and
-  each slice, `r = √u`, lifted straight up; each read with `textureLod` at level 0;
+- the diffuse's light is the plain average of the cube map over `kRings` by `kRings` directions round N. Build them
+  as Step 9 does: two directions T and B at right angles to N from a cross product, the middle of each ring and each
+  slice, `r = √u`, lifted straight up. Read each with `textureLod` at level 0;
 - the colour is `(1 − F)` times the albedo times that average, plus F times the cube map along R, all times
   `kEnvironment`; alpha 1.
 
 Step 1's left-hand picture is the sphere this model draws, and Step 7 measured what `lesson40.spec` checks. Two more
 scenes test what these surroundings cannot show:
 
-- **the low-poly sphere**, `lesson40-low.spec`, pixel (81, 159), low on the left: between the vertices of 6 rings and 12
-  sectors the blended normal is up to 6.5 per cent short (Lesson 09, Step 4), and `reflect` and F both take N as unit
-  length. Without the `normalize`, the pixel is 66 off.
+- **the low-poly sphere**, `lesson40-low.spec`, pixel (81, 159), low on the left: between the vertices of 6 rings
+  and 12 sectors the blended normal is up to 6.5 per cent short (Lesson 09, Step 4). `reflect` and F both take N as
+  unit length. Without the `normalize`, the pixel is 66 off.
 - **a spot of light**, `lesson40-spot.spec`: every face black but the one behind the camera, +Z, and on it a white disc,
-  the texels less than 7 degrees from +Z (`shader-specs/spot7deg_*.png`). Where N points within a few degrees of +Z,
-  the patch from (121, 144) to (133, 156), the gathering must miss the disc: with each ring taken at its middle the
-  nearest directions are 10.2 degrees from N. Taken at its start, ring 0 lies on N itself, inside the disc, and the
-  patch's mean is 0.0361, about 9.2 levels; the check allows 0.0200, about 5.
+  the texels less than 7 degrees from +Z (`shader-specs/spot7deg_*.png`). N points within a few degrees of +Z over
+  the patch from (121, 144) to (133, 156). There the gathering must miss the disc: with each ring taken at its middle
+  the nearest directions are 10.2 degrees from N. Taken at its start, ring 0 lies on N itself, inside the disc, and
+  the patch's mean is 0.0361, about 9.2 levels; the check allows 0.0200, about 5.
 
 @image 40-spot.png,40-spot-no-half.png The sphere in the spot scene, brightened eight times so that it shows (its brightest channel is 25 of 255): left, the answer, the patch facing the spot dark, and the small bright spot above it the mirror catching the disc; right, the rings taken at their starts, the patch lit by ring 0.
 
@@ -434,13 +440,13 @@ void main()
 ```
 
 Why it is written so. One line for each row of Step 9's formula, in this order: the directions, the mirror and its F,
-the disc's frame, then the two loops over rings and slices, which add up `kRings × kRings` look-ups, and the average.
-The `?:` picks the direction T is made from; nothing else is a choice per pixel. The mirror reads with `texture`,
+the disc's frame, then the two loops over rings and slices, and the average. The loops add up `kRings × kRings`
+look-ups. The `?:` picks the direction T is made from; nothing else is a choice per pixel. The mirror reads with `texture`,
 which draws the same here (Step 9, "Read at level 0").
 
-The mistakes the checks were measured against, each made in this answer alone, the rest of it left as it is, so a
-mistake that no longer uses the loop still has its `textureLod` (the maintainer's `turn/variants.py` and
-`turn/variants.out`, not in your copy). Each count is lesson40.spec's five, then the low-poly sphere's one and the
+The mistakes the checks were measured against (the maintainer's `turn/variants.py` and `turn/variants.out`, not in
+your copy), each made in this answer alone. The rest is left as it is, so a mistake that no longer uses the loop
+still has its `textureLod`. Each count is lesson40.spec's five, then the low-poly sphere's one and the
 spot's one.
 
 - **the face along N** for the diffuse: 2 of 5, 0 of 1, 0 of 1; Step 7's "face N". **The face along R**: 2 of 5, 0 of
@@ -459,8 +465,8 @@ spot's one.
   2 of 5.
 - **the mirror times the albedo**: 2 of 5, (171, 90, 65) at the first pixel.
 - **no `+ 0.5` on the rings**: 5 of 5 and 1 of 1; only the spot fails (Step 11). In this lesson's surroundings it
-  [[moves]] no pixel by more than 6 levels, and a correct shader that builds T from another direction than up, or
-  starts the slices at 0, [[moves]] pixels by up to 7: only the spot tells them apart.
+  [[moves]] no pixel by more than 6 levels. A correct shader that builds T from another direction than up, or starts
+  the slices at 0, [[moves]] pixels by up to 7: only the spot tells them apart.
 - **N not normalised**: 5 of 5 and the spot's 1 of 1; the low-poly sphere's check fails (Step 11). On the fine sphere
   the blended normal is short by at most 0.0012 (Lesson 09, Step 4), and the picture changes by at most 5 levels.
 - **`texture` in place of `textureLod`** for the gathering: the same picture (Step 9, "Read at level 0"); only the
@@ -504,11 +510,14 @@ shows up against a white background is making or losing light.
 
 @details Rough surfaces: prefiltered mips and the split sum
 For a rough [[surface]] the specular part is not one direction but Lesson 39's lobe of them, and it changes with the view.
-Karis's "Real Shading in Unreal Engine 4" (2013) splits the sum in two: the environment averaged over the lobe round R,
-stored at one roughness per mip level of a cube map, and a small table, read by roughness and N · V, of what
-Lesson 39's D, G and F send back. For that table G is the Schlick form with k = a / 2, without the remapping Lesson 39
-used for a light, which Karis says makes an environment "much too dark" at glancing angles (Lesson 39, Step 5). The
-product of the two is an approximation, close for most surroundings; this course does not measure it.
+Karis's "Real Shading in Unreal Engine 4" (2013) splits the sum in two:
+
+- the environment averaged over the lobe round R, stored at one roughness per mip level of a cube map;
+- a small table, read by roughness and N · V, of what Lesson 39's D, G and F send back.
+
+For that table G is the Schlick form with k = a / 2, without the remapping Lesson 39 used for a light. Karis says
+that remapping makes an environment "much too dark" at glancing angles (Lesson 39, Step 5). The product of the two
+is an approximation, close for most surroundings; this course does not measure it.
 @end
 
 # Where this shows up next
@@ -516,4 +525,4 @@ product of the two is an approximation, close for most surroundings; this course
 - [Lesson 46](lesson:46) is about gamma: the faces' numbers are read here as they are stored, and that lesson says
   what a PNG's numbers mean.
 - [Lesson 120](lesson:120) colours what a traced ray misses by the ray's direction, as this lesson's mirror reads the
-  surroundings along R; there the sky is worked out from the direction, not read from a cube map.
+  surroundings along R. There the sky is worked out from the direction, not read from a cube map.

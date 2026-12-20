@@ -14,15 +14,15 @@ validation layer 1.4.357 reports nothing: before you open a hint, write down whi
 # Before you start
 
 @outcome
-What a normal map holds, and why its directions are relative to the [[surface]]; how three vectors, T, B and N, turn them
-into the world; how to build those three from the derivatives of the [[surface]]'s position and coordinate when the mesh
-has no tangents; and why B needs a sign. Measured on the course's GPU, at five points of a bump: the plane lit with
-its own normal, with the map's normal used as it is, with the frame, and with the frame's B the wrong way round. Then
-you work the frame with numbers, and write it yourself with no lines given: the seven checks in
-`shader-specs/lesson33.spec` passing, and the five of `shader-specs/lesson33-sphere.spec`, on Lesson 09's low-poly sphere,
-where the mistakes the plane cannot see show.
+What a normal map holds, and why its directions are relative to the [[surface]]. How three vectors, T, B and N, turn
+them into the world. How to build those three from the derivatives of the [[surface]]'s position and coordinate
+when the mesh has no tangents, and why B needs a sign. Measured on the course's GPU, at five points of a bump: the
+plane lit with its own normal, and with the map's normal used as it is. Also with the frame, and with the frame's B
+the wrong way round. Then you work the frame with numbers, and write it yourself with no lines given. The seven
+checks in `shader-specs/lesson33.spec` pass, and the five of `shader-specs/lesson33-sphere.spec`, on Lesson 09's
+low-poly sphere, where the mistakes the plane cannot see show.
 
-**Time:** about an hour and three quarters: ten minutes of warm-up, forty of reading with measurements, then six
+**Time:** about an hour and three quarters. Ten minutes of warm-up, forty of reading with measurements, then six
 questions and one shader of your own, with no lines given.
 
 @figure route
@@ -46,7 +46,7 @@ Three things from earlier lessons come first, because every step of this one use
 
 A {{normal map|normal-map|normal map,normal maps|A texture whose texels are directions: at each texel, the normal to light that point of the surface with, stored as a colour.}}
 gives the lighting more detail than the triangles: each texel holds a direction, the normal to light that point with.
-A direction has three numbers from -1 to 1, and a texel three channels, each stored as a whole number from 0 to 255,
+A direction has three numbers from -1 to 1. A texel has three channels, each stored as a whole number from 0 to 255,
 which `texture()` reads as 0 to 1 (255 as 1.0, 128 as 0.502). So a normal n is stored as (n + 1) / 2, and read back
 as `rgb * 2 - 1`:
 
@@ -82,7 +82,7 @@ Which way do the rows run in the shader's coordinates? `texture()` at the centre
 
 @terminal renders/make.out 21-23
 
-The same colours exactly, so nothing converts the numbers between the file and the shader: `shadertool` makes its
+The same colours exactly, so nothing converts the numbers between the file and the shader. `shadertool` makes its
 textures `VK_FORMAT_R8G8B8A8_UNORM`, a format that reads each stored byte c as c / 255 (Lesson 49 has formats in
 full). An sRGB format would not: it stores colours on a curve meant for the eye, and converts each byte through that
 curve as it is read (Lesson 46), which would bend every direction. A normal map is read through a UNORM format. And
@@ -139,7 +139,7 @@ columns of a matrix, they turn the map's direction into the world's:
 @figure frame
 
 A `mat3` is a matrix of three columns, each a `vec3` (Lesson 17, Step 6). `mat3(T, B, N)` takes its arguments as those
-columns, and a matrix times a vector takes each column as many times as the vector's number for it says: `mat3(T, B,
+columns. A matrix times a vector takes each column as many times as the vector's number for it says: `mat3(T, B,
 N) * tn` is `tn.x` times T, plus `tn.y` times B, plus `tn.z` times N. For a flat texel, (0, 0, 1), that is N itself:
 the [[surface]] lit as if there were no map. On this plane T is (1, 0, 0), because u grows along +x; B is (0, 0, 1),
 because v grows along +z; and N is (0, 1, 0).
@@ -158,8 +158,8 @@ unit length once more: the map's numbers are 8 bits each, and (0.592, 0.020, 0.8
 `shadertool`'s vertices carry a position, a normal and a coordinate: no tangent. N is the normal, blended. T and B
 come from derivatives. Lesson 07, Step 4: fragment shaders run in quads, two by two pixels at the same instruction, so
 a pixel can read how different a value is at its neighbour. For a value `a`, `dFdx(a)` is how much `a` changes from
-one pixel to the next across the screen, and `dFdy(a)` to the next one down: if `a` is 0.30 at one pixel and 0.34 at
-the next one across, `dFdx(a)` is 0.04.
+one pixel to the next across the screen, and `dFdy(a)` to the next one down. So if `a` is 0.30 at one pixel and 0.34
+at the next one across, `dFdx(a)` is 0.04.
 
 Call the point on the [[surface]] P: `v_world`, a `vec3` (Lesson 09, Step 5). From one pixel to the next one across, P [[moves]] by
 `dFdx(v_world)`, written dP/dx, and the coordinate by `dFdx(v_uv)`: du/dx and dv/dx. To the next one down, by dP/dy,
@@ -178,7 +178,7 @@ The solution divides by one number, *det* = du/dx × dv/dy − dv/dx × du/dy. O
 changes u and not v, it is du/dx × dv/dy, and positive. Its sign says which way uv turns on the screen; Step 7 shows
 what it does.
 
-dP/du is the direction in which u grows: T, before it is made of length 1 and square to N. On a curved mesh, N is
+dP/du is the way u grows: T, before it is made of length 1 and square to N. On a curved mesh, N is
 blended from the vertices and dP/du comes from the flat triangle, so the two need not be exactly square. `dot(a, b)`
 multiplies two vectors part by part and adds (Lesson 04, Step 5); with N of length 1, `dot(N, a)` is how far a vector
 `a` reaches along N. Taking that part away, dP/du − N (N · dP/du), leaves the part in the [[surface]]. That is one step of
@@ -187,8 +187,8 @@ normalized. On this plane, T drawn as a colour (`T * 0.5 + 0.5`), and B as Step 
 
 @terminal renders/make.out 39-41
 
-One colour each over the whole plane: T = (1, 0, 0) and B = (0, 0, 1) at every pixel, the plane's own frame of Step 4,
-worked out from nothing but how the position and the coordinate change across the screen.
+One colour each over the whole plane: T = (1, 0, 0) and B = (0, 0, 1) at every pixel. The plane's own frame of Step 4,
+worked out from nothing but how the position and coordinate change across the screen.
 
 ## Step 6 · Which way B points {background}
 
@@ -232,7 +232,7 @@ its bitangent is this lesson's B.) By that rule, this plane's vertices would car
 ## Step 7 · Mirrored coordinates {background}
 
 A model that is the same on its left and its right often uses one half of a texture for both halves of itself: on one
-of them u runs the other way. The plane with u' = 1 - u, which runs from right to left, at the same five points, with
+of them u runs the other way. The plane with u' = 1 - u, which runs from right to left, at the same five points. With
 the frame of Steps 5 and 6, and with the same frame worked out without the division by `det`:
 
 @terminal renders/make.out 42-48
@@ -240,7 +240,7 @@ the frame of Steps 5 and 6, and with the same frame worked out without the divis
 @image 33-mirror.png,33-mirror-nodet.png Mirrored coordinates. Left, with the division by det: the bump lit as before. Right, without it: the bump lit from the wrong side, dark on the right and the near side.
 
 `det`'s sign says which way uv turns on the screen: positive on this plane, where u grows to the right and v down
-the screen, negative on its mirror image, where u' shrinks to the right. With the division, the bump is lit as before,
+the screen. Negative on its mirror image, where u' shrinks to the right. With the division, the bump is lit as before,
 to within 1: dP/du comes out as -x, which is where u' grows, and the map's x, read from the other end, turns the right
 way. Without it, as a frame that only normalizes might be written, dP/du keeps pointing +x, and dP/dv turns round
 too, to −z; the handedness follows dP/dv, so B comes out the wrong way as well:
@@ -250,7 +250,7 @@ too, to −z; the handedness follows dP/dv, so B comes out the wrong way as well
 Both of the map's x and y are then turned against their meaning: left and right swap (226 and 121), and so do far and
 near (213 and 145). Normalizing takes away the size of `det`, never its sign.
 
-The checks of this lesson draw the plane unmirrored, where `det` is positive and the handedness -1, so they cannot see
+This lesson's checks draw the plane unmirrored, where `det` is positive and the handedness -1, so they cannot see
 every mistake. Run on the final frame and on frames wrong in one way each:
 
 @terminal renders/make.out 59-70
@@ -277,7 +277,7 @@ show.
 
 ## Step 8 · Seams {background}
 
-Lesson 27, Step 8: an artist cuts a model's [[surface]] along chosen edges to lay it flat in the image, so where the
+Lesson 27, Step 8: an artist cuts a model's [[surface]] along chosen edges to lay it flat in the image. So where the
 coordinates are cut, one position needs two vertices, one with each side's coordinate. `shadertool`'s sphere has 97
 vertices in each ring for 96 sectors: the first and the last of a ring are at the same position, on the +x side, one
 with u = 0 and one with u = 1. At time 3.927 the camera, at (3.5, 1.2, 0), faces that cut. Along row 128, u, and T
@@ -293,7 +293,7 @@ edge is still run as four pixels, and those outside the triangle are helpers, wh
 triangle's own corners. So every pixel's T comes from a triangle whose coordinates run evenly, and on each side of
 this cut they run the same way.
 
-So what differs across a cut is where the map is read, and, on a mirror cut (Step 7), the frame too: T points one way
+So what differs across a cut is where the map is read, and, on a mirror cut (Step 7), the frame too. T points one way
 on one side and the other way on the other. The frame from derivatives works itself out for each triangle, on either
 side.
 
@@ -303,7 +303,7 @@ side.
 
 **Light the plane with `normalmap.png`'s normals, turned into the world by a frame you work out from `dFdx` and
 `dFdy`.** Part 3 puts the frame together, has you work it with numbers, and then leaves the shader to you. The checks
-draw the plane 256 by 256 at time 0, with `normalmap.png`, and read the colour at the five pixels of Step 2, within 6
+draw the plane 256 by 256 at time 0, with `normalmap.png`. They read the colour at the five pixels of Step 2, within 6
 in each channel; the colours they expect are the frame's, Step 3's "tbn" column. A second spec,
 `lesson33-sphere.spec`, draws Lesson 09's low-poly sphere, where the mistakes the plane cannot see show (Step 7).
 Step 12 lists every case the two test, and Step 13 runs them.
@@ -351,12 +351,12 @@ What each part guards against, where Steps 1 to 7 did not already say it:
 - **`N`, normalised**: the blended normal is shorter than 1 between vertices (Lesson 09, Step 4). On this plane every
   vertex has the same normal, but a shader is not written for one mesh.
 - **Both derivatives, across and down** (Step 5): on this plane at time 0, as the checks draw it, a pixel across
-  changes u alone; with the camera turned, at time 1, it changes v too, by up to 0.0043 (measured,
+  changes u alone. But with the camera turned, at time 1, it changes v too, by up to 0.0043 (measured,
   `lessons/renders/33/across.out`). That is why the plane's checks cannot see T taken from the step across alone, and
   the sphere's can.
-- **Only the sign of (N × T) · dP/dv**, so B stays of length 1: the dot product itself is the length of dP/dv times a
+- **Only the sign of (N × T) · dP/dv**, so B stays of length 1. The dot product itself is the length of dP/dv times a
   cosine, and dP/dv is not of length 1 (Step 11 works out how long it is on this plane).
-- **Made unit length at the end**: besides the 8 bits of Step 4, the filter shortens the map's normal: between two
+- **Made unit length at the end**: besides the 8 bits of Step 4, the filter shortens the map's normal. Between two
   texels that point different ways, `texture()` blends them (Lesson 28), and a blend of two directions is shorter than
   either, as Lesson 09's blended normal was. Measured on the plane, the map's normal as `texture()` returns it is as
   short as 0.896, on the bump's rim, where a steep texel meets a flat one.
@@ -434,7 +434,7 @@ what is the z of `n`?
 n's. Then divide by the length.
 @worked
 `n = 0.020 (1, 0, 0) − 0.553 (0, 0, 1) + 0.835 (0, 1, 0) = (0.020, 0.835, −0.553)`, 1.002 long, so made unit length its
-z is −0.552: the normal leans to −z, away from the light at z = 2, and the far side, which leans the same way and
+z is −0.552. The normal leans to −z, away from the light at z = 2, and the far side, which leans the same way and
 which the check reads at pixel (127, 120), is dark. With B the wrong way round it is +0.552 and that side is lit (Step
 6). Used as a world direction without the frame, the map's z, 0.835, would be the z: towards the camera, the "raw"
 column of Step 3. (Not made unit length, the z is −0.553. The page takes that too: it is 0.001 away, less than this
@@ -497,12 +497,12 @@ The checks test the cases where a frame goes wrong, each at one pixel or in the 
 
 **Done when** all seven of `lesson33.spec` pass, and all five of `lesson33-sphere.spec`.
 @hint
-Work down Step 10's figure, a line each: N; the four derivatives; `det`; dP/du and dP/dv, each divided by it; T, the
-part of dP/du square to N, made unit length; B, across T, with the sign of Step 6; then the map's normal, decoded,
-turned by T, B and N, made unit length, and lit. To see where you stand, light with N alone first: the check outside
-the bump passes, and the bump is not there. If the far and near sides come out swapped, B points the wrong way. If the
-plane passes and the sphere does not, look at `det`, at where B's sign comes from, and at the two lines that make
-something unit length. Each check's hint names the piece to look at.
+Work down Step 10's figure, a line each: N; the four derivatives; `det`; dP/du and dP/dv, each divided by it. Then T,
+the part of dP/du square to N, made unit length, and B, across T, with the sign of Step 6. Then the map's normal,
+decoded, turned by T, B and N, made unit length, and lit. To see where you stand, light with N alone first: the check
+outside the bump passes, and the bump is not there. If the far and near sides come out swapped, B points the wrong
+way. If the plane passes and the sphere does not, look at `det`, at where B's sign comes from, and at the two lines
+that make something unit length. Each check's hint names the piece to look at.
 @answer
 ```
 void main()
@@ -535,20 +535,20 @@ and `turn/variants.out`, not in your copy):
   (115, 94) 129 in red where the frame gives 237.
 - **The sign made up by the map**, `cross(N, T)` with the map's y negated: the same, all seven and none of five; on
   the sphere it draws the same picture as the sign assumed.
-- **No division by `det`**: all seven on the plane, one of five on the sphere: pixels (115, 94) and (132, 109) are 18
-  in red, only the ambient light.
+- **No division by `det`**: all seven on the plane, one of five on the sphere, where pixels (115, 94) and (132, 109)
+  are 18 in red, only the ambient light.
 - **T from the step across alone**, `dP/dx` in place of `dP/du`: all seven on the plane, whose u happens to grow
-  across the screen; one of five on the sphere, whose u grows to the left: (115, 94) is 80 in red.
+  across the screen. One of five on the sphere, whose u grows to the left: (115, 94) is 80 in red.
 - **The handedness as a length**, B times the dot product itself: the far side 52 in red; five of seven, and two of
   five on the sphere.
 - **The matrix transposed**, its rows and columns swapped, `transpose(mat3(T, B, N)) * tn`: all seven on the plane,
-  where swapping them changes nothing (its columns +x, +z and +y); three of five on the sphere, (115, 94) 220 in red.
+  where swapping them changes nothing (its columns +x, +z and +y). Three of five on the sphere, (115, 94) 220 in red.
 - **No Gram–Schmidt**, `T = normalize(dpdu)`: all seven on the plane, four of five on the sphere. The strip check
   fails: its mean brightness is 0.422 where the frame gives 0.441, every pixel of it 7 to 9 levels darker in red. On
   the fine sphere no pixel changes by more than 2.
 - **No `normalize` at the end**: all seven on the plane, where it changes 241 pixels by more than 6, by up to 23, all
   on the bump's rim: about 21 to 24 texels from its middle, where the bump ends at about 22; four of five on the
-  sphere, the rim's pixel (152, 113) 224 in red where the frame gives 242: darker, because a short normal gives a
+  sphere, the rim's pixel (152, 113) 224 in red where the frame gives 242. Darker, because a short normal gives a
   smaller dot product.
 - **The map not decoded**: two of seven, only the two on the compiled shader. Outside the bump, (178, 128), is 248 in
   red where the frame gives 204; one of five on the sphere.
@@ -592,7 +592,7 @@ The strip's range, 0.432 to 0.470, reaches 0.009 below the 0.441 measured here: 
 each about 1.6 levels of red in this strip. A missing Gram–Schmidt darkens it by about 5 such levels, to 0.422.
 Measured, the answer's mean stays 0.441 with the mip level the map is read from (Lesson 29: level 0 is the map at full
 size, and each level after it half the width and height of the one before) [[moved]] by −1 to +1, read from level 0
-alone, and with coarse or fine derivatives (Lesson 07, Step 4); the range is wide above, where the mistakes already
+alone, and with coarse or fine derivatives (Lesson 07, Step 4). The range is wide above, where the mistakes already
 fail other checks. It was measured on the course's GPU only.
 @end
 
@@ -616,7 +616,7 @@ has a normal texture, the tangent vectors are calculated using the default MikkT
 positions, normals (specified or generated as mentioned above), and texture coordinates associated with the normal
 texture". MikkTSpace is a published algorithm that works out a mesh's tangents from its positions, normals and
 coordinates. This lesson's frame from derivatives is another construction. On a flat plane the two should agree,
-because both come down to the direction of dP/du and the side dP/dv is on; on a curved mesh with a map made for
+because both come down to the direction of dP/du and the side dP/dv is on. On a curved mesh with a map made for
 MikkTSpace, read it with MikkTSpace's tangents. MikkTSpace was not run here: neither the agreement on a plane nor how
 far apart the two are on a curved mesh was measured.
 @end
@@ -633,8 +633,8 @@ that made it: check one texel whose direction you know, as Step 1 did with this 
 @details Tangents in the vertices
 A mesh that carries a tangent in each vertex hands the shader T and the handedness, already worked out, and the shader
 only blends them and computes B. That costs four numbers a vertex, and a tool that makes them. Blended from the
-vertices, T turns smoothly across a curved mesh. From derivatives, dP/du is the same over the whole of each triangle (on
-a flat triangle the position is a linear function of the coordinate), so T can change in steps from one triangle to
+vertices, T turns smoothly across a curved mesh. From derivatives, dP/du is the same over the whole of each triangle:
+on a flat triangle the position is a linear function of the coordinate. So T can change in steps from one triangle to
 the next. The frame from derivatives costs a few instructions a pixel and nothing in the mesh, and works on any mesh
 with coordinates, mirrored ones included (Step 7). A mesh that carries its tangents must give the two sides of a mirror
 cut (Step 8) different vertices, with opposite W (Step 6's glTF rule), even where the coordinates alone would not need

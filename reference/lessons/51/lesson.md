@@ -20,7 +20,7 @@ inside a BC1 block, and the rules a copy into one must keep. The framework gains
 sizes in blocks and bytes, the block rules of a copy, the families and whether a device has one, and a BC1 block packed
 and decoded. 10 tests, 4 of which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
 
 @figure route
 
@@ -34,8 +34,8 @@ A picture of 1000 by 600 texels in `R8G8B8A8_UNORM` takes 2400000 bytes, four a 
 same picture in fewer bytes, so a texture costs less memory and less copying. It gives up storing texels one by one: it
 stores *texel blocks*, small squares of texels kept together in a fixed number of bytes. [Lesson 49](lesson:49#step-1),
 Step 1 named the texel block: in an uncompressed format, one texel's bytes. Lesson 49's `FormatInfo` (given) has two
-members for it: `blockBytes`, its size in bytes, which Lesson 49 read as one texel's bytes (Step 11), and `blockExtent`,
-its size in texels, new here (1 x 1 x 1 for an uncompressed format).
+members for it. `blockBytes` is its size in bytes, which Lesson 49 read as one texel's bytes (Step 11). `blockExtent`,
+new here, is its size in texels (1 x 1 x 1 for an uncompressed format).
 
 Vulkan's core compressed formats come in three [[families]]. BC (BC1 to BC7), and ETC2 and EAC, store blocks of 4 by
 4 texels; ASTC's blocks go from 4 by 4 up to 12 by 12, and always take 16 bytes. BC1 stores 4 by 4 texels in 8
@@ -56,18 +56,18 @@ A mip chain halves down to 1 by 1 (Lesson 48's `MipExtent`), but a block cannot 
 
 @terminal renders/make.out 8-13
 
-Levels 3 and 4, 2 by 2 and 1 by 1, take 8 bytes each, as level 2 does. The Khronos Data Format Specification 1.4.0,
-which Vulkan points to for BC1, gives an image of w by h the size ⌈w / 4⌉ × ⌈h / 4⌉ × the block's bytes (⌈ ⌉ rounds
-up). So a buffer that holds a whole compressed image is the sum of every level's blocks, and each level starts where the
-ones before it end.
+Levels 3 and 4, 2 by 2 and 1 by 1, take 8 bytes each, as level 2 does. Vulkan points to the Khronos Data Format
+Specification 1.4.0 for BC1. That specification gives an image of w by h the size ⌈w / 4⌉ × ⌈h / 4⌉ × the block's
+bytes (⌈ ⌉ rounds up). So a buffer that holds a whole compressed image is the sum of every level's blocks, and each
+level starts where the ones before it end.
 
 ## Step 3 · Three families, one promise {background}
 
 [Lesson 50](lesson:50#step-4), Step 4 met the promise: every device has every format of at least one [[family]]. The
-specification's words: "The VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT, VK_FORMAT_FEATURE_BLIT_SRC_BIT and
+specification says "The VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT, VK_FORMAT_FEATURE_BLIT_SRC_BIT and
 VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT features must be supported in optimalTilingFeatures for all the
-formats in at least one of" three tables: BC; ETC2 and EAC; ASTC LDR. LDR (low dynamic range) means values from 0 to 1:
-the table lists ASTC's UNORM and SRGB formats, not its `_SFLOAT_BLOCK` ones, which are HDR (high dynamic range, values
+formats in at least one of" three tables: BC; ETC2 and EAC; ASTC LDR. LDR (low dynamic range) means values from 0 to 1.
+The table lists ASTC's UNORM and SRGB formats, not its `_SFLOAT_BLOCK` ones, which are HDR (high dynamic range, values
 past 1: [Lesson 49](lesson:49#step-4), Step 4). On this machine's GPU, lavapipe (Mesa 25.2.8, `llvmpipe (LLVM 21.1.7,
 256 bits)`, which runs on the CPU):
 
@@ -79,9 +79,9 @@ This GPU has the BC [[family]] whole and no format of the other two: an ETC2, EA
 here ("0 with any"). The next lines list BC1's features: the three, the two copy features, and `0x400000000000`, a
 Vulkan 1.4 bit that `FormatFeatureNames` writes as a number ([Lesson 50](lesson:50#step-3), Step 3).
 
-The last line is about blits. `BLIT_DST`, which the destination of a blit needs (a copy that may scale and filter:
-[Lesson 29](lesson:29), Step 1), is on none of the 76 compressed formats of the format table: the three families' 54,
-ASTC's 14 HDR formats, and 8 PVRTC formats (an extension's: [Lesson 50](lesson:50#step-4), Step 4). So on this GPU no
+The last line is about blits. The destination of a blit, a copy that may scale and filter ([Lesson 29](lesson:29),
+Step 1), needs `BLIT_DST`. None of the 76 compressed formats of the format table has it: the three families' 54,
+ASTC's 14 HDR formats, and 8 PVRTC formats (an extension's, [Lesson 50](lesson:50#step-4), Step 4). So on this GPU no
 blit can write a level of a compressed image; this lesson copies each level from a buffer (Step 6).
 
 ## Step 4 · Inside a BC1 block {background}
@@ -105,16 +105,16 @@ the two colours picks the mode, so the mode costs no bits.
 
 ## Step 5 · Measured: what the GPU decodes {background}
 
-64 random BC1 blocks in an image of 32 by 32, 44 of them three-colour, read back texel by texel by a shader's
-`texelFetch` (one texel at whole-number coordinates, no filtering), beside this lesson's `DecodeBc1Block` (Step 11),
-which works Step 4's table in exact arithmetic:
+An image of 32 by 32 holds 64 random BC1 blocks, 44 of them three-colour. A shader's `texelFetch` reads it back
+texel by texel (one texel at whole-number coordinates, no filtering), beside this lesson's
+`DecodeBc1Block` (Step 11), which works Step 4's table in exact arithmetic:
 
 @terminal renders/make.out 22-31
 
 637 of the 3072 colour numbers are the same, and none is more than 1.397 of 255 from the exact rule: this GPU decodes to
 whole 255ths (3072 of 3072) and rounds its own way. Alpha is exactly the rule's, 1024 of 1024. So a test of what a GPU
-decodes allows a little: this lesson's allows 2 of 255, a choice wider than the 1.397 measured here, and narrow enough
-that a texel decoded from the wrong code or the wrong colour shows, unless the block's two colours are almost the same.
+decodes allows a little. This lesson's allows 2 of 255, wider than the 1.397 measured here. It is narrow enough that a
+texel decoded from the wrong code or the wrong colour shows, unless the block's two colours are almost the same.
 
 @details Deeper: other GPUs' rounding
 The Data Format Specification's S3TC chapter notes "an analysis of the precise conversions performed by a range of
@@ -150,7 +150,7 @@ The last region breaks two rules, 00207 and 00208: 6 is not a multiple of 4, and
 down. The layer named 00207 alone; the test that compares the two asks only whether each objects to a region.
 
 [Lesson 48](lesson:48#step-11)'s `MakeBufferImageCopy` copies a whole level from the corner, packed tight. A whole level
-reaches its edges, so its regions keep every rule but the offset in bytes, which is the caller's: whole levels' bytes
+reaches its edges, so its regions keep every rule but the offset in bytes, which is the caller's. Whole levels' bytes
 added up, as Step 2 counts them, keep 07975; small levels counted in texels do not.
 
 @details Deeper: one more rule, 07738
@@ -170,9 +170,12 @@ queue family. `vkCmdCopyImageToBuffer` has the same block rules under the same n
 | `frg/src/Formats/Compressed.cpp` (new) | the eight functions of `Compressed.hpp` | 8 to 11 |
 
 `Compressed.hpp` is given, with `CompressionFamily`, in `namespace FRG::Formats`. The new file starts as
-`frg/src/README.md` shows: the module's `Pch.hpp`, the file's own header and the headers it uses, `using namespace`
-lines for `FRG::Core` (for `Result`, `Error` and `NameOf`) and `FRG::Resources` (for `ImageDesc`, `MipExtent` and
-`ExtentOf`), then its definitions inside `namespace FRG::Formats`.
+`frg/src/README.md` shows:
+
+- the module's `Pch.hpp`, the file's own header and the headers it uses;
+- `using namespace` lines for `FRG::Core` (for `Result`, `Error` and `NameOf`) and `FRG::Resources` (for `ImageDesc`,
+  `MipExtent` and `ExtentOf`);
+- then its definitions inside `namespace FRG::Formats`.
 
 Run `TestEngine.bat 51` from the `frg` folder before writing anything. All 10 tests wait, for eight functions:
 
@@ -283,14 +286,20 @@ std::vector<std::string> four = CopyRegionProblems(image, region);
     // four[3]: "bufferOffset 4 is not a multiple of the block's 8 bytes (VUID-vkCmdCopyBufferToImage-dstImage-07975)"
 ```
 
-**The contract.** One message per broken rule, in the order of Step 6's table: offsets x, y, z; sizes width, height,
-depth, each excused when offset plus size is the level's edge; row length; image height; buffer offset, but not for a
-format with a depth or stencil component. Empty for a format `FindFormat` has not.
+**The contract.** One message per broken rule, in the order of Step 6's table:
+
+- offsets x, y, z;
+- sizes width, height, depth, each excused when offset plus size is the level's edge;
+- row length;
+- image height;
+- buffer offset, but not for a format with a depth or stencil component.
+
+Empty for a format `FindFormat` has not.
 
 Each axis is measured against its own side of the block, and the edge is that of the level the region names,
 `region.imageSubresource.mipLevel`. The other messages have the same words: `imageOffset.y` and `.z`,
-`imageExtent.height` and `.depth`, and `bufferImageHeight 6 is not a multiple of the block's height, 4`, each with its
-VUID: `dstImage-07275`, `-07276`, `-00208`, `-00209`, `-bufferImageHeight-09107`. The tests find each
+`imageExtent.height` and `.depth`, and `bufferImageHeight 6 is not a multiple of the block's height, 4`. Their VUIDs are
+`dstImage-07275`, `-07276`, `-00208`, `-00209`, `-bufferImageHeight-09107`. The tests find each
 rule by its number followed by `)`; the words before it are checked only by reading. Further cases, BC1 unless
 named. A region is given as width x height at its `imageOffset` (x, y); "row length" is `bufferRowLength`, "image
 height" `bufferImageHeight`, "offset" `bufferOffset`, and each of these three is 0 when not named:
@@ -494,22 +503,29 @@ validation layer is not installed.
 @details Deeper: how the tests themselves were tested
 55 wrong versions of the reference engine's code for this lesson were run, each with one mistake against a rule of
 Steps 8 to 11, through `TestEngine.bat 51` (`renders/mutations.py`, `renders/mutations.out`). 52 of them fail at least
-one of the 10 tests. 3 pass all 10, and Step 10 says so: a `HasFamily` that is true when any one format of the
-[[family]] has the features, one that asks for any one of the three features, and one that reads linear tiling.
+one of the 10 tests. 3 pass all 10, and Step 10 says so:
+
+- a `HasFamily` that is true when any one format of the [[family]] has the features;
+- one that asks for any one of the three features;
+- one that reads linear tiling.
 @end
 
 @box At work
 This course writes no encoder: choosing two colours and sixteen codes well for each block is a search over many
-choices, which texture tools make when the textures are made. The framework's part is what this lesson wrote: ask which
-[[family]] the device has, choose the files shipped in it, size the upload with `ImageBytes`, copy each level whole, and
-check what the GPU decodes against a CPU decoder that keeps the specification's rule.
+choices, which texture tools make when the textures are made. The framework's part is what this lesson wrote:
+
+- ask which [[family]] the device has;
+- choose the files shipped in it;
+- size the upload with `ImageBytes`;
+- copy each level whole;
+- check what the GPU decodes against a CPU decoder that keeps the specification's rule.
 @end
 
 # Going deeper
 
 @details Why BC1 has a transparent black
-The mode is chosen by the order of the two colours, so it costs no bits: an encoder that wants four colours puts the
-larger number first, and one that wants a hole, for a leaf or a fence, puts it second and uses code 3. That suits
+The mode is chosen by the order of the two colours, so it costs no bits. An encoder that wants four colours puts the
+larger number first. One that wants a hole, for a leaf or a fence, puts it second and uses code 3. That suits
 textures with cut-outs (Lesson 44): one bit of alpha, on or off, inside the same 8 bytes.
 @end
 

@@ -20,7 +20,7 @@ out again. Measured: a slot reused too early, read wrong by 15 frames of 16 with
 waiting costs in slots; a slot released twice. Your FRG gains the 7 functions of `BindlessIndexAllocator`; its 8 tests
 need no GPU.
 
-**Time:** about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then four steps,
+**Time:** about an hour and a quarter. Ten minutes of warm-up, thirty of reading with measurements, then four steps,
 each checked.
 
 @figure route
@@ -47,7 +47,7 @@ data handed to a draw directly). The wall's draw carries 0:
 Lesson 42 builds the table. This lesson is the bookkeeping beside it: which slot is free, and when a slot given back
 may be handed out again.
 
-**One slot, by numbers.** The GPU reads whatever slot 0 holds when it runs the wall's draw, and with frames in flight
+**One slot, by numbers.** The GPU reads whatever slot 0 holds when it runs the wall's draw. With frames in flight,
 that is late (Lesson 37, Step 1): the CPU records frame k + 1 while the GPU still runs frame k. A frame whose work is
 submitted but not finished is *in flight*.
 
@@ -60,15 +60,15 @@ a slot back is called *releasing* it.
 
 Pending is Lesson 37's rule applied to a number. Lesson 37, Step 2: what the CPU writes for a frame is not written
 again until the frame that read it has finished. A slot is written when a texture is given it, so a slot given back
-goes to no other texture until then. With frames counted once a frame, by a function called `EndFrame`, the rule is:
-**a slot released during frame N may be handed out again from frame N + D**, D being how many frames a released slot
+goes to no other texture until then. A function called `EndFrame` counts the frames, once a frame. The rule is:
+**a slot released during frame N may be handed out again from frame N + D**. D is how many frames a released slot
 waits: its *deferral*. The class's header calls D `framesInFlight`, but it is a wait, not a count of frames in flight.
 Steps 3 and 4 measure how large D must be with 2 frames in flight.
 
 ## Step 3 · Reused too early, measured {background}
 
-A small program, `renders/measure41.cpp`, runs two frames in flight; each frame first waits for the fence of the frame
-two before it (Lesson 37, Step 1; a fence is what the GPU signals when a submission has finished). Its table is a
+A small program, `renders/measure41.cpp`, runs two frames in flight. Each frame first waits for the fence of the frame
+two before it (Lesson 37, Step 1). A fence is what the GPU signals when a submission has finished. Its table is a
 stand-in for Lesson 42's: a host-visible buffer of numbers, one per slot, mapped so the CPU writes it through a
 pointer (Lesson 11, Step 5). Frame k takes a slot with `Acquire`, writes k into it, records slow GPU work, then a
 "draw" that copies the slot's number into frame k's result, submits, and releases the slot. The allocator defers a
@@ -83,9 +83,9 @@ slot 0 before frame k's draw ran. Deferred by 1, a slot released in frame k is f
 still in flight. Deferred by 2, the frames took slots 0 and 1 in turn, and each drew its own texture. So a slot
 released in the frame of its last draw needs a deferral of 2.
 
-The validation layer 1.4.357 reported nothing to FRG's messenger, which takes its warnings and errors and stops no
-call, with synchronization validation on (Lesson 26, Step 2: the part of the layer that reports two GPU accesses
-nothing orders). The early write is the CPU's, through mapped memory: not a GPU access, as Lesson 37, Step 2 found.
+The validation layer 1.4.357 reported nothing to FRG's messenger, with synchronization validation on (Lesson 26,
+Step 2: the part of the layer that reports two GPU accesses nothing orders). The messenger takes warnings and errors
+and stops no call. The early write is the CPU's, through mapped memory: not a GPU access, as Lesson 37, Step 2 found.
 
 @details Deeper: the program, and what its runs show
 Each frame takes one of two frame slots in turn (Lesson 36, Step 4: a command buffer and a fence that every second
@@ -95,10 +95,10 @@ in your copy; its output is `renders/make.out`.
 Which frames read wrong is a matter of timing. A second run gave the same lines (`renders/make.run2.out`); another
 machine need not. Only the course's GPU, lavapipe, was measured.
 
-The program makes its instance with FRG's own messenger (Lesson 10, Step 24): it asks the layer for warnings and
-errors, puts each message in the log under "Validation", and returns `VK_FALSE`, so it stops no call. It counts those
-records after each run. That synchronization validation was on is shown by a hazard made on purpose in the same
-program; the second line is the layer the loader found:
+The program makes its instance with FRG's own messenger (Lesson 10, Step 24). The messenger asks the layer for
+warnings and errors, puts each message in the log under "Validation", and returns `VK_FALSE`, so it stops no call.
+The program counts those records after each run. That synchronization validation was on is shown by a hazard made on
+purpose in the same program; the second line is the layer the loader found:
 
 @terminal renders/make.out 31-31
 
@@ -114,15 +114,16 @@ before the next frame's `Acquire`:
 
 @terminal renders/make.out 16-30
 
-Now deferring by 1 is enough: texture k, last read by frame k and released in frame k + 1, is handed out again in frame
-k + 2, which first waited for frame k's fence. So with 2 frames in flight a deferral of 2 is safe whenever the release
-comes in the frame of the last draw or later, and a release a frame later needs only 1. The frame loop calls
-`EndFrame` once a frame, after the frame's last release, and a frame's `Acquire` only after that frame's fence wait.
+Now deferring by 1 is enough. Texture k, last read by frame k and released in frame k + 1, is handed out again in
+frame k + 2. That frame first waited for frame k's fence. So with 2 frames in flight a deferral of 2 is safe whenever
+the release comes in the frame of the last draw or later, and a release a frame later needs only 1. The frame loop
+calls `EndFrame` once a frame, after the frame's last release, and a frame's `Acquire` only after that frame's fence
+wait.
 
 ## Step 5 · What waiting costs {background}
 
-100 textures live, 5 of them replaced every frame, for 1,000 frames: the
-allocator alone, no GPU, in the same program:
+100 textures live, 5 of them replaced every frame, for 1,000 frames. The allocator runs alone, no GPU, in the same
+program:
 
 @terminal renders/make.out 32-36
 
@@ -137,7 +138,7 @@ Two owners of one texture both give its slot back. The same program, with a defe
 
 The heading's "0 frames in flight" is that deferral of 0. This lesson's class remembers, per slot, whether it is
 handed out, and refuses the second release. The last line is a model, a plain *free list* (Lesson 11, Step 2: the
-record of what is free) in the same program: the slot goes on the list twice, and the next two textures get the same
+record of what is free) in the same program. The slot goes on the list twice, and the next two textures get the same
 slot. With one slot for two textures, the second's write replaces the first's (reasoned, not run).
 
 # Part 2 · Where the code goes

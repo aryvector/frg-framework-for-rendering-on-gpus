@@ -20,7 +20,7 @@ call, carrying one write per binding. Then FRG's `DescriptorWriter`, which colle
 `ValidateDescriptorWrites`, a check of the writes against the set layout that runs without a GPU. Your FRG gains 11
 functions; 2 of the 18 tests need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, forty minutes for Steps 1 to 9 (what a write is, measured on the
+**Time:** about two hours. Ten minutes of warm-up, forty minutes for Steps 1 to 9 (what a write is, measured on the
 course's GPU), then four build steps. Step 9 is a good place to stop.
 
 @figure route
@@ -38,8 +38,8 @@ until written (Lesson 30, Step 4).
 **Where it sits.** A binding declared with a count of 4 (`AddBinding`'s count, Lesson 30, Step 11) is an array of 4
 descriptors, its *elements* 0 to 3. A *write* is one `VkWriteDescriptorSet`: which set, which binding, from which
 element, how many descriptors, their type, and a pointer to what they describe. `vkUpdateDescriptorSets` takes a list
-of writes and performs them "in the order they appear in the array" (the Vulkan specification, version 1.4.357, the
-version of the SDK installed here; every quotation on this page is from it).
+of writes and performs them "in the order they appear in the array". Every quotation on this page is from the Vulkan
+specification, version 1.4.357, the version of the SDK installed here.
 
 **One write, by numbers.** Binding 1 an array of 4 sampled images, and a write of 2 descriptors from element 2:
 
@@ -104,7 +104,7 @@ binding" in the set layout, here 0. A uniform buffer breaks 00319: the type "mus
 descriptors where binding 0 holds one break 00321, because no binding comes after it (Step 4 says why that matters).
 
 A report does not stop a call by itself. The layer hands its message to a messenger (Lesson 10, Step 5). FRG's
-messenger answers `VK_FALSE`, and the call goes on to the driver; the tests' messenger answers `VK_TRUE`, and the
+messenger answers `VK_FALSE`, and the call goes on to the driver. The tests' messenger answers `VK_TRUE`, and the
 layer stops the call, as a rule (Step 6 has a report that did not stop its call). Every run on this page keeps the
 tests' messenger, except those marked "let through" (FRG's way) and those with every layer off. Measured, each run a
 process of its own:
@@ -115,7 +115,7 @@ An access violation is a touch of memory the process may not use. A wrong write 
 crash, in all 40 runs.
 
 @details Deeper: writes to a binding that holds no descriptors
-A binding number the set layout skips, or one declared with a count of 0, breaks 00316: the binding "must be a binding
+A binding number the set layout skips, or one declared with a count of 0, breaks 00316. The binding "must be a binding
 with a non-zero descriptorCount", and "Bindings that are not specified have a descriptorCount and stageFlags of zero".
 A set layout of no bindings at all has a rule of its own, 10009: the binding "must be a binding with a non-zero ...
 bindingCount". Each case in processes of its own, with the layer (stopping what it reports) and with every layer
@@ -247,7 +247,7 @@ second write wins silently. Two writes to one binding meet only where their elem
 @figure overlap
 
 The layer can report a binding or element never written only later, at a dispatch or draw that uses it. The check
-finds them at once: it sorts one binding's writes by their first element and walks them with one number, how far the
+finds them at once. It sorts one binding's writes by their first element and walks them with one number, how far the
 elements are covered so far:
 
 @figure gaps
@@ -348,7 +348,7 @@ The walk, after the last write:
 
 @byhand
 Q: A version that adds the first element and the count in 32 bits. 2 from element 4,294,967,295 into a binding of 4?
-A: Only `binding 0 has 7 of its 4 elements never written, the first at element 0: ...`. 4,294,967,295 + 2 wraps round to 1 in 32 bits, which is not past 4, so nothing "runs past". The walk then meets a range that ends before it starts: elements 0 to 3 count as missing before its start, its end moves the mark to 1, and elements 1 to 3 are counted again.
+A: Only `binding 0 has 7 of its 4 elements never written, the first at element 0: ...`. 4,294,967,295 + 2 wraps round to 1 in 32 bits, which is not past 4, so nothing "runs past". The walk then meets a range that ends before it starts. Elements 0 to 3 count as missing before its start, its end moves the mark to 1, and elements 1 to 3 are counted again.
 Q: A version that finds the highest binding among those with descriptors only. The first table's write to binding 2?
 A: The same words with 00315 in place of 00316: binding 0 becomes the highest, and 2 looks past it.
 Q: A version that takes a binding of count 0 as declared. The same write?
@@ -522,7 +522,7 @@ Which vectors does the writer hold? `clear()` cannot throw, which is why `Reset`
 `Update` gives Step 11's list to Vulkan in one `vkUpdateDescriptorSets` call, with the device's handle,
 `Device::Handle()` (Lesson 10, Step 28). The call's last two parameters are copies from set to set ([Lesson
 32](lesson:32)): none here. In the trace, `set` is what Lesson 30's `Allocate` returned for a set layout of one storage
-buffer at binding 0 (a `Result`: `*set` is the set), and `out` a host-visible buffer of 1,024 bytes (Lesson 15):
+buffer at binding 0 (a `Result`; `*set` is the set). `out` is a host-visible buffer of 1,024 bytes (Lesson 15):
 
 ```
 DescriptorWriter writer;
@@ -586,17 +586,20 @@ they are skipped, and say so. Both watch the validation layer, where it is insta
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 33 small changes to the reference engine's code for this lesson, each aimed at one thing
 Steps 10 to 13 ask, and runs these tests on each; `renders/mutations.out` says which test caught it. 29 were caught.
-The 4 that pass leave every message the tests look for as it was: in Step 10, a write to a binding of count 0, or of
-no descriptors, checked further, and a wrong type that ends the write's checks; in Step 12, a `Reset` that clears only
-the writes (Step 12 says why no test can tell).
+The 4 that pass leave every message the tests look for as it was:
+
+- in Step 10, a write to a binding of count 0, or of no descriptors, checked further, and a wrong type that ends the
+  write's checks;
+- in Step 12, a `Reset` that clears only the writes (Step 12 says why no test can tell).
 @end
 
 @box At work
 "The texture is black" and "the texture is the wrong one" are often descriptors: written with the wrong binding or
-layout, written after the command buffer was recorded, or not written at all. The habits: write a set, then record
-the command buffer that uses it, and write it again only after that command buffer's fence; check a set's writes
-against its set layout in tests and debug builds; and when a picture is wrong, run with the validation layer before
-reading shaders.
+layout, written after the command buffer was recorded, or not written at all. The habits:
+
+- write a set, then record the command buffer that uses it, and write it again only after that command buffer's fence;
+- check a set's writes against its set layout in tests and debug builds;
+- when a picture is wrong, run with the validation layer before reading shaders.
 @end
 
 # Going deeper

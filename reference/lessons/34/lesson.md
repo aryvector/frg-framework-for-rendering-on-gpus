@@ -6,8 +6,8 @@ time: about an hour and three quarters: ten minutes of warm-up, fifty of reading
 
 # Warm-up
 
-One fixit from Lesson 33, about ten minutes. A colleague's badge and its mirror image sit side by side on one plate,
-and the mirror image is lit from the wrong side: before you open a hint, work out the sign of `det` on each half.
+One fixit from Lesson 33, about ten minutes. A colleague's badge and its mirror image sit side by side on one plate.
+The mirror image is lit from the wrong side. Before you open a hint, work out the sign of `det` on each half.
 
 @fixit 33a
 
@@ -15,11 +15,11 @@ and the mirror image is lit from the wrong side: before you open a hint, work ou
 
 @outcome
 Why a normal map leaves a [[surface]] flat at a glancing [[view]], and how a height map gives it relief without a single
-extra triangle: the direction to the camera turned into tangent space, the texture coordinate moved along it, and the
-ray from the eye followed down into the bricks until it meets one. Measured on the course's GPU, on a cube of bricks:
-one step against a march of 512, how many steps are enough, and what the two ways round of Lesson 33's matrix do.
-Then you work the march with numbers, and write it yourself with no lines given: the ten checks in
-`shader-specs/lesson34.spec` passing, the two of `shader-specs/lesson34-plane.spec`, on the plane, and the one of
+extra triangle. The direction to the camera is turned into tangent space, the texture coordinate moved along it, and
+the ray from the eye followed down into the bricks until it meets one. Measured on the course's GPU, on a cube of
+bricks: one step against a march of 512, how many steps are enough, and what the two ways round of Lesson 33's matrix
+do. Then you work the march with numbers and write it yourself, with no lines given. It must pass the ten checks in
+`shader-specs/lesson34.spec`, the two of `shader-specs/lesson34-plane.spec`, on the plane, and the one of
 `shader-specs/lesson34-nomips.spec`, on one texture level.
 
 **Time:** about an hour and three quarters: ten minutes of warm-up, fifty of reading with measurements, then six
@@ -34,8 +34,8 @@ questions and one shader of your own, with no lines given.
 ## Step 1 · What a normal map leaves flat {background}
 
 A normal map changes how the light falls on each pixel (Lesson 33). It does not change which point of the [[surface]] a
-pixel shows. Bricks that stand out of a wall, seen from the side, hide the mortar behind them and show their own sides;
-drawn with any normal map at all, every pixel still shows the texel at the flat [[surface]]'s point. On `shadertool`'s
+pixel shows. Bricks that stand out of a wall, seen from the side, hide the mortar behind them and show their own sides.
+Drawn with any normal map, every pixel still shows the texel at the flat [[surface]]'s point. On `shadertool`'s
 cube, with this lesson's map of bricks drawn by height, without relief, and with relief worked out the way this lesson
 ends up doing it (Step 7's march, in 512 steps):
 
@@ -93,9 +93,9 @@ u grows; B, along it where v grows; and N, out of it. It found T and B from deri
 coordinate change from one pixel to the next, so the mesh needs no tangents. B is `cross(N, T)` times the handedness,
 +1 or −1, so that B points the way v grows (Lesson 33, Steps 5 and 6). This lesson reuses that frame as it is.
 
-The checks draw `shadertool`'s cube at time 1.9635, where the camera is at (2.47, 1.2, 2.47): the front face (+z) on
-the left, the side face (+x) on the right, and a thin strip of the top. Each face has its own coordinate, 0 to 1 over
-the face. The pixels of each face, and Lesson 33's frame from derivatives on each:
+The checks draw `shadertool`'s cube at time 1.9635, where the camera is at (2.47, 1.2, 2.47). The front face (+z) is
+on the left, the side face (+x) on the right, and a thin strip of the top. Each face has its own coordinate, 0 to 1
+over the face. The pixels of each face, and Lesson 33's frame from derivatives on each:
 
 @terminal renders/make.out 4-7
 
@@ -110,11 +110,11 @@ and the frame from derivatives finds each.
 ## Step 4 · Into tangent space {background}
 
 Lesson 33 turned the map's normal out of tangent space with `mat3(T, B, N) * tn`. `mat3(T, B, N)` is the matrix
-whose three columns are T, B and N (Lesson 17, Step 6: a `mat3` is three `vec3` columns), so times (x, y, z) it gives
+whose three columns are T, B and N (Lesson 17, Step 6: a `mat3` is three `vec3` columns). So times (x, y, z) it gives
 x T + y B + z N: a direction given in tangent space, put into the world. The direction to the camera, V, goes the
 other way: into tangent space, as three numbers saying how much of V lies along T, along B and along N. Each is a dot
-product, the sum of the products of the two vectors' parts (Lesson 04, Step 5), which for a vector of length 1 such
-as T is how far V reaches along it. The three, (V · T, V · B, V · N), are called Vt here:
+product, the sum of the products of the two vectors' parts (Lesson 04, Step 5). For a vector of length 1 such as T,
+that is how far V reaches along it. The three, (V · T, V · B, V · N), are called Vt here:
 
 @figure turn
 
@@ -127,7 +127,7 @@ the matrix that leaves every vector as it is. The three dot products are the mat
 matrix with its rows and columns swapped, so that T, B and N are its rows. The identity is its own transpose. On the
 side face the length of the difference is up to 2, the most two unit vectors can differ by. There T, B and N are -z,
 +y and +x, so the dot products give (-V.z, V.y, V.x), and `mat3(T, B, N) * V` gives (V.z, V.y, -V.x). Its z, the
-part of V out of the [[surface]], comes out negative; the shift of Step 5 divides by that part, held at 0.05 or more by
+part of V out of the [[surface]], comes out negative. The shift of Step 5 divides by that part, held at 0.05 or more by
 Step 6, and is then twenty times Vt.xy, in the wrong direction across. A shader tried only on the front face could not
 tell the two apart, and could not tell either from V left in the world as it is (`Vt = V`). The march you will meet
 in Step 7, with V turned by `mat3(T, B, N)`:
@@ -162,8 +162,8 @@ and the number of pixels more than 40 off:
 
 One step is barely closer than no relief at all: 39.2 against 41.7 on the front face. The height under the pixel is
 taken for the height everywhere along the ray, and on this map heights jump from 0 to 1 in one texel. In the mortar a
-pixel reads h = 0 and does not move at all, though the ray meets the next brick first; on a brick, near its edge
-towards the eye, the full shift can carry it past the brick into the mortar: the thin lines of mortar in the picture.
+pixel reads h = 0 and does not move, though the ray meets the next brick first. On a brick, near its edge towards the
+eye, the full shift can carry it past the brick into the mortar: the thin lines of mortar in the picture.
 One step is a fair guess where heights change slowly. For walls like these the ray has to be followed.
 
 ## Step 6 · Seen from the side {background}
@@ -172,8 +172,8 @@ Vt.z goes to 0 as the camera looks along the [[surface]], and Vt.xy / Vt.z grows
 
 @terminal renders/make.out 8-12
 
-On the front and side faces Vt.z is about 0.34 or more. On the top it is only about 0.04 to 0.09: the camera, 1.2
-high, looks along the top face of the cube, at height 1, from 0.2 above it, and the shift is up to about 23 times
+On the front and side faces Vt.z is about 0.34 or more. On the top it is only about 0.04 to 0.09. The camera, 1.2
+high, looks along the top face, at height 1, from 0.2 above it, and the shift is up to about 23 times
 Vt.xy. Each value is read back as a colour, red / 255, so to about 0.002 either way. (The last
 line is for a V not of length 1, which Step 10 comes back to.) The `max(Vt.z, 0.05)` holds the division at 1 / 0.05,
 20, at most. Here it acts on part of the top only, and changes the picture little (Step 5's output, "one, no clamp";
@@ -185,7 +185,7 @@ seen side on would show the most.
 
 Followed down from height 1, the ray is first over the texel at `v_uv + along`, and reaches the flat [[surface]] over
 `v_uv`. The march splits that height into `kSteps` equal steps. It tests the ray at heights 1, 1 - 1/kSteps,
-1 - 2/kSteps, and so on down to 0, and stops at the first height where the texel under it is at or above the ray:
+1 - 2/kSteps, and so on down to 0. It stops at the first height where the texel under it is at or above the ray:
 there the ray has gone into the bricks.
 
 @figure march
@@ -201,7 +201,7 @@ of fewer:
 
 Four steps leave 1,458 pixels of the front face more than 40 off; 16 leave 29; 32 leave 9. Each step costs a sample:
 32 steps is up to 33 samples a pixel where no relief takes 1. The march turned the wrong way, `v_uv - along * height`,
-is worse than no relief on the front and side faces: the bricks come out sunk into the wall, as a map of depths would
+is worse than no relief on the front and side faces. The bricks come out sunk into the wall, as a map of depths would
 be:
 
 @image 34-march32-sign.png The march with the shift turned the wrong way: every brick sunk into the wall, its sides on the wrong edges.
@@ -217,7 +217,7 @@ one may meet a brick at step 3, its neighbour at step 9.
 
 Vulkan's name for code that every pixel of the triangle runs along the same path is *uniform control flow*, and this
 loop is not that. `texture()` works its level of detail, which mip level it reads, out from derivatives of its
-coordinate (Lesson 29), and in such a loop those derivatives are undefined (Lesson 07, Step 6 gave the rule, without
+coordinate (Lesson 29). In such a loop those derivatives are undefined (Lesson 07, Step 6 gave the rule, without
 the name). `textureGrad` takes the derivatives from the shader instead, as two more arguments: the coordinate's
 derivatives across and down, taken once before the loop, where every pixel runs them. The level is then chosen for the
 pixel's own point, as `texture(u_tex, v_uv)` would choose it, for every sample of the march.
@@ -243,13 +243,13 @@ Three checks read the compiled shader, the SPIR-V: the list of instructions a sh
 Step 2). They look for a derivative (`OpDPdx`), a sample given its own derivatives (`OpImageSampleExplicitLod`, what
 `textureGrad` becomes), and no `texture()` left (`OpImageSampleImplicitLod`); `make.out`'s last section counts each in
 the answer. A tenth reads the spread of a patch far off on the top face. The texture is *minified* there, one pixel
-covering many texels (Lesson 28, Step 7), and the bricks blur into a soft grain; a sample read at a level written in,
+covering many texels (Lesson 28, Step 7), and the bricks blur into a soft grain. A sample read at a level written in,
 not the one the derivatives choose, reads it sharp. Ten checks in `shader-specs/lesson34.spec`.
 
 A second spec, `shader-specs/lesson34-plane.spec`, draws the plane at time 0, where the handedness is −1 (Lesson 33,
 Step 6), and reads two pixels there. The clamp acts on the top face, seen almost edge-on, and that face is read from
-high, blurred mip levels: which one, there, depends on how the GPU works out the level of detail, and [[moving]] it by
-a quarter of a level [[moves]] the face's colours further than the clamp does (by up to 52 of 255; the answer's list
+high, blurred mip levels. Which one depends on how the GPU works out the level of detail. And [[moving]] it by a
+quarter of a level [[moves]] the face's colours further than the clamp does (by up to 52 of 255; the answer's list
 in Step 12 gives the clamp's own). A third spec, `shader-specs/lesson34-nomips.spec`, draws the cube with one level
 only, so the level cannot matter, and reads the mean of a patch of the top face, where the clamp must not act. Run on
 the march and on shaders wrong in one way each, all three specs:
@@ -266,10 +266,11 @@ the tests fall against the wall decides it.
 @details Deeper: why these pixels, and how far another GPU may move them
 Each of the five pixels lies inside a brick's top or a patch of mortar, where the texture is magnified or nearly so,
 one texel covering a pixel or more (Lesson 28, Step 7). The level of detail a GPU works out may differ from this one's,
-and Vulkan lets it: each scale factor may lie between the larger of the coordinate's two changes and √2 times their
-sum (Lesson 29, Step 3), from about half a level below the exact length to a whole level above it. Each check was
+and Vulkan lets it. Each scale factor may lie between the larger of the coordinate's two changes and √2 times their
+sum (Lesson 29, Step 3). The range runs from about half a level below the exact length to a whole level above it.
+Each check was
 run again with the march's texture level [[moved]] by −1, −0.5, −0.25, +0.25, +0.5 and +1, and with the coordinate
-shifted by about a hundredth of a texel: the answer passes every time, and the five pixels move
+shifted by about a hundredth of a texel. The answer passes every time, and the five pixels move
 by at most 5 of 255 in red, inside the 6. Four of the mistakes were run at the same levels: 9 steps, V turned by
 `mat3(T, B, N)`, `textureLod` at level 0, and the clamp at 0.3. Each fails at every level, on the check that is there
 for it. With the derivatives taken coarse or fine, the answer's pixels, wall and patch do not change either. These
@@ -318,7 +319,7 @@ Each part, and what it does to the picture:
 
 - **"there minus here"**: the camera's position minus the point, as in Lesson 09: V points towards the eye, and so does
   Vt.xy, the way the ray goes back up.
-- **V made unit length**: the shift divides Vt.xy by Vt.z, which only V's direction decides; but Vt.z is also compared
+- **V made unit length**: the shift divides Vt.xy by Vt.z, which only V's direction decides. But Vt.z is also compared
   with the clamp's 0.05, and that is a cosine only for a V of length 1. Not made unit length, V is as long as the way
   to the camera, and its Vt.z on the top face is the camera's height above that face, 0.2 everywhere (Step 6's last
   line): never below 0.05, so the clamp never acts, and the march is the march without the clamp (below).
@@ -332,11 +333,11 @@ Each part, and what it does to the picture:
 - **i from 0 to kSteps, both included**: heights 1 down to 0, 33 tests, the last at 0 (Step 7), so the march stops
   with a texel it tested. Stopping at `kSteps − 1` leaves the last test at 1/kSteps.
 - **32 steps**: enough for the front face (Step 7) and for the brick's side wall (Step 9).
-- **`≥`, not `>`**: a brick's top is at height exactly 1, and so is the ray's first test: with `>` the march does not
+- **`≥`, not `>`**: a brick's top is at height exactly 1, and so is the ray's first test. With `>` the march does not
   stop there, but one step later, a little nearer the pixel's own point.
 - **Derivatives taken before the loop**: Step 8.
-- **`seen` is what is drawn**: the texel where the ray stopped: on a brick's top 1, in the mortar 0, and on its sides
-  the heights between, from the texture's linear filtering and its mip chain.
+- **`seen` is what is drawn**: the texel where the ray stopped. It is 1 on a brick's top, 0 in the mortar, and on its
+  sides the heights between, from the texture's linear filtering and its mip chain.
 
 V not of length 1, against the march without the clamp, both in 32 steps:
 
@@ -458,8 +459,8 @@ const float kScale = 0.04;   // the height of a texel of height 1, in units of t
 
 The inputs and the push block are Lesson 09's (its Step 5), and `u_tex` is the texture `shadertool` binds, as in
 Lesson 27. Then write the rest yourself: the number of steps, 32, and `main`. `main` starts with your frame from
-Lesson 33, Step 12, as it is, N, T and B with its handedness; then V, Vt and the march; its colour is `Shade` of the
-height the march stopped at. Run the three specs with Step 13's commands.
+Lesson 33, Step 12, as it is: N, T and B with its handedness. Then come V, Vt and the march. The colour is `Shade` of
+the height the march stopped at. Run the three specs with Step 13's commands.
 
 The checks test the cases where the march goes wrong, each at one pixel, a patch, or in the compiled shader:
 
@@ -470,9 +471,9 @@ The checks test the cases where the march goes wrong, each at one pixel, a patch
 - **the plane**, where the handedness is −1: Lesson 33's whole frame;
 - **the far top face**: samples filtered from the level the derivatives choose;
 - **the top face, on one texture level**: a clamp that holds the shift back only where Vt.z is below 0.05;
-- **the compiled shader**: derivatives given to every sample, and a derivative taken with the plain `dFdx` (`dFdxFine`
-  and `dFdxCoarse` compile to other instructions, and the check would not find the one it looks for: measured, 9 of
-  10).
+- **the compiled shader**: derivatives given to every sample, and a derivative taken with the plain `dFdx`.
+  `dFdxFine` and `dFdxCoarse` compile to other instructions, and the check would not find the one it looks for
+  (measured, 9 of 10).
 
 Five pieces of Step 10 no check can see, measured in the answer: the clamp itself, V made unit length, `≥` rather
 than `>`, i up to kSteps itself, and the derivatives taken before the loop. Keep all five: they are checked only by
@@ -480,8 +481,8 @@ reading your code.
 
 **Done when** all ten of `lesson34.spec` pass, both of `lesson34-plane.spec`, and the one of `lesson34-nomips.spec`.
 @hint
-Work down Step 10's lines: after the frame, V, made unit length; Vt, three dot products; `along`, with the clamp;
-the coordinate's derivatives, before the loop; then the loop, from height 1 down, reading the map with those
+Work down Step 10's lines. After the frame, V, made unit length; Vt, three dot products; `along`, with the clamp;
+the coordinate's derivatives, before the loop. Then the loop, from height 1 down, reading the map with those
 derivatives and stopping at the first texel at or above the ray. To see where you stand, draw `Shade` of the height
 under the pixel first: four of the cube's checks pass, the bricks flat. If the side face smears, look at Vt; if the
 bricks sink, at the sign of the shift; if the plane fails and the cube passes, at the frame.
@@ -534,15 +535,16 @@ and `turn/extra.out`, not in your copy):
 - **`i < kSteps`**: passes all three. 60 pixels of the cube change by more than 6, by at most 16, all where the
   answer's neighbours differ by 30 or more.
 - **The march from the bottom up**, `height = i / kSteps`: six of ten, one of the plane's two, and not the one-level
-  patch: the first test, at height 0, always stops it, and the bricks lie flat.
-- **The shift turned the wrong way**, `v_uv - along * height`: seven of ten, none of the plane's: the bricks sunk.
+  patch. The first test, at height 0, always stops it, and the bricks lie flat.
+- **The shift turned the wrong way**, `v_uv - along * height`: seven of ten, none of the plane's. The bricks come out
+  sunk.
 - **Vt = V, left in the world**: seven of ten; it fails three of the side face's checks, among them pixel (206, 76),
   mortar where a brick is, and the plane's frame and the one-level patch.
 - **V turned by `mat3(T, B, N)`**: six of ten: it fails the four side-face checks, and the one-level patch; the
   plane passes, where that matrix is its own transpose.
 - **`texture()` in the loop**: eight of ten, the two of the compiled shader.
 - **`textureLod` at level 0 in the loop**: nine of ten. Every sample has a level, so the checks of the compiled shader
-  pass, but the far top face is read from the sharpest level: every pixel of its patch is a brick's top, and the
+  pass. But the far top face is read from the sharpest level: every pixel of its patch is a brick's top, and the
   spread there is 0, where the march gives 0.053.
 - **The derivatives taken in the loop**: passes all three, and changes no pixel on the course's GPU. It is still
   wrong (Step 8).
@@ -589,21 +591,22 @@ Only `lesson34.spec` records its result on the course's progress page. The other
 "Lesson 34", and record nothing.
 
 @box At work
-Relief from a height map is where two correct GPUs can draw different pictures: on a brick's side, the texel where the
-march stops has a height that comes from the filter blending a brick and the mortar, and from the mip level the GPU
-chooses, which Vulkan lets differ (Step 9's Deeper box). A pixel on a brick's edge can then come out brick on one GPU
-and mortar on another. So a test of it reads pixels inside flat patches, where the level [[moves]] the colour by less
-than the tolerance, as five of these checks do; reads a patch's mean where the steps decide, as the wall check does;
-and, where it must test a [[surface]] seen almost edge-on, which is read from blurred levels, draws it from one level
-only, as `lesson34-nomips.spec` does.
+Relief from a height map is where two correct GPUs can draw different pictures. On a brick's side, the height of the
+texel where the march stops comes from the filter blending a brick and the mortar. It also comes from the mip level
+the GPU chooses, which Vulkan lets differ (Step 9's Deeper box). A pixel on a brick's edge can then come out brick on
+one GPU and mortar on another. So a test of it reads pixels inside flat patches, where the level [[moves]] the colour
+by less than the tolerance, as five of these checks do. It reads a patch's mean where the steps decide, as the wall
+check does. Where it must test a [[surface]] seen almost edge-on, which is read from blurred levels, it draws it from
+one level only, as `lesson34-nomips.spec` does.
 @end
 
 # Going deeper
 
 @details Closer than one step
 The march stops at most one step after the ray has gone into the bricks, so where it stops is up to 1/kSteps of the
-height off. Two common refinements keep the step count and work harder on that last step: a line drawn between the heights
-of the last two tests, and where it meets the ray; or a few more tests between them, halving the gap each time. Both
+height off. Two common refinements keep the step count and work harder on that last step. One draws a line between
+the heights of the last two tests and finds where it meets the ray. The other makes a few more tests between them,
+halving the gap each time. Both
 cost a few samples more, only where the ray has met something.
 @end
 

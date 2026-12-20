@@ -19,7 +19,7 @@ The table that Lesson 41's slots number: one descriptor set with one binding, an
 reads by index. Its binding needs four flags. With any one left out, the validation layer said nothing here, so the
 flags come from the specification's rules, not from a test. Your FRG gains 14 functions; 4 of the 12 tests need a GPU.
 
-**Time:** about an hour and a half: ten minutes of warm-up, thirty of reading with measurements, then four steps,
+**Time:** about an hour and a half. Ten minutes of warm-up, thirty of reading with measurements, then four steps,
 each checked.
 
 @figure route
@@ -51,8 +51,8 @@ void main() { for (int i = 0; i < 3; ++i) outBuf.v[i] = texture(textures[i], vec
 `textures[]` has no size: the set says how many there are. `textures[i]` picks a texture by number. An `#extension`
 line turns on a named piece of GLSL beyond the core language ([Lesson 18](lesson:18#step-2), Step 2). Indexing this
 array with a variable needs `GL_EXT_nonuniform_qualifier`, the second line. The extension is named for a word it adds,
-`nonuniformEXT`, which this shader does not use. Without the line, `glslangValidator`, the command-line tool of
-glslang, the compiler `shadertool` runs (Lesson 08, Step 3), refuses the shader:
+`nonuniformEXT`, which this shader does not use. `glslangValidator` is the command-line tool of glslang, the compiler
+`shadertool` runs (Lesson 08, Step 3). Without the line, it refuses the shader:
 
 @terminal renders/glsl_ext.out 3-4
 
@@ -127,8 +127,8 @@ may do differently. So the flags come from Step 2's rules: a test that passes wi
 @details Deeper: why the layer said nothing with one update flag left
 The specification's two rules for a set written while a command buffer uses it are written only for bindings created
 without either update flag. The sentence that [[invalidates]] a command buffer applies only when "any of the descriptor
-bindings that are updated were not created with" the `UPDATE_AFTER_BIND` or `UPDATE_UNUSED_WHILE_PENDING` bit; and
-`VUID-vkUpdateDescriptorSets-None-03047`, that a set written must not be in use by a pending command buffer, holds
+bindings that are updated were not created with" the `UPDATE_AFTER_BIND` or `UPDATE_UNUSED_WHILE_PENDING` bit.
+`VUID-vkUpdateDescriptorSets-None-03047` says a set written must not be in use by a pending command buffer. It holds
 only "for bindings which were created without" either bit. So with one update flag the writes break no VUID: they go
 beyond what Step 2's descriptions allow, and no VUID states that. The layer has no check to run, and these runs did
 not try its GPU-assisted checks.
@@ -142,7 +142,7 @@ reads index 0 is recorded after slow GPU work, and submitted. While it is pendin
 
 @terminal renders/make.out 55-58
 
-Green took index 0, and in this run, the only one made, the dispatch recorded to read red read green, with no message:
+Green took index 0. In this run, the only one made, the dispatch recorded to read red read green, with no message:
 the table's binding has both update flags (Step 3's Deeper box). Which colour it reads is a race. It read green
 because the CPU's `Remove` and `Add` ran before the GPU reached the dispatch, queued behind the slow work; a GPU that
 reached the dispatch first would read red. That case was not run. The table's defence is Lesson 41's: made with the
@@ -163,14 +163,14 @@ not timed. Nothing in FRG calls `GroupWrites` yet: the table's `Add` writes one 
 
 The table's set layout declares `capacity` elements, and `VARIABLE_DESCRIPTOR_COUNT` makes that an upper bound. The
 set gets its real size when it is allocated, from a `VkDescriptorSetVariableDescriptorCountAllocateInfo` chained to the
-allocate info: Lesson 30 declared `DescriptorAllocator::Allocate(layout, variableCount)` and left it to this lesson
+allocate info. Lesson 30 declared `DescriptorAllocator::Allocate(layout, variableCount)` and left it to this lesson
 ([Lesson 30](lesson:30#step-9), Step 9). Without the chained count, the specification says, "the variable lengths are
 considered to be zero": every write into the binding is outside the set. FRG's table asks for its whole capacity.
 
 @details Deeper: a smaller count does not save the device's limits
 The specification (v1.4.357, at `VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT`) says: "For the purposes of
 counting against limits such as `maxDescriptorSet*` and `maxPerStageDescriptor*`, the full value of descriptorCount
-is counted", except for inline uniform blocks, which the table does not hold. That is the set layout's count, not the
+is counted". Inline uniform blocks are the exception, and the table holds none. That is the set layout's count, not the
 count a set is allocated with. A renderer that must stay under the device's limits makes the [[layout]]'s `capacity`
 smaller; a smaller variable count does not help.
 @end
@@ -185,9 +185,14 @@ smaller; a smaller variable count does not help.
 | `frg/src/Descriptors/DescriptorSetLayout.cpp` (yours, Lesson 30) | `DescriptorAllocator::Allocate(layout, variableCount)` | 9 |
 | `frg/src/Devices/Device.cpp` (yours, Lesson 06) | `DeviceBuilder::SetDescriptorIndexing` | 9 |
 
-`BindlessTable.hpp` declares the table and its members: `sets_`, Lesson 30's allocator, which owns the pool the set
-comes from; `set_`, the one set; `capacity_`; `slots_`, Lesson 41's `BindlessIndexAllocator`; `layout_`, the set
-layout, kept because a set may not be written once its [[layout]] is destroyed; and `device_`, for the writes.
+`BindlessTable.hpp` declares the table and its members:
+
+- `sets_`, Lesson 30's allocator, which owns the pool the set comes from
+- `set_`, the one set
+- `capacity_`
+- `slots_`, Lesson 41's `BindlessIndexAllocator`
+- `layout_`, the set layout, kept because a set may not be written once its [[layout]] is destroyed
+- `device_`, for the writes
 
 Run `TestEngine.bat 42` from the `frg` folder before writing anything. All 12 tests wait, and the list names the 14
 functions to write. MSVC 19.51 spells each parameter type as the compiler sees it, so a `VkImageView` shows as
@@ -509,14 +514,17 @@ TestEngine.bat printed "The tests did not fail: they crashed (exit code -1073741
 access violation: the program read or wrote memory it may not touch. The line under it, "crash came later, somewhere
 unrelated to the mistake.", is the end of TestEngine.bat's general advice for a crash. It does not fit these 2: the
 mutation is the only change from a run that passes, so the mutation caused the crash. The 3 that pass are the ones
-the steps say no test can tell apart: a capacity of 0 not refused, the descriptor's image layout
-`VK_IMAGE_LAYOUT_GENERAL`, and a full table refused with another code and message.
+the steps say no test can tell apart:
+
+- a capacity of 0 not refused
+- the descriptor's image layout `VK_IMAGE_LAYOUT_GENERAL`
+- a full table refused with another code and message
 @end
 
 @box At work
-Bindless tables are where renderers keep every texture, and their bugs are quiet: Step 3 broke rules with no message
-and no wrong result, and Step 4 rewrote a descriptor in use and got the wrong texture, still with no message. Tests
-for such code check the rules they can see, as this lesson's do.
+Bindless tables are where renderers keep every texture, and their bugs are quiet. Step 3 broke rules with no message
+and no wrong result. Step 4 rewrote a descriptor in use and got the wrong texture, still with no message. Tests for
+such code check the rules they can see, as this lesson's do.
 @end
 
 # Going deeper

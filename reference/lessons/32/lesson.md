@@ -16,12 +16,12 @@ submitted.
 # Before you start
 
 @outcome
-Three ways to hand a shader its buffer other than a set written for every use: one set bound at many *dynamic offsets*
-into one buffer, *push descriptors* recorded straight into a command buffer with no set at all, and descriptors
-*copied* from one set into another. Each is measured on a GPU, working and with its rules broken. Your FRG gains
-11 functions in a new file; 5 of the 12 tests need a GPU.
+Three ways to hand a shader its buffer other than a set written for every use. One set is bound at many *dynamic
+offsets* into one buffer. *Push descriptors* are recorded into a command buffer, with no set. Descriptors are *copied*
+from one set into another. Each is measured on a GPU, working and with its rules broken. Your FRG gains 11 functions
+in a new file; 5 of the 12 tests need a GPU.
 
-**Time:** about two and a half hours, in two sittings: the warm-up and Steps 1 to 9 (the three ways, each measured on
+**Time:** about two and a half hours, in two sittings. The warm-up and Steps 1 to 9 (the three ways, each measured on
 a GPU), then Steps 10 to 17 (the code). Step 9 is a good place to stop.
 
 @figure route
@@ -36,7 +36,7 @@ a GPU), then Steps 10 to 17 (the code). Step 9 is a good place to stop.
 colour). One shader reads them all, so it needs a thousand different answers to "where is my buffer?".
 
 **Where it sits.** Lessons 30 and 31 gave the answer with a *descriptor set*: a group of *descriptors*, small records
-that tell a shader where one resource is, in the shape of a *set layout*, which lists the set's *bindings* (each a
+that tell a shader where one resource is. A set has the shape of a *set layout*, which lists its *bindings* (each a
 number, a descriptor type and a count). Lesson 31's `DescriptorWriter` writes the set, and `vkCmdBindDescriptorSets`
 *binds* it: attaches it, at a set number, to the commands recorded after it. A thousand objects, a thousand sets.
 
@@ -59,10 +59,10 @@ the Vulkan SDK 1.4.357's validation layer.
 **What it is for.** One buffer holds every object's slice, and one set serves them all.
 
 **Where it sits.** A binding of type `VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC` (or `..._UNIFORM_BUFFER_DYNAMIC`) is
-written like a plain storage buffer, with a buffer, an offset and a range. Then each `vkCmdBindDescriptorSets` adds an
-offset of its own, the *dynamic offset*: "The effective offset used for dynamic uniform and storage buffer bindings is
-the sum of the relative offset taken from pDynamicOffsets, and the base address of the buffer plus base offset in the
-descriptor set."
+written like a plain storage buffer, with a buffer, an offset and a range. Then each `vkCmdBindDescriptorSets` adds
+its own offset, the *dynamic offset*. The specification: "The effective offset used for dynamic uniform and storage
+buffer bindings is the sum of the relative offset taken from pDynamicOffsets, and the base address of the buffer plus
+base offset in the descriptor set."
 
 **One set, by numbers.** A set written once, with offset 0 and range 1024, bound at 2048, then at 6144, each bind
 followed by a dispatch of `fill.comp`:
@@ -84,13 +84,13 @@ descriptor type binding in each set. ... within a set, entries are ordered by th
 layouts; and within a binding array, elements are in order."
 
 **One set layout, by numbers.** Step 11's test declares binding 5 (two dynamic storage buffers) first and binding 0 (a
-dynamic uniform buffer) second. A bind takes three offsets: the first goes to binding 0, the second and third to
-binding 5's elements 0 and 1, whatever order the bindings were added in:
+dynamic uniform buffer) second. A bind takes three offsets. Whatever order the bindings were added in, the first goes
+to binding 0, the second and third to binding 5's elements 0 and 1:
 
 @figure order
 
 **A wrong count.** A *VUID* is the name the specification gives one rule (Lesson 03, Step 6), and the validation layer
-(Lesson 10, Step 5) names each rule it sees broken. Step 2's set bound with no offset at all:
+(Lesson 10, Step 5) names each rule it sees broken. Step 2's set bound with no offset:
 
 @terminal renders/make.out 33-34
 
@@ -115,7 +115,7 @@ an 8192-byte buffer:
 So slices of one buffer sit a *stride* apart: a slice's size rounded up to the alignment. 64-byte slices with an
 alignment of 256 are 256 bytes apart. FRG's `DynamicStride` (Step 10) does that arithmetic.
 
-One more rule catches a set written with a range of `VK_WHOLE_SIZE`, as Lesson 31's examples write one: its dynamic
+One more rule catches a set written with a range of `VK_WHOLE_SIZE`, as Lesson 31's examples write one. Its dynamic
 offset must be 0 (VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715):
 
 @terminal renders/make.out 39-40
@@ -167,8 +167,11 @@ need not check it, and anything may happen, a crash included. A push at set 1 of
 through, crashed the program in every run (the box below).
 
 @details Deeper: a push at the wrong set number, measured
-A push at set 1 of a pipeline layout with one set, ten runs of each case, each a process of its own: with a dispatch
-after it, under the tests' messenger; the same let through; and let through with no dispatch:
+A push at set 1 of a pipeline layout with one set. Ten runs of each case, each a process of its own:
+
+- with a dispatch after it, under the tests' messenger;
+- the same, let through;
+- let through, with no dispatch.
 
 @terminal renders/make.out 73-83
 
@@ -176,7 +179,7 @@ The layer reported the push (00364) and the dispatch, whose shader reads a set 0
 Stopped, the reported calls never reached the driver, and every run ended normally. Let through, the program crashed
 in every run, after `vkQueueSubmit` returned, with or without the dispatch. "SIGSEGV - Segmentation violation signal"
 is doctest's name for a Windows *access violation* (exception 0xC0000005): a read or write of memory the process may
-not touch. doctest catches it, prints that name, and ends the program with exit code 1.
+not touch. When doctest catches one, it prints that name and ends the program with exit code 1.
 @end
 
 ## Step 6 · The rules of a push set layout {background}
@@ -377,8 +380,8 @@ std::vector<std::string> wrong = ValidateDynamicOffsets(b.Desc().bindings, decla
 ```
 
 **The contract.** A list whose length is not `CountDynamicOffsets(bindings)` gets one message, 00359, and nothing more.
-Otherwise each offset, paired with the dynamic bindings by binding number and element, gets a message when it is not a
-multiple of its own type's alignment above 1: 01971 for a uniform buffer, 01972 for a storage buffer.
+Otherwise each offset is paired with the dynamic bindings by binding number and element. It gets a message when it is
+not a multiple of its own type's alignment above 1: 01971 for a uniform buffer, 01972 for a storage buffer.
 
 The messages, word for word:
 
@@ -386,8 +389,8 @@ The messages, word for word:
 - `dynamic offset I (binding B, element E) is V, not a multiple of A (VUID-vkCmdBindDescriptorSets-pDynamicOffsets-01971)`,
   with I the offset's place in the list, and `01972` in place of `01971` for a storage buffer
 
-Further cases, with the tests' set layout: binding 0 a dynamic uniform buffer, binding 1 a dynamic storage buffer, and
-the trace's `limits`:
+Further cases, with the trace's `limits` and the tests' set layout (binding 0 a dynamic uniform buffer, binding 1 a
+dynamic storage buffer):
 
 | `offsets` | Gives |
 |---|---|
@@ -409,7 +412,7 @@ A: Both empty: 64 is a multiple of 64. Binding 0 is a uniform buffer, and 01971 
 Q: A version that moves to the next offset once per binding, not once per element. What do 256, 64, 100 give?
 A: Empty. Both of binding 5's elements are judged by the second offset, 64, and the 100 is never read.
 Q: A version that does not stop after the count message. What happens to a list of one offset for two bindings?
-A: It goes on to pair the offsets, and reads a second offset past the end of a list of one; for an empty list, its first offset through a null pointer. In C++ too that is undefined behaviour: anything may happen, a crash included. Measured with the stop taken out (`renders/mutations.out`, "11 offsets: going on after the count message"): the test "Dynamic offsets are checked for their number and their alignment", which passes a list of one and then an empty list, crashed with doctest's "SIGSEGV - Segmentation violation signal" (Step 5), and the crash ended the run at 3 of 12 passing. The run does not show which of the two reads crashed. The test does not count the messages, so it catches the missing stop only through that crash, which undefined behaviour does not promise.
+A: It goes on to pair the offsets, and reads a second offset past the end of a list of one; for an empty list, its first offset through a null pointer. In C++ too that is undefined behaviour: anything may happen, a crash included. The test "Dynamic offsets are checked for their number and their alignment" passes a list of one and then an empty list. Measured with the stop taken out (`renders/mutations.out`, "11 offsets: going on after the count message"), it crashed with doctest's "SIGSEGV - Segmentation violation signal" (Step 5). The crash ended the run at 3 of 12 passing. The run does not show which of the two reads crashed. The test does not count the messages, so it catches the missing stop only through that crash, which undefined behaviour does not promise.
 
 **Write** `ValidateDynamicOffsets`.
 
@@ -469,7 +472,7 @@ Further cases:
 
 @byhand
 Q: A version that always binds at index 0, whatever `setIndex` says. What is `ran`, and which words are filled?
-A: The same as the trace: the trace binds at 0. Bound at 1 instead, over another set bound at 0 first, the difference shows: `fill.comp` reads set 0, so the other set's buffer is filled and `out` is not; the wrong version puts `set` at 0 and fills `out`. The test binds at 1 over a decoy set, with `fill1.comp`, a copy of `fill.comp` that reads set 1, and fails (`renders/mutations.out`, "12 bind: set index always 0").
+A: The same as the trace: the trace binds at 0. Bound at 1 instead, over another set bound at 0 first, the difference shows. `fill.comp` reads set 0, so the other set's buffer is filled and `out` is not. The wrong version puts `set` at 0 and fills `out`. The test binds at 1 over a decoy set, with `fill1.comp`, a copy of `fill.comp` that reads set 1, and fails (`renders/mutations.out`, "12 bind: set index always 0").
 Q: A version that leaves the offsets out of the call. What does the layer say at each bind?
 A: 00359: a set with one dynamic buffer bound with no offset, Step 3's run. The test fails on any validation error (`renders/mutations.out`, "12 bind: the offsets not passed").
 
@@ -493,8 +496,8 @@ A `std::span<const uint32_t>` is a pointer and a count, made from an array, a ve
 
 Two functions for push set layouts. `MaxPushDescriptors` reads from the device the most descriptors a push set layout may
 hold (Step 6's 00281). `ValidatePushDescriptorLayout` checks a set layout's description against the rules of Step 6's
-table that the description alone shows, and its count against that limit, before Vulkan sees it: one message per rule
-broken, empty when it keeps them all. Here `device` is made with `VK_KHR_push_descriptor`:
+table that the description alone shows, and its count against that limit, before Vulkan sees it. It returns one
+message per rule broken, empty when all are kept. Here `device` is made with `VK_KHR_push_descriptor`:
 
 ```
 uint32_t limit = MaxPushDescriptors(device);          // limit: 32 on the course's GPU
@@ -620,7 +623,7 @@ A: `FeatureUnsupported`. The test expects `InvalidArgument` with `arraylength` i
 **Also required.**
 - Each refusal is logged once, at Error, under the category `DescriptorWriter` (Lesson 05, Step 14; Lesson 10,
   Step 16). No test reads the log, and none pushes to any set but 0 (`renders/mutations.out`, "14 push: an empty
-  writer refused without a log line" and "14 push: set number always 0"): both are checked only by reading them.
+  writer refused without a log line" and "14 push: set number always 0"). Both are checked only by reading them.
 - Lesson 10's `DeviceFunctions` (Step 38) has no member for this command: it is Vulkan 1.4's `vkCmdPushDescriptorSet`
   under its extension's name, and `DeviceFunctions` holds no core command. So the lookup is made here, at every push.
 
@@ -735,8 +738,8 @@ conditions must hold before that question is asked at all?
 
 `MakeDescriptorCopy` turns one of FRG's copies into the `VkCopyDescriptorSet` Vulkan reads, from set `src` to set
 `dst`. `CopyDescriptors` applies a list of copies from one set to another: Step 7's run in code. Here `a` and `b` are two
-sets of one set layout, one storage buffer at binding 0; `a` is written with `out`, bytes 4096 to 5119, and `b` with bytes
-0 to 1023; `fill` holds `fill.comp`'s pipeline and pipeline layout over that set layout:
+sets of one set layout, one storage buffer at binding 0. `a` is written with `out`, bytes 4096 to 5119, and `b` with
+bytes 0 to 1023. `fill` holds `fill.comp`'s pipeline and pipeline layout over that set layout:
 
 ```
 VkCopyDescriptorSet made = MakeDescriptorCopy(a, b, DescriptorCopy{1u, 2u, 3u, 4u, 5u});
@@ -831,28 +834,37 @@ bytes.
 @details Deeper: what the tests catch
 `renders/mutations.py` breaks the reference engine's Lesson 32 code one way at a time, 40 ways, and runs
 `TestEngine.bat 32` against each (its output is `renders/mutations.out`). 33 are caught. The 7 that pass all 12 tests
-are the ones this page calls "checked only by reading it": the limit read without asking for the extension; the push
-set layout's total, and the copy's destination range, added up in 32 bits; an empty push refused without a log line;
-every push to set 0; the destination asked about only when the source is fine; one call per copy.
+are the ones this page calls "checked only by reading it":
 
-Two of the 33 were caught only by a crash, which undefined behaviour does not promise: going on after the count
-message (Step 11), and a missing destination binding not reported, whose next line reads that binding's count through
-a null pointer.
+- the limit read without asking for the extension;
+- the push set layout's total, and the copy's destination range, added up in 32 bits;
+- an empty push refused without a log line;
+- every push to set 0;
+- the destination asked about only when the source is fine;
+- one call per copy.
+
+Two of the 33 were caught only by a crash, which undefined behaviour does not promise:
+
+- going on after the count message (Step 11);
+- a missing destination binding not reported, whose next line reads that binding's count through a null pointer.
 @end
 
 @details Push descriptor templates
 `vkCmdPushDescriptorSetWithTemplateKHR` pushes a whole set from a block of the program's own memory, by a template
 (`vkCreateDescriptorUpdateTemplate` with `VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_PUSH_DESCRIPTORS_KHR`) that says where in
-the block each binding's info is: no `VkWriteDescriptorSet` list is built per draw. It is the same idea as Lesson 31's
-update templates, for pushes. FRG does not use it.
+the block each binding's info is. So no `VkWriteDescriptorSet` list is built per draw. It is the same idea as
+Lesson 31's update templates, for pushes. FRG does not use it.
 @end
 
 @details Dynamic offsets and push constants
-Per-object data has reached a shader three ways so far: a slice of a buffer through a dynamic offset (this
-lesson), a push descriptor pointing at the slice, pushed again with another offset for the next draw (Step 5), and
-push constants, a few bytes recorded straight into the command buffer with `vkCmdPushConstants`. Push constants are the
-smallest and need no buffer at all, but hold `maxPushConstantsSize` bytes (128 on any device, 256 on every Vulkan 1.4
-device, Lesson 30, Step 6).
+Per-object data has reached a shader three ways so far:
+
+- a slice of a buffer through a dynamic offset (this lesson);
+- a push descriptor pointing at the slice, pushed again with another offset for the next draw (Step 5);
+- push constants, a few bytes recorded straight into the command buffer with `vkCmdPushConstants`.
+
+Push constants are the smallest and need no buffer at all, but hold `maxPushConstantsSize` bytes (128 on any device,
+256 on every Vulkan 1.4 device, Lesson 30, Step 6).
 @end
 
 # Where this shows up next

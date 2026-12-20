@@ -134,8 +134,8 @@ images, borrowed from the <dfn id="term-presentation-engine" data-forms="present
 drawn into and handed back, frame after frame. The choices made before it exists, against what the window offers;
 the two signals and the fence of each frame; the three barriers a frame needs, each measured wrong. Your FRG gains 51
 functions in <code>Swapchain.cpp</code>, <code>Sync.cpp</code> and <code>Device.cpp</code>.</p>
-<p><strong>Time:</strong> about three hours, in two sittings: the warm-up and Steps 1 to 13 (the frame loop measured, then the
-choices and the plan, which need no GPU), then Steps 14 to 20 (the swapchain and its frames on the GPU). Step 13 is a
+<p><strong>Time:</strong> about three hours, in two sittings. First the warm-up and Steps 1 to 13: the frame loop measured, then the
+choices and the plan, which need no GPU. Then Steps 14 to 20: the swapchain and its frames on the GPU. Step 13 is a
 good place to stop.</p>
 <div class="fig"><!-- diagram:l36-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -218,9 +218,10 @@ For each frame, the <em>frame slot</em> (Step 4) and the image the acquire retur
   validation: nothing</code></pre>
 <p>The swapchain had 3 images, and every acquire returned image 0. Which image an acquire returns is the presentation
 engine's choice, not the program's.</p>
-<p>Every <a href="renders/36/make.out"><code>renders/make.out</code></a> block on this page comes from the maintainer's measuring program (not shipped: it writes
-the frame loop of Steps 16 and 17 by hand), built against the reference engine and run on Mesa's lavapipe on Windows 11 (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a
-GPU in software), with validation layer 1.4.357 and FRG's own messenger, which lets a reported call go on:</p>
+<p>Every <a href="renders/36/make.out"><code>renders/make.out</code></a> block on this page comes from the maintainer's measuring program. It is not shipped: it
+writes the frame loop of Steps 16 and 17 by hand. Built against the reference engine, it ran on Mesa's lavapipe on
+Windows 11 (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a GPU in software). It used validation layer 1.4.357 and FRG's own
+messenger, which lets a reported call go on:</p>
 <pre><code>== the validation layer: VK_LAYER_KHRONOS_validation, version 1.4.357, syncval_shader_accesses_heuristic on, as the tests set it</code></pre>
 <div class="step-next"><a href="#step-2">Next: Step 2 · What the window offers</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
@@ -364,8 +365,8 @@ and got FIFO. Each fallback is a warning in the log, not an error: the swapchain
 than one frame in flight. So a frame's command buffer, its signals and its fence cannot be one set used every frame.</p>
 <p><strong>Where it sits.</strong> A
 <dfn id="term-semaphore" data-forms="semaphore|semaphores" data-def="A signal from one piece of GPU work to another: one submission or present signals it, another waits on it. The CPU cannot wait on a binary semaphore; it waits on a fence.">semaphore</dfn>
-is such a signal: the acquire signals one when the presentation engine has finished reading the image (<em>image
-available</em>), and the frame's submit waits on it; the submit signals a second (<em>render finished</em>), and the present waits
+is such a signal. The acquire signals one when the presentation engine has finished reading the image (<em>image
+available</em>), and the frame's submit waits on it. The submit signals a second (<em>render finished</em>), and the present waits
 on that. A fence, which the submit signals too, is what the CPU waits on. (These are binary semaphores; Lesson 59 has
 another kind.)</p>
 <div class="fig"><!-- diagram:l36-owners -->
@@ -408,9 +409,9 @@ semaphore per slot and once per image:</p>
   images acquired: 0 0 0 0 0 0 0 0 0 0 0 0 
   validation: nothing</code></pre>
 <p>Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be
-told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands images back in its own order, it is what
-keeps a present from losing its semaphore; Lesson 37 works out frame by frame when a per-slot semaphore is reused too
-early.</p>
+told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands
+images back in its own order, it keeps a present from losing its semaphore. Lesson 37 works out frame by frame when a
+per-slot semaphore is reused too early.</p>
 <p>One more order, inside a frame's start: wait on the slot's fence, acquire, and only then reset the fence. An acquire
 can fail (Step 8); with the fence already reset, no submit follows to signal it, and the next wait on that slot never
 ends. No acquire failed here, so this order is the reasoning's, not a run's.</p>
@@ -494,12 +495,13 @@ presented is never handed back. The same program, going on after each failure:</
     layer: SYNC-HAZARD-WRITE-AFTER-READ
   frame 3: BeginFrame ...
   (the program crashed there: SIGSEGV - Segmentation violation signal, as the test runner reports it)</code></pre>
-<p>Each failed frame returned before its slot moved on, so every frame used slot 0; and before its present, so its
-image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held all
-three. The specification (1.4.357, the window system chapter), with S the swapchain's images and M the surface's
-<code>minImageCount</code>: <code>vkAcquireNextImageKHR</code> "should not be called if the number of images that the application has
-currently acquired is greater than S-M", and "Acquiring too many images at once may block indefinitely". Here S-M is
-3 - 1 = 2. The layer reported that acquire, <code>VUID-vkAcquireNextImageKHR-surface-07783</code>: "Application has already
+<p>Each failed frame returned before its slot moved on, so every frame used slot 0. It returned before its present too,
+so its image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held
+all three. In the specification (1.4.357, the window system chapter), S counts the swapchain's images and M is the
+surface's <code>minImageCount</code>. <code>vkAcquireNextImageKHR</code> "should not be called if the number of images that the
+application has currently acquired is greater than S-M", and "Acquiring too many images at once may block
+indefinitely". Here S-M is 3 - 1 = 2. The layer reported that acquire,
+<code>VUID-vkAcquireNextImageKHR-surface-07783</code>: "Application has already
 previously acquired 3 images from swapchain" (the last line of <a href="renders/36/make.messages.txt"><code>renders/make.messages.txt</code></a>, the layer's whole
 messages). This driver did not block: the program crashed inside that fourth <code>BeginFrame</code>.</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · The depth image, shared by every frame</a><button type="button" data-step="step-5">Mark this step done</button></div>
@@ -602,15 +604,15 @@ vkQueuePresentKHR performs automatic visibility operations). To achieve this, th
 VkImageMemoryBarrier should be 0, and the dstStageMask parameter should be VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT." In
 synchronization2's terms that destination is NONE: the barrier orders nothing after the change.</p>
 <p>That is enough because of the signal. For <code>vkQueueSubmit2</code>, the specification says the signal waits for "every command
-in the same batch that the signal operation is defined in, and all commands that occur earlier in submission order",
-limited by the signal's stage; and <code>VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT</code> "specifies all operations performed by all
+in the same batch that the signal operation is defined in, and all commands that occur earlier in submission order".
+The signal's stage limits that. And <code>VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT</code> "specifies all operations performed by all
 commands supported on the queue it is used with". A layout change is an operation of a command, the barrier, so a
 signal at ALL_COMMANDS waits for it without the barrier's help. A program that signals at COLOR_ATTACHMENT_OUTPUT needs
 the change ordered before that stage, by the barrier. Lesson 26's table names COLOR_ATTACHMENT_OUTPUT as the destination
 for <code>PRESENT_SRC_KHR</code>, which is right with either signal stage; FRG signals at ALL_COMMANDS, where NONE would do too.
 Khronos's <a href="https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples">synchronization examples</a> say the
-same for a render pass: with the semaphore signalled at ALL_COMMANDS, the dependency that would order the change "could
-be omitted", and then the render pass's implicit dependency, whose destination stage is NONE, is the one that applies.</p>
+same for a render pass. With the semaphore signalled at ALL_COMMANDS, the dependency that would order the change "could
+be omitted". Then the render pass's implicit dependency, whose destination stage is NONE, applies.</p>
 <p><strong>Eight frames, by numbers.</strong> The swapchain built with that row's destination stage NONE, synchronization validation
 on:</p>
 <pre><code>== 8 frames with depth, present barrier's destination NONE; 3 images, VK_FORMAT_D32_SFLOAT
@@ -669,7 +671,7 @@ cannot be resized: it is replaced.</p>
 <code>VK_SUBOPTIMAL_KHR</code> means the image is usable but no longer the best fit: draw the frame, and recreate afterwards. The
 present can say either. The caller recreates, because only the caller knows when it wants the new size. A minimised
 window has a size of 0 x 0, and no swapchain can be that size: the specification says one "cannot be created until the
-size changes", so <code>PlanSwapchain</code> returns <code>Error{WindowMinimized}</code>, which the caller waits out.</p>
+size changes". So <code>PlanSwapchain</code> returns <code>Error{WindowMinimized}</code>, which the caller waits out.</p>
 <p><code>Recreate</code> waits for the device to go idle, then builds a new swapchain with the old one passed as <code>oldSwapchain</code>, so
 the driver may reuse what it can, and destroys the old one. Passing it is also required: "If oldSwapchain is
 VK_NULL_HANDLE, and the native window referred to by pCreateInfo-&gt;surface is already associated with a Vulkan
@@ -721,10 +723,14 @@ recreates when its window says it was resized, and handles the two results when 
 </tbody>
 </table>
 <p><code>frg/include/Presentation/Swapchain.hpp</code> declares everything; its comments say what each function does. The new file
-starts as <code>frg/src/README.md</code> shows: the module's <code>Pch.hpp</code>, its own header and the headers it uses, a <code>using
-namespace</code> line for each other module it names (Core, Devices, GpuMemory, Resources, Commands, Sync), then the
-definitions inside <code>namespace FRG::Presentation</code>. Run <code>TestEngine.bat 36</code> before writing anything. All 25 tests wait
-(the first two shown), and the list of what to write follows:</p>
+starts as <code>frg/src/README.md</code> shows:</p>
+<ul>
+<li>the module's <code>Pch.hpp</code>, its own header and the headers it uses;</li>
+<li>a <code>using namespace</code> line for each other module it names (Core, Devices, GpuMemory, Resources, Commands, Sync);</li>
+<li>then the definitions inside <code>namespace FRG::Presentation</code>.</li>
+</ul>
+<p>Run <code>TestEngine.bat 36</code> before writing anything. All 25 tests wait (the first two shown), and the list of what to
+write follows:</p>
 <pre><code>Lesson 36 · The swapchain
 
 <span class="waiting">  waiting   The wanted format is chosen when offered</span>
@@ -934,7 +940,7 @@ b.SetImageCount(0u);                               // an assertion; preferredIma
 b.AddQueueFamily(0u).AddQueueFamily(0u);           // an assertion; queueFamilies: 0
 </code></pre>
 <p><strong>The contract.</strong> Each setter stores its value in its own field. The first <code>AddPresentMode</code> and the first
-<code>AddDepthFormat</code> replace the default list; usage and flags are added bit by bit; a 0 count, 0 frames, 0 layers or a
+<code>AddDepthFormat</code> replace the default list. Usage and flags are added bit by bit. A 0 count, 0 frames, 0 layers or a
 family named twice is an assertion, and nothing is stored.</p>
 <p><code>AssertionFailed</code> (<a href="05-instance.html#step-18">Lesson 05, Step 18</a>) reports a bug in the calling code. The default lists are
 FIFO, and three depth formats: <code>D32_SFLOAT</code>, <code>D32_SFLOAT_S8_UINT</code>, <code>D24_UNORM_S8_UINT</code>. Further cases:
@@ -1098,8 +1104,8 @@ caps.currentExtent = {0u, 0u};                 // the window minimised (Step 8)
 Result&lt;SwapchainPlan&gt; none = PlanSwapchain(caps, SwapchainDesc{});
     // WindowMinimized: &quot;the window is minimised (0 x 0): wait until it has a size&quot;
 </code></pre>
-<p><strong>The contract.</strong> No formats is refused first. Then the four choices, and a flag for each fallback; then the checks,
-in order: a side of 0 is <code>WindowMinimized</code>, and usage, transform, composite alpha and array layers the surface cannot
+<p><strong>The contract.</strong> No formats is refused first. Then the four choices, and a flag for each fallback. Then the checks,
+in order. A side of 0 is <code>WindowMinimized</code>. Usage, transform, composite alpha and array layers the surface cannot
 give are <code>NotSupported</code>, each naming what is missing.</p>
 <p>A <code>SwapchainDesc</code> made with no arguments holds the header's defaults: <code>B8G8R8A8_UNORM</code>, FIFO, 3 images, 2 frames in
 flight, depth, COLOR_ATTACHMENT usage, OPAQUE, and a transform of <code>VK_SURFACE_TRANSFORM_FLAG_BITS_MAX_ENUM_KHR</code>, which
@@ -1272,9 +1278,14 @@ images (<code>CONCURRENT</code>); otherwise <code>EXCLUSIVE</code>.</p>
   <text x="570.0" y="189.3" text-anchor="middle" font-size="12" fill="#1C4532"></text>
   <text x="20" y="238" text-anchor="start" font-size="12" fill="#2D3748">minImageCount is a minimum: the driver may make more, so the real count comes from vkGetSwapchainImagesKHR.</text>
 </svg></div>
-<p>Further cases: one family gives <code>EXCLUSIVE</code> with a count of 0; a structure given to <code>AddExtensionStruct</code> comes back as
-<code>pNext</code> (<code>LinkExtensionStructs</code>, <a href="06-device-and-features.html#step-14">Lesson 06, Step 14</a>); no old swapchain gives a null <code>oldSwapchain</code>;
-the default <code>clipped</code> is <code>VK_TRUE</code>.</p>
+<p>Further cases:</p>
+<ul>
+<li>one family gives <code>EXCLUSIVE</code> with a count of 0;</li>
+<li>a structure given to <code>AddExtensionStruct</code> comes back as <code>pNext</code> (<code>LinkExtensionStructs</code>,
+  <a href="06-device-and-features.html#step-14">Lesson 06, Step 14</a>);</li>
+<li>no old swapchain gives a null <code>oldSwapchain</code>;</li>
+<li>the default <code>clipped</code> is <code>VK_TRUE</code>.</li>
+</ul>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that shares the images whenever a family is named. What does it make of one family?</p><details><summary>The answer</summary><p><code>CONCURRENT</code> with a count of 1, which Vulkan forbids (<code>VUID-VkSwapchainCreateInfoKHR-imageSharingMode-01278</code>: more than one family). The create-info test fails.</p></details></li><li><p><code>info.pQueueFamilyIndices</code> points into <code>desc</code>. What must therefore outlive the create call?</p><details><summary>The answer</summary><p>The description: the create-info holds a pointer to its list, not a copy (the header says so).</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>sType</code> <code>VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR</code>; the family count cast to <code>uint32_t</code>.</p>
 <p><strong>Write</strong> <code>MakeSwapchainCreateInfo</code>, in <code>Swapchain.cpp</code>.</p>
@@ -1460,9 +1471,14 @@ Result&lt;Semaphore&gt; SemaphoreBuilder::Build(const Device&amp; device) const
 <div class="bite" id="step-15" data-title="Step 15 · The swapchain, made">
 <h3><span class="num">Step 15</span>The swapchain, made</h3>
 <div class="bite-meta"><span class="chip think">think it through</span><code>static Core::Result&lt;Swapchain&gt; Create(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, const Surface&amp; surface, const SwapchainDesc&amp; desc);   ~Swapchain();   VkFormat ColorFormat() const noexcept;   VkFormat DepthFormat() const noexcept;   VkExtent2D Extent() const noexcept;   uint32_t ImageCount() const noexcept;   Result&lt;void&gt; Build(VkExtent2D extent, VkSwapchainKHR old);   Core::Result&lt;Swapchain&gt; Build(const Devices::Device&amp; device, GpuMemory::MemoryAllocator&amp; allocator, const Surface&amp; surface) const;</code></div>
-<p><code>Create</code> makes everything a frame needs: the swapchain from Steps 12 and 13, a view of each of its images with a
-render-finished semaphore for each, a depth image its size, and the frame slots of Step 4. It does that through the
-private <code>Build</code>, which <code>Recreate</code> (Step 18) calls again. With the log captured:</p>
+<p><code>Create</code> makes everything a frame needs:</p>
+<ul>
+<li>the swapchain from Steps 12 and 13;</li>
+<li>a view of each of its images, with a render-finished semaphore for each;</li>
+<li>a depth image its size;</li>
+<li>the frame slots of Step 4.</li>
+</ul>
+<p>It does that through the private <code>Build</code>, which <code>Recreate</code> (Step 18) calls again. With the log captured:</p>
 <pre><code>Swapchain sc = SwapchainBuilder().SetExtent(160u, 120u).AddUsage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT)
                    .Build(device, allocator, surface).Value();
     // log: Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images
@@ -1473,8 +1489,8 @@ makes the depth image and, once, the slots, then logs what it made. Each failure
 is found; a minimised window is returned unlogged.</p>
 <p>Further cases: asked for <code>R16G16B16A16_SFLOAT</code>, MAILBOX and 2 images without depth, the log has two warnings,
 "Present mode VK_PRESENT_MODE_MAILBOX_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR" and "Format
-VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB", then "Swapchain created: 304 x 201,
-VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images", and <code>DepthFormat()</code> is <code>VK_FORMAT_UNDEFINED</code>.</p>
+VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB". Then "Swapchain created: 304 x 201,
+VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images" follows, and <code>DepthFormat()</code> is <code>VK_FORMAT_UNDEFINED</code>.</p>
 <p>The pieces, each from an earlier lesson:</p>
 <ul>
 <li><code>Image::Wrap</code> (<a href="26-images-and-layouts.html#step-20">Lesson 26, Step 20</a>) wraps each swapchain image with a view, and never destroys
@@ -1483,7 +1499,7 @@ VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images", and <code>DepthFor
   render depth into, or <code>NotSupported</code>, unlogged; <code>Image::Create</code> (<a href="26-images-and-layouts.html#step-19">Lesson 26, Step 19</a>) makes it.</li>
 <li>A slot: <code>CommandPool::Create</code> (<a href="15-buffers-and-staging.html#step-13">Lesson 15, Step 13</a>) with <code>VK_COMMAND_POOL_CREATE_TRANSIENT_BIT</code>,
   <code>AllocatePrimary</code> (its error is <code>FRG_CHECK</code>'s, unlogged), a <code>Semaphore</code>, and a fence made signalled
-  (<a href="15-buffers-and-staging.html#step-12">Lesson 15, Step 12</a>), so the first wait on each slot returns at once.</li>
+  (<a href="15-buffers-and-staging.html#step-12">Lesson 15, Step 12</a>). So the first wait on each slot returns at once.</li>
 <li>An error a callee has logged is returned with a frame added (<code>Context</code>, <a href="10-error-handling.html#step-15">Lesson 10, Step 15</a>);
   one nothing has logged yet is logged here, at Error.</li>
 </ul>
@@ -1498,13 +1514,13 @@ VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images", and <code>DepthFor
 <li>No old swapchain passed also passes every test here (renders/mutations.out), but only because this driver returned
   success where the specification says the create must fail with <code>VK_ERROR_NATIVE_WINDOW_IN_USE_KHR</code> (Step 8). A driver that
   follows the specification fails it.</li>
-<li>The log: a Warning per fallback (the first mode asked for and the one got; the format asked for and the one got),
-  then at Info <code>"Swapchain created: "</code> or <code>"Swapchain recreated: "</code> with <code>DescribeSwapchain</code> of the plan, its count
-  Vulkan's. No test reads the log, so what is logged and how often (the warnings, the Info line, each failure once, a
-  minimised window not at all) is checked only by reading it: a <code>WindowMinimized</code> logged as a failure passes every test
-  (renders/mutations.out).</li>
+<li>The log: a Warning per fallback (the first mode asked for and the one got; the format asked for and the one got).
+  Then at Info <code>"Swapchain created: "</code> or <code>"Swapchain recreated: "</code> with <code>DescribeSwapchain</code> of the plan, its count
+  Vulkan's. No test reads the log, so what is logged and how often is checked only by reading it: the warnings, the
+  Info line, each failure once, a minimised window not at all. A <code>WindowMinimized</code> logged as a failure passes every
+  test (renders/mutations.out).</li>
 <li>The deleter calls <code>vkDestroySwapchainKHR</code> with the device. The destructor waits for the device to go idle when it
-  has a swapchain, the result ignored; every test waits for the device itself first, so a missing wait passes them
+  has a swapchain, the result ignored. Every test waits for the device itself first, so a missing wait passes them
   all: checked only by reading it.</li>
 <li>The slots are made only while there are fewer than <code>framesInFlight</code> (at least 1); made again at every <code>Build</code>, every
   test still passes: checked only by reading it.</li>
@@ -1741,9 +1757,9 @@ and <code>DEPTH_STENCIL_ATTACHMENT_OPTIMAL</code> when that aspect has stencil, 
   (or <code>VK_NULL_HANDLE</code> for both), the extent, the image's index and the slot's. The slot does not move here.</li>
 </ul>
 <p><strong>Write</strong> <code>BeginFrame</code>, in <code>Swapchain.cpp</code>.</p>
-<details><summary>Need a reminder? An array of two, one or two used</summary><p><code>int pair[2]{};</code> makes an array of two <code>int</code>s, both 0. An array's name is a pointer to its first element, so a
+<details><summary>Need a reminder? An array of two, one or two used</summary><p><code>int pair[2]{};</code> makes an array of two <code>int</code>s, both 0. An array's name is a pointer to its first element. So a
 structure that takes a count and a pointer, as <code>VkDependencyInfo</code> takes its image barriers, can be given the array and
-1 or 2: it reads that many from the start.</p></details>
+1 or 2. It reads that many from the start.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Which of the slot's things may be touched only after its fence has been waited on?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>If the acquire fails, what must still be true of the slot's fence for the next frame on this slot?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>Which half of each barrier does the table already get right?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>Result&lt;FrameContext&gt; Swapchain::BeginFrame()
 {
     FrameResources&amp; f = frames_[frameIndex_];
@@ -1933,10 +1949,10 @@ with its wait taken out:</p>
   validation: VUID-vkDestroyImage-image-01000, in vkDestroyImage()
   validation: VUID-vkDestroySemaphore-semaphore-05149, in vkDestroySemaphore()
   validation: VUID-vkDestroySwapchainKHR-swapchain-01282, in vkDestroySwapchainKHR()</code></pre>
-<p>Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on), and the
-layer reported the old depth image (01000), the old semaphores
-(05149) and the old swapchain's images (01282) destroyed while work that uses them may still run.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why is waiting for the whole device "the usual way", and not a guaranteed one?</p><details><summary>The answer</summary><p>Idle is defined by fences, and a present signals none: the Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.</p></details></li><li><p>The test is called "Recreate gives a swapchain of the new size". What does it check of the size?</p><details><summary>The answer</summary><p>Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. A window keeps its own size, as the trace shows.</p></details></li></ol></div>
+<p>Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on). The
+layer reported the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282)
+destroyed while work that uses them may still run.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why is waiting for the whole device "the usual way", and not a guaranteed one?</p><details><summary>The answer</summary><p>Idle is defined by fences, and a present signals none. The Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.</p></details></li><li><p>The test is called "Recreate gives a swapchain of the new size". What does it check of the size?</p><details><summary>The answer</summary><p>Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. A window keeps its own size, as the trace shows.</p></details></li></ol></div>
 <p><strong>Also required.</strong> The handle to replace is <code>swapchain_.Get()</code>.</p>
 <p><strong>Write</strong> <code>Recreate</code>, in <code>Swapchain.cpp</code>.</p>
 <details><summary>Compare with mine</summary><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>Result&lt;void&gt; Swapchain::Recreate(VkExtent2D newExtent)
@@ -1952,7 +1968,7 @@ layer reported the old depth image (01000), the old semaphores
 <div class="bite" id="step-19" data-title="Step 19 · The swapchain&#x27;s handle and images">
 <h3><span class="num">Step 19</span>The swapchain's handle and images</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>VkSwapchainKHR Handle() const noexcept;   std::span&lt;const Resources::Image&gt; Images() const noexcept;</code></div>
-<p>Two accessors, for code that acquires and presents on its own: the framework of <a href="37-frame-pacing.html">Lesson 37</a> keeps one frame
+<p>Two accessors, for code that acquires and presents on its own. The framework of <a href="37-frame-pacing.html">Lesson 37</a> keeps one frame
 in flight and records its frames its own way, with its own calls to <code>vkAcquireNextImageKHR</code> and <code>vkQueuePresentKHR</code>.</p>
 <pre><code>VkSwapchainKHR handle = sc.Handle();              // the swapchain sc owns now
 std::span&lt;const Image&gt; images = sc.Images();      // 3, in vkGetSwapchainImagesKHR's order, each borrowed
@@ -2024,8 +2040,8 @@ say so.</p>
 <p>DONE_WHEN_MUTATIONS</p>
 <div class="box"><span class="box-title">At work</span><p>A renderer's frame loop is this lesson's, with more in the frame: the same acquire, an image-available semaphore and a
 fence per slot, a render-finished semaphore per image, the same three barriers. Debug builds usually run with the
-validation layer, and its synchronization part belongs in the build that tests the renderer: in Steps 5 and 6 no
-Vulkan call returned an error, and the layer's messages were the only sign. Swapchain recreation is tested by resizing
+validation layer. Its synchronization part belongs in the build that tests the renderer: in Steps 5 and 6 no Vulkan
+call returned an error, and the layer's messages were the only sign. Swapchain recreation is tested by resizing
 and minimising a real window in a loop, on more than one driver: this machine's said "success" after a resize
 (Step 8), and another's may say out of date.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-20">Mark this step done</button></div>
@@ -2033,7 +2049,7 @@ and minimising a real window in a loop, on more than one driver: this machine's 
 
 <h2 id="sec-going-deeper">Going deeper</h2>
 <details><summary>Present fences, and present modes changed without recreating</summary><p><code>VK_EXT_swapchain_maintenance1</code> (and its later KHR version) adds a fence to <code>vkQueuePresentKHR</code>
-(<code>VkSwapchainPresentFenceInfoEXT</code>), signalled when the present has finished with its semaphores: with it, the
+(<code>VkSwapchainPresentFenceInfoEXT</code>), signalled when the present has finished with its semaphores. With it, the
 render-finished semaphore could be kept per slot after all, and freed exactly. The same extension lets a swapchain made
 with several present modes (<code>VkSwapchainPresentModesCreateInfoEXT</code>, the structure the create-info test chains) switch
 between them at a present, without recreating. FRG uses neither. <code>AddExtensionStruct</code> chains the create-time
@@ -2041,7 +2057,7 @@ structure; the present fence and the mode chosen at each present go on <code>VkP
 itself, so a renderer using them changes <code>EndFrame</code>.</p></details>
 <details><summary>Why the default is 3 images and 2 frames in flight</summary><p>With FIFO, one image is on the screen and one waits for the next refresh; a third lets the program draw while both
 are taken, so the GPU does not wait for the screen. Two frames in flight let the CPU record frame k + 1 while the GPU
-draws frame k; a third would let the CPU run further ahead, and make what is shown one frame older still. The
+draws frame k. A third would let the CPU run further ahead, and make what is shown one frame older still. The
 window here allows from 1 image, so the swapchain got the 3 it asked for.</p></details>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>

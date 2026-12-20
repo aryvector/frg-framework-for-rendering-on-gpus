@@ -15,11 +15,11 @@ hint, say which component is in the first byte of a `B8G8R8A8_UNORM` texel.
 # Before you start
 
 @outcome
-What a device can do with a format, asked before an image is made of it: the format's features, what each usage of an
-image needs of them, and the limits of one kind of image. The framework gains `FormatSupport.hpp`'s eight functions,
-ending in one call that says whether an image can be made, and if not, every reason. 9 tests, 5 of which need a GPU.
+What a device can do with a format, asked before an image is made of it: the format's features, what each usage needs
+of them, and the limits of one kind of image. The framework gains `FormatSupport.hpp`'s eight functions, ending in one
+call that says whether an image can be made, and if not, every reason. 9 tests, 5 of which need a GPU.
 
-**Time:** about two hours: ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading with measurements, then four steps, each checked.
 
 @figure route
 
@@ -32,9 +32,9 @@ ending in one call that says whether an image can be made, and if not, every rea
 Lesson 49 read a format's bytes as if every device could hold them. Whether a device can make an image of a format,
 sample it, draw into it or put it in a buffer is the device's to say, format by format.
 
-It answers in three places, because an image's memory comes in two arrangements, and a buffer is the third: a vertex
-buffer, which a draw reads its vertices from ([Lesson 21](lesson:21), Step 26), or a texel buffer, a buffer a shader
-reads as texels ([Lesson 31](lesson:31), Step 1). An image's *tiling* is how its texels lie in memory.
+It answers in three places, because an image's memory comes in two arrangements, and a buffer is the third. The buffer
+is a vertex buffer, which a draw reads its vertices from ([Lesson 21](lesson:21), Step 26), or a texel buffer, which a
+shader reads as texels ([Lesson 31](lesson:31), Step 1). An image's *tiling* is how its texels lie in memory.
 `VK_IMAGE_TILING_LINEAR` is rows one after another, which the CPU can address: texel (x, y) of a 4-byte format sits at
 y times the row's bytes, plus 4x. `VK_IMAGE_TILING_OPTIMAL` is the driver's own arrangement, which only the GPU reads,
 and it is `ImageDesc`'s default ([Lesson 26](lesson:26), Step 16).
@@ -66,7 +66,7 @@ specification's "Format Feature Dependent Usage Flags" table says which, and the
 Two of these usages are taught later, so here is the minimum. A *storage* image is read and written by a shader at
 whole-texel coordinates, with no sampler ([Lesson 56](lesson:56)). An *input attachment* is read by a fragment shader
 at its own pixel, from an attachment drawn earlier in the same render pass ([Lesson 67](lesson:67)); it is the one
-usage with a choice of features. A third is in [Lesson 45](lesson:45), Step 6's Deeper box: a *transient*
+usage with a choice of features. A third is in [Lesson 45](lesson:45), Step 6's Deeper box. A *transient*
 attachment is meant for contents that last only while it is drawn, so a GPU that draws in tiles may never give it
 memory of its own. It needs no feature of its own.
 
@@ -147,8 +147,8 @@ compressed, this GPU has the BC [[family]] and no other, which the rule allows.
 
 @details Deeper: the compressed formats' rule in full
 A device gives `SAMPLED_IMAGE`, `BLIT_SRC` and `SAMPLED_IMAGE_FILTER_LINEAR`, with optimal tiling, to every format of
-at least one [[family]]: BC, ETC2 and EAC, or ASTC's LDR formats (its 28 UNORM and SRGB ones; the 14 SFLOAT ones, ASTC
-HDR, are not required). The PVRTC formats are an extension's (`VK_IMG_format_pvrtc`), and none of them is here.
+at least one [[family]]: BC, ETC2 and EAC, or ASTC's LDR formats, its 28 UNORM and SRGB ones. The 14 SFLOAT ones, ASTC
+HDR, are not required. The PVRTC formats are an extension's (`VK_IMG_format_pvrtc`), and none of them is here.
 @end
 
 @details Deeper: the depth formats' buffers on another GPU
@@ -169,8 +169,8 @@ the bytes. Seven kinds of image, six the device can make and one it cannot, besi
 @terminal renders/make.out 45-58
 
 The limits differ by kind. A 2D image of `R8G8B8A8_UNORM` may have 4 samples (`0x5` is the bits for 1 and 4). A
-cube-compatible, a linear or a 3D one may have only one. A 3D image has one layer. A kind the device cannot make at all
-is `VK_ERROR_FORMAT_NOT_SUPPORTED`, the last lines. The byte limit, `maxResourceSize`, is not checked before
+cube-compatible, a linear or a 3D one may have only one. A 3D image has one layer. A kind the device cannot make is
+`VK_ERROR_FORMAT_NOT_SUPPORTED`, the last lines. The byte limit, `maxResourceSize`, is not checked before
 `vkCreateImage`: no query gives an image's size in bytes to compare with it, and past it "vkCreateImage must fail and
 return VK_ERROR_OUT_OF_DEVICE_MEMORY", says the specification.
 
@@ -200,19 +200,19 @@ layer on. The layer's version is the run's first line:
 
 @terminal renders/make.out 1-1
 
-The run is set up as the tests set theirs up: their messenger's callback, the function the layer calls with each message
-(Lesson 10, Step 9), answers `VK_TRUE`, which tells the layer to stop a call it reports. Beside each image, what this
-lesson's `CheckImageSupport` (Step 11) says of the same description. Then the storage rule at a view:
+The run is set up as the tests are. Their messenger has a callback, the function the layer calls with each message
+(Lesson 10, Step 9). It answers `VK_TRUE`, which tells the layer to stop a call it reports. Beside each image, what
+this lesson's `CheckImageSupport` (Step 11) says of the same description. Then the storage rule at a view:
 
 @terminal renders/make.out 60-82
 
 For each of the four images, `vkCreateImage` returned `VK_ERROR_VALIDATION_FAILED`: the layer reported the call and,
 because the callback answered `VK_TRUE`, stopped it. For a usage the format cannot serve, layer 1.4.357 reported
-02251, "Each of the following values (as described in Image Creation Limits) must not be undefined": the device has
+02251, "Each of the following values (as described in Image Creation Limits) must not be undefined". The device has
 no such kind of image, so its limits are undefined. The last two entries are a storage image the device can make, with
-`VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT` (a view may use another format of the same size): its view in `R8G8B8A8_SRGB`
-broke the table's own rule, 02275. The first entry's two answers differ on purpose: the layer reports that the device
-has no such kind of image (02251), while `CheckImageSupport` asks the features first (Step 11) and names the usage the
+`VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT` (a view may use another format of the same size). Its view in `R8G8B8A8_SRGB`
+broke the table's own rule, 02275. The first entry's two answers differ on purpose. The layer reports that the device
+has no such kind of image (02251). `CheckImageSupport` asks the features first (Step 11) and names the usage the
 format lacks (02275).
 
 Without the layer, or with FRG's own messenger, whose callback answers `VK_FALSE` ([Lesson 10](lesson:10#step-24),
@@ -228,9 +228,12 @@ what a driver does with it was not measured. So the framework asks first, and gi
 | `frg/src/Formats/FormatSupport.cpp` (new) | the eight functions of `FormatSupport.hpp` | 8 to 11 |
 
 `FormatSupport.hpp` is given, with its two structures, `FormatFeatures` and `ImageLimits`, in `namespace FRG::Formats`.
-The new file starts as `frg/src/README.md` shows: the module's `Pch.hpp`, the file's own header and the headers it uses,
-a `using namespace` line for `FRG::Core` (for `Result`, `Error` and `NameOf`) and one for `FRG::Resources` (for
-`ImageDesc`), then its definitions inside `namespace FRG::Formats`.
+The new file starts as `frg/src/README.md` shows:
+
+- the module's `Pch.hpp`, the file's own header and the headers it uses;
+- a `using namespace` line for `FRG::Core` (for `Result`, `Error` and `NameOf`) and one for `FRG::Resources` (for
+  `ImageDesc`);
+- then its definitions inside `namespace FRG::Formats`.
 
 Run `TestEngine.bat 50` from the `frg` folder before writing anything. All 9 tests wait, for eight functions:
 
@@ -333,9 +336,9 @@ feature; `INPUT_ATTACHMENT` and `TRANSIENT_ATTACHMENT` add nothing. `ImageFormat
 `desc.tiling` and returns one sentence per usage they cannot serve, in the order of the usage bits; empty is none.
 
 Each sentence is the usage without `VK_IMAGE_USAGE_` and `_BIT`, ` usage needs the format feature `, the feature by
-`FormatFeatureNames`, `, which `, the format by `NameOf` (`Core/VkNames.hpp`, given: it names any `VkFormat`), ` with `,
-the tiling (`OPTIMAL`, `LINEAR` or `another`), ` tiling does not have (`, the VUID of Step 2's figure, and `)`. Further
-cases:
+`FormatFeatureNames`, `, which `, and the format by `NameOf` (`Core/VkNames.hpp`, given: it names any `VkFormat`).
+Then come ` with `, the tiling (`OPTIMAL`, `LINEAR` or `another`), ` tiling does not have (`, the VUID of Step 2's
+figure, and `)`. Further cases:
 
 | The image, and the format's features | `problems` |
 |---|---|
@@ -403,10 +406,15 @@ Result<ImageLimits> none = QueryImageLimits(physical, desc);
 image is `NotSupported`, with the sentence above. `ImageLimitProblems` returns one sentence per value past its limit,
 in the order below, then the samples; equal to a limit is allowed.
 
-The refusal names the type (`1D`, `2D`, `3D`, or `unknown`), the tiling as in Step 9, the usage as Vulkan 1.0's eight
-usage bits by name, lowest first, joined by `" | "` (as Step 8 names features, `none` for none), and the flags as `0x`
-and hexadecimal. Further cases, with the test's limits: `maxExtent` 64 x 32 x 1, 7 levels, 4 [[layers]], samples 1
-or 4:
+The refusal names:
+
+- the type (`1D`, `2D`, `3D`, or `unknown`);
+- the tiling as in Step 9;
+- the usage as Vulkan 1.0's eight usage bits by name, lowest first, joined by `" | "` (as Step 8 names features,
+  `none` for none);
+- the flags as `0x` and hexadecimal.
+
+Further cases, with the test's limits: `maxExtent` 64 x 32 x 1, 7 levels, 4 [[layers]], samples 1 or 4:
 
 | The image | `problems` |
 |---|---|
@@ -462,7 +470,7 @@ change?
 ## Step 11 · One question: can this image be made? {think sim=11} `Core::Result<void> CheckImageSupport(VkPhysicalDevice physical, const Resources::ImageDesc& desc);`
 
 `CheckImageSupport` answers one question before `vkCreateImage` is asked: can this device make this image? It puts
-Steps 8 to 10 together, and gives every reason at once, as [Lesson 48](lesson:48), Step 12's `ImageView::Create` does
+Steps 8 to 10 together, and gives every reason at once. [Lesson 48](lesson:48), Step 12's `ImageView::Create` does so
 with its rules: `the image view 'name' breaks 2 rules:`, then each rule on a line of its own, after two spaces.
 
 ```
@@ -551,17 +559,19 @@ why, when the validation layer is not installed.
 @details Deeper: how the tests themselves were tested
 43 wrong versions of the reference engine's code for this lesson were run, each with one mistake against a rule of
 Steps 8 to 11, through `TestEngine.bat 50` (`renders/mutations.py`, `renders/mutations.out`). 40 of them fail at least
-one of the 9 tests. 3 pass all 9, and the steps say so where they belong: a `QueryImageLimits` that reports another
-failed call as `NotSupported`, and one that logs its refusal (Step 10), and a `CheckImageSupport` that takes a failed
-query as a reason (Step 11).
+one of the 9 tests. 3 pass all 9, and the steps say so where they belong:
+
+- a `QueryImageLimits` that reports another failed call as `NotSupported`, and one that logs its refusal (Step 10);
+- a `CheckImageSupport` that takes a failed query as a reason (Step 11).
 @end
 
 @box At work
-Ask before you make: an engine that loads a texture in a format the device may lack, or makes a render target of one,
-calls `CheckImageSupport` first and picks another format, from a list in order of preference, when it says no, as
-Lesson 10's `FindSupportedFormat` does for depth. A test that needs a format asks the same way, and skips rather than
-fails when the device does not have it: the device lacks the format, which is no fault, and the test has nothing to
-check. Lesson 52 is about that choice.
+Ask before you make. An engine that loads a texture in a format the device may lack, or makes a render target of one,
+calls `CheckImageSupport` first. When it says no, the engine picks another format from a list in order of preference,
+as Lesson 10's `FindSupportedFormat` does for depth. A test that needs a format asks the same way. When the device
+does not have it, the test skips rather than fails, since a missing format is no fault and the test has nothing to
+check.
+Lesson 52 is about that choice.
 @end
 
 # Going deeper

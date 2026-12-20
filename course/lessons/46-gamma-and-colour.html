@@ -115,10 +115,10 @@ inline VkRenderingAttachmentInfo WindowAttachment(VkImageView samples, VkImageVi
 <p>Why the number a shader writes is not the amount of light the screen gives, and what to do about it. Worked out in
 numbers: what a stored 0.5 means, the sRGB curve beside its 2.2 shortcut, how the curve spends its 256 numbers, mixing
 colours as numbers and as light. Measured on the course's GPU: what an <code>_SRGB</code> image does when it is cleared, blended
-and copied out, and the lesson's picture beside wrong ones; and, in a browser, what it does to a picture it scales.
-Then you work the curve with numbers, and write the shader yourself, the curve and a mix done as light, with no lines
-given, until the eight checks in <code>shader-specs/lesson46.spec</code> pass.</p>
-<p><strong>Time:</strong> about an hour and a quarter: ten minutes of warm-up, thirty of reading with measurements, then five
+and copied out, and the lesson's picture beside wrong ones. Measured in a browser: what it does to a picture it
+scales. Then you work the curve with numbers, and write the shader yourself, the curve and a mix done as light, with
+no lines given, until the eight checks in <code>shader-specs/lesson46.spec</code> pass.</p>
+<p><strong>Time:</strong> about an hour and a quarter. Ten minutes of warm-up, thirty of reading with measurements, then five
 questions and one shader of your own, with no lines given.</p>
 <div class="fig"><!-- diagram:l46-route -->
 <svg viewBox="0 0 760 92" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -267,8 +267,8 @@ course measured; what is measured is that it is where the curve puts them.</p>
 <h3><span class="num">Step 4</span>Mixing numbers and mixing light</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Blending (Lesson 44, Step 2), filtering a texture (Lesson 28, Step 1), averaging samples (Lesson 45, Step 5): each is a
-mix of colours, and it is the light that mixes (Step 6's stripes show it). A mix done on the stored numbers is a
-different answer:</p>
+mix of colours. It is the light that mixes (Step 6's stripes show it). A mix done on the stored numbers is a different
+answer:</p>
 <pre><code>  1,000,000 random mixes of two stored numbers, as numbers minus as light: from -73 to 0
   red and green half and half: as numbers 128 128 0, as light 188 188 0</code></pre>
 <div class="fig"><!-- diagram:l46-mix -->
@@ -299,8 +299,8 @@ edges. To see it, an <code>_SRGB</code> image and an <code>R8G8B8A8_UNORM</code>
 <li>cleared to black, then drawn over with white at alpha 0.5, blended with <code>AlphaBlend</code> (Lesson 21, Step 12).</li>
 </ul>
 <p>Then each image was read twice. "stored" is its bytes, copied out as they are. "blitted" is the bytes of a copy made
-by a blit: <code>vkCmdBlitImage</code> copies one image into another and converts each pixel from the one format to the other on
-the way, here into an <code>_UNORM</code> image.</p>
+by a blit: <code>vkCmdBlitImage</code> copies one image into another, here an <code>_UNORM</code> one. On the way it converts each pixel
+from the one format to the other.</p>
 <p>It ran on the course's software GPU, Mesa's lavapipe on Windows 11, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, with the
 maintainer's reference engine (not in your copy) and the validation layer 1.4.357 on, which reported no error (the
 last line); no other GPU was measured:</p>
@@ -345,7 +345,7 @@ under 127.5, and stores 127; 127 decodes to 54.12 of 255, so the blit gives 54, 
 <details><summary>Deeper: sampling, the swapchain and alpha, not measured here</summary><p>Reading goes the same way. A texture of an <code>_SRGB</code> format is decoded when it is sampled, by the Vulkan specification
 (1.4.357, "Image Reads": "sRGB to linear conversion is performed on the converted (R,G,B) components"); sampling was
 not measured here. By the same rules, that is what an <code>_SRGB</code> swapchain format does on write (Lesson 36, Step 2: the
-course's GPU offered its window two formats, the <code>_SRGB</code> one first): the shader writes light, and the screen gets
+course's GPU offered its window two formats, the <code>_SRGB</code> one first). The shader writes light, and the screen gets
 numbers. A swapchain image was not measured here. Alpha is never encoded: the specification (1.4.357, "Blending")
 says "The value of A is never sRGB encoded". Every alpha stored here is 255, the number 1, which the curve leaves as
 it is, so this measurement cannot show it.</p></details>
@@ -356,11 +356,10 @@ it is, so this measurement cannot show it.</p></details>
 <h3><span class="num">Step 6</span>Looking at the picture</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>This lesson's picture (Step 7 shows it; it is also at the top of the page) has black and white stripes a pixel wide
-beside a solid grey: at its own size, the stripes give half the light, and the grey that matches them is 188, not 128.
+beside a solid grey. At its own size, the stripes give half the light, and the grey that matches them is 188, not 128.
 A browser that smooths the picture mixes the stripes' numbers, not their light. Measured in Microsoft Edge 158 (a
-Chromium browser) on Windows 11, run by a script with no window and no screen: the script sets how many device pixels
-each page pixel gets, one (DPR 1) or two (DPR 2), and reads the pixels Edge draws, on a plain page and on this
-lesson's page:</p>
+Chromium browser) on Windows 11, run by a script with no window and no screen: the script gives each page pixel one
+device pixel (DPR 1) or two (DPR 2). It reads the pixels Edge draws, on a plain page and on this lesson's page:</p>
 <pre><code>== the lesson's picture in Microsoft Edge (Edg/158.0.4370.61), headless: the second band, stripes and solid
   shown on                 DPR   width  stripes   light   solid
   a plain page, own size     1  512 px  0 255     0.500   188
@@ -372,8 +371,8 @@ lesson's page:</p>
   (DPR: device pixels for each page pixel; width: in page pixels, with this page's
    1-pixel border; light: the mean light of the stripes, decoded)</code></pre>
 <p>On a plain page, shown at half size, the stripes become 127, the number half way, 0.212 of the light: darker than the
-solid beside them. A plain page smooths the picture even at its own size when there are two device pixels for each
-page pixel, as on a high-density screen: the stripes become 63 and 191, 0.285 of the light instead of 0.5. This page
+solid beside them. A plain page smooths the picture even at its own size when each page pixel gets two device pixels,
+as on a high-density screen. There the stripes become 63 and 191, 0.285 of the light instead of 0.5. This page
 draws its pictures pixel by pixel (<code>image-rendering: pixelated</code>), which mixes nothing: shrunk on a narrow screen, the
 stripes only become uneven in width, still black and white (0.505 of the light). So look at the picture here, from a
 little way off, and the stripes and the 188 beside them should look about the same. Whether they do on your screen
@@ -428,10 +427,10 @@ read.</p>
 </svg></div>
 <figure class="render"><img src="images/46-right.png" width="512" height="256" alt="The lesson&#x27;s picture, top to bottom: a grey ramp from black to white; fine black and white stripes on the left third, a light grey in the middle third, a darker grey on the right third; red to green through a bright yellow; red to green through a dark olive."><figcaption>The lesson's picture, top to bottom: a grey ramp from black to white; fine black and white stripes on the left third, a light grey in the middle third, a darker grey on the right third; red to green through a bright yellow; red to green through a dark olive.</figcaption></figure>
 <p>Each picture here, and each pixel read from one, was drawn with <code>shadertool</code> on the same GPU as Step 5. The checks read
-seven pixels, each where the 7 pixels from 3 above to 3 below are one colour (a <code>*</code> would mark one that is not): the
-first column of the ramp, near black and at its middle; two neighbouring columns of the stripes, the middle third of
-band 1, and the middle of band 2. At each, the lesson's picture and four wrong ones: no encoding at all, the 2.2
-shortcut, the curve without its straight line near black ("no line"), and red and green mixed as numbers:</p>
+seven pixels, each where the 7 pixels from 3 above to 3 below are one colour (a <code>*</code> would mark one that is not). They
+are the first column of the ramp, near black and at its middle; two neighbouring columns of the stripes, the middle
+third of band 1, and the middle of band 2. At each, the lesson's picture and four wrong ones: no encoding at all, the
+2.2 shortcut, the curve without its straight line near black ("no line"), and red and green mixed as numbers.</p>
 <pre><code>== the pixels the checks read (rgb), from the lesson's shader and from each wrong one
    (a "*" after a pixel would mean the 7 pixels from 3 above to 3 below differ)
   pixel       right             not encoded    pow 1 / 2.2        no line  mixed numbers
@@ -442,9 +441,9 @@ shortcut, the curve without its straight line near black ("no line"), and red an
   ( 85,  96)  255 255 255      255 255 255    255 255 255    255 255 255    255 255 255
   (256,  96)  188 188 188      128 128 128    186 186 186    188 188 188    188 188 188
   (256, 160)  187 188  35      127 128  26    186 186  37    187 188  35    127 128  26</code></pre>
-<p>How many pixels each wrong picture changes, of the 131,072, and three more: "no Decode", with <code>Decode</code> returning its
-number as it is, and the stripes worked out from the column's position without rounding it down ("no floor") or two
-pixels wide:</p>
+<p>How many pixels each wrong picture changes, of the 131,072, and three more. They are "no Decode", with <code>Decode</code>
+returning its number as it is, and the stripes worked out from the column's position without rounding it down ("no
+floor") or two pixels wide.</p>
 <pre><code>== pixels of each wrong picture that differ from the lesson's, of 131,072
                        pixels  by at most  in the bands, 0 at the top (how many columns)
   not encoded           76288          74  0 (510), 1 (170), 2 (512)
@@ -481,9 +480,9 @@ deeper).</p>
 against the maintainer's reference engine with MSVC 19.51 and runs it on the GPU: Step 5, <code>gpu.out</code>. <code>measure46.py</code>
 works out the curve in numpy, draws the lesson's picture and the wrong ones with <code>shadertool</code>, runs the checks on each,
 and opens the picture in Edge (through <code>edge46.mjs</code>): <code>make.out</code>. <code>turn/variants.py</code> makes each mistake Step 11's
-answer lists, one at a time, and runs the checks on it; <code>turn/questions.py</code> works Step 10's answers; <code>turn/f32.py</code>
-works Step 11's float notes; <code>commands.py</code> types the page's two commands as printed, compares <code>mine.png</code> with the
-checks' own picture and reads the compiled answer: <code>commands.out</code>. Each script that runs <code>shadertool</code> records that
+answer lists, one at a time, and runs the checks on it. <code>turn/questions.py</code> works Step 10's answers, and <code>turn/f32.py</code>
+Step 11's float notes. <code>commands.py</code> types the page's two commands as printed, compares <code>mine.png</code> with the checks'
+own picture and reads the compiled answer: <code>commands.out</code>. Each script that runs <code>shadertool</code> records that
 every run had the validation layer (Lesson 10, Step 5: the layer that checks every call against Vulkan's rules). A
 render with <code>--strict</code> exits with an error on any validation error; a run with <code>--check</code> counts a validation error as
 one more failing check, so its total would not read "of 8". Every render of <code>measure46.py</code> and <code>turn/variants.py</code> was
@@ -501,7 +500,7 @@ printed, reported no validation error. <code>make.out</code>'s sections "the val
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p><strong>Draw the lesson's picture, Step 7's four bands; Step 9 has the maths of each.</strong> The checks draw <code>shadertool</code>'s
 <span class="no-term">quad</span>, the flat square that fills the picture, 512 by 256, read the seven pixels of Step 7, and look for <code>pow</code> in
-the compiled shader; Step 12 has the command that runs them. To look at your own picture exactly as the checks see it,
+the compiled shader. Step 12 has the command that runs them. To look at your own picture exactly as the checks see it,
 write it to a file and open <code>mine.png</code>:</p>
 <pre><code>shadertool.bat --file yours.frag --headless --size 512 256 --out mine.png
 </code></pre>
@@ -597,11 +596,11 @@ band 3   mix(kRed, kGreen, x): the numbers mixed, to compare
 <li><strong>The three thirds</strong> put side by side the stripes, half the light; <code>encode(0.5)</code>, the number for half the light; and
   the number 0.5, which is not. Step 6 says how to look at them. The thirds' edges are at pixel x 170.7 and 341.3.</li>
 <li><strong>Decode first</strong>: <code>kRed</code> and <code>kGreen</code> are colours as stored, the numbers a colour picker gives. Decoded, they are
-  light, which can be mixed (Step 4). The curve leaves 0 and 1 where they are, so decoding changes nothing in red's
-  and green's own channels; it matters for every number between, such as <code>kGreen</code>'s blue, 0.2, which is light 0.033.
+  light, which can be mixed (Step 4). The curve leaves 0 and 1 where they are, so decoding changes nothing in each
+  colour's own channel. It matters for every number between, such as <code>kGreen</code>'s blue, 0.2, which is light 0.033.
   Mixed without decoding, that blue counts six times its share: band 2's middle stores a blue of 89 where 35 is right
   (Step 7's "no Decode").</li>
-<li><strong>Encode last</strong>: the mix is light, and the image is <code>_UNORM</code>: the number written is the encoded light, as in band 0.</li>
+<li><strong>Encode last</strong>: the mix is light, and the image is <code>_UNORM</code>. The number written is the encoded light, as in band 0.</li>
 <li><strong>Band 3 is kept</strong>: it shows what band 2's check rules out, the dark olive in the middle.</li>
 </ul>
 <div class="step-next"><a href="#step-10">Next: Step 10 · Work it with numbers</a><button type="button" data-step="step-9">Mark this step done</button></div>
@@ -641,7 +640,7 @@ encodes the light a second time before writing it stores 223 at the middle of th
 <div class="bite-meta"><span class="chip think">think it through</span></div>
 <div class="practice your-turn"><span class="box-title">Your turn</span><p><strong>Draw Step 9's four bands</strong>, Step 8's task, every line of Step 9's maths in GLSL. The input is the <span class="no-term">quad</span>'s
 <code>v_uv</code>, as Lesson 03, Step 7 declared it, the push-constant block is Lesson 04's (this shader reads none of its
-members), and the lesson's two colours follow; start a file with them:</p>
+members). The lesson's two colours follow. Start a file with them:</p>
 <pre><code>#version 450
 
 layout(location = 0) in vec2 v_uv;       // where on the quad: 0 to 1 across, 0 to 1 down
@@ -663,13 +662,17 @@ const vec3 kRed   = vec3(1.0, 0.0, 0.0);
 const vec3 kGreen = vec3(0.0, 1.0, 0.2);
 </code></pre>
 <p>Then write the rest yourself, and run the checks with Step 12's command.</p>
-<p><strong>Done when</strong> all eight pass: Step 7's seven pixels, which test the straight line near black, the curve against the
-shortcut, half the light, the stripes, the solid that matches them and the mix as light; and a <code>pow</code> in the compiled
-shader. Step 12 lists them.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Write the curve first, encoding and decoding, each one line: both parts worked out, and a built-in that turns "is this
-channel past the edge?" into 0 or 1 to choose between them (Lesson 04, Step 5's table has it). Then in <code>main</code>: how far
-across, which band, each band's colour, and the pixel takes the one its band names. For the stripes, start from the
-pixel's column, rounded down (<code>floor</code> and <code>mod</code>, Lesson 07, Step 2). If the middle of the ramp is 128, look at where
-the light is encoded; if the stripes are grey, at the rounding.</p></div><div class="frg-full"><pre><code>// Light to the sRGB encoding, which a page assumes for a PNG without colour chunks:
+<p><strong>Done when</strong> all eight pass:</p>
+<ul>
+<li>Step 7's seven pixels, which test the straight line near black, the curve against the shortcut, half the light, the
+  stripes, the solid that matches them and the mix as light;</li>
+<li>a <code>pow</code> in the compiled shader.</li>
+</ul>
+<p>Step 12 lists them.</p><details><summary>A hint, then the answer</summary><div class="frg-hint"><p>Write the curve first, encoding and decoding, each one line. Each line works out both parts and uses a built-in that
+turns "is this channel past the edge?" into 0 or 1 to choose between them (Lesson 04, Step 5's table has it). Then in
+<code>main</code>: how far across, which band, each band's colour, and the pixel takes the one its band names. For the stripes,
+start from the pixel's column, rounded down (<code>floor</code> and <code>mod</code>, Lesson 07, Step 2). If the middle of the ramp is 128,
+look at where the light is encoded; if the stripes are grey, at the rounding.</p></div><div class="frg-full"><pre><code>// Light to the sRGB encoding, which a page assumes for a PNG without colour chunks:
 // a straight line near black, a power curve above it.
 vec3 Encode(vec3 l) { return mix(12.92 * l, 1.055 * pow(l, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
 // And back, from a stored number to light.
@@ -691,17 +694,17 @@ void main()
 </code></pre>
 <p>Each line, and why it is written that way:</p>
 <ul>
-<li><strong><code>mix(..., ..., step(...))</code></strong>: <code>step(edge, x)</code> is 0 below the edge and 1 from it on, so the mix picks the straight
-  line below 0.0031308 and the power from it on, for each channel on its own: the curve of Step 2 in one line. At
-  0.0031308 itself Step 2 takes the line and this takes the power, where the two agree (Step 2).</li>
-<li><strong><code>vec3(1.0 / 2.4)</code></strong>: <code>pow</code> of a <code>vec3</code> wants a <code>vec3</code> exponent; <code>1.0 / 2.4</code> divides two constants, which the
-  compiler works out once: the compiled answer has no division left in it (<code>commands.out</code>). <strong><code>* (1.0 / 12.92)</code>,
+<li><strong><code>mix(..., ..., step(...))</code></strong>: <code>step(edge, x)</code> is 0 below the edge and 1 from it on. So the mix picks the straight
+  line below 0.0031308 and the power from it on, for each channel on its own. That is the curve of Step 2 in one line.
+  At 0.0031308 itself Step 2 takes the line and this takes the power, where the two agree (Step 2).</li>
+<li><strong><code>vec3(1.0 / 2.4)</code></strong>: <code>pow</code> of a <code>vec3</code> wants a <code>vec3</code> exponent. <code>1.0 / 2.4</code> divides two constants, which the
+  compiler works out once; the compiled answer has no division left in it (<code>commands.out</code>). <strong><code>* (1.0 / 12.92)</code>,
   <code>* (1.0 / 1.055)</code></strong>: multiplications by constants worked out once, and close to dividing but not the same to the
-  last bit. Worked out in float32 on the CPU (numpy; the maintainer's <code>turn/f32.py</code>, not in your copy), with the
-  constants as the compiler folds them, <code>e * (1.0 / 12.92)</code> differs from <code>e / 12.92</code> by one unit in the last place for
-  20 of the 256 stored numbers, and <code>(e + 0.055) * (1.0 / 1.055)</code> from <code>(e + 0.055) / 1.055</code> by one or two for 224 of
-  them: far below a level of 255. A division on the GPU is itself allowed 2.5 units in the last place (the precision
-  table of the Vulkan specification, 1.4.357).</li>
+  last bit. The maintainer's <code>turn/f32.py</code> (not in your copy) worked both out in float32 on the CPU, in numpy, with
+  the constants as the compiler folds them. <code>e * (1.0 / 12.92)</code> differs from <code>e / 12.92</code> by one unit in the last place
+  for 20 of the 256 stored numbers, and <code>(e + 0.055) * (1.0 / 1.055)</code> from <code>(e + 0.055) / 1.055</code> by one or two for 224
+  of them. That is far below a level of 255. A division on the GPU is itself allowed 2.5 units in the last place (the
+  precision table of the Vulkan specification, 1.4.357).</li>
 <li><strong><code>main</code></strong>: Step 9's bands, line for line; <code>int(v_uv.y * 4.0)</code> is the band, 0 to 3, and <code>floor(x * 3.0)</code> the third,
   0 to 2.</li>
 </ul>
@@ -750,11 +753,11 @@ void main()
 </table>
 <p><strong>Done when</strong> all eight pass.</p>
 <div class="box"><span class="box-title">At work</span><p>A picture that is too dark in the shadows and too strong in its colours, or a blend that goes muddy in the middle, is
-usually the curve missing once; one that looks washed out and grey is usually the curve applied twice, by a shader and
+usually the curve missing once. One that looks washed out and grey is usually the curve applied twice, by a shader and
 by an <code>_SRGB</code> image both. The test that finds either is this lesson's: draw half the light in a known way and check
-it: white drawn at alpha 0.5 over black in an <code>_SRGB</code> image reads back as 187 or 188 (light 0.5 is 187.52 of 255;
-Step 5 measured 187), and stripes a pixel wide, seen at their own size, match a solid 188 (Step 6). Textures are the
-other half of it: a colour texture is stored encoded and read through an <code>_SRGB</code> format, and a texture of data
+it. White drawn at alpha 0.5 over black in an <code>_SRGB</code> image reads back as 187 or 188 (light 0.5 is 187.52 of 255;
+Step 5 measured 187). Stripes a pixel wide, seen at their own size, match a solid 188 (Step 6). Textures are the
+other half: a colour texture is stored encoded and read through an <code>_SRGB</code> format, and a texture of data
 (normals, Lesson 33; roughness) is <code>_UNORM</code>, because its numbers are not light.</p></div>
 <div class="step-next"><span></span><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
