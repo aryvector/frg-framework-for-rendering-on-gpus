@@ -5,7 +5,7 @@
 # Vulkan device (learner's choice, 3 December 2026), Python 3.14 venv with Pillow, numpy and Markdown 3.10.
 M="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(dirname "$M")"
-TC="${FRG_TOOLCHAIN:-$REPO/work/toolchain}"
+TC="$(cygpath -u "${FRG_TOOLCHAIN:-$REPO/work/toolchain}")"
 if [ ! -x "$TC/venv/Scripts/python.exe" ]; then
     echo "maintainer/env.sh: no toolchain in $TC: run maintainer/setup.ps1 first (see maintainer/README.md)" >&2
     return 1 2>/dev/null || exit 1
