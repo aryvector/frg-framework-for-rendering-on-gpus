@@ -186,23 +186,26 @@ The apps themselves (12 November, `FRG-SPEC.md` section 6):
 Why: the learner remembers what they use again at spaced times, and fixing or catching a bug teaches more than
 reading about it.
 
-## 7. Windows only (3 December 2026)
+## 7. Windows and Linux (3 December 2026; both systems since 24 December 2026)
 
-The learner uses the course only on Windows. These rules came from the first Windows batch (W1 to W8). W8 replaced
-the earlier "commands for both systems" rules.
+The learner uses the course on Windows and on Linux. A page is written once, for Windows, and shows each reader their own
+system's commands and outputs. These rules came from the first Windows batch (W1 to W8).
 
-- W8: pages give the Windows commands and nothing for any other operating system. No lines for another system, no
-  "untested elsewhere" notes, no comparisons between systems (one system's time function against another's, process
-  files, how command lines are encoded). Say what Windows does, measured. A sentence whose only point was a
-  difference between systems goes. This holds for every file in the course, the tools and the site.
-- W1: the machine is named only as far as a passage needs: Windows 11, MSVC 19.51 (Visual Studio 2026 Build Tools),
+- W8 (changed 24 December): write the Windows command. On Linux the page's own script turns `TestEngine.bat 5` into
+  `./TestEngine.sh 5`, so never write both. An output is kept twice: `renders/X.out` and `renders/X.linux.out`, `sim/` and
+  `sim.linux/`, a fixit's `broken.txt` and `broken-linux.txt`. `lesson.py` shows each reader theirs where they differ,
+  finds the Linux lines for a cited range, and prints "check by eye" where it is unsure; `@terminal FILE A-B linux C-D`
+  names them. Where the two systems differ in what a sentence says: `{os|on Windows|on Linux}`, or `@windows ... @end`
+  and `@linux [TITLE] ... @end`. Each half says what that system does, measured there.
+- Every `.bat` in the course has its `.sh` (`course/tools/check_scripts.py`). Change both together.
+- W1: the machine is named only as far as a passage needs (Linux's is in the box at the top of each page): Windows 11, MSVC 19.51 (Visual Studio 2026 Build Tools),
   the Vulkan SDK 1.4.357, and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, Vulkan 1.4.318.
 - W3: compiler words on a page are cl's, with its C-number and "MSVC 19.51" named once nearby, from a measured run.
-  No page compares cl with another compiler. If cl does not do what a page said another compiler did, the page says
+  GCC's words for the same mistake come from `renders/gcc.out` (`maintainer/tools/linux/gccwords.py`), in that box. If cl does not do what a page said another compiler did, the page says
   what cl does, measured. A point that rested on another compiler's warning stays only if something true here backs
   it (a test, a /W4 warning you measured); otherwise the page says "checked only by reading".
-- W4: every output, count and size on a page comes from a Windows run (`renders/*.out`, `sim/`, a fixit's
-  `broken.txt`).
+- W4: every output, count and size on a page comes from a run on the system it is shown for (`renders/*.out`, `sim/`, a
+  fixit's `broken.txt`, and their Linux twins). Numbers in the prose are Windows'.
 - W5: what cannot be verified here is said plainly, once, where a claim needs it.
 - W7: a renders script that reads the maintainer's files (lesson.md, the answer, turn/, shaders/, another lesson's
   folders, `maintainer/tools`) cannot run in the learner's copy. It goes in `renders/.noship` with its reason, and
@@ -211,7 +214,7 @@ the earlier "commands for both systems" rules.
   `maintainer/tools`.
 - No validation-layer 1.3.275 comparison of any kind (17 December, from Lesson 109): the course is on 1.4.357 only.
 
-Why: the learner studies on this Windows machine and wants outputs that match what they see.
+Why: the learner wants outputs that match what they see.
 
 ## 8. One GPU: lavapipe (3 December 2026), and two exceptions (13 December 2026)
 
@@ -229,6 +232,9 @@ Why: the learner studies on this Windows machine and wants outputs that match wh
   the GPU parts were not run here.
 - A window cannot be shown during a run (12 December): the learner may be using the screen. Every window run goes
   through `maintainer/tools/heavy.py`, which runs it on a hidden desktop.
+
+- On Linux (24 December): the system's own Mesa, its lavapipe chosen with `VK_DRIVER_FILES`. Lavapipe there has external
+  memory and headless surfaces. Lessons 76 and 79, and the GPU-assisted validation of 107 (it crashes lavapipe there), run on the AMD card (Mesa's RADV driver).
 
 ## 9. Simple English
 

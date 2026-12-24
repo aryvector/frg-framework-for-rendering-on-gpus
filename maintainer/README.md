@@ -25,8 +25,9 @@ under "Set up a machine".
 | `WORKING-RULES.md` | how to work on the repo: backups, tests, git, privacy |
 | `FRG-SPEC.md` | the framework's specification (modules, Result, App, Frame, Run, apps) |
 | `setup.ps1`, `requirements.txt`, `toolchain/` | the toolchain set-up |
-| `env.sh`, `env-amd.sh` | sourced in Git Bash before every maintainer command |
+| `env.sh`, `env-amd.sh` | sourced before every maintainer command, in Git Bash on Windows and in bash on Linux |
 | `tools/` | the maintainer tools (build, ship, traces, checks, end checks); `tools/frgpaths.py` finds the repo's folders |
+| `tools/linux/` | what lets the Windows-written programs run on Linux: `sitecustomize.py` translates their `cl` and `cmd /c X.bat` commands, `gccwords.py` finds GCC's words for a message of MSVC's, `record.py` makes the Linux recordings |
 | `tools/style4/` | page scans (blockscan, leaks, shipscan, prescan, words, linkcheck), batch sweeps, cost scripts |
 | `briefs/` | the batch briefs: runbook, COORD template, writer, reviewer, runner, porter, term table, plans and the cost log |
 | `pipeline/` | the batch workflow `frg-lesson-batch.js` and its offline tests `wftests/` |
@@ -72,7 +73,10 @@ It downloads three pinned archives and checks each SHA-256: Mesa 25.2.8 (mesa-di
 `toolchain/fc-match.cpp`, and `msvc.sh` with the MSVC variables. It ends by printing the repo's folders and one font
 lookup. `-Into DIR` makes the toolchain somewhere else (for a test); `FRG_TOOLCHAIN` then points env.sh at it.
 
-Every maintainer command runs in Git Bash, from the repo root, after:
+On Linux: the packages of `course/docs/LINUX-SETUP.md`, Python, FriBiDi and the Noto Sans and DejaVu fonts from the
+system. env.sh makes the rest in `work/toolchain/` the first time.
+
+Every maintainer command runs in Git Bash, or in bash on Linux, from the repo root, after:
 
 ```
 source maintainer/env.sh
@@ -104,8 +108,11 @@ course/lessons/NN-<name>.html
   (`<your course folder>`, `MAINTAINERS`, `SCRATCH`), so a shipped file never holds this machine's folders.
 - `maintainer/tools/resim_one.py NN` records the per-step runs again; only when an engine lesson's answer changes.
 - `maintainer/tools/traces.py NN` proves every trace on the page (must end "ALL HOLD").
+- `maintainer/tools/linux/record.py NN`, on Linux in a scratch copy, records the lesson there: `renders/X.linux.out`
+  beside `X.out`, `sim.linux/` beside `sim/`. The page shows each system its own where the two differ; the text says so
+  with `{os|on Windows|on Linux}`, `@windows` and `@linux` (`reference/lessonkit/lesson.py`, its first lines).
 - The site-wide files are made in `course/` with its own tools: `make_terms.py`, `navigation.py --write`,
-  `make_reviews.py`, `make_site_index.py`, `make_docs.py`.
+  `make_reviews.py`, `make_docs.py`, `make_site_index.py` (last: it indexes the pages the others make).
 
 ## Rebuild
 
@@ -134,6 +141,8 @@ It must end with "differ 0" for every step. `--out` must be a new folder each ru
 - Self-tests: `endcheck.py --selftest work/scratch/endcheck-selftest`, `tools/linuxlines.py --selftest`,
   `tools/winport/selftest.py`, and the pipeline's `node maintainer/pipeline/wftests/wftest4.mjs
   maintainer/pipeline/frg-lesson-batch.js` (also wftest5, wftest6).
+  The first three run on Windows only: `endcheck.py`, `linuxlines.py` and `tools/winport/` are from the time the course
+  was Windows only, and report every Linux line as a leftover. Read their findings with that in mind.
 - Never run course scripts in the live course: copy it under `work/scratch/` and set `FRG_PROGRESS_DIR`
   (WORKING-RULES.md).
 

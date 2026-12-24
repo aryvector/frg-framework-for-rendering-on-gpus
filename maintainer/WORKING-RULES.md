@@ -43,7 +43,7 @@ words during the work (December 2026). The course's teaching rules are in `RULES
 ## Personal information
 
 - No real name, no personal email, no machine account name in any tracked file, page, output or picture. Outputs that
-  hold a user folder must show it as `C:\Users\you\...` or `%TEMP%`.
+  hold a user folder must show it as `C:\Users\you\...` or `%TEMP%`, and on Linux as `/home/you/...` or `/tmp`.
 - The hub installer must be built with `RUSTFLAGS=--remap-path-prefix=%USERPROFILE%=~`, or the program holds the
   account name.
 
@@ -63,7 +63,8 @@ words during the work (December 2026). The course's teaching rules are in `RULES
   --do` (keeps the last verify report for the next `--ref-report`), empty the trash, and `git status --ignored` shows
   nothing outside the ignored learner and build folders. `course/progress/` holds only `README.md`.
 - The owner may be using the computer (games) while a batch runs. No window may pop up: every window run goes through
-  `maintainer/tools/heavy.py` (hidden desktop). `maintainer/env.sh` pins batch processes to logical CPUs 0-7 and, when
+  `maintainer/tools/heavy.py` (hidden desktop). On Linux it is an invisible X display
+  (`Xvfb :97`, then `DISPLAY=:97` with `WAYLAND_DISPLAY` unset). `maintainer/env.sh` pins batch processes to logical CPUs 0-7 and, when
   the file `maintainer/tools/LOWPRIO` exists, also lowers their priority.
 
 ## If you use AI agents

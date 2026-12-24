@@ -3,8 +3,31 @@
 # It finds the repo from its own place and the toolchain that maintainer/setup.ps1 made in work/toolchain (git ignores
 # work/). MSVC from the Visual Studio Build Tools, Vulkan SDK 1.4.357, lavapipe for Windows (Mesa 25.2.8) as the ONLY
 # Vulkan device (learner's choice, 3 December 2026), Python 3.14 venv with Pillow, numpy and Markdown 3.10.
+# On Linux: bash, the system's packages (course/docs/LINUX-SETUP.md) and lavapipe; see the branch below.
 M="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(dirname "$M")"
+if [ "$(uname -s)" = Linux ]; then
+    TC="${FRG_TOOLCHAIN:-$REPO/work/toolchain}"
+    if [ ! -x "$TC/venv/bin/python3" ]; then
+        python3 -m venv "$TC/venv" && "$TC/venv/bin/pip" install -q -r "$M/requirements.txt" || return 1 2>/dev/null || exit 1
+    fi
+    # The lessons' programs name an SDK's folders and tools as on Windows: links to the system's, and to them again
+    # under the names a Windows path makes here ("sdk\Include"). tools/linux/sitecustomize.py translates their commands.
+    export VULKAN_SDK="$TC/sdk"
+    mkdir -p "$VULKAN_SDK/Bin" "$TC/no-implicit-layers"
+    ln -sfn /usr/include "$VULKAN_SDK/Include"; ln -sfn /usr/lib "$VULKAN_SDK/Lib"; ln -sfn /usr/share "$VULKAN_SDK/share"
+    for t in glslangValidator glslc spirv-as spirv-dis spirv-opt spirv-val vulkaninfo; do
+        ln -sfn "$(command -v "$t")" "$VULKAN_SDK/Bin/$t.exe"
+    done
+    ln -sfn "$(command -v vulkaninfo)" "$VULKAN_SDK/Bin/vulkaninfoSDK.exe"
+    ln -sfn /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json "$VULKAN_SDK/Bin/"
+    for t in Include Lib Bin; do ln -sfn "sdk/$t" "$TC/sdk\\$t"; done
+    for t in "$VULKAN_SDK"/Bin/*; do ln -sfn "sdk/Bin/${t##*/}" "$TC/sdk\\Bin\\${t##*/}"; done
+    export PATH="$TC/venv/bin:$PATH" PYTHONPATH="$M/tools:$M/tools/linux" PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
+    VK_DRIVER_FILES="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)"
+    export VK_DRIVER_FILES VK_IMPLICIT_LAYER_PATH="$TC/no-implicit-layers"
+    return 0 2>/dev/null || exit 0
+fi
 TC="$(cygpath -u "${FRG_TOOLCHAIN:-$REPO/work/toolchain}")"
 if [ ! -x "$TC/venv/Scripts/python.exe" ]; then
     echo "maintainer/env.sh: no toolchain in $TC: run maintainer/setup.ps1 first (see maintainer/README.md)" >&2

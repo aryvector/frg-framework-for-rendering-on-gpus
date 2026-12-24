@@ -54,6 +54,10 @@ def glfw_lib(course, say):
     """glfw3.lib built from the course's bundled GLFW: (path, '') or (None, cl's messages). As framework() does, one
     folder per stamp (cl's flags, each source's time and size), CACHE/glfw-<GLFW folder's hash>/<stamp's hash>/, built
     under another name and renamed when whole, and never changed afterwards."""
+    if os.name != 'nt':   # Linux: the system's GLFW, as RunApps.sh prefers it
+        r = subprocess.run(['pkg-config', '--variable=libdir', 'glfw3'], capture_output=True, text=True)
+        lib = Path(r.stdout.strip() or '/usr/lib') / 'libglfw.so'
+        return (lib, '') if lib.exists() else (None, '  no libglfw.so: install your system\'s GLFW package\n')
     g = glfw_dir(course)
     key = CACHE / ('glfw-' + hashlib.sha1(str(g).lower().encode()).hexdigest()[:10])
     key.mkdir(parents=True, exist_ok=True)
