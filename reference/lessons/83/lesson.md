@@ -133,7 +133,7 @@ b11; Steps 18 and 19 say why.
 
 Two runs are races, a01 and a02: the three kinds write into one list at the same time, and which plot each entry
 keeps depends on the order the invocations happened to run in. Run three times each (`renders/races.out`), a01 failed
-4, 4 and 3 of the 14 checks and a02 6, 4 and 4. Which checks fail differs from run to run; "Every house has a plot of
+{os|4, 4 and 3 of the 14 checks and a02 6, 4 and 4. Which checks fail differs from run to run;|2 of the 14 checks each time and a02 3 each time, but the table's run of a01 failed 3, two of them others;} "Every house has a plot of
 its own" fails in every one.
 
 @details Deeper: all 38 runs
@@ -737,6 +737,10 @@ VkSampleCountFlags both = colour & depth;                                     //
 VkClearValue farPlane{};
 farPlane.depthStencil = {1.0f, 0};                                            // depth 1: anything drawn is nearer
 ```
+
+@linux
+On Linux both limits are 1, 4 or 8; the city still uses 4.
+@end
 
 @figure frame_b
 

@@ -152,9 +152,9 @@ it is, so this measurement cannot show it.
 
 This lesson's picture (Step 7 shows it; it is also at the top of the page) has black and white stripes a pixel wide
 beside a solid grey. At its own size, the stripes give half the light, and the grey that matches them is 188, not 128.
-A browser that smooths the picture mixes the stripes' numbers, not their light. Measured in Microsoft Edge 158 (a
-Chromium browser) on Windows 11, run by a script with no window and no screen: the script gives each page pixel one
-device pixel (DPR 1) or two (DPR 2). It reads the pixels Edge draws, on a plain page and on this lesson's page:
+A browser that smooths the picture mixes the stripes' numbers, not their light. Measured in {os|Microsoft Edge 158 (a
+Chromium browser) on Windows 11|Brave, made from Chromium 159, on Linux}, run by a script with no window and no screen: the script gives each page pixel one
+device pixel (DPR 1) or two (DPR 2). It reads the pixels {os|Edge|the browser} draws, on a plain page and on this lesson's page:
 
 @terminal renders/make.out 47-56
 
@@ -162,9 +162,9 @@ On a plain page, shown at half size, the stripes become 127, the number half way
 solid beside them. A plain page smooths the picture even at its own size when each page pixel gets two device pixels,
 as on a high-density screen. There the stripes become 63 and 191, 0.285 of the light instead of 0.5. This page
 draws its pictures pixel by pixel (`image-rendering: pixelated`), which mixes nothing: shrunk on a narrow screen, the
-stripes only become uneven in width, still black and white (0.505 of the light). So look at the picture here, from a
+stripes only become uneven in width, still black and white ({os|0.505|0.522} of the light). So look at the picture here, from a
 little way off, and the stripes and the 188 beside them should look about the same. Whether they do on your screen
-depends on the screen too, and on the browser: only Edge was measured.
+depends on the screen too, and on the browser: only {os|Edge was|Edge and Brave were} measured.
 
 ## Step 7 · The checks, measured {background}
 

@@ -66,16 +66,17 @@ heap".
 
 A program asks on the course's GPU, with validation layer 1.4.357 on. First it asks a device made without the
 extension, then one made with it, while it allocates 64 MiB and then 256 MiB, writes each, and frees both. Beside
-each answer it reads the machine's memory just before and just after the query: `total`, Windows' physical memory, and
+each answer it reads the machine's memory just before and just after the query: `total`, {os|Windows' physical memory|the machine's physical memory as `/proc/meminfo` gives it}, and
 `available`, what of it is free for programs now. The numbers change on every run, so the program prints only how they
 compare (all it printed is in `renders/make.out`):
 
 @terminal renders/make.out 1-21
 
 The course's GPU is lavapipe (llvmpipe, a GPU in software that runs on the CPU, Vulkan 1.4.318). Its one heap is the
-machine's memory: its size is `total`, and its budget is that size at every point. Its usage is `total` minus
+machine's memory: {os|its size is `total`, and its budget is that size at every point. Its usage is `total` minus
 `available`: what every program on the machine is using, not this process alone. So this budget is no guide to what a
-streamer should spend. The rest of the lesson works with a budget the streamer chooses itself.
+streamer should spend.|its size is `total` at every point. Its budget is not that size, and its usage is not `total` minus
+`available`, what every program on the machine is using. What the two numbers are instead, these lines do not say.} The rest of the lesson works with a budget the streamer chooses itself.
 
 The layer reported no error ("the layer: nothing": the program's own messenger prints each error and lets the call go
 on), and the query worked on the device made without the extension too.
@@ -90,10 +91,11 @@ On a GPU with memory of its own, the budget may be below the heap's size and mov
 specification says "The values returned in this structure are not invariant." No such GPU was measured here.
 
 "usage = total - available: yes" means the usage lay between the two readings of `total` minus `available`, before and
-after the query. Every other program changes those numbers too, so a reading can miss. The program was run three times
+after the query. {os|Every other program changes those numbers too, so a reading can miss. The program was run three times
 with no other build running. The second run said yes at every point, as the first did (`renders/make.run2.out`). The
 third said "no" at one point, after freeing both (`renders/make.run3.out`, line 20): the machine's memory changed
-between the readings. Its other six points said yes.
+between the readings. Its other six points said yes.|Every other program changes those numbers too, so one reading can miss. Here all seven points
+say "no". On Windows, with an older lavapipe, all seven said "yes" in two runs, and six of seven in a third.}
 @end
 
 ## Step 3 · Measured: a model of a camera's walk {background}
@@ -239,7 +241,7 @@ A: `b` is true: 998 + 2 is 1000, and 1000 >= 1000. The evictable bytes fall to 2
 Q: A version of `CanEverFit` with `<` for `<=`. What is `fits`?
 A: false: a load of exactly the budget is refused, though it fits once everything else is evicted. "An item larger than the budget can never fit" fails.
 Q: The header declares all four `noexcept`. Your definition of `InFlight` leaves it off. What happens?
-A: The build fails. MSVC 19.51 says "error C2382: 'InFlight': redefinition; different exception specifications". `renders/ne.out` is the same on a two-line file.
+A: {os|The build fails.|GCC builds it with a warning: the definition "has a different exception specifier". clang and MSVC refuse it.} MSVC 19.51 says "error C2382: 'InFlight': redefinition; different exception specifications". `renders/ne.out` is the same on a two-line file.
 
 **Write** `InFlight`, `ResidentBytes`, `EvictableBytes` and `CanEverFit`, the first functions of `Streaming.cpp`.
 
@@ -417,6 +419,10 @@ Result<std::vector<HeapBudget>> heaps = QueryHeapBudgets(device.PhysicalHandle()
 const HeapBudget& h = (*heaps)[0];                // h.budget equals h.size; h.usage is above 0 and below h.size
 ```
 
+@linux
+That last comment is Windows'. With the Linux recording's lavapipe `h.budget` is not equal to `h.size` (Step 2).
+@end
+
 **The contract.** Without `VK_EXT_memory_budget` in the device's list, `FeatureUnsupported` with "the device does not
 have VK_EXT_memory_budget". Otherwise one `HeapBudget` for each of the first `memoryHeapCount` heaps, in heap order:
 the heap's `size`, its `heapBudget` and its `heapUsage`, asked again on every call.
@@ -431,7 +437,7 @@ A: 0: nothing fills it. The test expects every budget above 0, and its check `(*
 Q: A loop with `<=` for `<` over the heap count. How many `HeapBudget`s come back?
 A: 2, one past the last heap. The test expects as many as `vkGetPhysicalDeviceMemoryProperties` lists, 1, and fails.
 Q: The usage put in the budget's place. What does the test say?
-A: It passes: on this GPU the usage is above 0 and below the heap's size, and the test asks only that a budget be above 0 and at most the heap's size. The budget is checked only by reading.
+A: It passes: {os|on this GPU the usage is above 0 and below the heap's size, and the test asks only that a budget be above 0 and at most the heap's size.|the test asks only that a budget be above 0 and at most the heap's size, and a usage can be both.} The budget is checked only by reading.
 
 **Also required.** `FeatureUnsupported` when the extension is missing. The course's GPU has it, so no test here reaches
 that branch, and a version without the check passes: checked only by reading. A check that wrongly answers

@@ -89,8 +89,9 @@ call go on to the driver; "the layer: nothing" means it printed none:
 
 @figure chain
 
-Every colour matched the material its object points at. These three addresses were multiples of 16 (32, 48 and 112
-past a multiple of 256), and none was 0 ("none 0: yes"). Then a push-constant block of one `uint` and one address,
+Every colour matched the material its object points at. These three addresses were {os|multiples of 16 (32, 48 and 112
+past a multiple of 256)|multiples of 16 (and of 256: each
+"% 256" is 0)}, and none was 0 ("none 0: yes"). Then a push-constant block of one `uint` and one address,
 `{ uint value; Out out_; }`, its `Out` a block like the one above: GLSL's rules put the 8-byte [[reference]] at
 offset 8, after 4 bytes of padding. Written at 8, and then at 4, straight after the `uint`, as a C struct with
 `#pragma pack` would put it:
@@ -134,8 +135,9 @@ The layer and messenger are Step 2's, so each call went on to the driver:
 The first rule in the words of SDK 1.4.357 (`renders/words.out`): "buffer must have been created with the
 VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT usage flag set". Each time, the call, let go on, still returned an address.
 The last case is the one nothing checks: the buffer destroyed and its memory freed, the address kept and written
-through. Here the dispatch ran and returned, and the layer said nothing: the write went to memory the program no longer
-owned, and nothing showed it.
+through. {os|Here the dispatch ran and returned, and the layer said nothing: the write went to memory the program no longer
+owned, and nothing showed it.|Here the program crashed with a segmentation fault, and the layer said nothing first: the write went to memory the
+program no longer owned. In the Windows recording the same dispatch ran and returned, and nothing showed the mistake.}
 
 ## Step 5 · What the two apps draw {background}
 
@@ -859,7 +861,7 @@ machine with the course's [[reference]] framework in place of yours. In a window
 
 @terminal renders/window.out 1-15
 
-The runs here cannot show what a wrong address does on a GPU with memory of its own (the crashes of Steps 2 and 6). It
+The runs here cannot show what a wrong address does on a GPU with memory of its own ({os|the crashes of Steps 2 and 6|the crashes of Steps 2, 4 and 6}). It
 can be a lost device, a wrong picture, or by luck the right one. Nor can they show whether your GPU reads the nodes and
 the soup right when they are not on a multiple of 16 (Steps 9 and 15). Run both apps on your GPU too.
 

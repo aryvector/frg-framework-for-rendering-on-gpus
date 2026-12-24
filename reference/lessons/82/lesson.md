@@ -136,8 +136,8 @@ were written 12 bytes apart. So the last 4 bytes of each, its `firstInstance`, w
 
 Case 7's 16th command lay wholly past the end of the 240 bytes, so its four numbers were whatever bytes came after the
 buffer, which nothing promises. The program runs each case in a process of its own and gives it 60 seconds. In four runs
-here (`make.out`, and the three of `renders/timing.out`), case 7 drew the 15 commands that fit twice, and twice was
-still running when the 60 seconds were up, as in `make.out`. What the GPU read past the end was not looked into. The
+{os|here|on Windows} (`make.out`, and the three of `renders/timing.out`), case 7 drew the 15 commands that fit twice, and twice was
+still running when the 60 seconds were up{os|, as in `make.out`|. On Linux it drew the 15 that fit in all four runs}. What the GPU read past the end was not looked into. The
 indexed call of case 9d, below, drew its 15 that fit.
 @end
 
@@ -196,8 +196,9 @@ decided: no longer in the CPU's calls, but in numbers in a buffer, which a shade
 The program prints each time against a bound, not the time itself, because times change from run to run and with the
 machine's load. Each time is wall-clock time, the median of five, for recording a whole command buffer: begin, begin
 rendering, bind the pipeline, the draws, end. Case 13 only records the draws; submitted, the GPU would still draw all
-4096. These bounds gave the same words in `renders/make.out` and in each of
-the three runs of `renders/timing.out`, made one after another with nothing else of the course running. The layer
+4096. These bounds gave the same words in `renders/make.out` and in {os|each of
+the three runs of `renders/timing.out`, made one after another with nothing else of the course running|the first of
+the three runs of `renders/timing.out`. In the other two, the 4096 `vkCmdDraw` of case 14 took less than 0.01 ms too}. The layer
 checks every call it is given, so its checks are part of each call's cost. Only one count, 4096, was timed, so this
 page does not show how either time grows with the number of draws.
 @end

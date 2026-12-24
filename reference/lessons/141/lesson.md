@@ -1079,10 +1079,12 @@ The search for the first entry above `u` goes by halves: start at 0 and try step
 entry at the start plus the step, less one, is not above `u`, every entry up to it is not either, and the start
 [[moves]] on by the step. After the seven steps the start is the first entry above `u`: 64 + 32 + ... + 1 is 127, the
 last row, whose entry is 1 and above every `u`. Columns take eight steps, from 128. Lesson 137 wrote the search with a
-low and a high end meeting. On the course's GPU, in this shader, that form ended the run at stage 4 with exit code
+low and a high end meeting. {os|On the course's GPU, in this shader, that form ended the run at stage 4 with exit code
 -1073741819, 0xC0000005, an access violation. It crashed with `uint` ends, with `int` ends and with the loop kept from
 unrolling (`renders/searchcrash.out`); why was not found. Read on paper, both find the same entry; only the form by
-halves ran here.
+halves ran here.|Here, in this shader, that form passes every check too, 6 of 6: with `uint` ends, with `int` ends
+and with the loop kept from unrolling (`renders/searchcrash.out`). In the Windows recording, with an older lavapipe, all
+three crashed the app at stage 4; why was not found. The form by halves ran on both.}
 
 The pdf of a direction is over directions, per steradian (the unit of solid angle; the whole sphere is `4 pi`). The
 texel's chance spread over its area of the map, `1 / (256 x 128)` of it, is the chance times 256 x 128 per unit of the

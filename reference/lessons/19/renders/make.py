@@ -112,7 +112,7 @@ for f in ('ramp', 'sum', 'd32', 'd8', 'dsize', 'unused', 'running', 'clustered',
     for l in tool('--file', frag, '--check', C / 'shader-specs' / 'lesson19-narrow.spec')[1]:
         if re.search(r'FAILED|passing|spread [0-9]|^ +[0-9.]+ and [0-9.]+$', l):
             print('  narrow:' + l)
-print("== vulkaninfoSDK, the Vulkan SDK's own copy (" + (shutil.which('vulkaninfoSDK') or 'not found') + ')')
-print('vulkaninfoSDK prints the same subgroup lines as vulkaninfo (' + (shutil.which('vulkaninfo') or '?') + '): '
+if os.name == 'nt': print("== vulkaninfoSDK, the Vulkan SDK's own copy (" + (shutil.which('vulkaninfoSDK') or 'not found') + ')')
+if os.name == 'nt': print('vulkaninfoSDK prints the same subgroup lines as vulkaninfo (' + (shutil.which('vulkaninfo') or '?') + '): '
       + ('yes' if subgroup_lines('vulkaninfoSDK') == VI else 'no'))
 shutil.rmtree(B)

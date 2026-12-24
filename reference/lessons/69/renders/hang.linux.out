@@ -1,0 +1,86 @@
+Lesson 69, the hang check: the reference engine with RecordSetEvent recording nothing (mutation "09 set: nothing
+recorded"), built by TestEngine.sh 69, run as: build\FrgTests.exe -r=plain -ts=L69
+(24 December 2026). The validation layer: 1.4.370 (the Vulkan SDK's).
+
+== Run 1, as the tests run. Exit status: 1.
+
+
+Lesson 69 · Events and split barriers
+
+12:32:26.759  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+12:32:26.759  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+12:32:26.767  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+12:32:26.767  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.767  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.778  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5575
+12:32:26.778  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+12:32:26.786  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+12:32:26.786  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.786  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.787  ERROR    Validation        vkCmdCopyImageToBuffer(): READ_AFTER_WRITE hazard detected. vkCmdCopyImageToBuffer reads VkImage 0x50000000005, which was previously written by vkCmdCopyBufferToImage.   Reference.cpp:5484
+                                         No sufficient synchronization is present to ensure that a read (VK_ACCESS_2_TRANSFER_READ_BIT) at VK_PIPELINE_STAGE_2_COPY_BIT does not conflict with a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at the same stage.
+                                         Image copy region 0: {
+                                           offset = {x = 0, y = 0, z = 0},
+                                           extent = {width = 16, height = 1, depth = 1},
+                                           subresource = {aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 0, baseArrayLayer = 0, layerCount = 1}
+                                         }
+                                         
+12:32:26.789  ERROR    Validation        vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].commandBuffer contains vkCmdWaitEvents2 but VkEvent 0x40000000004 was not set by vkCmdSetEvent2.  Reference.cpp:5484
+                                         The Vulkan spec states: For each element i of pEvents, if barriers in the ith element of pDependencyInfos do not include host operations, the ith element of pEvents must be signaled by a corresponding vkCmdSetEvent2 that occurred earlier in submission order (https://docs.vulkan.org/spec/latest/chapters/synchronization.html#VUID-vkCmdWaitEvents2-pEvents-03841)
+  FAILED   A split barrier orders a copy after the write it waits for, with other work between
+           (sent || sent.GetError().Code() == ErrorCode::ValidationFailed)
+             got: false
+             the submit failed: vkQueueSubmit2(handle_, 1, &submit, fence)
+
+           Why this matters
+             Lesson 69's measurement, with copies: A written, the event set, B
+             written, the event waited for, A read. The synchronization checks
+             report nothing, and what is read is what was written.
+
+           Hint
+             One dependency info of one ImageBarrierFor, Lesson 66's
+             BarrierFor(TransferDest, TransferSource), for both the set and the
+             wait; then a reset. A wait for an event that nothing set:
+             validation layer 1.4.357 reports it
+             (VUID-vkCmdWaitEvents2-pEvents-03841) and the tests' messenger
+             stops the submit; where the submit goes through, commands still
+             running after five seconds end the run with a message.
+
+
+  13 of 14 passing.
+  For file, line and expression detail:  frg/TestEngine.sh 69 verbose
+
+wall-clock time: 0.066 s
+
+== Run 2, the one message muted: VK_LAYER_MESSAGE_ID_FILTER=VUID-vkCmdWaitEvents2-pEvents-03841. Exit status: 1.
+
+
+Lesson 69 · Events and split barriers
+
+12:32:26.825  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+12:32:26.825  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+12:32:26.837  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+12:32:26.837  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.837  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.849  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5575
+12:32:26.849  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+12:32:26.857  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+12:32:26.857  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.857  INFO     Memory            Memory allocator created: 0 MiB blocks, device addresses off  Reference.cpp:5917
+12:32:26.858  ERROR    Validation        vkCmdCopyImageToBuffer(): READ_AFTER_WRITE hazard detected. vkCmdCopyImageToBuffer reads VkImage 0x50000000005, which was previously written by vkCmdCopyBufferToImage.   Reference.cpp:5484
+                                         No sufficient synchronization is present to ensure that a read (VK_ACCESS_2_TRANSFER_READ_BIT) at VK_PIPELINE_STAGE_2_COPY_BIT does not conflict with a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at the same stage.
+                                         Image copy region 0: {
+                                           offset = {x = 0, y = 0, z = 0},
+                                           extent = {width = 16, height = 1, depth = 1},
+                                           subresource = {aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 0, baseArrayLayer = 0, layerCount = 1}
+                                         }
+                                         
+  FAILED   A split barrier orders a copy after the write it waits for, with other work between
+           the commands were still running after 5 seconds. A wait for an event that nothing
+           set waits for ever (Lesson 69, Step 4): does RecordSetEvent record vkCmdSetEvent2,
+           with this event and this dependency info? The GPU is still running the commands,
+           so nothing they use may be destroyed: the run stops here, and the tests after
+           this one did not run.
+
+wall-clock time: 5.066 s
+

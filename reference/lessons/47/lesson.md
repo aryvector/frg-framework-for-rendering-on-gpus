@@ -56,8 +56,8 @@ course's reference code and validation layer 1.4.357, the checking layer between
 
 @terminal renders/make.out 6-11
 
-No column is faster than the others beyond the spread between rounds. The first number of all, the program's first
-twenty pipelines, is the largest, and it comes before any cache is used. The last line holds the reason: the saved
+No column is faster than the others beyond the spread between rounds. {os|The first number of all, the program's first
+twenty pipelines, is the largest, and it comes before any cache is used.|The largest number, 12.9, is in the last column of round 1, and rounds 2 and 3 of that column do not repeat it.} The last line holds the reason: the saved
 bytes are 32 every time, however many pipelines went through the cache. The course's GPU keeps nothing in a pipeline
 cache, so on it a cache saves no time. What a hardware GPU's driver keeps, and what that saves, was not measured here.
 This lesson measures and tests the file around the cache instead, what it says about the GPU that wrote it, and what a
@@ -82,9 +82,11 @@ specification, 1.4.357): the vendor 0x10005 is the bytes 05 00 01 00. The last t
 @terminal renders/make.out 13-15
 
 The UUID ("universally unique identifier") is the field that names the driver. Read as text, this one is
-`t-766909b321)aaa`: the last 13 characters of `(git-766909b321)`, the git commit named in the driver's own
+{os|`t-766909b321)aaa`: the last 13 characters of `(git-766909b321)`, the git commit named in the driver's own
 description, its `driverInfo`, then the letter a three times. So a lavapipe built from another commit would have
-another UUID, and every cache saved before would become foreign to it; no other build was run here. What a driver puts
+another UUID, and every cache saved before would become foreign to it; no other build was run here.|`26.3.3-arch3.1aa`: the driver's version as its own description, its `driverInfo`, gives it, then the letter a twice.
+So a lavapipe of another version would have another UUID, and every cache saved before would become foreign to it. The
+Windows recording's lavapipe, an older version, has another one.} What a driver puts
 in its UUID, and when it changes, is
 the driver's choice.
 
@@ -121,8 +123,9 @@ is an error, logged once where it happens, so that whoever reads the log knows w
 ## Step 6 · The driver's own cache {background}
 
 Mesa, the open-source [[family]] of drivers lavapipe belongs to, can keep compiled shaders in a folder of its own,
-whatever the program does. Such a cache could hide what a pipeline cache saves. On the course's GPU it hid nothing in
-Step 2. On another driver, time a cold start and a warm one with that driver's own cache in mind.
+whatever the program does. Such a cache could hide what a pipeline cache saves. {os|On the course's GPU it hid nothing in
+Step 2.|On Linux lavapipe does use that folder, as the box below shows, so Step 2's times may hold its help
+too.} On another driver, time a cold start and a warm one with that driver's own cache in mind.
 
 @details Deeper: Mesa's folder, measured
 The variable `MESA_SHADER_CACHE_DIR` names that folder. Step 2's rounds, run again with the variable set to a new,
@@ -130,8 +133,10 @@ empty folder:
 
 @terminal renders/make.out 44-49
 
-Lavapipe wrote nothing to that folder, and the times stay within Step 2's spread, 2.3 to 3.3 ms, so nothing hid a
-pipeline cache there.
+{os|Lavapipe wrote nothing to that folder, and the times stay within Step 2's spread, 2.3 to 3.3 ms, so nothing hid a
+pipeline cache there.|Here lavapipe wrote 15 files to that folder. The first twenty pipelines, built while it was empty, took 7.1 ms, and
+every later twenty 3.0 to 5.4 ms, with a pipeline cache or without one. So a pipeline cache is not what made the later
+ones faster.}
 @end
 
 ## Step 7 · One thread at a time, or many {background}
@@ -184,7 +189,7 @@ trace writes its files in the folder the program runs in, `<this folder>` in the
 ## Step 9 · The verdict {quick sim=9} `CacheVerdict InspectCache(std::span<const std::byte> blob, const CacheHeader& device) noexcept;`
 
 `InspectCache` reads a blob's header and says whether this device can use it. `CacheHeader` holds Step 3's five fields
-as numbers: `headerSize`, `headerVersion`, `vendorId`, `deviceId` and `uuid`. On Step 3's 32 bytes:
+as numbers: `headerSize`, `headerVersion`, `vendorId`, `deviceId` and `uuid`. {os|On Step 3's 32 bytes:|On the 32 bytes that Windows' lavapipe saves, Step 3's but for the UUID:}
 
 ```
 const uint8_t saved[32] = {0x20, 0, 0, 0,  0x01, 0, 0, 0,  0x05, 0, 0x01, 0,  0, 0, 0, 0,     // Step 3's header
@@ -357,7 +362,7 @@ provided as the pInitialData member" (the specification, 1.4.357). Only a negati
 
 @byhand
 Q: Open the file as a text stream, `std::ofstream out(path)`. What would a blob byte of 10 become in the file?
-A: Two bytes, 13 and 10: on Windows a text stream writes every 10 that way. Step 3's 32 bytes hold no 10, so the tests pass with a text stream (renders/mutations.out): checked only by reading it.
+A: {os|Two bytes, 13 and 10: on Windows a text stream writes every 10 that way.|On Windows two bytes, 13 and 10: a text stream there writes every 10 that way. On Linux it stays one byte, so a cache saved by such a version is right here and broken there.} Step 3's 32 bytes hold no 10, so the tests pass with a text stream (renders/mutations.out): checked only by reading it.
 Q: A version that writes `path.generic_string()` in its Info line. What does `saved`'s line say?
 A: `Pipeline cache saved: saved.cache (32 bytes)`, with no folder. The tests save to a full path, so they pass (renders/mutations.out); this trace's check catches it.
 Q: A version that never checks whether the file opened and the write worked. What is `failed`?
@@ -438,7 +443,7 @@ A: That sentence, where a driver update needs nothing done. The test of each War
 **Also required.**
 
 - `HeaderOf` and `WhyNot` go in an unnamed namespace above `FromFile`.
-- The file is read whole with `std::ios::binary`: on Windows a text stream would turn each 13 10 back into 10. The
+- The file is read whole with `std::ios::binary`: on Windows a text stream would turn each 13 10 back into 10{os||, and on Linux it changes nothing}. The
   saved 32 bytes hold neither, so this is checked only by reading it.
 - "Does it exist?" uses `std::filesystem::exists(path, ec)`, the form with a `std::error_code` that does not throw.
 - The cache made from the file is made as `Create` makes one, `device_` included. No test saves a loaded cache, so

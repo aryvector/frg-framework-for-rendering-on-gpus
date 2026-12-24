@@ -254,7 +254,7 @@ in every run is in `renders/appvariants.out`.
 | a18 | 141 | a cosine-weighted direction that meets the lamp not counted | passes, 8 of 8 | Step 12 |
 | a19 | 141 | each sample weighed by the other's share of the pdfs | stage 5, 5 of 8 | Step 12 |
 | a20 | 150 | no barrier between the two passes | stage 4 | Step 10 |
-| a21 | 146, 150 | the shadow and visibility rays to the point's full distance | stage 5, 6 of 8 | Step 12 |
+| a21 | 146, 150 | the shadow and visibility rays to the point's full distance | stage 5, {os|6|5} of 8 | Step 12 |
 | b01 | 150 | a neighbour's weight not multiplied by the Jacobian | stage 5, 5 of 6 | Step 14 |
 | b02 | 150 | the Jacobian upside down | stage 5, 5 of 6 | Step 14 |
 | b03 | 150 | the combined count not summed | stage 5, 5 of 6 | Step 18 |
@@ -749,7 +749,7 @@ A: Every check passed, the ceiling 0.2403 (run a18): nothing in the room is clos
 Q: The combine's count not summed?
 A: Every combined reservoir counts 0, and `Finalize` gives a `W` of 0: the right panel's ceiling black, 0.0000 (run a05, 5 of 8).
 Q: The visibility ray to the point's full distance?
-A: It meets the wall the point lies on, and many points count as hidden: the ceiling 0.2028, and "Reuse quiets the ceiling" fails with 0.0987 (run a21, 6 of 8).
+A: It meets the wall the point lies on, and many points count as hidden: the ceiling {os|0.2028|0.1853}, and "Reuse quiets the ceiling" fails with {os|0.0987 (run a21, 6 of 8)|0.1097 (run a21, 5 of 8)}.
 
 @nudge
 The fresh reservoir counts 1 whatever the bounce met. Which function must then leave the count alone?

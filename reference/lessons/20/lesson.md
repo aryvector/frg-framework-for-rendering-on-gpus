@@ -16,8 +16,8 @@ missing in the other: before you open a hint, work out by hand where their shade
 @outcome
 How to read what a shader became: its SPIR-V, as `spirv-dis` prints it, and the machine code a driver, here the
 course's software GPU, made of that. One question followed all the way down: what happens to an `if`. In SPIR-V it is
-a branch between blocks; on the course's GPU it is not a jump, and a branch-free rewrite turns out to be the longer of
-the two. Then the same picture written both ways, and the eight checks in `shader-specs/lesson20.spec`
+a branch between blocks; on the course's GPU it is not a jump, and a branch-free rewrite {os|turns out to be the longer of
+the two|is never shorter}. Then the same picture written both ways, and the eight checks in `shader-specs/lesson20.spec`
 passing, and the two of `shader-specs/lesson20-size.spec`, which draws it at another size.
 
 **Time:** about an hour and a half. Ten minutes of warm-up, forty-five of reading real listings, then six questions
@@ -105,10 +105,7 @@ The course's GPU, lavapipe, is a Vulkan driver that runs on the CPU, the compute
 So its machine code is x86, as Lesson 13, Step 5 found: the instructions of the course machine's CPU.
 Lesson 13, Step 5 also had it print that code, with the environment variable `GALLIVM_DEBUG` set to `asm`.
 
-Mesa is the open-source collection of drivers lavapipe belongs to. The lavapipe on the course's machine keeps no
-shader cache: measured, a second run printed `fs_variant_whole` again (`lessons/renders/20/claims.out`, section 3c).
-`MESA_SHADER_CACHE_DISABLE=true` turns off the cache of a Mesa that keeps one; such a Mesa was not run here, so what it
-prints for a cached shader was not seen.
+Mesa is the open-source collection of drivers lavapipe belongs to. {os|The lavapipe on the course's machine keeps no shader cache: measured, a second run printed `fs_variant_whole` again (`lessons/renders/20/claims.out`, section 3c). `MESA_SHADER_CACHE_DISABLE=true` turns off the cache of a Mesa that keeps one; such a Mesa was not run here, so what it prints for a cached shader was not seen.|Mesa on Linux keeps the shaders it compiled in a cache on disk, and prints only what it compiles: measured, with a fresh cache folder the first run printed `fs_variant_whole` and a second run did not (`lessons/renders/20/claims.linux.out`, section 3c). `MESA_SHADER_CACHE_DISABLE=true` turns the cache off, so every run prints the listing.}
 
 One more variable picks the device. The Vulkan loader is the library that finds the drivers on the machine (Lesson 05,
 Step 1). `shadertool` prefers a hardware GPU when there is one, so the commands set `VK_LOADER_DRIVERS_SELECT` to
@@ -123,8 +120,7 @@ shadertool.bat --file yours.frag --headless --size 64 64 > asm.txt 2>&1
 ```
 
 The three `set` lines hold until you close that command prompt, so every `shadertool.bat` run in it prints its
-listing. Open a new one for other work. lavapipe prints the listing only when `shadertool` has a console window of its
-own, as it has when started from a command prompt. `> asm.txt` then sends it to the file (Lesson 13's Going deeper).
+listing. Open a new one for other work. {os|lavapipe prints the listing only when `shadertool` has a console window of its own, as it has when started from a command prompt. |}`> asm.txt` then sends it to the file (Lesson 13's Going deeper).
 This works only where lavapipe is the device, as on the course's machine.
 A hardware GPU's driver ignores `GALLIVM_DEBUG` and has its own tool for this; none was used here. The machine here has
 no GPU, so whether the variable picks lavapipe beside a GPU was not tested. (`--headless` also writes the picture, to
@@ -148,10 +144,16 @@ shader's own part, so which register holds which constant follows from how each 
 Machine code belongs to the versions that made it. Every listing in Steps 4 and 5 is from the course's machine;
 another version of Mesa or of LLVM may make other instructions of the same shader.
 
+@linux These listings are Windows'
+The registers named below are those of one listing, so everyone sees the same one: Mesa 25.2.8's, made on Windows. Mesa
+26.3.3 on Linux made the same seven instructions for the `if`, in other registers. For `mix` it did something else: Step
+5 shows it.
+@end
+
 @details Deeper: what made these listings
 The compiler, the disassembler, the device as `shadertool --info` reports it, the driver, and the machine:
 
-@terminal renders/make.out 132-139
+@terminal renders/make.out 132-139 linux same
 @end
 
 ## Step 4 · What became of the if {background}
@@ -160,7 +162,7 @@ Where `branch.frag`'s `if` was, the machine code has no jump. The shader's own p
 colour is stored, is seven instructions. Four of the driver's own lines come first, between `uv` and these seven. They
 count the lanes at work and store the alpha, 1.0 (`lessons/renders/20/part.py` leaves them out):
 
-@terminal renders/make.out 60-66
+@terminal renders/make.out 60-66 linux same
 
 Read in order, with `ymm17` holding `uv.x`, `ymm18` holding `uv.y`, and `ymm0` holding 1.0. `k1` is a mask register: it
 holds one bit per lane. An instruction ending in `{%k1}` is one instruction for all 8 lanes, and it writes its result
@@ -200,7 +202,7 @@ No CPU without them was run. lavapipe was told the CPU has AVX but not AVX-512 (
 `GALLIUM_OVERRIDE_CPU_CAPS=avx`). Then it chose another way. It compiles `branch.frag` to nine instructions, and still
 no jump:
 
-@terminal renders/make.out 89-99
+@terminal renders/make.out 89-99 linux same
 
 There `vcmpltps` writes its answer into an ordinary register: all ones in a lane where `uv.x < 0.5`, all zeros in the
 rest. Each `vblendvps` takes, lane by lane, one of two values by that register: the left side's where it is all ones,
@@ -210,7 +212,7 @@ the right side's where it is zeros. Both sides are worked out in full, and three
 For `branch.frag`'s few multiplies lavapipe used masks. For Lesson 12's `coherent.frag`, whose two sides are each a
 loop of 200 steps, it jumps. `kortestb` tests a mask register, and `je` jumps when no bit is set:
 
-@terminal renders/make.out 101-102
+@terminal renders/make.out 101-102 linux same
 
 The first pair follows the compare for the `if` side, `gl_FragCoord.x < 512.0`: when no lane of the group takes that
 side, it jumps past the side's loop. The second follows `vcmpnltps`, "not less than": the lanes taking the `else` side.
@@ -248,13 +250,13 @@ out only the side a `?:` chooses. Between two values already worked out there is
 Then the machine code, counted. The shader's own part is 7 instructions for the `if` and for the ternary, the same
 seven in the same order, and 17 for `mix`:
 
-@terminal renders/make.out 56-58
+@terminal renders/make.out 56-58 linux same
 
-@terminal renders/make.out 85-85
+@terminal renders/make.out 85-85 linux same
 
 The listing for `mix`:
 
-@terminal renders/make.out 68-84
+@terminal renders/make.out 68-84 linux same
 
 Here the registers hold other constants than in Step 4: `ymm2` holds 0.3, `ymm3` 0.1 and `ymm16` 0.4, again found from
 how each is used. The compiler has interleaved the parts, so they are grouped here by what they do, not by place:
@@ -272,11 +274,21 @@ works out what both sides need (five), makes `t` and `1 - t` (two), and blends (
 branch is a jump, the group runs both sides one after the other. Here the `if` did not jump, so removing it only added
 arithmetic.
 
+@linux Mesa 26.3.3, on Linux
+The newer driver counts seven for all three:
+
+@terminal renders/make.linux.out 56-58
+
+The seven for `mix` are the `if`'s seven, under the same mask: no `step` value and no blend are left. The driver has turned
+the blend back into a choice. So here the rewrite neither helped nor cost anything, and the reason to write `mix` is not
+speed.
+@end
+
 @details Deeper: the whole function, counted
 The whole `fs_variant_whole` function is mostly the driver's code around the shader's own part. It is 142
 instructions in all, the `if`'s 7 among them. In each count, eight of the `vmulps` lie outside the shader's own part:
 
-@terminal renders/make.out 53-55
+@terminal renders/make.out 53-55 linux same
 @end
 
 ## Step 6 · What a listing can and cannot tell you {background}

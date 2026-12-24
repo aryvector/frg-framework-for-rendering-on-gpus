@@ -37,14 +37,20 @@ out += ''.join(l + '\n' for l in sorted({l for l in info if 'fault' in l.lower()
 write('fault-extensions.out', out)
 
 # loader-exports.out
-dll = os.path.join(os.environ['SystemRoot'], 'System32', 'vulkan-1.dll')
-version = subprocess.run(['powershell', '-NoProfile', '-Command', f"(Get-Item '{dll}').VersionInfo.FileVersion"],
-                         capture_output=True, text=True).stdout.strip()
-names = [m.group(1) for m in (re.match(r'\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\w+)', l) for l in
-         subprocess.run(['dumpbin', '/nologo', '/exports', dll], capture_output=True, text=True).stdout.splitlines()) if m]
+if os.name == 'nt':
+    dll = os.path.join(os.environ['SystemRoot'], 'System32', 'vulkan-1.dll')
+    version = subprocess.run(['powershell', '-NoProfile', '-Command', f"(Get-Item '{dll}').VersionInfo.FileVersion"],
+                             capture_output=True, text=True).stdout.strip()
+    names = [m.group(1) for m in (re.match(r'\s+\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\w+)', l) for l in
+             subprocess.run(['dumpbin', '/nologo', '/exports', dll], capture_output=True, text=True).stdout.splitlines()) if m]
+    out = f'== the loader: %SystemRoot%\\System32\\vulkan-1.dll, file version {version}\n== dumpbin /exports: '
+else:
+    so = os.path.realpath(next(p for d in ('/usr/lib', '/usr/lib64', '/usr/lib/x86_64-linux-gnu')
+                               if os.path.exists(p := d + '/libvulkan.so.1')))
+    names = [l.split()[-1] for l in subprocess.run(['nm', '-D', '--defined-only', so], capture_output=True, text=True).stdout.splitlines()]
+    out = f'== the loader: libvulkan.so.1, which is {os.path.basename(so)}\n== nm -D: '
 vk = [n for n in names if n.startswith('vk')]
-out = f'== the loader: %SystemRoot%\\System32\\vulkan-1.dll, file version {version}\n'
-out += f'== dumpbin /exports: commands named vk...\n{len(vk)}\n'
+out += f'commands named vk...\n{len(vk)}\n'
 out += f'== of them, names with DebugUtils\n{sum(1 for n in vk if "DebugUtils" in n)}\n'
 out += '== of them, names ending in KHR or EXT\n' + ''.join(n + '\n' for n in sorted(vk) if n.endswith(('KHR', 'EXT')))
 write('loader-exports.out', out)

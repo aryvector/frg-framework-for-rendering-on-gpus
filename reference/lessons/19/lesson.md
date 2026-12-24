@@ -100,8 +100,7 @@ A GPU reports its sets as bits of `VkPhysicalDeviceSubgroupProperties::supported
 all), so a fragment shader with subgroup operations needs the fragment bit too.
 
 The stages, and the smallest and largest subgroup size (Going deeper), are in `vulkaninfo`'s output, which `--info`
-does not print. Type `vulkaninfo`; the Vulkan SDK also has it as `vulkaninfoSDK`, which prints the same subgroup lines
-on the course's machine. Its subgroup lines on the course's GPU, with their indentation taken out, show the fragment,
+does not print. Type `vulkaninfo`{os|; the Vulkan SDK also has it as `vulkaninfoSDK`, which prints the same subgroup lines on the course's machine|}. Its subgroup lines on the course's GPU, with their indentation taken out, show the fragment,
 compute, task and mesh stages, and not the vertex stage:
 
 @terminal renders/make.out 6-12

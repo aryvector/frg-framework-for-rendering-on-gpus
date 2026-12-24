@@ -1,0 +1,93 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/upscale.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 153b · Cooperative matrices: a tiny neural upscaler
+
+  FAILED   The network sharpens the ring's edge
+           pixel (282, 80) is rgb(31, 31, 31), expected rgb(221, 221, 221)
+           within 3
+
+           Why this matters
+             Pixel (26, 80) is just inside the ring's outer edge, 235 in the
+             truth. The input is 4 x 4 averages, so the nearest pixel is 181
+             from x = 24 to 27; the network, from the 16 pixels around, puts
+             the edge back where it was: 221. A product read the wrong way
+             round, the layers swapped, or a row of shared memory read before
+             it was written gives something else.
+
+           Hint
+             Row k of layer 1 is input k: element (k, j) at k x 16 + j. Layer 1
+             and its ReLU first, layer 2 second.
+
+  FAILED   The stripes come back from their averages
+           pixel (303, 190) is rgb(31, 31, 31), expected rgb(84, 84, 84)
+           within 3
+
+           Why this matters
+             Pixel (47, 190) is on the dark side of a stripe's edge, 54 in the
+             truth. Its low-resolution pixel averages it with three light ones:
+             199. The network, which has learned what edges do, gives 84.
+             Without the ReLU the two layers are one linear map and the edge
+             stays soft.
+
+           Hint
+             The hidden layer is max(sum, 0.0), rounded to a half, before layer
+             2 reads it.
+
+  FAILED   Row 8's error is added up whole
+           pixel (316, 281) is rgb(31, 31, 31), expected rgb(51, 217, 255)
+           within 3
+
+           Why this matters
+             Row 8 of the input crosses the ring and the disc. Its network bar,
+             1,000 times the square root of its added-up squared error over its
+             1,024 pixels, is 69 pixels long, so pixel 60 of the bar is lit.
+             More than half of that error is the disc's, in the right half of
+             the row: a tree that starts at the wrong stride, misses a barrier
+             between its steps, or keeps one invocation's error instead of the
+             sum, gives a shorter bar.
+
+           Hint
+             The tree halves the stride from 32 to 1, adding tree[i + stride]
+             into tree[i] for i below the stride, with barrier() after each
+             step, every invocation reaching it; invocation 0 writes tree[0].
+
+  FAILED   The network's error over the whole picture
+           pixel (316, 496) is rgb(31, 31, 31), expected rgb(51, 217, 255)
+           within 3
+
+           Why this matters
+             Below the rows, the second level of the reduction: the 64 rows'
+             sums added up and over all 65,536 pixels: the network's error is
+             0.064, a bar 65 pixels long, so pixel 60 is lit; the nearest
+             pixel's is 0.111.
+
+           Hint
+             show.comp adds rowError over all 64 rows, then divides by 65,536
+             pixels before the square root.
+
+  FAILED   The nearest pixel's error over the whole picture
+           pixel (361, 466) is rgb(31, 31, 31), expected rgb(255, 153, 38)
+           within 3
+
+           Why this matters
+             The amber bar is what the network is measured against: drawing
+             each input pixel as a 4 x 4 block. Its error over the whole
+             picture is 0.111, 111 pixels long, so pixel 105 is lit. Its sum
+             comes from the same tree, in the second number of each
+             invocation's pair.
+
+           Hint
+             Each invocation's pair is the network's squared error and the
+             input pixel's, against the same 16 pixels of the truth.
+
+
+  0 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

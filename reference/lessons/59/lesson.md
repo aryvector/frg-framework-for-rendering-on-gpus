@@ -40,9 +40,12 @@ run by `renders/make.py`, asked it (`renders/make.out`):
 
 @terminal renders/make.out 1-6
 
-One family, and one queue in it. A device that asks for two queues of it draws the layer's 00382, "must be less than
+{os|One family, and one queue in it. A device that asks for two queues of it draws the layer's 00382, "must be less than
 or equal to the queueCount member" the family reports. So there is no second queue here, and work on two queues at
-once could not be measured. Your GPU, an AMD Radeon RX 9070 XT, has five families by the report you sent (driver
+once could not be measured.|One family, and two queues in it. A device may ask for as many queues as the family reports, so the one that asks for
+two is made. (A family with one queue, as in the Windows recording, draws the layer's 00382: the count "must be less
+than or equal to the queueCount member".) This lesson's measurements use one queue: work on two queues at once was not
+measured.} Your GPU, an AMD Radeon RX 9070 XT, has five families by the report you sent (driver
 25.8.1, Windows 11); that report cannot be repeated on this machine. The tests check the case of several families on
 made-up lists, the RX 9070 XT's among them.
 
@@ -50,7 +53,7 @@ The program's messenger answers `VK_FALSE`, as FRG's own does ([Lesson 10](lesso
 reports a call and lets it reach the driver, so these runs see what the driver does. The tests' messenger
 (`tests/GpuDevice.hpp`) answers `VK_TRUE`: the layer stops each call it reports, which returns
 `VK_ERROR_VALIDATION_FAILED_EXT` and never reaches the driver. `make.py` runs every case that way too, into
-`renders/make_stop.out`. There the device with two queues is not made:
+`renders/make_stop.out`. {os|There the device with two queues is not made:|There too the device with two queues is made:}
 
 @terminal renders/make_stop.out 4-6
 
@@ -62,6 +65,11 @@ beside the drawing wants a family without `GRAPHICS`, whose queues are not the f
 frame is drawn. Uploads want a family that only transfers, so copies stay off the frame's queue.
 
 @figure families
+
+@linux
+The figure's "1 queue" is the Windows recording's. On Linux the family has two, and the answer is the same: one family,
+nothing to choose.
+@end
 
 Each choice has a fallback. Compute may live only in the graphics family. And "All commands that are allowed on a
 queue that supports transfer operations are also allowed on a queue that supports either graphics or compute
@@ -104,10 +112,13 @@ The host raises it only after the step measured:
 
 @terminal renders/make.out 7-22
 
-The driver returned `VK_SUCCESS` to every one, and ran the buffer that was still recording: its fill wrote 7. Only the
-layer said anything, and Vulkan has no call that says which state a buffer is in. So the framework keeps the state
-itself, and refuses a step the lifecycle does not have before Vulkan sees it. Under the tests' messenger each call
-returns `VK_ERROR_VALIDATION_FAILED_EXT`, and the buffer still recording never runs:
+The driver returned `VK_SUCCESS` to every one, and ran the buffer that was still recording: its fill wrote 7. {os|Only the
+layer said anything, and Vulkan has no call|Only the
+layer said anything, and not each time: it did not report the first, the second begin on a buffer that is recording.
+Vulkan has no call} that says which state a buffer is in. So the framework keeps the state
+itself, and refuses a step the lifecycle does not have before Vulkan sees it. {os|Under the tests' messenger each call
+returns|Under the tests' messenger each call the layer reports
+returns} `VK_ERROR_VALIDATION_FAILED_EXT`, and the buffer still recording never runs:
 
 @terminal renders/make_stop.out 10-13
 
@@ -889,9 +900,9 @@ reports the mistake it makes.
 @details Deeper: how the tests themselves were tested
 81 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 11 to 20,
 were run through `TestEngine.bat 59` (`renders/mutations.py`, `renders/mutations.out`). 73 fail at least one of the
-37 tests. One of them, a timeline that does not keep its device, ends the whole run: the loader prints
+37 tests. One of them, a timeline that does not keep its device, {os|ends the whole run: the loader prints
 `vkGetSemaphoreCounterValue: Invalid device`, and the test program stops with exit code -1073740791 (0xC0000409)
-before any summary (`renders/mut_17_timeline_device_not_kept.txt`). 8 pass all 37, and the steps say so where they
+before any summary (`renders/mut_17_timeline_device_not_kept.txt`)|crashes its test, and the run stops there: 25 tests pass, and 11 are not run}. 8 pass all 37, and the steps say so where they
 belong:
 
 - a fence's failed `Create` not logged (Step 13);

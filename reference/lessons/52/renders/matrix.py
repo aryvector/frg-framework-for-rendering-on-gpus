@@ -31,6 +31,7 @@ r = subprocess.run(['cmd', '/c', str(W / 'course' / 'JudgeTests.bat'), '52'], cw
 if r.returncode:
     print('the judge did not pass:'); print(r.stdout + r.stderr); sys.exit(1)
 BIN, LAYER = D / 'build' / 'bin', D / 'build' / 'layer'
+EXE = '.exe' if os.name == 'nt' else ''
 titles = re.findall(r'^FRG_TEST\("([^"]*)"', (D / 'MyTests.cpp').read_text(encoding='utf-8'), re.M)
 print(f'== the reference tests, T1 to T{len(titles)} in MyTests.cpp\'s order')
 for i, t in enumerate(titles): print(f'  T{i + 1} {t}')
@@ -40,7 +41,7 @@ print("== the tests that fail, each build in each world ('-': none)")
 print('  ' + 'build'.ljust(6) + ''.join(w.ljust(26) for w, _ in worlds).rstrip())
 caught = {w: [] for w, _ in worlds}
 first = []   # (bug, world, test, its first message line)
-builds = ['good'] + sorted(p.stem for p in BIN.glob('[0-9][0-9].exe'))
+builds = ['good'] + sorted(p.stem for p in BIN.glob('[0-9][0-9]' + EXE))
 for exe in builds:
     row = '  ' + exe.ljust(6)
     for w, pretend in worlds:
@@ -48,7 +49,7 @@ for exe in builds:
         if pretend:   # the judge's order, the validation layer first; the loader splits the list at ';'
             env.update(VK_ADD_LAYER_PATH=str(LAYER), FRG_PRETEND=pretend,
                        VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation;VK_LAYER_FRG_pretend')
-        out = subprocess.run([str(BIN / f'{exe}.exe'), '-r=plain', '--frg-isolate', '-ts=L52'], cwd=W / 'course' / 'frg', env=env,
+        out = subprocess.run([str(BIN / (exe + EXE)), '-r=plain', '--frg-isolate', '-ts=L52'], cwd=W / 'course' / 'frg', env=env,
                              capture_output=True, text=True, errors='replace').stdout
         lines = out.splitlines()
         failed = []

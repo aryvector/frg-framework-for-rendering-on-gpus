@@ -1,0 +1,249 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 97a · Bandwidth compared with a G-buffer: a tray of gems, deferred two ways
+
+  FAILED   The G-buffer's normal keeps its sign
+           pixel (34, 163) is rgb(9, 5, 18), expected rgb(16, 42, 117) within
+           2
+
+           Why this matters
+             This facet of the blue gem faces left, up and towards the camera:
+             its normal's x is below 0. Lit from that normal it is 16 42 117. A
+             normal target that cannot hold a negative number (RGBA8 UNORM
+             stores -0.5 as 0) turns the facet towards the light, and it is
+             drawn far brighter.
+
+           Hint
+             The normal's components run from -1 to 1. Which of your two
+             G-buffer formats keeps a negative number as it is?
+
+  FAILED   The lighting reads the albedo and the normal from their own targets
+           pixel (215, 174) is rgb(9, 5, 18), expected rgb(91, 230, 237)
+           within 2
+
+           Why this matters
+             The turquoise gem's table. gbuffer.frag writes the albedo to
+             location 0 and the normal to location 1, the order of the first
+             pass's two colour attachments, and lighting.frag reads the albedo
+             at binding 0 and the normal at binding 1. With the two the other
+             way round the table is lit as if its colour were its normal: blue.
+
+           Hint
+             Follow one facet's albedo: gbuffer.frag's output location, the
+             attachment with that index, the image, the binding it is written
+             to, the name lighting.frag reads there.
+
+  FAILED   The resolve finds the triangle's own facet
+           pixel (290, 163) is rgb(9, 5, 18), expected rgb(16, 42, 117)
+           within 2
+
+           Why this matters
+             The same facet of the blue gem, through the visibility buffer: the
+             id at this pixel, less the 1 the first pass added, is the
+             triangle's place in the facets. Read at the id itself, the table
+             gives the next triangle's facet, which here faces another way:
+             nearly black.
+
+           Hint
+             vis.frag wrote the triangle's number plus 1. What must
+             resolve.frag take off before it looks the facet up?
+
+  FAILED   An id is the triangle's number plus 1
+           pixel (471, 174) is rgb(9, 5, 18), expected rgb(91, 230, 237)
+           within 2
+
+           Why this matters
+             The turquoise gem's table again, through the visibility buffer.
+             The resolve takes 1 off every id. If the first pass wrote the
+             number as it is, the resolve lands one triangle early: here on a
+             facet that faces away from the light.
+
+           Hint
+             gl_PrimitiveID counts the draw's triangles from 0, and 0 is kept
+             for "nothing here".
+
+  FAILED   Every sample is lit, then the lit colours are averaged
+           pixel (193, 183) is rgb(9, 5, 18), expected rgb(53, 158, 164)
+           within 8
+
+           Why this matters
+             This pixel lies across an edge of the turquoise gem: two of its
+             four samples are on the bright table, two on a dark facet below
+             it. Lighting each sample and averaging gives the mean of the two
+             lit colours, 53 158 164. Averaging the two normals first and
+             lighting once gives a third surface's colour, darker (25 135 144
+             on the course's GPU); lighting one sample alone gives one side's
+             colour, no blend at all.
+
+           Hint
+             The loop runs over the samples; what it adds up is colours that
+             have already been lit.
+
+  FAILED   The resolve lights every sample's triangle
+           pixel (449, 183) is rgb(9, 5, 18), expected rgb(54, 158, 164)
+           within 8
+
+           Why this matters
+             The same pixel through the visibility buffer: its four samples
+             hold two different ids. Each sample's triangle is looked up and
+             lit, and the four colours averaged: the same blend as the
+             G-buffer's. Sample 0 alone gives the table's colour, 91 230 237,
+             and the edge is as jagged as with one sample a pixel.
+
+           Hint
+             texelFetch of a multisampled target takes the sample's number as
+             its third argument.
+
+  FAILED   An id is never averaged
+           pixel (322, 450) is rgb(9, 5, 18), expected rgb(161, 5, 8) within
+           1
+
+           Why this matters
+             The lower half shows what is stored. This pixel lies across the
+             edge between two triangles; its samples hold two ids. Shown is
+             sample 0's id, as its own colour, 161 5 8: one of the two
+             triangles that are there. The mean of the ids is the number of
+             some other triangle, and gives its colour.
+
+           Hint
+             An id is a name, not an amount. Which one sample's id do you show?
+
+  FAILED   Under the G-buffer's column: its normals
+           pixel (144, 426) is rgb(9, 5, 18), expected rgb(156, 20, 189)
+           within 2
+
+           Why this matters
+             The lower half of the left column shows sample 0's normal as a
+             colour, each component moved from -1..1 to 0..1. This pixel is on
+             a lower facet of the diamond, whose normal is about (0.22, -0.84,
+             0.48): it faces down and towards the camera, and is shown as 156
+             20 189. With the two outputs of gbuffer.frag the other way round
+             the diamond's albedo is shown here instead, a pale grey.
+
+           Hint
+             colour = normal x 0.5 + 0.5, where the normal is at least 0.5
+             long.
+
+  FAILED   Under the visibility buffer's column: its ids, a colour each
+           pixel (476, 342) is rgb(9, 5, 18), expected rgb(133, 0, 21) within
+           1
+
+           Why this matters
+             The lower half of the right column shows sample 0's id through
+             IdColour, the README's function: the id multiplied by 2654435761,
+             and three bytes of the product. The triangle at this pixel gives
+             133 0 21. An id that is the triangle's number without the 1 gives
+             the colour of the id before it.
+
+           Hint
+             IdColour takes the id as the first pass wrote it: the number plus
+             1, not the facet's place.
+
+  FAILED   The G-buffer's bar counts 12 bytes a sample, four times
+           pixel (190, 488) is rgb(9, 5, 18), expected rgb(250, 204, 76)
+           within 2
+
+           Why this matters
+             The bar is 4 pixels a byte: 12 bytes a sample (the albedo's 4 and
+             the normal's 8) are 48 pixels, and 4 samples reach x = 8 + 192.
+             This pixel is in the fourth sample's part. A normal of 4 bytes
+             ends the bar at 8 + 128; one sample's bytes alone end it at 8 +
+             48.
+
+           Hint
+             bytesPerSample is the sum of the two formats' bytes a texel;
+             samples is the count the targets were made with.
+
+  FAILED   The G-buffer's bar stops at 48 bytes
+           pixel (204, 488) is rgb(9, 5, 18), expected rgb(26, 26, 36) within
+           2
+
+           Why this matters
+             Past x = 8 + 192 the bar is over and the track shows, 26 26 36.
+             Counted are the targets the two pipelines differ in; the depth
+             target is the same for both and is left out. With its 4 bytes a
+             sample counted in, the bar fills the whole track.
+
+           Hint
+             Which targets does the G-buffer have that the visibility buffer
+             has not?
+
+  FAILED   The visibility buffer's bar counts 4 bytes a sample, four times
+           pixel (320, 488) is rgb(9, 5, 18), expected rgb(89, 217, 242)
+           within 2
+
+           Why this matters
+             One id of 4 bytes a sample is 16 pixels, and 4 samples reach x =
+             264 + 64. This pixel is in the fourth sample's part. With one
+             sample's bytes alone the bar ends at 264 + 16.
+
+           Hint
+             A multisampled target stores every sample: its bytes a pixel are
+             its bytes a texel times the sample count.
+
+  FAILED   The visibility buffer's bar stops at 16 bytes
+           pixel (332, 488) is rgb(9, 5, 18), expected rgb(26, 26, 36) within
+           2
+
+           Why this matters
+             Past x = 264 + 64 the track shows: the visibility buffer is a
+             third of the G-buffer, 16 bytes a pixel against 48. Counted as the
+             G-buffer is, 12 bytes a sample, the bar runs on to 264 + 192.
+
+           Hint
+             The right column's bytes are the id target's alone.
+
+  FAILED   The targets are half the output's size
+           pixel (130, 50) is rgb(9, 5, 18), expected rgb(155, 98, 19) within
+           2
+
+           Why this matters
+             Each column is 256 pixels wide and shows its targets texel for
+             pixel, so the targets are 256 x 256 for a 512 x 512 output: half
+             its width and half its height. This pixel is on the amber gem.
+             With targets the output's whole size, the tray is drawn twice as
+             large, and the left column's draw, as wide as its targets, covers
+             the whole picture with it: no lower half, no bars, and velvet
+             here.
+
+           Hint
+             ResolveExtent of a size relative to the output, and the scale that
+             makes two columns of the width.
+
+  FAILED   The nearer gem hides the farther, in the G-buffer
+           pixel (171, 104) is rgb(9, 5, 18), expected rgb(165, 179, 194)
+           within 2
+
+           Why this matters
+             Here the red gem's edge lies behind the diamond. The first pass
+             tests depth, so the diamond's facet, nearer, is what the pixel
+             keeps: 165 179 194. Without the test the pixel keeps whichever
+             triangle was drawn last, the red gem's.
+
+           Hint
+             The gems are drawn in the README's order, not from the back: the
+             depth test, LESS, with depth writes on.
+
+  FAILED   The nearer gem hides the farther, in the visibility buffer
+           pixel (427, 104) is rgb(9, 5, 18), expected rgb(165, 179, 194)
+           within 2
+
+           Why this matters
+             The same pixel through the visibility buffer: the id it keeps must
+             be the nearest triangle's, the diamond's. Both first passes test
+             depth alike.
+
+           Hint
+             Both first passes share one depth target, cleared by each.
+
+
+  2 of 18 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

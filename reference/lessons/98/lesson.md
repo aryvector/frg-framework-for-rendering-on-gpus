@@ -361,9 +361,9 @@ A: No line: `filter`'s own write hides its read of nothing ("9 check: writes bef
 
 **Also required.** Every word as the header's examples: the tests compare the whole list. After the shape, every
 problem is reported, none stops the check. A wrong shape stops it there: going on reads past the end of the plan's
-vectors. Without that stop, in an ordinary build what lies past them decides; in the run here a test failed ("9 check:
-on past a wrong shape"). `TestEngine.bat 98 sanitize` builds the tests with AddressSanitizer (cl, MSVC 19.51), which
-checks each access as it happens: it stopped the run with `container-overflow` ("9 check: on past a wrong shape,
+vectors. Without that stop, in an ordinary build {os|what lies past them decides; in the run here a test failed|GCC's `std::vector` stops the program at that read: the test crashes, and the run ends there} ("9 check:
+on past a wrong shape"). `TestEngine.bat 98 sanitize` builds the tests with AddressSanitizer ({os|cl, MSVC 19.51|GCC 16.2}), which
+checks each access as it happens: it stopped the run with {os|`container-overflow`|`heap-buffer-overflow`} ("9 check: on past a wrong shape,
 sanitize").
 
 **Write** `ValidateFrame`.
@@ -436,11 +436,11 @@ so.
 
 @details Deeper: what these tests catch
 Of 37 small changes to the [[reference]] FRG's code for this lesson, one or more aimed at each rule of Steps 7 to 9,
-these tests saw all 37 (`renders/mutations.py`, run with cl). Its output is `renders/mutations.out`; each run had 21
+these tests saw all 37 (`renders/mutations.py`, run with {os|cl|GCC}). Its output is `renders/mutations.out`; each run had 21
 tests: the 17 here and the 4 of TestCraft.cpp, linked into every run. The two that go on past a plan of the wrong
-shape are Step 9's: built normally, a test failed; built as `sanitize` mode builds, AddressSanitizer stopped the run.
+shape are Step 9's: built normally, a test {os|failed|crashed}; built as `sanitize` mode builds, AddressSanitizer stopped the run.
 Left unchecked, a pass of the order that the frame lacks is read past the end of the passes: its test is reported
-as `CRASHED`, and the run goes on.
+as `CRASHED`, and the run {os|goes on|stops there}.
 @end
 
 @box At work

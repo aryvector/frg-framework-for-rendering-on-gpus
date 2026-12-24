@@ -22,7 +22,7 @@ loop = re.search(r'\n\s*loop \{(.*?)\n    \}', nir, re.S)
 count = lambda op, t: len(re.findall(r'= ' + op + r' ', t))
 reads = loop is not None and '@load_ubo' in loop.group(1)
 print(f'  {"in the code" if sys.argv[3] == "0" else "pushed":11s}{int(sys.argv[2]):5d}  {"yes" if loop else "no":6s}  '
-      f'{count("fmul", nir):4d}  {count("fadd", nir):4d}  {count("ffma", nir):4d}  {"yes" if reads else "no" if loop else "no loop"}')
+      f'{count("fmul", nir):4d}  {count("fadd", nir):4d}  {count("ffma(?:_weak)?", nir):4d}  {"yes" if reads else "no" if loop else "no loop"}')
 '''
 
 def put(text, out):

@@ -206,8 +206,8 @@ on (the tests' messenger would stop the call). So a mistake shows in one of thre
   an access violation.
 - **Stage 5** fails some of the 18 checks of the picture, and names them.
 
-Four mistakes pass all 18 checks, each for a reason said where the code is written: two backed by a capture (b21,
-b23), two checked only by reading (a17, a22). The build steps' By hand answers name each run (a01, b20); the table has
+{os|Four|Five} mistakes pass all 18 checks, each for a reason said where the code is written: two backed by a capture (b21,
+b23), two checked only by reading (a17, a22){os||, and one the Windows recording's layer reports and this one does not (a24)}. The build steps' By hand answers name each run (a01, b20); the table has
 all of them.
 
 @details Deeper: every run, by lesson
@@ -241,7 +241,7 @@ matters, and the hint) and with at most ten of the log's lines of errors and war
 | a21 | 94 | the depth target made with the colour targets' uses | stage 4 | validation errors, from the image on |
 | a22 | 26 | no barrier on depth between the two first passes | passes, 18 of 18 | none |
 | a23 | 26 | no hand-over: the targets read in `COLOR_ATTACHMENT_OPTIMAL` | stage 4 | validation errors and hazards at the draws |
-| a24 | 26 | the targets' sampler linear | stage 4 | a validation error at the resolve's draw |
+| a24 | 26 | the targets' sampler linear | {os|stage 4|passes, 18 of 18} | {os|a validation error at the resolve's draw|none} |
 | b01 | 97 | `OctEncode` without the fold | stage 5, 16 of 18 | the lower half, in both octahedral panels |
 | b02 | 97 | `OctDecode` without the fold | stage 5, 16 of 18 | the same two |
 | b03 | 97 | the fold without the swap of x and y | stage 5, 17 of 18 | "The fold swaps x and y" |
@@ -275,7 +275,7 @@ Every check of both apps fails for at least one mistake aimed at it. Every older
 caught: by a check of the picture, at stage 3, or at stage 4. The lower half's patch that b20 and b24 change lies on a
 dent's wall, so it reads the frame as well as the fold. Lesson 26's rows are the barriers, the layouts and the
 sampler. They change no pixel on this GPU: compared channel by channel, the captures of a22, a23, a24 and b26 are
-identical to the reference's (`renders/captures.out`). Stage 4 is their check, and it catches all of them but a22.
+identical to the reference's (`renders/captures.out`). Stage 4 is their check, and it catches all of them but {os|a22|a22 and a24}.
 @end
 
 # Part 2 · Where the code goes
@@ -655,7 +655,7 @@ rendering, the left column's draw, with `gCounts_`.
 Q: The two targets declared `sampler2D`?
 A: The layer reports each at the draw, the image "created with VK_SAMPLE_COUNT_4_BIT, but OpTypeImage has marked it as single-sampled" (`VUID-RuntimeSpirv-samples-08725`), and stage 4 stops (run a18).
 Q: The sampler linear?
-A: Step 13's set uses this sampler for `R32_UINT`, which cannot be filtered. The layer reports the [[id]] target at the draw, its sampler "set to use VK_FILTER_LINEAR", where the view's format, `VK_FORMAT_R32_UINT`, lacks `VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT` (`VUID-vkCmdDraw-magFilter-04553`). Stage 4 stops (run a24).
+A: Step 13's set uses this sampler for `R32_UINT`, which cannot be filtered. {os|The layer|Layer 1.4.370 says nothing, and all 18 checks pass (run a24). Layer 1.4.357, on Windows,} reports the [[id]] target at the draw, its sampler "set to use VK_FILTER_LINEAR", where the view's format, `VK_FORMAT_R32_UINT`, lacks `VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT` (`VUID-vkCmdDraw-magFilter-04553`){os|. Stage 4 stops (run a24).|, and stage 4 stops there. The rule holds with either layer.}
 Q: Every sample lit, the test for nothing drawn left out?
 A: A cleared sample's normal is 0, which has no direction, and GLSL leaves `normalize` of a zero vector undefined. On the course's GPU the pixel at (2, 2) came out black, 0 0 0 for 9 5 18, and "Where no gem is, the [[G-buffer]]'s column is velvet" fails (run a05).
 Q: The albedos and normals averaged first, then lit once?
@@ -1237,7 +1237,7 @@ allow 8 levels. App A needs `R32_UINT` at 4 samples, which the course's GPU offe
 formats is 1: a GPU that offers only 1 ends `Setup` with the error Step 10 writes. And `ChooseSampleCount` asks for the
 counts each format can be drawn with, while App A's targets are also read by a shader. An image's counts are those
 that every one of its uses allows (Lesson 45, Step 4). So a GPU that draws `R32_UINT` at 4 samples but samples integer
-formats at 1 only (its `sampledImageIntegerSampleCounts`; the course's GPU offers 1 and 4) cannot have these targets
+formats at 1 only (its `sampledImageIntegerSampleCounts`; the course's GPU offers {os|1 and 4|1, 4 and 8}) cannot have these targets
 at 4 samples. There, `Setup` does not end with Step 10's words. App B's angle bars are the CPU's, the same
 everywhere, but its panels are the GPU's rounding (Step 5). The last lines of `renders/window.out` are what the
 course's GPU reports of these limits:

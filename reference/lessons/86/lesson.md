@@ -116,11 +116,11 @@ that had any:
 
 The counts changed from run to run in both cases, and change again each time the program is run: this page shows
 one run on this machine. A texel read before another invocation had written it read 0 (shown as 0), the nearest depth
-there is, or another value (shown as ?), whatever the shared memory held. With no barrier at all (case 8), B, in
+there is{os|, or another value (shown as ?), whatever the shared memory held|. Any other value would be shown as ?, and none came up in this run}. With no barrier at all (case 8), B, in
 front of the occluder, and C, seen through the hole, read 0, which hides everything, and were culled. With the barrier
 after level 0 only (case 7), level 1 was right at the end of the run (0 texels wrong). Yet the tests read it before it
-was finished. B read 0 and was culled, and A and E, behind the occluder, read values that are no depth, which hide
-nothing, and were kept. Shared memory starts undefined, so on another GPU such a read may give anything.
+was finished. B read 0 and was culled, and {os|A and E, behind the occluder, read values that are no depth, which hide
+nothing, and were kept.|so was F, which Step 2 kept. A and E, behind the occluder, read 0 as well: culled, as they should be, but from a wrong depth.} Shared memory starts undefined, so on another GPU such a read may give anything.
 
 The validation layer, 1.4.357, reported nothing: each case ends with "the layer: nothing", the count of reports that
 reached the program's own messenger, which lets every call go on (it answers `VK_FALSE`). This program runs the layer
@@ -262,7 +262,7 @@ tile.
 | a22 | 58 | the tree's [[barrier]] inside its `if` | stage 5, 3 of 12 | nine: every building is culled |
 | a23 | 58 | a step takes two depths, not four | stage 5, 10 of 12 | "Level 2 keeps the gate's top row" and "Level 4 keeps the top of the gate" |
 | a24 | 58 | a stride of 1 at every step | stage 5, 10 of 12 | the tower, and "Level 6 keeps the gate" |
-| a25 | 58 | no [[barrier]] before the tree's first step | stage 5, 10 of 12; then 11 of 12; then passes | changes by run: "Level 6 keeps the gate" twice, "A house behind the wall is culled" once; the third run none |
+| a25 | 58 | no [[barrier]] before the tree's first step | {os|stage 5, 10 of 12; then 11 of 12; then passes|stage 5, 9 of 12; then passes; then 11 of 12} | {os|changes by run: "Level 6 keeps the gate" twice, "A house behind the wall is culled" once; the third run none|changes by run: first "Level 6 keeps the gate", "A house behind the wall is culled" and "The third panel shows whole texels of level 6"; the second run none; the third "A house behind the wall is culled"} |
 | a30 | 29 | the panels read with `texture()` | stage 5, 9 of 12 | three of the panels' |
 | a31 | 29 | the sampler's range of levels 0 to 0 | stage 5, 9 of 12 | the same three |
 | a32 | 29 | the pyramid made with one level | stage 4, exit code 1 | the app's own: `ImageView::Create` refuses the view of level 1 |
@@ -307,7 +307,7 @@ Each is said again where its code is written.
 The three mistakes of the shared memory, a20, a22 and a25, are races: what an invocation reads depends on which
 invocations of its group got there first. Each was run three times, the last two at the end of the output. a20 failed
 "Level 4 keeps the top of the gate" each time and culled the same six buildings; a22 culled every building each time.
-a25 did not repeat: it kept 21, then 18, then 19 buildings, and its third run passed all 12 checks. So a run that passes
+a25 did not repeat: it kept {os|21, then 18, then 19 buildings, and its third|21, then 18, then 20 buildings, and its second} run passed all 12 checks. So a run that passes
 says nothing about a missing [[barrier]], and another GPU may race differently from the one measured here.
 
 The exact test, level 0 with every texel under the rectangle (a06), culls the hidden hall and three more: its ten

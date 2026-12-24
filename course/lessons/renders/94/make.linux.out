@@ -1,0 +1,57 @@
+two passes: the target at half the output, each texel writing its own place;
+the output reading texel (x / 2, y / 2) for pixel (x, y)
+1. output 127, the target rounded up to 64, texelFetch:
+    the descriptor written
+    pixels unlike the texel they fall in: 0 of 16129; black: 0
+    row 60: column 124 (r, g, b) = (251, 121, 128); column 126 = (255, 121, 128)
+    the layer: nothing
+2. output 127, the target rounded down to 63, texelFetch:
+    the descriptor written
+    pixels unlike the texel they fall in: 253 of 16129; black: 253
+    row 60: column 124 (r, g, b) = (251, 121, 128); column 126 = (0, 0, 0)
+    the layer: nothing
+3. output 128, the target 64 either way, texelFetch:
+    the descriptor written
+    pixels unlike the texel they fall in: 0 of 16384; black: 0
+    row 60: column 125 (r, g, b) = (251, 121, 128); column 127 = (255, 121, 128)
+    the layer: nothing
+4. as 2, a sampler with coordinates from 0 to 1, nearest, clamped:
+    the descriptor written
+    pixels unlike the texel they fall in: 7104 of 16129; black: 0
+    row 0: 32 columns unlike, 64 to 126, every second one; each a texel short
+    column 0: 32 rows unlike, 64 to 126, every second one; each a texel short
+    row 60: column 124 (r, g, b) = (247, 121, 128); column 126 = (251, 121, 128)
+    the layer: nothing
+5. as 1, the target made without SAMPLED usage:
+    the descriptor written
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-00337
+    the process crashed with signal 11 (SIGSEGV, a segmentation fault)
+6. as 1, no barrier and no layout change between the passes:
+    the descriptor written
+    the layer: VUID-vkCmdDraw-imageLayout-00344
+    pixels unlike the texel they fall in: 0 of 16129; black: 0
+    row 60: column 124 (r, g, b) = (251, 121, 128); column 126 = (255, 121, 128)
+7. as 6, synchronization validation on, with syncval_shader_accesses_heuristic:
+    the descriptor written
+    the layer: VUID-vkCmdDraw-imageLayout-00344
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDraw:
+      a read: VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
+        at VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+      after a write: VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+        at VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
+    pixels unlike the texel they fall in: 0 of 16129; black: 0
+    row 60: column 124 (r, g, b) = (251, 121, 128); column 126 = (255, 121, 128)
+    the layer's errors in all: 2
+8. a deferred frame's targets at 1920 x 1080, the memory each needs:
+    albedo, RGBA8        passes 0 to 1: 8294400 bytes, alignment 64
+    normal, RGBA16F      passes 0 to 1: 16588800 bytes, alignment 64
+    depth, D32           passes 0 to 3: 8294400 bytes, alignment 64
+    occlusion, R8, half  passes 1 to 2: 518400 bytes, alignment 64
+    lighting, RGBA16F    passes 2 to 3: 16588800 bytes, alignment 64
+    history, RGBA16F     passes 3 to 3, loads: 16588800 bytes, alignment 64
+    in all: 66873600 bytes
+    shared, each in the first free slot (the engine's plan): 58579200 bytes in 5 slots
+    shared, each in the free slot nearest its size: 50284800 bytes in 5 slots
+9. two images bound to one allocation; a cleared to red, then b read:
+    image b, read from UNDEFINED: 4096 of 4096 pixels are image a's red
+    the layer: nothing

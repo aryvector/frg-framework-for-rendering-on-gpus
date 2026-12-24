@@ -94,7 +94,7 @@ looks like a free win. Measured (the last bar of Step 2's figure), it is 21 to 2
 24, again a gap no bigger than the variation between runs.
 
 The compiled code says why. Lesson 13, Step 5 read it: lavapipe's compiler turns each shader into the CPU's own
-instructions, x86 *machine code*, and with `GALLIVM_DEBUG=asm` set it prints them, on every run. The colleague's
+instructions, x86 *machine code*, and with `GALLIVM_DEBUG=asm` {os||and `MESA_SHADER_CACHE_DISABLE=true` }set it prints them, on every run. The colleague's
 shader and the one with `* 0.125` compile to exactly the same machine code, so the difference between them is only
 the clock varying from run to run.
 

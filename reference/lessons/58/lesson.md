@@ -186,12 +186,12 @@ each belongs to says why, and what is then checked only by reading.
 | a14 | 53 | the check in frame 0, before any reduction | stage 5, 3 of 4 | the verdict |
 | a15 | 26 | no barrier to the host's read | passes, 4 of 4 | none |
 | a16 | 58 | the tree's first stride 64, not 128 | stage 5, 1 of 4 | the ring, no ring at the decoy, the verdict |
-| a17 | 26 | the target cleared without its move to `TRANSFER_DST_OPTIMAL` | stage 4 | a validation error (`VUID-vkCmdDraw-None-09600`) |
-| a18 | 26 | the target left in `TRANSFER_DST_OPTIMAL` | stage 4 | a validation error (`VUID-vkCmdDraw-None-09600`) |
+| a17 | 26 | the target cleared without its move to `TRANSFER_DST_OPTIMAL` | stage 4 | a validation error ({os|`VUID-vkCmdDraw-None-09600`|`VUID-vkCmdClearColorImage-imageLayout-00004`}) |
+| a18 | 26 | the target left in `TRANSFER_DST_OPTIMAL` | stage 4 | a validation error ({os|`VUID-vkCmdDraw-None-09600`|`VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189`}) |
 | a19 | 15 | the result made without transfer destination usage | stage 4 | a validation error (`VUID-vkCmdFillBuffer-dstBuffer-00029`) |
 | a20 | 26 | the picture made without storage usage | stage 4 | a validation error (`VUID-vkCmdDispatch-None-08114`) |
 | a21 | 26 | no barrier between the clear and the blit | stage 4 | a hazard |
-| a22 | 26 | the picture never [[moved]] to `GENERAL` | stage 4 | a validation error (`VUID-vkCmdDraw-None-09600`) |
+| a22 | 26 | the picture never [[moved]] to `GENERAL` | stage 4 | a validation error ({os|`VUID-vkCmdDraw-None-09600`|`VUID-VkImageMemoryBarrier2-oldLayout-01197`}) |
 | b01 | 58 | the lower edge inclusive of its own height | stage 5, 2 of 5 | band 0, band 40, band 63 |
 | b02 | 58 | a subgroup counts its own total among those before it | stage 5, 0 of 5 | band 0, band 40, band 63, above the top, one colour |
 | b03 | 58 | no `barrier()` after the subgroups' totals | stage 3 | "The subgroups' totals are written before they are read" |
@@ -210,14 +210,16 @@ each belongs to says why, and what is then checked only by reading.
 | b16 | 21 | the vertex buffer without vertex usage | stage 4, exit code -1073740791 | the framework's assertion |
 | b17 | 21 | the index buffer without index usage | stage 4, exit code -1073740791 | the framework's assertion |
 | b18 | 26 | the target never [[moved]] to `COLOR_ATTACHMENT_OPTIMAL` | stage 4 | a validation error (`VUID-vkCmdBeginRendering-pRenderingInfo-09592`) |
-| b19 | 26 | the target left in `COLOR_ATTACHMENT_OPTIMAL` | stage 4 | a validation error (`VUID-vkCmdDraw-None-09600`) |
+| b19 | 26 | the target left in `COLOR_ATTACHMENT_OPTIMAL` | stage 4 | a validation error ({os|`VUID-vkCmdDraw-None-09600`|`VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189`}) |
 | b20 | 21 | no viewport and scissor | stage 4 | a validation error (`VUID-vkCmdDrawIndexed-None-07832`) |
 | b21 | 21 | the store op `DONT_CARE` | passes, 5 of 5 | none |
 | b22 | 56 | 120 groups, one column short | passes, 5 of 5 | none |
 
-The VUID is the one the layer printed. For a17, a18, a22 and b19 it printed `VUID-vkCmdDraw-None-09600`, whose words are
+The VUID is the one the layer printed. {os|For a17, a18, a22 and b19 it printed `VUID-vkCmdDraw-None-09600`, whose words are
 about a descriptor's image at a draw, though App A never draws. The error itself is the submission's check of an image's
-layout. The lessons are those each mistake belongs to:
+layout.|For a17, a18, a22 and b19 the error is the submission's check of an image's layout. Layer 1.4.370 names the
+rule of the first command that uses the image: the clear (a17), the framework's copy of the target (a18, b19), and a
+barrier's old layout (a22).} The lessons are those each mistake belongs to:
 
 - This one (58).
 - The older ones the apps use (55, 53, 19, 22).

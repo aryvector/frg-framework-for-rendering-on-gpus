@@ -1,0 +1,65 @@
+llvmpipe (LLVM 23.1.7, 256 bits): 1 queue family
+  family 0: GRAPHICS | COMPUTE | TRANSFER | SPARSE_BINDING; 2 queues
+maxTimelineSemaphoreValueDifference: 18446744073709551615
+a device that asks for 2 queues of family 0:
+    the layer: nothing
+    vkCreateDevice: VK_SUCCESS
+vkBeginCommandBuffer on a buffer that is recording:
+    the layer: nothing
+    vkBeginCommandBuffer: VK_SUCCESS
+vkQueueSubmit2 of a buffer that is still recording:
+    the layer: VUID-vkQueueSubmit2-commandBuffer-03874
+    vkQueueSubmit2: VK_SUCCESS
+    the fill's word afterwards: 7 (7 if it ran)
+vkBeginCommandBuffer on a pending buffer (held by a timeline wait not yet raised):
+    the layer: VUID-vkBeginCommandBuffer-commandBuffer-00049
+    result: VK_SUCCESS
+vkResetCommandBuffer on a pending buffer:
+    the layer: VUID-vkResetCommandBuffer-commandBuffer-00045
+    result: VK_SUCCESS
+vkQueueSubmit2 of a pending buffer, again:
+    the layer: VUID-vkQueueSubmit2-commandBuffer-03875
+    result: VK_SUCCESS
+a buffer begun with ONE_TIME_SUBMIT, submitted again after it completed:
+    first run wrote 11
+    the layer: UNASSIGNED-DrawState-CommandBufferSingleSubmitViolation
+    vkQueueSubmit2: VK_SUCCESS
+    the word afterwards: 11 (11 if it ran again)
+a buffer begun without ONE_TIME_SUBMIT, submitted again after it completed:
+    first run wrote 13
+    the layer: nothing
+    vkQueueSubmit2: VK_SUCCESS
+    the word afterwards: 13 (13 if it ran again)
+an executable buffer begun again, its pool with and without RESET_COMMAND_BUFFER:
+  with it:
+    the layer: nothing
+    result: VK_SUCCESS
+  without it:
+    the layer: VUID-vkBeginCommandBuffer-commandBuffer-00050
+    result: VK_SUCCESS
+vkResetCommandBuffer on a buffer from a pool without RESET_COMMAND_BUFFER:
+    the layer: VUID-vkResetCommandBuffer-commandBuffer-00046
+    vkResetCommandBuffer: VK_SUCCESS
+a timeline waited on by the GPU before anything signals it:
+    200 ms after the submit: the word is 0, the timeline 0
+    the host signals 10; waiting for 11: VK_SUCCESS; the word is 19, the timeline 11
+    the layer: nothing
+a timeline at 7, signalled from the host with 5:
+    the layer: VUID-VkSemaphoreSignalInfo-value-03258
+    vkSignalSemaphore: VK_ERROR_DEVICE_LOST
+    vkGetSemaphoreCounterValue: VK_ERROR_DEVICE_LOST
+    the timeline afterwards: 0
+a timeline at 7, signalled from the host with 7:
+    the layer: VUID-VkSemaphoreSignalInfo-value-03258
+    vkSignalSemaphore: VK_ERROR_DEVICE_LOST
+    vkGetSemaphoreCounterValue: VK_ERROR_DEVICE_LOST
+    the timeline afterwards: 0
+a host wait of 1 ms for value 4, on a timeline at 3:
+    vkWaitSemaphores: VK_TIMEOUT, after at least 1 ms
+    the layer: nothing
+a binary semaphore waited on, with no signal submitted for it (5 s allowed):
+    the layer: VUID-vkQueueSubmit2-semaphore-03873
+    the process still had not finished after the time it was given: it hung
+vkQueueSubmit2 with a fence that is already signalled:
+    the layer: VUID-vkQueueSubmit2-fence-04894
+    vkQueueSubmit2: VK_SUCCESS

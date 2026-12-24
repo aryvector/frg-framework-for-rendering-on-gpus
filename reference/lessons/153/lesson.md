@@ -22,7 +22,7 @@ product, a ReLU between them, and its error against the truth added up on the GP
 matrices**, a whole subgroup multiplies a 16 x 16 tile with one shader instruction, `coopMatMulAdd`, which the matrix
 hardware runs: the **real path**. On one that does not, the same products are shared out by hand: the **emulated
 path**. Each app asks the GPU, takes the path it can, says which, and draws the same picture either way, so the same
-checks judge both. The course's GPU (lavapipe, a software GPU) has no cooperative matrices, so here the emulated
+checks judge both. The course's GPU (lavapipe, a software GPU) has {os|no cooperative matrices|cooperative matrices, but not in the shape these apps need}, so here the emulated
 paths run (Step 4).
 
 **Time:** about three hours. Ten minutes of warm-up, forty of reading with measurements, then eleven steps over two
@@ -178,7 +178,9 @@ The course's GPU, checked first, and the [[reference]] apps' six shaders compile
 
 @terminal renders/make.out 1-21
 
-- **The course's GPU, lavapipe, has no cooperative matrices**: `VK_KHR_cooperative_matrix` is listed 0 times. It has
+- {os|**The course's GPU, lavapipe, has no cooperative matrices**: `VK_KHR_cooperative_matrix` is listed 0 times.|**The
+  course's GPU, lavapipe, has cooperative matrices, but not in the shape both apps need**: `VK_KHR_cooperative_matrix` is
+  listed 1 time, and both apps log `this GPU does not offer 16 x 16 x 16, fp16 x fp16 -> fp32, subgroup scope`.} It has
   everything else both apps ask for, and subgroups of exactly 8 lanes.
 - **All six shaders are valid SPIR-V 1.6.** The two real paths' shaders hold the three cooperative-matrix
   instructions; `upscale_coop.comp` has four loads, all in one function: a tile and a [[layer]]'s weights for [[layer]]
@@ -190,7 +192,7 @@ The course's GPU, checked first, and the [[reference]] apps' six shaders compile
 
 @image 153b-step-17.png App B on the course's GPU, the emulated path: the input drawn 4 x 4, the network's, the truth, and each row's error, amber for the nearest pixel, cyan for the network, with the whole picture's below.
 
-- **The real paths were not run here**, and these two apps have not run on any GPU with cooperative matrices. Step 18
+- **The real paths were not run here**, and these two apps have not run on any GPU {os|with cooperative matrices|that lists the shape they need}. Step 18
   says what to expect on one. The apps do not assume it: they ask. The course's own checker of the extension,
   `tools\verify\coopmat\VerifyCoopMat.bat` (test 21 of `VerifyWindows.bat`), did run a cooperative shader of the same
   shape on an AMD Radeon RX 9070 XT. `docs\STATUS.md` records `ALL PASSED, cooperative path included` for 8 November,
@@ -207,7 +209,7 @@ framework and the validation layer 1.4.357 on the course's GPU, so on the emulat
   (runs a17, a18, a22 and b03).
 - **Stage 4** stops. Either the layer reports a validation error or a hazard (runs a05, a09, a12, a16, b13 and b14).
   The framework's own messenger lets the reported call go on to the driver. So the app runs to its end, and the run
-  finishes as failed on the count of errors. Or a step of `Setup` returns an error before any frame (runs a21 and b15).
+  finishes as failed on the count of errors. Or a step of `Setup` returns an error before any frame ({os|runs a21 and b15|run b15}).
 - **Stage 5** fails some of the checks of the picture (6 for App A, 5 for App B), and names them.
 
 One run, a01, App A's lanes stepping through their tile by 32, a size written in:
@@ -217,9 +219,11 @@ One run, a01, App A's lanes stepping through their tile by 32, a size written in
 The last two lines are the app's own, from its log: the path it took, and the subgroups it found.
 
 Two changes pass every check, each for a reason said where its code is written: the pipeline without its full-subgroups
-flag (a06), and `grade_coop.comp` loading B column-major (a20). A third sometimes does: App B without the `barrier()`
-after its inputs (b01) has no defined result. Of four runs kept here it passed three (`renders/barriers.out`, three
-rounds of the four mistakes that leave out or misplace one `barrier()`) and failed one (`renders/appvariants.out`). The
+flag (a06), and `grade_coop.comp` loading B column-major (a20). {os||On Linux a third does: the extension required, not optional (a21),
+since this GPU lists it.} {os|A third|One more} sometimes does: App B without the `barrier()`
+after its inputs (b01) has no defined result. Of four runs kept {os|here|on Windows} it passed three (`renders/barriers.out`, three
+rounds of the four mistakes that leave out or misplace one `barrier()`) and failed one{os| (`renders/appvariants.out`)|; the one run
+kept on Linux passed (`renders/appvariants.out`)}. The
 By-hand answers name the runs; the tables have all of them.
 
 @details Deeper: every run, by lesson
@@ -244,7 +248,7 @@ A run named a.. changes App A, b.. App B.
 | a09 | 49 | no `storageBuffer16BitAccess` | stage 4 | 3 validation errors at the shader's module |
 | a10 | 153 | B read transposed in `grade.comp` | stage 5, 0 of 6 | all six fail |
 | a11 | 153 | a tile's first row its number, not 16 times it | stage 5, 0 of 6 | every pixel read is rgb(0, 0, 0) |
-| a12 | 153 | the real path taken without asking | stage 4 | 2 validation errors at the shader's module |
+| a12 | 153 | the real path taken without asking | stage 4 | {os|2 validation errors at the shader's module|1 validation error at the pipeline} |
 | a13 | 153 | A's terms channel by channel | stage 5, 0 of 6 | all six fail |
 | a14 | 153 | the powers of L never raised | stage 5, 2 of 6 | the four checks of the three looks that use L fail |
 | a15 | 153 | B's columns numbered 4 x channel + look | stage 5, 0 of 6 | all six fail |
@@ -253,13 +257,13 @@ A run named a.. changes App A, b.. App B.
 | a18 | 153 | `grade_coop.comp` without its multiply-add | stage 3, 2 of 3 | the multiply-add's check fails |
 | a19 | 153 | `grade_coop.comp` without `GL_KHR_memory_scope_semantics` | stage 3 | the compiler's error |
 | a20 | 153 | `grade_coop.comp` loads B column-major | passes, 6 of 6 | nothing: this GPU never runs that shader |
-| a21 | 153 | the extension required, not optional | stage 4 | no GPU is chosen: llvmpipe "lacks extension VK_KHR_cooperative_matrix" |
+| a21 | 153 | the extension required, not optional | {os|stage 4|passes, 6 of 6} | {os|no GPU is chosen: llvmpipe "lacks extension VK_KHR_cooperative_matrix"|nothing: this GPU lists the extension} |
 | a22 | 153 | `grade_coop.comp` makes its tiles from a constant, never loading them | stage 3, 2 of 3 | the loads' check fails |
 
 | Run | Lesson | The mistake | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
-| b01 | 57 | no `barrier()` between gathering the inputs and [[layer]] 1 | not defined: 5 of 5 in three runs, 4 of 5 in one | the network's whole-picture bar, the once it failed |
-| b02 | 57 | no `barrier()` between the hidden [[layer]] and [[layer]] 2 | stage 5, 3 of 5 in all four runs | the ring's edge, rgb(255, 255, 255), and the network's whole-picture bar fail |
+| b01 | 57 | no `barrier()` between gathering the inputs and [[layer]] 1 | not defined: {os|5 of 5 in three runs, 4 of 5 in one|passes, 5 of 5, in the one run on Linux} | {os|the network's whole-picture bar, the once it failed|nothing in that run} |
+| b02 | 57 | no `barrier()` between the hidden [[layer]] and [[layer]] 2 | stage 5, {os|3 of 5 in all four runs|4 of 5 in the one run on Linux} | the ring's edge, {os|rgb(255, 255, 255), and the network's whole-picture bar fail|rgb(214, 214, 214), fails} |
 | b03 | 57 | no `barrier()` in `upscale.comp` at all | stage 3, 0 of 1 | the `barrier()` check fails |
 | b04 | 57 | the inputs written into shared memory column by column | stage 5, 3 of 5 | the ring's edge 26, the stripes 225 |
 | b05 | 153 | no ReLU | stage 5, 4 of 5 | the stripes 156 |
@@ -270,13 +274,13 @@ A run named a.. changes App A, b.. App B.
 | b10 | 58 | invocation 0 writes its own error, not the tree's sum | stage 5, 2 of 5 | row 8 and both whole-picture bars fail |
 | b11 | 58 | the whole picture's sums over 32 rows, not 64 | stage 5, 3 of 5 | both whole-picture bars fail |
 | b12 | 58 | the tree's `barrier()` inside its `if` | stage 5, 2 of 5 in all four runs | row 8 and both whole-picture bars fail |
-| b13 | 153 | the real path taken without asking | stage 4 | 2 validation errors at the shader's module |
+| b13 | 153 | the real path taken without asking | stage 4 | {os|2 validation errors at the shader's module|1 validation error at the pipeline} |
 | b14 | 153 | no `shaderFloat16` | stage 4 | 1 validation error at the shader's module |
 | b15 | 153 | `upscale_coop.comp` without `GL_KHR_memory_scope_semantics` | stage 4 | the compiler's error, in `Setup`'s step `"path"` |
 
-Every check of both apps fails for at least one mistake aimed at it. What only the real paths do (the stage, shape and
-width tests, and the cooperative shaders' tiles) is checked here only by reading it and by stage 3. Only a GPU with
-cooperative matrices runs it.
+Every check of both apps fails for at least one mistake aimed at it. What only the real paths do (the {os|stage, shape and
+width tests|width test}, and the cooperative shaders' tiles) is checked here only by reading it and by stage 3. Only a GPU
+{os|with cooperative matrices|that lists the shape} runs it.
 @end
 
 # Part 2 · Where the code goes
@@ -358,7 +362,7 @@ A: Stage 4. At the product's shader module the layer (1.4.357) reports three err
 Q: `computeFullSubgroups` left out, with Step 10's flag still set?
 A: Stage 4, one error at the pipeline: "vkCreateComputePipelines(): pCreateInfos[0].stage.flags includes VK_PIPELINE_SHADER_STAGE_CREATE_REQUIRE_FULL_SUBGROUPS_BIT, but the computeFullSubgroups feature was not enabled." (run a05).
 Q: The extension required, not optional?
-A: On the course's GPU no device is made: "NoSuitableDevice: no GPU has everything this app needs:" and under it "llvmpipe (LLVM 21.1.7, 256 bits): lacks extension VK_KHR_cooperative_matrix". `Setup` returns the error and stage 4 stops (run a21).
+A: {os|On the course's GPU no device is made: "NoSuitableDevice: no GPU has everything this app needs:" and under it "llvmpipe (LLVM 21.1.7, 256 bits): lacks extension VK_KHR_cooperative_matrix". `Setup` returns the error and stage 4 stops (run a21).|Here nothing shows: this GPU lists the extension, and all five stages pass, 6 of 6 (run a21). On a GPU without it no device is made. The Windows run, whose older lavapipe lacks the extension, stopped at stage 4 with "NoSuitableDevice: no GPU has everything this app needs:".}
 Q: Two `Submit`s in a frame, or none?
 A: The header says (`Framework/App.hpp`, `Frame::Submit`): a second is refused by `Submit` itself, `InvalidArgument`, "Frame::Submit called twice in frame N: a frame submits once". None is reported after `ExecuteIteration` returns, "ExecuteIteration must Submit exactly once; frame N submitted 0 times". No run here made either mistake: checked only by reading.
 
@@ -492,7 +496,7 @@ Its edge cases:
 Q: `grade_coop.comp` without `GL_KHR_memory_scope_semantics`?
 A: Stage 3 stops on the compiler's words: "ERROR: Source\[[Shaders]]\grade_coop.comp:19: 'gl_ScopeSubgroup' : required extension not requested: GL_KHR_memory_scope_semantics" (run a19; line 19 is where the [[reference]] app's shader first names the scope).
 Q: The real path taken without asking: `real_` true on the course's GPU?
-A: Stage 4, in the finished app. At the shader's module the layer (1.4.357) reports two errors: "vkCreateShaderModule(): SPIR-V Capability CooperativeMatrixKHR was declared, but one of the following requirements is required (VkPhysicalDeviceCooperativeMatrixFeaturesKHR::cooperativeMatrix)." and "vkCreateShaderModule(): SPIR-V Extension SPV_KHR_cooperative_matrix was declared, but one of the following requirements is required (VK_KHR_cooperative_matrix)." (run a12). The framework's messenger lets the call go on; lavapipe then prints lines of its own, "Unsupported intrinsic: @cmat_copy (%27, %9)" and one for `@cmat_store`, and the run ends as failed on the count of errors.
+A: Stage 4, in the finished app. {os|At the shader's module the layer (1.4.357) reports two errors: "vkCreateShaderModule(): SPIR-V Capability CooperativeMatrixKHR was declared, but one of the following requirements is required (VkPhysicalDeviceCooperativeMatrixFeaturesKHR::cooperativeMatrix)." and "vkCreateShaderModule(): SPIR-V Extension SPV_KHR_cooperative_matrix was declared, but one of the following requirements is required (VK_KHR_cooperative_matrix)." (run a12). The framework's messenger lets the call go on; lavapipe then prints lines of its own, "Unsupported intrinsic: @cmat_copy (%27, %9)" and one for `@cmat_store`, and the run ends as failed on the count of errors.|The shader's module passes, since this GPU has the extension and its feature. At the pipeline the layer (1.4.370) reports one error, from `vkCreateComputePipelines()` (run a12). The framework's messenger lets the call go on, the app captures its frame, and the run ends as failed on the count of errors.}
 Q: The shader without its store, without its multiply-add, or with both tiles made from a constant and never loaded?
 A: Stage 3, 2 of 3 each time. "OpCooperativeMatrixStoreKHR does not appear in the compiled shader" under "The graded tile is stored by the whole subgroup" (run a17). The same for `OpCooperativeMatrixMulAddKHR` under "Each tile is graded by one multiply-add" (run a18), and for `OpCooperativeMatrixLoadKHR` under "The tiles are loaded by the whole subgroup" (run a22).
 Q: B loaded column-major?
@@ -501,8 +505,9 @@ Q: With 64 lanes, which tile does group 4,095 take?
 A: 4,095, the last: a group is one subgroup, so `gl_NumSubgroups` is 1 and `gl_SubgroupID` 0.
 
 **Also required.** The log lines in the README's words: Step 18 reads them on your GPU, and no check reads the log.
-The stage, shape and feature tests are checked only by reading: the course's GPU stops at the first reason after the
-option, the extension. `--emulated` itself was run here: both finished apps log `path: emulated, --emulated asked for
+{os|The stage, shape and feature tests are checked only by reading: the course's GPU stops at the first reason after the
+option, the extension.|The course's GPU passes the extension, feature and stage tests and stops at the last, the shape. What
+each does on a GPU that fails it earlier is checked only by reading.} `--emulated` itself was run here: both finished apps log `path: emulated, --emulated asked for
 it` and pass (`renders/emulated.out`).
 
 @details Need a reminder? reinterpret_cast, and a function found by name
@@ -525,7 +530,7 @@ The offsets of `coopMatLoad` and `coopMatStore` count elements. How many element
 
 @mine
 
-@seen Stage 3's three checks pass, the app runs without a validation message, and stage 5's six fail: every pixel they read is still dusk, rgb(13, 15, 26). The app's log, `Apps\153a\Output\RunApps\Grade.log`, says why the emulated path, as App A's runs in `renders/appvariants.out` do: `path: emulated, this GPU does not offer VK_KHR_cooperative_matrix`.
+@seen Stage 3's three checks pass, the app runs without a validation message, and stage 5's six fail: every pixel they read is still dusk, rgb(13, 15, 26). The app's log, `Apps\153a\Output\RunApps\Grade.log`, says why the emulated path, as App A's runs in `renders/appvariants.out` do: {os|`path: emulated, this GPU does not offer VK_KHR_cooperative_matrix`|`path: emulated, this GPU does not offer 16 x 16 x 16, fp16 x fp16 -> fp32, subgroup scope`}.
 
 ## Step 9 · App A: the scene, as halves {think sim=9}
 
@@ -981,7 +986,7 @@ A: The ring's edge and the stripes fail, 26 and 225 where 221 and 84 belong (run
 Q: No `barrier()` at all?
 A: Stage 3 stops: "OpControlBarrier does not appear in the compiled shader", under "The rows in shared memory are whole before anyone reads them" (run b03).
 Q: Only one `barrier()` left out: the one after the inputs, or the one after the hidden [[layer]]?
-A: A read may then come before the write it needs, and the result is not defined. Of four runs kept here, the first passed three times, 5 of 5, and failed once, 4 of 5 (run b01). The second failed every time, 3 of 5, the ring's edge white (run b02; `renders/barriers.out` has three of the four runs, `renders/appvariants.out` the other). Stage 3 sees only that some `barrier()` is there: each one alone is checked only by reading.
+A: A read may then come before the write it needs, and the result is not defined. {os|Of four runs kept here, the first passed three times, 5 of 5, and failed once, 4 of 5 (run b01). The second failed every time, 3 of 5, the ring's edge white (run b02; `renders/barriers.out` has three of the four runs, `renders/appvariants.out` the other).|In the one run of each kept on Linux, the first passed, 5 of 5 (run b01), and the second failed, 4 of 5, the ring's edge 214 where 221 belongs (run b02; `renders/appvariants.out`). On Windows the first failed once in four runs.} Stage 3 sees only that some `barrier()` is there: each one alone is checked only by reading.
 
 **Also required.** [[Layer]] 1's element (k, j) at `k * 16 + j` and [[layer]] 2's (j, s) at `j * 16 + s`: row-major, as
 given (runs b06 and b07, Step 13).
@@ -1207,7 +1212,7 @@ loop whose count depends on the subgroup; each tile's accumulator; a subgroup th
 Q: `upscale_coop.comp` without `GL_KHR_memory_scope_semantics`?
 A: Stage 3 passes, since App B's spec checks `upscale.comp`. Stage 4 stops: `Setup` fails at its step `"path"` with `ShaderCompileFailed`, "'gl_ScopeSubgroup' : required extension not requested: GL_KHR_memory_scope_semantics" (run b15). Compiling the shader on every GPU is what catches it here.
 Q: The real path taken without asking?
-A: Stage 4: at the module the layer reports the two errors of App A's run a12, and the run ends as failed (run b13).
+A: Stage 4: at the {os|module the layer reports the two errors|pipeline the layer reports the one error} of App A's run a12, and the run ends as failed (run b13).
 Q: With 16 lanes, which tiles does subgroup 3 take?
 A: Tile 3 only: its next would be 7. Four subgroups, one tile each.
 Q: A GPU whose subgroups may be 128 lanes wide?

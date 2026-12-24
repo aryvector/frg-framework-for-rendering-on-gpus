@@ -117,7 +117,7 @@ byte from 0 to 255: (64, 64) in the uniform half, (192, 64) in the cosine half. 
 | the uniform pdf written 1 / pi | 0.2501 | 0.5001, right |
 | the cosine term left out | 0.7502 | 0.7490, spread 0 |
 | cosine-weighted directions in both halves | 0.4999, spread 0.0110 | 0.5001 |
-| the bounce ray from the hit point itself, not offset | 0.4256 | 0.4253 |
+| the bounce ray from the hit point itself, not offset | {os|0.4256|0.4410} | {os|0.4253|0.4407} |
 
 @details Deeper: why the first four come out so
 The albedo alone is right only where the cosine and the pdf cancel: with uniform directions it is the average of `0.75
@@ -129,7 +129,7 @@ directions in both halves give two right answers; only the left half's spread sh
 lesson asked for.
 @end
 
-A bounce ray started on the floor itself, with no offset, lost 15% of the light on the course's GPU, because some
+A bounce ray started on the floor itself, with no offset, lost {os|15%|12%} of the light on the course's GPU, because some
 rays met the floor they started on. Lesson 129's offset is for that mistake. Another GPU may lose more, less or none:
 how often a ray from exactly on a [[surface]] meets it is the GPU's.
 

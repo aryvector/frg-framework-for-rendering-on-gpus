@@ -1,0 +1,132 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/check.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 107a · Debugging work the CPU never issued: the draws inspected
+
+  FAILED   Live: the bad count is found on the command it runs into
+           pixel (364, 460) is rgb(11, 22, 34), expected rgb(230, 204, 0)
+           within 3
+
+           Why this matters
+             With --mistake count the generator writes command 1 with one
+             instance too many: its range takes the first slot of the next
+             range that is not empty, command 3's, and the object there is
+             drawn twice, once in the wrong shape. The live report is the check
+             run over what the generator wrote this frame: command 3's overlap
+             must be yellow.
+
+           Hint
+             The live report's set: the report image at binding 0, the
+             generator's own buffer at binding 1, and a barrier between the
+             generator's writes and the check's reads.
+
+  FAILED   Live: the command with the bad count gets a red verdict
+           pixel (316, 412) is rgb(11, 22, 34), expected rgb(230, 0, 0)
+           within 3
+
+           Why this matters
+             Command 1 is the one the generator got wrong. Its verdict, the
+             first thing a person reads, must say so.
+
+           Hint
+             The check's dispatch for the live report comes after the
+             generator's, in the same frame.
+
+  FAILED   Live: the empty command between them is not flagged
+           pixel (340, 412) is rgb(11, 22, 34), expected rgb(0, 204, 0)
+           within 3
+
+           Why this matters
+             No pentagon touches the window, so command 2 is empty, and it
+             starts where command 3 starts: inside command 1's too-long range.
+             It draws nothing. A frame's real commands hold the same traps as
+             the test card's.
+
+           Hint
+             Command 2 must be written, with an instance count of 0: a command
+             the generator skips keeps whatever the buffer held.
+
+  FAILED   Live: the last range ends at the list's end
+           pixel (388, 436) is rgb(11, 22, 34), expected rgb(0, 204, 0)
+           within 3
+
+           Why this matters
+             Command 4's range is the list's last eight slots: its end is the
+             list's size, 32, which the generator writes into the header. A
+             list size that is not the number of visible objects, or ranges
+             that start one count late, turn this red.
+
+           Hint
+             listSize is the sum of the counts; each mesh's first instance is
+             the sum of the counts of the meshes before it.
+
+  FAILED   Read back: Lesson 93's check lists a second problem
+           pixel (32, 116) is rgb(11, 22, 34), expected rgb(255, 201, 74)
+           within 3
+
+           Why this matters
+             The draws of frame 0, read back from the buffer on the CPU, are
+             given to ValidateGeneratedDraws: it lists two problems for this
+             mistake, one slot in two ranges and an object in the range of a
+             mesh that is not its own. The second tile is lit only if both are
+             listed.
+
+           Hint
+             Read the buffer the frame after it was written: the framework has
+             waited for that frame. The commands are the header's commandCount,
+             the list its listSize.
+
+  FAILED   Read back: and no third
+           pixel (32, 148) is rgb(11, 22, 34), expected rgb(31, 42, 56)
+           within 3
+
+           Why this matters
+             A third lit tile is a problem that is not there: a visible list
+             that is not Lesson 85's test, a mesh range that is not the pool's,
+             or a list read at the wrong place all make ValidateGeneratedDraws
+             list more.
+
+           Hint
+             The CPU's visible objects use the same test as the shader, the
+             bounds against the nearest point of the window; the meshes are the
+             pool's ranges, in order.
+
+  FAILED   Culling: an object across the window's edge is drawn
+           pixel (136, 168) is rgb(11, 22, 34), expected rgb(199, 146, 234)
+           within 3
+
+           Why this matters
+             Object 25's centre is 16 pixels outside the window, and its
+             bounds, a circle of radius 21, reach into it. A test of the centre
+             alone culls it: an object that vanishes while part of it can still
+             be seen.
+
+           Hint
+             The distance from the centre to the window's nearest point, the
+             centre clamped between the window's corners, against the radius.
+
+  FAILED   Generation: a hexagon is drawn as a hexagon
+           pixel (280, 168) is rgb(22, 50, 79), expected rgb(79, 163, 255)
+           within 3
+
+           Why this matters
+             Object 28 is a hexagon in the middle of the window. Its colour
+             comes with its mesh's vertices, so it is blue only if its instance
+             is in the hexagons' range of the list, and the hexagons' command
+             starts at that range.
+
+           Hint
+             Count, then the prefix sum, then place: each mesh's first instance
+             is the sum of the counts before it, and its objects are placed
+             from there.
+
+
+  15 of 23 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

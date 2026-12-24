@@ -173,8 +173,8 @@ each run printed, less the Why and Hint paragraphs, is in `renders/appvariants.o
 each report and lets the call go on (`VK_FALSE`). So most runs the layer reported on run to their end and capture their
 frame. Stage 4 then fails them on the count ("The validation layer reported 1 error(s)", run a04). Run a18 stops at its
 first frame: `Submit` returns the failure (Step 11). The layer reports one message 10 times at most, so a count of 10
-may be capped. No run crashed. Three runs stop because the app itself returns an error: a check of its own (runs a08
-and a11) or `Setup` (run a05). Each build step's By-hand answers name these runs.
+may be capped. {os|No run crashed. Three|Two runs crashed after the layer's reports, exit code -11 (a14 and b05). Two} runs stop because the app itself returns an error: a check of its own (runs a08
+and a11){os| or `Setup` (run a05)|}. Each build step's By-hand answers name these runs.
 
 Three of the 35 runs pass every stage: a09, a17 and b13. Each is a mistake all the same; Steps 11, 12 and 16 say why
 each passes here, and that it is checked only by reading.
@@ -186,7 +186,7 @@ each passes here, and that it is checked only by reading.
 | a02 | 76 | an evicted tile not unbound | stage 5, 5 of 6 | the evicted tile: another tile's texels |
 | a03 | 76 | no limit of uploads a frame | stage 5, 5 of 6 | the waiting tile: loaded |
 | a04 | 76 | the device without `shaderResourceResidency` | stage 4 | `VUID-VkShaderModuleCreateInfo-pCode-08740` at the shader's module |
-| a05 | 76 | the map made with `SPARSE_BINDING` alone | stage 4 | `Setup` at step 2, map: `FeatureUnsupported` |
+| a05 | 76 | the map made with `SPARSE_BINDING` alone | stage 4 | {os|`Setup` at step 2, map: `FeatureUnsupported`|`VUID-VkSparseImageMemoryBindInfo-image-02901` at the binds, 10 errors} |
 | a06 | 76 | the map read with `textureLod`, no code | stage 3 | both of the shader's checks |
 | a07 | 76 | no `Cleanup` | stage 4 | "has 2 leaked objects" (`VUID-vkDestroyDevice-device-05137`) |
 | a17 | 76 | the map [[moved]] from `UNDEFINED` at every upload | passes, 6 of 6 | none: Step 12 |
@@ -197,15 +197,15 @@ each passes here, and that it is checked only by reading.
 | a11 | 74 | an evicted tile left in the resident list | stage 4 | the app's own check, at frame 33 |
 | a12 | 15 | every copy region from the buffer's start | stage 5, 4 of 6 | the kept tile, the staging buffer's part |
 | a13 | 15 | a tile's place with x and y swapped | stage 5, 3 of 6 | the three of the map |
-| a14 | 15 | the staging buffer a local of `Upload` | stage 4 | 100 errors: the command buffer invalid |
+| a14 | 15 | the staging buffer a local of `Upload` | stage 4 | {os|100 errors: the command buffer invalid|the command buffer invalid, then a crash} |
 | a15 | 15 | the staging buffer without transfer-source usage | stage 4 | `VUID-vkCmdCopyBufferToImage-srcBuffer-00174`, 10 times |
 | a16 | 15 | the staging buffer made before the tiles are painted | stage 5, 3 of 6 | the three of the map: black |
 | b01 | 76 | the floor read at the level it wants, no clamp | stage 5, 3 of 5 | R5G6B5, the near floor: black |
 | b02 | 76 | every level at the first frame | stage 5, 4 of 5 | level 1's cell |
-| b03 | 76 | each level bound, never uploaded | stage 5, 3 of 5 | R5G6B5, the near floor |
+| b03 | 76 | each level bound, never uploaded | stage 5, {os|3|2} of 5 | R5G6B5, the near floor{os||, the far floor} |
 | b04 | 76 | the device without `sparseResidencyImage2D` | stage 4 | `VUID-VkImageCreateInfo-imageType-00971` at the image |
 | b14 | 76 | each level a frame late | stage 5, 4 of 5 | level 2's cell |
-| b05 | 15 | the staging buffer dropped when `Upload` returns | stage 4 | 22 errors: the command buffer invalid |
+| b05 | 15 | the staging buffer dropped when `Upload` returns | stage 4 | {os|22 errors: the command buffer invalid|the command buffer invalid, then a crash} |
 | b06 | 29 | the floor read at the clamp alone, no level wanted | stage 5, 4 of 5 | the far floor |
 | b07 | 29 | the level from the smaller change, not the larger | stage 5, 4 of 5 | the far floor |
 | b08 | 29 | each level one texel of four, not their mean | stage 5, 4 of 5 | the far floor |
@@ -331,7 +331,7 @@ A: 8 by 16 tiles, 128 in all: `TilesInLevel` counts from the layout, so nothing 
 Q: Tile (7, 8) has the [[id]] 8 × 16 + 7. Which tile is [[id]] 135?
 A: 135 % 16 = 7 across, 135 / 16 = 8 down: (7, 8).
 Q: The map made with `SPARSE_BINDING` alone?
-A: `Setup` stops at its step 2, map (run a05): "FeatureUnsupported: the device reports no sparse memory requirements for the image's colour aspect". Without `SPARSE_RESIDENCY` the device reported no tiles, so nothing could be bound a tile at a time.
+A: {os|`Setup` stops at its step 2, map (run a05): "FeatureUnsupported: the device reports no sparse memory requirements for the image's colour aspect". Without `SPARSE_RESIDENCY` the device reported no tiles, so nothing could be bound a tile at a time.|`Setup` passes here. Then the layer reports the binds: "vkQueueBindSparse(): pBindInfo[0].pImageBinds[0].image was created with flags VK_IMAGE_CREATE_2_SPARSE_BINDING_BIT_KHR." (`VUID-VkSparseImageMemoryBindInfo-image-02901`), 10 times, the most it reports of one message, and stage 4 stops (run a05). An image without `SPARSE_RESIDENCY` may not be bound a tile at a time. On Windows `Setup` stopped at its step 2, map: the device reported no tiles for such an image.}
 Q: No `Cleanup`?
 A: Stage 4 (run a07): at the end the layer reports "vkDestroyDevice(): VkDevice ... has 2 leaked objects that have not been destroyed." (`VUID-vkDestroyDevice-device-05137`): the image and the pages' memory of Step 11.
 
@@ -567,7 +567,7 @@ A: Each tile of a frame shows the frame's first tile: tile (10, 9) shows (9, 8)'
 Q: x and y swapped in `imageOffset`?
 A: Tile (7, 8) goes to (1024, 896), tile (8, 7)'s place, and its own place keeps what its page held: 3 of 6 (run a13).
 Q: The staging buffer a local of `Upload`?
-A: It is destroyed before the frame runs. The layer reports each later command of the frame, from "vkCmdPipelineBarrier2(): was called in VkCommandBuffer ... which is now in an invalid state (instead of recording state) because the following objects bound to the command buffer were [[invalidated]]": 100 errors, 10 message IDs at the layer's limit of 10 each, stage 4 (run a14). The app itself ran to its end.
+A: It is destroyed before the frame runs. The layer reports each later command of the frame, from "vkCmdPipelineBarrier2(): was called in VkCommandBuffer ... which is now in an invalid state (instead of recording state) because the following objects bound to the command buffer were [[invalidated]]"{os|: 100 errors, 10 message IDs at the layer's limit of 10 each, stage 4 (run a14). The app itself ran to its end.|. Then the app crashes, exit code -11: stage 4 (run a14).}
 Q: The buffer made with storage usage, not transfer source?
 A: "vkCmdCopyBufferToImage(): srcBuffer (VkBuffer ...[staging]) was created with VK_BUFFER_USAGE_2_STORAGE_BUFFER_BIT but requires VK_BUFFER_USAGE_2_TRANSFER_SRC_BIT." (`VUID-vkCmdCopyBufferToImage-srcBuffer-00174`), 10 times, the layer's limit; stage 4 (run a15).
 Q: The buffer made before the tiles are painted?
@@ -891,9 +891,9 @@ next frame, after the framework has waited for this one's fence.
 
 @byhand
 Q: The staging buffer dropped when `Upload` returns?
-A: The frame's command buffer becomes invalid: "VkBuffer ... [staging] was destroyed", 22 errors, stage 4 (run b05).
+A: The frame's command buffer becomes invalid: "VkBuffer ... [staging] was destroyed", {os|22 errors, stage 4|and then the app crashes, exit code -11: stage 4} (run b05).
 Q: Each level bound, never uploaded in `StreamLevel`?
-A: 3 of 5 (run b03): levels 2 to 0 read 0, so the glass's colour and the near floor fail. The far floor passes on this GPU: its levels are in the tail, which `StreamTail` still uploads.
+A: {os|3|2} of 5 (run b03): levels 2 to 0 read 0, so the glass's colour and the near floor fail. {os|The far floor passes on this GPU: its levels are in the tail, which `StreamTail` still uploads.|The far floor fails here too: its spread is 0.0268, where at least 0.0450 is due. In the Windows run it passed.}
 
 **Write** `Upload`, the member `staging_`, and the calls in `StreamLevel` and `StreamTail`.
 

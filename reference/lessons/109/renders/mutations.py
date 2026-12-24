@@ -52,6 +52,13 @@ M = [
     ('9 printf: line break kept', 'return message.text.substr(header + 13u);', 'return message.text.substr(header + 12u);'),
     ('9 printf: after the last line break', '    const size_t header = message.text.find("DebugPrintf:\\n");   // the call, then this line, then the words\n    if (header == std::string::npos) return {};\n    return message.text.substr(header + 13u);', '    const size_t header = message.text.rfind(\'\\n\');\n    if (header == std::string::npos) return {};\n    return message.text.substr(header + 1u);'),
 ]
+if os.name != 'nt':   # Linux's branch of RequestLayerTools has no _putenv_s
+    SET = 'setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);'
+    WHOLE = '    if (enables.empty()) unsetenv("VK_KHRONOS_VALIDATION_ENABLES");\n    else ' + SET
+    LINUX = {'8 request: never set': (WHOLE, '    (void)enables;'),
+             '8 request: a name the layer does not read': ('    else ' + SET, '    else ' + SET.replace('KHRONOS_VALIDATION_ENABLES', 'LAYER_ENABLES_UNREAD')),
+             '8 request: an empty plan leaves the variable': (WHOLE, '    if (!enables.empty()) ' + SET)}
+    M = [(n, *LINUX.get(n, (a, b))) for n, a, b in M]
 for name, a, b in M: assert REF.count(a) == 1, (name, a[:60], REF.count(a))
 if os.environ.get('DRYRUN'):
     print(f'{len(M)} mutations of refimpl.cpp: every search string found exactly once'); sys.exit(0)

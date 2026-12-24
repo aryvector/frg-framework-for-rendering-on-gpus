@@ -16,7 +16,7 @@ from PIL import Image
 C = Path(sys.argv[1]).resolve()
 R = Path(__file__).resolve().parent
 subprocess.run(['cmd', '/c', str(C / 'shadertool.bat'), '--info'], capture_output=True, text=True, check=True)
-EXE = str(C / 'shadertool' / 'build' / 'Release' / 'shadertool.exe')
+EXE = str(C / 'shadertool' / 'build' / ('Release/shadertool.exe' if os.name == 'nt' else 'shadertool'))
 ENV = {k: v for k, v in os.environ.items() if k != 'GALLIVM_DEBUG'}
 W = Path(tempfile.mkdtemp())
 
@@ -31,7 +31,7 @@ def tool(*args, asm=False):
     with open(out, 'w') as f:
         subprocess.run([EXE, *args], cwd=W, stdout=f, stderr=subprocess.STDOUT, startupinfo=si,
                        creationflags=subprocess.CREATE_NEW_CONSOLE,
-                       env={**ENV, 'GALLIVM_DEBUG': 'asm'})
+                       env={**ENV, 'GALLIVM_DEBUG': 'asm', 'MESA_SHADER_CACHE_DISABLE': 'true'})   # a cached shader is not compiled, so not printed
     return out.read_text()
 
 

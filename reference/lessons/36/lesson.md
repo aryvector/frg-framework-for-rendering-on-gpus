@@ -44,17 +44,17 @@ images too, but not the program's own: they belong to a *swapchain*, and the pro
 frame's commands, which draw into that image. `vkQueuePresentKHR` hands the image back, to be shown. The swapchain
 owns several images, so the program can draw into one while another is on the screen.
 
-**One loop, by numbers.** Eight frames of the swapchain you will write, on the course's GPU, in a 320 x 240 window.
+**One loop, by numbers.** Eight frames of the swapchain you will write, on the course's GPU, in {os|a 320 x 240 window|a surface with no window (Step 2)}.
 For each frame, the *frame slot* (Step 4) and the image the acquire returned:
 
 @terminal renders/make.out 18-21
 
-The swapchain had 3 images, and every acquire returned image 0. Which image an acquire returns is the presentation
+The swapchain had {os|3 images, and every acquire returned image 0|4 images, and the acquires returned them in no fixed order}. Which image an acquire returns is the presentation
 engine's choice, not the program's.
 
 Every `renders/make.out` block on this page comes from the maintainer's measuring program. It is not shipped: it
 writes the frame loop of Steps 16 and 17 by hand. Built against the reference engine, it ran on Mesa's lavapipe on
-Windows 11 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software). It used validation layer 1.4.357 and FRG's own
+{os|Windows 11 (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU in software). It used validation layer 1.4.357|Linux (`llvmpipe (LLVM 23.1.7, 256 bits)`, a GPU in software). It used validation layer 1.4.370} and FRG's own
 messenger, which lets a reported call go on:
 
 @terminal renders/make.out 31-31
@@ -66,13 +66,28 @@ window system needs. Vulkan reports all of that before the swapchain exists.
 
 **Where it sits.** A window becomes a
 {{surface|surface|surface,surfaces|The window as Vulkan sees it: what a swapchain presents to. It belongs to the instance, and the platform makes it.}}
-through a platform call: `vkCreateWin32SurfaceKHR`, given the window's handle. The surface belongs to the instance;
+through a platform call: `vkCreateWin32SurfaceKHR`, given the window's handle{os||, on Windows; `vkCreateWaylandSurfaceKHR` or `vkCreateXcbSurfaceKHR` on Linux}. The surface belongs to the instance;
 `vkGetPhysicalDeviceSurfaceCapabilitiesKHR` and two more calls ask a GPU what it can do with it.
 
-**One window, by numbers.** The tests open a window of 320 x 240 pixels, border and title bar included. Its surface,
-on the course's GPU:
+@linux A surface with no window
+On Windows the tests of this lesson open a small window. On Linux they make a surface that belongs to no window, with
+`VK_EXT_headless_surface`: it runs the same code on Wayland, on X11 and on a machine with no screen. What you write is the
+same, and your apps do open a real window. But such a surface has no size, and that changes some answers on this page.
+Boxes like this one give them.
+@end
 
-@terminal renders/make.out 1-9
+{os|**One window, by numbers.** The tests open a window of 320 x 240 pixels, border and title bar included. Its surface, on the course's GPU:|**One surface, by numbers.** The headless surface the tests make, on the course's GPU:}
+
+@terminal renders/make.out 1-9 linux 1-11
+
+@linux How it reads
+- `currentExtent` is 4294967295 twice, the special value 0xFFFFFFFF: the surface has no size, and takes the
+  swapchain's. The swapchain must choose one between the two limits. A Wayland window answers the same way.
+- `minImageCount` is 4, not 1. `supportedCompositeAlpha` 0x3 lacks POST_MULTIPLIED.
+- There are four formats, and two present modes: MAILBOX, then FIFO.
+@end
+
+The same table for {os|this|Windows' 320 x 240} window, field by field:
 
 | Reported | Here | What it means |
 |---|---|---|
@@ -113,11 +128,9 @@ tear.
 **Two swapchains, by numbers.** The swapchain asked for the default and for 160 x 120, then for what this window
 lacks:
 
-@terminal renders/make.out 10-17
+@terminal renders/make.out 10-17 linux 12-19
 
-The first got the format asked for, FIFO, 3 images, and the window's 304 x 201, not 160 x 120. The second asked for
-`R16G16B16A16_SFLOAT`, not offered, and got `B8G8R8A8_SRGB`, the `_SRGB` one; it asked for IMMEDIATE, then MAILBOX,
-and got FIFO. Each fallback is a warning in the log, not an error: the swapchain works, and the log says what it is.
+{os|The first got the format asked for, FIFO, 3 images, and the window's 304 x 201, not 160 x 120. The second asked for `R16G16B16A16_SFLOAT`, not offered, and got `B8G8R8A8_SRGB`, the `_SRGB` one; it asked for IMMEDIATE, then MAILBOX, and got FIFO.|The first got the format asked for, FIFO, the 160 x 120 asked for, since the surface has no size of its own, and 4 images, the least it allows. The second asked for `R16G16B16A16_SFLOAT`, not offered, and got `R8G8B8A8_SRGB`, the first `_SRGB` one; it asked for IMMEDIATE, then MAILBOX, and got MAILBOX.} Each fallback is a warning in the log, not an error: the swapchain works, and the log says what it is.
 
 ## Step 4 · Two semaphores and a fence: who owns which {background}
 
@@ -146,14 +159,12 @@ operation that used the just-acquired image index has completed". So a semaphore
 after its image came back. A semaphore kept per slot is signalled again whenever the slot comes round, perhaps while a
 present still waits on it.
 
-**Twelve frames, by numbers.** The same loop written by hand, two slots, 3 images, once with the render-finished
+**Twelve frames, by numbers.** The same loop written by hand, two slots, {os|3|4} images, once with the render-finished
 semaphore per slot and once per image:
 
 @terminal renders/make.out 25-30
 
-Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be
-told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands
-images back in its own order, it keeps a present from losing its semaphore. Lesson 37 works out frame by frame when a
+{os|Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands images back in its own order, it keeps a present from losing its semaphore.|The acquires came back out of order, and the two ways differ. With a semaphore per slot, layer 1.4.370 reported `VUID-vkQueueSubmit2-semaphore-03868` twice: a submit signals a semaphore that is still signalled, because an earlier present waits on it. With one per image, nothing. On Windows every acquire returned image 0, and no run showed the mistake.} Lesson 37 works out frame by frame when a
 per-slot semaphore is reused too early.
 
 One more order, inside a frame's start: wait on the slot's fence, acquire, and only then reset the fence. An acquire
@@ -181,7 +192,7 @@ can run before the semaphore's wait.
 
 @terminal renders/make.out 32-40
 
-(The `0x...` numbers are handles, and yours will differ.) The barrier "writes to VkImage": a layout change is a
+(The `0x...` numbers are handles, and yours will differ.) The barrier {os|"writes to VkImage"|"performs image layout transition on the VkImage"}: a layout change is a
 write. The image "was previously accessed by vkAcquireNextImageKHR": the presentation engine's read. The submit waits
 at COLOR_ATTACHMENT_OUTPUT, "but layout transition does not synchronize with these stages". With
 COLOR_ATTACHMENT_OUTPUT in the barrier's source half, it does: the swapchain's own barriers ran the eight frames of
@@ -191,17 +202,13 @@ The run stops at that first frame. The submit was made, but the layer reported a
 (Lesson 10) turned it into `Error{ValidationFailed}`, and `EndFrame` returned before presenting. An image never
 presented is never handed back. The same program, going on after each failure:
 
-@terminal renders/make.out 55-63
+@terminal renders/make.out 55-63 linux 59-72
 
 Each failed frame returned before its slot moved on, so every frame used slot 0. It returned before its present too,
-so its image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held
-all three. In the specification (1.4.357, the window system chapter), S counts the swapchain's images and M is the
+so its image stayed with the program, and the next acquire handed out another: {os|0, 1, 2. At frame 3 the program held all three|0, 1, 2, 3. At frame 4 the program held all four}. In the specification (1.4.357, the window system chapter), S counts the swapchain's images and M is the
 surface's `minImageCount`. `vkAcquireNextImageKHR` "should not be called if the number of images that the
 application has currently acquired is greater than S-M", and "Acquiring too many images at once may block
-indefinitely". Here S-M is 3 - 1 = 2. The layer reported that acquire,
-`VUID-vkAcquireNextImageKHR-surface-07783`: "Application has already
-previously acquired 3 images from swapchain" (the last line of `renders/make.messages.txt`, the layer's whole
-messages). This driver did not block: the program crashed inside that fourth `BeginFrame`.
+indefinitely". Here S-M is {os|3 - 1 = 2. The layer reported that acquire, `VUID-vkAcquireNextImageKHR-surface-07783`: "Application has already previously acquired 3 images from swapchain" (the last line of `renders/make.messages.txt`, the layer's whole messages). This driver did not block: the program crashed inside that fourth `BeginFrame`.|4 - 4 = 0, so the layer reported every acquire after the first, `VUID-vkAcquireNextImageKHR-surface-07783`. The fifth, with no image left, never returned: the program stood still for 60 seconds, until the measuring script stopped it. (On Windows, with 3 images, the driver did not block: the fourth `BeginFrame` crashed.)}
 
 ## Step 6 · The depth image, shared by every frame {background}
 
@@ -286,7 +293,7 @@ swapchain, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR must be returned". The frame slots 
 
 @terminal renders/make.out 22-24
 
-The window decides the size, so the new swapchain is 304 x 201 again. Step 18 resizes the window and minimises it, on
+{os|The window decides the size, so the new swapchain is 304 x 201 again.|A surface with no size takes what it is given, so the new swapchain is 200 x 100. On Windows the window decides, and it stays 304 x 201.} Step 18 resizes the window and minimises it, on
 this machine. After the resize, a frame still began and ended with success: the acquire did not say out of date, and
 the present said neither out of date nor suboptimal. (`BeginFrame` takes a suboptimal acquire as success, so the trace
 cannot tell whether the acquire said that.) The specification allows a present that says neither. `VK_SUBOPTIMAL_KHR` "may be returned if an image became
@@ -323,8 +330,7 @@ the private `Swapchain::Build` it shares with `Recreate`, the swapchain's delete
 `Semaphore::Create(const Device&, const SemaphoreDesc&)`. Steps 14 and 15 write them.
 
 From Step 14 on, the GPU traces run as the surface tests do. `instance` is an `Instance` with validation layer 1.4.357
-and the two surface extensions (`VK_KHR_surface`, `VK_KHR_win32_surface`); `WindowSurface(instance)` opens a 320 x 240
-window and makes its surface with the platform's call; `window` is that window's handle. In Steps 15 to 19, `device`,
+and the two surface extensions (`VK_KHR_surface`, {os|`VK_KHR_win32_surface`|`VK_EXT_headless_surface`}); `WindowSurface(instance)` {os|opens a 320 x 240 window and makes its surface with the platform's call; `window` is that window's handle|makes the headless surface, and the sizes in the traces are those of Windows' 320 x 240 window: a headless surface gives the size asked for, 160 x 120}. In Steps 15 to 19, `device`,
 `allocator` and `surface` are a device that can present to it, Lesson 11's allocator, and the adopted surface. FRG's
 messenger lets a reported call go on, as in the surface tests, and each trace ends with no report unless it says one.
 
@@ -493,7 +499,7 @@ an empty `std::string_view`. Further cases, on the same window:
 
 @byhand
 Q: A version that never sets `formatFellBack`. What does Step 15's log then miss?
-A: The warning "Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB" (Step 3's output). The test "A colour space of your own is honoured when the surface offers it" plans for a format the surface lacks, expects the flag, and fails (renders/mutations.out).
+A: The warning "Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using {os|VK_FORMAT_B8G8R8A8_SRGB|VK_FORMAT_R8G8B8A8_SRGB}" (Step 3's output). The test "A colour space of your own is honoured when the surface offers it" plans for a format the surface lacks, expects the flag, and fails (renders/mutations.out).
 Q: A version that returns a minimised window as `NotSupported`. Why is that wrong?
 A: `NotSupported` is final; a minimised window comes back. The render loop waits on `WindowMinimized` and tries again.
 Q: Why are the checks after the choices, not before?
@@ -655,6 +661,11 @@ Further cases: asked for `R16G16B16A16_SFLOAT`, MAILBOX and 2 images without dep
 VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB". Then "Swapchain created: 304 x 201,
 VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images" follows, and `DepthFormat()` is `VK_FORMAT_UNDEFINED`.
 
+@linux
+That log is a Windows window's. The headless surface offers MAILBOX (Step 2), so there only the format falls back, to
+`VK_FORMAT_R8G8B8A8_SRGB`, and there are 4 images, as for Step 3's second swapchain.
+@end
+
 The pieces, each from an earlier lesson:
 
 - `Image::Wrap` ([Lesson 26, Step 20](lesson:26#step-20)) wraps each swapchain image with a view, and never destroys
@@ -671,7 +682,7 @@ The pieces, each from an earlier lesson:
 Q: Why one `Build` for both `Create` and `Recreate`?
 A: Both make the same things against the surface as it is at that moment; only the old swapchain differs (none, or the current one). Reading the surface afresh is what picks up a window's new size.
 Q: Asked for 3 images, a driver may make more. Which count goes in the Info line, and how many render-finished semaphores are made?
-A: The count `vkGetSwapchainImagesKHR` gives, for both. Here Vulkan made the 3 asked for, so a count taken from the plan passes every test too (renders/mutations.out): checked only by reading it.
+A: The count `vkGetSwapchainImagesKHR` gives, for both. Here Vulkan made the {os|3 asked for, so a count|4 the plan raises the 3 to (Step 3), so a count} taken from the plan passes every test too (renders/mutations.out): checked only by reading it.
 Q: A version that wraps each image in `R8G8B8A8_UNORM`, whatever the swapchain's format. What does the layer say?
 A: `VUID-VkImageViewCreateInfo-image-12397`: a view's format differs from its image's, which was made without MUTABLE_FORMAT.
 Q: Why must the slots' fences be made signalled?
@@ -803,13 +814,17 @@ for (int i = 0; i < 6; ++i)
 // seen: (0, 0), (1, 0), (0, 0), (1, 0), (0, 0), (1, 0): the slots in turn; image 0 every time
 ```
 
+@linux
+On Linux the slots are the same, and the images are not all 0: each acquire returns whichever image is free (Step 1).
+@end
+
 **The contract.** Move the image to `PRESENT_SRC_KHR` and end the recording. Submit: wait on the slot's semaphore at
 COLOR_ATTACHMENT_OUTPUT, signal the image's at ALL_COMMANDS, and the slot's fence. Present, waiting on that same
 semaphore; then the next slot, whatever the present said.
 
 `TransitionImage` ([Lesson 26, Step 14](lesson:26#step-14)) records the move from `COLOR_ATTACHMENT_OPTIMAL`, as Lesson
 26's table has it (this lesson's Step 7 says why that stage). `Queue::Submit` ([Lesson 15, Step 16](lesson:15#step-16)) takes the `VkSubmitInfo2` and
-the fence. The slots took turns, 0 then 1; every acquire returned image 0, as in Step 1.
+the fence. The slots took turns, 0 then 1{os|; every acquire returned image 0, as in Step 1|}.
 
 @byhand
 Q: A version whose slot never moves. What does `seen` hold?
@@ -819,7 +834,7 @@ A: The render-finished semaphore stays signalled, so the next submit signals it 
 Q: The submit's wait at BOTTOM_OF_PIPE instead of COLOR_ATTACHMENT_OUTPUT. What does synchronization validation say?
 A: Step 5's `SYNC-HAZARD-WRITE-AFTER-READ`: the colour barrier, whose source half is COLOR_ATTACHMENT_OUTPUT, is no longer after the wait.
 Q: A version that signals the render-finished semaphore of the slot, not of the image. Which test notices?
-A: None here: the tests cannot see which semaphore a frame signals (Step 4). Checked only by reading it.
+A: {os|None here: the tests cannot see which semaphore a frame signals (Step 4). Checked only by reading it.|Three here (renders/mutations.out): "Frames are acquired, drawn and presented - and the image holds what was drawn", "Each frame in flight uses its own command buffer, in turn" and "The frame's barriers wait for the presentation engine and for the frame before". Step 4 shows the layer's report. On Windows, where every acquire returned image 0, all the tests pass.}
 
 **Also required.**
 
@@ -865,6 +880,11 @@ Result<void> gone = sc.Recreate({96u, 72u});
     // WindowMinimized: "the window is minimised (0 x 0): wait until it has a size"
 ```
 
+@linux
+The two calls that change the window are Windows' own, and this trace is Windows' run. On Linux the first `Recreate` gives
+96 x 72, the size asked for. A Wayland surface never reports a size (Step 2), so a minimised window is not 0 x 0 there.
+@end
+
 **The contract.** Wait for the device to go idle, its error returned; then return `Build(newExtent, the current
 swapchain)`, `WindowMinimized` included. The frame slots stay.
 
@@ -875,14 +895,14 @@ with its wait taken out:
 @terminal renders/recreate.out
 
 Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on). The
-layer reported the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282)
+layer reported {os||two old image views (01026), }the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282)
 destroyed while work that uses them may still run.
 
 @byhand
 Q: Why is waiting for the whole device "the usual way", and not a guaranteed one?
 A: Idle is defined by fences, and a present signals none. The Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.
 Q: The test is called "Recreate gives a swapchain of the new size". What does it check of the size?
-A: Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. A window keeps its own size, as the trace shows.
+A: Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. {os|A window keeps its own size, as the trace shows.|On Windows a window keeps its own size, as the trace shows, and the test is the same on both systems.}
 
 **Also required.** The handle to replace is `swapchain_.Get()`.
 
@@ -960,7 +980,7 @@ SemaphoreBuilder builds a binary semaphore | `SemaphoreBuilder::Build`
 The swapchain hands out its handle and its images, for code that acquires and presents itself | `Handle`, `Images`
 
 **Done when** all 25 pass, and `TestEngine.bat 36 upto` passes too. Eight need a GPU, and seven of those a surface:
-the tests open a small window of their own, and present to it; without `VK_KHR_win32_surface` they are skipped, and
+the tests {os|open a small window of their own|make a headless surface}, and present to it; without {os|`VK_KHR_win32_surface`|`VK_EXT_headless_surface`} they are skipped, and
 say so.
 
 DONE_WHEN_MUTATIONS
@@ -990,7 +1010,7 @@ itself, so a renderer using them changes `EndFrame`.
 With FIFO, one image is on the screen and one waits for the next refresh; a third lets the program draw while both
 are taken, so the GPU does not wait for the screen. Two frames in flight let the CPU record frame k + 1 while the GPU
 draws frame k. A third would let the CPU run further ahead, and make what is shown one frame older still. The
-window here allows from 1 image, so the swapchain got the 3 it asked for.
+{os|window here allows from 1 image, so the swapchain got the 3 it asked for.|headless surface here allows no fewer than 4 images, so the swapchain got 4. Windows' window allows from 1, and gave the 3 asked for.}
 @end
 
 # Where this shows up next

@@ -1,0 +1,148 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/resolve.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 96a · Deferred texturing: a corridor of tiles
+
+  FAILED   Each tile wears its own texture
+           pixel (400, 480) is rgb(195, 217, 244), expected rgb(64, 94, 153)
+           within 4
+
+           Why this matters
+             This pixel is on a near floor tile of material 0, the slate:
+             rgb(64, 94, 153). The tile's corners carry its texture's place in
+             the table, which the allocator gave (the missing material took
+             place 0, so material 0 is at place 1); the first pass stores the
+             place plus 1, so that 0 can mean the sky, and the second pass
+             takes the 1 off. A tile given its material's number, or a place
+             stored without the 1, shows the texture before its own: here the
+             missing material's magenta and black.
+
+           Hint
+             A tile's place is the one kept when its texture was added. Which
+             pass adds the 1, and which takes it off?
+
+  FAILED   No seam where two tiles meet
+           pixel (59, 254) is rgb(127, 160, 219), expected rgb(50, 122, 30)
+           within 6
+
+           Why this matters
+             This pixel is on the left wall, on the first texel column of a
+             lime tile, the green of its grid: rgb(50, 122, 30). Its neighbour
+             to the left in its 2 by 2 block is the brick tile before it. Rates
+             taken in the second pass, with dFdx and dFdy of the stored
+             coordinate, see the coordinate jump from 1 to 0 between the two:
+             the rate along x says a whole tile in one pixel, the samples
+             spread across the whole tile, and the pixel comes out pale yellow,
+             the lime's yellow and green blended: a seam along every tile's
+             edge.
+
+           Hint
+             The rates were taken in the first pass, where a 2 by 2 block is
+             one triangle's: store them, and use the stored ones.
+
+  FAILED   A pixel at a tile's edge reads its own tile's texture
+           pixel (19, 487) is rgb(197, 218, 245), expected rgb(247, 242, 235)
+           within 4
+
+           Why this matters
+             This pixel is at the near left of the floor, on a white stripe of
+             a candy tile beside a slate one: rgb(247, 242, 235). The index
+             into the table differs from pixel to pixel, and the GPU runs
+             pixels in groups: without nonuniformEXT the compiler may take one
+             pixel's index for the whole group, and here this pixel reads the
+             slate texture, dark blue.
+
+           Hint
+             materials[nonuniformEXT(index)]: the qualifier, from
+             GL_EXT_nonuniform_qualifier, says the index is not the same across
+             the group.
+
+  FAILED   A far tile reads a coarser level
+           pixel (315, 262) is rgb(129, 162, 220), expected rgb(128, 175,
+           160) within 6
+
+           Why this matters
+             Far down the right wall a tile of the teal checker, one texel
+             teal, one cream, covers fewer pixels than texels: each pixel's
+             footprint holds many texels, and only a coarser level, already
+             averaged, gives their colour, rgb(128, 175, 160). Sampled at level
+             0, the pixel shows the few texels it lands on, darker here.
+
+           Hint
+             The level comes from the rates: textureGrad with the stored rates,
+             not textureLod at 0.
+
+  FAILED   The far right wall keeps its lines
+           region (330, 160) to (400, 300): spread 0.0347, expected between
+           0.0850 and 0.1150
+
+           Why this matters
+             A pixel of the far right wall is long along the wall and short up
+             it: its footprint in the texture is a thin strip. One sample, at
+             the level of the strip's length, averages the plum tiles' thin
+             lines away and leaves pink, and the patch's brightness hardly
+             varies (a spread near 0.04). Several samples along the strip, each
+             at the level of its width, keep the lines: a spread near 0.10.
+             Rates in an 8-bit target lose the small and the negative ones, and
+             the patch is too noisy instead (near 0.14).
+
+           Hint
+             As many samples as the long side is longer than the short, along
+             the long side, each with the long rate cut by their number. Both
+             rates are stored, at half precision or more.
+
+  FAILED   The far floor does not shimmer
+           region (200, 290) to (312, 320): spread 0.0074, expected between
+           0.0700 and 0.1200
+
+           Why this matters
+             Two rows of floor tiles far away: each pixel's footprint is long
+             down the corridor and short across it. Filtered along the right
+             side, the stripes and checkers average to calm colours, a spread
+             near 0.10. Samples spread along the short side, or a vertical rate
+             that is the horizontal one again, read too fine a level along the
+             long side, and the patch is noise: a spread above 0.2.
+
+           Hint
+             The long side is the longer of the two rates, compared by length;
+             the vertical rate is dFdy, stored beside dFdx.
+
+  FAILED   The samples run along the footprint's long side
+           pixel (191, 219) is rgb(117, 152, 215), expected rgb(187, 208, 75)
+           within 6
+
+           Why this matters
+             A pixel far down the left wall, on a lime tile: rgb(187, 208, 75),
+             the yellow and the green lines averaged. Its footprint is long
+             along the wall. With the samples spread along the short side, up
+             the wall, each is read from too fine a level along the long side
+             and lands on one green line.
+
+           Hint
+             Step along the longer rate.
+
+  FAILED   The samples are centred on the pixel
+           pixel (216, 332) is rgb(150, 180, 228), expected rgb(82, 114, 172)
+           within 6
+
+           Why this matters
+             A pixel of a far slate tile on the floor: rgb(82, 114, 172). The
+             samples are spread along the footprint's long side from half its
+             length before the coordinate to half its length after it. Started
+             at the coordinate itself, they all lie on one side, and the colour
+             is of the texels a little further on, here a darker blue.
+
+           Hint
+             Sample k of n is at the coordinate plus the step times (k + 0.5 -
+             n / 2).
+
+
+  1 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

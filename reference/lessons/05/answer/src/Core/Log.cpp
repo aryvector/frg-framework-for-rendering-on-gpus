@@ -3,8 +3,10 @@
 #include <Core/VkNames.hpp>
 
 //@@ step 18
+#ifdef _WIN32
 #include <intrin.h>                                  // __debugbreak
 extern "C" __declspec(dllimport) int __stdcall IsDebuggerPresent();
+#endif
 //@@ end
 
 namespace FRG::Core
@@ -196,7 +198,11 @@ uint32_t MillisecondsOfDayNow()
     const auto now = std::chrono::system_clock::now();
     const std::time_t seconds = std::chrono::system_clock::to_time_t(now);
     std::tm local{};
+#ifdef _WIN32
     localtime_s(&local, &seconds);
+#else
+    localtime_r(&seconds, &local);                   // the same call, its arguments the other way round
+#endif
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
     return uint32_t(((local.tm_hour * 60 + local.tm_min) * 60 + local.tm_sec) * 1000 + ms);
 }
@@ -381,7 +387,14 @@ std::function<void(const AssertionInfo&)> g_assertHandler;
 
 bool DebuggerAttached()
 {
+#ifdef _WIN32
     return IsDebuggerPresent() != 0;
+#else
+    std::ifstream status("/proc/self/status");       // its TracerPid line: the debugger's process, or 0
+    for (std::string line; std::getline(status, line);)
+        if (line.starts_with("TracerPid:")) return std::atoi(line.c_str() + 10) != 0;
+    return false;
+#endif
 }
 } // namespace
 
@@ -411,7 +424,11 @@ void AssertionFailed(std::string_view condition, std::string_view message, std::
         return;
     }
     if (DebuggerAttached())
+#ifdef _WIN32
         __debugbreak();
+#else
+        std::raise(SIGTRAP);
+#endif
     std::abort();
 }
 //@@ end

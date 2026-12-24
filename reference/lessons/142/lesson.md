@@ -270,10 +270,10 @@ ball, left and right, and "the floor's spread" is what the fifth check reads.
 | Run | Topic | The mistake | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
 | b01 | 142 | the roulette: a path that goes on not divided by 0.8 | stage 5, 6 of 12 | band C 0.2779, band D 0.3863 |
-| b02 | 142 | divided by 0.2, the chance of ending | stage 5, 6 of 12 | bands C and D white |
+| b02 | 142 | divided by 0.2, the chance of ending | stage 5, {os|6|5} of 12 | bands C and D white |
 | b03 | 142 | the test the wrong way round | stage 5, 6 of 12 | band C 0.1248, band D 0.3083 |
 | b04 | 142 | band D with 1 sure bounce, not 3 | stage 5, 10 of 12 | band D's spread 0.0896, its standard errors 0.3398 |
-| b05 | 142 | bands C and D still ended at band B's limit, with no roulette | stage 5, 8 of 12 | bands C and D 0.4980, with no spread and no standard error |
+| b05 | 142 | bands C and D still ended at band B's limit, with no roulette | stage 5, {os|8|7} of 12 | bands C and D 0.4980, with no spread and no standard error{os||; band C's bar too long} |
 | b06 | 136 | the pixel's estimate: its paths added, not averaged | stage 5, 6 of 12 | every band white |
 | b07 | 136 | the standard error: the paths' spread, not over the square root of n | stage 5, 10 of 12 | band C's standard errors 0.9888, band D's 0.8035 |
 | b08 | 136 | the variance over n, not n - 1 | stage 5, 11 of 12 | band C's standard errors 0.4092 |
@@ -1010,13 +1010,13 @@ stand-in for bands C and D, the roulette. Its edge cases:
 Q: The paths that go on not divided by 0.8: what do the two bands read?
 A: Band C 0.2779 and band D 0.3863, and both "right on average" checks fail (run b01, 6 of 12).
 Q: Divided by 0.2, the chance of ending?
-A: Step 4's sum that never settles, each wall 3.2 times the one before on average: bands C and D are white (run b02, 6 of 12).
+A: Step 4's sum that never settles, each wall 3.2 times the one before on average: bands C and D are white (run b02, {os|6 of 12|5 of 12: band C's bar, its time as a share of band B's, came out too long as well}).
 Q: The test the wrong way round?
 A: Band C 0.1248 and band D 0.3083 (run b03, 6 of 12).
 Q: Band D with 1 sure bounce, not 3?
 A: Still right on average, and noisier: its spread 0.0896 where "Band D's three sure bounces halve the noise" allows 0.045 to 0.07, its standard errors 0.3398 (run b04, 10 of 12).
 Q: Band B's limit kept in bands C and D, with no roulette?
-A: Step 16's picture: bands C and D 0.4980 with no spread and no standard error (run b05, 8 of 12).
+A: Step 16's picture: bands C and D 0.4980 with no spread and no standard error (run b05, {os|8 of 12|7 of 12: band C's bar, its time as a share of band B's, came out too long as well}).
 Q: A limit of 64 kept beside the roulette?
 A: It would cut a path only with the chance 0.8^64, about 6 in 10 million. No run here measured it: checked only by reading.
 Q: The roulette played before the wall's light is added?

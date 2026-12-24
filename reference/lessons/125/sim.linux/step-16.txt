@@ -1,0 +1,103 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/floor.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 125b · Ray queries from a fragment shader: balls on a polished floor
+
+  FAILED   The red ball, mirrored in a black tile
+           pixel (212, 294) is rgb(20, 15, 17), expected rgb(44, 27, 27)
+           within 6
+
+           Why this matters
+             The ray leaves the floor along the eye's ray mirrored about the
+             normal, meets the red ball, and brings back its colour, lit as the
+             ball itself is lit, a share of it by Schlick's term. The ray the
+             wrong way, the colour's bytes read in the wrong order, or the
+             ball's normal not from its centre, and this reflection is another
+             colour.
+
+           Hint
+             reflect(-V, n), V from the point to the eye; the colour (c >> 16)
+             & 0xFF red, (c >> 8) & 0xFF green, c & 0xFF blue; the normal from
+             the ball's centre, the fourth column of its object-to-world
+             matrix.
+
+  FAILED   The green ball, far behind, mirrored too
+           pixel (299, 236) is rgb(13, 17, 16), expected rgb(25, 51, 31)
+           within 6
+
+           Why this matters
+             The green ball stands far behind the tiles that mirror it: a
+             reflection ray with a short tmax ends before it reaches the ball,
+             and the sky shows instead (measured with a tmax of 2).
+
+           Hint
+             The reflection ray's tmax: 100, past everything in the scene.
+
+  FAILED   A far black tile mirrors the sky
+           pixel (60, 207) is rgb(16, 17, 20), expected rgb(65, 74, 89)
+           within 6
+
+           Why this matters
+             Seen at a slant, a polished floor mirrors much more than seen from
+             above: Schlick's term rises from 0.04 square on towards 1 at a
+             glancing angle. Without it, or with the angle to the sun in place
+             of the angle to the eye, the far tiles stay as dark as the near
+             ones.
+
+           Hint
+             F = F0 + (1 - F0)(1 - n · V)^5, with V towards the eye and n the
+             floor's mapped normal.
+
+  FAILED   A white tile gives up the light it mirrors
+           pixel (298, 252) is rgb(165, 164, 160), expected rgb(159, 163,
+           168) within 6
+
+           Why this matters
+             What a surface mirrors is taken from what it scatters: the tile's
+             own colour is multiplied by 1 - F. Added on top, the far white
+             tiles shine brighter than white.
+
+           Hint
+             The floor's colour: its own colour lit, times (1 - F), plus what
+             it mirrors, times F.
+
+  FAILED   A tile's far bevel mirrors the horizon
+           pixel (265, 273) is rgb(15, 16, 20), expected rgb(184, 200, 220)
+           within 6
+
+           Why this matters
+             The far edge of each tile leans away from the eye, past the eye's
+             line of sight: Schlick's cosine is kept at 0, so F is 1 and the
+             bevel is all mirror, and the mirrored ray points below the
+             horizon, where the sky has the horizon's colour. Its normal comes
+             from the normal map, turned into the world by the tile's frame: T
+             where u grows, B where v grows, N up.
+
+           Hint
+             B = cross(N, T), turned round when it does not point the way v
+             grows (Lesson 33); n = normalize(mat3(T, B, N) times the map's
+             normal).
+
+  FAILED   A side bevel, along the tile, leaning sideways
+           pixel (199, 299) is rgb(17, 12, 14), expected rgb(70, 75, 83)
+           within 6
+
+           Why this matters
+             The bevels along the tile's sides lean towards u, along T. With T
+             and B swapped, they lean towards the eye and away, and the sides
+             mirror what the near and far edges should.
+
+           Hint
+             The frame's columns in order: mat3(T, B, N), the map's x along T,
+             its y along B, its z along N.
+
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

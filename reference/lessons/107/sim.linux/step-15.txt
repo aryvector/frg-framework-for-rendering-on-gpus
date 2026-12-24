@@ -1,0 +1,61 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/meadow.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 107b · Debugging work the CPU never issued: fireflies
+
+  FAILED   The shader's printf is on: firefly 17's hot pixel is marked
+           pixel (155, 224) is rgb(100, 144, 146), expected rgb(255, 43, 214)
+           within 3
+
+           Why this matters
+             Firefly 17 sits exactly on the centre of pixel (155, 232): there
+             the shader divides by a squared distance of 0, and its sum is no
+             number. Nothing on the CPU knows; the shader says so itself with
+             debugPrintfEXT, and the app marks the pixel it was told of. No
+             marker here: the layer's debug printf was not on when the instance
+             was made, the shader does not print, or the app does not hear it.
+
+           Hint
+             The layer reads VK_KHRONOS_VALIDATION_ENABLES when the instance is
+             made: set it to VK_VALIDATION_FEATURE_ENABLE_DEBUG_PRINTF_EXT
+             before CreateDevice. The shader prints only where its sum went
+             wrong.
+
+  FAILED   The app's messenger hears the layer's information: firefly 42's is marked
+           pixel (331, 312) is rgb(100, 94, 50), expected rgb(255, 43, 214)
+           within 3
+
+           Why this matters
+             The layer hands what a shader printed to messengers that ask for
+             the information severity. The framework's own asks for warnings
+             and errors only, so the app makes a second one, and reads the
+             pixel out of each line it is given.
+
+           Hint
+             A messenger of your own on the framework's instance: severity
+             INFO, type VALIDATION, your callback, and the app as its user
+             data.
+
+  FAILED   The last firefly is read too: firefly 47's is marked
+           pixel (231, 468) is rgb(77, 96, 52), expected rgb(255, 43, 214)
+           within 3
+
+           Why this matters
+             Firefly 47 is the last of the 48, 1504 bytes into the buffer. It
+             is reached only if every firefly takes 32 bytes on both sides, in
+             the app's struct and in the shader's, and the count pushed is 48.
+
+           Hint
+             std430 puts a vec3 on a multiple of 16 bytes and rounds the struct
+             up to one: 32 bytes, the colour at byte 16.
+
+
+  4 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

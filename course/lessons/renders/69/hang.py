@@ -42,7 +42,7 @@ PATH = [p for p in os.environ['PATH'].split(os.pathsep)
 env = {**os.environ, 'PATH': os.pathsep.join(PATH), 'FRG_NO_RECORD': '1'}
 b = subprocess.run(['cmd', '/c', str(W / 'frg' / 'TestEngine.bat'), '69'], cwd=W / 'frg', env=env, capture_output=True,
                    text=True, errors='replace', timeout=1800)
-exe = W / 'frg' / 'build' / 'FrgTests.exe'
+exe = W / 'frg' / 'build' / ('FrgTests.exe' if os.name == 'nt' else 'FrgTests')
 if not exe.is_file():
     sys.exit('hang.py: TestEngine.bat 69 built no FrgTests.exe:\n' + b.stdout[-3000:])
 

@@ -22,6 +22,13 @@
 #include <string>
 #include <utility>
 #include <vector>
+#ifdef _MSC_VER
+#define COMPILER "MSVC", _MSC_VER / 100, _MSC_VER % 100
+#elif defined(__clang__)
+#define COMPILER "Clang", __clang_major__, __clang_minor__
+#else
+#define COMPILER "GCC", __GNUC__, __GNUC_MINOR__
+#endif
 
 namespace
 {
@@ -770,9 +777,9 @@ int main(int argc, char** argv)
         uint32_t lv = 0u;
         for (const VkLayerProperties& l : ls)
             if (std::strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) lv = l.specVersion;
-        std::printf("%s, Vulkan %u.%u.%u; validation layer %u.%u.%u; built with MSVC %d.%d\n", dp.deviceName,
+        std::printf("%s, Vulkan %u.%u.%u; validation layer %u.%u.%u; built with %s %d.%d\n", dp.deviceName,
                     VK_API_VERSION_MAJOR(dp.apiVersion), VK_API_VERSION_MINOR(dp.apiVersion), VK_API_VERSION_PATCH(dp.apiVersion),
-                    VK_API_VERSION_MAJOR(lv), VK_API_VERSION_MINOR(lv), VK_API_VERSION_PATCH(lv), _MSC_VER / 100, _MSC_VER % 100);
+                    VK_API_VERSION_MAJOR(lv), VK_API_VERSION_MINOR(lv), VK_API_VERSION_PATCH(lv), COMPILER);
     }
     std::printf("the floor, the arrow 0.1 above it, a light 10 degrees up; 128 x 128\n");
     {

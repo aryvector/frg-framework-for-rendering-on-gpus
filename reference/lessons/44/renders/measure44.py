@@ -138,6 +138,7 @@ lib = next((l.split('Loading layer library ')[1].strip() for l in LAST[0].splitl
             if 'Loading layer library' in l and 'khronos_validation' in l), None)
 if lib:
     man = Path(re.sub(r'\.dll$', '.json', lib.replace('\\.\\', '\\')))
+    if sys.platform != 'win32': man = Path('/usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json')   # Linux's loader gives the library's name alone
     layer = json.loads(man.read_text())['layer']
     where = "the Vulkan SDK's" if 'VulkanSDK' in man.parts else str(man.parent)   # the folder the loader found it in
     print(f"  {layer['name']} {layer['api_version']}, {man.name} ({where})")

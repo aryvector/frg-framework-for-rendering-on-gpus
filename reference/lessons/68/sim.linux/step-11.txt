@@ -1,0 +1,104 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68a · Barriers, stages, access masks: a two-pass glow
+
+  FAILED   The wall far from the sign is dark
+           pixel (490, 30) is rgb(3, 3, 8), expected rgb(18, 15, 42) within 2
+
+           Why this matters
+             Pixel (490, 30) is texel (245, 15), far from every tube: the
+             wall's light, (0.012, 0.010, 0.030), plus the wall again from each
+             of the 5 glow levels, six times in all, then 1 - exp(-light): 18,
+             15, 42. A sampler that repeats brings the edge tube's glow round
+             to here from the other side.
+
+           Hint
+             Clamp the sampler to the edge on both axes; add levels 1 to
+             widest, 5, once each.
+
+  FAILED   The ring is lit
+           pixel (384, 224) is rgb(117, 247, 250), expected rgb(199, 255,
+           255) within 3
+
+           Why this matters
+             Pixel (384, 224) is texel (192, 112), on the middle line of the
+             ring (centre (128, 112), radius 64): the sign at level 0 is 4
+             times the ring's colour there, plus its glow. Another colour means
+             level 0 is not the sign the compute shader wrote, or the glow
+             added to it is not levels 1 to 5 of a chain made level by level.
+
+           Hint
+             The sign from textureLod at level 0; the glow from Soft of levels
+             1 to widest; the chain blitted level from the level before.
+
+  FAILED   The tube's edge is smooth
+           pixel (388, 224) is rgb(21, 90, 105), expected rgb(125, 247, 251)
+           within 3
+
+           Why this matters
+             Pixel (388, 224) falls just over 2 texels outside the ring's
+             middle line, where the tube's light ends: its colour comes from a
+             linear read of level 0 between the lit texels and the dark ones,
+             plus the glow. A nearest filter takes one texel's light whole, and
+             this pixel is another colour.
+
+           Hint
+             The sampler's filter linear, for magnification and minification
+             alike.
+
+  FAILED   The glow spreads past the ring
+           pixel (420, 224) is rgb(3, 3, 8), expected rgb(25, 52, 80) within
+           3
+
+           Why this matters
+             Pixel (420, 224) is 18 texels outside the ring: level 0 holds only
+             the wall here, so its cyan is the glow of the coarser levels, each
+             a blur of the ring. A chain whose levels are not each the mean of
+             the level before, or levels the shader does not read, leaves this
+             pixel the wall's colour or another.
+
+           Hint
+             Each level blitted from the level just before it, with
+             VK_FILTER_LINEAR; the glow levels 1 to widest.
+
+  FAILED   Under the bar, the widest levels glow
+           pixel (256, 470) is rgb(3, 3, 8), expected rgb(67, 41, 46) within
+           3
+
+           Why this matters
+             Pixel (256, 470) is 23 texels below the bar, where only levels 4
+             and 5, blocks of 16 and 32 texels, still hold its light, each read
+             as the mean of four reads half a texel of that level apart. Levels
+             0 to 4 in place of 1 to 5, a half texel of level 0 at every level,
+             or a chain not made level by level, change it.
+
+           Hint
+             Soft(level): half a texel is 0.5 / textureSize(chain, level), that
+             level's own size.
+
+  FAILED   The edge tube's glow stays on the left
+           pixel (510, 256) is rgb(3, 3, 8), expected rgb(18, 15, 42) within
+           2
+
+           Why this matters
+             Pixel (510, 256) is at the right edge, on the edge tube's row; the
+             tube is 6 texels from the left edge. With the sampler clamped to
+             the edge, a read past the right edge takes the right edge's
+             texels: the wall. With repeat, the coarse levels' reads there take
+             the left edge's texels too, and the right edge glows magenta.
+
+           Hint
+             SetAddressMode(ClampToEdge): the sampler builder repeats unless
+             told.
+
+
+  0 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

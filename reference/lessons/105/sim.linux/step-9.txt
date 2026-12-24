@@ -1,0 +1,101 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/stipple.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 105a · Coverage and sample masks: stippled glass
+
+  FAILED   The ruby's rim is smoothed: four samples a pixel, averaged
+           pixel (153, 161) is rgb(46, 51, 64), expected rgb(92, 48, 61)
+           within 3
+
+           Why this matters
+             The ruby's rim crosses pixel (153, 161) at 45 degrees: two of its
+             four samples are inside the disc, ruby blended over slate, (138,
+             45, 57) each, and two are slate, (46, 51, 64). The resolve
+             averages them: (92, 48, 61) on the reference. Drawn with one
+             sample a pixel, the pixel is all ruby or all slate.
+
+           Hint
+             The colour image, the depth image and every pipeline at the count
+             ChooseSampleCount gives, 4.
+
+  FAILED   Above, the ruby alone is blended at alpha 0.5
+           pixel (150, 70) is rgb(237, 227, 204), expected rgb(233, 132, 128)
+           within 3
+
+           Why this matters
+             At (150, 70) only the ruby covers the cream backdrop. Blended with
+             source alpha over one minus source alpha, the colour is 0.5 x ruby
+             + 0.5 x cream, (233, 132, 128). Drawn opaque, it is the ruby's own
+             colour, (230, 38, 51).
+
+           Hint
+             The blended pipeline's colour attachment with
+             BlendMode::AlphaBlend, and blend.frag's alpha the pane's.
+
+  FAILED   Above, the ruby is over the emerald: drawn far to near
+           pixel (256, 70) is rgb(237, 227, 204), expected rgb(158, 119, 80)
+           within 3
+
+           Why this matters
+             At (256, 70) the ruby (depth 0.3) and the emerald (0.5) both cover
+             the cream. Over does not commute: drawn far to near, the emerald
+             first and the ruby over it, the colour is (158, 119, 80). Drawn in
+             the list's order, the ruby first, the emerald ends up over the
+             ruby, (86, 176, 89).
+
+           Hint
+             Sort a copy of the panes by depth, the largest first, before
+             drawing the blended half.
+
+  FAILED   Above, all three overlap in the order far to near
+           pixel (256, 128) is rgb(237, 227, 204), expected rgb(149, 112, 81)
+           within 3
+
+           Why this matters
+             At (256, 128) all three cover the cream: the sapphire first (depth
+             0.7), then the emerald, then the ruby, each over what is there,
+             (149, 112, 81). In the list's order the farthest ends up on top,
+             (68, 144, 142).
+
+           Hint
+             Sort by depth, the largest first; draw each pane with its own
+             push.
+
+  FAILED   Below, all three overlap: each sample is its nearest pane's
+           pixel (256, 384) is rgb(184, 124, 96), expected rgb(134, 89, 102)
+           within 3
+
+           Why this matters
+             At (256, 128) of the half: sample 0 is the sapphire's only, sample
+             1 the emerald's, samples 2 and 3 the ruby's. Half ruby, a quarter
+             emerald, a quarter sapphire, no backdrop: (134, 89, 102). The
+             panes are drawn nearest first; the depth test makes that order not
+             matter.
+
+           Hint
+             Depth test LESS with depth writes on, in the stippled pipeline;
+             each pane at its own depth.
+
+  FAILED   Below, the emerald over the sapphire leaves the sapphire its sample 0
+           pixel (310, 426) is rgb(88, 200, 108), expected rgb(38, 166, 114)
+           within 3
+
+           Why this matters
+             At (310, 170) of the half the emerald keeps samples 1, 2 and 3 and
+             the sapphire, in this pixel, sample 0 alone: three emerald
+             samples, one sapphire, (38, 166, 114). Turned to start at the same
+             sample, the emerald would hide the sapphire completely.
+
+           Hint
+             The sapphire's first sample is 0 and the emerald's is 1.
+
+
+  6 of 12 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

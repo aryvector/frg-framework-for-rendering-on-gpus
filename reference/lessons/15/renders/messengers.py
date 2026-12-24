@@ -9,7 +9,7 @@ import ctypes, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 R = Path(__file__).resolve().parent; SDK = os.environ['VULKAN_SDK']
 FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/W3', '/bigobj', '/D_CRT_SECURE_NO_WARNINGS', '/wd5046']
-ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002)   # no "has stopped working" window for the crash; inherited by each run
+if sys.platform == 'win32': ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002)   # no "has stopped working" window for the crash; inherited by each run
 
 W = Path(tempfile.mkdtemp(prefix='messengers-'))
 r = subprocess.run(['cl'] + FLAGS + ['/I', SDK + '\\Include', str(R / 'messengers.cpp'), '/Fe:messengers.exe',

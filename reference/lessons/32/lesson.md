@@ -124,7 +124,7 @@ A dynamic binding is written with one slice's size as its range.
 
 @details Deeper: how many dynamic buffers a pipeline layout may hold
 Two limits count them across all the sets of a pipeline layout: `maxDescriptorSetUniformBuffersDynamic`, at least 8 on
-every device, and `maxDescriptorSetStorageBuffersDynamic`, at least 4. The course's GPU allows 500,000 of each (the
+every device, and `maxDescriptorSetStorageBuffersDynamic`, at least 4. The course's GPU allows {os|500,000|507,904} of each (the
 run's lines 2 and 3).
 @end
 
@@ -176,10 +176,11 @@ A push at set 1 of a pipeline layout with one set. Ten runs of each case, each a
 @terminal renders/make.out 73-83
 
 The layer reported the push (00364) and the dispatch, whose shader reads a set 0 that nothing was pushed to (08600).
-Stopped, the reported calls never reached the driver, and every run ended normally. Let through, the program crashed
-in every run, after `vkQueueSubmit` returned, with or without the dispatch. "SIGSEGV - Segmentation violation signal"
-is doctest's name for a Windows *access violation* (exception 0xC0000005): a read or write of memory the process may
-not touch. When doctest catches one, it prints that name and ends the program with exit code 1.
+Stopped, the reported calls never reached the driver, and every run ended normally. {os|Let through, the program crashed
+in every run, after `vkQueueSubmit` returned, with or without the dispatch.|Let through, the program crashed
+in every run, with or without the dispatch: in 3 of the 20 before `vkQueueSubmit` returned, in the others after it.} "SIGSEGV - Segmentation violation signal"
+is doctest's name for a {os|Windows *access violation* (exception 0xC0000005)|*segmentation fault*}: a read or write of memory the process may
+not touch. When doctest catches one, it prints that name{os| and ends the program with exit code 1|, and the signal ends the program: exit code 0xFFFFFFF5 is -11, signal 11}.
 @end
 
 ## Step 6 · The rules of a push set layout {background}
@@ -266,16 +267,17 @@ tests' messenger, then let through:
 
 @terminal renders/make.out 68-69
 
-Nothing, either way: the validation layer installed here (1.4.357) does not report it.
+Nothing, either way: the validation layer installed here ({os|1.4.357|1.4.370}) does not report it.
 
 **A copy from a binding of count 0.** A binding may be declared with a count of 0, and hold no descriptors. The rule
-against copying from one, VUID-VkCopyDescriptorSet-srcBinding-12533 (and 12534 for the destination), is not in the
-1.4.357 registry installed here; the 1.4.367 specification has it. Set A's binding 0, of count 0, copied into set B, twenty times, each run a process of
+against copying from one, VUID-VkCopyDescriptorSet-srcBinding-12533 (and 12534 for the destination), {os|is not in the
+1.4.357 registry installed here; the 1.4.367 specification has it.|is a newer
+one: the 1.4.357 registry does not have it, the 1.4.367 specification does.} Set A's binding 0, of count 0, copied into set B, twenty times, each run a process of
 its own:
 
 @terminal renders/make.out 70-72
 
-Nothing, in every run. FRG's `ValidateDescriptorCopy` (Step 15) reports both rules, and its test checks that it does.
+{os|Nothing, in every run.|Layer 1.4.370 reports it, in every run, so here only the copy onto itself goes unreported. Windows' layer, 1.4.357, reported neither.} FRG's `ValidateDescriptorCopy` (Step 15) reports both rules, and its test checks that it does.
 
 # Part 2 · Where the code goes
 

@@ -87,7 +87,7 @@ At (54, 87) the floor shows the arrow's head at (89, 33, 33). It mixes the floor
 @image 130-wrong.png,130-surface.png Left: reflect(-dir, n). Right: the [[reflection]] ray from the hit point, tmin 0.
 
 `reflect(-dir, n)` mirrors the way back to the camera instead of the way in: every [[reflection]] ray went down into
-the floor, and 9,890 floor pixels showed the floor's own grey. From the hit point with `tmin` 0, 4,409 floor pixels
+the floor, and 9,890 floor pixels showed the floor's own grey. From the hit point with `tmin` 0, {os|4,409|3,547} floor pixels
 met the floor they started on, scattered over the whole floor, and the arrow's [[reflection]] broke up. A constant
 reflectance of 0.3 in place of Fresnel left the near floor nearly as it was, (87, 33, 33) at (54, 87). It dimmed the
 far floor from (68, 75, 95) to (52, 56, 68). The validation layer said nothing of any of them.
@@ -95,7 +95,7 @@ far floor from (68, 75, 95) to (52, 56, 68). The validation layer said nothing o
 @image 130-flat.png A constant reflectance: the far floor darker.
 
 Reading a committed hit's distance, custom index and geometry index when there was none crashed the process in each of
-five runs. The exception was 0xC0000005, an access violation: Windows' name for a program touching memory it may not.
+five runs. {os|The exception was 0xC0000005, an access violation: Windows' name|The signal was 11, SIGSEGV, a segmentation fault: Linux's name} for a program touching memory it may not.
 The layer said nothing, and no rule of the 1.4.357 registry (`validusage.json`) covers such a read;
 [Lesson 115](lesson:115) measured the same crash in an app (its run a21). Here it was a crash; no other GPU was run.
 
@@ -176,7 +176,7 @@ The lesson is the one each mistake belongs to: this lesson's (130), or an older 
 | a01 | 130 | the balls' mirror ray `reflect(-dir, normal)` | stage 5, 4 of 8 | the balls black: their mirror rays point into them |
 | a02 | 130 | the floor's mirror ray `reflect(-dir, normal)` | stage 5, 4 of 8 | the floor plain squares: its mirror rays point down |
 | a03 | 130 | the balls' mirror ray from the hit point itself, tmin 0 | stage 5, 4 of 8 | the balls grainy: some mirror rays meet the ball they leave |
-| a04 | 130 | the floor's mirror ray from the hit point itself, tmin 0 | stage 5, 7 of 8 | the far floor grainy |
+| a04 | 130 | the floor's mirror ray from the hit point itself, tmin 0 | stage 5, {os|7|4} of 8 | the {os|far floor|floor} grainy |
 | a05 | 130 | the depth never counted up, `bounce.depth = ray.depth`, in both hit shaders | stage 4 | an access violation |
 | a06 | 130 | the pipeline made with a recursion depth of 1, not bounces + 1 | stage 4 | an access violation |
 | a07 | 130 | the ball's normal from the world's origin, not the ball's centre | stage 5, 4 of 8 | the [[reflections]] in the balls smeared |
@@ -209,7 +209,7 @@ The lesson is the one each mistake belongs to: this lesson's (130), or an older 
 | b12 | 124 | the lobe rays with record offset 0 | stage 5, 3 of 7 | the [[reflections]] dim: the lobe rays run the camera's records |
 | b13 | 124 | the bars' [[instances]] with binding table offset 0 | stage 5, 6 of 7 | the bars nearly black: they run the floor's record |
 | b14 | 124 | each strip's data written into its lobe-ray record | stage 5, 4 of 7 | strips 0 and 1 sharp as mirrors, 2 and 3 black |
-| b15 | 124 | each strip's data written at the record's start, over its [[handle]] | stage 5, 1 of 7 | the floor one flat colour; five patches 0.0837, the rough strip's 0.0673 in one run, 0.0712 in another |
+| b15 | 124 | each strip's data written at the record's start, over its [[handle]] | stage 5, 1 of 7 | the floor one flat colour; five patches 0.0837, the rough strip's {os|0.0673|0.0837} in one run, {os|0.0712|0.0745} in another |
 | b16 | 124 | the table planned with no bytes of record data | passes, 7 of 7 | none: 0 pixels unlike App B's |
 | b17 | 124 | the plan made for one ray type, the traces left as they are | stage 5, 3 of 7 | strips 0 and 1 dark, 2 and 3 flat bright green |
 | b18 | 124 | each bar's records its own: no shared block | passes, 7 of 7 | none: 0 pixels unlike App B's, from 24 records |
@@ -710,7 +710,7 @@ floor shows the sky" fails, 4 of 8.
 Q: `reflect(-dir, normal)`?
 A: Every floor ray goes down into the floor: the floor shows only its squares, 4 of 8 (run a02).
 Q: The mirror ray from the point itself, tmin 0?
-A: Some mirror rays meet the floor at once. A far dark square that should show the sky evenly turns to grain, and "The floor's mirror rays do not hit the floor they leave" fails, 7 of 8 (run a04). It passed since Step 12 only because the floor traced nothing.
+A: Some mirror rays meet the floor at once. A far dark square that should show the sky evenly turns to grain, and "The floor's mirror rays do not hit the floor they leave" fails, {os|7 of 8|and so do three checks of the floor's colours, 4 of 8} (run a04). It passed since Step 12 only because the floor traced nothing.
 Q: No mirror ray from the floor?
 A: The floor plain, no [[reflections]], 4 of 8 (run a08).
 Q: `mix(seen, square, F)`, the other way round?
@@ -945,7 +945,7 @@ A: Record 6: 128 + 6 × 48 + 32 = 448.
 Q: Each strip's data written into its lobe-ray record instead?
 A: The camera-ray records' data are never written: strips 0 and 1 came out sharp as mirrors and strips 2 and 3 black, 4 of 7 (run b14). Those bytes hold whatever the buffer's memory held, since nothing zeroes it: five runs here drew the same picture (`renders/kept.out`), but that is this GPU's memory, not a rule.
 Q: Written at the record's start, over its handle?
-A: The floor one flat colour with no [[reflections]], 1 of 7 (run b15). The five small patches came out 0.0837 in every run; the rough strip's wide one, which takes in the bars' feet, 0.0673 in one run and 0.0712 in another (`renders/appvariants.out`, `renders/kept.out`). A handle written over is not a handle: what the GPU runs for it is not defined.
+A: The floor one flat colour with no [[reflections]], 1 of 7 (run b15). The five small patches came out 0.0837 in every run; the rough strip's wide one, which takes in the bars' feet, {os|0.0673|0.0837} in one run and {os|0.0712|0.0745} in another (`renders/appvariants.out`, `renders/kept.out`). A handle written over is not a handle: what the GPU runs for it is not defined.
 Q: The table planned with no bytes of record data, the copies as they are?
 A: The stride is 32, and each strip's 8 bytes go over the first 8 bytes of the next record's handle. The next records, 1, 3, 5 and 7, are the strips' lobe-ray records, which no ray runs (a lobe ray leaves 0.001 above the flat floor going up). Each strip's shader reads its 8 bytes past the end of its own 32-byte record, where they were written. Here the picture did not change, 0 pixels unlike App B's, 7 of 7 (run b16, `renders/kept.out`); that such a read works on another GPU is checked only by reading.
 

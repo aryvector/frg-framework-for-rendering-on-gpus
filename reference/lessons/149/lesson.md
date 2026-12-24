@@ -414,7 +414,7 @@ it may spread otherwise (not measured: lavapipe is the only GPU here).
 @details Deeper: what the tests catch
 Of 32 small changes to the [[reference]] code for this lesson (`renders/mutations.py`, its output
 `renders/mutations.out`), 29 were caught by these tests (its counts of 12 tests are these 8 and 4 from `TestMain.cpp`
-and `TestCraft.cpp`). One does not compile: `noexcept` left off `RendersToDetect` (error C2382, Step 10). Two pass,
+and `TestCraft.cpp`). One {os|does not compile|passes, since GCC builds it with a warning (clang refuses it)}: `noexcept` left off `RendersToDetect` ({os|error C2382, Step 10|Step 10}). Two {os||more }pass,
 each said above to be checked only by reading: the bias set after the one-render return, and at most one render
 taken off the rounded-up count.
 @end

@@ -104,9 +104,9 @@ slot o (Step 2). `renders/again.py` ran `make.py` five times and kept the lines 
 
 @terminal renders/again.out 28-36
 
-In runs 1, 2, 3 and 5 every shared slot of case 3 kept the higher-numbered object (21 slots unlike the CPU's). In run
-4, slots 5, 15 and 20 kept a lower one (19 unlike). In case 4, object 24 was at slot 28 in all five runs. Objects 17
-and 23 were at slots 29 and 30 in runs 3 and 4 only, and slots 25 to 27 were black every time. Another GPU may print
+{os|In runs 1, 2, 3 and 5|In all five runs} every shared slot of case 3 kept the higher-numbered object (21 slots unlike the CPU's). In {os|run
+4|the run at the top of this step}, slots 5, 15 and 20 kept a lower one (19 unlike). In case 4, object 24 was at slot 28 in all five runs. Objects 17
+and 23 were at slots 29 and 30 in runs {os|3|2} and 4 only, and slots 25 to 27 were black every time. Another GPU may print
 others.
 @end
 

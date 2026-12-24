@@ -21,7 +21,7 @@ C, TESTS, MODE = Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3]
 assert MODE in ('judge', 'matrix'), MODE
 H = Path(REF_DIR)
 HERE = Path(__file__).resolve().parent
-W = Path(tempfile.mkdtemp(prefix='j113-', dir='C:/tmp'))   # not under the user's folder: no account name in the output
+W = Path(tempfile.mkdtemp(prefix='j113-', dir='C:/tmp' if os.name == 'nt' else None))   # not under the user's folder: no account name in the output
 shutil.copytree(C, W / 'course', ignore=shutil.ignore_patterns('build', '.frg', 'lessons'))
 shutil.copytree(H / 'engine_reference' / 'include', W / 'course' / 'frg' / 'include', dirs_exist_ok=True)
 for f in (W / 'course' / 'frg' / 'src').rglob('*.cpp'): f.unlink()   # the reference stands in for frg/src/<Module>/*.cpp

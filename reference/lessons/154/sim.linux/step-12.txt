@@ -1,0 +1,178 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bounce.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 154a · Capstone integration: a courtyard in one frame
+
+  FAILED   The filter keeps the light
+           region (818, 446) to (848, 466): mean brightness 0.0837, expected
+           between 0.4500 and 0.5000
+
+           Why this matters
+             A filter moves light between pixels, and must not add or lose any:
+             the filtered floor here is 0.4736, the traced one 0.4656. The
+             weights of the taps that count do not add up to 1 once some are
+             skipped or weighed down, so the sum is divided by them.
+
+           Hint
+             sum += w * tap; weights += w; then sum / weights.
+
+  FAILED   The bounce: the red wall's light on the floor beside it
+           pixel (828, 406) is rgb(18, 20, 26), expected rgb(149, 103, 114)
+           within 8
+
+           Why this matters
+             Pixel (828, 406) of the filtered image is the floor beside the red
+             wall, in the blue box's shadow: the light it gets bounced off the
+             red wall, lit by the sun, so it is red: 149, 103, 114. A bounce
+             ray that meets a surface brings back that surface's albedo times
+             the sunlight on it.
+
+           Hint
+             Incoming: the hit's record gives its surface; kAlbedo[surface] *
+             kSun * the hit's cosine, when the sun is seen from the hit.
+
+  FAILED   The view: the floor in the shadow is lit by the bounce
+           pixel (256, 316) is rgb(83, 93, 108), expected rgb(89, 85, 99)
+           within 6
+
+           Why this matters
+             Pixel (256, 316) of the view is the floor in the tall box's
+             shadow: no sunlight, only the light the courtyard bounces,
+             filtered, times the floor's albedo: 89, 85, 99, bluish from the
+             sky. Without the bounce added it is black.
+
+           Hint
+             light = kSun * the sunlight image + the filtered bounce; the
+             colour is the albedo times the light, then Show().
+
+  FAILED   The G-buffer pass was timed
+           pixel (18, 531) is rgb(18, 20, 26), expected rgb(242, 140, 38)
+           within 4
+
+           Why this matters
+             The first bar is the G-buffer's time in the frame before: orange
+             when both of its timestamps came back and ValidateTimings found it
+             a time inside the frame's; red when not. With its End recorded
+             before its Begin, the region is not a time, and the bar is red.
+
+           Hint
+             Region 0: Begin before vkCmdBeginRendering, End after
+             vkCmdEndRendering; the timer read at the start of the next frame,
+             before Reset.
+
+  FAILED   The filter's passes were timed
+           pixel (18, 597) is rgb(18, 20, 26), expected rgb(76, 166, 242)
+           within 4
+
+           Why this matters
+             The fourth bar is the filter's four passes together, region 3:
+             blue when it is a time. A region never ended has no second
+             timestamp, and is no time: the bar is red.
+
+           Hint
+             Begin(3) before the first filter pass, End(3) after the last.
+
+  FAILED   The graph recorded 20 image barriers
+           pixel (776, 560) is rgb(18, 20, 26), expected rgb(217, 230, 242)
+           within 4
+
+           Why this matters
+             The ticks under the right half, one for each image barrier the
+             graph recorded this frame: 20, each needed. The 20th tick, at x =
+             772 to 779, is lit.
+
+           Hint
+             Before each pass, for each image it uses: from UNDEFINED at its
+             first use in the frame, else BarrierFor(the last use, this use),
+             recorded when it is not empty.
+
+  FAILED   The graph records no barrier that is not needed
+           pixel (788, 560) is rgb(18, 20, 26), expected rgb(51, 51, 56)
+           within 4
+
+           Why this matters
+             The 21st tick, at x = 784 to 791, is dark: no more than 20. A read
+             after a read in the same layout needs no barrier, and BarrierFor
+             says so by returning nothing (Lesson 66): a graph that recorded
+             one anyway would never be told by the validation layer.
+
+           Hint
+             Skip the use when BarrierFor returns nullopt, and remember the use
+             all the same.
+
+  FAILED   The filter keeps the wall's light off the floor at its foot
+           region (1004, 404) to (1012, 412): mean brightness 0.0837,
+           expected between 0.4200 and 0.4500
+
+           Why this matters
+             Pixels (1004, 404) to (1011, 411) of the filtered image are the
+             floor at the foot of the white wall, right of the tall box (0.4363
+             measured). The wall faces +z and the floor up: Lesson 151's normal
+             weight, the two normals' dot product to the power 128, keeps the
+             wall's taps out of the floor's sum. Without it the floor here
+             takes the wall's light: 0.4611.
+
+           Hint
+             NormalWeight(nP, nQ): pow(max(dot(nP, nQ), 0.0), 128.0), one
+             factor of every tap's weight.
+
+  FAILED   The white wall beside the tall box keeps its own light
+           region (276, 236) to (288, 248): mean brightness 0.2702, expected
+           between 0.3400 and 0.3900
+
+           Why this matters
+             Pixels (276, 236) to (287, 247) of the view are the white wall in
+             the shadow, just left of the tall box's front (0.3678 measured).
+             The box's front faces +z as the wall does, so the normal weight
+             cannot tell them apart; their depths differ by more than 2 m, and
+             Lesson 151's depth weight, with the depth's slope from pixel to
+             pixel, keeps the box's taps out. Without it the box's light comes
+             through: 0.4144.
+
+           Hint
+             DepthWeight(zP, zQ, gradient, distance): exp(-|zP - zQ| /
+             max(|gradient| x distance, 1e-4)), the gradient the larger of two
+             changes of depth, across and down, each the smaller of the changes
+             to its two sides.
+
+  FAILED   The white wall in the shadow is lit only by what the sun reaches
+           region (240, 228) to (252, 240): mean brightness 0.1530, expected
+           between 0.2700 and 0.3300
+
+           Why this matters
+             Pixels (240, 228) to (251, 239) of the view are the white wall in
+             the shadow, near the red wall (0.2976 measured). Much of its
+             bounce rays meet the floor between the wall and the boxes, itself
+             in the shadow: they bring back nothing. A bounce ray's hit is lit
+             by the sun only when a second ray, from the hit towards the sun,
+             meets nothing; counted without it, the shadowed floor shines, and
+             so does the wall: 0.5216.
+
+           Hint
+             In Incoming: the hit's cosine, then SeesSun(hit, the hit's
+             normal); no light when either says no.
+
+  FAILED   The view is lit by the filtered bounce
+           region (256, 220) to (272, 236): spread 0.1956, expected between
+           0.0000 and 0.0400
+
+           Why this matters
+             Pixels (256, 220) to (271, 235) of the view are the white wall in
+             the shadow, lit by the bounce alone: lit by the filtered bounce it
+             is smooth (0.0144 measured); by the bounce as traced, two rays a
+             pixel, it is speckled: 0.1956.
+
+           Hint
+             The compose adds the filtered result, the image of set 1's binding
+             0, not the bounce image of set 0's binding 7.
+
+
+  8 of 19 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

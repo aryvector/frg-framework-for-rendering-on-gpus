@@ -68,7 +68,7 @@ runs on the CPU (it reports Vulkan 1.4.318, `renders/gpu.out`), here on an AMD R
 (`renders/machine.out`). The validation layer 1.4.357 was on; "the layer: nothing" is the program's own count of what
 the layer reported.
 
-@terminal renders/make.out 6-13
+@terminal renders/make.out 6-13 linux same
 
 @figure roofline
 
@@ -91,11 +91,17 @@ course's other builds and runs (`renders/make-again.out` is the other run). In t
 again, and each time is between 0.66 and 1.51 times the one above. Its roofs, 29.93 GB/s and 317.22 GFLOP/s, meet
 at 10.6. This page reasons from `renders/make.out`; Step 5 looks at how much a time changes from run to run.
 
+@linux
+The run shown is the Windows one, and the text reasons from it. On Linux, on the same machine, the kernel gave 25.07
+GFLOP/s at 1 FLOP a byte, 85.16 at 4, 250.59 at 16, and 57.37 and 61.42 at 64 and 256: the same shape. Its two roofs meet
+at 250.59 / 25.07 = 10.0.
+@end
+
 ## Step 3 · Measured: a count the compiler cannot see {background}
 
 The same kernel, the number of FMAs read from a push constant at run time rather than written into the shader:
 
-@terminal renders/make.out 14-21
+@terminal renders/make.out 14-21 linux same
 
 With the count in the code the kernel reached 115.68 GFLOP/s at 4 FLOPs a byte and 283.29 at 16; pushed, 61.11
 and 75.43. Lavapipe is the driver of the course's GPU: it compiles each shader into code for the CPU. What it
@@ -104,21 +110,27 @@ compiles it (`GALLIVM_DEBUG=ir`; `renders/compiled.py`):
 
 @terminal renders/compiled.out 1-12
 
-`fmul` and `fadd` are NIR's multiply and add of floats, and `ffma` its fused multiply-add. With the count in the code,
-at 4, 16 and 64 FMAs, the loop is gone: every multiply and add is written out, one after another. At the end, the three
-adds more than the multiplies add the `vec4`'s four components into the one float the kernel writes. At 256 and 1024
-a loop remained whose body is one `vec4` fma, four multiplies and four adds a pass, as it did with the count pushed at
+`fmul` and `fadd` are NIR's multiply and add of floats, and `ffma` its fused multiply-add{os||; Mesa 26.3.3 writes `ffma_weak` here}. With the count in the code,
+at 4, 16 and 64 FMAs, the loop is gone: every {os|multiply and add|`fma`} is written out, one after another. At the end, the three
+adds {os|more than the multiplies |}add the `vec4`'s four components into the one float the kernel writes. At 256 and 1024
+a loop remained whose body is one `vec4` fma, {os|four multiplies and four adds|four `ffma_weak`} a pass, as it did with the count pushed at
 every count. So the count the compiler could see paid where it let the loop be written out. At 16 and 64 FMAs the
 known count was 1.9 to 5.6 times as fast in the two runs; at 4, 1.09 and 1.65 times. Where a loop stayed in both, at
 256 and 1024, the two took about the same time: the pushed kernel 0.88 to 1.07 of the other's in the two runs.
+
+@linux
+The times are Windows' again. On Linux the known count was 1.2 times as fast at 4 FMAs, 2.0 at 16 and 4.4 at 64. At 256
+and 1024 the pushed kernel took 0.99 and 0.84 of the other's time.
+@end
 
 The two loops still differ (`renders/loops.py` prints both at 256 FMAs, `renders/loops.out`). The pushed one reads
 the push constant again (`@load_ubo` in this print) and tests the count before each pass, at the top of the loop. The
 other compares its counter with a number it knows, 64, after each pass. What these differences cost is past this
 print: the machine code made from the two was not printed. The two kernels also differ in two smaller ways, an
 `int` loop counter against a `uint`, and a pushed range of 16 bytes against 24; neither was measured on its own. A
-roofline is drawn for one kernel as compiled. (No `ffma` anywhere: each `fma` came out as a multiply and an add. Vulkan
-allows that: its instruction for `fma` "is not required to be implemented in hardware as a fused operation", in the
+roofline is drawn for one kernel as compiled. ({os|No `ffma` anywhere: each `fma` came out as a multiply and an add. Vulkan
+allows that|On Windows, with Mesa 25.2.8, each `fma` came out as a multiply and an add. Vulkan
+allows that}: its instruction for `fma` "is not required to be implemented in hardware as a fused operation", in the
 words of the Vulkan proposal for `VK_KHR_shader_fma`.)
 
 ## Step 4 · Measured: fewer bytes, not less time {background}
@@ -128,7 +140,7 @@ packed into one `uint` of 8-bit values, 8 bytes an element, with `unpackUnorm4x8
 arithmetic. The arithmetic was not the same in both: the `vec4` kernel adds 1 to each value, the packed one multiplies
 each by 0.5 and adds 0.25:
 
-@terminal renders/make.out 1-5
+@terminal renders/make.out 1-5 linux same
 
 Four times fewer bytes, and far from a quarter of the time: 1.05 times the `vec4` kernel's here, 0.73 in the second
 run. The `vec4` kernel [[moved]] 34.59 GB/s, 1.16 times Step 2's one float at a time (1.22 in the second run): wide
@@ -138,6 +150,10 @@ What set its time was not bytes but arithmetic: the unpacking and packing, which
 on this GPU are arithmetic like any other, and a multiply for each value. This measurement does not tell those two
 apart. Packing pays when a kernel is bytes-bound and the conversion is cheap. Here the packed kernel's arithmetic took
 back most of what its bytes saved: Step 1's rule, fewer bytes do not help a kernel whose limit has become arithmetic.
+
+@linux
+On Linux the packed kernel took 0.86 of the `vec4` kernel's time, 13.78 ms against 15.97: still far from a quarter.
+@end
 
 ## Step 5 · Two apps: three formats, and a blur four ways {background}
 
@@ -168,11 +184,12 @@ logical processors the CPU has:
 
 @terminal renders/first_run.out
 
-The first run of a read took longer than the median of the five after it, nine times of nine: from 5.9
-to 18.8 times as long. That first run is not a read alone: its one submission also fills the 256 KiB of sums and
+The first run of a read took longer than the median of the five after it, nine times of nine: from {os|5.9
+to 18.8|3.8
+to 7.7} times as long. That first run is not a read alone: its one submission also fills the 256 KiB of sums and
 records a barrier before the dispatch (Step 12), and the timed runs hold the dispatch alone. This measurement does
 not tell the fill from whatever else a first run costs. And five runs of the same read are not five equal times: the
-packed image's, in the third run of the app, went from 1.67 to 2.84 ms. A median ignores a run or two that something
+packed image's, in the third run of the app, went from {os|1.67 to 2.84|2.02 to 2.31} ms. A median ignores a run or two that something
 else stretched; a mean would carry them.
 
 **The check.** A time changes from run to run and from machine to machine, so no check of either app reads one: the
@@ -182,7 +199,7 @@ only when all 65536 match.
 
 **What App A measured.** The finished app, three runs, the machine kept free in the same way (`renders/times.out`):
 
-@terminal renders/times.out 1-16
+@terminal renders/times.out 1-16 linux same
 
 In these three runs the packed image was read in 0.68 to 0.92 of the wide one's time. BC1, a thirty-second of the
 wide image's bytes, took 0.86 to 0.98 of it, more slowly than the packed one every time. In bytes a second
@@ -193,6 +210,12 @@ from its block's two colours and its code, and the course's GPU, which is the CP
 cores. How often, at every fetch or once a block, was not looked at, nor what lavapipe compiled for the three
 fetches. The times say that the conversion took back most of what the bytes saved. How a GPU with memory of
 its own, and its own decoding of blocks, compares was not measured here.
+
+@linux
+The run shown is Windows'. On Linux the three runs were less alike: the packed image was read in 0.48 to 1.13 of the wide
+one's time, and BC1 in 0.71 to 1.69. A thirty-second of the bytes never came near a thirty-second of the time there
+either.
+@end
 
 **App B, a blur four ways.** A plaid of 1024 by 1024 texels is blurred: each texel becomes the average of the 17
 texels from 8 before it to 8 after it, along its row or along its column. Why would the direction matter? If an
@@ -225,7 +248,7 @@ and the time:
 
 **What App B measured.** The finished app, three runs:
 
-@terminal renders/times.out 17-34
+@terminal renders/times.out 17-34 linux same
 
 The reads fell from 17 a texel to 1.25, 13.6 times fewer. In these three runs the tile was the faster in five of the
 six pairs, by 1.23 to 1.35 times, never 13.6. In the sixth, the columns of the second run, it was the slower, 7.98 ms
@@ -237,6 +260,11 @@ Rows against columns had no steady winner: read straight, the columns were the f
 tiled, the other way round. A steady difference would still not say why: the two directions differ in more than the
 order of their reads, 16 by 1024 groups along the rows against 1024 by 16 along the columns. Nothing here says that
 one direction reads this GPU's images faster.
+
+@linux
+The run shown is Windows'. On Linux the tile was the faster in four of the six pairs, by 1.07 to 1.34 times, and the slower
+in two, by 2 and 4 percent. Read straight, the rows were the faster all three times; tiled, twice.
+@end
 
 ## Step 6 · Measured: how a mistake shows {background}
 

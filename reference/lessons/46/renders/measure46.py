@@ -19,7 +19,10 @@ HERE = Path(__file__).resolve().parent
 IMAGES = COURSE / 'lessons' / 'images'
 WORK = Path(tempfile.mkdtemp(prefix='m46-'))
 HEAD = (HERE / 'head.glsl').read_text()
-EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+EDGE, BROWSER = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'Microsoft Edge'
+if sys.platform != 'win32':   # any browser made from Chromium
+    import shutil
+    EDGE, BROWSER = next((p, n) for p, n in ((shutil.which(c), n) for c, n in (('microsoft-edge-stable', 'Microsoft Edge'), ('chromium', 'Chromium'), ('google-chrome-stable', 'Google Chrome'), ('brave', 'Brave'))) if p)
 LAST = ['']   # the output of the last shadertool run
 RUNS = []     # one entry per shadertool run: (kind, without the layer?, validation errors it reported, exit code)
 
@@ -138,7 +141,7 @@ jobs = [{'url': url.as_uri(), 'selector': sel, 'width': width, 'dpr': dpr, 'out'
 r = subprocess.run(['node', str(HERE / 'edge46.mjs'), EDGE, str(WORK / 'jobs.json')], capture_output=True, text=True)
 if r.returncode: print(r.stdout, r.stderr); sys.exit(1)
 seen = json.loads(r.stdout.strip().splitlines()[-1])
-print(f'== the lesson\'s picture in Microsoft Edge ({seen["version"]}), headless: the second band, stripes and solid')
+print(f'== the lesson\'s picture in {BROWSER} ({seen["version"]}), headless: the second band, stripes and solid')
 print('  shown on                 DPR   width  stripes   light   solid')
 def stripes(shot, width):
     a = np.asarray(Image.open(shot).convert('RGB')).astype(int)
@@ -162,6 +165,7 @@ lib = next((l.split('Loading layer library ')[1].strip() for l in LAST[0].splitl
             if 'Loading layer library' in l and 'khronos_validation' in l), None)
 if lib:
     man = Path(re.sub(r'\.dll$', '.json', lib.replace('\\.\\', '\\')))
+    if sys.platform != 'win32': man = Path('/usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json')   # Linux's loader gives the library's name alone
     layer = json.loads(man.read_text())['layer']
     where = "the Vulkan SDK's" if 'VulkanSDK' in man.parts else str(man.parent)   # the folder the loader found it in
     print(f"  {layer['name']} {layer['api_version']}, {man.name} ({where})")

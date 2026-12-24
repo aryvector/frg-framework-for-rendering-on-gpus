@@ -254,7 +254,7 @@ A: 0: not one whole record.
 Q: A version that divides by where the last member ends, 92. What is `unpadded`?
 A: 4, where the shader read 3. "Records in a buffer are its bytes over the stride, whole records only" and the GPU test of the records fail ("8 records: by the members' end").
 Q: A version with no size-0 check. What happens at `none`?
-A: A division by 0, which C++ leaves undefined. Here the empty-struct test crashes: `TestEngine` marks it CRASHED, "Divide by zero error", and the other 15 pass (`renders/keep_zero_guard.txt`). The size-0 check makes it never happen.
+A: A division by 0, which C++ leaves undefined. Here the empty-struct test crashes: `TestEngine` marks it CRASHED, {os|"Divide by zero error"|"SIGFPE - Floating point error signal" (Linux's name for it, though no floating point is involved)}, and the other 15 pass (`renders/keep_zero_guard.txt`). The size-0 check makes it never happen.
 
 **Also required.** `noexcept`, a promise that the function throws nothing, on the definition, as the header declares
 it. cl refuses a definition without it (MSVC
@@ -367,7 +367,7 @@ Steps 7 to 9, were run through `TestEngine.bat 88` (`renders/mutations.py`, `ren
 All 27 fail at least one test. In 26 a check fails, and in the 27th, Step 8 without its size-0 check, the
 empty-struct test crashes:
 
-@terminal renders/keep_zero_guard.txt 22-34
+@terminal renders/keep_zero_guard.txt 22-34 linux 7-19
 @end
 
 @box At work

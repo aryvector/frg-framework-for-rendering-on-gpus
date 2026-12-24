@@ -66,7 +66,7 @@ validation layer, 1.4.357. In cases 1 to 7 it lets every call go on to the drive
 @image 114-right.png The trace as the inputs are filled here, four times as large: each arrow where its transform puts it, the second pointing up.
 
 Before a build, the program asks the device how much memory it needs. The answers: 320 bytes for the BLAS, 544 for
-the TLAS, and 41,368 and 41,440 bytes of **scratch**, memory a build works in and then leaves. The scratch address must
+the TLAS, and {os|41,368 and 41,440|472 and 556} bytes of **scratch**, memory a build works in and then leaves. The scratch address must
 be a multiple of 8 on this GPU (the first line). Nothing is at the centre.
 
 ## Step 3 · Measured: the transform copied as it lies {background}
@@ -96,7 +96,7 @@ triangle is treated as 3 vertices". For the arrow, 7 vertices and 9 indices: 6 a
 The index count as `primitiveCount` builds three times the triangles, from 27 indices where the mesh has 9. Here the
 index buffer was padded with zeros, so each of the six extra triangles was vertex 0 three times over, a triangle with
 no area that no ray can hit. Nothing showed but the sizes the device asked for: 936 bytes where 320 were enough, and
-42,040 bytes of scratch where 41,368 were. Past the end of a real index buffer, what is read is not defined.
+{os|42,040|1,192} bytes of scratch where {os|41,368|472} were. Past the end of a real index buffer, what is read is not defined.
 
 `maxVertex` 7 and 5 changed neither the picture nor the layer's output, which stayed empty. Only a test of the counts
 catches them.
@@ -366,7 +366,7 @@ A: 256, where 128 is right: a multiple [[moves]] on to the next. "Scratch is ali
 Q: A mask made in 32 bits, `~uint32_t(alignment - 1u)`. The last row?
 A: `0x100`: the 32-bit mask, widened to 64 bits, has zeros in its top 32 bits, so the address loses them. "AlignUp gives the same answer wherever it is evaluated" fails, and so does the GPU test ("header: AlignUp 32-bit mask").
 Q: The definition without `constexpr`, or without `noexcept`?
-A: cl (MSVC 19.51) refuses each: `error C2475: 'FRG::RayTracing::AlignUp': redefinition; 'constexpr' specifier mismatch`, and `error C2382: 'FRG::RayTracing::AlignUp': redefinition; different exception specifications`. Nothing of the lesson builds until it is fixed ("header: AlignUp not constexpr (does not build)").
+A: cl (MSVC 19.51) refuses each: `error C2475: 'FRG::RayTracing::AlignUp': redefinition; 'constexpr' specifier mismatch`, and `error C2382: 'FRG::RayTracing::AlignUp': redefinition; different exception specifications`. {os|Nothing of the lesson builds until it is fixed|GCC refuses the first too, and nothing of the lesson builds until it is fixed. The second it builds, with a warning (clang refuses it)} ("header: AlignUp not constexpr (does not build)").
 
 **Also required.** `AlignUp` goes in the header, below `YOUR IMPLEMENTATION GOES HERE` and inside the namespace, not
 in the `.cpp`: a `constexpr` function's body must be visible wherever it is used, as a template's is. The definition

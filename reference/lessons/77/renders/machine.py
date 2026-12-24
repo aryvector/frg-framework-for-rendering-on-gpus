@@ -2,7 +2,19 @@
 first-level data cache moves (Windows' GetLogicalProcessorInformation).
     python machine.py > machine.out
 Run on Windows 11, the machine of every measurement on the page."""
-import ctypes, os, winreg
+import ctypes, os, sys
+
+if sys.platform != 'win32':
+    from pathlib import Path
+    cpus = list(Path('/sys/devices/system/cpu').glob('cpu[0-9]*'))
+    name = next(l.split(':', 1)[1].strip() for l in open('/proc/cpuinfo') if l.startswith('model name'))
+    lines = {int((c / 'cache/index0/coherency_line_size').read_text()) for c in cpus}   # index0: the first-level data cache
+    print(f'processor: {name}')
+    print(f"cores: {len({(c / 'topology/core_cpus_list').read_text() for c in cpus})}, logical processors: {os.cpu_count()}")
+    print(f"the first-level data cache's line: {', '.join(str(n) for n in sorted(lines))} bytes")
+    sys.exit()
+
+import winreg
 from ctypes import wintypes
 
 

@@ -17,7 +17,7 @@ you open a hint, say what each frame must do to every event it sets.
 @outcome
 Work that runs beside other work: compute on a second queue while the first draws. That is what async compute means.
 Nothing orders work on two queues but a semaphore, and two submissions to one queue are ordered by a semaphore or a
-barrier, never by their order alone. First measured on the course's GPU, which has one queue; then two apps of yours,
+barrier, never by their order alone. First measured on the course's GPU, {os|which has one queue|on one queue}; then two apps of yours,
 each split into two sides that submit separately. App A paints a sunset sky over the sea: the compute side makes the
 clouds, the graphics side draws the sky and samples them, and a timeline semaphore is all that orders the two. App B
 hands one buffer, the baton, between the two sides six times a frame: a release, a semaphore and an acquire at each
@@ -51,7 +51,7 @@ what a barrier and a semaphore build on; on its own, it orders nothing.
 ## Step 2 · Measured: two submissions {background}
 
 The course's GPU, and two compute passes: the first writes an image A, the second reads A and writes an image B. They
-go in two submissions to the GPU's one queue, five ways (`renders/measure70.cpp`, built and run twice by
+go in two submissions to {os|the GPU's one queue|one queue of the GPU}, five ways (`renders/measure70.cpp`, built and run twice by
 `renders/make.py`; what it printed is `renders/make.out`, the layer's whole messages `renders/words.out`). The layer is
 1.4.357, with its synchronization checks on. Asked as a plain program asks, it reported nothing in any case (lines 2 to
 33). It counts what a shader reads and writes only with a setting, `syncval_shader_accesses_heuristic`, which your
@@ -59,7 +59,7 @@ framework turns on ([Lesson 37](lesson:37#step-14), Step 14). With it:
 
 @terminal renders/make.out 34-50
 
-One queue family with one queue, as [Lesson 59](lesson:59#step-1), Step 1 measured. The semaphore, waited for at
+One queue family with {os|one queue|two queues}, as [Lesson 59](lesson:59#step-1), Step 1 measured{os||; the program uses the first}. The semaphore, waited for at
 `COMPUTE_SHADER`, ordered the two submissions. With nothing between them, the second submission's read is a hazard,
 though B was right. The layer checks a submission when it is made, and the program's messenger returns `VK_FALSE`, so
 a reported submission still runs. A wait holds back the stages it names and those after them. A destination stage
@@ -85,11 +85,15 @@ still be reading it. The runs, in order:
 
 @figure frames
 
-The layer reported nothing when the next frame's write waited for nothing, for 2 or for 1 (lines 52, 55 and 58), though
+{os|The layer reported nothing when the next frame's write waited for nothing, for 2 or for 1 (lines 52, 55 and 58), though
 only the wait for 2 orders that write after this frame's read. So the layer did not see this hazard, a write in one
 submission after a read in an earlier one, and these runs cannot show that the wait matters. With barriers it reported
 another pair (lines 61 and 64): the next frame's write against this frame's first write, which the barrier had made
-visible to reads only (`renders/words.out`).
+visible to reads only (`renders/words.out`).|The layer reported a write-after-read hazard when the next frame's write waited for nothing and when it waited for 1
+(lines 52 and 58), and nothing when it waited for 2 (line 55): only the wait for 2 orders that write after this frame's
+read. B was right every time, so the pixels alone would not have shown that the wait matters. With barriers and no
+semaphores it reported the same kind of hazard (lines 61 and 64). (Layer 1.4.357, in the Windows recording, did not see
+a write in one submission after a read in an earlier one, and the figure's line about the layer is that run's.)}
 
 The rule comes from the specification (1.4.357, under `vkQueueSubmit2`). A semaphore wait's second synchronization
 scope "includes every command in the same batch that the wait operation is defined in, and all commands that occur
@@ -141,9 +145,11 @@ that frame's step (a01: "Frame 0 failed at step 3 of 4, sky"). An error in a rec
 counted, and the app fails at its end on the count (b09: "The validation layer reported 16 error(s)"). Either way
 `RunApps` stops at stage 4. Each build step's By-hand answers name these runs.
 
-Twelve runs of the mistakes pass every stage: a05, a06, a18, a19, b02, b04 to b07, b12, b15 and b37. On this GPU
-every submission goes to one queue, which runs them in order, so no synchronization mistake changed a pixel. Two are
-wrong on one queue as on two, and the layer did not see them: b02 (Step 17) and b12 (Step 15). The others are right
+{os|Twelve|Eleven} runs of the mistakes pass every stage: a05, a06, a18, a19, {os|b02, |}b04 to b07, b12, b15 and b37. On this GPU
+every submission goes to one queue, which runs them in order, so no synchronization mistake changed a pixel. {os|Two are
+wrong on one queue as on two, and the layer did not see them: b02 (Step 17) and b12 (Step 15).|One is
+wrong on one queue as on two, and the layer did not see it: b12 (Step 15). A second, b02 (Step 17), passes on Windows,
+where layer 1.4.357 does not see it. Layer 1.4.370 reports it, and stage 4 stops.} The others are right
 only because this GPU has one family, or are made redundant by your framework's wait for each frame's fence, with its
 one frame in flight (a06, Step 11). The step each belongs to says why, and what is then checked only by reading.
 
@@ -159,7 +165,7 @@ one frame in flight (a06, Step 11). The step each belongs to says why, and what 
 | a07 | 59 | the clouds signal 1 in every frame | stage 4 | VUID-VkSubmitInfo2-semaphore-03882 |
 | a08 | 59 | the device without `timelineSemaphore` | stage 4 | "timelineSemaphore feature was not enabled" |
 | a09 | 59 | the clouds' command buffer not in its submission | stage 4 | the clouds still `UNDEFINED` at the draw |
-| a10 | 59 | the compute pool for queue family 1, which this device does not have | stage 4 | six errors, the pool's family first |
+| a10 | 59 | the compute pool for queue family 1, which this device does not have | stage 4 | {os|six errors, the pool's family first|one error, the pool's family; then the app ends itself, exit code -6} |
 | a11 | 59 | both pools `SetResettable(false)` | stage 4 | VUID-vkResetCommandBuffer-commandBuffer-00046 |
 | a12 | 59 | the clouds' buffer never marked complete | stage 4 | "Reset on a pending command buffer" |
 | a13 | 70 | no `imageStore` | stage 3 | "The clouds are written as a storage image" |
@@ -170,7 +176,7 @@ one frame in flight (a06, Step 11). The step each belongs to says why, and what 
 | a18 | 59 | the device without `AsyncCompute()` | passes, 3 of 3 | none: one family (Step 4) |
 | a19 | 59 | the clouds' side on `GraphicsQueue()`, not `ComputeQueue()` | passes, 3 of 3 | none: one queue |
 | b01 | 70 | the graphics legs wait for nothing | stage 4 | `READ_AFTER_WRITE`: the draw reads the baton the dispatch wrote |
-| b02 | 70 | the compute legs wait for nothing | passes, 5 of 5 | none: the layer does not see it (Step 3) |
+| b02 | 70 | the compute legs wait for nothing | {os|passes, 5 of 5|stage 4} | {os|none: the layer does not see it (Step 3)|`WRITE_AFTER_READ`: the dispatch writes the baton the draw read} |
 | b03 | 70 | the graphics legs' wait at `VERTEX_SHADER` | stage 4 | the same hazard as b01 |
 | b04 | 70 | the graphics legs' wait at `VERTEX_ATTRIBUTE_INPUT` | passes, 5 of 5 | none: no transfer here (Step 17) |
 | b05 | 70 | no acquire on the graphics side | passes, 5 of 5 | none: one family (Step 4) |
@@ -180,7 +186,7 @@ one frame in flight (a06, Step 11). The step each belongs to says why, and what 
 | b09 | 70 | each part's descriptor to the end of the baton | stage 4 | `WRITE_AFTER_WRITE` and `READ_AFTER_WRITE` at the dispatches |
 | b10 | 69 | the wait's info not the set's | stage 4 | `READ_AFTER_WRITE`; VUID-vkCmdWaitEvents2-pEvents-10788 |
 | b11 | 69 | no reset, recorded or checked | stage 4 | `Setup` stops: "event 0 is still set at the end" |
-| b12 | 69 | no reset recorded, one checked | passes, 5 of 5 | none, as Lesson 69 measured |
+| b12 | 69 | no reset recorded, one checked | passes, 5 of 5 | none{os|, as Lesson 69 measured|: layer 1.4.370 reports nothing in this app} |
 | b37 | 69 | no barrier after the reset | passes, 5 of 5 | none: one queue (Step 15) |
 | b13 | 69 | the tint before the wait | stage 4 | `READ_AFTER_WRITE` at the tint |
 | b14 | 69 | the set before the trace | stage 4 | the same |
@@ -314,7 +320,7 @@ whole run, so there is no semaphore a frame and nothing to reset.
 
 @byhand
 Q: The compute pool made for family 1, which this device does not have?
-A: Stage 4, six errors. The first: "vkCreateCommandPool(): pCreateInfo->queueFamilyIndex (1) is not one of the queue families given via VkDeviceQueueCreateInfo structures when the device was created." The last, at the submission: "Primary command buffer [...] created in queue family 1 is being submitted on VkQueue [...] from queue family 0." (run a10).
+A: Stage 4, {os|six errors. The first|one error}: "vkCreateCommandPool(): pCreateInfo->queueFamilyIndex (1) is not one of the queue families given via VkDeviceQueueCreateInfo structures when the device was created." {os|The last, at the submission: "Primary command buffer [...] created in queue family 1 is being submitted on VkQueue [...] from queue family 0."|Then a check in GCC's `std::vector` ends the app, exit code -6: it was asked for queue family 1 in a list that is too short} (run a10).
 Q: Both pools made with `SetResettable(false)`?
 A: Stage 4, at frame 0's first `Reset`: "vkResetCommandBuffer(): VkCommandBuffer [...] was created from VkCommandPool [...][compute pool]  which was created with VkCommandPoolCreateFlags(0)." (run a11, VUID-vkResetCommandBuffer-commandBuffer-00046). Left out, the setter changes nothing: a pool's description starts resettable.
 Q: The compute side given `GraphicsQueue()`?
@@ -733,7 +739,7 @@ A: Stage 4 on the same `READ_AFTER_WRITE` at the tint (runs b22 and b23).
 Q: No reset, recorded or checked?
 A: `Setup` stops: "Setup failed at step 6 of 7, event: InvalidArgument: the compute leg's events: event 0 is still set at the end: the next submission's wait finds it set, and waits for nothing" (run b11).
 Q: The reset checked but not recorded?
-A: All five stages pass here (run b12), as Lesson 69 measured: the layer does not report an event left set. The next leg's tint may read before its trace has written: a race the layer misses, checked only by reading.
+A: All five stages pass here (run b12), {os|as Lesson 69 measured: the layer does not report an event left set. The next leg's tint may read before its trace has written: a race the layer misses, checked only by reading.|and the layer reports nothing, though layer 1.4.370 did report a read after an event left set in Lesson 69's program. The next leg's tint may read before its trace has written: a race the layer misses in this app, checked only by reading.}
 Q: No barrier after the reset?
 A: All five stages pass here (run b37): on one queue the layer counts the semaphores between the legs. On two, by its source, it does not. `renders/resetrace.c` makes that case here: two submissions of set, wait, reset with nothing between them. Without the barrier the layer prints "vkCmdSetEvent2(): VkEvent [...] is set after vkCmdResetEvent2 without an intervening execution dependency. This is a race condition and may result in data hazards." and its twin for the reset, with it none (`renders/resetrace.out`). Your own run of the apps on your AMD GPU, not repeated here, stopped in frame 0 at `"laps"` on the same report.
 Q: No acquire, or no release?
@@ -837,7 +843,7 @@ is for Traced, signalled before its draw read the baton, and the release and the
 Q: Each graphics leg waits for nothing?
 A: Stage 4: "vkQueueSubmit2(): READ_AFTER_WRITE hazard detected. vkCmdDraw [...] reads VkBuffer [...][baton], which was previously written by vkCmdDispatch" (run b01).
 Q: Each compute leg waits for nothing?
-A: All five stages pass here (run b02), though it is a race on one queue as on two. The layer does not see a write after a read in an earlier submission (Step 3), and lavapipe runs the submissions in order. Checked only by reading.
+A: {os|All five stages pass here (run b02), though it is a race on one queue as on two. The layer does not see a write after a read in an earlier submission (Step 3), and lavapipe runs the submissions in order. Checked only by reading.|Stage 4 stops on "WRITE_AFTER_READ hazard detected" (run b02): the dispatch writes the baton, which the draw of an earlier submission read. It is a race on one queue as on two. On Windows all five stages pass: layer 1.4.357 does not see a write after a read in an earlier submission.}
 Q: The graphics leg's wait at `VERTEX_SHADER`, then at `VERTEX_ATTRIBUTE_INPUT`?
 A: At `VERTEX_SHADER`, after the vertex input that reads the baton, stage 4 stops on `READ_AFTER_WRITE` (run b03). At `VERTEX_ATTRIBUTE_INPUT`, the stage that reads, all five stages pass here, where no transfer happens (run b04); the specification's note asks for `ALL_COMMANDS`. Checked only by reading.
 Q: The barrier before the blit at `COPY`, or with no source access?
@@ -893,5 +899,5 @@ And the next frame's writes wait for this frame's reads, or use another copy of 
 
 - [Lesson 71](lesson:71) puts a race in on purpose: each of its two apps has an option, `--mistake`, that leaves out
   one barrier, and what the layer reports is set beside what the picture shows.
-- [Lesson 72](lesson:72#step-3), Step 3 names this lesson's Step 3 among what the layer does not see: the next
+- [Lesson 72](lesson:72#step-3), Step 3 names this lesson's Step 3 among what {os|the layer does not see|layer 1.4.357 does not see}: the next
   frame's write that waits for nothing.

@@ -61,9 +61,9 @@ Along row 100, the red channel (which counts columns):
 
 @terminal renders/make.out 1-4
 
-Nearest keeps each texel's red for 32 pixels and jumps 32 levels at once. Linear climbs one level a pixel. It is flat
+Nearest keeps each texel's red for 32 pixels and jumps 32 levels at once. {os|Linear climbs one level a pixel.|Linear climbs 32 levels in the same 32 pixels: here two levels at every second pixel.} It is flat
 only in the first 16 pixels and the last 16: half a texel at each end, where there is nothing further out to blend
-with. Step 4 says why, and Step 5 why pixel 239 already shows 240. The choice of filter is a choice of picture, not of
+with. Step 4 says why, and Step 5 why {os|pixel 239 already shows 240|pixel 16 still shows 16 and pixel 239 already shows 240}. The choice of filter is a choice of picture, not of
 quality. Nearest is right for pixel art, and for anything whose texels are numbers rather than colours, such as
 material [[ids]]. Linear suits anything meant to look smooth.
 
@@ -122,8 +122,9 @@ GPU, Mesa's lavapipe on Windows 11, `llvmpipe (LLVM 21.1.7, 256 bits)`, at three
 @terminal renders/make.out 5-8
 
 Never more than one level apart, out of 255, on this GPU. Its sampler rounds the filtered value to a whole level
-before the shader sees it, and rounds a value exactly half way up. In Step 1's row, 16.5 became 17 at pixel 16, and
-239.5 became 240 at pixel 239. The specification requires neither: on precision it says only that the weights keep
+before the shader sees it, and rounds a value exactly half way {os|up. In Step 1's row, 16.5 became 17 at pixel 16, and
+239.5 became 240 at pixel 239.|to the even level of the two. In Step 1's row, 16.5 became 16 at pixel 16,
+17.5 became 18 at pixel 17, and 239.5 became 240 at pixel 239.} The specification requires neither: on precision it says only that the weights keep
 the device's `subTexelPrecisionBits` of fraction (the box below). The filter by hand is floating point, rounded only
 when the picture is stored, and there a value on or near a half can go either way. At 256 by 256 that is nearly every
 pixel: more than half a texel from the edges, the exact red at pixel x is x + 0.5. So the checks, whose colours were
@@ -142,11 +143,11 @@ level). What each filter made of the 57,344 red values from pixel 16 to 239, eac
 
 @terminal renders/precision.out 9-16
 
-The sampler made every one x + 1. The filter by hand landed exactly on the half at 19,168 of them, a hair above it
+{os|The sampler made every one x + 1.|The sampler took every one to the even level of the two: x where x is even, x + 1 where it is odd.} The filter by hand landed exactly on the half at 19,168 of them, a hair above it
 at 38,112, and a hair below at 64. Stored in 8 bits, a hair above became x + 1 and a hair below x. On the course's
 GPU, a value exactly on the half went to the even level of the two (16.5 to 16, 17.5 to 18). Vulkan allows that: a
 value between two levels may be stored as either, and "Implementations should round to nearest". So red differs at
-7,728 pixels: the 7,664 exact halves with an even x, and the 64 below. The rest of the 14,239 pixels that differ do
+{os|7,728 pixels: the 7,664 exact halves with an even x, and the 64 below. The rest of the 14,239 pixels|20,976 pixels: the 20,960 a hair above with an even x, and 16 a hair below with an odd x. On the exact halves the two agree. The rest of the 35,461 pixels} that differ do
 so in green, which is blended the same way down the rows (blue is 96 in every texel, so no blend can move it).
 
 At 250 and 171 pixels the two values are up to 0.561 of a level apart before storing: 0.06 more than rounding to a
@@ -178,7 +179,7 @@ The usual mistake in a filter by hand is to work from u, not u − 0.5. Against 
 @image 28-noshift.png The filter by hand without the half texel, 256 by 256.
 
 Every pixel shows the colour from 16 pixels, half a texel, further on: away from the edges every colour is 16 levels
-too high, 15 or 16 once stored. Seen alone, the picture looks fine: smooth, the right colours in the right order. That
+too high, {os|15 or 16|up to 17} once stored. Seen alone, the picture looks fine: smooth, the right colours in the right order. That
 is what makes it a bug that ships. It shows only beside something drawn right, such as a line in a texture that should
 meet a line in the geometry, and is half a texel off instead.
 
@@ -395,7 +396,7 @@ p = s × 8 − 0.5, with s = 100.5 / 256. Then α is p less its floor.
 @worked
 s × 8 = 100.5 / 32 = 3.140625; less 0.5, p = 2.640625. The columns are i0 = 2 and i1 = 3, and α = 0.640625: column 3
 gets 0.64 of the blend, column 2 the rest. Red is 80 × (1 − 0.640625) + 112 × 0.640625 = 100.5. The filter of the
-course's GPU makes that 101 (Step 5: it rounds a half up). That is the check "Inside the image, both channels are
+course's GPU makes that {os|101 (Step 5: it rounds a half up)|100 (Step 5: it rounds a half to the even level)}. That is the check "Inside the image, both channels are
 blended", rgb(101, 101, 96), within 1. Stored from your shader, 100.5 may come out 100 or 101.
 Without the half, α = 0.140625, between columns 3 and 4 instead, and red 116.5. Taken the wrong way round,
 1 − α = 0.359, and red 91.5.

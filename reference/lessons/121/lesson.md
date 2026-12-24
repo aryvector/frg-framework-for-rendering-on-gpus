@@ -696,7 +696,7 @@ A: `Build` refuses, "group 2: its closest hit, stage 3, is an any-hit stage" and
 Q: Bindings 2 to 4 for the closest-hit stage only?
 A: Stage 4 stops: the layer reports the any-hit stage's use of each of the three, as "uses descriptor [Set 0, Binding 4, variable "Indices"] (VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR" (`VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988`, run a12).
 Q: The leaf's descriptor written with the layout `GENERAL`?
-A: At the submit the layer reports each of the 8 levels, "to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL": 8 errors, and stage 4 stops (run a14). It names the rule `VUID-vkCmdDraw-None-09600`; registry 1.4.357 has the same rule for this command as `VUID-vkCmdTraceRaysKHR-None-09600`.
+A: At the submit the layer reports each of the 8 levels, "to be in layout VK_IMAGE_LAYOUT_GENERAL--instead, current layout is VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL": 8 errors, and stage 4 stops (run a14). It names the rule {os|`VUID-vkCmdDraw-None-09600`; registry 1.4.357 has the same rule for this command as `VUID-vkCmdTraceRaysKHR-None-09600`|`VUID-vkCmdTraceRaysKHR-None-09600`}.
 
 **Also required.** Recursion depth 1: no shader here traces from inside a trace; checked only by reading. Each
 region's start a multiple of the base alignment, and the ray generation region's size its stride

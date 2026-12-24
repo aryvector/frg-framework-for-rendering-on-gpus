@@ -184,7 +184,8 @@ void Record(Gpu& g, const char* title, const Copy& c)
 }
 
 // Records `c` as Record does, then prints the last message whole: each line break written \n, broken at a space.
-void Whole(Gpu& g, const char* title, const Copy& c)
+// The layer's last message for c, whole, under title; false, and nothing printed, when it had none.
+bool Whole(Gpu& g, const char* title, const Copy& c)
 {
     HostBuffer b(g, c.size, c.usage);
     g_last.clear();
@@ -192,6 +193,7 @@ void Whole(Gpu& g, const char* title, const Copy& c)
     vkCmdCopyQueryPoolResults(cb, g.queries, c.first, c.count, b.buffer, c.offset, c.stride, c.flags);
     vkEndCommandBuffer(cb);
     vkFreeCommandBuffers(g.device, g.pool, 1u, &cb);
+    if (g_last.empty()) return false;
     std::printf("  %s\n", title);
     std::string text;
     for (const char ch : g_last) text += ch == '\n' ? std::string("\\n") : std::string(1u, ch);
@@ -207,6 +209,7 @@ void Whole(Gpu& g, const char* title, const Copy& c)
         std::printf("    %s\n", text.substr(0u, cut).c_str());
         text.erase(0u, cut < text.size() && text[cut] == ' ' ? cut + 1u : cut);
     }
+    return true;
 }
 
 // Resets the 4 queries, writes a timestamp into each, copies them with `c`'s offset, stride and flags into a buffer of
@@ -416,7 +419,11 @@ int main()
                 "   (a handle's value may differ from run to run)\n");
     c = Copy{};
     c.size = 96u;
-    Whole(g, "a buffer of 96 bytes", c);
+    if (!Whole(g, "a buffer of 96 bytes", c))   // a newer layer allows the exact fit
+    {
+        c.size = 95u;
+        Whole(g, "a buffer of 95 bytes", c);
+    }
     c = Copy{};
     c.flags = k32, c.stride = 22u;
     Whole(g, "32-bit values, stride 22", c);

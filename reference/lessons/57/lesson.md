@@ -99,7 +99,7 @@ times in a new device, then ten times in another while two threads keep the CPU 
 
 @terminal renders/make.out 1-24
 
-12 of the 20 runs went wrong, each at its own columns, and the program's second run (lines 35 to 58) at others. So the
+{os|12 of the 20 runs went wrong|9 of the 20 runs went wrong}, each at its own columns, and the program's second run (lines 35 to 58) at others. So the
 picture shows a missing [[barrier]] only sometimes: here at a few columns that change from run to run; on another GPU
 anywhere, or never. That is why both apps' `expected.spec` read the compiled shader for `OpControlBarrier` itself, and
 `RunApps` stops at stage 3 without it. What fits the measurement:
@@ -107,7 +107,7 @@ anywhere, or never. That is why both apps' `expected.spec` read the compiled sha
 @figure no_barrier
 
 @details Deeper: why columns 8 × k + 7
-Every wrong column is the last of a run of 8: 15, 23, 31, 47 and so on. Lavapipe runs a group as subgroups of 8
+Every wrong column is the last of a run of 8: {os|15, 23, 31, 47 and so on|15, 31, 47, 79 and so on}. Lavapipe runs a group as subgroups of 8
 (line 2). Column 15 is the last of a subgroup, and its right neighbour, 16, the first of the next. A subgroup that
 reads before the next one has written fits every wrong column. Which runs and which subgroups go wrong, the measurement
 cannot say.
@@ -119,9 +119,11 @@ A shader that reads its shared array without writing it, run in one device right
 
 @terminal renders/make.out 31-33
 
-The blurs put only two values in their tiles: 0, and 1065353216, the bits of the float 1.0. Here 171 of the 256
+The blurs put only two values in their tiles: 0, and 1065353216, the bits of the float 1.0. {os|Here 171 of the 256
 entries held one of the two, and the rest held other bits, 3588222720 and 556 among them (in the program's second run,
-lines 65 to 67, 244 of 256 did). Shared memory starts with whatever was there, and Vulkan promises nothing about it.
+lines 65 to 67, 244 of 256 did).|Here 142 of the 256
+entries held one of the two, and the rest held other bits, 1048590 and 1048592 among them (in the program's second run,
+lines 65 to 67, 255 of 256 did).} Shared memory starts with whatever was there, and Vulkan promises nothing about it.
 Vulkan 1.3 can zero it, the feature `shaderZeroInitializeWorkgroupMemory`; your framework does not ask for it, so both
 apps write every entry before they read it.
 
@@ -131,10 +133,12 @@ The same row with each halo left out:
 
 @terminal renders/make.out 25-30
 
-A missing right halo shows at the last column of groups 0 to 2, black instead of a third: the unwritten entry read 0
-here, in both runs. A missing left halo should bring in black, the column before each group, so where the unwritten
-entry also read 0 it shows nowhere. Here it showed at column 0 in the first run, and at columns 0 and 192 in the second
-(line 62). Each read bits that are no number a blur wrote. Both rest on what an unwritten entry held, in that run. So a
+A missing right halo shows at the last column of groups 0 to 2, black instead of a third: {os|the unwritten entry read 0
+here, in both runs.|the unwritten entry read 0
+here (in the second run, line 63, at the last column of groups 0 and 1 only).} A missing left halo should bring in black, the column before each group, so where the unwritten
+entry also read 0 it shows nowhere. {os|Here it showed at column 0 in the first run, and at columns 0 and 192 in the second
+(line 62). Each read bits that are no number a blur wrote.|Here it showed nowhere in the first run, and at column 192 in the second
+(line 62). That one read bits that are no number a blur wrote.} Both rest on what an unwritten entry held, in that run. So a
 check of a halo needs something bright just across the edge it reaches over. App A's sky has a star just across a
 group's edge and another across a group's corner, and its checks read their glow on the near side. Fixit 57a works
 backwards from a bug report of the same black columns.
@@ -195,7 +199,7 @@ Each finished app was changed one way at a time and run as `RunApps` runs it, wi
 mistakes, each a `renders/variants/` patch, and `renders/appvariants.out` what `RunApps` said to each. The steps that
 write the code name the mistakes that belong to them. Every check of both apps fails for at least one mistake aimed at
 it. Four runs pass every stage: two are no mistake (a10, b10), and two are [[barriers]] whose absence nothing
-here sees (b13, b20), which the page asks for anyway, checked by reading.
+here sees (b13, b20), which the page asks for anyway, checked by reading.{os|| A fifth, the race b06, passed in two of its three runs.}
 
 Runs that read entries nobody wrote, or that race, were made three times each, and some came out differently each
 time. What they show is what shared memory held, or how this GPU's invocations happened to fall. On another GPU they
@@ -208,10 +212,10 @@ sky's edge (0, 305). App B's read the picture, the tallest bar, above it, the su
 | Run | Lesson | The change | Where `RunApps` stops | The checks that fail |
 |---|---|---|---|---|
 | a01 | 57 | no `barrier()` | stage 3 | "The tile is whole before anyone reads it" |
-| a02 | 57 | no [[halo]]: each invocation its own pixel only | stage 5, 1 or 2 of 5 | the group's edge and the corner each time; the glow or the sky's edge in some runs |
-| a03 | 57 | the [[halo]] as four strips, no corners | stage 5, 3 of 5 | the corner, the sky's edge |
+| a02 | 57 | no [[halo]]: each invocation its own pixel only | stage 5, {os|1 or 2|2 or 3} of 5 | the group's edge and the corner each time; {os|the glow or the sky's edge in some runs|the sky's edge in two runs of three} |
+| a03 | 57 | the [[halo]] as four strips, no corners | stage 5, {os|3|4 or 3} of 5 | {os|the corner, the sky's edge|the corner each time; the sky's edge in one run of three} |
 | a04 | 57 | the tile from the group's first pixel, not 6 before it | stage 5, 1 of 5 | all but the sky's edge |
-| a05 | 57 | one entry an invocation: the loop steps by 784 | stage 5, 2 or 0 of 5 | the filter, the glow, the group's edge; all five in two runs of three |
+| a05 | 57 | one entry an invocation: the loop steps by 784 | stage 5, {os|2 or 0|2, 1 or 0} of 5 | the filter, the glow, the group's edge; {os|all five in two runs of three|the corner too in one run, all five in another} |
 | a06 | 57 | the sum over 13, not 169 | stage 5, 1 of 5 | all but the sky's edge |
 | a07 | 28 | nearest filtering | stage 5, 2 of 5 | the filter, the group's edge, the corner |
 | a08 | 28 | the pixel's corner, not its centre | stage 5, 1 of 5 | all but the sky's edge |
@@ -223,12 +227,12 @@ sky's edge (0, 305). App B's read the picture, the tallest bar, above it, the su
 | a13 | 26 | that move recorded before the sky pass | stage 4 | a layout and two hazards |
 | a14 | 26 | the picture never [[moved]] to `TRANSFER_SRC_OPTIMAL`, the blit still naming it | stage 4 | a layout and a hazard |
 | a15 | 26 | the sky never [[moved]] to `GENERAL` | stage 4 | a layout |
-| b01 | 57 | the bins never set to 0 | stage 5, 3 of 12 | above it, and all eight cases; the counts not the same in each run |
+| b01 | 57 | the bins never set to 0 | stage 5, {os|3|5 or 6} of 12 | above it, and {os|all eight|five or six of the eight} cases; the counts not the same in each run |
 | b02 | 57 | no [[barrier]] after the zeroing | stage 5, 4 of 12 | all eight cases |
 | b03 | 57 | no [[barrier]] before the adds into the buffer | stage 5, 4 of 12 | the tallest bar, the sun's bar, six cases |
 | b04 | 57 | neither [[barrier]] | stage 3 | "The bins are zeroed before anyone counts, and counted before anyone reads them" |
 | b05 | 57 | `+=` into the shared bin | stage 5, 4 of 12 | the tallest bar, the sun's bar, six cases |
-| b06 | 57 | `+=` into the buffer | stage 5, 11 or 10 of 12 | the whole picture each time; the column in one run of three |
+| b06 | 57 | `+=` into the buffer | {os|stage 5, 11 or 10 of 12|passes in two runs of three; stage 5, 11 of 12, in the other} | the whole picture{os| each time; the column in one run of three|, in that run} |
 | b07 | 57 | neither add [[atomic]] | stage 3 | "Each pixel is counted with an atomic add" |
 | b08 | 57 | a return past the area's edge, between the [[barriers]] | stage 5, 6 of 12 | six cases |
 | b09 | 21 | the counts at `VK_VERTEX_INPUT_RATE_VERTEX` | stage 5, 10 of 12 | the tallest bar, the sun's bar |
@@ -255,7 +259,7 @@ README's rules alone, and compares it with the app's capture, pixel by pixel:
 
 @terminal renders/model57a_run.out
 
-Within 2 levels of 255 everywhere, at three settings. The run measures only how far apart the two are, not why. The
+{os|Within 2 levels of 255|Within 1 level of 255} everywhere, at three settings. The run measures only how far apart the two are, not why. The
 model works in numpy's doubles and rounds only where the app stores bytes, the sky and the picture;
 [Lesson 28](lesson:28#step-5), Step 5 measured this GPU's sampler one level apart from a filter by hand.
 @end
@@ -292,8 +296,8 @@ way, each capture checked against its `expected.spec`, then App B's picture coun
 
 @terminal renders/window.out
 
-The framework's other window path, `--headless_surface`, cannot run on this machine: its lavapipe has no
-`VK_EXT_headless_surface`.
+The framework's other window path, `--headless_surface`, {os|cannot run on this machine: its lavapipe has no
+`VK_EXT_headless_surface`|needs `VK_EXT_headless_surface`, which lavapipe has on Linux}.
 
 `RunApps.bat 57` runs both apps; `RunApps.bat 57a` runs only App A. Run it before writing anything:
 
@@ -466,7 +470,7 @@ The picture is `UNORM`: a channel above 1 is stored as 1, which is how a bright 
 Q: Which entries does invocation 5 fill? And invocation 20?
 A: 5, 261, 517 and 773; then 20, 276 and 532. The first 16 invocations fill four entries, the rest three: 784 is 3 × 256 + 16.
 Q: The loop steps by 784, not 256: each invocation fills one entry. What do the checks see?
-A: Entries 256 to 783 are never written, so they read what shared memory held (Step 5). In one run of three (55, 201) was the night alone, 12, 8, 29, and three checks failed; in the other two, all five (run a05).
+A: Entries 256 to 783 are never written, so they read what shared memory held (Step 5). {os|In one run of three (55, 201) was the night alone, 12, 8, 29, and three checks failed; in the other two, all five|In all three runs (55, 201) was the night alone, 12, 8, 29. Three checks failed in the first run, four in the second, all five in the third} (run a05).
 Q: The tile from the group's first pixel, not 6 before it. What does each pixel show?
 A: The sky 6 pixels right of and below its own: four of the five checks fail (run a04).
 Q: The sum divided by 13, not 169. What happens near a star?
@@ -744,13 +748,13 @@ adds each bin that is not 0 into the buffer's `counts`. No invocation returns.
 
 @byhand
 Q: The bins never set to 0. What does the sweep see?
-A: Each group adds to what its bins held: case 470 by 250 counted 2103680860, 785516220 and 1621895340 of 117500 in three runs, and all eight cases fail each time (run b01).
+A: Each group adds to what its bins held: case 470 by 250 counted {os|2103680860, 785516220 and 1621895340 of 117500 in three runs, and all eight cases fail each time|987979484, 48076220 and 2533281828 of 117500 in three runs. Six of the eight cases fail in the first run, five in the others} (run b01).
 Q: Zeroed, but no `barrier()` after the zeroing?
 A: The counts fit zeroing that came after some counting on this GPU, the same in three runs: case 1 by 1 counts 0 of 1, and all eight cases fail (run b02). Stage 3 cannot see one missing `barrier()` while the other is there; the sweep did.
 Q: No `barrier()` before the adds into the buffer?
 A: Invocations 0 to 63 hand on their bins before the rest have counted: case 16 by 16 counts 16 of 256, and six cases and two bars fail (run b03).
 Q: `+=` in place of `atomicAdd`, first into the shared bin, then into the buffer?
-A: Into the shared bin, adds are lost: case 16 by 16 counts 74 of 256 in all three runs (run b05). Into the buffer, two groups' adds to one count collide now and then: case 470 by 250 counted 117326, 117499 and 117244 of 117500 (run b06). Stage 3 sees only that some add is atomic; here the whole picture's case caught it, on another GPU it may not.
+A: Into the shared bin, adds are lost: case 16 by 16 counts 74 of 256 in all three runs (run b05). Into the buffer, two groups' adds to one count collide now and then: case 470 by 250 counted {os|117326, 117499 and 117244 of 117500|117500, 117500 and 117288 of 117500: right twice, and wrong in the third run} (run b06). Stage 3 sees only that some add is atomic; here the whole picture's case caught it{os|,| in one run of three;} on another GPU it may not.
 Q: A return past the area's edge, after the first `barrier()`?
 A: Invocations 0 to 63 that return take their bins' counts with them: case 1 by 1 counts 0 of 1, and six cases fail (run b08).
 Q: No bounds check, or the picture's bounds in place of the area's?

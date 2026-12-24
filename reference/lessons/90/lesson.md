@@ -176,7 +176,7 @@ memory the program does not own.
 | a34 | 90 | the pipeline made without the depth test | passes, 7 of 7 | none |
 | a14 | 89 | no test against the count of meshlets | stage 5, 6 of 7 | a cell lit past the last meshlet, number 207's |
 | a20 | 89 | `maintenance4` never asked for | stage 4 | a validation error at each shader's module |
-| a21 | 89 | the push-constant range, and the push, for `VERTEX` | stage 4 | two validation errors at the pipeline, then a crash, exit code -1073741819 |
+| a21 | 89 | the push-constant range, and the push, for `VERTEX` | stage 4 | two validation errors at the pipeline, then {os|a crash, exit code -1073741819|the right 157 cells drawn all the same, exit code 1} |
 | a22 | 89 | `SplitGroupCount` told there is no task shader | passes, 7 of 7 | none |
 | a23 | 89 | one task workgroup launched, not seven | stage 5, 3 of 7 | meshlets 0 to 31 alone |
 | a24 | 89 | the stages said to hold a vertex shader too | stage 4, exit code 1 | the app's own check: `Setup` fails at `"pipeline"` |
@@ -191,7 +191,7 @@ memory the program does not own.
 | b04 | 90 | every blade one triangle, whatever the level | passes, 8 of 8 | none |
 | b05 | 90 | the mesh shader never calls `SetMeshOutputsEXT` | stage 3 | "The mesh shader says how many vertices and triangles it makes" |
 | b06 | 90 | every mesh workgroup of a plot makes blades 0 to 15 | stage 5, 6 of 8 | b02's picture: the same 16 blades four times |
-| b07 | 90 | a task workgroup whose plot is out of the [[view]] returns without `EmitMeshTasksEXT` | stage 5, 1 of 8 | nothing drawn: the sky alone |
+| b07 | 90 | a task workgroup whose plot is out of the [[view]] returns without `EmitMeshTasksEXT` | {os|stage 5, 1 of 8|passes, 8 of 8} | {os|nothing drawn: the sky alone|none, though the behaviour is undefined (Step 15)} |
 | b08 | 90 | the mesh shader makes no blade | stage 5, 5 of 8 | the ground alone: its pixels do not scatter |
 | b09 | 90 | the levels changed at 8, 16 and 32 m, not at 8, 24 and 56 | stage 5, 6 of 8 | the plot 18 m away drawn at level 2, the plot 40 m away as its ground alone |
 | b10 | 30 | the uniform buffer written in `Setup` alone | stage 5, 7 of 8 | frame 10 drawn with frame 0's wind |
@@ -211,8 +211,8 @@ memory the program does not own.
 The lessons are those each mistake belongs to: this lesson's (90), and the older ones the apps use.
 
 Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are caught:
-by a check of the picture, at stage 3, or at stage 4. Eight mistakes pass, each for a reason measured and said
-where the code is written. One is the x [[axis]] not capped (b24). Two are one mistake, made in both apps: the launch
+by a check of the picture, at stage 3, or at stage 4. {os|Eight|Nine} mistakes pass, each for a reason measured and said
+where the code is written. One is the x [[axis]] not capped (b24). {os||One is a task workgroup that returns without its launch (b07), which failed on Windows. }Two are one mistake, made in both apps: the launch
 worked out from the mesh limits (a22, b23). Two are races that this GPU happens to win every time: the [[barrier]]
 after the count's 0 (a07), and the uniform buffer written after the frame is submitted (b17). And three draw what no
 check reads: four triangles too many at a pole (a17), spheres without a depth test (a34), and every blade a single
@@ -229,8 +229,8 @@ are.
 
 At stage 4 the layer names the rule that was broken. Your framework's messenger answers the layer with `VK_FALSE`, so
 a reported call still goes on to the driver. What the driver then does with it is its own affair. The tests'
-messenger answers `VK_TRUE`, and there the layer stops the call. Three of these runs end in a crash after the
-layer's report (a21, b11, b15), and one crashes with no report (a10). Two more are stopped by your framework
+messenger answers `VK_TRUE`, and there the layer stops the call. {os|Three|Two} of these runs end in a crash after the
+layer's report ({os|a21, b11, b15|b11, b15; a21 crashes on Windows only}), and one crashes with no report (a10). Two more are stopped by your framework
 before the call that would fail: the stages by `ValidateMeshStages` (a24), and the set's [[layout]] by its allocator
 (b13).
 
@@ -611,7 +611,7 @@ A: The layer reports both shader modules, "vkCreateShaderModule(): shader [VK_SH
 Q: The stages said to hold a vertex shader too?
 A: `ValidateMeshStages` returns "a vertex shader beside a task or mesh shader (VUID-VkGraphicsPipelineCreateInfo-pStages-02095)": `Setup` fails at `"pipeline"`, exit code 1, and no pipeline is made (run a24).
 Q: The push-constant range, and the push, for `VERTEX`?
-A: The layer reports the task and the mesh stage at the pipeline, each "is using push constants, but VkPipelineLayout ... doesn't set any with" its stage. Then the app crashes, exit code -1073741819: stage 4 stops (run a21).
+A: The layer reports the task and the mesh stage at the pipeline, each "is using push constants, but VkPipelineLayout ... doesn't set any with" its stage. Then the app {os|crashes, exit code -1073741819|draws its frames all the same, and ends with exit code 1}: stage 4 stops (run a21).
 Q: `SplitGroupCount` given `false`, the mesh limits?
 A: 7 of 7 (run a22): this GPU's task and mesh limits are the same (Lesson 89, Step 2). Checked only by reading.
 Q: One task workgroup launched, not seven?
@@ -953,7 +953,7 @@ A: The plot 18 m away has level 2 and the plot 40 m away level 3, and the two ch
 Q: One mesh workgroup a plot, whatever its level?
 A: 16 blades where 64 are due, the ground shows between them, and the nearest plots' mean falls from 0.323 to 0.194: 6 of 8 (run b02).
 Q: A task workgroup that returns without the call when its plot is out of the [[view]]?
-A: On the course's GPU nothing at all was drawn, in the [[view]] or out of it: the sky, 1 of 8 (run b07). `SPV_EXT_mesh_shader`, in the SPIR-V registry's text (checked only by reading), says of `OpEmitMeshTasksEXT`: "Behaviour is undefined if any invocation terminates without executing this instruction", so another GPU may draw something else.
+A: {os|On the course's GPU nothing at all was drawn, in the [[view]] or out of it: the sky, 1 of 8 (run b07).|On Linux the picture was right, 8 of 8 (run b07, Mesa 26.3.3). On Windows, with Mesa 25.2.8, nothing at all was drawn: the sky, 1 of 8. So a run that passes does not show the call is there.} `SPV_EXT_mesh_shader`, in the SPIR-V registry's text (checked only by reading), says of `OpEmitMeshTasksEXT`: "Behaviour is undefined if any invocation terminates without executing this instruction", so another GPU may draw something else.
 
 @nudge
 `4u >> lod` is 4, 2 or 1 for levels 0, 1 and 2. What should level 3 launch, and what should a plot out of the [[view]]?

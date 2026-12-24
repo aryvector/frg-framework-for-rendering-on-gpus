@@ -731,8 +731,9 @@ allocation's (Deeper, below).
 `TrimEmptyBlocks` frees only blocks with nothing live, so an allocation can name a trimmed slot only if it was freed
 already. If the slot now holds a new block, a second `Free` would give the old range to it and corrupt its list.
 Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value.
-On the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
-times in 1000, in two runs. It got some value freed before it 992 and 976 times. With layer 1.4.357 it never did
+On the course's machine, without the validation layer, a new allocation got the very handle value just freed {os|71 and 25
+times in 1000, in two runs. It got some value freed before it 992 and 976 times. With layer 1.4.357|every time: 1000
+times in 1000, in each of two runs. With layer 1.4.370} it never did
 (`renders/layer.out`). Freeing twice stays the caller's bug. Without the comparison, all 23
 tests still pass (`renders/mutations.out`).
 @end
@@ -820,6 +821,10 @@ node of its own, where the vector's ranges lie side by side in memory; whether t
 measured. (The list's nodes here were allocated in order; a long-running program scatters them over the heap, and that
 case was not measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's
 list stays short, and short is where the vector is faster, and simpler.
+
+{os||On Linux the same program, built by GCC 16.2 with `-O2` on the same machine, gives the same order. With 16 ranges
+the vector takes 10 to 24 percent less time. Asking 512 bytes, the list takes 2.3 to 2.5 times the vector's time with
+256 ranges, and 3.0 to 3.1 times with 4096.}
 @end
 
 @details What the allocator does not do

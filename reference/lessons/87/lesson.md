@@ -175,7 +175,7 @@ that only captures needs no fragment shader and no attachment, and its rendering
 and the layer said nothing.
 
 @details Deeper: the one report, VUID 06179
-For the pipeline that discards, layer 1.4.357 reported `VUID-vkCmdDraw-colorAttachmentCount-06179`. In its own words,
+{os||Layer 1.4.370 reported nothing here, as the output above shows. What follows is the report layer 1.4.357 made. }For the pipeline that discards, layer 1.4.357 reported `VUID-vkCmdDraw-colorAttachmentCount-06179`. In its own words,
 "Currently bound VkPipeline 0x880000000088 was created with VkPipelineRenderingCreateInfo::colorAttachmentCount (0)
 which must be equal to VkRenderingInfo::colorAttachmentCount (1)" (`renders/words.out`; the handle's number may differ
 from run to run). The program made that pipeline for one colour attachment, and the layer counted none. The
@@ -265,6 +265,10 @@ TransformFeedbackSupport s = QueryTransformFeedback(device.PhysicalHandle());
 // s.maxBuffers 4, s.maxBufferSize 4294967295, s.maxBufferDataStride 512
 ```
 
+@linux
+On Linux `s.maxBufferDataStride` is 2048: Mesa 26.3.3 reports a larger limit.
+@end
+
 **The contract.** `extension` is true when `VK_EXT_transform_feedback` is in the GPU's list; only then are the two
 structures asked for, and each member copied from the field of its name, a `VkBool32` true when it is `VK_TRUE`.
 
@@ -276,7 +280,7 @@ that.
 
 @byhand
 Q: The stride read from `maxTransformFeedbackBufferSize`. What is `s.maxBufferDataStride`?
-A: 4294967295, the size's limit cut to 32 bits, where the test expects 512 ("9 support: stride from the buffer size" in `renders/mutations.out`).
+A: 4294967295, the size's limit cut to 32 bits, where the test expects {os|512|2048} ("9 support: stride from the buffer size" in `renders/mutations.out`).
 Q: The features' structure without its `sType`. What do the two features read?
 A: Both false, though the GPU has both; the limits are still right. The support's test fails on the comparison. The three tests that capture are skipped, "the GPU lacks transform feedback, its queries or its draw": 6 of 7 passing ("9 support: feature structure without its sType"). Layer 1.4.357 reported nothing in that run (`renders/keep/9_support_feature_structure_without_its_sType.txt`).
 

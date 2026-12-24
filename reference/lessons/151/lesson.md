@@ -120,8 +120,10 @@ lesson's answer, so its build script is not in your copy. Everything it printed 
 - **Two guided passes**, band D, did better: 0.017, and 0.024 by the edge. Depth stops the blur at the box. But
   the box's shadow on the floor has the floor's depth on both sides, and five wide passes blur it away. In the left
   picture, band C has lost the shadow that band D keeps.
-- **The CPU and the GPU agree to the last bit** on the course's GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU
-  in software on the CPU). Every float of the GPU's result matches, and every pixel of the 8-bit frame.
+- {os|**The CPU and the GPU agree to the last bit** on the course's GPU, lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`, a GPU
+  in software on the CPU). Every float of the GPU's result matches, and every pixel of the 8-bit frame.|**The CPU and the
+  GPU agree to within 0.000000089** on the course's GPU, lavapipe (a GPU in software on the CPU). Not every float
+  matches to the last bit, but every pixel of the 8-bit frame does.}
 
 The line `layer: nothing` says the validation layer, 1.4.357, reported no error while that case ran. The program's
 own messenger, the object the layer reports each message to ([Lesson 10](lesson:10#step-9), Step 9), hears errors
@@ -358,10 +360,11 @@ A: 0.3125, as `blurred`. "Guides stop the blur at an edge" and the GPU test fail
 Q: A version gives `DepthWeight` the tap's offset without the gap, or the tap's gradient, or leaves the normal weight out. Which test catches it?
 A: Only the GPU test, whose image has a slope, a jump and tilted normals ("pass: the distance without the gap", "pass: the tap's gradient", "pass: no normal weight").
 Q: A version's outside test reads `qx > width` and `qy > height`, one too far. What does the NaN-padded flat image, 20 by 12, give in pass 0?
-A: NaN in the bottom two rows and in the last two pixels of the row above: a tap that lands one past the image's last row reads the NaN after it. "A flat image passes through unchanged, to the border" fails ("pass: bounds off by one").
+A: NaN in the bottom two rows and in the last two pixels of the row above: a tap that lands one past the image's last row reads the NaN after it. "A flat image passes through unchanged, to the border" {os|fails|crashes: GCC's library stops the run at the first index past the end of `in`} ("pass: bounds off by one").
 
-**Also required.** The outside test comes before the tap is used as an index. With no outside test, only the
-NaN-padded test caught the reads outside the [[buffer]], in the run kept here ("pass: no outside check"). Nothing is
+**Also required.** The outside test comes before the tap is used as an index. With no outside test, {os|only the
+NaN-padded test caught the reads outside the [[buffer]], in the run kept here|the
+NaN-padded test crashes at the first read outside the [[buffer]], and the run stops there} ("pass: no outside check"). Nothing is
 written to `in`, a span of `const float`: cl refuses the write with "error C3892: 'in': assignment to const-qualified
 variable of type 'std::span<const float,18446744073709551615>'". `noexcept`, as the header declares it.
 
@@ -476,8 +479,9 @@ skipped, and says why.
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 25 small changes to the [[reference]] engine's code for this lesson, and
 `renders/mutations.out` says which test caught each. The run counts 13 tests: these 9 and 4 from TestMain.cpp and
-TestCraft.cpp, the test program's own files, which the mutation program builds in too. 23 changes were caught. The
-other 2 do not build: `ATrousWeight` without `noexcept` (error C2382) and the result written into `in` (error C3892).
+TestCraft.cpp, the test program's own files, which the mutation program builds in too. 23 changes were caught. {os|The
+other 2 do not build: `ATrousWeight` without `noexcept` (error C2382) and the result written into `in` (error C3892).|One
+does not build: the result written into `in`. The last, `ATrousWeight` without `noexcept`, passes: GCC builds it with a warning (clang refuses it).}
 Three of the 23, the distance without the gap, the tap's gradient in place of the centre's and the normal weight left
 out, were caught only by the GPU test.
 @end

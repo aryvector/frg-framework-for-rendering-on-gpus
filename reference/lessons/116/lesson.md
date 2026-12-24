@@ -73,7 +73,7 @@ heard:
 
 Refitted and updated, both squares are stretched and the second is in its new place. Built anew: the same counts, and
 the same colour at all five pixels. It takes as much scratch, since on this GPU `updateScratchSize` equals the
-build's (41,256 bytes for the bottom level, 41,304 for the top). Not refitted, both squares keep their old shape, the
+build's ({os|41,256|332} bytes for the bottom level, {os|41,304|388} for the top). Not refitted, both squares keep their old shape, the
 second in its new place. Not updated, the second square stays where it was, and neither is stretched, though the bottom
 level was refitted. The top level was built over the old bottom level, and nothing told it of the change. The order
 matters too:
@@ -187,7 +187,7 @@ Lesson 118's topic, a structure's memory, done here by hand.
 | a22 | 32 | the descriptors pushed in the first frame only | stage 4 | Step 12 |
 | a23 | 32 | only the picture pushed, not the top level | stage 4 | Step 12 |
 | b01 | 116 | the rocks built without `ALLOW_COMPACTION` | passes, 5 of 5 | Step 16 |
-| b02 | 116 | the compacting copies never recorded | stage 4 | Step 19 |
+| b02 | 116 | the compacting copies never recorded | {os|stage 4|stage 5, 2 of 5} | Step 19 |
 | b03 | 116 | the copies made in mode `CLONE`, not `COMPACT` | passes, 5 of 5 | Step 19 |
 | b04 | 116 | the top level built over the originals, destroyed by then | stage 4 | Step 19 |
 | b05 | 116 | the originals destroyed before the copies are recorded | stage 4 | Step 19 |
@@ -974,7 +974,7 @@ stage.
 
 @byhand
 Q: The copies never recorded?
-A: The compacted structures are never written, and tracing them kills the app with an access violation, `exit code -1073741819`: stage 4 (run b02).
+A: The compacted structures are never written, and {os|tracing them kills the app with an access violation, `exit code -1073741819`: stage 4 (run b02).|the rays hit nothing: the moon's pixel and both rocks' are the colour of space, 2 of 5 (run b02). What tracing a structure never written does is not defined: on Windows it killed the app.}
 Q: The originals destroyed before the copies are recorded?
 A: The layer reports the copies' source as a destroyed handle ("src must be a valid VkAccelerationStructureKHR handle", `VUID-VkCopyAccelerationStructureInfoKHR-src-parameter`), FRG's messenger lets the copy go on, and the app dies of an access violation (run b05).
 Q: The top level built over the originals, after they are destroyed?

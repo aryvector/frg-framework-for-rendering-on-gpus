@@ -239,8 +239,8 @@ the lesson it belongs to.
 @details Deeper: b07's race, and the runs stopped at stage 4
 **b07 is a race.** Without the `barrier()`, an invocation may read a point of the tile that another has not written
 yet: what it reads depends on the order lavapipe runs the 64 invocations in. Run here four times (once in
-`renders/appvariants.out`, three more times in `renders/race.out`), it passed 2 of 6 checks twice and 3 of 6 twice.
-The filtered panel's lit floor came out from 0.0029 to 0.3937, where 0.4666 is right:
+`renders/appvariants.out`, three more times in `renders/race.out`), it passed 2 of 6 checks {os|twice and 3 of 6 twice|once and 3 of 6 three times}.
+The filtered panel's lit floor came out from {os|0.0029 to 0.3937|0.0000 to 0.0026}, where 0.4666 is right:
 
 @terminal renders/race.out 1-9
 

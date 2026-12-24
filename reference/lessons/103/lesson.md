@@ -208,7 +208,7 @@ The lesson is the one each mistake belongs to: this lesson's (103), or an older 
 | b06 | 25 | each sliver widened by 1 % at its rim | stage 5, 3 of 5 | both centres on a shared edge: counted twice |
 | b07 | 25 | each sliver narrowed by 1 % at its rim | stage 5, 3 of 5 | both centres on a shared edge: not counted |
 | b08 | 23 | the edges' pipeline in polygon mode Fill | stage 5, 1 of 5 | four: every one that reads a map |
-| b09 | 23 | the edges' pipeline in polygon mode Point | stage 4 | a validation error at the edges' pipeline |
+| b09 | 23 | the edges' pipeline in polygon mode Point | {os|stage 4|stage 5, 4 of 5} | {os|a validation error at the edges' pipeline|the edges drawn as lines} |
 | b10 | 23 | `fillModeNonSolid` not asked of the device | stage 4 | `Build` refuses the edges' pipeline |
 | b11 | 23 | the edges' pipeline bound, its draws left out | stage 5, 4 of 5 | the edges drawn as lines |
 | b12 | 103 | `count.frag`'s cell not taken less the origin | stage 5, 4 of 5 | the cell four slivers touch: the right map empty |
@@ -878,7 +878,7 @@ pipeline in that mode on a device without `fillModeNonSolid`, with the fix in it
 Q: Polygon mode Fill?
 A: The slivers drawn solid over both maps: four checks fail, 1 of 5 (run b08).
 Q: Polygon mode Point?
-A: Stage 4 (run b09). The validation layer (1.4.357) reports the pipeline: "vkCreateGraphicsPipelines(): pCreateInfos[0].pStages[0] shader [VK_SHADER_STAGE_VERTEX_BIT] PointSize is not written to, but Pipeline topology is set to VK_PRIMITIVE_TOPOLOGY_POINT_LIST." The framework's messenger lets the call go on, so the frames are drawn, and the run fails at its end on the count of errors.
+A: {os|Stage 4 (run b09). The validation layer (1.4.357) reports the pipeline|"The slivers' edges are drawn as lines" fails, 4 of 5 (run b09), and layer 1.4.370 reports nothing. On Windows stage 4 stops: layer 1.4.357 reports the pipeline}: "vkCreateGraphicsPipelines(): pCreateInfos[0].pStages[0] shader [VK_SHADER_STAGE_VERTEX_BIT] PointSize is not written to, but Pipeline topology is set to VK_PRIMITIVE_TOPOLOGY_POINT_LIST." The framework's messenger lets the call go on, so the frames are drawn, and the run fails at its end on the count of errors.
 Q: `fillModeNonSolid` not required?
 A: `Build` refuses the pipeline, "polygon mode LINE needs the fillModeNonSolid feature", and `Setup` stops at step 6 of 6: stage 4 (run b10).
 Q: The pipeline bound, its draws left out?

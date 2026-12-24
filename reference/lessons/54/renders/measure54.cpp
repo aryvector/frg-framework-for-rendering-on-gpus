@@ -8,10 +8,18 @@
 #include <Core/VkNames.hpp>
 
 #include <cstdio>
+#ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
+#include <ctime>
 #include <string>
+#ifdef _MSC_VER
+#define BUILT "cl /O1"
+#else
+#define BUILT "g++ -O1"
+#endif
 
 using namespace FRG::Core;
 using namespace FRG::Resources;
@@ -22,10 +30,14 @@ using namespace Subject;      // PlanUpload and UploadPlan (subject/)
 // std::clock gives the wall-clock time since the process started, so it is not used.
 static double CpuSeconds()
 {
+#ifndef _WIN32
+    return double(std::clock()) / CLOCKS_PER_SEC;   // the CPU time, here
+#else
     FILETIME created, exited, kernel, user;
     GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
     auto ticks = [](FILETIME t) { return (ULONGLONG(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
     return double(ticks(kernel) + ticks(user)) / 1e7;
+#endif
 }
 
 int main()
@@ -63,8 +75,8 @@ int main()
     }
     const double seconds = CpuSeconds() - start;
     std::printf("the sweep: %zu formats, %zu images, %zu regions, %zu problems\n", formats, images, regions, problems);
-    if (seconds < 0.05) std::printf("planned and checked once, built with cl /O1: under 0.05 s of CPU time\n");
-    else std::printf("planned and checked once, built with cl /O1: %.3f s of CPU time\n", seconds);
+    if (seconds < 0.05) std::printf("planned and checked once, built with " BUILT ": under 0.05 s of CPU time\n");
+    else std::printf("planned and checked once, built with " BUILT ": %.3f s of CPU time\n", seconds);
 
     // Step 11's sample: which of the eleven formats this GPU can make, 13 x 7, the whole chain, 2 layers. Asked only:
     // the test makes and copies them.

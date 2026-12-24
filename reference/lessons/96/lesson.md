@@ -63,13 +63,13 @@ none (`renders/words.out`, where the layer's words would be, is empty):
 
 @terminal renders/make.out 1-27
 
-With the rates of the pixel's own triangle, not one of the 9932 floor pixels was more than 8 off the forward frame.
-With the hardware's, 793 were, all in 2 by 2 blocks of more than one tile: the seams. Level 0 forced
+With the rates of the pixel's own triangle, {os|not one|only one} of the 9932 floor pixels was more than 8 off the forward frame.
+With the hardware's, {os|793|798} were, all in 2 by 2 blocks of more than one tile: the seams. Level 0 forced
 had no seams to blame: 6412 pixels wrong, the distance among them, where many texels fall in one pixel and only a
-coarser level averages them. With the vertical rate left out, 5766 wrong, the level too fine everywhere the floor
-recedes. With the horizontal rate left out, 148 wrong: the sampler follows the larger of the two rates, and on this
+coarser level averages them. With the vertical rate left out, {os|5766|5807} wrong, the level too fine everywhere the floor
+recedes. With the horizontal rate left out, {os|148|149} wrong: the sampler follows the larger of the two rates, and on this
 floor that is nearly always the vertical one. And the hardware's rates of the rebuilt coordinate, `dFdx` and `dFdy`
-passed to `textureGrad`, put 797 pixels wrong, all in blocks of more than one tile: seams again, from the same 2 by 2
+passed to `textureGrad`, put {os|797|808} pixels wrong, all in blocks of more than one tile: seams again, from the same 2 by 2
 blocks.
 
 @details Deeper: where the horizontal rate matters, and the blocks of the other runs
@@ -78,7 +78,7 @@ it. On the narrow tile it is the horizontal, 9.4 to 13.0 times the vertical over
 crosses its whole width of coordinates in 3.0 to 4.1 pixels. `renders/rates.py` worked this out from the camera and
 the tiles; its output is `renders/rates.out`. Level 0 forced also has 875 wrong pixels in blocks of more than one
 tile, but only because the far floor is wrong everywhere, edges and all. No rate is taken, so no block can spoil one.
-The 797 of the last run are not the same pixels as `texture()`'s 793.
+The {os|797|808} of the last run are not the same pixels as `texture()`'s {os|793|798}.
 @end
 
 ## Step 3 · Two ways to keep the rates {background}
@@ -113,8 +113,9 @@ the instance:
 
 @terminal renders/aniso.out 1-7
 
-Through `textureGrad`, the sampler's anisotropy changed no pixel: this GPU applies it only to the rates it takes
-itself. Lesson 28 quotes the specification: "the particular scheme for anisotropic texture filtering is
+Through `textureGrad`, the sampler's anisotropy changed {os|no pixel: this GPU applies it only to the rates it takes
+itself.|136966 of the 262144 pixels, about as many as through `texture()`: this GPU applies it to the rates it is given
+too. On Windows, with an older version of lavapipe (Mesa 25.2.8; here 26.3.3), it changed no pixel.} Lesson 28 quotes the specification: "the particular scheme for anisotropic texture filtering is
 implementation-dependent". So App A filters by hand, with samples of its own along the long side, which runs on any
 GPU. What a hardware GPU does was not measured: none was run.
 
@@ -154,8 +155,8 @@ answers name these runs.
 
 Every run is with validation layer 1.4.357 on lavapipe. The framework's messenger logs what the layer reports and lets
 the call go on. So a run the layer reports in still draws its picture, and fails at the end of stage 4, on the count
-of errors. Every check fails in at least one run. Five mistakes change nothing `RunApps` sees here (a12, a27, a34,
-b12, b25); the steps that make those parts say so.
+of errors. Every check fails in at least one run. {os|Five|Seven} mistakes change nothing `RunApps` sees here (a12, a27, a34,
+b12, b25{os||, and a08 and b14, which layer 1.4.357 reports and layer 1.4.370 does not}); the steps that make those parts say so.
 
 @details Deeper: every run, in one table
 Each check is named by a few words of its title.
@@ -176,7 +177,7 @@ Stage 3's two checks read the shader, not the picture.
 | a05 | 96 | the place stored without its 1 | stage 5, 1 of 9 | all but the sky |
 | a06 | 96 | the vertical rate stored as `dFdx` again | stage 5, 6 of 9 | the wall's lines, the far floor, the long side |
 | a07 | 96 | no hand-over between the passes (Step 9: each target's barrier and change of layout) | stage 4 | a validation error and a hazard at the second pass's draw, for each of the three targets (`VUID-vkCmdDraw-imageLayout-00344`); the picture right |
-| a08 | 96 | the G-[[buffer]]'s sampler left linear, the builder's default | stage 4 | a validation error at the draw, for the place target (`VUID-vkCmdDraw-magFilter-04553`) |
+| a08 | 96 | the G-[[buffer]]'s sampler left linear, the builder's default | {os|stage 4|passes, 9 of 9} | {os|a validation error at the draw, for the place target (`VUID-vkCmdDraw-magFilter-04553`)|none} |
 | a09 | 96 | each sample with `texture()`, the level left to the GPU | stage 3, 1 of 2 | "Nothing is sampled at a level the GPU works out" |
 | a10 | 96 | the G-[[buffer]] read through its sampler, with `texture()` | stage 3, 0 of 2 | "The second pass reads the G-[[buffer]] with texelFetch", "Nothing is sampled at a level the GPU works out" |
 | a11 | 96 | the second pass's pipeline with the builder's default cull mode | stage 5, 0 of 9 | all: every checked pixel black |
@@ -196,7 +197,7 @@ Stage 3's two checks read the shader, not the picture.
 | a32 | 28 | each sample read with the whole long rate, not cut by their number | stage 5, 6 of 9 | the seam, the wall's lines, the long side |
 | a33 | 28 | the samples started at the coordinate, not centred on it | stage 5, 6 of 9 | its own texture, the seam, centred |
 | a34 | 28 | the count of samples not capped by `--taps` | passes, 9 of 9 | none: 486 pixels changed at the corridor's far end; checked only by reading it |
-| a35 | 28 | the sampler's own anisotropy, 16, with `samplerAnisotropy`, and one sample | stage 5, 7 of 9 | the wall's lines, the long side: the same picture as a30, pixel for pixel |
+| a35 | 28 | the sampler's own anisotropy, 16, with `samplerAnisotropy`, and one sample | stage 5, 7 of 9 | {os|the wall's lines, the long side: the same picture as a30, pixel for pixel|the seam, the long side: 136966 pixels unlike a30's (Step 4)} |
 | a36 | 28 | the sampler's own anisotropy, 16, on a device without `samplerAnisotropy` | stage 4 | `Setup` fails, `FeatureUnsupported`, naming `VUID-VkSamplerCreateInfo-anisotropyEnable-01070`, exit code 1 |
 | b01 | 96 | the rates taken with `dFdx` and `dFdy` of the rebuilt coordinate | stage 5, 9 of 10 | the tessera's edge |
 | b02 | 96 | the rates left as the stone's own, not a quarter as large | stage 5, 8 of 10 | the rates [[moved]], its own code |
@@ -209,7 +210,7 @@ Stage 3's two checks read the shader, not the picture.
 | b11 | 95 | the second pass takes nothing off the [[id]] | stage 5, 7 of 10 | takes the 1 off, no black, the colours |
 | b12 | 95 | the weights not corrected for perspective | passes, 10 of 10 | none: 80245 pixels changed; checked only by reading it |
 | b13 | 95 | no hand-over between the passes | stage 4 | a validation error and a hazard at the second pass's draw (`VUID-vkCmdDraw-imageLayout-00344`); the picture right |
-| b14 | 95 | the [[ids]]' sampler left linear, the builder's default | stage 4 | a validation error at the draw (`VUID-vkCmdDraw-magFilter-04553`) |
+| b14 | 95 | the [[ids]]' sampler left linear, the builder's default | {os|stage 4|passes, 10 of 10} | {os|a validation error at the draw (`VUID-vkCmdDraw-magFilter-04553`)|none} |
 | b15 | 95 | the device without `geometryShader` | stage 4 | a validation error at the shader's module (`VUID-VkShaderModuleCreateInfo-pCode-08740`) |
 | b16 | 95 | the second pass's pipeline with the builder's default cull mode | stage 5, 0 of 10 | all: every checked pixel black |
 | b17 | 95 | the [[id]] read through the sampler, with `texture()` | stage 3, 0 of 2 | "The second pass reads the [[ids]] with texelFetch", "Nothing is sampled at a level the GPU works out" |
@@ -338,7 +339,7 @@ A: The same picture, pixel for pixel, and the layer said nothing (run a12): on t
 Q: No hand-over?
 A: The layer reports the second pass's draw once for each target, "Cannot use VkImage ... with specific layout VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL ... that doesn't match the previous known layout VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL" (`VUID-vkCmdDraw-imageLayout-00344`), and three hazards, "READ_AFTER_WRITE hazard detected". The framework's messenger lets the draw go on: the picture is right, and stage 4 fails at the run's end, on the count of errors (run a07).
 Q: The builder's sampler, linear, the default?
-A: The layer reports the draw for the place target: "VK_FILTER_LINEAR ... but image view's ... format (VK_FORMAT_R32_UINT) does not contain VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT" (`VUID-vkCmdDraw-magFilter-04553`), and stage 4 fails (run a08). An integer format allows no linear filter ([Lesson 95](lesson:95#step-9), Step 9).
+A: {os|The layer|Layer 1.4.370 says nothing, and all 9 checks pass (run a08). Layer 1.4.357, on Windows,} reports the draw for the place target: "VK_FILTER_LINEAR ... but image view's ... format (VK_FORMAT_R32_UINT) does not contain VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT" (`VUID-vkCmdDraw-magFilter-04553`), and stage 4 fails{os| (run a08)|}. An integer format allows no linear filter ([Lesson 95](lesson:95#step-9), Step 9).
 Q: The second pipeline with the builder's default cull mode?
 A: Nothing of the second pass is drawn, and every checked pixel fails, 0 of 9 (run a11).
 
@@ -628,7 +629,7 @@ A: A far slate tile shows the texels a little further on, rgb(35, 61, 124) where
 Q: No cap at `--taps`?
 A: 486 pixels changed, all in a band at the corridor's far end (x 202 to 309, y 266 to 275), and every check still passes (run a34). The band lies outside every pixel and region the checks read; the nearest are (315, 262) and the far floor's region from y 290 down. Checked only by reading.
 Q: The sampler's own anisotropy of 16, the device with `samplerAnisotropy`, and one sample?
-A: The same picture as one sample alone, pixel for pixel (the comparison of runs a35 and a30 at the end of `renders/appvariants.out`), 7 of 9 (run a35): through `textureGrad` this GPU ignores it (Step 4). Without the feature, `SamplerBuilder::Build` refuses: "an anisotropy of 16 needs the samplerAnisotropy feature: DeviceBuilder::SetSamplerAnisotropy(true) (VUID-VkSamplerCreateInfo-anisotropyEnable-01070)", and `Setup` fails, exit code 1 (run a36).
+A: {os|The same picture as one sample alone, pixel for pixel (the comparison of runs a35 and a30 at the end of `renders/appvariants.out`), 7 of 9 (run a35): through `textureGrad` this GPU ignores it (Step 4).|Another picture than one sample alone: 136966 pixels differ (the comparison of runs a35 and a30 at the end of `renders/appvariants.out`), for this GPU applies it through `textureGrad` (Step 4). Still 7 of 9 (run a35): the far right wall keeps its lines, but "No seam where two tiles meet" fails, and so does the check of the long side. On Windows the GPU ignored it, and the two pictures were the same.} Without the feature, `SamplerBuilder::Build` refuses: "an anisotropy of 16 needs the samplerAnisotropy feature: DeviceBuilder::SetSamplerAnisotropy(true) (VUID-VkSamplerCreateInfo-anisotropyEnable-01070)", and `Setup` fails, exit code 1 (run a36).
 
 @nudge
 `ceil` gives a `float`. Where does the `uint()` go, before or after the clamp?
@@ -666,7 +667,7 @@ buffers, from Step 15. Nothing will ever write 0 into the [[ids]] (Step 14), so 
 Q: No hand-over?
 A: The layer reports the second pass's draw, `VUID-vkCmdDraw-imageLayout-00344`, and a hazard, "READ_AFTER_WRITE hazard detected": the picture is right, and stage 4 fails (run b13), as App A's run a07.
 Q: The builder's linear sampler?
-A: `VUID-vkCmdDraw-magFilter-04553`, stage 4 (run b14), as App A's run a08.
+A: {os|`VUID-vkCmdDraw-magFilter-04553`, stage 4 (run b14), as App A's run a08.|As App A's run a08: layer 1.4.370 says nothing, and all 10 checks pass (run b14). Layer 1.4.357, on Windows, reports `VUID-vkCmdDraw-magFilter-04553`, stage 4.}
 Q: The second pipeline with the builder's default cull mode?
 A: Every checked pixel is black, rgb(0, 0, 0): 0 of 10 (run b16).
 Q: The [[id]] read with `texture()`?

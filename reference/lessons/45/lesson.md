@@ -159,6 +159,10 @@ the last line.
 
 @figure support
 
+@linux
+The figure has the counts of the Windows run: where it says "1 4", the course's GPU allows 1, 4 and 8 here.
+@end
+
 A colour format asked as a depth attachment is no image: the query returns `VK_ERROR_FORMAT_NOT_SUPPORTED`,
 which FRG turns into `NotSupported` (the last `R8G8B8A8_UNORM` line, and the line under it).
 
@@ -391,6 +395,11 @@ MultisampleLimits limits = ReadMultisampleLimits(device.PhysicalHandle());
     //   depthResolveModes and stencilResolveModes SAMPLE_ZERO; independentResolveNone and independentResolve false
 ```
 
+@linux
+The comments are the Windows run's. Here colour, depth and stencil are 0xD (1, 4 and 8), and `independentResolveNone` and
+`independentResolve` are true (Step 4, lines 2 and 4).
+@end
+
 **The contract.** One `vkGetPhysicalDeviceProperties2`, with the 1.2 structure chained to it. Each field comes from
 the property its header comment names; each bool is true exactly when its `VkBool32` is `VK_TRUE`.
 
@@ -398,13 +407,13 @@ the property its header comment names; each bool is true exactly when its `VkBoo
 Q: A version that never chains the 1.2 structure. What are `limits.integerColor` and the two resolve modes?
 A: 0, all three: the structure was never filled. The test expects at least 1 sample for integer colour and `SAMPLE_ZERO` in both modes, as every device has, and fails ("11 limits: the 1.2 structure not chained").
 Q: `integerColor` read from `framebufferColorSampleCounts`. What is it?
-A: 0x5 where 0x1 is right. The test compares each field with the device's own property, and fails ("11 limits: integer read from the colour count").
+A: {os|0x5|0xD} where 0x1 is right. The test compares each field with the device's own property, and fails ("11 limits: integer read from the colour count").
 Q: `depth` read from the colour count. What is it, and which test fails?
-A: 0x5, the right value here: on the course's GPU colour, depth and stencil are all 0x5. No test fails ("11 limits: depth read from the colour count (passes)"). Only another GPU would show it: checked only by reading it.
+A: {os|0x5|0xD}, the right value here: on the course's GPU colour, depth and stencil are all {os|0x5|0xD}. No test fails ("11 limits: depth read from the colour count (passes)"). Only another GPU would show it: checked only by reading it.
 
 **Also required.**
 
-- `independentResolveNone` and `independentResolve` each from its own field. Both are false here, so the two swapped
+- `independentResolveNone` and `independentResolve` each from its own field. Both are {os|false|true} here, so the two swapped
   pass every test ("11 limits: independentResolveNone read from independentResolve (passes)"): checked only by
   reading it.
 
@@ -521,6 +530,10 @@ Result<VkSampleCountFlagBits> chosen = ChooseSampleCount(gpu, both, VK_SAMPLE_CO
                                // chosen: 4, the highest both allow that is not above 8
 ```
 
+@linux
+The comments are the Windows run's. Here `rgba` is 0xD, 1, 4 and 8, and `chosen` is 8, which both formats allow (Step 4).
+@end
+
 **The contract.** `ImageSampleCounts` gives the `sampleCounts` of `vkGetPhysicalDeviceImageFormatProperties` for a 2D
 image, optimal tiling, the usage, no flags; `VK_ERROR_FORMAT_NOT_SUPPORTED` is an answer, not a failed call:
 `NotSupported`, with the trace's text and the format's `NameOf`. `ChooseSampleCount` asks each format with
@@ -531,11 +544,11 @@ Further cases, on the course's GPU:
 
 | The call | Gives |
 |---|---|
-| `ChooseSampleCount(gpu, both, VK_SAMPLE_COUNT_2_BIT)` | 1: the two allow 1 and 4 only |
+| `ChooseSampleCount(gpu, both, VK_SAMPLE_COUNT_2_BIT)` | 1: the two allow {os|1 and 4|1, 4 and 8} only |
 | `ChooseSampleCount` of no formats | `InvalidArgument` |
 | `ChooseSampleCount` of `S8_UINT` alone, wanting 4 | 4: a stencil format is asked as a depth-stencil attachment |
 | `ChooseSampleCount` of `R8G8B8A8_UNORM` and `BC1_RGB_UNORM_BLOCK`, wanting 4 | `NotSupported`, naming `VK_FORMAT_BC1_RGB_UNORM_BLOCK`: a compressed format is no attachment |
-| `ImageSampleCounts` of `R32_UINT`, colour attachment | 0x5 |
+| `ImageSampleCounts` of `R32_UINT`, colour attachment | {os|0x5|0xD} |
 
 @byhand
 Q: A version that treats `VK_ERROR_FORMAT_NOT_SUPPORTED` like any other failure. What is `asDepth`?
@@ -547,7 +560,7 @@ A: `NotSupported`: `S8_UINT` has stencil and no depth, and asked as a colour att
 Q: One that skips a refused attachment and goes on. What does the `BC1_RGB_UNORM_BLOCK` row give?
 A: 4, from `R8G8B8A8_UNORM` alone, for a set the device cannot draw. Caught ("13 choose: a refused attachment skipped").
 Q: One that passes `VK_SAMPLE_COUNT_64_BIT` in place of `wanted`. What is the first further case?
-A: 4, more than the 2 wanted ("13 choose: wanted ignored").
+A: {os|4|8}, more than the 2 wanted ("13 choose: wanted ignored").
 
 **Also required.**
 

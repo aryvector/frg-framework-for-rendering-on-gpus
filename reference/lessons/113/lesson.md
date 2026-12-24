@@ -19,7 +19,7 @@ Tests written from the specification's rules. For each rule of one command, a ca
 and a case at its edge that must be allowed. Then the validation layer as a second reader of the same rules, and a run
 that shows where the results went. You write four tests of `QueryCopy`, a small check given to you that keeps the rules
 of `vkCmdCopyQueryPoolResults` before it records one. First, measurements on the course's GPU (lavapipe, which runs on
-the CPU) with validation layer 1.4.357. They show what the layer reports for each rule broken, where it and the
+the CPU) with validation layer {os|1.4.357|1.4.370}. They show what the layer reports for each rule broken, where {os|it|an older layer} and the
 specification's words part, and every byte of three copies run. Then the judge runs your tests on the correct code and
 on fifteen planted bugs.
 
@@ -111,7 +111,7 @@ the copy, with the layer watching.
 ## Step 2 · Measured: each rule broken alone {background}
 
 A program, `renders/measure113.cpp`, records the same copy again and again, each time with one rule broken, into a
-command buffer that is never submitted, with validation layer 1.4.357 on lavapipe. Its messenger
+command buffer that is never submitted, with validation layer {os|1.4.357|1.4.370} on lavapipe. Its messenger
 ([Lesson 10](lesson:10#step-9), Step 9) hears the layer's errors and warnings and returns `VK_FALSE`, which lets each
 call go on to the driver; "said nothing" below means it heard none. What it printed (`renders/make.out`):
 
@@ -144,14 +144,25 @@ At the edges, the layer said nothing where a rule allows exactly what was asked:
 - no queries at an aligned offset;
 - `VK_QUERY_RESULT_PARTIAL_BIT` on an occlusion pool (09439 refuses it only on a timestamp pool).
 
-But it reported 00824 for the buffer of 96 bytes, which holds the copy's results exactly,
-and for the 32-bit copy's 48 bytes, which do too. Step 4 is about that.
+{os|But it reported 00824 for the buffer of 96 bytes, which holds the copy's results exactly,
+and for the 32-bit copy's 48 bytes, which do too. Step 4 is about that.|And the buffer of 96 bytes, which holds the copy's results exactly, and the 32-bit copy's 48 bytes, which do too. An
+older layer reported 00824 for both. Step 4 is about that.}
 
 ## Step 4 · Measured: where the layer and the specification part {background}
 
-@terminal renders/make.out 60-70
+@linux Fixed in the layer on this system
+This step is about the layer 1.4.357, as the course ran it on Windows, so everyone sees its output. The layer 1.4.370,
+which ran on Linux, draws the line where the course does. Its lines for the same four buffers:
 
-The layer says what it counts: "storage required (104) equal to dstOffset + (queryCount * stride)". A whole stride for
+@terminal renders/make.linux.out 50-58
+
+Its message has the course's formula in it: "Query size equation: dstOffset + ((queryCount - 1) * stride) + querySize",
+which is 8 + 3 × 24 + 16 = 96. Read on for how to find such a thing when a tool has it wrong.
+@end
+
+@terminal renders/make.out 60-70 linux same
+
+The layer {os||1.4.357} says what it counts: "storage required (104) equal to dstOffset + (queryCount * stride)". A whole stride for
 every query, the last one included.
 
 The specification says where the results go, in its chapter on queries (Vulkan-Docs 1.4.357,
@@ -167,9 +178,9 @@ and of 23 bytes cannot hold them, and the layer, counting 8 + 1 × 0 = 8, said n
 
 @figure line
 
-So the layer is one reading of the rules, version 1.4.357 here, and it can be wrong in both directions. `QueryCopy`
+So the layer is one reading of the rules, {os|version 1.4.357 here, and it can be wrong|and version 1.4.357 was wrong} in both directions. `QueryCopy`
 keeps the reading of the words. Your tests do the same: Step 10's edges follow the words, with no layer, and Step 11,
-which asks the layer, uses only cases where the two agree.
+which asks the layer, uses only cases where the two agree{os||, with either version}.
 
 ## Step 5 · Measured: a copy, run {background}
 
@@ -395,7 +406,7 @@ the last one's end is the largest `VkDeviceSize`.
 Q: Your test works each end out with `QueryCopyEnd`'s own formula, not as a number. What can it no longer catch?
 A: A mistake in that formula: the test agrees with whatever the subject computes the same way. Bug 02 works the end out as whole strides; a test that did too would say 104 is right for the base.
 Q: The 32-bit edge: dstOffset 4, stride 12, four queries. Where does it end, and what did the layer say?
-A: 4 + 3 × 12 + 8 = 48, an exact fit for its 48 bytes. The layer reported 00824 for it, counting 4 + 4 × 12 = 52 (Step 3).
+A: 4 + 3 × 12 + 8 = 48, an exact fit for its 48 bytes. The layer {os|reported 00824 for it|said nothing; version 1.4.357 reported 00824}, counting 4 + 4 × 12 = 52 (Step {os|3|4}).
 Q: The stride 2^64 - 8. What is 8 + 3 × stride + 16 in 64 bits, and what does `QueryCopyEnd` give?
 A: 3 × 2^64, which wraps round to 0: inside any buffer. `QueryCopyEnd` gives 18446744073709551615, every bit set, which is past the end of the base's 128 bytes. 2^64 - 8 is a multiple of 8, so no alignment rule is broken: the size rule is the only problem.
 Q: Which edge alone shows bug 12?
@@ -468,7 +479,7 @@ the copy it recorded. The judge catches it with this test only.
 
 @byhand
 Q: Why only Step 9's broken cases, and not Step 10's edges too?
-A: At the size rule's edge the two readers part: the layer reported 00824 for the exact fit of 96 bytes, which the course's reading, and `QueryCopy`, allow (Step 4). That edge would fail on correct code. On the broken cases both agree.
+A: At the size rule's edge {os|the two readers part: the layer reported|an older layer parts from the course: version 1.4.357 reported} 00824 for the exact fit of 96 bytes, which the course's reading, and `QueryCopy`, allow (Step 4). That edge would fail on correct code{os||, with that layer}. On the broken cases both agree.
 Q: Why match `#`, the VUID and `)`, and not the VUID alone?
 A: The VUID is at the end of the message's link, after its `#` and before the closing `)` (Step 2). The two marks also stop a VUID that is the start of a longer one from matching.
 Q: Why exactly 1 new error, and not "at least 1"?
@@ -562,7 +573,7 @@ A: Bytes 28 to 31 (4 + 2 × 12) and 32 to 35. Bytes 24 to 27 and 36 to 39 stay `
 Q: Why a third copy, of queries 1 and 2? The first two already copy every query.
 A: Both start at query 0 and copy all four, so a recording that ignores the first query (bug 14) or the count (bug 15) writes the same bytes as the correct one. Only a copy that starts later and stops early tells them apart.
 Q: Why 64 bytes for the 32-bit copy, not Step 10's exact 48?
-A: The layer counts a whole stride for every query, 4 + 4 × 12 = 52, and would report 00824 for 48 (Step 3): the watch would fail on correct code.
+A: The layer {os||1.4.357 }counts a whole stride for every query, 4 + 4 × 12 = 52, and would report 00824 for 48 (Step {os|3|4}): the watch would fail on correct code.
 Q: The test asks for an availability of exactly 1. Is that right?
 A: No: the specification asks only for a value that is not 0, and 1 is this GPU's choice (Step 5). On another GPU the test could fail on correct code.
 
@@ -618,8 +629,8 @@ The bugs in the last column are those the judge names each test for: the first t
 Step 7's figure has every test each bug fails.
 
 **Done when** the judge says PASS. Two of the tests need a GPU, and Step 11 the validation layer; elsewhere they skip,
-and say so. The tests were judged here on lavapipe with validation layer 1.4.357; how another version of the layer
-counts the storage rule was not measured.
+and say so. The tests were judged here on lavapipe with validation layer {os|1.4.357; how another version of the layer
+counts the storage rule was not measured.|1.4.370, and on Windows with 1.4.357.}
 
 @box At work
 A check of your own in front of a Vulkan call is tested as here. A negative test breaks one rule and expects its

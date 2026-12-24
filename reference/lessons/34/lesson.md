@@ -160,7 +160,7 @@ and the number of pixels more than 40 off:
 
 @terminal renders/make.out 31-35
 
-One step is barely closer than no relief at all: 39.2 against 41.7 on the front face. The height under the pixel is
+One step is barely closer than no relief at all: {os|39.2|39.3} against 41.7 on the front face. The height under the pixel is
 taken for the height everywhere along the ray, and on this map heights jump from 0 to 1 in one texel. In the mortar a
 pixel reads h = 0 and does not move, though the ray meets the next brick first. On a brick, near its edge towards the
 eye, the full shift can carry it past the brick into the mortar: the thin lines of mortar in the picture.
@@ -199,7 +199,7 @@ of fewer:
 
 @image 34-march4.png,34-march32.png Left: 4 steps, bricks with stepped, broken sides. Right: 32 steps, the sides even, close to the 512.
 
-Four steps leave 1,458 pixels of the front face more than 40 off; 16 leave 29; 32 leave 9. Each step costs a sample:
+Four steps leave {os|1,458|1,471} pixels of the front face more than 40 off; 16 leave {os|29|28}; 32 leave {os|9|8}. Each step costs a sample:
 32 steps is up to 33 samples a pixel where no relief takes 1. The march turned the wrong way, `v_uv - along * height`,
 is worse than no relief on the front and side faces. The bricks come out sunk into the wall, as a map of depths would
 be:
@@ -530,8 +530,8 @@ and `turn/extra.out`, not in your copy):
 - **No division by Vt.z**: eight of ten, one of the plane's two, and not the one-level patch.
 - **`>` in place of `>=`**: passes all three. 91 pixels of the cube change by more than 6, by up to 133, all on bricks'
   edges, where the answer's own neighbours differ by 70 or more. With `>` the march takes one more step, and only near
-  a brick's edge does that step land anywhere else. Against the 512-step march, 48 pixels of the front face are more
-  than 40 off, against the answer's 9 (Step 7's table, "32, > not >=").
+  a brick's edge does that step land anywhere else. Against the 512-step march, {os|48|47} pixels of the front face are more
+  than 40 off, against the answer's {os|9|8} (Step 7's table, "32, > not >=").
 - **`i < kSteps`**: passes all three. 60 pixels of the cube change by more than 6, by at most 16, all where the
   answer's neighbours differ by 30 or more.
 - **The march from the bottom up**, `height = i / kSteps`: six of ten, one of the plane's two, and not the one-level

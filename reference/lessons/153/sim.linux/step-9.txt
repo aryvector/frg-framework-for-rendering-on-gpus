@@ -1,0 +1,107 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/grade_coop.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 153a · Cooperative matrices: a sunset graded four ways
+
+  FAILED   As shot: the sky arrives as halves, unchanged
+           pixel (20, 20) is rgb(13, 15, 26), expected rgb(19, 27, 81) within
+           2
+
+           Why this matters
+             Look 0 is the colour itself: column 0 of B has a 1 at term 0 (r)
+             and nothing else, and so on for g and b. Pixel (20, 20) is the sky
+             near the top, (0.074, 0.107, 0.318) as halves: 19, 27, 81. Halves
+             made with the wrong field widths, or a buffer of halves read as
+             32-bit floats, give other numbers altogether.
+
+           Hint
+             A half is 1 sign bit, 5 exponent bits and 10 fraction bits (Lesson
+             49, FloatToSmallFloat with 5 and 10); the shaders declare the
+             buffers' elements as float16_t.
+
+  FAILED   Every subgroup grades its own tile, every lane its share
+           pixel (113, 200) is rgb(13, 15, 26), expected rgb(96, 56, 42)
+           within 2
+
+           Why this matters
+             Pixel (113, 200) is row 51,313 of C: the second pixel of tile
+             3,207, which a group's last subgroup grades on a GPU of 8 lanes.
+             It is graded only if that subgroup takes its own tile (the group's
+             number times the subgroups a group, plus its own number) and its
+             lanes take elements lane, lane + S, lane + 2S, ... with S the
+             subgroup's size read from gl_SubgroupSize. Measured: a size
+             written in as 32 leaves it black; so does a tile numbered by the
+             group alone, or lanes numbered by gl_LocalInvocationIndex.
+
+           Hint
+             The tile is gl_WorkGroupID.x times gl_NumSubgroups plus
+             gl_SubgroupID; the loop starts at gl_SubgroupInvocationID and
+             steps by gl_SubgroupSize. The group count is the tiles over the
+             fewest subgroups a group of 64 can hold.
+
+  FAILED   Teal and orange: the hills' shadows turn teal
+           pixel (432, 140) is rgb(13, 15, 26), expected rgb(21, 31, 76)
+           within 2
+
+           Why this matters
+             The teal and orange look adds (-0.12, 0.03, 0.14) where the light
+             L is 0 and (0.18, 0.00, -0.16) where it is 1, mixed by L: terms 3
+             (1) and 7 (L) of look 1. The hills at (176, 140) are dark, L 0.12:
+             as shot 43, 24, 50; here 21, 31, 76.
+
+           Hint
+             Term 7 is the pixel's light L itself: 0.2126 r + 0.7152 g + 0.0722
+             b, times 1. Each row of A is r, g, b, 1, then each of those times
+             L, L squared and L cubed.
+
+  FAILED   Teal and orange: the glow turns orange
+           pixel (406, 112) is rgb(13, 15, 26), expected rgb(240, 134, 78)
+           within 2
+
+           Why this matters
+             At (150, 112), in the sun's glow, L is 0.58: nearer the orange end
+             of the mix, red up and blue down. As shot 227, 130, 87; here 240,
+             134, 78.
+
+           Hint
+             B's row is the term and its column the look's channel: element
+             (term, 4 x look + channel), at term x 16 + 4 x look + channel.
+
+  FAILED   Faded film: the blacks are lifted
+           pixel (176, 396) is rgb(13, 15, 26), expected rgb(62, 38, 61)
+           within 2
+
+           Why this matters
+             Look 2 is a lift (0.10, 0.07, 0.12) from term 3, a gain (0.85,
+             0.82, 0.62) on r, g and b, and -0.15 times each channel times L
+             squared, terms 8 to 10, which softens the highlights. The dark
+             hills at (176, 140): 43, 24, 50 as shot; 62, 38, 61 here.
+
+           Hint
+             Terms 8, 9 and 10 are r, g and b times L squared: the powers of L
+             are 1, L, L squared, L cubed, each the one before times L.
+
+  FAILED   Noir: the S-curve of the light, a cold grey
+           pixel (406, 368) is rgb(13, 15, 26), expected rgb(145, 153, 166)
+           within 2
+
+           Why this matters
+             Look 3 is 3 L squared - 2 L cubed (terms 11 and 15), a smooth S
+             from 0 to 1 that darkens the darks and brightens the lights,
+             tinted 0.92, 0.97 and 1.05. At (150, 112), L 0.58: 0.618 before
+             the tint, 145, 153, 166.
+
+           Hint
+             Term 11 is L squared times 1 and term 15 L cubed times 1: the
+             fourth term of each power is the plain power of L.
+
+
+  0 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

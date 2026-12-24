@@ -16,7 +16,7 @@ before you open a hint, say which way the eye's ray arrives at the surface.
 
 @outcome
 How a renderer gives every texture a numbered slot in one table, and why a slot given back waits before it is handed
-out again. Measured: a slot reused too early, read wrong by 15 frames of 16 with the validation layer silent; what the
+out again. Measured: a slot reused too early, read wrong by {os|15|13} frames of 16 with the validation layer silent; what the
 waiting costs in slots; a slot released twice. Your FRG gains the 7 functions of `BindlessIndexAllocator`; its 8 tests
 need no GPU.
 
@@ -78,7 +78,7 @@ released slot's reuse by 0, 1 or 2 frames:
 
 @figure timeline
 
-Deferred by 0 or 1, every texture got slot 0, and 15 frames of 16 drew the next frame's texture: frame k + 1 wrote into
+Deferred by 0 or 1, every texture got slot 0, and {os|15 frames|13 or 14 frames} of 16 drew the next frame's texture: frame k + 1 wrote into
 slot 0 before frame k's draw ran. Deferred by 1, a slot released in frame k is free as frame k ends, while frame k is
 still in flight. Deferred by 2, the frames took slots 0 and 1 in turn, and each drew its own texture. So a slot
 released in the frame of its last draw needs a deferral of 2.
@@ -92,8 +92,9 @@ Each frame takes one of two frame slots in turn (Lesson 36, Step 4: a command bu
 frame uses). The slow work is 12 clears of a 1024 by 1024 image. The program needs the reference engine, which is not
 in your copy; its output is `renders/make.out`.
 
-Which frames read wrong is a matter of timing. A second run gave the same lines (`renders/make.run2.out`); another
-machine need not. Only the course's GPU, lavapipe, was measured.
+Which frames read wrong is a matter of timing. {os|A second run gave the same lines (`renders/make.run2.out`); another
+machine need not.|Another run, or another
+machine, need not give the same lines.} Only the course's GPU, lavapipe, was measured.
 
 The program makes its instance with FRG's own messenger (Lesson 10, Step 24). The messenger asks the layer for
 warnings and errors, puts each message in the log under "Validation", and returns `VK_FALSE`, so it stops no call.
@@ -190,7 +191,7 @@ its starting value. `Capacity` is the capacity, `InUse` the slots handed out now
 Q: A constructor that keeps only the capacity. What does an allocator made with a deferral of 0 then wait?
 A: 2 frames, the header's starting value of `framesInFlight_`. "Zero frames in flight reuses immediately" fails, and so does "Reclaimed slots are preferred over unused space", made with 1.
 Q: `held_{capacity, false}` in place of round brackets?
-A: Braces ask for a list of two `bool`s, and `capacity` cannot become a `bool` in braces. MSVC 19.51 refuses it: `error C2398: Element '1': conversion from 'uint32_t' to 'bool' requires a narrowing conversion`.
+A: Braces ask for a list of two `bool`s, and `capacity` cannot become a `bool` in braces. {os|MSVC 19.51 refuses it: `error C2398: Element '1': conversion from 'uint32_t' to 'bool' requires a narrowing conversion`.|MSVC 19.51 refuses it. GCC 16.2 only warns (`narrowing conversion`), and makes a `held_` of two entries, whatever the capacity: "A slot that is not in use cannot be released" then reads past its end, and is reported as `CRASHED` (`renders/mutations.out`).}
 Q: Two of four slots handed out, one given back with a deferral of 2. What do `InUse` and `Pending` say? And an `InUse` that returns `nextUnused_`?
 A: 1 and 1. `nextUnused_` is 2, the slots ever handed out: "In-use and pending counts stay honest" expects 1.
 
@@ -295,8 +296,10 @@ Q: A version that writes 0 as the release frame. A slot released during frame 5,
 A: From frame 6, the next `EndFrame`, where the rule says 7. Every test releases during frame 0, so all 8 pass: this one is checked only by reading it.
 
 **Also required.** Ask whether the index is inside the table before reading `held_[index]`: for `Release(4)` that read
-would be past the vector's end, which C++ leaves undefined (reasoned, not run). Asked the other way round, all 8 tests
-still pass (`renders/mutations.out`): this one is checked only by reading it.
+would be past the vector's end, which C++ leaves undefined{os| (reasoned, not run)|}. Asked the other way round, {os|all 8 tests
+still pass (`renders/mutations.out`): this one is checked only by reading it.|the read
+stops the program here: in a build without optimisation, GCC's library checks the index. "A slot that is not in use
+cannot be released" is reported as `CRASHED` (`renders/mutations.out`).}
 
 **Write** `Release`.
 

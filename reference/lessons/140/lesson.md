@@ -146,7 +146,7 @@ down or up [[moved]] each pixel by at most one step and each mean by at most 0.0
 | The change | The right half |
 |---|---|
 | the lamp counted twice: the bounce adds it too | mean 0.2667; (192, 64) 137 |
-| the shadow ray all the way to the lamp | mean 0.1227; (192, 64) 65 |
+| the shadow ray all the way to the lamp | mean {os|0.1227; (192, 64) 65|0.1170; (192, 64) 60} |
 | cos(theta') left out | mean 0.1616; (130, 2) 18 |
 | d where d squared belongs | mean 0.1616; (130, 2) 18 |
 | the lamp's area left out | mean 0.5311; 1,285 pixels white |
@@ -155,7 +155,7 @@ down or up [[moved]] each pixel by at most one step and each mean by at most 0.0
   averages the exact value on its own, so together about twice it, 0.2690. Measured 0.2667, with 152 pixels
   white, clipped at 1.
 - **The shadow ray to the lamp itself**: a ray that reaches the lamp finds the lamp, and calls the point shadowed.
-  Whether the hit at exactly `d` counts falls to rounding; measured, the half lost 9% of its light, 0.1227.
+  Whether the hit at exactly `d` counts falls to rounding; measured, the half lost {os|9% of its light, 0.1227|13% of its light, 0.1170}.
 - **cos(theta') left out, or d for d squared**: the same mistake here, because the lamp is at height 1.
   Then `cos(theta')` is `1 / d`, so both leave out one factor of `1 / d`, below 1: the weight comes out too large.
   Under the lamp `d` is near 1 and (192, 64) came out 75, within a step of the exact 74.9, as is the 74 of Part 1's
@@ -173,7 +173,7 @@ Four more changes, and what each did to the halves (`renders/make.out`, the shad
   area. On a lamp this small and square, the diagonal's average comes out close to the square's: the right half
   0.1334, off the exact values by 0.0096 against 0.0084.
 - **The floor point not offset**: some rays found the floor they leave, and the right half lost 2% of its light,
-  0.1314 against 0.1345. How often a ray finds the [[surface]] it leaves differs from scene to scene and from GPU to
+  {os|0.1314|0.1320} against 0.1345. How often a ray finds the [[surface]] it leaves differs from scene to scene and from GPU to
   GPU: App A's ceiling, Step 7, lost nearly all its light this way.
 - **The bounce left out of the right half**: it adds nothing, so leaving it out changes no estimate's average. Pixel
   (192, 64) still [[moved]], from 74 to 75: without the bounce's two numbers, the next event draws other random
@@ -290,9 +290,9 @@ changes App A, b.. App B.
 | a06 | 140 | the lamp's area left out | stage 5, 2 of 7 | the floor in front white |
 | a07 | 140 | the two cosines not checked | stage 5, 6 of 7 | the ceiling in front of the lamp 0.0509 |
 | a08 | 129 | no shadow ray | stage 5, 6 of 7 | the blue ball's shadow 0.4025 |
-| a09 | 129 | the shadow ray run all the way to the point on the lamp | passes, 7 of 7 | every lit region up to 0.0006 darker |
+| a09 | 129 | the shadow ray run all the way to the point on the lamp | passes, 7 of 7 | every lit region up to {os|0.0006|0.0023} darker |
 | a10 | 129 | the shadow ray run as far as every other ray, 100 | stage 5, 4 of 7 | the right half black |
-| a11 | 129 | every ray started at the point itself, not `OffsetRayOrigin`'s | stage 5, 5 of 7 | the ceiling 0.0044 |
+| a11 | 129 | every ray started at the point itself, not `OffsetRayOrigin`'s | stage 5, 5 of 7 | the ceiling {os|0.0044|0.0126} |
 | a12 | 138 | no average: the picture is this frame's estimate | stage 5, 5 of 7 | the ceiling's grain 0.1075 |
 | a13 | 138 | every frame weighs one half | stage 5, 5 of 7 | the ceiling's grain 0.0625 |
 | a14 | 138 | the key without this frame's bounces | stage 5, 5 of 7 | the ceiling 0.0907 |
@@ -583,7 +583,7 @@ A: (-0.5, 0.866, 0): 0.5 from the disc's centre at half a turn, lifted by the sq
 Q: Why the seed times 65,536, and not plus?
 A: With `frame + seed`, seed 1's frame 3 and seed 2's frame 2 share a stream. Times 65,536, two seeds below 65,536 share none within 65,536 frames: seed 1's frame 3 would be seed 0's frame 65,539.
 Q: Every ray started at the point itself, not `OffsetRayOrigin`'s?
-A: The ceiling, lit only by bounces, finds itself again and comes out 0.0044: "The ceiling is lit by the walls, and the preview is thrown away" fails, 5 of 7 (run a11). The floor, on this GPU, mostly escaped: the floor in front 0.4872.
+A: The ceiling, lit only by bounces, finds itself again and comes out {os|0.0044|0.0126}: "The ceiling is lit by the walls, and the preview is thrown away" fails, 5 of 7 (run a11). The floor, on this GPU, mostly escaped: the floor in front {os|0.4872|0.4476, still inside its range}.
 Q: A bounce from the ceiling meets the lamp from above, the direction's y below 0?
 A: It adds nothing: it met the lamp's unlit back. No run here left the test out: checked only by reading.
 
@@ -703,7 +703,7 @@ A: The blue ball's shadow is gone: 0.4025 (run a08, in Step 7).
 Q: The shadow ray's `tmax` 100, as every other ray's?
 A: Every shadow ray meets the lamp: the right half black, 4 of 7 (run a10).
 Q: The shadow ray run all the way to `d`?
-A: All five stages pass: a few rays found the lamp on this GPU, and every lit region came out up to 0.0006 darker (run a09), where Part 1's half lost 9% (Step 4). How many find it is the GPU's rounding, so the rule stands, checked only by reading.
+A: All five stages pass: a few rays found the lamp on this GPU, and every lit region came out up to {os|0.0006|0.0023} darker (run a09), where Part 1's half lost {os|9%|13%} (Step 4). How many find it is the GPU's rounding, so the rule stands, checked only by reading.
 
 @nudge
 The lamp's normal is -y. Which component of `w` is then the cosine at the lamp, and what sign must it have?

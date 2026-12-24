@@ -108,8 +108,9 @@ Then three predicates that each break one rule of the predicate's place:
 @terminal renders/make.out 38-47
 
 The layer (1.4.357) reported each rule, and with the calls let through each condition was begun anyway. At an offset
-of 2 the draws were skipped; through the storage buffer they ran. At 16 in 16 bytes they ran in this run, and in four
-of five runs of that case alone (`renders/case12.out`): the GPU read whatever lay past the buffer's end.
+of 2 the draws were skipped; through the storage buffer they ran. At 16 in 16 bytes they {os|ran in this run, and in four
+of five runs of that case alone|were skipped in this run, where on Windows they ran in
+four of five runs of that case alone} (`renders/case12.out`): the GPU read whatever lay past the buffer's end.
 
 ### Case 8 with one thing wrong
 

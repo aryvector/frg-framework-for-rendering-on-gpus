@@ -96,13 +96,15 @@ inline way (`renders/timing.out`; the first set's first six runs, then what the 
 @terminal renders/timing.out 20-25
 
 Which way was made faster depends on the order more than on the way. In the first set, each way was made faster second
-than first, in every run. The [[pipeline]] took 4.1 to 5.3 ms against 9.7 to 14.6, the inline way 3.3 to 4.7 against
-8.6 to 9.5. So in every run of all three sets, the way made second was faster. A comparison that always makes
-the same one first measures the order as well as the way, which is why the order alternates. A frame took 43.73 to
-62.45 ms inline and 57.99 to 91.90 through the [[pipeline]] in the first set, and inline was the faster in all 18 runs
+than first, in every run. The [[pipeline]] took {os|4.1 to 5.3 ms against 9.7 to 14.6|3.4 to 3.6 ms against 6.8 to 7.1}, the inline way {os|3.3 to 4.7 against
+8.6 to 9.5|2.8 to 2.9 against
+6.1 to 6.4}. So in every run of all three sets, the way made second was faster. A comparison that always makes
+the same one first measures the order as well as the way, which is why the order alternates. A frame took {os|43.73 to
+62.45 ms inline and 57.99 to 91.90|29.90 to
+31.51 ms inline and 38.90 to 41.32} through the [[pipeline]] in the first set, and inline was the faster in all 18 runs
 of each set. Each of those frames is the first its device ran, and on this GPU a first frame is far slower than the
-next. App A's log (run [[reference]]-a) gives the [[pipeline]] 139.062 ms and inline 108.979 ms in its first frame,
-and 4.564 and 5.051 ms in its second, where the [[pipeline]] was the faster.
+next. App A's log (run [[reference]]-a) gives the [[pipeline]] {os|139.062 ms and inline 108.979 ms|9.162 ms and inline 80.260 ms} in its first frame,
+and {os|4.564 and 5.051 ms in its second, where the [[pipeline]] was the faster|4.415 and 4.168 ms in its second}.
 
 These are a CPU's times: lavapipe runs every shader on the CPU, its times change from run to run, and they say nothing
 of a GPU's. On a real GPU the way to know is the same measurement, timestamps around the work, on that GPU. They were
@@ -144,7 +146,7 @@ written, the backdrop's lit grey, (153, 153, 153), changed. There the walk met t
 it, and stopped. The specification says: "Unless the ray was traced with the TerminateOnFirstHitKHR ray flag, the
 implementation must track the closest confirmed hit until all geometries have been tested and either confirmed or
 dropped" (Vulkan-Docs 1.4.357, "Ray Closest Hit Determination"). A camera needs the closest. The shadow query from a
-`tmin` of 0 met the backdrop it starts on at 260 pixels, 66 of them in the lit region. Without its
+`tmin` of 0 met the backdrop it starts on at {os|260 pixels, 66|699 pixels, 143} of them in the lit region. Without its
 first-hit flag the shadow query changed nothing: any hit means shadow, so the flag saves work and cannot change the
 answer. Nor did a shadow query that goes on past the light: here nothing lies beyond it.
 
@@ -220,7 +222,7 @@ where the course makes random numbers its subject; App B's shuffle uses the CPU'
 | a01 | 127 | the floor told from a ball by the [[instance]]'s place, not its custom index | stage 3 | "The inline [[view]] tells the floor from a ball by the custom index" |
 | a02 | 127 | the inline camera's query never walked | stage 5, 8 of 13 | the inline [[view]] all sky: 60,220 pixels differ |
 | a03 | 127 | the inline camera's query ended at its first hit | stage 5, 12 of 13 | 5,726 pixels differ: the tile red |
-| a04 | 127 | the inline shadow query from tmin 0 | stage 5, 12 of 13 | 24,918 pixels differ: the tile red |
+| a04 | 127 | the inline shadow query from tmin 0 | stage 5, {os|12|11} of 13 | {os|24,918 pixels differ: the tile red|23,892 pixels differ: the tile red, and the inline floor in shadow} |
 | a05 | 127 | the inline shadow query never walked | stage 5, 11 of 13 | no shadows inline; 4,937 pixels differ |
 | a06 | 127 | the inline shadow query without `gl_RayFlagsTerminateOnFirstHitEXT` | passes, 13 of 13 | none: 0 pixels differ |
 | a07 | 127 | the inline balls' normal taken as the floor's, up | stage 5, 10 of 13 | the balls lit from above; 5,159 pixels differ |
@@ -650,7 +652,7 @@ A: It commits nothing, and the whole [[view]] is sky: 60,220 pixels differ, 8 of
 Q: The camera's query ended at its first hit?
 A: 5,726 pixels differ and the tile is red, 12 of 13 (run a03): no check of the [[view]] itself saw it; the panel's comparison did. Step 4 measured why.
 Q: The shadow query from tmin 0?
-A: It meets the [[surface]] it starts on: 24,918 pixels differ, the tile red, 12 of 13 (run a04).
+A: It meets the [[surface]] it starts on: {os|24,918 pixels differ, the tile red, 12 of 13|23,892 pixels differ and the tile is red. The pixel that "The inline view: the floor in the sun" reads is in shadow too, 11 of 13} (run a04).
 Q: The shadow query never walked?
 A: It commits nothing: no shadows inline, 4,937 pixels differ, 11 of 13 (run a05).
 Q: The shadow query without `gl_RayFlagsTerminateOnFirstHitEXT`?

@@ -88,9 +88,9 @@ A size of `VK_WHOLE_SIZE` means "to the end of the mapping": the end of the bloc
 @figure atoms
 
 @details Deeper: what the validation layer says about a range that is not widened
-Measured on the course's machine, Windows 11 with Mesa's lavapipe (`llvmpipe (LLVM 21.1.7, 256 bits)`, a software
+Measured on the course's machine, {os|Windows 11|Linux} with Mesa's lavapipe ({os|`llvmpipe (LLVM 21.1.7, 256 bits)`|`llvmpipe (LLVM 23.1.7, 256 bits)`}, a software
 GPU), by a small program of raw Vulkan calls (`renders/atoms.cpp`) with the validation layer on. `make.py` prints the
-CPU's cache line, as Windows reports it; then the program prints the layer's version, the GPU's Vulkan version, the
+CPU's cache line, as {os|Windows|Linux} reports it; then the program prints the layer's version, the GPU's Vulkan version, the
 first 120 characters of each report, and each call's result:
 
 @terminal renders/make.out 1-9

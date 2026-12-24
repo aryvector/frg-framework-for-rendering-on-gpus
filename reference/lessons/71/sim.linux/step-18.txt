@@ -1,0 +1,92 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/detector.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 71b · Finding a race on purpose: rings of lanterns
+
+  FAILED   Ring 0 reads nothing wrong
+           pixel (186, 64) is rgb(20, 26, 46), expected rgb(60, 200, 140)
+           within 2
+
+           Why this matters
+             Lantern 7 of ring 0 is green when its lane read its neighbour's
+             value for the trial in all 200 trials. Lane 7 reads lane 8's cell:
+             on the course's GPU, lanes 0 to 7 and 8 to 15 run in different
+             subgroups, so this is where a read too early shows there. With
+             every barrier in place, no lane anywhere reads a wrong value.
+
+           Hint
+             The publish, then barrier(), then the read of cell other = (lane +
+             1) % 64, compared with other + trial, then barrier().
+
+  FAILED   The detector reports no race that is not there
+           pixel (124, 297) is rgb(20, 26, 46), expected rgb(60, 200, 140)
+           within 2
+
+           Why this matters
+             Lantern 63 of ring 2 reads lane 0's cell, which the next trial's
+             publish overwrites. Without the barrier at the end of each trial,
+             lane 0 may publish trial t + 1 before lane 63 has read trial t,
+             and the detector counts a race in a subject that has none: 199
+             wrong reads on the course's GPU, one in each trial but the last.
+
+           Hint
+             barrier() at the end of every trial, after the read: no lane
+             publishes the next trial's value before every lane has read this
+             trial's.
+
+  FAILED   Ring 1 counts nothing
+           pixel (384, 128) is rgb(20, 26, 46), expected rgb(60, 200, 140)
+           within 2
+
+           Why this matters
+             The middle of ring 1 is green when the group's count is 0: every
+             lane's count, summed by its subgroup, added once a subgroup. A
+             wrong read anywhere in the ring, the subject's race or the
+             detector's own, turns it red.
+
+           Hint
+             The publish, barrier(), the read, barrier(), in every trial; then
+             subgroupAdd, one atomicAdd a subgroup, barrier(), and lane 0
+             writes the count.
+
+  FAILED   The control's every read is wrong
+           pixel (388, 471) is rgb(20, 26, 46), expected rgb(255, 59, 48)
+           within 2
+
+           Why this matters
+             Ring 3 is the control: its subject adds 1000 to every value it
+             publishes, so every read it makes is wrong in every trial, on any
+             GPU, race or none. Lantern 31 is full red: 200 wrong reads of 200.
+             A detector that counts less here misses reads.
+
+           Hint
+             Group 3 publishes lane + trial + 1000; the read compares with the
+             neighbour's lane + trial, as in every group.
+
+  FAILED   The control counts every read: 12800
+           pixel (384, 384) is rgb(20, 26, 46), expected rgb(242, 193, 78)
+           within 2
+
+           Why this matters
+             The middle of ring 3 is gold when the group's count is exactly 64
+             lanes x 200 trials: every subgroup's sum added once, after every
+             subgroup's add. Purple means another number: a sum added by every
+             lane of a subgroup, a running total where the whole sum belongs,
+             or a count read before the last subgroup added. (A count that did
+             not start at 0 would show here too; on the course's GPU shared
+             memory held 0, and it did not.)
+
+           Hint
+             subgroupAdd, then subgroupElect and atomicAdd, then barrier(),
+             then lane 0 writes the count.
+
+
+  0 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

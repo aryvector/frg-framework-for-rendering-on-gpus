@@ -497,8 +497,11 @@ made.
 @details How the counts in Step 5 were made
 The five shaders, and `ctl32.frag` with 0.3 in place of 0.25, were drawn 64 by 64 with `shadertool --headless`, with
 `GALLIVM_DEBUG=asm` set, which makes lavapipe print the machine code it makes, on every run: each shader was drawn
-twice, and both runs printed it. Run shadertool from a command prompt: started with no console window, lavapipe
-printed nothing at all (the last line of `renders/make.out`). For each shader, lavapipe prints several functions. The
+twice, and both runs printed it. {os|Run shadertool from a command prompt: started with no console window, lavapipe
+printed nothing at all (the last line of `renders/make.out`).|On Windows, run shadertool from a command prompt: started
+there with no console window, lavapipe printed nothing at all. On Linux both runs in the last line of
+`renders/make.out` printed the machine code. Mesa keeps compiled shaders on disk there and prints only what it compiles,
+so those runs also had `MESA_SHADER_CACHE_DISABLE=true` set.} For each shader, lavapipe prints several functions. The
 one named `fs_variant_whole` is the fragment shader for blocks of pixels a triangle covers completely, and the counts
 are of its lines. An instruction is counted as a store to the stack when it moves a `%ymm` register to a fixed offset
 from `%rsp`. It is counted as inside the loop when it comes after the function's first `jmp` and before the backward

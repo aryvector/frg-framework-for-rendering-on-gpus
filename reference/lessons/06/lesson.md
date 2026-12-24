@@ -264,8 +264,7 @@ and, after all of them, the count and the checklist of the 52 functions, grouped
 
 @terminal sim/step-0.txt 90-99
 
-Until Step 8, MSVC 19.51 (Visual Studio 2026) also warns `no definition for inline function` (warning C4506) about
-`FromMask` (`renders/make.out`). TestEngine leaves that warning out of what it prints, since the checklist already
+Until {os|Step 8, MSVC 19.51 (Visual Studio 2026) also warns `no definition for inline function` (warning C4506) about `FromMask`|Step 9, GCC 16.2 also warns `inline function ... used but never defined` about `Flags`' functions you have not written yet} (`renders/make.out`). TestEngine leaves that warning out of what it prints, since the checklist already
 names the function; it is in `frg/build/build.log`.
 
 # Part 3 · Build it
@@ -714,8 +713,7 @@ In `AppendExtensionStruct`, which question must come before anything reads the s
 
 @nudge
 A loop down a list, from the last index to 0, with a `size_t` index: `i >= 0` is always true for a `size_t`.
-MSVC 19.51 says nothing, even at `/W4`. Its `warning C4296: '>=': expression is always true` comes only when asked
-for, with `/w14296` or `/Wall`. Where else can the test that ends the loop go?
+{os|MSVC 19.51 says nothing, even at `/W4`. Its `warning C4296: '>=': expression is always true` comes only when asked for, with `/w14296` or `/Wall`.|GCC 16.2 says nothing at `-Wall`, which `TestEngine.sh` uses. Its `comparison of unsigned expression in ‘>= 0’ is always true` comes only when asked for, with `-Wextra`.} Where else can the test that ends the loop go?
 
 @mine
 

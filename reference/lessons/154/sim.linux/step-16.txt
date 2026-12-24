@@ -1,0 +1,238 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+  1 compiler warning(s); up to five of them:
+Apps/154b/Source/Thrifty.cpp:269:29: warning: unused variable ‘storage’ [-Wunused-variable]
+  All of them in Apps/154b/Build/app.log
+[3/5] checking the shader Shaders/gbuffer.task
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 154b · Capstone integration: the courtyard for less
+
+  FAILED   The mesh shaders draw every quad of the floor
+           region (280, 400) to (360, 480): mean brightness 0.7647, expected
+           between 0.6400 and 0.6800
+
+           Why this matters
+             Pixels (280, 400) to (359, 479) of the view are the open floor in
+             the sun, drawn by the mesh workgroups of patches 15, 20 and 21:
+             every quad two triangles, (a, b, c) and (a, c, d), whose corners
+             are the patch's grid points. The floor's brightness here is
+             0.6602; a triangle missing from every quad lets the sky through.
+
+           Hint
+             Vertex v of a patch is point (v mod (across + 1), v / (across +
+             1)) of its grid; quad (i, j) has a = j (across + 1) + i, b = a +
+             1, c = b + across + 1, d = a + across + 1.
+
+  FAILED   Near, every pixel is shaded on its own (1 x 1)
+           pixel (320, 440) is rgb(199, 196, 190), expected rgb(182, 179,
+           176) within 3
+
+           Why this matters
+             Pixel (320, 440) is the floor near the camera, in the sun, in a
+             tile whose nearest point is less than 8 m away: code 0, 1 x 1. The
+             pixel takes the grain at its own centre, +1 there (both
+             coordinates even), and is 182, 179, 176. Shaded 2 x 1 or 2 x 2 the
+             grain there is 0.
+
+           Hint
+             A tile of one surface nearer than 8 m is 0, 1 x 1: the fragment
+             area of 1 x 1 is the pixel itself, and its centre the pixel's
+             centre.
+
+  FAILED   Near, the grain is in every pixel
+           region (320, 440) to (328, 448): spread 0.0000, expected between
+           0.0200 and 1.0000
+
+           Why this matters
+             Pixels (320, 440) to (327, 447) are one tile of the near floor, at
+             1 x 1: each pixel has its own grain, +1, 0 or -1, and they scatter
+             (0.0323 measured). At a coarser rate they would not.
+
+           Hint
+             Every tile must be written, and at 1 x 1 every pixel is shaded at
+             its own centre.
+
+  FAILED   Further, two pixels across share one shading (2 x 1)
+           pixel (81, 128) is rgb(230, 98, 90), expected rgb(200, 115, 105)
+           within 3
+
+           Why this matters
+             Pixel (81, 128) is the red wall in the sun, 8 to 11 m away: code
+             4, 2 x 1. Its fragment area's centre is on a whole number across,
+             where the grain is 0, and on a pixel's centre down, +1 on this
+             row: the grain is +0.5, and the pixel 200, 115, 105. At 1 x 1 the
+             grain here is 0; at 1 x 2, the width and the height swapped, -0.5.
+
+           Hint
+             2 x 1 is a width of 2 and a height of 1: (log2(2) << 2) | log2(1),
+             which is 4. The emulation reads the width from bits 2 and 3 of the
+             code and the height from bits 0 and 1.
+
+  FAILED   Far, each 2 x 2 area is shaded once
+           pixel (193, 121) is rgb(230, 98, 90), expected rgb(195, 109, 99)
+           within 3
+
+           Why this matters
+             Pixel (193, 121) is the red wall in the sun, more than 11 m away:
+             code 5, 2 x 2. The centre of its fragment area is on whole numbers
+             both ways, where the grain is 0: 195, 109, 99. At 1 x 1 the grain
+             makes it -1 here; at 2 x 1, -0.5.
+
+           Hint
+             (1 << 2) | 1, which is 5. The fragment area's centre is
+             (floor(position / size) + 0.5) x size.
+
+  FAILED   An edge is shaded at full rate
+           pixel (629, 73) is rgb(18, 20, 26), expected rgb(217, 217, 224)
+           within 3
+
+           Why this matters
+             The rate map, top right, 4 pixels a tile: pixel (629, 73) is tile
+             (29, 18), where the red wall meets the white wall, far away. Its
+             64 pixels hold two surfaces, so it is 1 x 1, light grey, between
+             tiles of 2 x 2: an edge keeps its full rate, or it would show
+             stair-steps.
+
+           Hint
+             Compare every pixel's surface, the G-buffer's position w, with the
+             tile's first; any that differs makes the tile 0.
+
+  FAILED   Far, a tile of one surface is 2 x 2
+           pixel (609, 61) is rgb(18, 20, 26), expected rgb(140, 76, 191)
+           within 3
+
+           Why this matters
+             Pixel (609, 61) of the rate map is tile (24, 15), the red wall
+             more than 11 m away: 2 x 2, purple.
+
+           Hint
+             The tile's nearest point: the smallest distance from the eye over
+             its pixels; 11 m or more is 5.
+
+  FAILED   Between 8 and 11 m, a tile is 2 x 1
+           pixel (553, 65) is rgb(18, 20, 26), expected rgb(242, 166, 51)
+           within 3
+
+           Why this matters
+             Pixel (553, 65) of the rate map is tile (10, 16), the red wall 8
+             to 11 m away: 2 x 1, orange.
+
+           Hint
+             Nearer than 8 m 0; nearer than 11 m 4; else 5.
+
+  FAILED   The light's own ray query: the tall box's shadow on the floor
+           pixel (256, 316) is rgb(199, 196, 190), expected rgb(93, 89, 104)
+           within 6
+
+           Why this matters
+             Pixel (256, 316) of the view is the floor in the tall box's
+             shadow: the fragment shader's ray query towards the sun meets the
+             box, and only the filtered bounce lights it, 93, 89, 104. Without
+             the shadow ray it is as bright as the floor in the sun.
+
+           Hint
+             SeesSun in the fragment shader, as App A's direct.comp has it: a
+             ray query from OffsetRayOrigin(point, normal) towards the sun,
+             ended at its first hit.
+
+  FAILED   The bounce and its filter are App A's
+           region (240, 228) to (252, 240): mean brightness 0.8993, expected
+           between 0.2700 and 0.3300
+
+           Why this matters
+             Pixels (240, 228) to (251, 239) of the view are the white wall in
+             the shadow, lit only by the filtered bounce: 0.2959, App A's
+             0.2976 but for the grain.
+
+           Hint
+             App A's bounce.comp and filter.comp, unchanged: their bindings are
+             the same here.
+
+  FAILED   The check: a patch the view sees is kept once (patch 0)
+           pixel (558, 286) is rgb(18, 20, 26), expected rgb(74, 222, 128)
+           within 3
+
+           Why this matters
+             The verdict map, bottom right: the floor's 36 patches as seen from
+             above, x east and z south. Patch 0, the far left corner, is inside
+             the view: the reference says keep, the list holds it once, and its
+             cell is green.
+
+           Hint
+             For each patch, count the slots that hold its number; keep and
+             once is kept.
+
+  FAILED   The check: a patch outside the view is culled (patch 5)
+           pixel (718, 286) is rgb(18, 20, 26), expected rgb(71, 85, 105)
+           within 3
+
+           Why this matters
+             Patch 5 is wholly outside the view's right plane: the reference
+             says cull, the list does not hold it, and its cell is slate.
+
+           Hint
+             A plane's sum at the patch's middle below minus its radius, on any
+             plane, is cull.
+
+  FAILED   The check: a patch across the view's edge is kept (patch 27)
+           pixel (654, 414) is rgb(18, 20, 26), expected rgb(74, 222, 128)
+           within 3
+
+           Why this matters
+             Patch 27's middle is outside the view's bottom plane, but its
+             sphere reaches in: it is kept. Tested by its middle alone, it is
+             culled, and the check finds it missing (red).
+
+           Hint
+             The task shader tests the sphere: the sum at the middle below
+             minus the radius, not below 0.
+
+  FAILED   The check finds the patch kept twice (patch 22)
+           pixel (686, 382) is rgb(18, 20, 26), expected rgb(217, 70, 239)
+           within 3
+
+           Why this matters
+             With the planted faults, the task shader keeps patch 22 twice: two
+             mesh workgroups draw it, the second hidden by the depth test, and
+             the picture cannot tell. The list holds 22 twice, and the check
+             paints it magenta: a check that asks only whether a patch is in
+             the list, not how many times, misses it.
+
+           Hint
+             Count the times each number is in the list; two or more is kept
+             twice, whatever the reference says.
+
+  FAILED   The check finds the patch kept though outside the view (patch 35)
+           pixel (718, 446) is rgb(18, 20, 26), expected rgb(253, 224, 71)
+           within 3
+
+           Why this matters
+             Patch 35 is behind the camera: the reference says cull, but the
+             planted fault keeps it. Its triangles are clipped away and draw
+             nothing; the check sees it in the list, and paints it yellow.
+
+           Hint
+             Cull and once is kept though culled.
+
+  FAILED   The check finds the patch left out (patch 41)
+           pixel (620, 484) is rgb(18, 20, 26), expected rgb(239, 68, 68)
+           within 3
+
+           Why this matters
+             Patch 41, the tall box's back face, is inside the view, and the
+             planted fault leaves it out: its front hides it, so the picture is
+             the same. The check sees the reference keep it and the list not
+             hold it: red.
+
+           Hint
+             Keep and never in the list is missing.
+
+
+  1 of 17 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

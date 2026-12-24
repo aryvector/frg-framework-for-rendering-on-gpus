@@ -56,7 +56,8 @@ for name, title, text in VERSIONS:
                        errors='replace')
     if r.returncode:
         print('\n'.join([l for l in r.stdout.splitlines() if 'error' in l][:5])); sys.exit(1)
-    for o in ('main.obj', name + '.obj'): os.remove(os.path.join(W, o))
+    for o in ('main.obj', name + '.obj'):
+        if os.path.exists(os.path.join(W, o)): os.remove(os.path.join(W, o))
 for name, title, _ in VERSIONS:
     print(f'== {title}', flush=True)
     r = subprocess.run([os.path.join(W, name + '.exe')], capture_output=True, text=True)

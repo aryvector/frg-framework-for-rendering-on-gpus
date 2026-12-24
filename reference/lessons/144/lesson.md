@@ -297,7 +297,7 @@ A: 0x40000000, and `c` 0xC0000000. `1 << 31` is an `int`, the most negative one,
 Q: A version makes the next direction number with `v >>= 1`. What is `b`?
 A: 0x40000000, a quarter: each direction number is then a single bit, and dimension 1 is dimension 0 again. Step 5's case 4 put every unscrambled point on the diagonal. Six tests fail ("dimension 1: v >>= 1").
 Q: A version never shifts `i` inside the loop. What does `TestEngine.bat 144` show?
-A: No test fails: the loop never ends for an `i` other than 0, and the run never finishes. In Step 9's state the run showed its compiler line and `building with cl...`, then nothing for 60 seconds, when it was ended (`renders/hang9.out`). With every function written, the run showed the lesson's title line and nothing more for 60 seconds (`renders/mutations.out`, "dimension 1: i never shifted (hangs)"). A run that stops like that is a loop to look at first.
+A: No test fails: the loop never ends for an `i` other than 0, and the run never finishes. In Step 9's state the run showed its compiler line and {os|`building with cl...`|`building with g++...`}, then nothing for 60 seconds, when it was ended (`renders/hang9.out`). With every function written, the run showed the lesson's title line and nothing more for 60 seconds (`renders/mutations.out`, "dimension 1: i never shifted (hangs)"). A run that stops like that is a loop to look at first.
 
 **Also required.** `noexcept`, as the header declares it, the same rule as Step 8's.
 
@@ -491,8 +491,9 @@ skipped, and says why. If it says that some of the 16,640 points differ, the fau
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 28 small changes to the [[reference]] engine's code for this lesson, and
 `renders/mutations.out` says which test caught each. The run counts 13 tests: these 9 and 4 from TestMain.cpp and
-TestCraft.cpp, the test program's own files, which the mutation program builds in too. 24 changes were caught. 2 do not
-build: `ReverseBits` without `noexcept` and `IsStratified` with it (error C2382). 1 passes every test, as it should: the
+TestCraft.cpp, the test program's own files, which the mutation program builds in too. 24 changes were caught. {os|2 do not
+build: `ReverseBits` without `noexcept` and `IsStratified` with it (error C2382). 1 passes|1 does not
+build: `IsStratified` with `noexcept`. `ReverseBits` without it passes: GCC builds it with a warning (clang refuses it). 1 more passes} every test, as it should: the
 scramble worked in 64 bits. And 1 hangs the run: `SobolDimension1`'s loop never shifting `i` (Step 9).
 @end
 

@@ -187,10 +187,7 @@ code already passes, and each of the others names the first function it is waiti
 
 @terminal sim/step-0.txt 4-30
 
-After the results comes the list of everything still to write. That is your checklist. (The test lines need Visual
-Studio's compiler, `cl`. `TestEngine.bat` finds it itself: its helper `FindCompiler.bat` takes the `cl` already on
-PATH, or else asks the Visual Studio Installer where Visual Studio is and sets `cl` up from there. With no `cl` found,
-it stops and says how to install it.)
+After the results comes the list of everything still to write. That is your checklist. {os|(The test lines need Visual Studio's compiler, `cl`. `TestEngine.bat` finds it itself: its helper `FindCompiler.bat` takes the `cl` already on PATH, or else asks the Visual Studio Installer where Visual Studio is and sets `cl` up from there. With no `cl` found, it stops and says how to install it.)|(The test lines need a C++ compiler. `TestEngine.sh` takes `g++`, or the one named in the variable `CXX`. With none found, it stops and says how to install it.)}
 
 @terminal sim/step-0.txt 33-48
 
@@ -659,11 +656,12 @@ and why `operator bool` is `explicit`.
 
 @details Deeper: how the tests themselves were tested
 36 wrong versions of my answer, each with one mistake, were run. 24 of them (a missing check, a step in the wrong
-order, a member left out of `Swap`) fail at least one of these tests. 10 never reach the tests, because the build
-refuses them. 9 break the compiler's own rules (a `noexcept` or a `const` left out, `explicit` or a default argument
-written again, a return type written where there is none or cut short). The tenth, the move constructor's `noexcept`
-taken off its declaration too, stops at a `static_assert` in `TestCraft.cpp`. 2 pass all 12, and the steps say so where
-they belong: an `operator bool` that is always `false` (Step 6), and a deleter copied instead of moved (Step 9). One
+order, a member left out of `Swap`) fail at least one of these tests. {os|10|6} never reach the tests, because the build
+refuses them. {os|9 break the compiler's own rules (a `noexcept` or a `const`|5 break the compiler's own rules (a `const`} left out, `explicit` or a default argument
+written again, a return type written where there is none or cut short). The {os|tenth|sixth}, the move constructor's `noexcept`
+taken off its declaration too, stops at a `static_assert` in `TestCraft.cpp`. {os|2|6} pass all 12{os||. Four of them leave
+`noexcept` out of one definition, which GCC builds with a warning (clang and MSVC refuse them). The other two are the ones}{os|, and| that} the steps {os|say so where
+they belong|tell you about}: an `operator bool` that is always `false` (Step 6), and a deleter copied instead of moved (Step 9). One
 more, Step 10's temporary and `Swap`, is correct and passes all 12.
 @end
 

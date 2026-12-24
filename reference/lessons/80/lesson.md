@@ -8,8 +8,8 @@ shape: 4
 # Warm-up
 
 One fixit from Lesson 79, about ten minutes. A colleague's message carries everything `vkAllocateMemory` takes for an
-import, and your `ImportMemoryWin32` refuses it, between two devices on the same GPU. Before you open a hint, say what
-an `OPAQUE_WIN32` import is checked against that `vkAllocateMemory` never sees.
+import, and your {os|`ImportMemoryWin32`|`ImportMemoryFd`} refuses it, between two devices on the same GPU. Before you open a hint, say what
+an {os|`OPAQUE_WIN32`|`OPAQUE_FD`} import is checked against that `vkAllocateMemory` never sees.
 
 @fixit 79a
 
@@ -101,10 +101,10 @@ family ([Lesson 06](lesson:6#step-2), Step 2: a group of the GPU's queues that d
 timestamps of at least 36 bits; the framework reads each family's own bits instead. After each case, `the layer:`
 lists what validation layer 1.4.357 reported during it, or `nothing`.
 
-The same dispatch took 24.00 to 40.57 ms, the slowest 1.7 times the fastest, with nothing in the program changed. Why
+The same dispatch took {os|24.00 to 40.57 ms, the slowest 1.7 times|35.42 to 41.00 ms, the slowest 1.2 times} the fastest, with nothing in the program changed. Why
 was not looked into; lavapipe runs on the machine's 12 logical processors (the last line of `make.out`), which every
 other program on it shares. A single time says little; an average says more (Step 11). More steps took more time,
-6.01 ms to 11.92 to 23.57 to 47.28: each doubling took 1.98 to 2.01 times as long.
+{os|6.01 ms to 11.92 to 23.57 to 47.28: each doubling took 1.98 to 2.01|9.13 ms to 18.29 to 35.59 to 70.70: each doubling took 1.95 to 2.00} times as long.
 
 ## Step 3 · Measured: reading before the work is done, and in 32 bits {background}
 
@@ -114,8 +114,9 @@ The same dispatch with more work, its two timestamps read at once after `vkQueue
 @terminal renders/make.out 16-32
 
 The specification: "If VK_QUERY_RESULT_WAIT_BIT is not set, vkGetQueryPoolResults may return VK_NOT_READY if there
-are queries in the unavailable state." The course's GPU did not: it waited until the work was done, 128 ms with
-the validation layer and 133 ms without it, and returned the times. A program cannot count on that: another GPU may
+are queries in the unavailable state." The course's GPU did not: it waited until the work was done, {os|128 ms with
+the validation layer and 133 ms without it|183 ms with
+the validation layer and without it}, and returned the times. A program cannot count on that: another GPU may
 return `VK_NOT_READY` at once, and then the values it wrote are not times.
 
 Without `VK_QUERY_RESULT_64_BIT`, results are 32 bits. On this GPU they were the low 32 bits of the counter; another GPU
@@ -128,14 +129,14 @@ enabled, for an unsigned integer query, the 32-bit result value must be equal to
 equivalent 64-bit result value." The measurement did not enable that feature.
 @end
 
-At 1 ns a tick the low 32 bits go round every 4.29 seconds, so a region of about 24 ms crosses their top about once in
-178 runs (arithmetic). The program runs the region until one does; here the 3rd did. Its end, 8657320, is below its
-begin, 4279490216:
+At 1 ns a tick the low 32 bits go round every 4.29 seconds, so a region of about {os|24|36} ms crosses their top about once in
+{os|178|118} runs (arithmetic). The program runs the region until one does; here the {os|3rd|117th} did. Its end, {os|8657320|10888521}, is below its
+begin, {os|4279490216:|4269397814. The figure shows the same on Windows, with that run's numbers:}
 
 @figure wrap
 
 Taken **modulo** 2^32, the difference is the region's time, the same as the 64-bit values give. Modulo 2^32 means:
-add 2^32 until the number is not negative, 8657320 − 4279490216 + 4294967296 = 24134400. So the difference of two
+add 2^32 until the number is not negative, {os|8657320 − 4279490216 + 4294967296 = 24134400|10888521 − 4269397814 + 4294967296 = 36458003}. So the difference of two
 timestamps is taken modulo 2 to the power of the valid bits.
 
 ## Step 4 · Measured: stages, resets, queries never written, a first dispatch {background}
@@ -149,7 +150,7 @@ timestamps is taken modulo 2 to the power of the valid bits.
 @terminal renders/make.out 33-52
 
 - **The stage.** The timestamp at `TOP_OF_PIPE`, which waits for nothing, was written at the end of the heavy dispatch,
-  0.06 ms before the one at `ALL_COMMANDS`: the course's GPU ran these commands one after another. The framework begins
+  {os|0.06|0.03} ms before the one at `ALL_COMMANDS`: the course's GPU ran these commands one after another. The framework begins
   each region at `TOP_OF_PIPE`, which holds nothing up, and ends it at `BOTTOM_OF_PIPE`, which waits for the work.
 - **No reset.** Written into a new pool whose queries were never reset, the two timestamps drew two reports of
   `VUID-vkCmdWriteTimestamp2-None-03864` from the layer (1.4.357), "All queries used by the command must be
@@ -157,11 +158,11 @@ timestamps is taken modulo 2 to the power of the valid bits.
 - **Never written.** Queries 2 and 3, reset but never written: `VK_NOT_READY`, availability 0, and their values left
   as they were, 7 and 7 (the program put 7 there before the read). The availability tells a time from whatever was in
   memory.
-- **Two dispatches.** The second began as the first ended, at 31.85 ms (to two decimals): here regions in one
+- **Two dispatches.** The second began as the first ended, at {os|31.85|39.93} ms (to two decimals): here regions in one
   command buffer did not overlap, so their times add up.
-- **The first dispatch of a pipeline.** One group around a pipeline's first dispatch took 5.85 ms; the same group
-  dispatched again, 0.03 ms, and 65,535 groups between the two, 1.66 ms. In the second submission one group took
-  0.04 ms. The first region held some 5.8 ms more (arithmetic: 5.85 − 0.03) that lavapipe spent once, at the
+- **The first dispatch of a pipeline.** One group around a pipeline's first dispatch took {os|5.85|3.77} ms; the same group
+  dispatched again, 0.03 ms, and 65,535 groups between the two, {os|1.66|2.09} ms. In the second submission one group took
+  {os|0.04|0.02} ms. The first region held some {os|5.8 ms more (arithmetic: 5.85 − 0.03)|3.7 ms more (arithmetic: 3.77 − 0.03)} that lavapipe spent once, at the
   pipeline's first dispatch; on what was not looked into. So the test that compares two regions (Step 12) dispatches
   its pipeline once, untimed, before them.
 
@@ -241,7 +242,7 @@ Q: The difference not masked again: `(end & mask) - (begin & mask)` and no more.
 A: 18446744069414584330, about 1.8 × 10^19: unsigned subtraction in C++ wraps at 64 bits, not at the counter's 32. The test of a wrap fails ("elapsed: wrap not masked" in `renders/mutations.out`).
 Q: A mask one bit short, the low `validBits - 1` bits. Which of `a`, `b`, `c` and the table's four rows comes out wrong?
 A: Only the table's second row: 1879048192 where 4026531840 was expected. The difference is then taken modulo 2^31, not 2^32, which loses only a result of 2^31 or more: 4026531840 is one; every other result here is below 2^31, or on the 64-bit path.
-Q: Step 3's region, read in 32 bits: begin 4279490216, end 8657320. What does `ElapsedNanoseconds` give with `validBits` 32?
+Q: {os|Step 3's region|The region in Step 3's figure}, read in 32 bits: begin 4279490216, end 8657320. What does `ElapsedNanoseconds` give with `validBits` 32?
 A: 24134400, the 64-bit values' difference: 2642929609087400 − 2642929584953000.
 
 **Also required.**
@@ -568,8 +569,8 @@ it reports, and the GPU is never handed a write past the pool.
 
 @details Deeper: how the tests themselves were tested
 34 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 7 to 11,
-were run through `TestEngine.bat 80` (`renders/mutations.py`, `renders/mutations.out`). 25 are caught, and none
-crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:
+were run through `TestEngine.bat 80` (`renders/mutations.py`, `renders/mutations.out`). 25 are caught, and {os|none
+crashed the run|one crashed the run: with the family not checked (Step 8), the read past the end of the list of families stops the program in GCC's `std::vector`}. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:
 
 - a family of 0 bits accepted;
 - the bits always 64;

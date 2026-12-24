@@ -62,7 +62,7 @@ to Steps 8 to 10 on those medians. The first of three runs, made on 18 December 
 
 @terminal renders/make.out 1-7
 
-@terminal renders/timing.out 1-19
+@terminal renders/timing.out 1-19 linux same
 
 Only the second submission of each setting's commands is timed; the line in brackets is the first, at one ray a pixel
 (Deeper, below). The program ran under validation layer 1.4.357, with a messenger that prints each error the layer
@@ -83,6 +83,12 @@ line of 0.188 ms fixed, whatever the rays, and 4.07 ms for each million rays.
   runs (`renders/fit133.out`). Its lines and predictions differ in the last printed digit (run 1's slope 4.06 against
   4.07, one ray 0.254 against 0.255 ms), because the medians it reads are printed rounded.
 
+@linux
+The run shown is the Windows one, and this lesson's arithmetic uses its numbers. On Linux, on the same machine, the line was
+0.108 ms fixed and 3.83 ms a million rays, R² 0.9998, and the [[filter]] took 0.467 ms. Every option cost less, so each
+budget bought more: one ray within 0.2 ms, four rays within 0.4, one ray filtered within 0.8, sixteen within 1.2.
+@end
+
 @details Deeper: the timed dispatch is the second
 Each setting's commands were submitted twice, and only the second submission was timed. The first dispatch of a new
 pipeline took 65.343 ms (the line in brackets), about 250 times the one-ray trace (arithmetic).
@@ -93,13 +99,18 @@ to 65 ms whatever the rays. Its R² was 0.0635 to 0.0881, its slope negative (`r
 
 ## Step 3 · Measured: three runs {background}
 
-@terminal renders/timing.out 20-57
+@terminal renders/timing.out 20-57 linux same
 
 The same program, three times. The line [[moved]], 3.58 to 4.07 ms a million rays, R² 0.9973 to 0.9998; the [[filter]],
 0.822 to 0.887 ms. Within 1.2 ms, runs 1 and 2 chose one ray filtered: sixteen rays were predicted at 1.254 and 1.238
 ms. In run 3 sixteen rays were predicted at 1.128 ms, fitted, and were chosen. A budget near an option's cost is decided
 by noise: take the median of several timings, choose with room to spare, and time again on the GPU that will run the
 frame. These are lavapipe's timings: another GPU's are measured on that GPU.
+
+@linux
+On Linux the three runs made the same choices: 3.83 to 3.98 ms a million rays, R² 0.9998 to 0.9999, the [[filter]] 0.467 to
+0.491 ms. No option's cost lay as near a budget as the sixteen rays' did on Windows.
+@end
 
 ## Step 4 · The choice: every combination {background}
 

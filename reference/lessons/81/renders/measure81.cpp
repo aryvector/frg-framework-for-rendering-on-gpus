@@ -16,6 +16,13 @@
 #include <string>
 #include <utility>
 #include <vector>
+#ifdef _MSC_VER
+#define COMPILER "MSVC", _MSC_VER / 100, _MSC_VER % 100
+#elif defined(__clang__)
+#define COMPILER "Clang", __clang_major__, __clang_minor__
+#else
+#define COMPILER "GCC", __GNUC__, __GNUC_MINOR__
+#endif
 
 namespace
 {
@@ -455,10 +462,9 @@ void Features()
     vkEnumerateInstanceLayerProperties(&n, layers.data());
     for (const VkLayerProperties& l : layers)
         if (std::strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) layer = l.specVersion;
-    std::printf("    %s, Vulkan %u.%u.%u; validation layer %u.%u.%u; built with MSVC %d.%d\n", p.deviceName,
+    std::printf("    %s, Vulkan %u.%u.%u; validation layer %u.%u.%u; built with %s %d.%d\n", p.deviceName,
                 VK_API_VERSION_MAJOR(p.apiVersion), VK_API_VERSION_MINOR(p.apiVersion), VK_API_VERSION_PATCH(p.apiVersion),
-                VK_API_VERSION_MAJOR(layer), VK_API_VERSION_MINOR(layer), VK_API_VERSION_PATCH(layer), _MSC_VER / 100,
-                _MSC_VER % 100);
+                VK_API_VERSION_MAJOR(layer), VK_API_VERSION_MINOR(layer), VK_API_VERSION_PATCH(layer), COMPILER);
     VkPhysicalDeviceFeatures f;
     vkGetPhysicalDeviceFeatures(gpu.physical, &f);
     std::printf("    occlusionQueryPrecise %u, pipelineStatisticsQuery %u\n", f.occlusionQueryPrecise,

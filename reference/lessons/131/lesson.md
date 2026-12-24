@@ -238,7 +238,7 @@ captures, the values the rows are compared with, is in `renders/refvalues.out`.
 | b15 | 33 | the map's normal not made unit length after the turn | passes, 8 of 8 | none: the turned normals are near length 1 (Step 18) |
 | b16 | 33 | the normal map left in `TRANSFER_DST_OPTIMAL` after the copy | stage 4 | the layer at the submit: the map not in `SHADER_READ_ONLY_OPTIMAL` |
 | b17 | 58 | no `barrier()` at the end of each step of the tree | stage 5, 4 of 8 | the sums lose their parts: the open tile's dot (23, 46, 24) |
-| b18 | 58 | no `barrier()` between writing the values and the tree | stage 5, 5 of 8 | the cut tile's dot (184, 255, 187) |
+| b18 | 58 | no `barrier()` between writing the values and the tree | stage 5, {os|5|6} of 8 | the cut tile's dot (184, 255, 187) |
 | b19 | 58 | the strides from 64, not 128 | stage 5, 4 of 8 | half of each sum: the open tile's dot (61, 122, 62) |
 | b20 | 58 | an invocation with no pixel inside returns before the barriers | stage 5, 7 of 8 | the cut tile's dot white, (255, 255, 255) |
 | b21 | 58 | a cut tile's openness divided by a whole tile's 1024 pixels | stage 5, 7 of 8 | the cut tile's openness halved: (61, 122, 62) |
@@ -1278,7 +1278,7 @@ group a tile, checked by `ValidateDispatch` and `SharedMemoryFits` as the maths 
 Q: No `barrier()` at the end of each step of the tree?
 A: The sums lose their parts: every dot nearly black, (23, 46, 24) on open floor, and the four checks of the dots fail, 4 of 8 (run b17). Undefined behaviour, which this GPU happens to show this way.
 Q: No `barrier()` between writing the values and the tree?
-A: The cut tile's dot comes out (184, 255, 187), 5 of 8 (run b18): undefined behaviour, which this GPU happens to show there.
+A: The cut tile's dot comes out (184, 255, 187), {os|5|6} of 8 (run b18): undefined behaviour, which this GPU happens to show there.
 Q: The strides from 64?
 A: Half of each group's values are never added, the dots half as bright, (61, 122, 62) on open floor, 4 of 8 (run b19).
 Q: An invocation with no pixel inside returns early?

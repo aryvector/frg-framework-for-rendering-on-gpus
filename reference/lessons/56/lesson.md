@@ -159,7 +159,7 @@ stops at stage 4 on that exit code, or on a hazard.
 | b01 | 56 | the groups rounded down, 15 x 15 | stage 5, 1 of 5 | the verdict, the still life, the last column, the last row |
 | b02 | 56 | the shader's board a plane, not a torus | stage 5, 1 of 5 | the verdict, the still life, the last column, the last row |
 | b10 | 56 | no `imageStore` | stage 3 | "The next generation is written as a storage image" |
-| b07 | 48 | both views of layer 0 | stage 5, 0 of 5 | all five, here and in three more runs (a race: Step 15) |
+| b07 | 48 | both views of layer 0 | stage 5, 0 of 5 | {os|all five, here and in three more runs|all five here, and in two of three more runs; four in the third} (a race: Step 15) |
 | b08 | 48 | `2D_ARRAY` views | stage 4 | validation errors |
 | b03 | 53 | the CPU's board a plane, not a torus | stage 5, 4 of 5 | the verdict |
 | b04 | 53 | the CPU one generation short | stage 5, 4 of 5 | the verdict |
@@ -555,7 +555,7 @@ the picture, 121 by 121 `R8G8B8A8_UNORM`. A target under 484 pixels either way, 
 
 @byhand
 Q: Both views made of layer 0. What happens to the board?
-A: Each dispatch reads cells that other invocations of it are overwriting: a race, and the board is not Life. The frame is red, 6432 cells differ, and all five checks fail (run b07). Three more runs gave 6540, 6644 and 6517 cells, and failed all five too (`renders/race.out`): a race gives another board each time.
+A: Each dispatch reads cells that other invocations of it are overwriting: a race, and the board is not Life. The frame is red, {os|6432|6467} cells differ, and all five checks fail (run b07). Three more runs gave {os|6540, 6644 and 6517 cells, and failed all five too|6643, 6685 and 6525 cells; the first two failed all five too, the third four} (`renders/race.out`): a race gives another board each time.
 Q: Both views made `VK_IMAGE_VIEW_TYPE_2D_ARRAY` of one [[layer]]. `ImageViewProblems` finds nothing. Who does?
 A: The layer 1.4.357, at each dispatch, for each view: "vkCmdDispatch(): the storage image descriptor [VkDescriptorSet 0x130000000013, Set 0, Binding 0, Index 0, variable "now"] VkImageViewType is VK_IMAGE_VIEW_TYPE_2D_ARRAY but the OpTypeImage has (Dim = 2D) and (Arrayed = 0)." (`VUID-vkCmdDispatch-viewType-07752`): the shader declares `uimage2D`. Its tenth report says it is the last, the layer's default limit for one message. FRG's messenger lets each dispatch go on: the log's check finds 0 cells differ, and stage 4 fails on the count of errors, 10 (run b08).
 Q: Why keep the builder's description in a member?

@@ -135,7 +135,7 @@ are this one draw's (`std::mt19937`, seed 49, in `renders/measure49.cpp`):
 @terminal renders/make.out 19-33
 
 For R8_UNORM and R8_SNORM the GPU and `FloatToUnorm` or `FloatToSnorm` (Step 9) agree on every one; for R16_UNORM on
-all but 1, a step apart. For both UNORM formats one rule gives every byte the GPU wrote: the product worked in `float`,
+{os|all but 1, a step apart|all but 3, each a step apart}. For both UNORM formats one rule gives every byte the GPU wrote: the product worked in `float`,
 then rounded to the nearest, a tie to the even number. This lesson's rule works in `double` and rounds a half up. Both
 are allowed. At the floats nearest each half step of R8_UNORM, the `float` product is exactly k + 0.5, a tie, and the
 two rules take different sides: they agree on 128 of the 255.

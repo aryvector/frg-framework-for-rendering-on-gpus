@@ -1,0 +1,119 @@
+1. What the course's GPU offers of dynamic state
+    Vulkan 1.4: extended dynamic state 1 and 2 are core
+    extendedDynamicState 1; extendedDynamicState2 1, LogicOp 1, PatchControlPoints 1
+    extendedDynamicState3: PolygonMode 1, DepthClampEnable 1, ColorBlendEnable 1,
+      ColorWriteMask 1, RasterizationSamples 1, SampleLocationsEnable 1
+    dynamicPrimitiveTopologyUnrestricted 1
+2. Triangle A, its corners one way, and B, the other way: one pipeline with cull mode
+   and front face dynamic, each set before the draws
+  cull NONE, front CCW
+    pixels: A 200, B 200
+    the layer: nothing
+  cull NONE, front CW
+    pixels: A 200, B 200
+    the layer: nothing
+  cull BACK, front CCW
+    pixels: A 0, B 200
+    the layer: nothing
+  cull BACK, front CW
+    pixels: A 200, B 0
+    the layer: nothing
+  cull BACK, front CCW, x mirrored
+    pixels: A 200, B 0
+    the layer: nothing
+  cull BACK, front CW, x mirrored
+    pixels: A 0, B 200
+    the layer: nothing
+3. The same four unmirrored ways with four static pipelines, one for each
+  static cull NONE, front CCW
+    pixels: A 200, B 200
+    the layer: nothing
+  static cull NONE, front CW
+    pixels: A 200, B 200
+    the layer: nothing
+  static cull BACK, front CCW
+    pixels: A 0, B 200
+    the layer: nothing
+  static cull BACK, front CW
+    pixels: A 200, B 0
+    the layer: nothing
+    pipelines made: 4 static, against 1 with the two states dynamic
+4. A static pipeline (BACK, front CCW) given vkCmdSetCullMode(NONE) before its draws
+  static cull BACK, then NONE set
+    the layer: VUID-vkCmdDraw-None-08608
+    pixels: A 200, B 200
+    the layer's errors in all: 2
+  the same, the messenger returning VK_TRUE as the tests' does
+    the layer: VUID-vkCmdDraw-None-08608
+    pixels: A 0, B 0
+    the layer's errors in all: 2
+5. When dynamic state is missing: recorded, never submitted
+  the dynamic pipeline drawn with neither state set
+    the layer: VUID-vkCmdDraw-None-07840
+  six states dynamic, none set
+    the layer: VUID-vkCmdDraw-None-07840
+    the layer: VUID-vkCmdDraw-None-07843
+    the layer: VUID-vkCmdDraw-None-07842
+    the layer: VUID-vkCmdDraw-primitiveTopology-10748
+    the layer's errors in all: 4
+  the cull mode set to BACK, the front face not
+    the layer: VUID-vkCmdDraw-None-07841
+  the cull mode set to NONE, the front face not
+    the layer: nothing
+  six dynamic: cull mode NONE, topology and depth test on set; depth write, compare op not
+    the layer: VUID-vkCmdDraw-None-07845
+    the layer: VUID-vkCmdDraw-None-07844
+    the layer's errors in all: 2
+  the viewport and the scissor, dynamic in every pipeline here, not set
+    the layer: VUID-vkCmdDraw-None-07831
+    the layer: VUID-vkCmdDraw-None-07832
+    the layer's errors in all: 2
+  both set before the dynamic pipeline is bound
+    the layer: nothing
+  both set, a static pipeline bound and drawn, the dynamic one bound again
+    the layer: VUID-vkCmdDraw-None-07840
+  the same, with only the cull mode set again
+    the layer: VUID-vkCmdDraw-None-07841
+  both set in one command buffer, drawn in the next
+    the layer: VUID-vkCmdDraw-None-07840
+6. A triangle-list pipeline with its topology dynamic, drawn as LINE_LIST, 3 vertices
+  with VK_EXT_extended_dynamic_state3, set to TRIANGLE_LIST
+    pixels: A 200
+    the layer: nothing
+  with VK_EXT_extended_dynamic_state3, set to LINE_LIST
+    pixels: A 20
+    the layer: nothing
+  without it, set to TRIANGLE_LIST
+    pixels: A 200
+    the layer: nothing
+  without it, set to LINE_LIST
+    the layer: VUID-vkCmdDraw-dynamicPrimitiveTopologyUnrestricted-07500
+    pixels: A 20
+  without it, set to LINE_LIST, the messenger returning VK_TRUE as the tests' does
+    the layer: VUID-vkCmdDraw-dynamicPrimitiveTopologyUnrestricted-07500
+    pixels: A 0
+7. The polygon mode dynamic (VK_EXT_extended_dynamic_state3): FILL, then LINE
+  FILL
+    pixels: A 200, B 0
+    the layer: nothing
+  LINE
+    pixels: A 76, B 0
+    the layer: nothing
+8. The depth test dynamic: A near (0.2), then B far (0.8) over it, both at the centre
+  depth test on
+    pixels: A 200, B 0
+    the layer: nothing
+  depth test off
+    pixels: A 0, B 200
+    the layer: nothing
+9. The depth write and the compare op dynamic, the depth test on: A (0.5), then B
+   farther (0.8) at the same place
+  write on, LESS for both
+    pixels: A 200, B 0
+    the layer: nothing
+  write off, LESS for both
+    pixels: A 0, B 200
+    the layer: nothing
+  write on, ALWAYS for A, then GREATER for B
+    pixels: A 0, B 200
+    the layer: nothing

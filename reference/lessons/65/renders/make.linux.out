@@ -1,0 +1,38 @@
+two 16 x 16 RGBA8 images, A and B, bound at offset 0 of one memory block:
+    their sizes: 1024 and 1024 bytes
+    the layer: nothing
+A's life, then B's: A cleared red and read, then B cleared blue and read:
+    the layer: nothing
+    A, read at the end of its life:              rgba(255, 0, 0, 255)
+    B, read at the end of its life:              rgba(0, 0, 255, 255)
+    A, read again after B was written:           rgba(0, 0, 255, 255)
+A and B alive at once: A cleared red, B cleared blue, then each read:
+    the layer: nothing
+    A, which was cleared red:                    rgba(0, 0, 255, 255)
+    B, which was cleared blue:                   rgba(0, 0, 255, 255)
+one pass that reads A and writes B, B being A moved down a row (A's row r: 16r + 15):
+    the layer: nothing
+    B's row 1, which should be A's row 0, 15:    rgba(15, 0, 0, 255)
+    B's row 8, which should be A's row 7, 127:   rgba(127, 0, 0, 255)
+    B's row 15, which should be A's row 14, 239: rgba(239, 0, 0, 255)
+the synchronization check at work: A cleared, then copied out, with no barrier:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE
+each pass, and the passes it depends on:
+    shadow    nothing
+    gbuffer   nothing
+    ao        gbuffer
+    lighting  shadow, gbuffer, ao
+    debug     gbuffer
+    tonemap   lighting
+TopologicalOrder: gbuffer, debug, ao, shadow, lighting, tonemap; OrderIsValid: yes
+the order as declared, OrderIsValid: yes
+lighting before ao, OrderIsValid: no
+PassesNeeded for final: shadow, gbuffer, ao, lighting, tonemap; not needed: debug
+over the needed passes, in declared order, each resource's life and slot:
+    shadow map  positions 0 to 3   slot 0
+    albedo      positions 1 to 3   slot 1
+    depth       positions 1 to 2   slot 2
+    ao          positions 2 to 3   slot 3
+    lit         positions 3 to 4   slot 2
+    debug view  touched by no needed pass: no slot
+    final       positions 4 to 4   slot 0

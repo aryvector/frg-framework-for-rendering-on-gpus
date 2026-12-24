@@ -104,7 +104,7 @@ for 2.8 per cent of rotations.
 
 With a least distance, `tmin`, of 0, an occlusion ray can count the [[surface]] it starts on as a hit. The hit point is
 the camera ray's eye plus its direction times the distance, on the [[surface]] to within a rounding. The triangle under
-it is at distance 0. Open floor turned speckled, the arrow too, and the mean fell from 0.563 to 0.533. The layer
+it is at distance 0. Open floor turned speckled, the arrow too, and the mean fell from 0.563 to {os|0.533|0.464 (the figure has the Windows recording's 0.533)}. The layer
 reported nothing (case 4): a ray that finds the [[surface]] it starts on is legal.
 
 ## Step 4 · Measured: three more choices {background}
@@ -213,7 +213,7 @@ The lesson is the one each mistake belongs to: this lesson's (126), or an older 
 | a38 | 58 | 14 | no barrier between the reduction and the picture | passes, 9 of 9 | none |
 | b01 | 126 | 20 | the query towards the lamp never walked | stage 5, 6 of 8 | every texel lit: no shadows |
 | b02 | 126 | 20 | the ray towards the lamp started where the downward ray did | stage 5, 6 of 8 | every texel lit: no shadows |
-| b03 | 126 | 20 | the ray towards the lamp with tmin 0 | stage 5, 4 of 8 | lit ground shadowed in patches |
+| b03 | 126 | 20 | the ray towards the lamp with tmin 0 | stage 5, {os|4|3} of 8 | lit ground shadowed in patches |
 | b04 | 126 | 20 | the ray towards the lamp going on past it, to 100 | stage 5, 7 of 8 | two hillsides that face the lamp in shadow |
 | b05 | 126 | 17 | the direction towards the lamp not normalised | stage 5, 4 of 8 | the shading wrong: the cosine times the distance |
 | b06 | 126 | 17 | the normal's cross product the other way round: it points down | stage 5, 4 of 8 | every slope faces away from the lamp |
@@ -1005,7 +1005,7 @@ A: Those rays start inside the hills, find no ground, and the hilltops come out 
 Q: The cross product the other way round?
 A: The normal points down, every texel faces away from the lamp, and the lit ground darkens: 4 of 8 (run b06).
 Q: The direction towards the lamp not normalised?
-A: The dot product is the cosine times the distance to the lamp, and the shading is wrong: 4 of 8 (run b05). The same change reaches Step 20's ray, whose direction is then not of length 1 either: the count [[moves]] from 61,144 to 61,149.
+A: The dot product is the cosine times the distance to the lamp, and the shading is wrong: 4 of 8 (run b05). The same change reaches Step 20's ray, whose direction is then not of length 1 either: the count [[moves]] from {os|61,144 to 61,149|61,142 to 61,146}.
 Q: The texel's place from its corner, not its centre? The downward query's distance read without the test for a hit?
 A: All five stages pass on both: half a texel [[moves]] nothing a check reads past its tolerance (run b24), and the map lies inside the terrain, so there is always ground (run b10). Checked only by reading.
 Q: No `rayQueryProceedEXT` at all? `#version 450`?
@@ -1108,11 +1108,11 @@ after the last frame's fence, `Cleanup` invalidates and reads it ([Lesson 16](le
 
 @byhand
 Q: The map's groups rounded down, 52 by 31?
-A: Columns 416 to 419 and rows 248 to 251 are never written and show whatever the map's memory held. "The last columns are traced" and "The last rows are traced" fail, and the count is short, 59,869 (run b20; Step 6 shows it).
+A: Columns 416 to 419 and rows 248 to 251 are never written and show whatever the map's memory held. "The last columns are traced" and "The last rows are traced" fail, and the count is short, {os|59,869|59,866} (run b20; Step 6 shows it).
 Q: The groups worked out for 16 by 16?
 A: A quarter of the map is written: 2 of 8 (run b23).
 Q: No test of the map's size in the shader?
-A: The picture is the same, since a store outside an image has no effect. But 1,330 invocations past the edge see the lamp and are counted, 62,474 in all, and the bar is filled through x = 247: "empty after it" fails (run b21).
+A: The picture is the same, since a store outside an image has no effect. But 1,330 invocations past the edge see the lamp and are counted, {os|62,474|62,472} in all, and the bar is filled through x = 247: "empty after it" fails (run b21).
 Q: The count never cleared? No barrier after the clear?
 A: The first: by the second frame the count is twice the lit texels, and the bar runs the whole width (run b17). The second: stage 4 stops on "READ_AFTER_WRITE hazard detected" (run b18).
 Q: The lamp pushed as (x, z, height)?
@@ -1183,11 +1183,11 @@ The difference's y over the reach.
 @end
 
 @question 242 0
-**The bar.** Once shadows are in, the log reads `lit: 61144 of 105840 texels`. Through which x is the bar filled?
+**The bar.** Once shadows are in, the log reads {os|`lit: 61144 of 105840 texels`|`lit: 61142 of 105840 texels`}. Through which x is the bar filled?
 @hint
 Filled where x + 0.5 is below the share times 420.
 @worked
-61144 / 105840 = 0.5777; times 420 is 242.6. x + 0.5 < 242.6 holds up to x = 242. The checks read x = 239, filled,
+{os|61144|61142} / 105840 = 0.5777; times 420 is 242.6. x + 0.5 < 242.6 holds up to x = 242. The checks read x = 239, filled,
 and x = 247, empty.
 @end
 
@@ -1202,7 +1202,7 @@ and x = 247, empty.
 
 @byhand
 Q: Least distance 0?
-A: Rays find the ground they leave, and lit ground turns shadowed in patches: the count falls to 30,574, 4 of 8 (run b03).
+A: Rays find the ground they leave, and lit ground turns shadowed in patches: the count falls to {os|30,574, 4|31,566, 3} of 8 (run b03).
 Q: Greatest distance 100?
 A: The hillside that faces the lamp comes out shadowed. Past the lamp, texel (131, 101)'s ray meets the ground at (1.27, 0.82, 0.78), on the hill whose top is at (1.5, 0.8), 2.84 from its start (`renders/b04where.out`). "A hillside facing the lamp sees it, past nothing" fails: 7 of 8 (run b04; Step 6 shows it).
 Q: The query never walked? Started from (x, 10, z), above the texel, where the downward ray did?
@@ -1218,7 +1218,7 @@ Which committed type means "nothing in the way"?
 
 @mine
 
-@seen The hills cast long shadows away from the lamp, and the log ends `lit: 61144 of 105840 texels` (`renders/steplogs.out`).
+@seen The hills cast long shadows away from the lamp, and the log ends {os|`lit: 61144 of 105840 texels`|`lit: 61142 of 105840 texels`} (`renders/steplogs.out`).
 
 # Run it
 

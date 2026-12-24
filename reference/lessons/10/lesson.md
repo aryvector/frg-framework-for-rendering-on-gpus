@@ -327,7 +327,7 @@ So `SetEnvironment("FRG_FRAMES")` on `--frames` would let a test machine set `FR
 person at the keyboard still overrides it.
 
 @details Deeper: Windows hands argv over in the ANSI code page
-`argv` arrives in Windows' ANSI code page, not UTF-8: on this machine code page 1252, whatever the console's is
+{os||On Linux `argv` holds the bytes the shell passed, none changed: `é.png` and `日本.png` from a UTF-8 terminal arrive whole, in UTF-8 (`C3 A9 2E 70 6E 67` for the first). A program for both systems must handle Windows too:} `argv` arrives in Windows' ANSI code page, not UTF-8: on this machine code page 1252, whatever the console's is
 (`chcp 65001` changes nothing). Started with `é.png` and `日本.png`, a program's `argv` holds the bytes
 `E9 2E 70 6E 67`, `é` as one byte where UTF-8 has two, and `3F 3F 2E 70 6E 67`, `??.png`. Characters outside the
 code page are lost before the parser sees them (`renders/claims.out`). `Arguments.hpp`'s first comment says what to
@@ -354,9 +354,9 @@ and the desired version, patch numbers left out (Lesson 05, Step 1). On this cou
 the desired version 1.4, so the instance gets 1.4.
 
 **Names.** The extensions and layers to switch on, planned with Lesson 05's `PlanExtensions` and `PlanLayers` against
-what is on offer. A layer can bring extensions of its own. Here the loader offers 15 instance extensions and 9 layers,
+what is on offer. A layer can bring extensions of its own. Here the loader offers {os|15|19} instance extensions and {os|9 layers|1 layer},
 and the validation layer offers 4 extensions, among them `VK_EXT_validation_features`, which is not among the loader's
-15.
+{os|15|19}.
 
 **Validation, if it can be had.** With validation asked for, two optional names join the lists: the layer
 `VK_LAYER_KHRONOS_validation` and the extension `VK_EXT_debug_utils`. Optional, because an app must still run on a
@@ -459,15 +459,16 @@ what it holds. Where an assertion is expected, a handler records it and returns 
 
 Every trace was run on this course's machine, and "here" on this page means that machine:
 
-- Windows 11, MSVC 19.51 (Visual Studio 2026);
-- the Vulkan SDK 1.4.357's loader and validation layer;
+- {os|Windows 11, MSVC 19.51 (Visual Studio 2026)|Linux (CachyOS), GCC 16.2};
+- {os|the Vulkan SDK 1.4.357's loader and validation layer|the Vulkan loader and validation layer 1.4.370};
 - FRG's own messenger (which answers `VK_FALSE`);
 - one GPU, *lavapipe*.
 
 Lavapipe is Mesa's software Vulkan driver: it draws on the CPU, through the LLVM compiler, so it calls itself
 `llvmpipe (LLVM 21.1.7, 256 bits)`, reports the type "CPU", and speaks Vulkan 1.4.318. The layers other programs
-install for themselves (a GPU maker's, a screen recorder's) were hidden from the loader, so the layers it lists are
-the SDK's nine. No real GPU was checked: on yours, the names, counts and sizes will differ.
+install for themselves (a GPU maker's, a screen recorder's) were hidden from the loader, so {os|the layers it lists are
+the SDK's nine|the only layer it lists is
+the validation layer}. No real GPU was checked: on yours, the names, counts and sizes will differ.
 
 ## Step 12 · Asking what a Result holds {quick sim=12} `bool HasValue() const noexcept;   explicit operator bool() const noexcept;`
 
@@ -500,8 +501,7 @@ A: Yes. It asks whether a value is held, not what the value is.
 **Also required.** All four in `Result.hpp`, below `// YOUR IMPLEMENTATION GOES HERE.`: a template's bodies must be
 seen by every file that uses it (Lesson 01, Step 4). `Result<void>` is a full specialisation, an ordinary class, so
 its two start with `inline`, not a template line. Without it, every `.cpp` that includes the header defines them
-again, and the link fails. The MSVC linker (link.exe 14.51) says `error LNK2005` (`already defined in a.obj`), then
-`fatal error LNK1169: one or more multiply defined symbols found` (`renders/claims.out`). `noexcept` again on all
+again, and the link fails. {os|The MSVC linker (link.exe 14.51) says `error LNK2005` (`already defined in a.obj`), then `fatal error LNK1169: one or more multiply defined symbols found` (`renders/claims.out`).|The linker says `multiple definition of`, the function's name, and `first defined here`.} `noexcept` again on all
 four, as declared; `explicit` not again, which MSVC 19.51 refuses outside the class (error C2178,
 `'operator bool' cannot be declared with 'explicit' specifier`).
 
@@ -561,7 +561,7 @@ reference to it, so that it can be moved out. Asking for the one that is not hel
 
 @byhand
 Q: `bad` holds an `Error`. What does `bad.Value()` do?
-A: `std::get` throws `std::bad_variant_access`, and nothing in FRG catches it. A program built by MSVC 19.51 ends there, printing nothing, with the exit code 0xC0000409; under TestEngine the test library catches it and reports that test failed, `THREW exception: "bad variant access"` (`renders/claims.out`). Check `HasValue()` first.
+A: `std::get` throws `std::bad_variant_access`, and nothing in FRG catches it. {os|A program built by MSVC 19.51 ends there, printing nothing, with the exit code 0xC0000409|A program built by GCC ends there, printing `terminate called after throwing an instance of 'std::bad_variant_access'`, with the exit code 134}; under TestEngine the test library catches it and reports that test failed, `THREW exception: "bad variant access"` (`renders/claims.out`). Check `HasValue()` first.
 Q: Why does `MoveOnly taken = std::move(m).Value();` compile, when `MoveOnly` cannot be copied?
 A: `std::move(m)` picks the `&&` version, which returns `MoveOnly&&`, and the move constructor takes that. The `const &` one could only give a copy.
 Q: Inside the `&&` version, what does `std::get<T>(storage_)` return, and can it be the return value?
@@ -1066,8 +1066,7 @@ and `validate` is `AddFlag("validate", "Validation").SetEnvironment("FRG_TEST_VA
 | `FRG_TEST_VALIDATE=1` | nothing; then `--no-validate` | `validate` on; then off |
 | `FRG_TEST_VALIDATE=maybe` | nothing | `$FRG_TEST_VALIDATE expects true or false, got "maybe"` |
 
-A variable is set but empty only when a parent process hands it down so: a Command Prompt's `set FRG_TEST_FRAMES=`
-removes it, and so does `_putenv_s` with `""`, which the tests set their variables with (`renders/claims.out`). So no
+{os|A variable is set but empty only when a parent process hands it down so: a Command Prompt's `set FRG_TEST_FRAMES=` removes it, and so does `_putenv_s` with `""`, which the tests set their variables with (`renders/claims.out`).|A variable is easily set but empty in a Linux shell: `FRG_TEST_FRAMES= ./program` starts the program so. The tests never do: they remove a variable with `unsetenv`, as Windows removes one that is set to nothing.} So no
 test holds the empty row: a version that reads an empty variable as a value passes every test (`renders/mutations.out`,
 "environment: set but empty read as a value"), and only this row holds it.
 
@@ -1245,6 +1244,10 @@ std::vector<std::string> own = EnumerateInstanceExtensions("VK_LAYER_KHRONOS_val
                                                                     //    them, which loaders does not hold
 ```
 
+@linux
+On Linux, `loaders` holds 19 names here, and `layers` one: `VK_LAYER_KHRONOS_validation`.
+@end
+
 **The contract.** Every name, in Vulkan's order, from the first `count` entries the second call filled. The layer's
 name, or null for the loader, goes to both calls. When Vulkan cannot answer, the list is empty.
 
@@ -1275,7 +1278,7 @@ for the instance, `MessengerDeleter` for the messenger. The file also gets its l
 
 The layer calls the callback directly, through a function pointer, so it is a plain function that captures nothing.
 A *calling convention* is the agreement between a caller and a function on how arguments and the result are passed;
-Vulkan names its own with two macros, so the callback is declared `VKAPI_ATTR VkBool32 VKAPI_CALL`. On Windows
+Vulkan names its own with two macros, so the callback is declared `VKAPI_ATTR VkBool32 VKAPI_CALL`. {os||On Linux both macros are empty, and written all the same: the same line then compiles on Windows.} On Windows
 `VKAPI_ATTR` is empty and `VKAPI_CALL` is `__stdcall` (`vk_platform.h`). Built for 64 bits, as here, a callback declared
 without the macros compiles too; built for 32 bits, MSVC 19.51 refuses it (error C2440, `cannot convert from 'VkBool32
 (__cdecl *)(...)' to 'PFN_vkDebugUtilsMessengerCallbackEXT'`, `renders/claims.out`).
@@ -1308,7 +1311,7 @@ error: the messenger is gone before its instance.
 Q: The callback is handed data whose `pMessage` is null. What does it pass on?
 A: `""`. The registry marks `pMessage` optional (`vk.xml`, 1.4.357), and a null pointer handed on as text would crash.
 Q: `InstanceDeleter` needs only the handle. Why does `MessengerDeleter` carry its instance, `owner`?
-A: `vkDestroyDebugUtilsMessengerEXT` belongs to an extension: it is asked for by name from that instance, with `vkGetInstanceProcAddr(owner, ...)`, and called with it. This machine's loader, `vulkan-1.dll`, exports neither messenger function (`renders/make.out`).
+A: `vkDestroyDebugUtilsMessengerEXT` belongs to an extension: it is asked for by name from that instance, with `vkGetInstanceProcAddr(owner, ...)`, and called with it. This machine's loader, {os|`vulkan-1.dll`|`libvulkan.so.1`}, exports neither messenger function (`renders/make.out`).
 Q: An empty `UniqueHandle` holds a default-made `MessengerDeleter`. What must its call do?
 A: Nothing: there is no handle and no owner. A null instance is not a valid one to destroy a messenger of.
 
@@ -1459,6 +1462,10 @@ DeviceDescription d = DescribePhysicalDevice(gpu, VK_NULL_HANDLE);      // no su
 // d.extensions:        156 names
 // d.queueFamilies:     one, with graphics, compute and transfer, 1 queue, and present false
 ```
+
+@linux
+On Linux, `d.extensions` holds 185 names here, and the one queue family has 2 queues.
+@end
 
 **The contract.** Each field is one answer of four Vulkan queries (the properties, the memory, the extensions, the
 queue families), in FRG's words. Present is `false` when there is no surface.
@@ -2073,7 +2080,7 @@ feature off (`renders/mutations.out`, "37 apply").
 
 @byhand
 Q: `AddExtensionStruct` keeps only the structures' addresses, and `Build` reads them later. Where must the structures live?
-A: In the set itself (the member `structures_`), which must outlive the builder's `Build`. Structures that die when `ApplyTo` returns are read after they are freed. Here that passed every test, in five runs of five. `TestEngine.bat 10 sanitize` builds the tests with AddressSanitizer, which checks every memory access as the program runs: it stops this one at `heap-use-after-free` in `Device::Create` (`renders/mutations-apply.out`).
+A: In the set itself (the member `structures_`), which must outlive the builder's `Build`. Structures that die when `ApplyTo` returns are read after they are freed. {os|Here that passed every test, in five runs of five.|Here one test fails: "ApplyTo enables what was asked and the GPU has; a GPU lacking a requirement is refused" (`renders/mutations.out`). On Windows it passed every test, in five runs of five, so do not count on a test to catch it.} `TestEngine.bat 10 sanitize` builds the tests with AddressSanitizer, which checks every memory access as the program runs: it stops this one at `heap-use-after-free` in `Device::Create` (`renders/mutations-apply.out`).
 Q: Why must `IsEnabled` match the structure type and the offset both?
 A: Many features share a structure: `wideLines`, never asked for, lives in the same one as `robustBufferAccess`.
 Q: An optional extension the GPU has: required or optional, to the builder?

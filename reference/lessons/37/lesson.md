@@ -75,7 +75,7 @@ which is not in your copy; its output is `renders/make.out`.
 
 @figure shared_data
 
-With one buffer, 15 frames of 16 read the number of the frame after them: by the time the GPU ran frame k's copy, the
+With one buffer, {os|15|14} frames of 16 read the number of the frame after them: by the time the GPU ran frame k's copy, the
 CPU had already written k + 1 over it. Frame 1's wait was on slot 1's fence, which says nothing about frame 0 in slot 0.
 With a buffer per slot, frame k + 2 writes the buffer frame k read only after slot k mod 2's fence. Frame k signalled
 that fence when it was done: every frame read its own number.
@@ -126,15 +126,16 @@ clears; three runs of 30 frames each, with 1, 2 and 3 slots:
 
 @terminal renders/make.out 27-32
 
-The mean wait counts every frame but the first in its slot. One slot: the CPU waited about 3 ms a frame for the frame
-before it to be drawn, and a frame took about 11 ms, the CPU's work and the GPU's one after the other. Two slots: no
+The mean wait counts every frame but the first in its slot. One slot: the CPU waited about {os|3 ms|0.7 ms} a frame for the frame
+before it to be drawn, and a frame took about {os|11 ms|9 ms}, the CPU's work and the GPU's one after the other. Two slots: no
 wait, and about 8 ms a frame, the CPU's 8 ms alone, because the GPU draws while the CPU works. Three slots: no faster;
-the CPU was already the only thing a frame waited for. Then 2 ms of CPU work and 40 clears, so the GPU is the
-slower:
+the CPU was already the only thing a frame waited for. Then 2 ms of CPU work and 40 clears, {os|so the GPU is the
+slower|more work
+for the GPU and less for the CPU}:
 
 @terminal renders/make.out 33-38
 
-Now the CPU waits with any number of slots, and no number of slots makes a frame much faster than the GPU's own work.
+{os|Now the CPU waits with any number of slots, and no number of slots makes a frame much faster than the GPU's own work.|With one slot the CPU waited 1.5 ms a frame, and a frame took about 3.5 ms: this GPU does the 40 clears in less than the CPU's 2 ms, so the CPU is still the slower. A second slot took most of the wait away and a third all of it, down to 2.1 ms a frame. On Windows the clears took about 8 ms: the CPU waited with any number of slots, and no number made a frame much faster than the GPU's own work.}
 What each slot more does is let the CPU run one frame further ahead, so what is shown is one frame older. That is why
 two is the usual choice, and why the wait is worth recording (Step 10). With two slots, a mean wait near 0 says the
 CPU is the slower and more slots would not help. A large one says the GPU is.
@@ -143,16 +144,17 @@ The framework of Steps 11 to 21 runs one frame in flight unless the app asks for
 (Step 19 says why).
 
 @details Deeper: why there are no swapchain timings here, and what of the window path runs
-A frame loop through a swapchain needs a surface, and the runs on this page make none. This machine's Vulkan offers
-the surface of a Windows window (Lesson 36's tests open one), and not `VK_EXT_headless_surface`. That extension's
+A frame loop through a swapchain needs a surface, and {os|the runs|the timed runs} on this page make none. This machine's Vulkan offers
+{os|the surface of a Windows window (Lesson 36's tests open one), and not `VK_EXT_headless_surface`|`VK_EXT_headless_surface`, which Lesson 36's tests use}. That extension's
 surface belongs to no window and shows nothing; it is made to run the window path without a display:
 
 @terminal renders/make.out 49-50
 
 The framework's own window comes from GLFW, which `TestEngine.bat` leaves out. So does `RunApps.bat`, the script that
 builds and runs the apps from Lesson 56 on, unless asked: `RunApps.bat NNx window`, where NNx is an app such as 56a
-(Step 14). So no run on this page has a window: each run of the window path here is a refusal, and the rest of it is
-checked only by reading it. With a window, the present can add its own wait; that is not measured here.
+(Step 14). So no run on this page has a window{os|: each run of the window path here is a refusal, and the rest of it is
+checked only by reading it.|. The window path itself
+runs on the headless surface, in this lesson's test of it (Step 7).} With a window, the present can add its own wait; that is not measured here.
 @end
 
 ## Step 5 · Two counts, two rings {background}
@@ -264,10 +266,12 @@ written out, each in a folder of its own. Where a trace's lines belong inside an
 (Steps 12, 13 and 16), they run in a Probe: an app like Clear whose `Setup` and `ExecuteIteration` are the trace's
 lines. It calls itself `app`.
 
-Run `TestEngine.bat 37` before writing anything. Each test but three waits for a function not written yet. Two of the
-three, `CaptureToRgba8`'s and the capture names', test given code (`Framework/Capture.hpp` and `Framework/App.hpp`).
-The third tests the window path (Step 4's box). It looks for `VK_EXT_headless_surface` first and, not finding it,
-returns, which counts as a pass (Test37Framework.cpp). The list at the end names every function the tests need, by the
+Run `TestEngine.bat 37` before writing anything. Each test but {os|three|two} waits for a function not written yet. {os|Two of the
+three|The
+two}, `CaptureToRgba8`'s and the capture names', test given code (`Framework/Capture.hpp` and `Framework/App.hpp`).
+{os|The third tests the window path (Step 4's box). It looks for `VK_EXT_headless_surface` first and, not finding it,
+returns, which counts as a pass (Test37Framework.cpp).|The test of the window path (Step 4's box) looks for `VK_EXT_headless_surface` first. It finds it
+here, so it waits like the others (Test37Framework.cpp).} The list at the end names every function the tests need, by the
 file it goes in:
 
 @terminal sim/step-0.txt 58-101
@@ -618,7 +622,7 @@ Further cases:
 
 | The run | Gives |
 |---|---|
-| `--headless_surface` | 1: the instance cannot have `VK_EXT_headless_surface` here, so `Build` fails |
+| `--headless_surface` | {os|1: the instance cannot have `VK_EXT_headless_surface` here, so `Build` fails|0: the instance has `VK_EXT_headless_surface` here, and the frames go through a swapchain} |
 | no option | no surface: offscreen |
 
 @byhand
@@ -632,7 +636,7 @@ A: The swapchain is a device extension: Step 15 must choose a GPU that has it, a
 **Also required:** `vkCreateHeadlessSurfaceEXT` is an extension's command, so `MakeSurface` looks it up with
 `vkGetInstanceProcAddr` and checks for null as well as a failed call (`NotSupported`, "vkCreateHeadlessSurfaceEXT
 failed"). A window's surface comes from `glfwCreateWindowSurface`. Either way `Surface::Adopt` (Lesson 36, Step 14)
-takes it over. The window path is compiled, and checked only by reading it (Step 4's box). Every line that names GLFW
+takes it over. {os|The window path is compiled, and checked only by reading it (Step 4's box).|The window path runs on the headless surface, in this lesson's test of it (Step 4's box); a real window is checked only by reading.} Every line that names GLFW
 sits inside `#if defined(FRG_HAS_GLFW)`.
 
 **Write** both in `App.cpp`. The detail of the refused window is exactly: "this build has no window support: it was
@@ -767,7 +771,7 @@ A: Yes: the frames-in-flight test checks that the slots' targets are three diffe
 it: checked only by reading it. The fences' names end " slot k" when there is more than one. With a surface, the
 swapchain's usage adds transfer source and destination, and its `TargetImage` also holds the colour attachment bit,
 which `SwapchainBuilder` adds itself. The table's first two rows are traced (an offscreen target's `Usage()` is those
-five bits); the surface's semaphores, and the swapchain's usage, are checked only by reading them (Step 4's box).
+five bits); the surface's semaphores, and the swapchain's usage, {os|are checked only by reading them|run in the window path's test} (Step 4's box).
 
 **Write** the three in `App.cpp`.
 
@@ -1059,8 +1063,9 @@ and writes no picture. The folder, emptied before the run, holds only the log an
 
 @terminal renders/app.out 141-164
 
-The layer files this layout check under a draw's rule, `VUID-vkCmdDraw-None-09600`, although the command is a copy, as
-it does for a clear (Lesson 26, Step 5).
+{os|The layer files this layout check under a draw's rule, `VUID-vkCmdDraw-None-09600`, although the command is a copy, as
+it does for a clear|The layer files this layout check under the copy's own rule, `VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189`, as
+it does a clear under the clear's} (Lesson 26, Step 5).
 
 @byhand
 Q: Why does the app get destroyed before the count?

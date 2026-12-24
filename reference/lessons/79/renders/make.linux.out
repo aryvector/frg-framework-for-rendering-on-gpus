@@ -1,0 +1,78 @@
+1. what the GPU says it can share:
+    AMD Radeon RX 9070 XT (RADV GFX1201)
+    deviceUUID 00000000030000000000000000000000
+    driverUUID 414d442d4d4553412d44525600000000
+    a storage buffer, OPAQUE_WIN32: none
+    a storage buffer, OPAQUE_WIN32_KMT: none
+    a storage buffer, OPAQUE_FD: exportable importable
+    a storage buffer, DMA_BUF: exportable importable
+    a binary semaphore, OPAQUE_WIN32: none
+    a binary semaphore, OPAQUE_WIN32_KMT: none
+    a binary semaphore, D3D12_FENCE: none
+    a binary semaphore, OPAQUE_FD: exportable importable
+    a binary semaphore, SYNC_FD: exportable importable
+    a timeline semaphore, OPAQUE_WIN32: none
+    a timeline semaphore, OPAQUE_WIN32_KMT: none
+    a timeline semaphore, D3D12_FENCE: none
+    a timeline semaphore, OPAQUE_FD: exportable importable
+    a timeline semaphore, SYNC_FD: none
+    a fence, OPAQUE_WIN32: none
+    a fence, OPAQUE_WIN32_KMT: none
+    a fence, OPAQUE_FD: exportable importable
+    a fence, SYNC_FD: exportable importable
+    VK_KHR_external_memory_win32: not listed
+    VK_KHR_external_memory_fd: listed
+    VK_KHR_external_semaphore_win32: not listed
+    VK_KHR_external_semaphore_fd: listed
+    VK_KHR_external_fence_win32: not listed
+    VK_KHR_external_fence_fd: listed
+    on a device made without them: vkGetMemoryWin32HandleKHR null, vkGetMemoryFdKHR null
+    a 1024-byte storage buffer: memoryTypeBits 0x2d of 7 types; the CPU can map: 2 3 5
+    a 1024-byte storage buffer made for OPAQUE_FD: memoryTypeBits 0x2d of 7 types; the CPU can map: 2 3 5
+2. exported by one device, imported by another, in one process:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the handle closed after the import
+    read by the second device's GPU: word 0 1, word 255 256; it then wrote 1000 into word 1
+    word 1, read by the first device's GPU: 1000
+    the layer: nothing
+imports that break a rule, or test one:
+3. half the size:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the import, 512 bytes, memory type 0: VK_SUCCESS
+    the layer: VUID-vkBindBufferMemory-None-10741
+    vkBindBufferMemory of the 1024-byte buffer: VK_SUCCESS
+    (nothing read through it: a read past the memory is undefined)
+4. vkGetMemoryFdPropertiesKHR asked which memory types the handle allows:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the layer: VUID-vkGetMemoryFdPropertiesKHR-handleType-00674
+    vkGetMemoryFdPropertiesKHR VK_ERROR_INVALID_EXTERNAL_HANDLE, memoryTypeBits 0x0
+5. the buffer made without VkExternalMemoryBufferCreateInfo:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the layer: VUID-vkBindBufferMemory-memory-02985
+    vkBindBufferMemory of a buffer made without it: VK_SUCCESS
+6. the handle imported twice:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    the handle after both imports: still open, the caller's
+    read through the second import: word 0 1, word 255 256
+    the layer: nothing
+7. the exporter's buffer and memory freed before the import:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the exporter's buffer destroyed and its memory freed; the handle still open
+    the import, 1024 bytes, memory type 0: VK_SUCCESS
+    read through the import: word 0 1, word 255 256
+    the layer: nothing
+8. a file descriptor that is no memory, an eventfd's, with the exporter's size and type:
+    exported: 1024 bytes, memory type 0, vkGetMemoryFdKHR VK_SUCCESS, a handle given
+    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
+    the event's handle after the failed import: still open, the caller's
+    the layer: nothing
+9. a handle closed before the import, with the exporter's size and type:
+    the import, 1024 bytes, memory type 0: VK_ERROR_INVALID_EXTERNAL_HANDLE
+    the layer: nothing
+10. memory allocated without VkExportMemoryAllocateInfo, exported:
+    the layer: VUID-VkMemoryGetFdInfoKHR-handleType-00671
+    vkGetMemoryFdKHR VK_ERROR_OUT_OF_DEVICE_MEMORY, no handle

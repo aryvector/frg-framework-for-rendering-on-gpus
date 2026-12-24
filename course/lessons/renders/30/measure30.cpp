@@ -260,4 +260,7 @@ TEST_CASE("Lesson 30 measurements")
                 std::printf("== the validation layer: %s %u.%u.%u\n", lp.layerName, VK_API_VERSION_MAJOR(lp.specVersion),
                             VK_API_VERSION_MINOR(lp.specVersion), VK_API_VERSION_PATCH(lp.specVersion));
     }
+    // Ends here, the device not destroyed: after the invalid layout above, Linux's lavapipe crashes in vkDestroyDevice.
+    std::fflush(stdout);
+    std::_Exit(0);
 }

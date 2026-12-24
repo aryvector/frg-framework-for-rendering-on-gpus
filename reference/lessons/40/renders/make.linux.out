@@ -1,0 +1,64 @@
+== the environment: each face one colour (rgb / 255)
+  +X, the right    (0.902, 0.706, 0.471)
+  -X, the left     (0.157, 0.196, 0.275)
+  +Y, above        (0.588, 0.745, 0.941)
+  -Y, below        (0.118, 0.110, 0.098)
+  +Z, behind you   (0.353, 0.431, 0.549)
+  -Z, in front     (0.353, 0.431, 0.549)
+== a surface facing N: the face N points at, and what arrives over the hemisphere / pi
+  N               the face along N           the hemisphere, cosine-weighted
+  +X              (0.902, 0.706, 0.471)      (0.657, 0.583, 0.499)
+  -X              (0.157, 0.196, 0.275)      (0.244, 0.300, 0.390)
+  +Y              (0.588, 0.745, 0.941)      (0.523, 0.610, 0.727)
+  -Y              (0.118, 0.110, 0.098)      (0.262, 0.258, 0.260)
+  +Z              (0.353, 0.431, 0.549)      (0.392, 0.435, 0.503)
+  up, and right   (0.588, 0.745, 0.941)      (0.646, 0.662, 0.691)
+  down, to you    (0.118, 0.110, 0.098)      (0.289, 0.296, 0.316)
+== the same sum with k x k directions, as the shader takes it: the largest error
+  levels of the diffuse, albedo x kEnvironment x average x 255, at the 7 normals above
+   1 x 1  =   1 directions:  74.6
+   2 x 2  =   4 directions:  25.4
+   4 x 4  =  16 directions:  27.4
+   8 x 8  =  64 directions:   7.6
+  16 x 16 = 256 directions:   3.2
+  32 x 32 = 1024 directions:   0.5
+== the pixels the checks read: the right rgb, each wrong model's largest difference
+  pixel        right rgb          face N  N both  R diff  no cos  no 1-F      F0 one col
+  (182, 112)  (198, 119, 87)        57      57      57      15      18      35      52
+  (128,  70)  (139, 105, 108)       21      49      37      10      19      27      24
+  (176, 146)  (161, 93, 69)         49      66      83       7       9       9      35
+== each wrong model at the three pixels, in its channel furthest off (+ too bright)
+  pixel        face N  N both  R diff  no cos  no 1-F      F0 one col
+  (182, 112)     +57     +57     +57     -15     +18     -35     -52
+  (128,  70)     +21     +49     -37     -10     +19     -27     -24
+  (176, 146)     -49     -66     +83      -7      +9      -9     -35
+== 16 x 16 against 32 x 32 directions, on the GPU, whole sphere: largest difference 5
+== lesson40.spec on the right model, and on each wrong one
+  right                5 of 5 passing
+  the face along N     1 of 5 passing
+  N for both           1 of 5 passing
+  R for the diffuse    1 of 5 passing
+  not cosine-weighted  3 of 5 passing
+  no 1 - F             2 of 5 passing
+  F0 only              2 of 5 passing
+  one colour           2 of 5 passing
+== at the three pixels: F, the normal N and R (x right, y up, z towards you), each read back in 8 bits
+  (182, 112)  F 0.11   N (+0.76, +0.40, +0.51)   R (+0.84, +0.07, -0.53)
+  (128,  70)  F 0.14   N (+0.00, +0.95, +0.29)   R (+0.00, +0.63, -0.78)
+  (176, 146)  F 0.06   N (+0.65, -0.00, +0.76)   R (+0.91, -0.40, -0.08)
+== a frame of 256 by 256, the median of frames 2 to 20 (shadertool --bench), five runs of each, in ms
+  1 lookup along N:  0.66, 0.71, 0.65, 0.67, 0.77
+  256 round N:       13.45, 13.69, 13.65, 13.82, 13.73
+  256 round N against 1 along N, run by run: 17.8 to 21.0 times as long
+== white furnace: albedo 1, faces white, kEnvironment 0.5: darkest and brightest channel
+  the lesson's model   127 to 128   (127.5 is all that arrives)
+  no 1 - F             133 to 255   (127.5 is all that arrives)
+== the validation layer of the runs above
+  VK_LAYER_KHRONOS_validation 1.4.370, VkLayer_khronos_validation.json (/usr/share/vulkan/explicit_layer.d)
+  shadertool runs: 35, of which it ran without the validation layer: 0
+    17 renders with --strict (exit non-zero on any validation error), all exit 0
+    8 --check runs (a validation error adds a failing check; every total above is of 5)
+    10 --bench runs, all exit 0; validation errors reported: 0
+== the GPU (shadertool --info)
+  device              : llvmpipe (LLVM 23.1.7, 256 bits)
+  api version         : 1.4.363

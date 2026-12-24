@@ -127,8 +127,10 @@ everything it printed is in `renders/byhand.out`:
 
 @terminal renders/byhand.out 45-58
 
-The first warning calls these settings deprecated, and its next lines (shown whole in
-`renders/log-b23-no-int64-feature.txt`) name the new one: `"printf_enable" (VK_LAYER_PRINTF_ENABLE=1)`, which switches
+{os|The first warning calls these settings deprecated, and its next lines (shown whole in
+`renders/log-b23-no-int64-feature.txt`) name the new one:|The first warning is one message for all the layer has to say about its settings, and only its first line is shown. Such
+a message, printed whole in [Lesson 109](lesson:109#step-6), Step 6, calls settings given this way deprecated and names
+the new one. For printf the new one is} `"printf_enable" (VK_LAYER_PRINTF_ENABLE=1)`, which switches
 printf on just as well (run b08, Step 18). To this layer `VK_KHRONOS_VALIDATION_ENABLES` and `VK_LAYER_ENABLES`
 are one setting, and when both are set it reads `VK_LAYER_ENABLES` ([Lesson 109](lesson:109#step-6), Step 6 measures
 it).
@@ -1011,8 +1013,8 @@ moving them to the marked list.
 layer's buffer holds 1024 bytes by default (Step 4), and a pixel that is merely bright is not wrong.
 
 The layer decides what it runs as the instance is made, inside `CreateDevice` ([Lesson 37](lesson:37#step-14),
-Step 14): so the variable is set in a step before `"device"`, for this process, with `_putenv_s(name, value)`
-(`<stdlib.h>`). The layer then warns, in the framework's log, every run: three warnings with layer 1.4.357, shown in
+Step 14): so the variable is set in a step before `"device"`, for this process, with {os|`_putenv_s(name, value)`|`setenv(name, value, 1)`, the 1 replacing a value already there}
+(`<stdlib.h>`). The layer then warns, in the framework's log, every run: {os|three warnings with layer 1.4.357|two warnings with layer 1.4.370}, shown in
 Step 17. They are warnings, not errors, and `RunApps` does not stop for them.
 
 The messenger is made on the same instance with `vkCreateDebugUtilsMessengerEXT`, as [Lesson 10](lesson:10#step-25),
@@ -1071,7 +1073,7 @@ A messenger is a handle of the instance's. What must happen to it before the ins
 
 @mine
 
-@seen The picture is Step 14's. The log, `Apps/107b/Output/RunApps/Fireflies.log`, now has the shader's three lines: "the shader printed: hot pixel (155, 232): firefly 17, r2 = 0", then (331, 320) for firefly 42 and (231, 476) for firefly 47. Each divided by 0; and the layer's three warnings are above them.
+@seen The picture is Step 14's. The log, `Apps/107b/Output/RunApps/Fireflies.log`, now has the shader's three lines: "the shader printed: hot pixel (155, 232): firefly 17, r2 = 0", then (331, 320) for firefly 42 and (231, 476) for firefly 47. Each divided by 0; and the layer's {os|three|two} warnings are above them.
 
 ## Step 16 · The markers, and the fix the lines point to {quick sim=16}
 
@@ -1241,7 +1243,9 @@ this layer are.
 Two of them are seen by the layer's GPU-assisted validation, a tool that adds checks to the work the GPU itself runs,
 which `RunApps` does not switch on. Switched on by hand with `VK_LAYER_GPUAV_ENABLE=1` (everything it printed is in
 `renders/gpuav.out`), it reports a37's commands, each whose first [[instance]] is not 0, in each of the
-two frames, through the framework's messenger. The run ends with exit code 1 though the picture passes:
+two frames, through the framework's messenger. The run ends with exit code 1 though the picture passes{os||. These runs
+were made on an AMD Radeon RX 9070 XT with Mesa's RADV driver, because on Linux the program crashes when GPU-assisted
+validation runs on lavapipe}:
 
 @terminal renders/gpuav.out 1-17
 

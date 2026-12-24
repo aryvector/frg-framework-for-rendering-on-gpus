@@ -78,10 +78,13 @@ The same race, every value the lane's number alone, the same in every trial:
 @figure stamp
 
 A cell keeps the same value from trial to trial, so a read made too early still finds the right number. Only a read
-before the cell's very first write can be wrong. Here that showed in 16 of 100 runs, 7 wrong reads in each group that
+before the cell's very first write can be wrong. {os|Here that showed in 16 of 100 runs, 7 wrong reads in each group that
 counted. Case 9 (lines 18 to 79) is the same program run again, lane by lane. 14 of 100 runs counted: every device's
 first run, in all 8 groups, always the same 7 lanes once each. 86 runs counted nothing. What fits: in a later run,
-shared memory mostly still held the lane numbers an earlier run left there. Unstamped, those are the right values
+shared memory mostly still held the lane numbers an earlier run left there.|Here that showed in 31 of 100 runs, with at most 7 wrong reads in a group.
+Case 9 (lines 18 to 61) is the same program run again, lane by lane. 33 of 100 runs counted, each in one to three of
+its 8 groups, the same 7 lanes once each (twice without lane 31). 67 runs counted nothing. What fits: in most runs,
+shared memory still held the lane numbers an earlier run left there.} Unstamped, those are the right values
 ([Lesson 57](lesson:57#step-5), Step 5 measured shared memory holding an earlier dispatch's values).
 
 ## Step 4 · Measured: the detector's own mistakes {background}
@@ -188,13 +191,13 @@ count was read before the other subgroups had added theirs. Each made the same r
 
 Then each finished app changed one way at a time and run as `RunApps` runs it, with the course's reference framework
 in place of yours (`renders/variants/*.patch`; what each run printed is `renders/appvariants.out`). Every check of both
-apps fails for at least one mistake aimed at it. Nine mistakes pass every stage, in ten runs (b01 is run twice):
+apps fails for at least one mistake aimed at it. {os|Nine|Ten} mistakes pass every stage, in {os|ten|eleven} runs (b01 is run twice):
 
 - **Right, but other than asked:** a14 waits for everything; a27 declares the tiles as `float sum[256]`, where the
   README writes `float sum[]`, and the buffer holds exactly 256. The SDK's shaderc accepts it
   (`renders/sized_array.out`); another shader compiler may refuse it.
 - **Undefined behaviour this GPU runs right:** a20 and b13, a `barrier()` only some invocations reach ([Lesson
-  57](lesson:57#step-3), Step 3).
+  57](lesson:57#step-3), Step 3).{os|| And b12, a count never set to 0: in this run it held 0 already.}
 - **True here, not promised:** b23 and b30, because this GPU has every subgroup operation, and memory the CPU sees as
   soon as it is written ([Lesson 16](lesson:16#step-5), Step 5).
 - **A detector that cannot see:** a01 is the injection broken, b01 and b02 the detector. With every barrier in place
@@ -233,12 +236,12 @@ race put in, and find none where there is none. `RunApps` makes the run with non
 | b01 | 71 | the detector reads the lane's own cell | passes, 5 of 5 | none |
 | b01, with `--mistake subject` | 71 | the same, and the subject's race | passes, 5 of 5 | none: the race is not seen |
 | b02 | 71 | the values not stamped with the trial | passes, 5 of 5 | none |
-| b02, with `--mistake subject` | 71 | the same, and the subject's race | stage 5, 3 of 5 | ring 0, ring 1: 7 wrong reads in each of rings 0 to 2 |
+| b02, with `--mistake subject` | 71 | the same, and the subject's race | stage 5, {os|3|2} of 5 | ring 0, ring 1: 7 wrong reads in each of rings 0 to 2{os||; the control's 12800, 12793 here} |
 | b03 | 71 | the count added to with a plain `+=` | stage 3 | "The count is added to atomically" |
 | b04 | 71 | the detector compares with what the subject publishes, offset and all | stage 5, 3 of 5 | the control's two |
 | b10 | 57 | the cells declared without `shared` | stage 5, 1 of 5 | four: all but the control's lantern |
 | b11 | 57 | one group dispatched, not four | stage 5, 3 of 5 | the control's two |
-| b12 | 57 | the count never set to 0 | stage 5, 3 of 5 | ring 1, the control's 12800 |
+| b12 | 57 | the count never set to 0 | {os|stage 5, 3 of 5|passes, 5 of 5} | {os|ring 1, the control's 12800|none} |
 | b13 | 57 | the reset's barrier inside `if (lane == 0u)` | passes, 5 of 5 | none |
 | b14 | 57 | a group of 32 lanes | stage 5, 3 of 5 | ring 1, the control's 12800 |
 | b15 | 57 | no `barrier()` in the detector at all | stage 3 | "The subject and the detector wait at their barriers" |
@@ -786,7 +789,7 @@ every lane reaches before anyone adds. Lanes of different subgroups may add at o
 
 @byhand
 Q: The count never set to 0?
-A: Here it started with what shared memory held: totals such as 1911658048 in ring 1, and two checks fail (run b12). Another run gives other numbers.
+A: {os|Here it started with what shared memory held: totals such as 1911658048 in ring 1, and two checks fail (run b12). Another run gives other numbers.|It starts with what shared memory held. In this run that was 0, and every stage passes (run b12). In the Windows run the totals were numbers such as 1911658048 in ring 1, and two checks failed. So a run that passes does not show the count is reset.}
 Q: The reset's barrier inside `if (lane == 0u)`?
 A: Undefined behaviour, and every stage passes here (run b13). Checked only by reading.
 Q: `subgroupInclusiveAdd` in place of `subgroupAdd`?

@@ -117,10 +117,14 @@ Subpass 0 draws A, so a `NONE` store of A is a write. Cases 12 to 14, 16 and 17 
 
 @terminal renders/make.out 52-75
 
-Case 12 (`STORE`) is the write-after-write hazard; case 13, the same with `NONE`, is not reported. Nor are cases 15
+{os|Case 12 (`STORE`) is the write-after-write hazard; case 13, the same with `NONE`, is not reported. Nor are cases 15
 and 16, whose dependency waits for the read alone too, though case 16 draws A in subpass 0. Layer 1.4.357 reported the
 store when it was `STORE` (case 12) or `DONT_CARE` (case 10), and never when it was `NONE`: it did not count a `NONE`
-store as a write in these runs. So for `NONE` this lesson's rule rests on the specification alone. Case 17 is the
+store as a write in these runs. So for `NONE` this lesson's rule rests on the specification alone.|Case 12 (`STORE`) is the write-after-write hazard, and so is case 13, the same with `NONE`. Case 14, which also waits
+for the store, is not reported. Case 15 is: no subpass draws A there, but its load, `CLEAR`, writes it. Case 16 waits
+for the read alone too and is not reported: as in Step 2's case 1, subpass 1's draw reads A. So layer 1.4.370 counts a
+`NONE` store as a write when the render pass wrote the attachment, as this lesson's rule does. (Layer 1.4.357, in the
+Windows recording, reported neither case 13 nor case 15.)} Case 17 is the
 dependency Step 8 derives, with both draws: nothing reported, and B is A swapped.
 @end
 
@@ -168,8 +172,9 @@ its passes in Lesson 65, so the framework derives them:
 
 A load is looked at for one thing only: whether a `NONE` store writes (Step 8). The specification gives a `CLEAR` or
 `DONT_CARE` load a write access, but does not say whether that counts as writing the attachment during the render
-pass. The rule takes the cautious reading, that it does: one wait more. No run here shows a difference, since layer
-1.4.357 reported no `NONE` store at all (Step 3). An attachment first used as input with a `CLEAR` load is the rules'
+pass. The rule takes the cautious reading, that it does: one wait more. {os|No run here shows a difference, since layer
+1.4.357 reported no `NONE` store at all (Step 3).|Layer 1.4.370 reads it so too: in Step 3's case 15 only
+a `CLEAR` load wrote A, and the layer reported its `NONE` store.} An attachment first used as input with a `CLEAR` load is the rules'
 limit: no dependency names that clear as its source. No render pass here has one.
 
 The check of a description comes from the same measurements: an input read with no dependency from its writer (Step
@@ -460,8 +465,8 @@ A: No: the vector grew after the pointer was taken, so the pointer is into freed
 
 - The storage emptied first, so a storage filled before holds only this description's entries. No test fills one
   twice ("10 the storage not emptied first (passes)").
-- The barriers reserved too. Without it, a dependency's `pNext` can point into freed memory, yet all 22 tests passed on
-  this machine (`renders/mutations.out`, "10 no reserve for the barriers").
+- The barriers reserved too. Without it, a dependency's `pNext` can point into freed memory{os|, yet all 22 tests passed on
+  this machine|. On Linux the tests do see this one: the create info's test fails, and the next test crashes} (`renders/mutations.out`, "10 no reserve for the barriers").
 
 **Write** `MakeRenderPassCreateInfo`.
 
@@ -739,10 +744,10 @@ Result<std::vector<Framebuffer>> made = app.MakeTargetFramebuffers(*app.pass);
 **Also required, checked only by reading.**
 
 - The test runs the app offscreen, with one target, and passes. Its second run, on a swapchain, needs
-  `VK_EXT_headless_surface`, which this machine's lavapipe lacks: that run does not happen here, and nothing in
-  `TestEngine.bat`'s output says so. So "one for each target" is checked only by reading ("15 only the first target's
+  `VK_EXT_headless_surface`, which {os|this machine's lavapipe lacks: that run does not happen here, and nothing in
+  `TestEngine.bat`'s output says so. So "one for each target" is checked only by reading|lavapipe has on Linux. So the test does check "one for each target": with a framebuffer for the first target only, it crashes} ("15 only the first target's
   framebuffer (passes)").
-- The test gives no `others`, so their place after the target is too ("15 the others before the target (passes)").
+- The test gives no `others`, so their place after the target is {os|too|checked only by reading} ("15 the others before the target (passes)").
 - A failed `Framebuffer::Create`, its error returned: no test makes one fail.
 
 **Write** `App::MakeTargetFramebuffers`, in your `App.cpp`.
@@ -793,7 +798,7 @@ BeginRenderPass, NextSubpass and EndRenderPass run a render pass | the three cal
 A pipeline made for a render pass draws inside its subpass | the create info's pass and subpass
 A secondary runs inside the render pass it inherits | RENDER_PASS_CONTINUE, and the assertion
 ValidateSecondaryInRenderPass names each way a secondary does not fit the subpass it runs in | the check, message by message
-MakeTargetFramebuffers gives one framebuffer for each of the app's targets | offscreen here
+MakeTargetFramebuffers gives one framebuffer for each of the app's targets | {os|offscreen here|offscreen, then on a swapchain}
 
 **Done when** all 22 pass, and `TestEngine.bat 67 upto` passes too. Six need a GPU; on a machine without one they are
 skipped, and say so.
@@ -801,10 +806,10 @@ skipped, and say so.
 @details Deeper: how the tests themselves were tested
 78 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 7 to 15,
 were run through `TestEngine.bat 67` (`renders/mutations.py`, `renders/mutations.out`; each run's whole output is in
-`renders/mutations_kept/`). 68 fail at least one of the 22 tests. One of them, `EndRenderPass` recording nothing,
+`renders/mutations_kept/`). {os|68|70} fail at least one of the 22 tests. {os|One of them, `EndRenderPass` recording nothing,
 crashed a test and then never ended: it was stopped after 900 seconds. The 10 that pass all 22 are the nine whose
-names end in "(passes)", and the barriers left unreserved (Step 10). Eight of the nine are rules the steps call
-checked only by reading; the ninth, the rendering structure left in with no render pass, is checked by Lesson 21's
+names end in "(passes)", and the barriers left unreserved (Step 10). Eight of the nine|Four of them crash a test: an attachment index not checked (Step 9), the references or the barriers left unreserved (Step 10), and a framebuffer for the first target only (Step 15). The 8 that pass all 22 are the others whose names end in "(passes)". Seven of the eight} are rules the steps call
+checked only by reading; the {os|ninth|eighth}, the rendering structure left in with no render pass, is checked by Lesson 21's
 test (Step 13). None of the 78 changes `ValidateSecondaryInRenderPass`; Step 14's By-hand answers are this page's own
 runs.
 @end

@@ -9,7 +9,7 @@ build\\FrgTests.exe, is still running 60 s after it started is ended with its wh
 everything it had printed is shown.
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 and Mesa's lavapipe,
 `llvmpipe (LLVM 21.1.7, 256 bits)`."""
-import contextlib, shutil, subprocess, sys, tempfile, time
+import contextlib, glob, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 sys.path.insert(0, f'{REF_DIR}/lessonkit')
@@ -39,6 +39,9 @@ class Hung(Exception):
 
 def tests_running(v):
     """True while a build\\FrgTests.exe of the folder v is running (other runs on this machine have their own folders)."""
+    if sys.platform == 'linux':
+        want = str(v / 'build' / 'FrgTests')
+        return any(os.path.realpath(p) == want for p in glob.glob('/proc/[0-9]*/exe') if os.access(p, os.R_OK))
     r = subprocess.run(['powershell', '-NoProfile', '-Command',
                         "Get-CimInstance Win32_Process -Filter \"Name='FrgTests.exe'\" | ForEach-Object { $_.ExecutablePath }"],
                        capture_output=True, text=True, errors='replace')

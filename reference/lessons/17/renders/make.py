@@ -36,7 +36,7 @@ if run('spirv-val', '--target-env', 'vulkan1.3', spv, check=False).returncode ==
 print('== spirv-dis --raw-id')
 print(run('spirv-dis', '--raw-id', '--no-color', spv).stdout, end='')
 print('== the generator, tool 8, in spir-v.xml')
-xml = Path(SDK, 'Include', 'spirv-headers', 'spir-v.xml').read_text(encoding='utf-8')
+xml = next(p for p in (Path(SDK, 'Include', d, 'spir-v.xml') for d in ('spirv-headers', 'spirv')) if p.exists()).read_text(encoding='utf-8')   # the SDK's folder, or Arch's
 entry = re.search(r'<id value="8" [^>]*>', xml).group(0)
 print(re.search(r'vendor="[^"]*" *tool="[^"]*"', entry).group(0))
 print('== interface mismatches, validation layer on', flush=True)

@@ -14,7 +14,7 @@ from pathlib import Path
 
 C = Path(sys.argv[1]).resolve()
 R = Path(__file__).resolve().parent
-ENV = {**os.environ, 'GALLIVM_DEBUG': 'asm', 'FRG_NO_RECORD': '1'}
+ENV = {**os.environ, 'GALLIVM_DEBUG': 'asm', 'MESA_SHADER_CACHE_DISABLE': 'true', 'FRG_NO_RECORD': '1'}
 
 
 def stderr_lines(frag, w, window):

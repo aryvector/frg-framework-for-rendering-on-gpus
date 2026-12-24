@@ -1,0 +1,104 @@
+  compiler: /usr/bin/g++
+building with g++...
+
+Lesson 45 · Multisampling and resolve
+
+  waiting   The device builder records sampleRateShading and alphaToOne
+            for DeviceBuilder::SetSampleRateShading(bool), in src/Devices/Device.cpp
+  waiting   sampleRateShading reaches the device, and gl_SampleID runs the shader once a sample
+            for DeviceBuilder::SetSampleRateShading(bool), in src/Devices/Device.cpp
+  waiting   alphaToOne reaches the device when it is offered
+            for DeviceBuilder::SetAlphaToOne(bool), in src/Devices/Device.cpp
+  FAILED   MissingDeviceFeatures names sampleRateShading for sample shading and alphaToOne for alpha to one
+           Has(shading, "sampleRateShading")
+             got: false
+           Has(shading, "SetSampleRateShading(true)")
+             got: false
+           Has(one, "alphaToOne")
+             got: false
+           Has(one, "SetAlphaToOne(true)")
+             got: false
+           MissingDeviceFeatures(GraphicsPipelineBuilder().SetSampleShading(true, 1.0f).SetAlphaToOne(true).Desc(), none).size() == 2u
+             got: 0 == 2
+
+           Why this matters
+             Sample shading without sampleRateShading is invalid
+             (VUID-VkPipelineMultisampleStateCreateInfo-sampleShadingEnable-007
+             84), and so is alpha to one without alphaToOne
+             (-alphaToOneEnable-00785).
+
+           Hint
+             Two more rules, each on one field of desc.multisample and one
+             feature.
+  FAILED   Build refuses sample shading on a device without sampleRateShading
+           named
+             got: false
+             the error is VulkanCallFailed: vkCreateGraphicsPipelines
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkCreateGraphicsPipelines():
+             pCreateInfos[0].pMultisampleState->sampleShadingEnable is VK_TRUE
+             but the sampleRateShading feature was not enabled.
+The Vulkan spec
+             states: If the sampleRateShading feature is not enabled,
+             sampleShadingEnable must be VK_FALSE
+             (https://docs.vulkan.org/spec/latest/chapters/primsrast.html#VUID-
+             VkPipelineMultisampleStateCreateInfo-sampleShadingEnable-00784)
+
+           Why this matters
+             Refused by Build, the pipeline fails the same way on every GPU,
+             with the setter that fixes it in the message.
+
+           Hint
+             Lesson 23's check in Build already calls MissingDeviceFeatures:
+             the new rule is enough.
+  waiting   ReadMultisampleLimits reads the counts every device must offer
+            for ReadMultisampleLimits(VkPhysicalDevice_T*), in src/Rasterizer/Multisample.cpp
+  waiting   HighestSampleCount takes the largest allowed count not above the most wanted
+            for HighestSampleCount(unsigned int, VkSampleCountFlagBits), in src/Rasterizer/Multisample.cpp
+  waiting   CommonSampleCounts keeps the counts every attachment allows
+            for CommonSampleCounts(std::span<unsigned int const>), in src/Rasterizer/Multisample.cpp
+  waiting   IsIntegerColorFormat is true for exactly the integer colour formats
+            for IsIntegerColorFormat(VkFormat), in src/Rasterizer/Multisample.cpp
+  waiting   ImageSampleCounts reports a format's counts, at least its kind's limit
+            for ReadMultisampleLimits(VkPhysicalDevice_T*), in src/Rasterizer/Multisample.cpp
+  waiting   ChooseSampleCount takes the highest count every attachment can have, at most the one wanted
+            for ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int), in src/Rasterizer/Multisample.cpp
+  waiting   ResolveProblems finds each broken resolve rule, with its VUID
+            for ResolveProblems(ResolveDesc const&, MultisampleLimits const&), in src/Rasterizer/Multisample.cpp
+  waiting   MakeResolvingColorAttachment draws into the multisampled view and resolves into the other
+            for MakeResolvingColorAttachment(VkImageView_T*, VkImageView_T*, VkClearColorValue, VkResolveModeFlagBits), in src/Rasterizer/Multisample.cpp
+  waiting   MakeResolvingDepthAttachment does the same for depth
+            for MakeResolvingDepthAttachment(VkImageView_T*, VkImageView_T*, float, VkResolveModeFlagBits), in src/Rasterizer/Multisample.cpp
+  waiting   A triangle drawn at 4 samples and resolved has edges of a quarter, a half and three quarters
+            for MakeResolvingColorAttachment(VkImageView_T*, VkImageView_T*, VkClearColorValue, VkResolveModeFlagBits), in src/Rasterizer/Multisample.cpp
+  waiting   An integer image is resolved with SAMPLE_ZERO: sample 0's value, not an average
+            for ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int), in src/Rasterizer/Multisample.cpp
+  waiting   Depth resolved with SAMPLE_ZERO holds sample 0's depth
+            for ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int), in src/Rasterizer/Multisample.cpp
+  waiting   MakeMultisampledAttachment makes colour and depth images a rendering draws into and resolves
+            for ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int), in src/Rasterizer/Multisample.cpp
+  ok        RecordClearColorImage and RecordResolve: a cleared 4-sample image, drawn on, resolves outside a rendering
+
+  1 of 19 passing.  16 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 45 needs 11 functions.
+
+  src/Devices/Device.cpp
+    DeviceBuilder::SetAlphaToOne(bool)
+    DeviceBuilder::SetSampleRateShading(bool)
+
+  src/Rasterizer/Multisample.cpp
+    ChooseSampleCount(VkPhysicalDevice_T*, std::span<VkFormat const>, VkSampleCountFlagBits)
+    CommonSampleCounts(std::span<unsigned int const>)
+    HighestSampleCount(unsigned int, VkSampleCountFlagBits)
+    ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int)
+    IsIntegerColorFormat(VkFormat)
+    MakeResolvingColorAttachment(VkImageView_T*, VkImageView_T*, VkClearColorValue, VkResolveModeFlagBits)
+    MakeResolvingDepthAttachment(VkImageView_T*, VkImageView_T*, float, VkResolveModeFlagBits)
+    ReadMultisampleLimits(VkPhysicalDevice_T*)
+    ResolveProblems(ResolveDesc const&, MultisampleLimits const&)
+
+Write these, then run  frg/TestEngine.sh 45  again.

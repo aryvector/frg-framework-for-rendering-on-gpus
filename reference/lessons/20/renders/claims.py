@@ -24,14 +24,18 @@ HIDDEN = subprocess.STARTUPINFO()
 HIDDEN.dwFlags |= subprocess.STARTF_USESHOWWINDOW         # wShowWindow stays 0, SW_HIDE
 D = Path(tempfile.mkdtemp(prefix='frg20c-'))
 W = D / 'course'; W.mkdir()
-shutil.copy(C / 'shadertool.bat', W)
+shutil.copy(C / ('shadertool.sh' if sys.platform == 'linux' else 'shadertool.bat'), W)
 for d in ('shadertool', 'shader-specs'):
     subprocess.run(['cmd', '/c', 'mklink', '/J', str(W / d), str(C / d)], capture_output=True, check=True)
 
 
 def typed(lines):
     """the lines typed into a command prompt in W; returns what the prompt printed, its echo of each line dropped"""
-    r = subprocess.run(['cmd', '/q'], input=lines + 'exit\n', cwd=W, capture_output=True, text=True, env=ENV,
+    prompt = ['cmd', '/q']
+    if sys.platform == 'linux':   # the page's Linux block, in bash
+        lines = lines.replace('shadertool.bat', './shadertool.sh').replace('%errorlevel%', '$?').replace('%GALLIVM_DEBUG%', '$GALLIVM_DEBUG')
+        lines, prompt = re.sub(r'(?m)^set (\w+)=(.*)$', lambda m: f'export {m[1]}={m[2]}' if m[2] else f'unset {m[1]}', lines), ['bash']
+    r = subprocess.run(prompt, input=lines + 'exit\n', cwd=W, capture_output=True, text=True, env=ENV,
                        startupinfo=HIDDEN, creationflags=subprocess.CREATE_NEW_CONSOLE)
     prompt = str(W) + '>'                              # with /q the prompt still shows, and output follows it
     lines = [l[len(prompt):] if l.startswith(prompt) else l for l in (r.stdout + r.stderr).splitlines()]
@@ -114,7 +118,7 @@ for how, extra in (('as installed', {}), ('MESA_SHADER_CACHE_DIR set to a fresh 
         print(f"{how}, the {run} run: lines that are exactly 'fs_variant_whole:': {0 if machine(R / 'branch.frag', 'c', extra) is None else 1}")
 print(f"files in the fresh cache folder after both: {sum(1 for p in (D / 'cache').rglob('*') if p.is_file())}")
 import json, os
-lib = Path(os.environ['VK_DRIVER_FILES']).parent / json.loads(Path(os.environ['VK_DRIVER_FILES']).read_text())['ICD']['library_path']
+lib = (Path('/usr/lib') if sys.platform == 'linux' else Path(os.environ['VK_DRIVER_FILES']).parent) / json.loads(Path(os.environ['VK_DRIVER_FILES']).read_text())['ICD']['library_path']
 print(f"the driver {lib.name}: the name MESA_SHADER_CACHE appears in it {lib.read_bytes().count(b'MESA_SHADER_CACHE')} times, GALLIVM_DEBUG {lib.read_bytes().count(b'GALLIVM_DEBUG')} "
       "(Mesa reads its cache settings by that name; a build without the cache has none)")
 
@@ -132,5 +136,5 @@ for l in typed('shadertool.bat --file yours.frag --check shader-specs/lesson20.s
                'shadertool.bat --file yours.frag --check shader-specs/lesson20-size.spec --verbose\n'):
     if 'passing' in l or re.match(r'\s*(PASS|FAIL)', l): print(l)
 for d in ('shadertool', 'shader-specs'):           # remove the junctions only, never what they point at
-    (W / d).rmdir()
+    (W / d).unlink() if (W / d).is_symlink() else (W / d).rmdir()
 shutil.rmtree(D)

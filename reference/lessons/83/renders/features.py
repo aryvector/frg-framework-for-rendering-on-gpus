@@ -19,8 +19,8 @@ print(*first(r'VK_LAYER_KHRONOS_validation'))
 for f in ('multiDrawIndirect', 'drawIndirectFirstInstance', 'drawIndirectCount', 'maxDrawIndirectCount',
           'VK_EXT_multi_draw', 'maxMultiDrawCount', 'multiDraw'):
     print(*first(rf'^\s*{f}\b'))
-print(' '.join(first(r'framebufferColorSampleCounts', 2)) + ' ')
-print(' '.join(first(r'framebufferDepthSampleCounts', 2)) + ' ')
+for f in ('framebufferColorSampleCounts', 'framebufferDepthSampleCounts'):
+    print(' '.join(first(f, int(first(f)[0].split()[-1]))) + ' ')   # "count = N", then N lines
 # The memory types: a transient attachment saves memory only where one of them is lazily allocated.
 print(*first(r'memoryTypes: count'))
 at = next(i for i, l in enumerate(V) if 'memoryTypes: count' in l)

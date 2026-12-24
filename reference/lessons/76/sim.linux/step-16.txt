@@ -1,0 +1,73 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/floor.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 76b · Residency and streaming: a stained-glass floor streamed level by level
+
+  FAILED   Level 2 has arrived by frame 8
+           pixel (79, 25) is rgb(41, 46, 66), expected rgb(250, 219, 115)
+           within 1
+
+           Why this matters
+             At frame 8 level 2 arrives, and the bar's cell for it is lit,
+             (0.98, 0.86, 0.45). Dark, the levels came a frame late.
+
+           Hint
+             (f + 1) x levels_per_frame levels are due at frame f, not f x
+             levels_per_frame: frame 0 already brings one.
+
+  FAILED   The glass is stored as R5G6B5
+           pixel (300, 480) is rgb(0, 0, 0), expected rgb(181, 32, 49) within
+           1
+
+           Why this matters
+             Pixel (300, 480) is inside a cell of glass B22234 (178, 34, 52),
+             drawn from level 2 by the clamp. Stored as R5G6B5 its red is 22 of
+             31, green 8 of 63, blue 6 of 31: read back, 181, 32, 49. Red and
+             blue swapped, or the bytes of another format, give another colour.
+
+           Hint
+             Formats::EncodeTexel(VK_FORMAT_R5G6B5_UNORM_PACK16, {r, g, b, 1})
+             for every texel: red in the top 5 bits.
+
+  FAILED   The near floor is drawn from the finest level there is
+           region (0, 400) to (512, 512): mean brightness 0.0000, expected
+           between 0.3200 and 0.3600
+
+           Why this matters
+             The rows from 400 down want levels from 0 to 0.74 (worked out from
+             FloorUv across each whole row, not measured), and at frame 8
+             levels 0 and 1 have no memory. Clamped to level 2 they show the
+             glass, a little blurred: the mean brightness is 0.339. Read where
+             they want, they read memory that is not there: 0 here, black.
+
+           Hint
+             textureLod at max(wanted, firstResident); firstResident is the
+             finest level with memory, pushed every frame after the frame's
+             arrivals.
+
+  FAILED   Far away, the floor reads coarse levels
+           region (0, 130) to (512, 150): spread 0.0268, expected between
+           0.0450 and 0.0650
+
+           Why this matters
+             Rows 130 to 149 are far: a pixel covers dozens of texels, and the
+             level it wants, from 5.6 to 7.6 (worked out from FloorUv across
+             each whole row, not measured), holds their mean (Lesson 29, Step
+             1). Read at too fine a level, or from levels that are not means,
+             the cells flicker from pixel to pixel and the brightness scatters
+             more than 0.065.
+
+           Hint
+             Each level the mean of the four texels of the one before; the
+             level wanted from the larger of the two changes, through log2.
+
+
+  1 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

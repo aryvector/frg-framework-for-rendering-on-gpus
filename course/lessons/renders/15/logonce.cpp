@@ -7,7 +7,7 @@
 // A failure is forced by interposing the Vulkan call at link time: this program defines vkAllocateMemory and the others
 // below, and the engine's calls resolve to these definitions, not to the loader's. Each returns
 // VK_ERROR_OUT_OF_DEVICE_MEMORY, a result every one of these calls may return, when g_fail names it, and otherwise calls
-// the loader's own function (GetProcAddress on vulkan-1.dll, the loader): everything else runs on the real device.
+// the loader's own function (GetProcAddress on vulkan-1.dll, the loader; dlsym on libvulkan.so.1): everything else runs on the real device.
 // Forced, the failure comes at the same call on every run, whatever the machine's memory.
 // No validation layer: a failure forced here never reaches a driver or a layer, and the count is the engine's alone.
 // The swapchain case asks for a headless surface (VK_EXT_headless_surface). The course's Windows machine offers none
@@ -26,9 +26,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 using namespace FRG::Core;
 using namespace FRG::Devices;
@@ -42,7 +46,11 @@ const char* g_fail = "";                 // the Vulkan call to fail, every time 
 std::shared_ptr<MemorySink> g_sink;
 template <typename F> F Real(const char* name)
 {
+#ifdef _WIN32
     return reinterpret_cast<F>(GetProcAddress(GetModuleHandleA("vulkan-1.dll"), name));
+#else
+    return reinterpret_cast<F>(dlsym(dlopen("libvulkan.so.1", RTLD_NOW), name));
+#endif
 }
 bool Failing(const char* name) { return std::strcmp(g_fail, name) == 0; }
 } // namespace

@@ -1,0 +1,72 @@
+== a headless surface (VK_EXT_headless_surface), on llvmpipe (LLVM 23.1.7, 256 bits)
+  minImageCount 4, maxImageCount 0
+  currentExtent 4294967295 x 4294967295
+  minImageExtent 1 x 1, maxImageExtent 16384 x 16384
+  supportedUsageFlags 0x8009f, supportedCompositeAlpha 0x3, currentTransform 0x1
+  4 formats, in the order the surface lists them:
+    VK_FORMAT_R8G8B8A8_UNORM, SRGB_NONLINEAR
+    VK_FORMAT_B8G8R8A8_UNORM, SRGB_NONLINEAR
+    VK_FORMAT_R8G8B8A8_SRGB, SRGB_NONLINEAR
+    VK_FORMAT_B8G8R8A8_SRGB, SRGB_NONLINEAR
+  2 present modes, in that order: MAILBOX FIFO
+== SetExtent(160, 120), SetFormat(VK_FORMAT_B8G8R8A8_UNORM), and 3 images (the default)
+  log: Swapchain created: 160 x 120, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 4 images
+  validation: nothing
+== the same with VK_FORMAT_R16G16B16A16_SFLOAT, IMMEDIATE then MAILBOX, and 2 images
+  log: Present mode VK_PRESENT_MODE_IMMEDIATE_KHR is not offered: using VK_PRESENT_MODE_MAILBOX_KHR
+  log: Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_R8G8B8A8_SRGB
+  log: Swapchain created: 160 x 120, VK_FORMAT_R8G8B8A8_SRGB, VK_PRESENT_MODE_MAILBOX_KHR, 4 images
+  validation: nothing
+== 8 frames with depth, the engine's barriers; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,1) (0,0) (1,2) (0,0) (1,1) (0,0) (1,3) 
+  EndFrame succeeded every time
+  validation: nothing
+== Recreate({200, 100}), then a frame: extent 200 x 100
+  log: Swapchain recreated: 200 x 100, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 4 images
+  validation: nothing
+== 12 frames by hand, 2 slots, 4 images, a render-finished semaphore per slot
+  images acquired: 0 1 0 2 0 1 0 3 0 1 0 2 
+  validation: VUID-vkQueueSubmit2-semaphore-03868, in vkQueueSubmit2(), 2 times
+== 12 frames by hand, 2 slots, 4 images, a render-finished semaphore per image
+  images acquired: 0 1 0 2 0 1 0 3 0 1 0 2 
+  validation: nothing
+== the validation layer: VK_LAYER_KHRONOS_validation, version 1.4.370, syncval_shader_accesses_heuristic on, as the tests set it
+== 1 frame with depth, colour barrier's source half NONE; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) 
+  EndFrame returned ValidationFailed, from vkQueueSubmit2
+  validation: SYNC-HAZARD-WRITE-AFTER-READ, in vkQueueSubmit2()
+    pSubmits[0].pCommandBufferInfos[0] WRITE_AFTER_READ hazard detected. vkCmdPipelineBarrier2 (from
+    VkCommandBuffer 0x56460f620ca0 submitted on the current VkQueue 0x56460f5f9668) performs image
+    layout transition on the VkImage 0x50000000005, which was previously accessed by
+    vkAcquireNextImageKHR. The current synchronization defines the destination stage mask as
+    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, but layout transition does not synchronize with
+    these stages.
+== 2 frames with depth, depth barrier's source half NONE; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,1) 
+  EndFrame returned ValidationFailed, from vkQueueSubmit2
+  validation: SYNC-HAZARD-WRITE-AFTER-WRITE, in vkQueueSubmit2()
+    pSubmits[0].pCommandBufferInfos[0] WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 (from
+    VkCommandBuffer 0x55caaded33e0 submitted on the current VkQueue 0x55caadea7628) performs image
+    layout transition on the VkImage 0x110000000011, which was previously written at the end of the
+    render pass instance (vkCmdEndRendering) by the attachment storeOp (from VkCommandBuffer
+    0x55caadeceaa0 submitted on VkQueue 0x55caadea7628). No sufficient synchronization is present to
+    ensure that a layout transition does not conflict with a prior write
+    (VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT.
+== 8 frames with depth, present barrier's destination NONE; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,1) (0,0) (1,2) (0,0) (1,1) (0,0) (1,3) 
+  EndFrame succeeded every time
+  validation: nothing
+== colour barrier's source half NONE, going on after each failure; 4 images
+  frame 0: BeginFrame ... returned slot 0, image 0; EndFrame: ValidationFailed
+    layer: SYNC-HAZARD-WRITE-AFTER-READ
+  frame 1: BeginFrame ... returned slot 0, image 1; EndFrame: ValidationFailed
+    layer: VUID-vkAcquireNextImageKHR-surface-07783, SYNC-HAZARD-WRITE-AFTER-READ
+    the specification, as the layer quotes it:
+      If forward progress cannot be guaranteed for the surface used to create the
+      swapchain member of pAcquireInfo, timeout must not be UINT64_MAX
+  frame 2: BeginFrame ... returned slot 0, image 2; EndFrame: ValidationFailed
+    layer: VUID-vkAcquireNextImageKHR-surface-07783, SYNC-HAZARD-WRITE-AFTER-READ
+  frame 3: BeginFrame ... returned slot 0, image 3; EndFrame: ValidationFailed
+    layer: VUID-vkAcquireNextImageKHR-surface-07783, SYNC-HAZARD-WRITE-AFTER-READ
+  frame 4: BeginFrame ...
+  (nothing more: make.py stopped the program after 60 s)

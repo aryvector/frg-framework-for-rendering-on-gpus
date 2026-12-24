@@ -24,6 +24,7 @@ debug = run('leak', {**os.environ, 'VK_LOADER_DEBUG': 'layer'})
 lib = next(l for l in debug if 'Loading layer library' in l and 'validation' in l)
 print(re.sub(r'^.*Loading layer library ', 'Library: ', lib))
 manifest = Path(re.sub(r'\.dll$', '.json', lib.split('Loading layer library ')[1].replace('\\.\\', '\\')))
+if sys.platform != 'win32': manifest = Path('/usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json')   # Linux's loader gives the library's name alone
 print(f'its manifest, {manifest}: "api_version": "{json.loads(manifest.read_text())["layer"]["api_version"]}"')
 print('== leak.cpp (its messenger returns VK_FALSE):')
 print('\n'.join(l for l in run('leak') if l.startswith(('layer', 'one', 'no '))))

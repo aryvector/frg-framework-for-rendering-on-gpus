@@ -1,0 +1,121 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/terrain.rint
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 122b · Intersection shaders: hills under broken cloud
+
+  FAILED   The sky through a gap in the clouds
+           pixel (300, 15) is rgb(158, 184, 214), expected rgb(146, 175, 221)
+           within 4
+
+           Why this matters
+             The cloud layer is one plane; the gaps are the any-hit shader's:
+             it ignores every candidate where the cloud is thin, and the ray
+             goes on to the sky. That needs the layer's geometry not opaque,
+             the camera's ray not opaque, an any hit in the cloud's hit group,
+             and ignoreIntersectionEXT, not terminateRayEXT.
+
+           Hint
+             The cloud's geometry without VK_GEOMETRY_OPAQUE_BIT_KHR;
+             gl_RayFlagsNoneEXT; ignore where Thickness is below kCover.
+
+  FAILED   A cloud
+           pixel (440, 20) is rgb(158, 184, 214), expected rgb(231, 234, 240)
+           within 4
+
+           Why this matters
+             Where the cloud is thick, the any hit keeps the candidate, and the
+             closest-hit shader colours it by the hit kind the cloud's
+             intersection shader reported, 1: a cloud, not ground.
+
+           Hint
+             reportIntersectionEXT(t, 1u) in cloud.rint; the closest hit tells
+             the two apart by gl_HitKindEXT.
+
+  FAILED   The ground in the sun
+           pixel (560, 290) is rgb(158, 184, 214), expected rgb(108, 141, 94)
+           within 4
+
+           Why this matters
+             Nothing stands between this point and the sun, neither a hill nor
+             a cloud: its shadow ray goes on through the gap, meets nothing,
+             and the shadow miss shader sets the payload to 1. A shadow ray
+             traced opaque never sees the gaps.
+
+           Hint
+             The shadow ray: gl_RayFlagsTerminateOnFirstHitEXT |
+             gl_RayFlagsSkipClosestHitShaderEXT, miss index 1, payload location
+             1; shadow.rmiss writes 1.0.
+
+  FAILED   Under a cloud: its shadow
+           pixel (560, 220) is rgb(158, 184, 214), expected rgb(91, 104, 121)
+           within 4
+
+           Why this matters
+             A cloud stands between this point and the sun. The shadow ray's
+             any hit keeps the candidate there, the ray ends with no miss
+             shader run, and the 0 set before the trace stays: sky light only.
+
+           Hint
+             sunSeen = 0.0 before the shadow ray.
+
+  FAILED   A lake
+           pixel (350, 300) is rgb(158, 184, 214), expected rgb(81, 106, 128)
+           within 4
+
+           Why this matters
+             The lakes are the ground at its lowest, height -1.2. A tile's box
+             must reach down to them: a ray that never enters a box is never
+             handed to the intersection shader, and goes on to the sky.
+
+           Hint
+             Each box from just below the lakes, kWater - 0.05, to just above
+             the tile's highest point.
+
+  FAILED   A summit
+           pixel (236, 102) is rgb(158, 184, 214), expected rgb(167, 178,
+           191) within 4
+
+           Why this matters
+             A box must hold the whole of its tile's ground: one only as high
+             as the tile's corners cuts the hills off where they rise above it,
+             and the sky shows instead.
+
+           Hint
+             The box's top: the highest of 33 x 33 samples of the tile, plus
+             kMargin.
+
+  FAILED   A far hill, behind the near ones
+           pixel (114, 138) is rgb(158, 184, 214), expected rgb(125, 142,
+           139) within 4
+
+           Why this matters
+             The march starts where the ray enters the box, not at the camera:
+             from the camera, its 96 steps run out before it reaches a far box,
+             and the far hills come out full of holes.
+
+           Hint
+             enter = the largest of the three slabs' entries and gl_RayTminEXT.
+
+  FAILED   Sunlit ground, not shadowed by itself
+           pixel (296, 231) is rgb(158, 184, 214), expected rgb(103, 129,
+           103) within 4
+
+           Why this matters
+             The shadow ray starts on the ground: from the point itself, its
+             own march finds the ground at once, and the slope in the sun comes
+             out speckled with shadow. Lifted a little along the normal, it
+             starts above it.
+
+           Hint
+             The shadow ray's origin: point + normal x kLift.
+
+
+  0 of 8 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

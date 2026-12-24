@@ -16,7 +16,7 @@ render is shadertool.bat, as typed at a prompt, in a scratch folder (never the c
 writes .frg_check.png where it runs). Section 5 compares with make.py's lit-low.png: run make.py first.
 Maintainer only (renders/.noship): it reads ../shaders/step-9.frag (the answer) and imports wintools from frgtools.
 The Linux claims.sh it replaces is kept in frgtools/pre-style4/renders-linux/09."""
-import platform, shutil, subprocess, sys, tempfile, time
+import os, platform, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 from PIL import Image
 from wintools import bat_env
@@ -149,7 +149,10 @@ print('still running after 8 seconds:', 'yes' if p.poll() is None else f'no, exi
 # the shadertool.exe that this cmd started (other runs may be going on at the same time), and its window
 ps = (f"foreach ($x in Get-CimInstance Win32_Process -Filter 'ParentProcessId={p.pid}') {{ $g = Get-Process -Id $x.ProcessId; "
       "'{0}: has a window: {1}, its title: {2}' -f $x.Name, ($g.MainWindowHandle -ne 0), $g.MainWindowTitle }")
-print(subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True, text=True).stdout.strip())
+if os.name == 'nt':
+    print(subprocess.run(['powershell', '-NoProfile', '-Command', ps], capture_output=True, text=True).stdout.strip())
+else:   # on an X display, the window by its title
+    print(subprocess.run(['xprop', '-name', 'shadertool', 'WM_NAME'], capture_output=True, text=True).stdout.strip())
 subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)], capture_output=True)
 print('its output:', p.communicate()[0].strip())
 print()

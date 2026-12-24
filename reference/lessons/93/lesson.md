@@ -118,8 +118,8 @@ reading or writing past the end of a buffer is undefined: what this GPU did, ano
 
 @details Deeper: what the diamonds' reads past the end gave
 In this case the vertex shader also wrote the object it read into a buffer of its own, so the run could count what
-the diamonds' reads past the end gave. It changed from process to process: 0 every time in two runs; 0 five times and
-numbers of 64 or more six times in the other three. A 0 draws object 0, which culling removed, as a diamond in its
+the diamonds' reads past the end gave. {os|It changed from process to process: 0 every time in two runs; 0 five times and
+numbers of 64 or more six times in the other three.|They gave 0 every time, in each of five runs. On Windows some gave numbers of 64 or more.} A 0 draws object 0, which culling removed, as a diamond in its
 corner. A number of 64 or more would be drawn outside the picture: by the shader's position formula its row is 8 or
 more, its centre at y 1.125 or more (arithmetic; no run looked where).
 @end
@@ -142,7 +142,7 @@ covers the order of a workgroup's invocations.
 
 After the dispatch, a barrier that reached only `DRAW_INDIRECT` left the vertex shader's read of the list unordered
 after the shader's writes: one report, at the draw. One that reached only `VERTEX_SHADER` left the two indirect reads
-unordered, of the commands and of the count of draws: two reports. The program's messenger let each reported call go
+unordered, of the commands and of the count of draws: {os|two reports|one report, of the count's read, where layer 1.4.357 gives two}. The program's messenger let each reported call go
 on, and the picture was right both times on this GPU.
 
 @details Deeper: what the layer says, and the setting it needs
@@ -157,7 +157,7 @@ setting never passed (`make.py` runs it as `m93 noheur`, cases 8 to 10 only):
 
 @terminal renders/noheur.out 3-22
 
-Case 9 gave "the layer: nothing", and case 10 one report, not two: the read of the count of draws, with
+Case 9 gave "the layer: nothing", and case 10 one report{os|, not two|}: the read of the count of draws, with
 `vkCmdFillBuffer` named as the earlier writer, not the dispatch (`renders/noheur-words.out`).
 @end
 
@@ -168,17 +168,14 @@ sized for the visible objects, the last range writes past the end. The tests, bu
 [[reference]] code and this lesson's answer with that mistake put in, through `TestEngine.bat 93`
 (`renders/inclusive.txt`):
 
-@terminal renders/inclusive.txt 4-10
+@terminal renders/inclusive.txt 4-10 linux 4-11
 
-Five tests failed like this one. Its three triangles start at slot 3 of a list of 3, so all three writes landed past
-the end, and the list kept its three 0s. Then the run ended:
+{os|Five tests failed like this one. Its|The run stopped at the first test. Its} three triangles start at slot 3 of a list of 3, so all three writes {os|landed past the end, and the list kept its three 0s|go past the end}. Then the run ended:
 
-@terminal renders/inclusive.txt 88-93
+@terminal renders/inclusive.txt 88-93 linux 25-30
 
--1073740940 is 0xC0000374, the code Windows ends a program with when it finds its heap corrupted: the writes past the
-end broke the heap's own records. `TestEngine.bat 93 sanitize` builds the tests with MSVC's AddressSanitizer, which
-checks each access as it happens (`renders/inclusive-sanitize.txt`; the folder in front of `frg` is shortened to
-`...`):
+{os|-1073740940 is 0xC0000374, the code Windows ends a program with when it finds its heap corrupted: the writes past the end broke the heap's own records.|134 is how a shell reports `std::abort()`. GCC's `std::vector` checked the index itself, as GCC 15 and later do in a build without optimization, and stopped before the first write: `Assertion '__n < this->size()' failed`, in a line of the library, not of yours. With an older GCC the writes land, and the tests fail or the program crashes later.} `TestEngine.bat 93 sanitize` builds the tests with {os|MSVC's|the compiler's} AddressSanitizer, which
+checks each access as it happens {os|(`renders/inclusive-sanitize.txt`; the folder in front of `frg` is shortened to `...`)|(`renders/inclusive-sanitize.txt`)}:
 
 @terminal renders/inclusive-sanitize.txt 7-10
 
@@ -267,8 +264,8 @@ A: 2, 4 and 4. The quads' cursor starts at slot 4 and writes slots 4 and 5 of a 
 
 **Also required.** Check every visible object before counting any, both its number and its mesh. Check the mesh but not
 the object's number, and object 70's mesh is read from past the end of `meshOfObject`: `TestEngine.bat 93 sanitize`
-stops on that read ("8 generate: object [[id]] unchecked, sanitize"). In a normal build what lies past the vector
-decides: one run of `renders/mutations.py` failed a test, the next passed every one ("8 generate: object [[id]]
+stops on that read ("8 generate: object [[id]] unchecked, sanitize"). In a normal build {os|what lies past the vector
+decides: one run of `renders/mutations.py` failed a test, the next passed every one|GCC's `std::vector` stops the program at that read, as in Step 5: the test crashes, and the run ends there} ("8 generate: object [[id]]
 unchecked, normal run").
 
 **Write** `GenerateInstancedDraws`.
@@ -479,17 +476,17 @@ On the GPU: the generator's draws agree with the [[reference]]; the inclusive su
 so.
 
 @details Deeper: what these tests catch
-Of 36 small changes to the [[reference]] FRG's code for this lesson, 34 were seen by these tests. The script is
-`renders/mutations.py`, run with cl, and its output `renders/mutations.out`. Each run has 19 tests: the 15 here and the
-4 of TestCraft.cpp, linked into every run. 31 fail a test. The inclusive sum fails some tests first (nine in this
-run, four in the run before it, five in Step 5's), then ends the program with 0xC0000374, as in Step 5. Two read past
+Of 36 small changes to the [[reference]] FRG's code for this lesson, {os|34|35} were seen by these tests. The script is
+`renders/mutations.py`, run with {os|cl|GCC}, and its output `renders/mutations.out`. Each run has 19 tests: the 15 here and the
+4 of TestCraft.cpp, linked into every run. {os|31|32} fail a test. The inclusive sum {os|fails some tests first (nine in this
+run, four in the run before it, five in Step 5's), then ends the program with 0xC0000374, as in Step 5|stops the run at its first test, as in Step 5}. Two read past
 the end of a vector. They are built as `sanitize` mode builds, which stops at the read: Step 8's object number left
 unchecked (object 70 of 64), and Step 10's range read past a list cut to 30.
 
-The same two built normally: Step 10's fails its test, which got lines it did not expect from what lay past the list
+The same two built normally: {os|Step 10's fails its test, which got lines it did not expect from what lay past the list
 (`renders/keep10.out`; those numbers change from run to run). Step 8's passed every test in this run and failed one
 in the run before it (`renders/mutations-run1.out`, where its name still ended "(passes)"): what lies past the vector
-decides. The other one missed is a range's end added up in 32 bits (Step 9): no test has numbers that large.
+decides. The other one|each crashes its test and stops the run, since GCC's `std::vector` checks the index itself. The only one} missed is a range's end added up in 32 bits (Step 9): no test has numbers that large.
 @end
 
 @box At work

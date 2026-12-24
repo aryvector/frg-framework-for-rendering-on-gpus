@@ -145,6 +145,8 @@ Even a path that found the panel kept bouncing, with a throughput of 0, tracing 
 Russian roulette, ends paths before their last bounce.
 
 @details Deeper: the one path of 33.6 million that left the box
+{os||On Linux three paths left the box, not one. Two of them, of pixels (124, 106) and (163, 56), left at their fifth and
+last step, so no ray was missing because of them. The third is the one below.}
 At 1,024 samples, 3 rays fewer than the plan: one path, of pixel (209, 33) in the lit half, left the closed box at its
 second step. That step started at (0.398, 1, -0.99998), just off the back wall by Lesson 129's offset, where its first
 step had hit that wall. But it was at y = 1 exactly, on the ceiling's plane, and its new direction went up. The offset
@@ -177,8 +179,8 @@ in another order. The division by the samples may be off by 2.5 units in the las
 appendices/spirvenv.adoc, the table "Precision of Core SPIR-V Instructions", OpFDiv). The store to 8 bits may give
 either of the two nearest steps: "Implementations should: round to nearest" (fundamentals.adoc, convertFloatToUint).
 So on another GPU a check against the furnace should allow one step at any pixel, not only where the exact answer sits
-on a half. On lavapipe the furnace needed that step only at 1 bounce, where 76.5 sits on the half, and at the one
-pixel whose path left the box (case 8, below).
+on a half. On lavapipe the furnace needed that step only at 1 bounce, where 76.5 sits on the half{os|, and at the one
+pixel whose path left the box (case 8, below)|}.
 @end
 
 @terminal renders/make.out 32-74
@@ -192,15 +194,15 @@ pixel whose path left the box (case 8, below).
 | emission added after the albedo | (137, 49, 13) | black: the panel [[reflects]] nothing, so its own light was multiplied by 0 |
 | the throughput carried from one sample to the next | (4, 2, 1) | 0.009; the panel 24, only its first sample seeing it |
 | the bounce directions turned the other way | all exact | 0.066, as at 0 bounces |
-| uniform directions, still weighted by the albedo alone | 16,383 exact | mean 0.239; 28.1 from 1,024 samples |
+| uniform directions, still weighted by the albedo alone | {os|16,383|all} exact | mean 0.239; 28.1 from 1,024 samples |
 | the lit half traced with the furnace's mask | all exact | black: the panel is not in it |
 
 The furnace caught every mistake in the loop's arithmetic, the first three, and none of the others. Turned the other
 way, each bounce ray starts just off the wall it hit, on the box's side, and is aimed back at it. So it meets that
 same wall again at once (one path of 2.1 million slipped out at an edge instead, case 7). In the furnace every wall is
 the same, so the answer is too. In the lit box no light arrived after the first wall. Uniform directions change how
-often each direction is taken, and the furnace's walls look the same from every direction. Its one pixel off by one,
-(102, 106), is the pixel of a path that left the box at an edge, as in Step 4. The furnace checks how a path's steps
+often each direction is taken, and the furnace's walls look the same from every direction.{os| Its one pixel off by one,
+(102, 106), is the pixel of a path that left the box at an edge, as in Step 4.|} The furnace checks how a path's steps
 are added up; where the rays go is for the camera's tests, and for the lessons that follow.
 
 ## Step 6 · What the framework decides {background}
@@ -452,7 +454,7 @@ plan's inputs, its bracket and its bytes in 64 bits (Step 10).
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 39 small changes to the [[reference]] engine's code for this lesson, each breaking one rule
 of Steps 8 to 10, and `renders/mutations.out` says which test caught each. Here, with this lesson's 16 tests and the 4
-of `TestCraft.cpp`, they caught 31. Three do not compile: `noexcept` left out of `CameraRay`, `PathRadiance` and
+of `TestCraft.cpp`, they caught 31. Three {os|do not compile|pass, since GCC builds them with a warning (clang refuses them)}: `noexcept` left out of `CameraRay`, `PathRadiance` and
 `PlanPathTracer`. The other 5 pass every test; they are marked "(passes)", and each is a rule this page calls checked
 only by reading.
 @end

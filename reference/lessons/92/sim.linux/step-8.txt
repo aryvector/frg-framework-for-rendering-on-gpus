@@ -1,0 +1,100 @@
+  compiler: /usr/bin/g++
+building with g++...
+  1 compiler warning(s); up to five of them:
+src/MeshShading/MeshletStats.cpp:16:14: warning: variable ‘lanes’ set but not used [-Wunused-but-set-variable=]
+  All of them in build/build.log
+
+Lesson 92 · When mesh shaders lose
+
+  FAILED   Duplication is the vertices made over the vertices in the mesh
+           Near(ComputeMeshletStats(BuildMeshlets(QuadStrip(4u), 64u, 124u), 124u, 32u).duplication, 1.0f)
+             got: false
+           Near(ComputeMeshletStats(BuildMeshlets(QuadStrip(4u), 64u, 4u), 4u, 32u).duplication, 1.2f)
+             got: false
+           Near(ComputeMeshletStats(BuildMeshlets(GridIndices(64u, false), 64u, 124u), 124u, 32u).duplication, 8582.0f / 4225.0f)
+             got: false
+           Near(ComputeMeshletStats(BuildMeshlets(GridIndices(64u, true), 64u, 124u), 124u, 32u).duplication, 5845.0f / 4225.0f)
+             got: false
+
+           Why this matters
+             1 when nothing is cut; 12 over 10 for the strip cut in two; 8582
+             over 4225, 2.03, for the grid in rows, and 5845 over 4225, 1.38,
+             in tiles.
+
+           Hint
+             emittedVertices over uniqueVertices, as floats.
+
+  FAILED   A cube fills a tenth of a meshlet's triangle room; 256 cut together, a quarter
+           Near(one.triangleFill, 12.0f / 124.0f)
+             got: false
+           Near(many.triangleFill, 3072.0f / (96.0f * 124.0f))
+             got: false
+           Near(many.duplication, 1.0f)
+             got: false
+
+           Why this matters
+             Lesson 92, Step 5: a cube's 12 triangles in a meshlet of 124 use
+             9.7 per cent of it. 256 cubes cut together make 96 meshlets: each
+             meshlet's 64 vertices are used up by 32 triangles of cubes that
+             share none, 25.8 per cent.
+
+           Hint
+             triangles over meshlets times maxTriangles, as floats.
+
+  FAILED   Lanes are launched in whole passes, a meshlet at a time
+           Near(ComputeMeshletStats(BuildMeshlets(QuadStrip(6u), 64u, 124u), 124u, 32u).vertexLaneUse, 14.0f / 32.0f)
+             got: false
+           Near(ComputeMeshletStats(BuildMeshlets(QuadStrip(19u), 64u, 124u), 124u, 32u).vertexLaneUse, 40.0f / 64.0f)
+             got: false
+           Near(ComputeMeshletStats(BuildMeshlets(QuadStrip(4u), 64u, 4u), 4u, 32u).vertexLaneUse, 12.0f / 64.0f)
+             got: false
+           Near(ComputeMeshletStats(BuildMeshlets(QuadStrip(4u), 64u, 4u), 4u, 4u).vertexLaneUse, 12.0f / 16.0f)
+             got: false
+           huge > 0.0f
+             got: 0 >  0
+             10 vertices on 4294967295 invocations: one pass, 10 of its lanes
+             used, not 0
+
+           Why this matters
+             14 vertices on 32 invocations: one pass, 18 lanes idle, 14/32. 40
+             vertices: two passes, 40/64. Two meshlets of 6 vertices each take
+             a pass of their own: 12/64, not 12/32 as passes over the build's
+             12 vertices together would give. And vertexCount + threadsPerGroup
+             - 1 can pass 32 bits: for 4294967295 invocations a workgroup,
+             wrapped, a meshlet would take no lanes at all.
+
+           Hint
+             For each meshlet, ceil(vertexCount / threadsPerGroup) *
+             threadsPerGroup lanes, worked out in 64 bits, summed;
+             emittedVertices over the sum.
+
+  FAILED   An empty build, an empty meshlet, no triangle room or no invocations give 0, not a division by 0
+           Near(noLanes.duplication, 1.0f)
+             got: false
+
+           Why this matters
+             Each ratio has a divisor that can be 0: no vertices, a limit of 0
+             triangles, 0 invocations; and a meshlet that holds nothing has no
+             vertices either. 0 over 0 as floats is not a number, and a lane
+             count divided by 0 as integers crashes this test: if it crashed,
+             that is where to look.
+
+           Hint
+             Each ratio computed only when its divisor is above 0; the lane
+             count only when threadsPerGroup is.
+
+
+  4 of 8 passing.
+  For file, line and expression detail:  frg/TestEngine.sh 92 verbose
+
+
+[stderr]
+12:23:48.476  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:3886
+12:23:48.477  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:4188
+12:23:48.487  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:4165
+12:23:48.497  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:3886
+12:23:48.497  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:4188
+12:23:48.505  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 1 extension, queue family 0  Reference.cpp:4165
+12:23:48.505  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:4228
+12:23:48.507  INFO     GraphicsPipeline  Pipeline built: 2 stages, 1 colour attachment (1.1 ms)      Reference.cpp:5000
+12:23:48.511  INFO     GraphicsPipeline  Pipeline built: 2 stages, 1 colour attachment (4.3 ms)      Reference.cpp:5000

@@ -4,6 +4,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#ifndef _WIN32
+#define _putenv_s(name, value) setenv(name, value, 1)
+#endif
 int main() {
     _putenv_s("VK_LOADER_LAYERS_DISABLE", "VK_LAYER_KHRONOS_validation");
     uint32_t n = 0; vkEnumerateInstanceExtensionProperties(nullptr, &n, nullptr);

@@ -120,7 +120,7 @@ TEST_CASE("Lesson 36 measurements")
     features.enabledValidationFeatureCount = 1u; features.pEnabledValidationFeatures = &kSync;
     static m36::ShaderAccessSetting kShaderAccesses;   // as the course's surface tests set the layer
     auto i = InstanceBuilder().SetApplicationName("measure36").SetValidation(true)
-                 .AddRequiredExtension(VK_KHR_SURFACE_EXTENSION_NAME).AddRequiredExtension(VK_KHR_WIN32_SURFACE_EXTENSION_NAME)
+                 .AddRequiredExtension(VK_KHR_SURFACE_EXTENSION_NAME).AddRequiredExtension(FRG_M36_SURFACE)
                  .AddOptionalExtension("VK_EXT_validation_features").AddExtensionStruct(&features).AddExtensionStruct(&kShaderAccesses.info).Build();
     REQUIRE(i);
     m36::IdMessenger ids(i->Handle());
@@ -140,8 +140,12 @@ TEST_CASE("Lesson 36 measurements")
     // ---- what the surface offers
     VkSurfaceCapabilitiesKHR c{};
     vkGetPhysicalDeviceSurfaceCapabilitiesKHR(d->PhysicalHandle(), raw, &c);
+#ifdef _WIN32
     std::printf("== the surface of a 320 x 240 window (VK_KHR_win32_surface), inside it %s, on %s\n", window.ClientSize().c_str(),
                 d->Properties().deviceName);
+#else
+    std::printf("== a headless surface (VK_EXT_headless_surface), on %s\n", d->Properties().deviceName);
+#endif
     std::printf("  minImageCount %u, maxImageCount %u\n", c.minImageCount, c.maxImageCount);
     std::printf("  currentExtent %u x %u\n", c.currentExtent.width, c.currentExtent.height);
     std::printf("  minImageExtent %u x %u, maxImageExtent %u x %u\n", c.minImageExtent.width, c.minImageExtent.height,
@@ -253,6 +257,8 @@ TEST_CASE("Lesson 36 measurements")
         VkSurfaceCapabilitiesKHR now{};
         vkGetPhysicalDeviceSurfaceCapabilitiesKHR(d->PhysicalHandle(), raw, &now);
         ci.imageExtent = now.currentExtent;   // a window's surface has a size of its own: the swapchain must have it
+        if (now.currentExtent.width == UINT32_MAX) ci.imageExtent = {304u, 201u};   // a surface with none takes the swapchain's
+        if (now.minImageCount > ci.minImageCount) ci.minImageCount = now.minImageCount;
         ci.imageArrayLayers = 1u; ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; ci.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
         ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR; ci.presentMode = VK_PRESENT_MODE_FIFO_KHR; ci.clipped = VK_TRUE;

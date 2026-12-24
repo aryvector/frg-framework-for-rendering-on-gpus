@@ -184,7 +184,7 @@ name these runs.
 
 Five runs pass every stage: a09, a16, b08, b13 and b16. Two more pass some checks and fail others by what memory held:
 a07 and a08 read entries of the shared array that nothing wrote. Each was run four times (`renders/appvariants.out`
-and `renders/repeats.out`): a07 passed 1 or 3 of the 6 checks, a08 0 or 1. The step each belongs to says why, and
+and `renders/repeats.out`): a07 passed {os|1 or 3|4, 5 or all 6} of the 6 checks, a08 {os|0 or 1|1 or 2}. The step each belongs to says why, and
 what is then checked only by reading.
 
 Both apps were also run at a second subgroup size: llvmpipe with 128-bit vectors (`LP_NATIVE_VECTOR_WIDTH=128`) has
@@ -206,8 +206,8 @@ subgroup. Subgroups of 16 to 128, which other GPUs have, could not be tried here
 | a05 | 57 | each block coloured by its own subgroup's count | stage 5, 0 of 6 | all six: a full tile 32 of 255 |
 | a06 | 57 | no [[barrier]] | stage 3 | "The subgroups' counts are shared with a [[barrier]]" |
 | a06, picture | 57 | the same, with stage 3's [[barrier]] check left out of the spec | stage 5, 1 of 6 | all but the white tile |
-| a07 | 57 | all 64 entries added, not `gl_NumSubgroups` | stage 5, 1 or 3 of 6, by run | three to five: tiles 255 in every channel |
-| a08 | 57 | each count written at `gl_SubgroupInvocationID` | stage 5, 0 or 1 of 6, by run | five or six |
+| a07 | 57 | all 64 entries added, not `gl_NumSubgroups` | {os|stage 5, 1 or 3 of 6, by run|passes, or stage 5, 4 or 5 of 6, by run} | {os|three to five|none, one or two}: tiles 255 in every channel |
+| a08 | 57 | each count written at `gl_SubgroupInvocationID` | stage 5, {os|0 or 1|1 or 2} of 6, by run | {os|five or six|four or five} |
 | a09 | 57 | the [[barrier]] inside the `if` on `subgroupElect()` | passes, 6 of 6 | none |
 | a10 | 32 | the C++ `Circle` without its padding | stage 4 | a validation error at `vkCreateComputePipelines` |
 | a11 | 32 | frame 0's circles pushed every frame | stage 5, 1 of 6 | all but the white tile |
@@ -409,9 +409,9 @@ A: The elected invocation's own bit only, 1 or 0 for each subgroup. Tile (16, 15
 Q: Step 10's stand-in left in: each block coloured by its own subgroup's count?
 A: A full tile is its subgroup's 8 of 64, 32 of 255, and all six checks fail (run a05).
 Q: All 64 entries added, not `gl_NumSubgroups`?
-A: Entries 8 to 63 are never written, and shared memory "starts with whatever was there" ([Lesson 57](lesson:57#step-5), Step 5). Here they held large numbers: checked tiles read 255 in every channel, and the run passed 1 or 3 of the 6 checks in four runs (run a07; `renders/repeats.out`).
+A: Entries 8 to 63 are never written, and shared memory "starts with whatever was there" ([Lesson 57](lesson:57#step-5), Step 5). {os|Here they held large numbers: checked tiles read 255 in every channel, and the run passed 1 or 3 of the 6 checks in four runs|In three of four runs here some held large numbers: one or two checked tiles read 255 in every channel, and 4 or 5 of the 6 checks passed. In the other run all 6 passed} (run a07; `renders/repeats.out`).
 Q: Each count written at `gl_SubgroupInvocationID`?
-A: The elected invocation's index in its subgroup is 0 here, so every subgroup writes entry 0. Entries 1 to 7 are never written: 0 or 1 of the 6 checks passed in four runs (run a08; `renders/repeats.out`).
+A: The elected invocation's index in its subgroup is 0 here, so every subgroup writes entry 0. Entries 1 to 7 are never written: {os|0 or 1|1 or 2} of the 6 checks passed in four runs (run a08; `renders/repeats.out`).
 Q: No `barrier()`, with stage 3's check left out of the spec?
 A: Five checks fail; the one-hit tile reads 76 where 4 belongs. What fits is an entry read before its subgroup wrote it, still holding another group's count (run a06, picture; the same in three more runs, `renders/repeats.out`).
 Q: The [[barrier]] inside the `if`?

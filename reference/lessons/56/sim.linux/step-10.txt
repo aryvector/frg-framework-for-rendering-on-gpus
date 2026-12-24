@@ -1,0 +1,128 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/postcard.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 56a · The dispatch model: a Mandelbrot postcard
+
+  FAILED   The strip starts with the palette's first stop
+           pixel (15, 405) is rgb(46, 52, 64), expected rgb(11, 30, 63)
+           within 2
+
+           Why this matters
+             The strip's first column is t = 0, the first stop, 0B1E3F. Its
+             stored bytes go to linear light on the CPU and come back through
+             the shader's sRGB curve: the same bytes, to within the rounding of
+             a store. This pixel is also the card's first column, at x = 15: a
+             blit to another place moves it.
+
+           Hint
+             The card goes to ((512 - 481) / 2, (512 - 321) / 2), integer
+             division: (15, 95). The strip's t is the column over the card's
+             width less one, 480.
+
+  FAILED   The palette reaches the shader, stop by stop
+           pixel (135, 405) is rgb(46, 52, 64), expected rgb(31, 110, 140)
+           within 2
+
+           Why this matters
+             Column 120 of the card is t = 1/4, exactly the second stop,
+             1F6E8C. A black strip means the buffer the shader reads holds
+             zeros where the stops should be: HostBuffer copies the data it is
+             given when it is made, so stops filled in afterwards never reach
+             it.
+
+           Hint
+             Fill every field of the View (centre, scale, iterations, the five
+             stops) before HostBuffer copies it.
+
+  FAILED   The middle of the strip is the third stop
+           pixel (255, 405) is rgb(46, 52, 64), expected rgb(242, 227, 179)
+           within 2
+
+           Why this matters
+             Column 240 of the card is t = 1/2, the third stop, F2E3B3.
+             Brighter means stored sRGB bytes were treated as light and then
+             encoded again; darker, that light was stored without the curve.
+
+           Hint
+             Decode each stop on the CPU (SrgbToLinear, each channel), encode
+             in the shader just before imageStore. Exactly one of each.
+
+  FAILED   Between two stops the palette is mixed in light
+           pixel (315, 405) is rgb(46, 52, 64), expected rgb(242, 196, 135)
+           within 3
+
+           Why this matters
+             Column 300 is t = 5/8, halfway from the third stop to the fourth.
+             Mixed in light and then encoded, it is 242, 196, 135; mixed as
+             stored numbers it is 242, 192, 116: right at every stop and wrong
+             between them, which is what Lesson 46 measured.
+
+           Hint
+             mix() the stops while they are linear (the buffer holds them
+             linear), then encode the result once.
+
+  FAILED   The last column is covered
+           pixel (495, 405) is rgb(46, 52, 64), expected rgb(178, 58, 30)
+           within 2
+
+           Why this matters
+             481 is not a multiple of 8: 60 groups reach column 479, so a row
+             needs 61, and the last of them has one column of the card and
+             seven invocations with none. Rounded down, column 480 is never
+             written, and the last stop, B23A1E, is missing from the strip's
+             end.
+
+           Hint
+             Lesson 55's DispatchFor rounds up: 481 / 8 is 61 groups, 321 / 8
+             is 41.
+
+  FAILED   The last row is covered
+           pixel (375, 415) is rgb(46, 52, 64), expected rgb(242, 157, 53)
+           within 2
+
+           Why this matters
+             The card's last row, 320, is the strip's, and column 360 of it is
+             the fourth stop, F29D35. 321 rows need 41 groups of 8; rounded
+             down, 40 groups stop at row 319, and only this check fails.
+
+           Hint
+             The group count has a y too, and it rounds up as x does.
+
+  FAILED   Inside the set is black
+           pixel (315, 243) is rgb(46, 52, 64), expected rgb(0, 0, 0) within
+           0
+
+           Why this matters
+             Pixel (300, 148) of the card is the point -0.2 + 0i, inside the
+             main cardioid: it never escapes, so it is coloured black after the
+             most iterations. Any other colour means the pixel was mapped to
+             another point, or the loop stopped early.
+
+           Hint
+             The picture is the card's top 297 rows, centred on its pixel (240,
+             148), 3.2 / 480 units a pixel, y up. A point is inside when it has
+             not escaped after view.iterations steps.
+
+  FAILED   The needle points left
+           pixel (60, 243) is rgb(46, 52, 64), expected rgb(0, 0, 0) within 0
+
+           Why this matters
+             Pixel (45, 148) of the card is -1.9 + 0i, on the set's needle,
+             which lies along the real axis from -2 to the cardioid. The needle
+             is one pixel thin: if x grows the wrong way, or the middle row is
+             not exactly y = 0, this pixel is blue.
+
+           Hint
+             x grows to the right in both the card and the plane; the middle
+             row of the picture, 148, is exactly the real axis.
+
+
+  1 of 9 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

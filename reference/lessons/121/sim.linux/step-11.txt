@@ -1,0 +1,73 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/leaf.rahit
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 121a · Closest hit and any hit: falling leaves
+
+  FAILED   Through the near card's clear corner, the sky
+           pixel (35, 230) is rgb(178, 199, 219), expected rgb(201, 216, 235)
+           within 3
+
+           Why this matters
+             This pixel is inside the nearest card, beside its leaf, where the
+             texels are clear: the any hit ignores them, nothing stands behind,
+             and the sky's miss shader colours the ray.
+
+           Hint
+             The card's bottom level must be built not opaque
+             (TriangleMeshDesc's opaque false), the camera's ray traced with
+             gl_RayFlagsNoneEXT, and the hit group must hold the any hit beside
+             the closest hit.
+
+  FAILED   Through another card's clear corner, the leaf behind it
+           pixel (380, 152) is rgb(178, 199, 219), expected rgb(110, 163, 56)
+           within 6
+
+           Why this matters
+             Here the ray first crosses a card's clear corner; the any hit
+             ignores it, and the ray goes on to a leaf further away, which the
+             closest-hit shader colours.
+
+           Hint
+             Every card is the same mesh, built once, not opaque: a card that
+             hides the leaf behind it is a card that was never cut.
+
+  FAILED   A leaf's middle, from its own texel
+           pixel (344, 170) is rgb(178, 199, 219), expected rgb(113, 163, 61)
+           within 6
+
+           Why this matters
+             The closest-hit shader reads the leaf at the hit's texture
+             coordinate: the three corners' coordinates weighted by the hit's
+             barycentric weights, vertex 0's being 1 - bary.x - bary.y. Weights
+             on the wrong corners cut and colour each card in the wrong places.
+
+           Hint
+             The corners of triangle gl_PrimitiveID are indices[3
+             gl_PrimitiveID + k]; each vertex is 8 floats, its uv the seventh
+             and eighth.
+
+  FAILED   A far leaf is there
+           region (294, 232) to (301, 240): mean brightness 0.7791, expected
+           between 0.4200 and 0.5000
+
+           Why this matters
+             Every level of the leaf must hold the mean of the level before it:
+             a level left unwritten, or a level far too coarse (the smallest is
+             the mean of the whole card, alpha below one half), cuts the far
+             leaves away, and only the sky is left here.
+
+           Hint
+             Copy all 8 levels, each from its own offset in the staging buffer;
+             the level is log2 of the texels a pixel, not the number of texels
+             itself.
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

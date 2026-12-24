@@ -221,7 +221,7 @@ Each finished app was changed one way at a time and run as `RunApps` runs it, wi
 three ways. Stage 3 stops when the shader lacks an instruction the spec looks for: App A has one such check, App B
 none. Stage 4 fails when the validation layer reported an error during the run: FRG's messenger lets the frame go on,
 and the run fails at its end on the count. Stage 5 counts the picture checks that pass: 6 for App A, 10 for App B.
-Three of App A's mistakes pass every check, and are wrong all the same. Each build step quotes the runs of its own
+{os|Three|Four} of App A's mistakes pass every check, and are wrong all the same. Each build step quotes the runs of its own
 mistakes in its By hand.
 
 @image 136-a03-not-averaged.png,136-b07-one-sample-everywhere.png Left: App A showing each frame's estimate, not the mean of the frames so far (run a03). Right: App B with one sample in every panel (run b07): every bar as tall as the first.
@@ -247,7 +247,7 @@ mistakes in its By hand.
 | a16 | 13 | frame k weighed 1 / k | passes, 6 of 6 |
 | a17 | 13 | no barrier before a frame reads the average | passes, 6 of 6 |
 | a18 | 13 | the average from `UNDEFINED` every frame | passes, 6 of 6 |
-| a19 | 13 | frame 0 reads the average too | stage 5, 3 of 6 |
+| a19 | 13 | frame 0 reads the average too | {os|stage 5, 3 of 6|passes, 6 of 6} |
 | a20 | 9 | `--samples` 16 by default | stage 5, 5 of 6 |
 
 | Run | Step | The mistake | Where `RunApps` stops |
@@ -265,7 +265,7 @@ mistakes in its By hand.
 | b11 | 18 | the tree's strides from 64 | stage 5, 8 of 10 |
 | b12 | 18 | the reduction one group, not one a panel | stage 5, 8 of 10 |
 | b13 | 18 | the root left out | stage 5, 7 of 10 |
-| b14 | 18 | no `barrier()` before the tree | stage 5, 7 of 10 |
+| b14 | 18 | no `barrier()` before the tree | stage 5, {os|7|6} of 10 |
 | b15 | 18 | no barrier between the balls and the reduction | stage 4 |
 | b16 | 19 | no barrier between the reduction and the bars | stage 4 |
 @end
@@ -704,7 +704,7 @@ A: Every mean grows past 1: white, 2 of 6 (run a05).
 Q: A generator made anew every frame, from the same seed?
 A: Every frame gets the same seed and draws the same darts: 0.2032, one frame's grain, 5 of 6 (run a06). The frame's seed left out of the shader does the same: 0.2038 (run a08).
 Q: Frame 0 reading the average too?
-A: It took in what the new image held and spoiled some pixels: the darts' mean 0.8161, 3 of 6 (run a19). At frame 0 the formula gives back the estimate exactly from a small number such as 123, but not from a large one: from 1e9 it gives 0. A value that is not a number, or infinite, gives not a number, which stays for every later frame (arithmetic in float, not measured in the app).
+A: {os|It took in what the new image held and spoiled some pixels: the darts' mean 0.8161, 3 of 6 (run a19).|It takes in what the new image held, which nothing defines. Here every check passes, 6 of 6 (run a19). In the Windows recording some pixels were spoiled: the darts' mean 0.8161, 3 of 6.} At frame 0 the formula gives back the estimate exactly from a small number such as 123, but not from a large one: from 1e9 it gives 0. A value that is not a number, or infinite, gives not a number, which stays for every later frame (arithmetic in float, not measured in the app).
 Q: Frame k weighed by 1 / k, not 1 / (k + 1)?
 A: At frame 1 the gap is divided by 1, and frame 0 is dropped: the mean of 15 frames, a grain too close to 16's to tell. All six checks pass (run a16): checked only by reading.
 
@@ -992,7 +992,7 @@ A: Only panel 0 is summed: only the first bar, 8 of 10 (run b12).
 Q: The root left out?
 A: The mean square: the first bar 0.0440, 7 of 10 (run b13).
 Q: No `barrier()` before the tree?
-A: The tree added entries not yet written, whatever shared memory held. Here every panel's result came out not a number, `-nan` in the log, and no bar was drawn at all, 7 of 10 (run b14). A race too: another run need not repeat it.
+A: The tree added entries not yet written, whatever shared memory held. {os|Here every panel's result came out not a number, `-nan` in the log, and no bar was drawn at all, 7 of 10 (run b14).|Here the first four panels' errors came out about 0.71 of what they are, the fifth 0.0207, not 0.0132, and the exact panel's 0.1477, not 0: 6 of 10 (run b14). In the Windows recording every panel's result was not a number, and no bar was drawn at all.} A race too: another run need not repeat it.
 Q: No barrier between the balls and the reduction?
 A: Stage 4 fails. The layer, 1.4.357, reports "vkCmdDispatch(): READ_AFTER_WRITE hazard detected. Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer 0xb000000000b[errors], which was previously written by another vkCmdDispatch command. No sufficient synchronization is present to ensure that a read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT does not conflict with a prior write (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT) at the same stage." (its handle, `0xb000000000b`, can differ from run to run); FRG's messenger lets the frame go on, and the run fails at its end on the count (run b15).
 

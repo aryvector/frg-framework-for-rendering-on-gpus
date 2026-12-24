@@ -99,7 +99,7 @@ reports the apps of this lesson would get (validation layer 1.4.357):
 @terminal renders/make.out 164-206
 
 With both barriers, nothing was reported (case 6). Without the barrier to the draw (case 7), the layer reported the
-draw's read of the commands after the shader's write, and its read of the count after the fill's. Without the barrier
+{os|draw's read of the commands after the shader's write, and its read of the count after the fill's.|draw's read of the count after the fill's write. It said nothing of the draw's read of the commands after the shader's write, which layer 1.4.357 reports too, though no barrier orders that read either.} Without the barrier
 after the fill (case 8), it reported the shader's read of the count, at the dispatch. With the fill after the dispatch
 (case 11), it reported the fill's write after the shader's read, and the draw's read after the fill. Here the picture
 showed it too: the fill set the count back to 0 after the shader had counted, and no object was drawn.
@@ -132,7 +132,7 @@ fill "is treated as a 'transfer' operation for the purposes of synchronization b
 clear stages together, with the copy of acceleration structures (the registry, `vk.xml`: `renders/specquotes.out`). So
 it covers the fill whichever of them a tool counts it in. The apps use it.
 
-Case 10 is case 7 with the commands' binding declared without `writeonly`: the same two reports. The layer goes by the
+Case 10 is case 7 with the commands' binding declared without `writeonly`: the same {os|two reports|one report}. The layer goes by the
 shader's instructions, a store into the commands, and `writeonly` changes nothing it reports. And in case 7 the count's
 report names the fill as the count's last writer, though the shader's `atomicAdd` wrote it afterwards: the layer did
 not count that add as a write. Its silence is no proof that a barrier is there.
@@ -730,7 +730,7 @@ the commands' buffer. The commands' buffer without it: the app's own check, "the
 VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT (VUID-vkCmdDrawIndexedIndirect-buffer-02709)" (run a35).
 Q: No barrier after the dispatch?
 A: Stage 4 stops on "vkCmdDrawIndexedIndirectCount(): READ_AFTER_WRITE hazard detected. vkCmdDrawIndexedIndirectCount
-reads indirect VkBuffer 0xe000000000e[commands], which was previously written by vkCmdDispatch." (run a11; the handle
+reads {os|indirect VkBuffer 0xe000000000e[commands], which was previously written by vkCmdDispatch.|draw count VkBuffer 0xf000000000f[count], which was previously written by vkCmdFillBuffer.}" (run a11; the handle
 differs from machine to machine).
 Q: The slot as each command's first instance?
 A: The commands draw other rocks in other places: four checks fail (run a05). Which rocks depends on the order the

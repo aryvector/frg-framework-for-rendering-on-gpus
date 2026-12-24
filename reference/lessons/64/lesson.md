@@ -187,10 +187,12 @@ mistakes that belong to them.
 
 Every check of both apps fails for at least one mistake aimed at it. Nine runs pass every check of the picture, and each
 is a mistake all the same: three are caught by something else (stage 3, or a second subgroup size), six only by reading.
-Four mistakes crashed the program at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. Each
-run ended with a Windows exit code that names a crash, not a failed check (the box below lists them). Read in the
+{os|Four mistakes crashed the program at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. Each
+run ended with a Windows exit code that names a crash, not a failed check (the box below lists them).|Four mistakes
+crashed the program on Windows, at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. On
+Linux none crashed in any of its three runs: the picture was wrong, and stage 5 failed five or all six of the checks.} Read in the
 shader, the places a pass works out there can run past the end of a shared array (Step 18 says how). And lavapipe runs
-the shader on the CPU, in the program's own memory. That is the page's guess at the cause; no run here shows it.
+the shader on the CPU, in the program's own memory. That is the page's guess at the cause{os|| of the crashes}; no run here shows it.
 
 Both apps also passed every check at a second subgroup size. llvmpipe with 128-bit vectors
 (`LP_NATIVE_VECTOR_WIDTH=128`) has subgroups of 4. Each app logs the size, App A twice as many subgroups and so at most
@@ -230,12 +232,12 @@ two 171s and "the verdict". The Lesson column is the lesson whose idea each mist
 | b03 | 64 | one pass only | stage 5, 1 of 6 | all but the first pass |
 | b04 | 64 | the ones placed from 0, not after the zeros | stage 5, 0 of 6 | all six |
 | b05 | 64 | no workgroup barrier at the end of a pass | stage 5, 1 of 6 | all but the first pass |
-| b06 | 64 | no workgroup barrier after the counts | stage 4 | the program crashed: exit code -1073740791 |
+| b06 | 64 | no workgroup barrier after the counts | {os|stage 4|stage 5, 0 of 6} | {os|the program crashed: exit code -1073740791|all six} |
 | b19 | 64 | no workgroup barrier in a pass at all | stage 3 | "The passes wait at barriers" |
-| b19, picture | 64 | the same, with that check left out of the spec | stage 4 | the program crashed: exit code -1073741819 |
+| b19, picture | 64 | the same, with that check left out of the spec | {os|stage 4|stage 5, 0 of 6} | {os|the program crashed: exit code -1073741819|all six} |
 | b07 | 63 | the zeros before a key from `subgroupBallotInclusiveBitCount` | stage 5, 3 of 6 | the first pass, never steps down, the verdict |
-| b08 | 63 | the zeros before a key from its own subgroup only | stage 4 | the program crashed: exit code -1073741819 |
-| b09 | 63 | each subgroup's count written at `gl_SubgroupInvocationID` | stage 4 | the program crashed: exit code -1073741819 |
+| b08 | 63 | the zeros before a key from its own subgroup only | {os|stage 4|stage 5, 1 of 6} | {os|the program crashed: exit code -1073741819|all but the first pass} |
+| b09 | 63 | each subgroup's count written at `gl_SubgroupInvocationID` | {os|stage 4|stage 5, 0 of 6} | {os|the program crashed: exit code -1073741819|all six} |
 | b10 | 63 | no ballot: the zeros counted with `subgroupExclusiveAdd` and `subgroupAdd` | stage 3 | "Each pass counts with a ballot" |
 | b10, picture | 63 | the same, with that check left out of the spec | passes, 6 of 6 | none |
 | b11 | 63 | the counts of 32 subgroups added, written in | passes, 6 of 6 | none |
@@ -255,7 +257,8 @@ cannot say. Runs a03, b05, b06, b08, b09 and b19, picture race, or read shared m
 they show depends on how this GPU's invocations fell and what that memory held. Each was run three times
 (`renders/appvariants.out`, the table's run, and `renders/races.out`, two more). Run a03 failed "no gaps" in all three,
 and the two checks of the spark in the first. Run b05 failed the same five checks in all three. The other four crashed
-in all three. Another GPU may differ.
+in all three.{os|| Those are the Windows runs. On Linux a03 failed "no gaps" in all three
+and the two checks of the spark in two, b05 failed the same five checks in all three, and the other four crashed in none.} Another GPU may differ.
 
 The crashes' exit codes, as Windows names them. Nine of the twelve runs ended with -1073741819, which is 0xC0000005, an
 access violation: the program touched memory it does not own (the code does not say whether it read or wrote). Two
@@ -847,13 +850,13 @@ A: Place 7: 2 zeros before it in subgroup 1, plus subgroup 0's 5.
 Q: The zeros before a key from `subgroupBallotInclusiveBitCount`. What changes?
 A: Every zero goes one place late. In run b07 the first pass's band, "never steps down" and the verdict fail: 114 of 256 keys differ.
 Q: The subgroups before left out: only the zeros in the key's own subgroup. Where does place 11's key go?
-A: 10 + (11 − 2) = 19, past the end of 16. In the group of 256 the ones run past the shared arrays: a write out of bounds. Here the program crashed at stage 4 in each of three runs (run b08, Step 7).
+A: 10 + (11 − 2) = 19, past the end of 16. In the group of 256 the ones run past the shared arrays: a write out of bounds. {os|Here the program crashed at stage 4 in each of three runs|On Windows the program crashed at stage 4 in each of three runs. On Linux it never crashed, and five of the six checks failed in each of the three} (run b08, Step 7).
 Q: The elected invocation writes its count at `gl_SubgroupInvocationID`, which is 0 for every elected one. What then?
-A: Every subgroup writes entry 0, and entries 1 to 31 are never written: what they hold is whatever shared memory held. Here the program crashed at stage 4 in each of three runs (run b09).
+A: Every subgroup writes entry 0, and entries 1 to 31 are never written: what they hold is whatever shared memory held. {os|Here the program crashed at stage 4 in each of three runs|On Windows the program crashed at stage 4 in each of three runs. On Linux it never crashed, and all six checks failed in each of the three} (run b09).
 Q: 32 written in for `gl_NumSubgroups`. Does a run here see it?
 A: Not at subgroups of 8, where a group of 256 has 32: every check passes (run b11). At subgroups of 4 it has 64, and every check fails (the run at subgroups of 4).
 Q: Either `barrier()` left out. What do the runs show?
-A: Without the second, five checks fail (run b05). Without the first, the counts are read before they are written, and the program crashed (run b06). Both are races. In three runs here b05 failed the same five checks each time, and b06 crashed each time, though not always with the same exit code (Step 7); another GPU may differ. With both left out, stage 3 stops: its check looks for `OpControlBarrier` (run b19).
+A: Without the second, five checks fail (run b05). Without the first, the counts are read before they are written, and {os|the program crashed|all six checks fail} (run b06). Both are races. In three runs {os|here|on Windows} b05 failed the same five checks each time, and b06 crashed {os|each time, though not always with the same exit code (Step 7)|the program each time}; another GPU may differ. With both left out, stage 3 stops: its check looks for `OpControlBarrier` (run b19).
 
 **Also required.** `subgroupBallot(zero)` taken by every invocation, before any `if`. Stage 3's "Each pass counts with a
 ballot" looks for `OpGroupNonUniformBallot`, and stops a count made with `subgroupExclusiveAdd` and `subgroupAdd`

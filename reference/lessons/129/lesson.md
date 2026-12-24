@@ -348,8 +348,9 @@ Q: The light of intensity 0 at the point, scored as intensity over squared dista
 A: 0 / 0, a NaN. A NaN compares false with everything, so it has no place in an order. Scored `+infinity` it comes first.
 
 **Also required.** Equal scores keep their index order on every platform: `std::stable_sort` keeps equal elements in
-the order they came, `std::sort` promises no order for them. With MSVC's `std::sort` forty equal lights still come
-out in index order, but forty lights of two scores do not (`renders/cpu.out`, part 8). The test "Equal contributions
+the order they came, `std::sort` promises no order for them. {os|With MSVC's `std::sort` forty equal lights still come
+out in index order, but forty lights of two scores do not|With GCC's `std::sort` neither forty equal lights nor forty
+lights of two scores come out in index order} (`renders/cpu.out`, part 8). The test "Equal contributions
 go to the lower index" checks both (`renders/mutations.out`, "lights: unstable sort").
 
 **Write** `MakeShadowRay` and `ChooseShadowedLights`.

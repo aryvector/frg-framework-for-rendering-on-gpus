@@ -210,7 +210,7 @@ A: 5: its offset 4, plus geometry 0 times 2, plus ray type 1.
 **Also required.** The test asks `RecordFor` for instance 3 of three. A version that compares with `>` in place of
 `>=` reads one past the end of the offsets, which is undefined: what lies there decides whether the test fails.
 AddressSanitizer (cl's `/fsanitize=address`) stops the program at a read or write past the end of an allocated block.
-Built with it, as `TestEngine.bat 124 sanitize` builds, the run stopped at the read (`renders/mutations.out`,
+Built with it, as `TestEngine.bat 124 sanitize` builds, {os|the run stopped at the read|the run did not stop: the vector's block has room for more than its three offsets, so the read stays inside it. The test failed on the value instead, and an ordinary build stops at the read, where GCC 16's library checks the index} (`renders/mutations.out`,
 "8 record: past the plan read, sanitize").
 
 **Write** `PlanHitRecords` and `RecordFor`, in the new `HitRecordPlan.cpp`.
@@ -353,7 +353,7 @@ Every test's plan reaches every record, so the zeros are checked only by reading
 Q: A version asks every instance, sharers included. What do the trace's `asked` and `groups` hold?
 A: `asked` 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, and `groups` 20, 9, 21, 9, 10, 9: instance 2's answers are written over instance 0's records.
 Q: A version writes each group without asking whether its record is below the list's size. What happens with the table's first plan?
-A: Group 5 is written one past the end of a list of one. In a plain build the tests still passed; built as `TestEngine.bat 124 sanitize` builds, AddressSanitizer stopped the run at the write (`renders/mutations.out`, "10 groups: no bound check, sanitize").
+A: Group 5 is written one past the end of a list of one. In a plain build {os|the tests still passed|the test crashes at the write, which GCC 16's library checks}; built as `TestEngine.bat 124 sanitize` builds, AddressSanitizer stopped the run at the write (`renders/mutations.out`, "10 groups: no bound check, sanitize").
 
 **Write** `HitGroupsFor`.
 
@@ -410,11 +410,13 @@ is skipped, and says why.
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 39 small changes to the [[reference]] engine's code for this lesson, each breaking one rule
 of one step, and `renders/mutations.out` says which test caught each. Two are built twice, plainly and as
-`TestEngine.bat 124 sanitize` builds: 41 runs. With this lesson's 16 tests and the 4 of `TestCraft.cpp`, 37 of the 39
-plain runs were caught, and both sanitized runs stopped at the read or write past a vector. Two plain runs pass every
+`TestEngine.bat 124 sanitize` builds: 41 runs. With this lesson's 16 tests and the 4 of `TestCraft.cpp`, {os|37|38} of the 39
+plain runs were caught, and {os|both sanitized runs stopped at the read or write past a vector. Two plain runs pass every
 test: unreached records starting at group 1 (Step 10: checked only by reading), and `HitGroupsFor`'s size check left
 out, where the write past the list went unnoticed. The other change built twice, `RecordFor`'s `>` in place of `>=`,
-reads past the vector in a plain build: it failed a test in this run, but what it reads is undefined.
+reads past the vector in a plain build: it failed a test in this run, but what it reads is undefined.|both sanitized runs: one stopped at the write past a vector, the other failed a test. One plain run passes every
+test: unreached records starting at group 1 (Step 10: checked only by reading). The two changes built twice crash a
+test in a plain build, where GCC 16's library checks a vector's index.}
 @end
 
 @box At work

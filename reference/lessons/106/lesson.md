@@ -104,12 +104,13 @@ second this one.
 
 The specification forbids this since its version 1.4.358: "Each memory location accessed by this command must not be
 accessed by more than one destination region" (`VUID-vkCmdCopyBuffer-pRegions-12482`). It has these words from 1.4.360
-to 1.4.369, the newest on 21 November 2026; `renders/spec_12482.txt` has the rule's text in each version. The SDK
-installed here is 1.4.357, and its registry, the list of every rule with its VUID, has no 12482. Its one rule on
+to 1.4.369, the newest on 21 November 2026; `renders/spec_12482.txt` has the rule's text in each version. {os|The SDK
+installed here is 1.4.357,|The layer installed here is 1.4.370, and it reported the rule. An older layer does not. The SDK
+of the Windows recording is 1.4.357,} and its registry, the list of every rule with its VUID, has no 12482. Its one rule on
 regions that overlap, `VUID-vkCmdCopyBuffer-pRegions-00117`, reads "The union of the source regions, and the union of
 the destination regions, specified by the elements of `pRegions`, must not overlap in memory". It sets a source
 against a destination, not two destinations. Layer 1.4.357 reported no error for two destinations that overlap. So FRG
-checks the ranges itself.
+checks the ranges itself{os||, whichever layer is installed}.
 
 ## Step 5 · What the framework decides {background}
 
@@ -194,6 +195,11 @@ reporting "[[heap-buffer-overflow]]" ("7 mark: sanitize no range check"). `IsSta
 reason: unchecked, `IsStale(8u, 0u)` on 8 objects reads one past the vector. In an ordinary build here that read found
 slot 0's bit clear and every test passed ("7 stale: object unchecked"); only the sanitize build stops it ("7 stale:
 sanitize object unchecked").
+
+@linux
+On Linux the ordinary build stops there too: GCC 16's library checks a vector's index in a build without optimisation,
+and the test program crashes at that read.
+@end
 
 **Write** the constructor, `MarkDirty` and `IsStale` in the new `SceneUpdate.cpp`.
 
@@ -346,7 +352,7 @@ Q: Only the first range of a pair asked, `from - a.offset < a.size`. What does {
 A: "ranges 0 and 1 both write bytes 128 to 192": range 1 ended at 64, before `from`, but nobody asked it ("9 validate:
 second range not asked").
 
-**Also required.** `UploadBytes` is `noexcept`, as the header declares it. Without it the code does not build; MSVC
+**Also required.** `UploadBytes` is `noexcept`, as the header declares it. Without it {os|the code does not build|GCC builds the code with a warning, and clang and MSVC refuse it}; MSVC
 19.51 says "error C2382: 'FRG::GpuDriven::UploadBytes': redefinition; different exception specifications" ("9 bytes:
 noexcept dropped (does not build)"). An empty list is no problem and no copy:
 `vkCmdCopyBuffer` needs at least one region (`VUID-vkCmdCopyBuffer-regionCount-arraylength`), so the caller records it
@@ -414,10 +420,11 @@ so.
 The [[reference]] FRG's code for this lesson was changed in 39 small ways, one at a time, and these tests were run on
 each. The changes are in `renders/mutations.py`, built with cl as `TestEngine.bat` builds; its output is
 `renders/mutations.out`. Each run has 22 tests: the 18 here and the 4 of TestCraft.cpp, linked into every run. 33 fail
-a test. Step 8's missing guard crashes
+a test. Step 8's missing guard {os|crashes|and Step 7's read of an object past the count crash}
 the run. Two, built as `sanitize` mode builds, are stopped by AddressSanitizer: Step 7's write and read one past the
-vector (its "Also required"). One does not build, `noexcept` left out of `UploadBytes`; one passes, an empty list called
-a problem (Step 9).
+vector (its "Also required"). {os|One does not build, `noexcept` left out of `UploadBytes`; one passes, an empty list called
+a problem (Step 9).|Two pass: `noexcept` left out of `UploadBytes`, which GCC only warns about, and an empty list called
+a problem (Step 9).}
 
 Three of them shift by 32: the 32 slots' mask made by the shift, and the slot unchecked in `IsStale` and in
 `TakeUploads`. They were built with AddressSanitizer, which does not look at shifts; MSVC has no checker for them. In

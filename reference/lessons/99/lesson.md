@@ -109,9 +109,9 @@ A GLSL `bool` constant is a SPIR-V boolean, and Vulkan requires its data to be a
 
 In case 3 the layer reported three entries (`VUID-VkSpecializationInfo-pMapEntries-00774`); make.out does not say
 which. By arithmetic they are 5, 6 and 7: entry i reads bytes i to i + 3, and only those three reach past the 8 bytes
-of data. Entries 0 to 4 are within the data, so Vulkan's rules allow them. The shader saw five
-features on that the key has off: normal map, alpha blend, shadows, soft shadows and height fog. What entries 5 to 7
-read past the data no rule defines.
+of data. Entries 0 to 4 are within the data, so Vulkan's rules allow them. The shader saw {os|five|four}
+features on that the key has off: normal map, alpha blend, shadows{os|, soft shadows and height fog| and soft shadows}. What entries 5 to 7
+read past the data no rule defines{os||: in the Windows recording, which the figure shows, the shader saw height fog on too}.
 
 In case 4 the shader saw what was asked, and the layer still reported all eight entries. The layer's words
 for both VUIDs are in `renders/words.out`.

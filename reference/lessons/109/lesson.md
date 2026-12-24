@@ -110,15 +110,15 @@ not say which part of the layer sent it. With `robustBufferAccess` (Lesson 78), 
 allowed, and handled as that lesson measured.
 
 @details Deeper: the warnings before the reports
-Before the reports came warnings about the layer's own settings, under two [[IDs]], `VALIDATION-SETTINGS` and
-`WARNING-Setting-Limit-Adjusted` (the lines above show each [[ID]] once, as Step 2 said). Case 10, with the same
-tool, printed them whole, three messages:
+Before the reports came warnings about the layer's own settings, under {os|two [[IDs]], `VALIDATION-SETTINGS` and
+`WARNING-Setting-Limit-Adjusted`|the [[ID]] `WARNING-Setting-Limit-Adjusted`} (the lines above show each [[ID]] once, as Step 2 said). Case 10, with the same
+tool, printed them whole, {os|three|two} messages:
 
 @terminal renders/make.out 151-174
 
-The first says that GPU-assisted validation with the core checks "will be very slow". The second says the layer
+{os|The first says that GPU-assisted validation with the core checks "will be very slow". The second|The first} says the layer
 switched on device features the program did not ask for, `shaderInt64`, `shaderInt16` and more, for the checks it adds
-to the shaders. The third says it turned off two of its own checks this GPU has no features for
+to the shaders. The {os|third|second} says it turned off two of its own checks this GPU has no features for
 (`gpuav_validate_trace_ray` and `gpuav_mesh_shading`). So with this tool the device your program runs on is not quite
 the device it asked for: one more reason to read a GPU-assisted run for its reports, and time nothing in it.
 @end
@@ -167,7 +167,7 @@ in the environment variable of Step 6 with the shader that prints (case 9).
 
 @terminal renders/make.out 139-150
 
-Both runs made the instance and the device with no error, and only Step 3's settings warnings. In case 9 the two
+Both runs made the instance and the device with no error, and only {os|Step 3's settings warnings|the settings warnings of Steps 3 and 4}. In case 9 the two
 tools ran together, and every print came back. The registry of this version (`validusage.json`, the specification's
 rules as data, in the SDK) has no rule against the pair.
 
@@ -223,7 +223,7 @@ tool a line, each line beginning with two spaces:
 @terminal renders/make.out 118-137
 
 It is the plainest way to ask the layer which tools it runs: no mistake has to be made to find out.
-("Validaiton" is the layer's own spelling.)
+{os|("Validaiton" is the layer's own spelling.)|}
 
 # Part 2 · Where the code goes
 
@@ -270,9 +270,8 @@ names Steps 2 to 6 put in `VkValidationFeaturesEXT` and in the variable. `PlanLa
 the enables, one for each tool asked for. `LayerToolEnables` writes a plan as the variable's text.
 `RequestLayerTools` sets `VK_KHRONOS_VALIDATION_ENABLES` to that text, for the next instance made.
 
-One new thing: an environment variable set from inside the program. Windows has `_putenv_s(name, value)`: it sets
-`name` for this process, and with an empty `value` it removes `name`. `std::getenv(name)` reads a variable back, and
-gives null for one that is not set. So after `_putenv_s("X", "")`, `std::getenv("X")` is null.
+One new thing: an environment variable set from inside the program. {os|Windows has `_putenv_s(name, value)`: it sets `name` for this process, and with an empty `value` it removes `name`.|Linux has two functions, in `<stdlib.h>`: `setenv(name, value, 1)` sets `name` for this process, replacing what it held, and `unsetenv(name)` removes it.} `std::getenv(name)` reads a variable back, and
+gives null for one that is not set. So after {os|`_putenv_s("X", "")`|`unsetenv("X")`}, `std::getenv("X")` is null. {os||(`setenv("X", "", 1)` would leave it set, and empty.)}
 
 @figure plan
 
@@ -315,7 +314,7 @@ Q: GPU-assisted validation alone. What does `LayerToolEnables` give?
 A: `"VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT"`: one name, and no comma.
 Q: A version that asks about best practices first. What is `plan.enables` in the trace?
 A: Best practices, then synchronization. "Each tool is asked for once, in LayerTool's order" and "The environment variable names the tools, joined by commas" fail (`renders/mutations.out`, "8 plan: best practices first").
-Q: A version that calls `_putenv_s` only when the text is not empty. What does `std::getenv` give after `cleared`?
+Q: A version that calls {os|`_putenv_s`|`setenv`} only when the text is not empty{os||, and nothing when it is}. What does `std::getenv` give after `cleared`?
 A: The text, still: the variable stays set for whatever instance is made next. "Tools asked for while VK_LAYER_ENABLES names others are refused" fails, at its last check ("8 request: an empty plan leaves the variable").
 
 **Also required.** Nothing in the engine gives an enable's name: each is written out whole, and the test compares the
@@ -337,7 +336,7 @@ same tools always make the same plan?
 `VK_LAYER_ENABLES` holds exactly your text. Is anything lost if you go ahead? And when nothing is asked for?
 
 @nudge
-What must the variable be after an empty plan, and what does `_putenv_s` do with an empty value?
+What must the variable be after an empty plan, and {os|what does `_putenv_s` do with an empty value|which of the two functions leaves it so}?
 
 @mine
 
@@ -425,8 +424,7 @@ A: No, and neither are the layer's prints: the printf test fails with "printf me
 
 - The user data still names the callback after `Create` returns and after the listener is moved. A version that
   points it at the parameter `callback` failed the listener test with "the test threw an exception", "got: bad
-  function call" (`renders/mutation-user-data.txt`). Then the program ended with exit code 0xC0000409, a fast fail:
-  Windows' code for a program that ended itself at once, with no clean-up.
+  function call" (`renders/mutation-user-data.txt`). Then the program ended {os|with exit code 0xC0000409, a fast fail: Windows' code for a program that ended itself at once, with no clean-up.|at once, with no clean-up, as `std::abort()` ends one.}
 - The severity bit becomes a `MessageSeverity` as in Lesson 10's messenger: error, then warning, then info, anything
   else verbose.
 - The callback returns `VK_FALSE`, as the specification asks of an application (quoted in

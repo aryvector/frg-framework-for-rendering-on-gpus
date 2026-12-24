@@ -52,16 +52,22 @@ def show(text):
 
 
 def app(*args, exe='app.exe'):
-    print(f'\n> Build\\{exe} {" ".join(args)}')
+    print(f'\n> Build\\{exe} {" ".join(args)}' if sys.platform == 'win32' else f'\n> Build/{exe[:-4]} {" ".join(args)}')
     p = subprocess.run([f'Build\\{exe}', *args], executable=str(APP / 'Build' / exe), cwd=APP, env=ENV,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
     show(p.stdout)
     print(f'(exit code {p.returncode})')
 
 
+LINUX = {'dir /b Output': 'ls Output', 'type Output\\Clear.run.txt': 'cat Output/Clear.run.txt',
+         'findstr Finished Output\\Clear.log': 'grep Finished Output/Clear.log', 'rmdir /s /q Output': 'rm -r Output'}
+
+
 def shell(command):
+    windows = sys.platform == 'win32'
+    if not windows: command = LINUX[command]
     print(f'\n> {command}')
-    show(subprocess.run(['cmd', '/c', command], cwd=APP, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    show(subprocess.run(['cmd', '/c', command] if windows else ['bash', '-c', command], cwd=APP, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         text=True, errors='replace').stdout)
 
 

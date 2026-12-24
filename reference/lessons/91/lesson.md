@@ -304,7 +304,7 @@ A: "meshlet 0: 6 vertices, more than 4" and "meshlet 1: 6 vertices, more than 4"
 Q: Meshlet 1's `vertexOffset` set to 4294967295, the sum taken in 32 bits. What happens?
 A: 4294967295 + 6 wraps round to 5, under 12, so the range looks right and the walk reads far past `vertices`. In 64 bits it is 4294967301: "meshlet 1: 6 vertices from 4294967295, past the build's 12". No test has offsets that large: checked only by reading.
 Q: A meshlet out of range read anyway, with no `continue`. What does the ranges test see?
-A: The test gives the arrays spare room, so the read stays in memory the vector owns and nothing crashes. The line "the meshlets hold 4 triangles, the mesh 8" is missing, and the test says "meshlet 1 was read, though its triangles pass the build's" (`renders/keep_ranges_unchecked.txt`). The read is still past the vector's size, which C++ does not define.
+A: {os|The test gives the arrays spare room, so the read stays in memory the vector owns and nothing crashes. The line "the meshlets hold 4 triangles, the mesh 8" is missing, and the test says "meshlet 1 was read, though its triangles pass the build's" (`renders/keep_ranges_unchecked.txt`). The read is still|A crash. The test gives the arrays spare room, but GCC's `std::vector` checks each index against its size and stops the program: the test is marked CRASHED, and the 8 tests after it are not run ("8 validate: ranges unchecked" in `renders/mutations.out`). The read is} past the vector's size, which C++ does not define.
 
 **Write** `ValidateMeshlets`.
 

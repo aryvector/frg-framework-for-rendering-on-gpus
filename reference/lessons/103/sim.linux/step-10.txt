@@ -1,0 +1,107 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cells.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 103a · Conservative rasterisation: a thin-wire voxeliser
+
+  FAILED   A cell the wire crosses away from its centre is counted
+           pixel (487, 119) is rgb(14, 16, 23), expected rgb(129, 43, 53)
+           within 2
+
+           Why this matters
+             Cell (60, 14): the red wire passes through it without covering its
+             centre, so the ordinary rasterizer makes no fragment there; one of
+             the red wire's triangles overlaps it, so conservative
+             rasterization does, and the cell is red at one count. Dark means
+             no fragment reached it; a brighter red, that a triangle which does
+             not touch it was counted too.
+
+           Hint
+             With the GPU's own mode: the conservative state, OVERESTIMATE,
+             chained to the rasterization state. Emulated: cells.vert draws a
+             triangle twice the size of the triangle's box, grown by a cell on
+             every side, so that every cell the triangle touches gets a
+             fragment for cells.frag to test.
+
+  FAILED   The green wire, wound the other way round, is counted too
+           pixel (233, 177) is rgb(14, 16, 23), expected rgb(47, 157, 81)
+           within 2
+
+           Why this matters
+             The green wire's strip starts on its right-hand side, so its
+             triangles go round the other way from the red and blue wires'.
+             Cell (29, 22) is two of its triangles' only: green at a count of
+             2. Dark means the test took one winding for granted.
+
+           Hint
+             Inward depends on which way round the corners go: the sign of the
+             cross product of b - a and c - a. Multiply each edge's normal by
+             it.
+
+  FAILED   Where two wires share a cell, it holds both counts
+           pixel (257, 183) is rgb(14, 16, 23), expected rgb(205, 193, 122)
+           within 2
+
+           Why this matters
+             Cell (32, 22): two of the red wire's triangles and two of the
+             green wire's touch it, so both bytes of its count are 2, and the
+             colours add to this yellow. One colour alone means one wire's adds
+             overwrote or landed in the other's byte.
+
+           Hint
+             Each wire adds 1 shifted into its own byte: bits 0 to 7 the red
+             wire's, 8 to 15 the green's, 16 to 23 the blue's.
+
+  FAILED   The cells are counted again from 0 each frame
+           pixel (47, 479) is rgb(14, 16, 23), expected rgb(44, 71, 144)
+           within 2
+
+           Why this matters
+             The run draws 2 frames. Cell (5, 59) is touched by one of the blue
+             wire's triangles: a count of 1, this darker blue. Brighter means
+             the second frame's adds landed on the first frame's counts.
+
+           Hint
+             Clear the cells to 0 at the start of every frame, before the cells
+             pass: vkCmdClearColorImage in TRANSFER_DST_OPTIMAL, then the image
+             to GENERAL.
+
+  FAILED   Every triangle of the strip is counted
+           pixel (113, 169) is rgb(14, 16, 23), expected rgb(171, 53, 64)
+           within 2
+
+           Why this matters
+             Cell (14, 21) is touched by two of the red wire's triangles that a
+             list would not make: a strip of n points makes n - 2 triangles,
+             each sharing two points with the one before. Dark means the strip
+             was read three points at a time.
+
+           Hint
+             PrimitiveCount and PrimitiveVertices with
+             VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP (Lesson 22): triangle t of a
+             strip is points t, t + 1 and t + 2, the last two swapped when t is
+             odd.
+
+  FAILED   The wire itself is drawn whole, as a strip
+           pixel (101, 205) is rgb(14, 16, 23), expected rgb(217, 160, 152)
+           within 3
+
+           Why this matters
+             Pixel (101, 205) is inside the red wire's ninth triangle, which a
+             list of its points would never make: the wire's own colour, half
+             see-through, over the red cell under it. The cell's colour alone
+             means the wire was drawn with gaps.
+
+           Hint
+             The wires' pipeline takes VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+             and each wire is one draw of all its points, from its first.
+
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

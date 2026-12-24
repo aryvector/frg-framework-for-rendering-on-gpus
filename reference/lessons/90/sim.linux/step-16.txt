@@ -1,0 +1,118 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/meadow.mesh
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 90b · Mesh and task shaders: a meadow in the wind
+
+  FAILED   The plot at the camera's feet has the finest level of detail
+           pixel (96, 143) is rgb(158, 199, 235), expected rgb(255, 237, 102)
+           within 2
+
+           Why this matters
+             This is the map's pixel for plot (160, 254), under two metres from
+             the camera: level 0, rgb(255, 237, 102). It is also plot number 81
+             440, and the app trusts one axis of a launch with 65 535 task
+             workgroups at most: the launch has two rows of 40 960, and this
+             plot is in the second. A task shader that takes gl_WorkGroupID.x
+             alone as its plot's number never reaches it.
+
+           Hint
+             The plot's number is the workgroup's place in the launch on both
+             axes: x, plus y times the width of a row. Level 0 is for a plot
+             whose middle is under 8 m from the camera, over the ground.
+
+  FAILED   A plot 18 metres away has the second level
+           pixel (96, 127) is rgb(158, 199, 235), expected rgb(115, 217, 89)
+           within 2
+
+           Why this matters
+             Plot (160, 222): its middle is 17.75 m from the camera, between 8
+             and 24, so level 1, rgb(115, 217, 89): half the blades, each of
+             two pieces. If this pixel has level 0's colour, the task shader
+             does not use the distance.
+
+           Hint
+             The level from the distance: under 8 m, 0; under 24 m, 1; under 56
+             m, 2; else 3.
+
+  FAILED   A plot 40 metres away has the third level
+           pixel (96, 105) is rgb(158, 199, 235), expected rgb(36, 128, 66)
+           within 2
+
+           Why this matters
+             Plot (160, 178): 39.75 m, between 24 and 56, so level 2, rgb(36,
+             128, 66): a quarter of the blades, each one triangle.
+
+           Hint
+             The same ladder of distances: 8, 24, 56.
+
+  FAILED   Past 56 metres a plot is its ground alone
+           pixel (96, 55) is rgb(158, 199, 235), expected rgb(26, 56, 51)
+           within 2
+
+           Why this matters
+             Plot (160, 78): 89.75 m away. No blade this far is as wide as a
+             pixel, so the plot is level 3, rgb(26, 56, 51): one mesh
+             workgroup, which makes the square of ground and no grass.
+
+           Hint
+             Level 3 launches one mesh workgroup, and that workgroup makes 0
+             blades.
+
+  FAILED   The near meadow is made of blades
+           region (0, 416) to (512, 512): spread 0.0000, expected between
+           0.0300 and 0.2000
+
+           Why this matters
+             The bottom fifth of the picture is the grass nearest the camera:
+             dark roots and light tips side by side, so its pixels scatter
+             (0.107 here; 0.057 in still air). The ground alone is one flat
+             colour and scatters by 0.0002.
+
+           Hint
+             Each mesh workgroup makes 16 blades: for each, 2 vertices a piece
+             and one at the tip, the colour from kRoot at the ground to the
+             tip's.
+
+  FAILED   The nearest plots have all their blades, bent by the wind
+           region (0, 464) to (512, 512): mean brightness 0.7739, expected
+           between 0.2700 and 0.3800
+
+           Why this matters
+             The nearest plots are level 0: four mesh workgroups, 64 blades,
+             which hide most of the dark ground, and the gust lights their
+             tips: a mean of 0.323 here. One workgroup a plot whatever its
+             level leaves the ground showing between 16 blades, and still air
+             leaves the tips dark.
+
+           Hint
+             The task shader launches 4, 2 or 1 mesh workgroups for levels 0, 1
+             and 2; workgroup g makes blades 16 g to 16 g + 15.
+
+  FAILED   By frame 10 the gust has crossed to the left of the meadow
+           region (64, 272) to (256, 320): mean brightness 0.7739, expected
+           between 0.4000 and 0.5200
+
+           Why this matters
+             The gust is a wave that travels with the wind, half a wave a
+             second, and frame 10 is one second after frame 0: where this part
+             of the meadow was calm and dark at frame 0 (a mean of 0.30), it is
+             bent and lit now (0.46). The time comes from the uniform buffer,
+             which the app writes every frame: written once, in Setup, the
+             shader sees time 0 for ever.
+
+           Hint
+             Each frame, before recording, the frame's time goes into the block
+             and the whole block into the buffer again. In the shader the gust
+             is a wave of the blade's place along the wind, and the time, times
+             pi, comes off its angle.
+
+
+  1 of 8 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

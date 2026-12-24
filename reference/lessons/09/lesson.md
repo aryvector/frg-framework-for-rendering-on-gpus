@@ -359,8 +359,9 @@ each holds the answer with one change.
   pixel, (147, 77), and the rim's come out white.
 - **no `max` on the diffuse**: the side facing away, pixel (100, 174), turns black, darker than the ambient alone.
 - **no `max` inside the `pow`**: on the course's GPU the dark edge, pixel (82, 163), turns black. A `max` around the
-  `pow` instead draws the same picture as the answer on this GPU (measured), so no check can see it. It is still
-  wrong, because it clamps a result that is already undefined.
+  `pow` instead {os|draws the same picture as the answer on this GPU (measured), so no check can see it. It is still
+  wrong, because|fails the dark edge's check too: 682 pixels differ from the answer's (measured). On Windows, with
+  Mesa 25.2.8, it drew the same picture as the answer, so no check could see it. It is wrong on both, because} it clamps a result that is already undefined.
 - **exponent 24 or 40**: the rim, pixel (163, 106), is rgb(255, 200, 200) or rgb(255, 153, 153), where 32 gives
   rgb(255, 174, 174).
 - **the highlight multiplied by the material**: the highlight's centre, pixel (152, 109), comes out rgb(255, 134, 134),

@@ -87,7 +87,7 @@ Written with a linear sampler:
 
 @terminal renders/make.out 24-25
 
-The linear filter (Lesson 28, Steps 1 and 2) blended black and white: 127.5 of 255, which this GPU rounds up (Lesson
+The linear filter (Lesson 28, Steps 1 and 2) blended black and white: 127.5 of 255, which this GPU rounds {os|up|to the even level} (Lesson
 28, Step 5) to 128 of 255, 0.502.
 
 ## Step 3 · A wrong write {background}
@@ -112,7 +112,7 @@ process of its own:
 @terminal renders/make.out 49-56
 
 An access violation is a touch of memory the process may not use. A wrong write passed on is undefined; here it was a
-crash, in all 40 runs.
+{os|crash, in all 40 runs.|crash in 20 of the 40 runs, and in the other 20 the call returned.}
 
 @details Deeper: writes to a binding that holds no descriptors
 A binding number the set layout skips, or one declared with a count of 0, breaks 00316. The binding "must be a binding
@@ -123,11 +123,11 @@ turned off:
 
 @terminal renders/make.out 32-48
 
-`vulkan_lvp.dll` is lavapipe: one call, sometimes a crash and sometimes not. The second case, let through:
+{os|`vulkan_lvp.dll` is lavapipe: one call, sometimes a crash and sometimes not.|Here every call returned, in every run. On Windows the last case, with every layer off, crashed in 19 of its 20 runs: a wrong write can pass without a sign on one driver and crash on another.} The second case, let through:
 
 @terminal renders/make.out 57-59
 
-Without the layer, FRG's check (Step 10) is the only report of all four, and it comes before the call that crashes.
+Without the layer, FRG's check (Step 10) is the only report of all four, and it comes before the call{os| that crashes|}.
 @end
 
 ## Step 4 · A write that runs on into the next binding {background}
@@ -188,8 +188,9 @@ imageView will be in at the time this descriptor is accessed". Not the layout no
 
 @terminal renders/make.out 26-27
 
-The shader ran: the result was set to -1 before each submission. The report names the draw commands' VUID; the
-dispatch's own, VUID-vkCmdDispatch-None-09600, has the same words. It did not stop the submission, though the tests'
+The shader ran: the result was set to -1 before each submission. {os|The report names the draw commands' VUID; the
+dispatch's own, VUID-vkCmdDispatch-None-09600, has the same words.|The report names the dispatch's
+own VUID.} It did not stop the submission, though the tests'
 messenger answered `VK_TRUE`: `vkQueueSubmit` returned 0, `VK_SUCCESS`. That is measured here, not explained. What
 another GPU reads from an image in the wrong layout is not defined.
 

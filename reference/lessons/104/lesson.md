@@ -76,7 +76,7 @@ must report. If it does, the layer is listening, and its silence about the struc
 
 @terminal renders/make.out 1-12
 
-- **The extension**: not among the GPU's 156 device extensions.
+- **The extension**: not among the GPU's {os|156|185} device extensions.
 - **The control**: the layer reported the line width (VUID 00749, its rule in `renders/words.out`), so it was
   listening.
 - **The structure**: the layer said nothing, error or warning, and the driver made the pipeline. Nothing was drawn
@@ -307,7 +307,7 @@ A: The `UNDERESTIMATE`, 5 row gives nothing. The test fails ("7 rules: extra siz
 Q: `DISABLED` not returned early. What does the first row give?
 A: 3 problems: the extension, 01769 (9 is above the maximum 0) and 08892. The test expects none ("7 rules: disabled checked").
 Q: `ConservativeState` defined without `noexcept`?
-A: It does not build. MSVC 19.51 says "error C2382: 'FRG::Rasterizer::ConservativeState': redefinition; different exception specifications" (`renders/mutations.out`: "(does not build)").
+A: {os|It does not build.|GCC builds it with a warning, "has a different exception specifier", and all 5 tests pass (`renders/mutations.out`, "7 state: noexcept dropped"). clang and MSVC refuse it.} MSVC 19.51 says "error C2382: 'FRG::Rasterizer::ConservativeState': redefinition; different exception specifications"{os| (`renders/mutations.out`: "(does not build)")|}.
 
 **Also required.** A `ConservativeState` value-initialised (`{}`), so `pNext` and `flags` are zero: a test checks
 them, but memory left uninitialised may hold zero by chance, so this is checked only by reading.
@@ -388,7 +388,7 @@ A: 43 and 22: a 16 by 16 grid ("8 count: grid one too large").
 
 **Also required.** The arithmetic in double, the square's corners included: on the near miss float covers 94 pixels
 (Step 3), and the test expects 88 ("8 model: float not double"). All three `noexcept`, as the header declares them:
-without it `CountCovered` does not build ("8 count: noexcept dropped (does not build)").
+without it {os|`CountCovered` does not build ("8 count: noexcept dropped (does not build)")|GCC builds `CountCovered` with a warning, and every test passes ("8 count: noexcept dropped"); clang and MSVC refuse it}.
 
 **Write** `OverestimateCovers`, `UnderestimateCovers` and `CountCovered`.
 
@@ -447,8 +447,8 @@ same reason the check refuses lines that a geometry shader turns into triangles,
 
 @details Deeper: what these tests catch
 Of 31 small changes to the [[reference]] FRG's code for this lesson, 26 were caught by these tests
-(`renders/mutations.py`, `renders/mutations.out`). Two do not build:
-`noexcept` left out of `ConservativeState` and of `CountCovered`. The three missed need a GPU with the extension
+(`renders/mutations.py`, `renders/mutations.out`). Two {os|do not build|build with a warning from GCC and pass every test, though clang and MSVC refuse them}:
+`noexcept` left out of `ConservativeState` and of `CountCovered`. The three {os|missed|others missed} need a GPU with the extension
 (Step 6, By hand): the extension never found, its properties read without it, and `degenerateTrianglesRasterized`
 not copied all leave the support reading 0 or false here.
 @end

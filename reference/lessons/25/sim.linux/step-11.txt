@@ -1,0 +1,106 @@
+  compiler: /usr/bin/g++
+building with g++...
+
+Lesson 25 · Rasterisation rules, sample locations and depth bias
+
+  ok        The device builder records depthBiasClamp
+  ok        A depth bias clamp reaches the device, and holds the bias at the clamp
+  FAILED   MissingDeviceFeatures names depthBiasClamp for a depth bias clamp other than 0
+           Has(missing, "depthBiasClamp")
+             got: false
+           Has(missing, "SetDepthBiasClamp")
+             got: false
+           Has(missing, "0.01")
+             got: false
+           Has(MissingDeviceFeatures(GraphicsPipelineBuilder().SetDepthBias(0.0f, 1.0f, std::numeric_limits<float>::quiet_NaN()).Desc(), none), "depthBiasClamp")
+             got: false
+           Has(MissingDeviceFeatures(GraphicsPipelineBuilder().SetDepthBias(0.0f, -1.0f, -0.01f).Desc(), none), "depthBiasClamp")
+             got: false
+
+           Why this matters
+             A clamp other than 0 on a device without the depthBiasClamp
+             feature is invalid
+             (VUID-VkGraphicsPipelineCreateInfo-pDynamicStates-00754) unless
+             the bias is dynamic state: the validation layer reports it, and
+             the tests stop the call.
+
+           Hint
+             One more rule: depthBiasEnable, depthBiasClamp != 0,
+             VK_DYNAMIC_STATE_DEPTH_BIAS not among the dynamic states, and the
+             device lacks depthBiasClamp.
+  FAILED   Build refuses a depth bias clamp on a device without depthBiasClamp
+           named
+             got: false
+             the error is VulkanCallFailed: vkCreateGraphicsPipelines
+           (watch).New() == 0u
+             got: 1 == 0
+             the validation layer reported 1 error(s) during this test; the
+             last: vkCreateGraphicsPipelines():
+             pCreateInfos[0].pRasterizationState->depthBiasClamp is 0.010000,
+             but the depthBiasClamp feature was not enabled.
+The Vulkan spec
+             states: If the pipeline requires pre-rasterization shader state,
+             the depthBiasClamp feature is not enabled, no element of the
+             pDynamicStates member of pDynamicState is
+             VK_DYNAMIC_STATE_DEPTH_BIAS, and the depthBiasEnable member of
+             pRasterizationState is VK_TRUE, the depthBiasClamp member of
+             pRasterizationState must be 0.0
+             (https://docs.vulkan.org/spec/latest/chapters/pipelines.html#VUID-
+             VkGraphicsPipelineCreateInfo-pDynamicStates-00754)
+
+           Why this matters
+             Refused by Build, the pipeline fails the same way on every GPU,
+             with the setter that fixes it in the message.
+
+           Hint
+             Lesson 23's check in Build already calls MissingDeviceFeatures:
+             the new rule is enough.
+  waiting   SnapToSubpixel rounds a position to the nearest step of the subpixel grid
+            for SnapToSubpixel(float, float, unsigned int), in src/Rasterizer/Rasterization.cpp
+  waiting   EdgeFunction is 0 on the line, and its sign tells the side
+            for EdgeFunction(SubpixelPosition, SubpixelPosition, SubpixelPosition), in src/Rasterizer/Rasterization.cpp
+  waiting   ClassifySample finds each centre inside, outside or exactly on an edge
+            for ClassifySample(std::array<FramebufferPosition, 3ul> const&, float, float, unsigned int), in src/Rasterizer/Rasterization.cpp
+  waiting   The GPU lights every centre inside a triangle and none outside
+            for ClassifySample(std::array<FramebufferPosition, 3ul> const&, float, float, unsigned int), in src/Rasterizer/Rasterization.cpp
+  waiting   IsTopLeftEdge: a level edge running right is a top edge, an edge running up is a left edge
+            for IsTopLeftEdge(SubpixelPosition, SubpixelPosition), in src/Rasterizer/Rasterization.cpp
+  waiting   TopLeftCovers settles each centre on a shared edge for exactly one of the two triangles
+            for TopLeftCovers(std::array<FramebufferPosition, 3ul> const&, float, float, unsigned int), in src/Rasterizer/Rasterization.cpp
+  waiting   The GPU covers each centre on a shared edge exactly once
+            for TopLeftCovers(std::array<FramebufferPosition, 3ul> const&, float, float, unsigned int), in src/Rasterizer/Rasterization.cpp
+  waiting   StandardSampleLocations holds the specification's table
+            for StandardSampleLocations(VkSampleCountFlagBits), in src/Rasterizer/Rasterization.cpp
+  waiting   With 4 samples, the GPU's samples are where the table says
+            for StandardSampleLocations(VkSampleCountFlagBits), in src/Rasterizer/Rasterization.cpp
+  waiting   DepthSlopeOf finds how fast depth changes across a triangle
+            for DepthSlopeOf(std::array<FramebufferPosition, 3ul> const&), in src/Rasterizer/Rasterization.cpp
+  waiting   MaxDepthSlope is the slope's length, or the larger of its two parts
+            for MaxDepthSlope(DepthSlope const&, bool), in src/Rasterizer/Rasterization.cpp
+  waiting   MinimumResolvableDifference: 2^-n for a fixed-point format, 2^(e - 23) for a float one
+            for MinimumResolvableDifference(VkFormat, float), in src/Rasterizer/Rasterization.cpp
+  waiting   DepthBias scales the slope and r, adds them, then clamps
+            for DepthBias(float, float, float, float, float), in src/Rasterizer/Rasterization.cpp
+  waiting   The GPU adds the depth bias DepthBias computes
+            for MinimumResolvableDifference(VkFormat, float), in src/Rasterizer/Rasterization.cpp
+  waiting   A depth bias lets a decal win over the wall it lies on
+            for DepthSlopeOf(std::array<FramebufferPosition, 3ul> const&), in src/Rasterizer/Rasterization.cpp
+
+  2 of 19 passing.  15 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 25 needs 10 functions.
+
+  src/Rasterizer/Rasterization.cpp
+    ClassifySample(std::array<FramebufferPosition, 3ul> const&, float, float, unsigned int)
+    DepthBias(float, float, float, float, float)
+    DepthSlopeOf(std::array<FramebufferPosition, 3ul> const&)
+    EdgeFunction(SubpixelPosition, SubpixelPosition, SubpixelPosition)
+    IsTopLeftEdge(SubpixelPosition, SubpixelPosition)
+    MaxDepthSlope(DepthSlope const&, bool)
+    MinimumResolvableDifference(VkFormat, float)
+    SnapToSubpixel(float, float, unsigned int)
+    StandardSampleLocations(VkSampleCountFlagBits)
+    TopLeftCovers(std::array<FramebufferPosition, 3ul> const&, float, float, unsigned int)
+
+Write these, then run  frg/TestEngine.sh 25  again.

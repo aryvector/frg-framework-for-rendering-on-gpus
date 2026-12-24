@@ -43,7 +43,7 @@ with validation layer 1.4.357. Its first line says this machine runs 12 threads 
 
 @terminal renders/make.out 1-6
 
-One pool: 6726 reports of "object of type VkCommandPool is simultaneously used" (`renders/words.out`; the program lifts
+One pool: {os|6726 reports|5619 reports} of "object of type VkCommandPool is simultaneously used" (`renders/words.out`; the program lifts
 the layer's limit of 10 reports a message). A pool each: none. The program's messenger answers `VK_FALSE`, as FRG's
 does ([Lesson 10](lesson:10#step-24), Step 24), so every racing call reached the driver, and nothing crashed. The
 count is how often the threads happened to overlap; five more runs, each a new process (`renders/repeat.py`):
@@ -94,12 +94,14 @@ pool for each buffer, without the validation layer, so that its checks do not en
 @terminal renders/make.out 13-16
 
 Each number is the median of five wall-clock timings: the time a clock on the wall would show, from before the threads
-start until the last one has finished. The median is the middle one of the five, sorted. Two threads took 58 % of one
+start until the last one has finished. The median is the middle one of the five, sorted. {os|Two threads took 58 % of one
 thread's time, four 39 % (arithmetic): recording spreads over threads, though not as well as a perfect split, 50 and
-25 %.
+25 %.|Two threads took 52 % of one
+thread's time, four 26 % (arithmetic): recording spreads over threads, here almost as well as a perfect split, 50 and
+25 %.}
 
 @details Deeper: two more runs
-`renders/make.run2.out` and `make.run3.out`, the same program run again: two threads took 55 and 58 % of one thread's
+{os||On Windows, }`renders/make.run2.out` and `make.run3.out`, the same program run again: two threads took 55 and 58 % of one thread's
 time, four 37 and 31 % (arithmetic on their medians). The machine runs 12 threads at once, more than the four used.
 @end
 
@@ -109,13 +111,14 @@ A thousand buffers of 1000 fills each, reset one by one, then recorded again and
 
 @terminal renders/make.out 17-18
 
-The two took about the same time: 45.69 ms for the pool's one reset against 45.23 one by one, medians of five. In two
-more runs (below) the pool's reset was 1 % to 3.4 % slower, so on this driver it is no faster. The pool timed here had
+The two took about the same time: {os|45.69 ms for the pool's one reset against 45.23 one by one, medians of five. In two
+more runs (below)|0.21 ms for the pool's one reset against 0.19 one by one, medians of five. In two
+more runs on Windows (below)} the pool's reset was 1 % to 3.4 % slower, so on this driver it is no faster. The pool timed here had
 `RESET_COMMAND_BUFFER`, which the resets one by one need. A frame's pools are reset whole for two other reasons: it
 takes one call for each pool, and such pools can be made without that flag.
 
 @details Deeper: the two more runs
-In `renders/make.run2.out` and `make.run3.out` the pool reset took 47.15 ms against 45.61, and 42.73 against 42.29:
+{os|In|On Windows, in} `renders/make.run2.out` and `make.run3.out` the pool reset took 47.15 ms against 45.61, and 42.73 against 42.29:
 between 1 % and 3.4 % longer each time (arithmetic).
 @end
 

@@ -112,8 +112,10 @@ it: a shader that declares a payload and traces needs "all shaders which may be 
 to "declare an identical variable in the IncomingRayPayloadKHR Storage Class"
 (`VUID-RuntimeSpirv-OpTraceRayKHR-11855`). What follows is this GPU's answer, not a rule of Vulkan's.
 
-Starting at distance 0 instead of 0.001, the shadow ray changed nothing here: no shadow ray reported a hit on the arrow
-it starts from. Another GPU may report that hit and shadow the arrow by its own [[surface]]. So the closest-hit shader
+Starting at distance 0 instead of 0.001, the shadow ray changed {os|nothing here: no shadow ray reported a hit on the arrow
+it starts from. Another GPU may report that hit and shadow the arrow by its own [[surface]].|32 of the 4,096 pixels here, and none
+in the Windows recording, with an older lavapipe. The ray starts on the arrow itself, so a GPU may report a hit there and
+shadow the arrow by its own [[surface]].} So the closest-hit shader
 starts the ray at 0.001, off the [[surface]] it leaves.
 
 ## Step 5 · Two apps: stones at sundown, and two lenses {background}
@@ -184,7 +186,7 @@ changes App A, b.. App B.
 | a06 | 120 | the shadow ray sent to miss index 0 | stage 5, 6 of 7 | the sand in the sun darker |
 | a07 | 120 | the shadow miss shader writes nothing | stage 5, 6 of 7 | the sand in the sun in shadow |
 | a08 | 120 | `sunSeen` not set before the shadow ray | stage 5, 5 of 7 | the shadow and the stone's face lit |
-| a09 | 120 | the shadow ray without `gl_RayFlagsSkipClosestHitShaderEXT` | stage 4 | the app did not finish: stopped after 300 seconds |
+| a09 | 120 | the shadow ray without `gl_RayFlagsSkipClosestHitShaderEXT` | stage 4 | {os|the app did not finish: stopped after 300 seconds|the app crashed} |
 | a10 | 120 | the shadow ray without `gl_RayFlagsTerminateOnFirstHitEXT` | passes, 7 of 7 | none |
 | a11 | 120 | the shadow ray from distance 0 | stage 5, 6 of 7 | the sand in the sun in shadow |
 | a12 | 120 | the shadow ray away from the sun | stage 5, 6 of 7 | the stone's shadow lit |
@@ -701,11 +703,11 @@ A: Every shadow ray leaves `sunSeen` at 0: the sand in the sun is in shadow, 51,
 Q: `sunSeen` not set before the trace?
 A: It holds whatever it held: here the shadow came out fully lit, 197, 137, 87, and the stone's face 174, 144, 118, 5 of 7 (run a08). An unset payload has no defined value.
 Q: The shadow ray without `gl_RayFlagsSkipClosestHitShaderEXT`?
-A: By the flags, the closest-hit shader would run for each shadow ray that meets a stone, write its `vec3` into the shadow ray's one `float`, and trace again from there. A payload of the wrong type, and shaders deeper than the depth of 2: both undefined. That is reasoning; no run shows it. What was measured: the app never finished its first frame. `RunApps` stopped it after 300 seconds, stage 4 (run a09), and a run given 1,500 seconds, while other runs shared the machine, finished `Setup` and no frame either (`renders/a09long.out`).
+A: By the flags, the closest-hit shader would run for each shadow ray that meets a stone, write its `vec3` into the shadow ray's one `float`, and trace again from there. A payload of the wrong type, and shaders deeper than the depth of 2: both undefined. That is reasoning; no run shows it. What was measured: {os|the app never finished its first frame. `RunApps` stopped it after 300 seconds, stage 4 (run a09), and a run given 1,500 seconds, while other runs shared the machine, finished `Setup` and no frame either (`renders/a09long.out`).|the app finished `Setup` and then crashed with a segmentation fault, stage 4 (run a09). On Windows it did not crash, but it never finished its first frame, not even in 1,500 seconds.}
 Q: Without `gl_RayFlagsTerminateOnFirstHitEXT`?
 A: All seven checks pass (run a10): the trace looks on for the nearest hit, but a hit is still a hit, and no miss shader runs. The flag saves work; no check can see it.
 Q: The shadow ray from distance 0, or traced away from the sun?
-A: From 0, the sand's shadow ray reported a hit on the plain it leaves: the sand in the sun is in shadow, 6 of 7 (run a11), unlike Step 4's arrows. Away from the sun, the stone's shadow is lit, 6 of 7 (run a12).
+A: From 0, the sand's shadow ray reported a hit on the plain it leaves: the sand in the sun is in shadow, 6 of 7 (run a11){os|, unlike Step 4's arrows|}. Away from the sun, the stone's shadow is lit, 6 of 7 (run a12).
 Q: The shadow's group added before the sky's, the table as it is?
 A: The camera's rays run the shadow miss, which writes 1.0 into the first float of their `vec3`: the sky is pure red, 255, 0, 0. And the shadow rays run the sky's, as run a06's: 2 of 7 (run a14).
 Q: The shadow miss's record left all zeros?

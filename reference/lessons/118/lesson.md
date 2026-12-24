@@ -84,7 +84,7 @@ the layer reports a call, and the call still goes on to the GPU.
 
 @image 118-right.png The three structures from one buffer, traced, four times as large.
 
-920 bytes of storage hold 680 bytes of structures. The scratch is far larger, 123,808 bytes for the three builds, and
+920 bytes of storage hold 680 bytes of structures. The scratch is {os|far larger, 123,808|larger, 1,056} bytes for the three builds, and
 is needed only while they run.
 
 ## Step 3 · Measured: packed end to end {background}
@@ -100,7 +100,7 @@ was the same, pixel for pixel.
 
 @figure scratch
 
-Case 3 gives all three builds one region of 41,368 bytes, the largest build's, at 0, in one command. The layer 1.4.357
+{os||The figure has the Windows recording's sizes. }Case 3 gives all three builds one region of {os|41,368|472} bytes, the largest build's, at 0, in one command. The layer 1.4.357
 reported Step 1's scratch rule (`renders/words.out`), the call went on, and the process then crashed with exception
 0xC0000005, an access violation: it touched memory it had no right to. Each case runs in a process of its own, so
 case 4 still ran.
@@ -158,7 +158,7 @@ tests wait.
 `PlanAsMemory` places a list of builds in the two buffers. Each build is given as an `AsSizes`: what
 `vkGetAccelerationStructureBuildSizesKHR` reported for it, the structure's bytes, `buildScratch` and `updateScratch`.
 The plan, an `AsMemoryPlan`, holds an offset for each structure and for each scratch region, in the builds' order, and
-the bytes each buffer needs.
+the bytes each buffer needs.{os|| The scratch sizes in this example are the ones Step 2 printed on Windows.}
 
 ```
 std::vector<AsSizes> three = {{320u, 41368u, 0u}, {208u, 41256u, 0u}, {152u, 41184u, 0u}};   // Step 2's sizes
@@ -194,9 +194,9 @@ A: Regions at 0, 104 and 408, 458 bytes in all: 100 rounds up to 104, 404 to 408
 Q: A version that rounds `storageBytes` up to 256 as well?
 A: 1,792 where 1,666 is right. Nothing after the last structure is ever used. "The storage buffer ends where the last structure does" fails ("plan: storage the sum, rounded").
 Q: A version that rounds the scratch place only while it is still 0. The second row?
-A: 0, 1,000 and 4,000, 4,500 in all: right for alignment 8, wrong for 128. "Scratch regions follow the device's alignment" fails ("plan: scratch aligned once").
+A: 0, 1,000 and 4,000, 4,500 in all: right for alignment 8, wrong for 128. "Scratch regions follow the device's alignment" fails{os||, and so does the GPU test that builds three structures in one buffer} ("plan: scratch aligned once").
 Q: A version whose rounding divides by the alignment without asking for 0 first. The fourth row?
-A: The test "An alignment of 0 is taken as 1" crashes. TestEngine prints `CRASHED  An alignment of 0 is taken as 1` and `Divide by zero error`, an integer division by zero, and the run stops there: "5 of 18 passing.   12 not run: the run stopped at the crash." (`renders/mutations.out`, "plan: zero alignment divides").
+A: The test "An alignment of 0 is taken as 1" crashes. TestEngine prints `CRASHED  An alignment of 0 is taken as 1` and {os|`Divide by zero error`|`SIGFPE - Floating point error signal`}, an integer division by zero, and the run stops there: "5 of 18 passing.   12 not run: the run stopped at the crash." (`renders/mutations.out`, "plan: zero alignment divides").
 
 **Also required.** No Vulkan call: the plan is arithmetic, made before any buffer exists, and it cannot fail.
 
@@ -221,7 +221,7 @@ One step of rounding serves every offset. What should it give for an alignment o
 
 `ValidateAsPlan` says every way a plan breaks the rules for the builds it is meant for, one sentence each, with the
 numbers in it; an empty list means the plan can be used. It judges any plan: `PlanAsMemory`'s, one edited by hand, or
-one meant for the other recording. The sentences are the header's, word for word.
+one meant for the other recording. The sentences are the header's, word for word.{os|| The scratch sizes are again the ones Step 2 printed on Windows.}
 
 ```
 std::vector<AsSizes> three = {{320u, 41368u, 0u}, {208u, 41256u, 0u}, {152u, 41184u, 0u}};   // Step 2's sizes
@@ -466,8 +466,8 @@ GPU; elsewhere they are skipped, and say why.
 45 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 8 to
 10, were run through `TestEngine.bat 118` with the validation layer 1.4.357 on lavapipe (`renders/mutations.py`,
 `renders/mutations.out`). Each run's whole output is in `renders/mutkeep/`, where `Reference.cpp` is the reference
-engine's file, not in your copy. 38 fail at least one test; two of them crash a test, which stops the run
-("plan: zero alignment divides", "10 bottom: built as a top level"). The other seven pass every test: the seven listed
+engine's file, not in your copy. 38 fail at least one test; {os|two|three} of them crash a test, which stops the run
+("plan: zero alignment divides", "10 bottom: built as a top level"{os||, and "validate: no count check", which reads past the end of a list}). The other seven pass every test: the seven listed
 under Step 10's "Also required", each checked only by reading it.
 @end
 

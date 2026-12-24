@@ -799,8 +799,12 @@ int main(int argc, char** argv)
         std::set<std::string> frames;
         for (int run = 0; run < 20; ++run)
         {
-            const char* mode = which == "late" ? "late" : "once";
+            [[maybe_unused]] const char* mode = which == "late" ? "late" : "once";
             // cmd /c strips the outer pair of quotes, so the whole line is quoted once more
+#ifndef _WIN32
+#define _popen(line, mode) popen(("'" + std::string(argv[0]) + "' '" + g_shaders + "' . " + (which == "late" ? "late" : "once") + " 2>/dev/null").c_str(), mode)
+#define _pclose pclose
+#endif
             std::FILE* p = _popen((std::string("\"\"") + argv[0] + "\" \"" + g_shaders + "\" . " + mode + " 2>NUL\"").c_str(), "r");
             char line[64] = {};
             if (p && std::fgets(line, sizeof line, p)) frames.insert(line);

@@ -1,0 +1,129 @@
+branch.frag: 105 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 1, OpSwitch 0, OpSelect 0, OpExtInst calls 0
+nobranch.frag: 102 lines of SPIR-V; OpSelectionMerge 0, OpBranchConditional 0, OpSwitch 0, OpSelect 0, OpExtInst calls 2
+ternary.frag: 102 lines of SPIR-V; OpSelectionMerge 0, OpBranchConditional 0, OpSwitch 0, OpSelect 1, OpExtInst calls 0
+inline_ternary.frag: 104 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 1, OpSwitch 0, OpSelect 0, OpExtInst calls 0
+switch.frag: 113 lines of SPIR-V; OpSelectionMerge 1, OpBranchConditional 0, OpSwitch 1, OpSelect 0, OpExtInst calls 0
+== branch.frag, its function, as spirv-dis --raw-id prints it
+          %4 = OpFunction %2 None %3
+          %5 = OpLabel
+          %9 = OpVariable %8 Function
+         %37 = OpVariable %36 Function
+         %13 = OpLoad %10 %12
+         %14 = OpVectorShuffle %7 %13 %13 0 1
+         %22 = OpAccessChain %21 %19 %20
+         %23 = OpLoad %7 %22
+         %24 = OpFDiv %7 %14 %23
+               OpStore %9 %24
+         %28 = OpAccessChain %27 %9 %26
+         %29 = OpLoad %6 %28
+         %32 = OpFOrdLessThan %31 %29 %30
+               OpSelectionMerge %34 None
+               OpBranchConditional %32 %33 %46
+         %33 = OpLabel
+         %43 = OpAccessChain %27 %9 %42
+         %44 = OpLoad %6 %43
+         %45 = OpVectorTimesScalar %35 %41 %44
+               OpStore %37 %45
+               OpBranch %34
+         %46 = OpLabel
+         %49 = OpAccessChain %27 %9 %42
+         %50 = OpLoad %6 %49
+         %51 = OpFSub %6 %38 %50
+         %52 = OpVectorTimesScalar %35 %48 %51
+               OpStore %37 %52
+               OpBranch %34
+         %34 = OpLabel
+         %55 = OpLoad %35 %37
+         %56 = OpCompositeExtract %6 %55 0
+         %57 = OpCompositeExtract %6 %55 1
+         %58 = OpCompositeExtract %6 %55 2
+         %59 = OpCompositeConstruct %10 %56 %57 %58 %38
+               OpStore %54 %59
+               OpReturn
+               OpFunctionEnd
+== nobranch.frag, the import and the two calls
+          %1 = OpExtInstImport "GLSL.std.450"
+         %53 = OpExtInst %6 %1 Step %49 %52
+         %55 = OpExtInst %25 %1 FMix %47 %48 %54
+== branch.frag, three lines as spirv-dis prints them without --raw-id
+  %float_0_5 = OpConstant %float 0.5
+         %uv = OpVariable %_ptr_Function_v2float Function
+         %32 = OpFOrdLessThan %bool %29 %float_0_5
+== the machine code (x86), counted: the whole fs_variant_whole function, then the shader's own part
+branch    141 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
+nobranch  141 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
+ternary   141 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
+branch    its own part, after uv and before the stores: 7 instructions
+nobranch  its own part, after uv and before the stores: 7 instructions
+ternary   its own part, after uv and before the stores: 7 instructions
+== branch.frag's own part, whole
+    vsubps %ymm9, %ymm0, %ymm12
+    vcmpltps %ymm1, %ymm8, %k1
+    vmulps %ymm4, %ymm12, %ymm11
+    vmulps %ymm2, %ymm12, %ymm10
+    vmulps %ymm2, %ymm9, %ymm12 {%k1}
+    vmulps %ymm6, %ymm9, %ymm11 {%k1}
+    vmovaps %ymm9, %ymm10 {%k1}
+== nobranch.frag's own part, whole
+    vsubps %ymm9, %ymm0, %ymm10
+    vcmpltps %ymm1, %ymm8, %k1
+    vmulps %ymm4, %ymm10, %ymm12
+    vmulps %ymm2, %ymm10, %ymm11
+    vmulps %ymm2, %ymm9, %ymm10 {%k1}
+    vmulps %ymm6, %ymm9, %ymm12 {%k1}
+    vmovaps %ymm9, %ymm11 {%k1}
+ternary.frag against branch.frag, their own parts: the same instructions: True - in the same order: True
+this CPU has avx512f (lavapipe's own report, GALLIUM_DUMP_CPU=true)
+this CPU has avx512vl (lavapipe's own report, GALLIUM_DUMP_CPU=true)
+== branch.frag again, with lavapipe told the CPU has AVX but not AVX-512 (GALLIUM_OVERRIDE_CPU_CAPS=avx)
+branch    145 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 3; written under a mask: 0
+branch    its own part, after uv and before the stores: 9 instructions
+    vcmpltps %ymm3, %ymm8, %ymm8
+    vsubps %ymm9, %ymm0, %ymm12
+    vmulps %ymm4, %ymm9, %ymm10
+    vmulps %ymm5, %ymm9, %ymm11
+    vmulps %ymm5, %ymm12, %ymm13
+    vmulps %ymm6, %ymm12, %ymm14
+    vblendvps %ymm8, %ymm9, %ymm13, %ymm9
+    vblendvps %ymm8, %ymm10, %ymm14, %ymm10
+    vblendvps %ymm8, %ymm11, %ymm12, %ymm8
+== long_if.frag (Lesson 12's coherent.frag): each test of a mask register that a jump follows
+vcmpltps %ymm2, %ymm27, %k0   then   kortestb %k0, %k0   then   je 451: forward, from 2e7 to 4b0 (vxorps %xmm4, %xmm4, %xmm4)
+vcmpltps %ymm2, %ymm27, %k0   then   kortestb %k0, %k0   then   jb -645: backward, from 4bf to 240 (shlq $5, %r14)
+== the lesson's checks
+-- nobranch.frag
+  8 of 8 passing.
+-- ternary.frag
+  8 of 8 passing.
+-- inline_ternary.frag
+  FAILED   No branch in the SPIR-V
+  FAILED   No merge either
+  6 of 8 passing.   Add --verbose to see the checks that passed.
+-- switch.frag
+  FAILED   No merge either
+  7 of 8 passing.   Add --verbose to see the checks that passed.
+-- swapped.frag
+  FAILED   The left half is warm, and dark near the top
+  FAILED   And brighter lower down
+  FAILED   The right half is cool, and bright near the top
+  FAILED   And darker lower down
+  FAILED   The last pixel on the left is still warm
+  FAILED   The first pixel on the right is already cool
+  2 of 8 passing.   Add --verbose to see the checks that passed.
+-- soft.frag
+  FAILED   The last pixel on the left is still warm
+  FAILED   The first pixel on the right is already cool
+  6 of 8 passing.   Add --verbose to see the checks that passed.
+-- fixed_size.frag
+  8 of 8 passing.
+== agree.frag: do the lanes of every subgroup agree on uv.x < 0.5, at the checks' size?
+pixels in a subgroup whose lanes disagree: 0 of 64000
+== what made these listings (another version of any of them may give other ids or other instructions)
+Glslang Version: 11:16.7.0
+SPIRV-Tools v2026.5 v2026.5-0-g340b4c41f
+device              : llvmpipe (LLVM 23.1.7, 256 bits)
+api version         : 1.4.363
+device type         : CPU
+subgroup size       : 8
+driverInfo         = Mesa 26.3.3-arch3.1 (LLVM 23.1.7)
+the CPU: AMD Ryzen 5 9600X 6-Core Processor; the system: CachyOS

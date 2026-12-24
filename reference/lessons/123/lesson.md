@@ -269,7 +269,7 @@ A: {0, 48, 48}, and the miss region still at 64: bytes 48 to 63 belong to no reg
 Q: A version [[moves]] the place reached for an empty region too. What is the third row's total?
 A: 256, not 224: the empty callable region's offset becomes the end.
 Q: A version of Step 8's helper always rounds, `(v + a - 1) / a * a`. What happens to the last row?
-A: A division by zero. The test "An alignment of 0 is taken as 1" crashes with "Divide by zero error", and the run stops there (`renders/mutations.out`, "8 align: 0 not taken as 1").
+A: A division by zero. The test "An alignment of 0 is taken as 1" crashes with {os|"Divide by zero error"|"SIGFPE - Floating point error signal"}, and the run stops there (`renders/mutations.out`, "8 align: 0 not taken as 1").
 
 **Also required.** `PlanSbt` is `noexcept`, as the header declares it (`renders/mutations.out`, "9 plan: noexcept
 dropped (does not build)"). An empty region gets the record stride too, as the header says of every stride; nothing
@@ -497,11 +497,12 @@ elsewhere they are skipped, and say why.
 
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 45 small changes to the [[reference]] engine's code for this lesson, each breaking one
-rule of one step, and `renders/mutations.out` says which test caught each. Here they caught 42: 39 as a failed test,
-and three by crashing the test "An alignment of 0 is taken as 1" (Step 9, By hand). Each of the three is a division
-by an alignment of 0, and the run stops there: "5 of 20 passing.   14 not run: the run stopped at the crash." Two more are refused by
-cl, with error C2382: `StridedRegion` and `PlanSbt` defined without the `noexcept` their header declares. The one
-missed gives an empty region a stride of 0: nothing reads it.
+rule of one step, and `renders/mutations.out` says which test caught each. Here they caught 42: {os|39|36} as a failed test,
+{os|and three by|three by an index past the end of an array, where GCC's library stops the run, and three by} crashing the test "An alignment of 0 is taken as 1" (Step 9, By hand). Each of {os|the|these last} three is a division
+by an alignment of 0, and the run stops there: "5 of 20 passing.   14 not run: the run stopped at the crash." Two more are {os|refused by
+cl, with error C2382|built by
+GCC with a warning (clang refuses them), and pass every test}: `StridedRegion` and `PlanSbt` defined without the `noexcept` their header declares. The one
+{os|missed|other missed} gives an empty region a stride of 0: nothing reads it.
 @end
 
 @box At work

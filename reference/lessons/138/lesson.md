@@ -256,8 +256,9 @@ exactly only up to 2^24. No test counts more than 40 samples, and with the divis
 comparison of all 16 numbers of the matrix: the tests change only element 12, and comparing only that one passed them
 all ("valid: one number of the camera"). Every function of the header is declared `noexcept`, and a definition must
 say so too. Without it cl (MSVC 19.51) refuses it, "error C2382: 'FRG::PathTracing::NextAccumulationFrame':
-redefinition; different exception specifications" (`renders/mutations.out` tried three of the six functions: each
-failed so).
+redefinition; different exception specifications" (`renders/mutations.out` tried three of the six functions: {os|each
+failed so|GCC built
+each with a warning, and clang refuses it}).
 
 **Write** `AccumulationStillValid` and `NextAccumulationFrame`, the first functions of the new `Accumulation.cpp`.
 
@@ -415,8 +416,8 @@ with your weights.
 @details Deeper: what the tests catch
 Of 31 small changes to the [[reference]] code for this lesson (`renders/mutations.py`, its output `renders/mutations.out`),
 25 were caught by these tests (its counts of 15 tests are these 11 and 4 from `TestMain.cpp` and `TestCraft.cpp`).
-Three do not compile: `noexcept` left out of `NextAccumulationFrame`, `ExpectedNoise` and `FramesToReach` (error
-C2382, Step 8). Three pass, each said above to be checked only by reading:
+Three {os|do not compile|pass, since GCC builds them with a warning}: `noexcept` left out of `NextAccumulationFrame`, `ExpectedNoise` and `FramesToReach` ({os|error
+C2382, Step 8|Step 8}). Three {os||more }pass, each said above to be checked only by reading:
 
 - only one number of the camera's matrix compared;
 - the weight divided in float;

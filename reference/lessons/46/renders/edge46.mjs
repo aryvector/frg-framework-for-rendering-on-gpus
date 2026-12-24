@@ -48,7 +48,7 @@ try {
         const r = await send('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression:
             `(async () => { await document.fonts.ready;
                             const all = document.querySelectorAll(${JSON.stringify(j.selector)}); const e = all[all.length - 1];
-                            e.scrollIntoView({block: 'center'}); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                            e.scrollIntoView({block: 'center', behavior: 'instant'}); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
                             const b = e.getBoundingClientRect();
                             return {x: b.x + scrollX, y: b.y + scrollY, width: b.width, height: b.height}; })()` });
         const b = r.result.value;

@@ -41,7 +41,12 @@ Result<void> RequestLayerTools(const LayerToolPlan& plan)
         return Error(ErrorCode::NotSupported, "VK_LAYER_ENABLES is set to " + std::string(manifest) +
                                                   ", which the layer reads in place of VK_KHRONOS_VALIDATION_ENABLES: "
                                                   "the tools asked for would not run");
+#ifdef _WIN32
     _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());          // an empty value removes it
+#else
+    if (enables.empty()) unsetenv("VK_KHRONOS_VALIDATION_ENABLES");       // setenv would leave it set, and empty
+    else setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);
+#endif
     return {};
 }
 //@@ end

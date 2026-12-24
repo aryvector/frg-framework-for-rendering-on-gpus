@@ -16,12 +16,12 @@ passes on the bug. Before you open a hint, say what in Lesson 72 saw the missing
 
 @outcome
 An image at its full size from the first moment, with memory behind only the parts you choose: a sparse image, bound
-one tile at a time. First what the course's GPU offers (it cannot bind sparse memory), the tiles of a 1000 by 600
+one tile at a time. First what the course's GPU offers ({os|it cannot bind sparse memory|on Linux it can bind sparse memory}), the tiles of a 1000 by 600
 image worked by arithmetic, and the rules a bind must keep. Then `Sparse.cpp`: the tiles of each level, the bind of
 each tile, a check of a plan of binds before it is bound, the device's [[layout]], and the bind itself.
 
-**Time:** about two hours. Ten minutes of warm-up, thirty of reading, then five steps. On the course's GPU, Steps
-9 to 11 are tested in full, Step 13 in part and Step 12 not at all (Step 2 says why).
+**Time:** about two hours. Ten minutes of warm-up, thirty of reading, then five steps. {os|On the course's GPU, Steps
+9 to 11 are tested in full, Step 13 in part and Step 12 not at all (Step 2 says why).|All five are tested on the course's GPU.}
 
 @figure route
 
@@ -67,9 +67,9 @@ The four features:
 - `sparseResidencyAliased` lets two tiles share a page (Step 5).
 - `shaderResourceResidency` lets a shader ask whether a tile is resident (Step 4).
 
-The course's GPU has none of them, and its one queue family cannot bind sparse memory.
+{os|The course's GPU has none of them, and its one queue family cannot bind sparse memory.|The course's GPU has all four, and its one queue family can bind sparse memory. This is the newer lavapipe that Linux systems have; the one the course uses on Windows has none of them.}
 
-It still answers questions about formats. Asked for the tile of five formats, as a 2D sampled image:
+{os|It still answers|It also answers} questions about formats. Asked for the tile of five formats, as a 2D sampled image:
 
 @terminal renders/make.out 9-14
 
@@ -77,14 +77,23 @@ Each tile is 64 KiB of texels. That is the *standard block shape* (`residencySta
 currently defined standard sparse image block shapes are 64 KB in size" (the chapter "Sparse Resources"). So the fewer
 bytes a texel, the more texels a tile: 256 by 256 of one byte, 128 by 128 of four, 64 by 64 of sixteen.
 
+@windows
 A device with the sparse features turned on cannot be made here, and so nothing more can be asked. The program's
 other six cases, 4 to 9, each bind tiles, so they are not run:
 
-@terminal renders/make.out 15-19
+@terminal renders/make.out 15-19 linux same
 
 So on this page nothing binds a real tile. Steps 3 to 7 work from these tile sizes and from the specification. Three
 of this lesson's tests need a GPU that binds sparse 2D images: on the course's GPU they are skipped, and say why
 (Step 8).
+@end
+@linux
+Then it makes a sparse image, and asks for its tiles. Step 3 works out the same numbers by hand:
+
+@terminal renders/make.linux.out 15-29
+
+Three of this lesson's tests need a GPU that binds sparse 2D images. On Linux they run.
+@end
 
 ## Step 3 · One image's tiles {background}
 
@@ -114,8 +123,9 @@ Resources").
 
 A device says, for each image, the first level of its tail. For an image with no tail, this lesson writes that first
 level as the level count, 10 here, one past the last level. Step 12 makes a device's answer fit that. The table
-above is that case. The course's GPU makes no sparse image, so it cannot be asked. So the tests write these numbers
-by hand: this image with no tail, and the same image with a tail from level 3 (Step 9).
+above is that case. {os|The course's GPU makes no sparse image, so it cannot be asked. So the tests write these numbers
+by hand|It is what the course's GPU answers for this image on Linux: a tail from level 10, of 0 bytes (Step 2). The tests that need no GPU write these numbers
+by hand}: this image with no tail, and the same image with a tail from level 3 (Step 9).
 
 `residencyAlignedMipSize`, 0 above, limits which levels may go in the tail. The specification: "If this property is
 not reported, only mip levels with dimensions smaller than the imageGranularity member of the
@@ -135,8 +145,18 @@ and will not affect other resources or populated regions of the image" (the chap
 So the texel alone cannot tell a missing tile from a black one. A shader that must tell them apart asks for a
 residency code: GLSL's `sparseTexelFetchARB` (the extension `GL_ARB_sparse_texture2`, and the feature
 `shaderResourceResidency`) returns the texel and a code that `sparseTexelsResidentARB` reads as resident or not. One of
-this lesson's GPU tests reads every tile of levels 0 and 1 that way. It is skipped on the course's GPU, which has
-neither the feature nor sparse images.
+this lesson's GPU tests reads every tile of levels 0 and 1 that way. {os|It is skipped on the course's GPU, which has
+neither the feature nor sparse images.|On Linux it runs.}
+
+@linux Measured on Linux
+Two tiles of level 0 were bound, and three were filled: (0, 0) red, (7, 4) green, and (1, 0), which has no page, blue. A
+shader then read the centre of each tile. A letter is the colour it read, 0 is black; `+` means resident, `-` not:
+
+@terminal renders/make.linux.out 30-40
+
+Tile (1, 0) has no page, and it read blue all the same: that is what `residencyNonResidentStrict` 0 allows. The
+residency code still said "not resident".
+@end
 
 ## Step 5 · Unbinding, and two tiles on one page {background}
 
@@ -195,14 +215,15 @@ Three things are not among those VUIDs:
 
 ## Step 7 · What a check before the bind must cover {background}
 
-The validation layer judges a bind when `vkQueueBindSparse` is called, and only where the layer is installed. On the
+The validation layer judges a bind when `vkQueueBindSparse` is called, and only where the layer is installed. {os|On the
 course's GPU no bind can be made, so what the layer 1.4.357 says of a broken bind was not run here. What follows from
-Step 6 alone:
+Step 6 alone|First what follows from
+Step 6 alone}:
 
 @figure rules
 
-Three rules have no VUID, and the framework's own rule of Step 5 has none either. Whether the layer 1.4.357 reports
-them anyway could not be run here. The framework checks them itself, before the bind, in `ValidateTileBindings`
+Three rules have no VUID, and the framework's own rule of Step 5 has none either. {os|Whether the layer 1.4.357 reports
+them anyway could not be run here.|The layer 1.4.370 says nothing of them, as the box below shows.} The framework checks them itself, before the bind, in `ValidateTileBindings`
 (Step 11). It checks the page's offset too (01105) and the level (01722), so that a wrong plan is reported with the
 tile's name, with or without the layer, before any call. The offset and the extent it leaves to
 `MakeTileBind`, which makes them right by construction (Step 10).
@@ -213,6 +234,16 @@ extent must be a multiple of the sparse image block dimensions, except when bind
 edge of an image subresource it can instead be such that any coordinate of offset + extent equals the corresponding
 dimensions of the image subresource" (the chapter "Sparse Resources"). Both forms take the same one page, the whole
 of it (Step 3's quote). `MakeTileBind` still cuts the tile at the edge, for a reason of its own (Step 10).
+
+@linux Measured on Linux: what the layer says
+Eight binds, each in a batch of its own, with the validation layer 1.4.370 on. Seven break a rule:
+
+@terminal renders/make.linux.out 57-81
+
+The layer reports four of the seven. It says nothing of a tile outside the image (9b), a page that runs past the end of
+its memory (9g), or a tile bound twice in one batch (9h). In every case the driver answered VK_SUCCESS. Two tiles on
+one page without the aliasing feature passed in silence too (cases 7 and 8). `ValidateTileBindings` catches all of them.
+@end
 
 # Part 2 · Where the code goes
 
@@ -230,8 +261,8 @@ of it (Step 3's quote). `MakeTileBind` still cuts the tile at the edge, for a re
   `Device`, `FRG::Resources` for `MipExtent`);
 - then its definitions inside `namespace FRG::GpuMemory`.
 
-Run `TestEngine.bat 73` from the `frg` folder before writing anything. 16 tests wait, for eight functions, and three
-are skipped on the course's GPU, with the reason beside each:
+Run `TestEngine.bat 73` from the `frg` folder before writing anything. {os|16 tests wait, for eight functions, and three
+are skipped on the course's GPU, with the reason beside each|19 tests wait, for eight functions}:
 
 @terminal sim/step-0.txt 4-57
 
@@ -467,13 +498,14 @@ For two tiles on one page, which bindings of the list do you compare a binding w
 
 @mine
 
-@seen 15 of 16 pass. The one that waits is `BindSparse`'s; the three GPU tests stay skipped.
+@seen {os|15 of 16 pass. The one that waits is `BindSparse`'s; the three GPU tests stay skipped.|15 of 19 pass. The four that wait need `QuerySparseLayout` or `BindSparse`; three of them use the GPU.}
 
 ## Step 12 · The device's layout {quick sim=12} `Core::Result<SparseImageLayout> QuerySparseLayout(const Devices::Device& device, VkImage image, VkExtent2D extent, uint32_t mipLevels);`
 
 `QuerySparseLayout` asks the device about one sparse 2D image of colour, already made with `extent` and `mipLevels`,
-and fills a `SparseImageLayout` with its answers. The course's GPU makes no sparse image, so here it is asked about an
-ordinary one, made as Lesson 26 makes images:
+and fills a `SparseImageLayout` with its answers. {os|The course's GPU makes no sparse image, so here it is asked about an
+ordinary one|Here it is asked about an
+ordinary one, to see it refuse}, made as Lesson 26 makes images:
 
 ```
 Result<Image> plain = ImageBuilder().SetExtent(1000u, 600u).SetFormat(VK_FORMAT_R8G8B8A8_UNORM)
@@ -500,7 +532,7 @@ once for the array), gives one `VkSparseImageMemoryRequirements` "for a group of
 `extent` and `mipLevels` as given. No colour entry: `FeatureUnsupported`, with the words above.
 
 The clamp makes "no tail" one value, `mipLevels`, as `IsInMipTail` expects; and a tail of no levels has 0 bytes, as
-the header says. On a GPU that binds sparse memory, the test makes a sparse 1000 by 600 image. It expects:
+the header says. {os|On a GPU that binds sparse memory, the|The} test makes a sparse 1000 by 600 image. It expects:
 
 - the extent and the level count back;
 - a tile, a page and memory types that are not 0;
@@ -508,17 +540,19 @@ the header says. On a GPU that binds sparse memory, the test makes a sparse 1000
 - a size at least the tiles' pages and the tail;
 - an `R16G16B16A16_SFLOAT` image's tile equal to the device's format properties, width first.
 
+@windows
 That test is skipped on the course's GPU.
+@end
 
 @byhand
 Q: A version that takes the first entry whatever its aspect. What does `layout` hold here?
 A: The same error: an ordinary image has no entries at all. On a GPU that binds sparse images, a colour image usually
-has one entry, the colour's (not run here), and no test makes an image of another aspect: checked only by reading.
+has one entry, the colour's{os| (not run here)|, as Step 2's had}, and no test makes an image of another aspect: checked only by reading.
 Q: A version that answers `InvalidArgument` when no entry has the colour aspect?
 A: `layout` holds `InvalidArgument`. No test reaches that answer: checked only by reading.
 
-**Also required.** Nothing is logged: the error goes back in the `Result`. On the course's GPU no test calls
-`QuerySparseLayout`, so all of its success path is checked only by reading here.
+**Also required.** Nothing is logged: the error goes back in the `Result`. {os|On the course's GPU no test calls
+`QuerySparseLayout`, so all of its success path is checked only by reading here.|}
 
 **Write** `QuerySparseLayout`.
 
@@ -529,12 +563,12 @@ A: `layout` holds `InvalidArgument`. No test reaches that answer: checked only b
 
 @mine
 
-@seen Still 15 of 16: `QuerySparseLayout`'s test is skipped on the course's GPU, so nothing new passes.
+@seen {os|Still 15 of 16: `QuerySparseLayout`'s test is skipped on the course's GPU, so nothing new passes.|16 of 19: `QuerySparseLayout`'s own test passes. The other two GPU tests also need `BindSparse`.}
 
 ## Step 13 · The bind {quick sim=13} `Core::Result<void> BindSparse(const Devices::Device& device, VkImage image, std::span<const VkSparseImageMemoryBind> tiles, std::span<const VkSparseMemoryBind> mipTail);`
 
 `BindSparse` binds a list of tile binds and a list of tail binds to `image`, on the device's queue, in one batch, and
-returns only when the binds are done. On the course's GPU it can do two things: nothing, and refuse.
+returns only when the binds are done. {os|On the course's GPU it can do two things: nothing, and refuse.|The GPU tests bind through it. The two cases below show it doing nothing, and refusing on a GPU whose queue cannot bind.}
 
 ```
 Result<void> nothing = BindSparse(device, VK_NULL_HANDLE, {}, {});   // success: nothing to bind
@@ -581,18 +615,19 @@ execution" (VUID-vkDestroyFence-fence-01120). A timeout is the answer "not yet",
 
 @byhand
 Q: A version that never asks the family. What does `refused` hold?
-A: `VulkanCallFailed`, naming `vkQueueBindSparse`. The call reaches the layer 1.4.357, which reports
+A: {os|`VulkanCallFailed`|On a GPU that cannot bind, `VulkanCallFailed`}, naming `vkQueueBindSparse`. The call reaches the layer 1.4.357, which reports
 "vkQueueBindSparse(): pBindInfo[0].pImageBinds[0].image is VK_NULL_HANDLE.", and the tests' messenger stops the call.
-No test sees it: the GPU tests are skipped before they bind, and the empty bind returns before the question.
+No test sees it: {os|the GPU tests are skipped before they bind|where the GPU tests run, the family can bind}, and the empty bind returns before the question.
 Q: A version without the first question, so that both lists empty go on to the family. What does `nothing` hold?
-A: `FeatureUnsupported`, "queue family 0 cannot bind sparse memory": on the course's GPU, the family question refuses
-even an empty bind. The test "BindSparse with nothing to bind does nothing, and succeeds" fails.
+A: `FeatureUnsupported`, "queue family 0 cannot bind sparse memory": on {os|the course's GPU|a GPU that cannot bind}, the family question refuses
+even an empty bind. The test "BindSparse with nothing to bind does nothing, and succeeds" fails{os||
+there. On Linux's lavapipe the family can bind, so that test passes, and the mistake shows only elsewhere}.
 
 **Also required.** The empty case asks nothing of Vulkan. The test sees only the answer: a version that reads the
 queue families before the empty question, and still returns success for two empty lists, passes it, so "nothing"
-is checked only by reading. (A version that refuses before the empty question fails it here, as the second answer
+is checked only by reading. {os|(A version that refuses before the empty question fails it here, as the second answer
 above shows.) On the course's GPU no test reaches the batch, the fence, the wait, the timeout or the destroy. They
-are checked only by reading here, and by the two binding tests on a GPU that binds sparse memory.
+are checked only by reading here, and by the two binding tests on a GPU that binds sparse memory.|The two binding tests run the batch, the fence, the wait and the destroy. The timeout is checked only by reading.}
 
 **Write** `BindSparse`.
 
@@ -603,7 +638,7 @@ takes a count and a pointer takes the same pair, `1u` and `&info`.
 
 @mine
 
-@seen All 16 pass, and the three GPU tests stay skipped: the course's GPU cannot bind sparse 2D images on its queue.
+@seen {os|All 16 pass, and the three GPU tests stay skipped: the course's GPU cannot bind sparse 2D images on its queue.|All 19 pass, the three GPU tests among them.}
 
 # Run the tests
 
@@ -635,7 +670,7 @@ Two tiles on one page are reported, unless aliasing is enabled | aliasing
 A tile listed twice in one batch is reported | once a batch
 BindSparse with nothing to bind does nothing, and succeeds | nothing to bind
 
-Three more need a GPU that binds sparse 2D images:
+Three more need a GPU that binds sparse 2D images{os||, as Linux's lavapipe does}:
 
 | Test | What it proves |
 |---|---|
@@ -643,21 +678,21 @@ Three more need a GPU that binds sparse 2D images:
 | Bound tiles hold what is copied into them, the cut edge tile too | the binds, by copies |
 | A shader finds the bound tiles resident, and the rest not, until they are unbound | residency, with `shaderResourceResidency` too |
 
-**Done when** all 16 pass, the three above are skipped with the reason "the GPU cannot bind sparse 2D images on its
-queue", and `TestEngine.bat 73 upto` passes too. On a GPU that binds sparse 2D images, those three run.
+**Done when** {os|all 16 pass, the three above are skipped with the reason "the GPU cannot bind sparse 2D images on its
+queue"|all 19 pass}, and `TestEngine.bat 73 upto` passes too. {os|On a GPU that binds sparse 2D images, those three run.|}
 
 @details Deeper: how the tests themselves were tested
 51 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 9 to
-13, were run through `TestEngine.bat 73` on the course's GPU (`renders/mutations.py`, `renders/mutations.out`). 34
+13, were run through `TestEngine.bat 73` on the course's GPU (`renders/mutations.py`, `renders/mutations.out`). {os|34
 fail at least one of the 16 tests. 17 pass all 16. Eight of those break rules that only the three skipped GPU tests
-check:
+check|41 fail at least one of the 19 tests. 10 pass all 19. Eight of the 41 break rules that only the three GPU tests check}:
 
 - four in `QuerySparseLayout` (the page taken from the size, the tile's width and height swapped, no memory types,
   the extent lost);
 - four in `BindSparse` (no wait, no fence given to the bind, the tiles left out of the batch, an empty tail list
   passed in).
 
-The other nine are marked "(passes)" and break rules the steps call "checked only by reading":
+{os||One of the 10 is a `BindSparse` that still binds when there is nothing to bind: only a GPU that cannot bind shows it (Step 13). }The other nine are marked "(passes)" and break rules the steps call "checked only by reading":
 
 - in `QuerySparseLayout`, the three parts of the tail, the aspect, and the error code when no entry has the colour
   aspect;

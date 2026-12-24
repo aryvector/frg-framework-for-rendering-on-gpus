@@ -413,8 +413,9 @@ skipped, and says why.
 `renders/mutations.py` makes 23 small changes to the [[reference]] engine's code for this lesson, and
 `renders/mutations.out` says which test caught each. The run counts 15 tests: these 11 and 4 from
 TestMain.cpp and TestCraft.cpp, the test program's own files, which the mutation program builds in too.
-21 changes were caught. The other 2 do not build: `PcgHash` without `noexcept` (error C2382) and the seeds sorted in
-place (error C3892). "No seeds, no repeats" is last in its file on purpose. In the run with the loop to `size() - 1` it
+21 changes were caught. {os|The other 2 do not build: `PcgHash` without `noexcept` (error C2382) and the seeds sorted in
+place (error C3892).|One does not build: the seeds sorted in
+place. The last, `PcgHash` without `noexcept`, passes: GCC builds it with a warning (clang refuses it).} "No seeds, no repeats" is last in its file on purpose. In the run with the loop to `size() - 1` it
 crashed. This lesson's other 10 tests had passed before it, and the 4 tests after it were lost.
 @end
 

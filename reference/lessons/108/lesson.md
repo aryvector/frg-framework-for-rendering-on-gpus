@@ -191,7 +191,7 @@ Step 4's box):
 `Load` finds them; each other function fills one small structure and calls one of them.
 
 **`Load`.** Re-explained from [Lesson 101](lesson:101#step-9), Step 9: an extension's commands are not in the loader's
-library (`vulkan-1.dll` exports none of these: `renders/loader-exports.out`). An instance's extension command is asked
+library ({os|`vulkan-1.dll`|`libvulkan.so.1`} exports none of these: `renders/loader-exports.out`). An instance's extension command is asked
 of the instance by name: `vkGetInstanceProcAddr(instance, "vkCmdBeginDebugUtilsLabelEXT")` returns a generic
 `PFN_vkVoidFunction`, null when the instance does not have it, which `reinterpret_cast` turns into the command's own
 type, `PFN_vkCmdBeginDebugUtilsLabelEXT`. A call through null crashes, so `Load` checks all six first, and returns

@@ -148,14 +148,14 @@ each run where it belongs.
 A mistake shows in one of three ways. Stage 3 reads the shader and stops before the app runs. Stage 4 stops when the
 run ends badly: `Setup` failed, the app crashed, or the layer reported an error. Stage 5 reads pixels and names the
 checks that fail. Your framework's messenger answers the layer with `VK_FALSE` ([Lesson 10](lesson:10) connects it),
-so a reported call goes on to the GPU anyway. Such a run can still draw the right picture (a07, a09), or crash
+so a reported call goes on to the GPU anyway. Such a run can still draw the right picture ({os|a07, a09|a07}), or crash
 later at what was reported (a08). Stage 4 stops on the framework's count, "The validation layer reported 2
 error(s)". A crash shows as the exit code -1073741819, which is 0xC0000005: an access violation, a read or a write of
 memory the program does not own.
 
-Every check fails in at least one run. Three mistakes change nothing `RunApps` can see here, and the steps that make
+Every check fails in at least one run. {os|Three|Five} mistakes change nothing `RunApps` can see here, and the steps that make
 those parts say so. They are the table's binding without its flags (a31), a texture left in the layout of its upload
-(a35), and the rim reading past the target's edge (b13).
+(a35), {os|and |}the rim reading past the target's edge (b13){os||, and the [[ids]]' sampler left linear in each app, which layer 1.4.357 reports and layer 1.4.370 does not (a09, b05)}.
 
 @details Deeper: every run, by lesson
 Each check is named by a few words of its title.
@@ -179,7 +179,7 @@ as they stand one step before the end.
 | a41 | 95 | every [[id]] read with `texture`, the pixel's and the outline's | stage 3, 0 of 2 | both of the shader's checks |
 | a07 | 95 | no hand-over between the passes | stage 4 | a validation error and a hazard at the second pass's draw (`VUID-vkCmdDraw-imageLayout-00344`); the picture right |
 | a08 | 95 | the [[ids]] made without `SAMPLED` | stage 4 | a validation error at the descriptor write (`VUID-VkWriteDescriptorSet-descriptorType-00337`), then a crash, exit code -1073741819 |
-| a09 | 95 | the [[ids]]' sampler left linear, the builder's default | stage 4 | a validation error at the draw (`VUID-vkCmdDraw-magFilter-04553`); the picture right |
+| a09 | 95 | the [[ids]]' sampler left linear, the builder's default | {os|stage 4|passes, 12 of 12} | {os|a validation error at the draw (`VUID-vkCmdDraw-magFilter-04553`); the picture right|none} |
 | a10 | 95 | the first pass without its depth test | stage 5, 11 of 12 | the nearer marble |
 | a11 | 95 | the second pass's corners without the object's matrix | stage 5, 7 of 12 | the marble's material, its own triangle, the nearer marble, the last meshlet, the outline |
 | a12 | 95 | the object taken from the upper 16 bits, not 24 | stage 5, 7 of 12 | the marble's material, its own triangle, the nearer marble, the last meshlet, the outline |
@@ -191,7 +191,7 @@ as they stand one step before the end.
 | a18 | 95 | the outline looks to the right only | stage 5, 11 of 12 | the outline |
 | a19 | 95 | the second pass rebuilds a pixel whose [[id]] is 0 | stage 4 | a crash, exit code -1073741819 |
 | a20 | 90 | the launch one workgroup short of the meshlets | stage 5, 11 of 12 | the last meshlet |
-| a21 | 90 | every meshlet written as 32 triangles, whatever its count | stage 5, 11 of 12 | a meshlet's own triangles |
+| a21 | 90 | every meshlet written as 32 triangles, whatever its count | {os|stage 5, 11 of 12|stage 4} | {os|a meshlet's own triangles|a crash, exit code -11, with no report} |
 | a22 | 90 | the mesh shader does not write its triangles' `gl_PrimitiveID` | stage 5, 1 of 12 | all but the night |
 | a23 | 90 | the triangle's number in its meshlet, not in the buffers | stage 5, 7 of 12 | the marble's material, its own triangle, the nearer marble, the last meshlet, the outline |
 | a24 | 90 | each triangle's three vertices named in the other order | stage 5, 2 of 12 | all but the night and the outline |
@@ -213,8 +213,8 @@ as they stand one step before the end.
 | b01 | 95 | the first pass writes the number itself, without the 1 | stage 5, 6 of 13 | all but the wall, the white triangle, the rim, the first tile, the toy's tiles, the tile worth 64 |
 | b02 | 95 | the second pass takes nothing off the [[id]] | stage 5, 6 of 13 | all but the wall, the white triangle, the rim, the first tile, the toy's tiles, the tile worth 64 |
 | b03 | 95 | the toy put 8 bits up, read 16 bits up | stage 5, 6 of 13 | all but the wall, the white triangle, the rim, the first tile, the tile worth 64, the tile worth 1 |
-| b04 | 95 | no hand-over between the passes | stage 4 | 3 errors: a validation error and a hazard at the second pass's draw (`VUID-vkCmdDraw-imageLayout-00344`), and a third at `ReadBack`'s submission, `vkQueueSubmit2` (filed under `VUID-vkCmdDraw-None-09600`) |
-| b05 | 95 | the [[ids]]' sampler left linear, the builder's default | stage 4 | a validation error at the draw of each of the two frames, 2 in all (`VUID-vkCmdDraw-magFilter-04553`) |
+| b04 | 95 | no hand-over between the passes | stage 4 | 3 errors: a validation error and a hazard at the second pass's draw (`VUID-vkCmdDraw-imageLayout-00344`), and a third at `ReadBack`'s submission, `vkQueueSubmit2` (filed under {os|`VUID-vkCmdDraw-None-09600`|`VUID-VkImageMemoryBarrier2-oldLayout-01197`}) |
+| b05 | 95 | the [[ids]]' sampler left linear, the builder's default | {os|stage 4|passes, 13 of 13} | {os|a validation error at the draw of each of the two frames, 2 in all (`VUID-vkCmdDraw-magFilter-04553`)|none} |
 | b06 | 95 | the device without `geometryShader` | stage 4 | a validation error at the shader's module (`VUID-VkShaderModuleCreateInfo-pCode-08740`) |
 | b07 | 95 | the first pass with no culling | stage 5, 7 of 13 | the colour kept, the front faces, the ball's vertices, the tint, the tile worth 64, the tile worth 1 |
 | b08 | 95 | Step 19's state: no rim, no tiles | stage 5, 8 of 13 | the rim, the first tile, the toy's tiles, the tile worth 64, the tile worth 1 |
@@ -233,7 +233,7 @@ as they stand one step before the end.
 | b23 | 26 | the texel's place counted in texels, not bytes | stage 5, 8 of 13 | the white triangle, the tint, the rim, the tile worth 64, the tile worth 1: toy 5, triangle 1 picked |
 | b24 | 26 | the rows counted from the bottom | stage 5, 11 of 13 | the white triangle, the tile worth 1: triangle 95 picked |
 | b25 | 26 | the [[ids]] read back before the frame is submitted | stage 4 | a validation error at the submission |
-| b26 | 26 | `ReadBack` told a texel is 1 byte | stage 4 | a validation error at the copy of each of the two frames, 2 in all (`VUID-vkCmdCopyImageToBuffer-pRegions-00183`) |
+| b26 | 26 | `ReadBack` told a texel is 1 byte | stage 4 | a validation error at the copy {os|of each of the two frames, 2 in all |}(`VUID-vkCmdCopyImageToBuffer-pRegions-00183`){os||, then a crash, exit code -11} |
 | b27 | 26 | one byte of the texel copied out, not four | stage 5, 8 of 13 | the colour kept, the white triangle, the tint, the rim, the toy's tiles: toy 0 picked |
 | b30 | 83 | every command's `firstInstance` 0 | stage 5, 2 of 13 | all but the wall and the tile worth 1 |
 | b31 | 83 | the call draws 1 command | stage 5, 3 of 13 | all but the wall, the colour kept and the tile worth 1 |
@@ -376,7 +376,7 @@ A: The layer reports the descriptor write, "vkUpdateDescriptorSets(): pDescripto
 Q: No hand-over between the passes?
 A: The layer reports the second pass's draw: the [[ids]] are used "with specific layout VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL" where the "previous known layout" is `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL` (`VUID-vkCmdDraw-imageLayout-00344`), and a "READ_AFTER_WRITE hazard detected". Stage 4 stops on the 2 errors; the picture is the right one, 0 pixels unlike (run a07). This GPU happened to draw it right: nothing ordered the read after the write.
 Q: The sampler left as the builder makes it?
-A: The layer reports the draw, whose sampler "is set to use VK_FILTER_LINEAR with compareEnable is set to VK_FALSE, but image view's (VkImageView 0xa000000000a) format (VK_FORMAT_R32_UINT) does not contain VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT in its format features." (`VUID-vkCmdDraw-magFilter-04553`). `texelFetch` filters nothing, yet the layer judges the sampler in the descriptor: stage 4 (run a09).
+A: {os|The layer|Layer 1.4.370 says nothing, and all 12 checks pass (run a09). Layer 1.4.357, on Windows,} reports the draw, whose sampler "is set to use VK_FILTER_LINEAR with compareEnable is set to VK_FALSE, but image view's (VkImageView 0xa000000000a) format (VK_FORMAT_R32_UINT) does not contain VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT in its format features." (`VUID-vkCmdDraw-magFilter-04553`). `texelFetch` filters nothing, yet {os|the|that} layer judges the sampler in the descriptor: stage 4{os| (run a09)|}.
 Q: Corners at (-1, -1), (1, -1) and (-1, 1)?
 A: Half the screen: the pixels beyond its long edge keep what `DONT_CARE` left them, black here, and 7 of 12 checks pass (run a16).
 Q: The second pipeline at the builder's default cull mode?
@@ -597,7 +597,7 @@ pipeline, the target's viewport and scissor, the scene's set as set 0, the camer
 Q: The launch one workgroup short, 91?
 A: The last meshlet, the last marble's last 18 triangles, is not drawn, and the table shows through the hole: 11 of 12, "The last meshlet is launched" fails (run a20).
 Q: `SetMeshOutputsEXT(96, 32)` and 32 triangles written for every meshlet?
-A: The table's meshlet draws 30 triangles that are not its own, the sphere's first 30, with the table's matrix: "A meshlet writes only its own triangles" fails, 11 of 12 (run a21).
+A: {os|The table's meshlet draws 30 triangles that are not its own, the sphere's first 30, with the table's matrix: "A meshlet writes only its own triangles" fails, 11 of 12 (run a21).|On Linux the app crashes, exit code -11, with no report from the layer: stage 4 (run a21). On Windows the table's meshlet drew 30 triangles that are not its own, the sphere's first 30, with the table's matrix: "A meshlet writes only its own triangles" failed, 11 of 12.}
 Q: The vertex count given as the triangle count?
 A: A third of the vertices the triangles name were announced: 2 of 12 pass, the night and "A marble's pixel is rebuilt from its own triangle" (run a28).
 Q: Each triangle's last two vertex numbers swapped?
@@ -977,9 +977,9 @@ helper here leaves the clear value at its zeros, the 0 the [[ids]] are cleared t
 
 @byhand
 Q: No hand-over?
-A: Three errors, and stage 4 stops (run b04). Two are those of run a07 at the draw, `VUID-vkCmdDraw-imageLayout-00344` and the hazard. The third is at the submission of the finished app's `ReadBack` (Step 19), `vkQueueSubmit2`, in the first frame. `ReadBack` is told the [[ids]] are in `SHADER_READ_ONLY_OPTIMAL`, and with no hand-over they are still in `COLOR_ATTACHMENT_OPTIMAL`. So they are expected "to be in layout VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL.", which the layer files under `VUID-vkCmdDraw-None-09600`, as in runs b20 and b25. All three are stamped within one millisecond, and `Pick` logs no frame. App A has no `ReadBack`, and run a07 has only the first two.
+A: Three errors, and stage 4 stops (run b04). Two are those of run a07 at the draw, `VUID-vkCmdDraw-imageLayout-00344` and the hazard. The third is at the submission of the finished app's `ReadBack` (Step 19), `vkQueueSubmit2`, in the first frame. `ReadBack` is told the [[ids]] are in `SHADER_READ_ONLY_OPTIMAL`, and with no hand-over they are still in `COLOR_ATTACHMENT_OPTIMAL`. So they are expected "to be in layout VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL.", which the layer files under {os|`VUID-vkCmdDraw-None-09600`|`VUID-VkImageMemoryBarrier2-oldLayout-01197`}, as in runs b20 and b25. All three are stamped within one millisecond, and `Pick` logs no frame. App A has no `ReadBack`, and run a07 has only the first two.
 Q: The sampler left linear?
-A: `VUID-vkCmdDraw-magFilter-04553` at the draw, once in each of the two frames: 2 errors, stage 4 (run b05).
+A: {os||With layer 1.4.370, no report, and all 13 checks pass (run b05). With layer 1.4.357, on Windows, }`VUID-vkCmdDraw-magFilter-04553` at the draw, once in each of the two frames: 2 errors, stage 4{os| (run b05)|}.
 Q: The second pipeline at the builder's default cull mode?
 A: Every checked pixel black, 0 of 13 (run b16).
 Q: The [[id]] read with `texture`?
@@ -1227,7 +1227,7 @@ A: At its submission, `vkQueueSubmit2`, the [[ids]] are expected "to be in layou
 Q: `Pick` called before the frame's `Submit`?
 A: In the first frame the [[ids]] are still in `UNDEFINED`: the same report, "current layout is VK_IMAGE_LAYOUT_UNDEFINED", stage 4 (run b25).
 Q: `ReadBack` told 1 byte a texel?
-A: Its buffer is a quarter of what the copy writes: "vkCmdCopyImageToBuffer(): pRegions[0] is trying to copy 1048576 bytes to/from the (VkBuffer 0x1d000000001d[ReadBack]) which exceeds the VkBuffer total size of 262144 bytes." (`VUID-vkCmdCopyImageToBuffer-pRegions-00183`), once in each of the two frames: 2 errors, stage 4 (run b26). `Pick` then reads at byte 529608 of the 262144 that came back, which no rule of C++ defines.
+A: Its buffer is a quarter of what the copy writes: "vkCmdCopyImageToBuffer(): pRegions[0] is trying to copy 1048576 bytes to/from the (VkBuffer 0x1d000000001d[ReadBack]) which exceeds the VkBuffer total size of 262144 bytes." (`VUID-vkCmdCopyImageToBuffer-pRegions-00183`){os|, once in each of the two frames: 2 errors, stage 4 (run b26). `Pick` then reads at byte 529608 of the 262144 that came back, which no rule of C++ defines.|. Then the app crashes, exit code -11: stage 4 (run b26). On Windows it ran on, and `Pick` read at byte 529608 of the 262144 that came back, which no rule of C++ defines.}
 Q: x and y swapped?
 A: The texel is wall, "holds 0: nothing", and 7 of 13 pass (run b22).
 Q: The place counted in texels, not bytes?

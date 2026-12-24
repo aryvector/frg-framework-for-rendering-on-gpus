@@ -63,7 +63,7 @@ TEST_CASE("Lesson 36, Step 18: Recreate's wait")
     Log::AddSink(gSink);
     static m36::ShaderAccessSetting kShaderAccesses;   // as the course's surface tests set the layer
     auto i = InstanceBuilder().SetApplicationName("recreate36").SetValidation(true)
-                 .AddRequiredExtension(VK_KHR_SURFACE_EXTENSION_NAME).AddRequiredExtension(VK_KHR_WIN32_SURFACE_EXTENSION_NAME)
+                 .AddRequiredExtension(VK_KHR_SURFACE_EXTENSION_NAME).AddRequiredExtension(FRG_M36_SURFACE)
                  .AddExtensionStruct(&kShaderAccesses.info).Build();
     REQUIRE(i);
     m36::IdMessenger ids(i->Handle());

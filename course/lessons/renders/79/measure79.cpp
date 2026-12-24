@@ -10,9 +10,16 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef _WIN32
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_win32.h>
+#else
+#include <fcntl.h>
+#include <sys/eventfd.h>
+#include <unistd.h>
+#include <vulkan/vulkan.h>
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -24,7 +31,33 @@
 
 namespace
 {
-const VkExternalMemoryHandleTypeFlagBits kWin32 = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+#ifdef _WIN32
+#define OS(windows, linux) windows
+const VkExternalMemoryHandleTypeFlagBits kOpaque = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+#define GET "vkGetMemoryWin32HandleKHR"
+#define PROPERTIES "vkGetMemoryWin32HandlePropertiesKHR"
+using GetHandle = PFN_vkGetMemoryWin32HandleKHR;
+using GetProperties = PFN_vkGetMemoryWin32HandlePropertiesKHR;
+using GetInfo = VkMemoryGetWin32HandleInfoKHR;
+using ImportInfo = VkImportMemoryWin32HandleInfoKHR;
+using HandleProperties = VkMemoryWin32HandlePropertiesKHR;
+const HANDLE kNone = nullptr;
+HANDLE MakeEvent() { return CreateEventW(nullptr, TRUE, FALSE, nullptr); }
+#else   // Linux: the handle is a file descriptor
+#define OS(windows, linux) linux
+using HANDLE = int;
+const VkExternalMemoryHandleTypeFlagBits kOpaque = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+#define GET "vkGetMemoryFdKHR"
+#define PROPERTIES "vkGetMemoryFdPropertiesKHR"
+using GetHandle = PFN_vkGetMemoryFdKHR;
+using GetProperties = PFN_vkGetMemoryFdPropertiesKHR;
+using GetInfo = VkMemoryGetFdInfoKHR;
+using ImportInfo = VkImportMemoryFdInfoKHR;
+using HandleProperties = VkMemoryFdPropertiesKHR;
+const HANDLE kNone = -1;
+HANDLE MakeEvent() { return eventfd(0u, 0); }
+void CloseHandle(HANDLE h) { close(h); }
+#endif
 const VkBufferUsageFlags kUsage =
     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
 
@@ -109,10 +142,10 @@ struct Gpu
     VkDevice device{};
     VkQueue queue{};
     VkCommandPool pool{};
-    PFN_vkGetMemoryWin32HandleKHR getHandle{};
-    PFN_vkGetMemoryWin32HandlePropertiesKHR handleProperties{};
+    GetHandle getHandle{};
+    GetProperties handleProperties{};
 
-    explicit Gpu(bool win32 = true)
+    explicit Gpu(bool sharing = true)
     {
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
         app.apiVersion = VK_API_VERSION_1_3;
@@ -140,21 +173,20 @@ struct Gpu
         qi.pQueuePriorities = &priority;
         VkPhysicalDeviceSynchronization2Features sync2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES};
         sync2.synchronization2 = VK_TRUE;
-        const char* exts[1] = {VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME};
+        const char* exts[1] = {OS(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME)};
         VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         di.pNext = &sync2;
         di.queueCreateInfoCount = 1u;
         di.pQueueCreateInfos = &qi;
-        di.enabledExtensionCount = win32 ? 1u : 0u;
+        di.enabledExtensionCount = sharing ? 1u : 0u;
         di.ppEnabledExtensionNames = exts;
         if (vkCreateDevice(physical, &di, nullptr, &device) != VK_SUCCESS) std::exit(1);
         vkGetDeviceQueue(device, 0u, 0u, &queue);
         VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         pi.queueFamilyIndex = 0u;
         vkCreateCommandPool(device, &pi, nullptr, &pool);
-        getHandle = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(vkGetDeviceProcAddr(device, "vkGetMemoryWin32HandleKHR"));
-        handleProperties = reinterpret_cast<PFN_vkGetMemoryWin32HandlePropertiesKHR>(
-            vkGetDeviceProcAddr(device, "vkGetMemoryWin32HandlePropertiesKHR"));
+        getHandle = reinterpret_cast<GetHandle>(vkGetDeviceProcAddr(device, GET));
+        handleProperties = reinterpret_cast<GetProperties>(vkGetDeviceProcAddr(device, PROPERTIES));
     }
     ~Gpu()
     {
@@ -202,7 +234,7 @@ struct Gpu
     VkBuffer Buffer(VkBufferUsageFlags usage, bool external) const
     {
         VkExternalMemoryBufferCreateInfo x{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
-        x.handleTypes = kWin32;
+        x.handleTypes = kOpaque;
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.pNext = external ? &x : nullptr;
         bi.size = 1024u;
@@ -288,7 +320,7 @@ struct Export
     VkDeviceMemory memory{};
     VkDeviceSize size{0u};
     uint32_t type{0u};
-    HANDLE handle{nullptr};
+    HANDLE handle{kNone};
 };
 
 Export MakeExport(Gpu& a)
@@ -300,7 +332,7 @@ Export MakeExport(Gpu& a)
     e.size = r.size;
     e.type = a.FirstType(r.memoryTypeBits, 0u);
     VkExportMemoryAllocateInfo x{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO};
-    x.handleTypes = kWin32;
+    x.handleTypes = kOpaque;
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.pNext = &x;
     ai.allocationSize = e.size;
@@ -314,12 +346,12 @@ Export MakeExport(Gpu& a)
         Hand(cb, e.buffer, 0u, VK_QUEUE_FAMILY_EXTERNAL, kCopy, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE,
              VK_ACCESS_2_NONE);
     });
-    VkMemoryGetWin32HandleInfoKHR gi{VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR};
+    GetInfo gi{OS(VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR, VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR)};
     gi.memory = e.memory;
-    gi.handleType = kWin32;
+    gi.handleType = kOpaque;
     const VkResult got = a.getHandle(a.device, &gi, &e.handle);
-    std::printf("    exported: %llu bytes, memory type %u, vkGetMemoryWin32HandleKHR %s, %s\n", (unsigned long long)e.size,
-                e.type, Name(got), e.handle ? "a handle given" : "no handle");
+    std::printf("    exported: %llu bytes, memory type %u, " GET " %s, %s\n", (unsigned long long)e.size,
+                e.type, Name(got), e.handle != kNone ? "a handle given" : "no handle");
     return e;
 }
 
@@ -327,15 +359,20 @@ void Free(Gpu& a, Export& e)
 {
     if (e.buffer) vkDestroyBuffer(a.device, e.buffer, nullptr);
     if (e.memory) vkFreeMemory(a.device, e.memory, nullptr);
-    if (e.handle) CloseHandle(e.handle);
+    if (e.handle != kNone) CloseHandle(e.handle);
     e = Export{};
 }
 
 VkDeviceMemory Import(Gpu& b, HANDLE handle, VkDeviceSize size, uint32_t type, VkResult* result = nullptr)
 {
-    VkImportMemoryWin32HandleInfoKHR ii{VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR};
-    ii.handleType = kWin32;
+    ImportInfo ii{OS(VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR, VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR)};
+    ii.handleType = kOpaque;
+#ifdef _WIN32
     ii.handle = handle;
+#else   // an import that succeeds takes the descriptor: it is given a copy (a closed one cannot be copied)
+    const int copy = dup(handle);
+    ii.fd = copy >= 0 ? copy : handle;
+#endif
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.pNext = &ii;
     ai.allocationSize = size;
@@ -344,13 +381,20 @@ VkDeviceMemory Import(Gpu& b, HANDLE handle, VkDeviceSize size, uint32_t type, V
     const VkResult r = vkAllocateMemory(b.device, &ai, nullptr, &m);
     std::printf("    the import, %llu bytes, memory type %u: %s\n", (unsigned long long)size, type, Name(r));
     if (result) *result = r;
+#ifndef _WIN32
+    if (r != VK_SUCCESS && copy >= 0) close(copy);
+#endif
     return r == VK_SUCCESS ? m : VK_NULL_HANDLE;
 }
 
 bool StillOpen(HANDLE h)
 {
+#ifdef _WIN32
     DWORD flags = 0;
     return GetHandleInformation(h, &flags) != 0;
+#else
+    return fcntl(h, F_GETFD) != -1;
+#endif
 }
 } // namespace
 
@@ -366,7 +410,7 @@ int main()
         std::printf("    %s\n", p2.properties.deviceName);
         std::printf("    deviceUUID %s\n    driverUUID %s\n", Hex(id.deviceUUID).c_str(), Hex(id.driverUUID).c_str());
         const std::pair<VkExternalMemoryHandleTypeFlagBits, const char*> memoryTypes[] = {
-            {kWin32, "OPAQUE_WIN32"},
+            {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT, "OPAQUE_WIN32"},
             {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_KMT_BIT, "OPAQUE_WIN32_KMT"},
             {VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT, "OPAQUE_FD"},
             {VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT, "DMA_BUF"}};
@@ -425,7 +469,7 @@ int main()
                                  "VK_KHR_external_semaphore_fd", "VK_KHR_external_fence_win32", "VK_KHR_external_fence_fd"})
             std::printf("    %s: %s\n", name, listed(name));
         std::printf("    on a device made without them: vkGetMemoryWin32HandleKHR %s, vkGetMemoryFdKHR %s\n",
-                    g.getHandle ? "given" : "null",
+                    vkGetDeviceProcAddr(g.device, "vkGetMemoryWin32HandleKHR") ? "given" : "null",
                     vkGetDeviceProcAddr(g.device, "vkGetMemoryFdKHR") ? "given" : "null");
         VkPhysicalDeviceMemoryProperties mp;
         vkGetPhysicalDeviceMemoryProperties(g.physical, &mp);
@@ -439,7 +483,7 @@ int main()
                 if (((r.memoryTypeBits >> t) & 1u) && (mp.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
                     mappable += " " + std::to_string(t);
             std::printf("    a 1024-byte storage buffer%s: memoryTypeBits 0x%x of %u types; the CPU can map:%s\n",
-                        external ? " made for OPAQUE_WIN32" : "", r.memoryTypeBits, mp.memoryTypeCount,
+                        external ? " made for " OS("OPAQUE_WIN32", "OPAQUE_FD") : "", r.memoryTypeBits, mp.memoryTypeCount,
                         mappable.empty() ? " none of them" : mappable.c_str());
             vkDestroyBuffer(g.device, b, nullptr);
         }
@@ -451,7 +495,7 @@ int main()
         Export e = MakeExport(a);
         const VkDeviceMemory m = Import(b, e.handle, e.size, e.type);
         CloseHandle(e.handle);
-        e.handle = nullptr;
+        e.handle = kNone;
         std::printf("    the handle closed after the import\n");
         const VkBuffer to = b.Buffer(kUsage, true);
         vkBindBufferMemory(b.device, to, m, 0u);
@@ -484,13 +528,13 @@ int main()
         Free(a, e);
     }
     {
-        std::printf("4. vkGetMemoryWin32HandlePropertiesKHR asked which memory types the handle allows:\n");
+        std::printf("4. " PROPERTIES " asked which memory types the handle allows:\n");
         Gpu a, b;
         Export e = MakeExport(a);
         const size_t mark = g_ids.size();
-        VkMemoryWin32HandlePropertiesKHR hp{VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR};
-        const VkResult r = b.handleProperties(b.device, kWin32, e.handle, &hp);
-        std::printf("    vkGetMemoryWin32HandlePropertiesKHR %s, memoryTypeBits 0x%x\n", Name(r), hp.memoryTypeBits);
+        HandleProperties hp{OS(VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR, VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR)};
+        const VkResult r = b.handleProperties(b.device, kOpaque, e.handle, &hp);
+        std::printf("    " PROPERTIES " %s, memoryTypeBits 0x%x\n", Name(r), hp.memoryTypeBits);
         Said(mark);
         Free(a, e);
     }
@@ -555,11 +599,11 @@ int main()
         Free(a, e);
     }
     {
-        std::printf("8. an NT handle that is no memory, an event's, with the exporter's size and type:\n");
+        std::printf("8. " OS("an NT handle that is no memory, an event's,", "a file descriptor that is no memory, an eventfd's,") " with the exporter's size and type:\n");
         Gpu a, b;
         Export e = MakeExport(a);
         const size_t mark = g_ids.size();
-        const HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        const HANDLE event = MakeEvent();
         const VkDeviceMemory m = Import(b, event, e.size, e.type);
         if (m) vkFreeMemory(b.device, m, nullptr);
         std::printf("    the event's handle after the failed import: %s\n", StillOpen(event) ? "still open, the caller's" : "closed");
@@ -567,7 +611,7 @@ int main()
         Said(mark);
         std::printf("9. a handle closed before the import, with the exporter's size and type:\n");
         const size_t mark2 = g_ids.size();
-        const HANDLE closed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        const HANDLE closed = MakeEvent();
         CloseHandle(closed);
         const VkDeviceMemory m2 = Import(b, closed, e.size, e.type);
         if (m2) vkFreeMemory(b.device, m2, nullptr);
@@ -586,13 +630,13 @@ int main()
         ai.memoryTypeIndex = a.FirstType(r.memoryTypeBits, 0u);
         VkDeviceMemory m{};
         vkAllocateMemory(a.device, &ai, nullptr, &m);
-        VkMemoryGetWin32HandleInfoKHR gi{VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR};
+        GetInfo gi{OS(VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR, VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR)};
         gi.memory = m;
-        gi.handleType = kWin32;
-        HANDLE h = nullptr;
+        gi.handleType = kOpaque;
+        HANDLE h = kNone;
         const VkResult got = a.getHandle(a.device, &gi, &h);
-        std::printf("    vkGetMemoryWin32HandleKHR %s, %s\n", Name(got), h ? "a handle given" : "no handle");
-        if (h) CloseHandle(h);
+        std::printf("    " GET " %s, %s\n", Name(got), h != kNone ? "a handle given" : "no handle");
+        if (h != kNone) CloseHandle(h);
         Said(mark);
         vkDestroyBuffer(a.device, buffer, nullptr);
         vkFreeMemory(a.device, m, nullptr);

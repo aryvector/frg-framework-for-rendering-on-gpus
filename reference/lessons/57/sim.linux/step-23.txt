@@ -1,0 +1,113 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/histogram.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 57b · Workgroups and shared memory: a histogram poster
+
+  FAILED   Case 1 x 1: one pixel, one group
+           pixel (46, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             One group of 256 invocations for one pixel: 255 of them are past
+             the area's edge and must count nothing, yet still reach both
+             barriers. Green when the GPU's 64 bins equal the CPU's, red when
+             any differs.
+
+           Hint
+             An invocation counts its pixel only when its x is below the area's
+             width and its y below its height (the push constants); it reaches
+             both barriers either way.
+
+  FAILED   Case 15 x 15: less than a group
+           pixel (106, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             15 is one less than the group: rounded down, 15 / 16 is 0 groups,
+             and nothing is counted. Rounded up, 1 group, with 31 invocations
+             past the edge.
+
+           Hint
+             The groups come from DispatchFor of the area's size, rounded up.
+
+  FAILED   Case 16 x 16: exactly one group
+           pixel (166, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             The case where every invocation has a pixel: the bounds check, the
+             rounding and the edge are all untested here. A count that is right
+             only here is a count that is right only for multiples of 16.
+
+           Hint
+             Nothing new: this case passes when the counting itself is right.
+
+  FAILED   Case 17 x 17: one past a group
+           pixel (226, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             17 needs 2 groups each way, 4 groups for 289 pixels, 735
+             invocations with no pixel. Rounded down it counts 256 pixels;
+             without the bounds check, 1024.
+
+           Hint
+             DispatchFor rounds up; the bounds check stops every invocation
+             past 17 on x or on y.
+
+  FAILED   Case 1 x 250: one column
+           pixel (286, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             A column a pixel wide: 16 groups down, one invocation in sixteen
+             with a pixel (in the last group, 10 of 256).
+
+           Hint
+             The bounds check is on x and on y, each against the area's own
+             size, not the picture's.
+
+  FAILED   Case 470 x 1: one row
+           pixel (346, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             A row a pixel high: 30 groups across, 470 pixels; the last group
+             has 6 columns, and 15 of each group's 16 rows have none.
+
+           Hint
+             As for the column, the other way round.
+
+  FAILED   Case 33 x 47: neither side a multiple
+           pixel (406, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             33 is 2 groups and 1 column, 47 is 2 groups and 15 rows: 3 x 3
+             groups for 1551 pixels, the last column of groups with one column
+             of pixels, the last row with 15 rows.
+
+           Hint
+             As for 17 x 17.
+
+  FAILED   Case 470 x 250: the whole picture
+           pixel (466, 470) is rgb(237, 227, 208), expected rgb(46, 158, 91)
+           within 1
+
+           Why this matters
+             The poster's own count, 30 x 16 groups for 117500 pixels: the one
+             the bars show.
+
+           Hint
+             As for 17 x 17; this case also sees every bin the picture has.
+
+
+  4 of 12 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

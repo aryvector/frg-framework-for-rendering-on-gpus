@@ -1,0 +1,173 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/tiled.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 77b · Bandwidth as the limit: rows, columns and a tile
+
+  FAILED   Along the rows, a stripe across stays sharp
+           pixel (24, 9) is rgb(30, 34, 42), expected rgb(60, 90, 220) within
+           1
+
+           Why this matters
+             Panel pixel (16, 1) is texel (400, 385), in a blue stripe across,
+             3C5ADC. Averaged along its row, its 17 texels are all that blue: a
+             blur along a row cannot spread a stripe that runs along the row.
+             Blurred along the column instead, it would be spread over 17.
+
+           Hint
+             The rows' ways push the direction (1, 0): texel p + k × (1, 0)
+             for k from -8 to 8.
+
+  FAILED   Along the rows, a stripe down is spread over 17 texels
+           pixel (10, 18) is rgb(30, 34, 42), expected rgb(76, 46, 57) within
+           1
+
+           Why this matters
+             Panel pixel (2, 10) is texel (386, 394): its row from x 378 to 394
+             holds the white thread at 382, the red stripe at 384 to 387 and 12
+             texels of cloth. (4 × C83C3C + FFFFFF + 12 × 141828) / 17 is
+             76.2, 46.1, 57.4.
+
+           Hint
+             17 texels, from 8 before to 8 after, added and divided by 17.
+
+  FAILED   Along the columns, a stripe down stays sharp
+           pixel (265, 24) is rgb(30, 34, 42), expected rgb(200, 60, 60)
+           within 1
+
+           Why this matters
+             Panel pixel (1, 16) of the columns' panel is texel (385, 400), in
+             a red stripe down, C83C3C: its 17 texels up and down its column
+             are all that red.
+
+           Hint
+             The columns' ways push (0, 1).
+
+  FAILED   Along the columns, a stripe across is spread over 17 texels
+           pixel (274, 10) is rgb(30, 34, 42), expected rgb(42, 51, 85)
+           within 1
+
+           Why this matters
+             Panel pixel (10, 2) is texel (394, 386): its column from y 378 to
+             394 holds the yellow thread at 382, the blue stripe at 384 to 387
+             and 12 texels of cloth: (4 × 3C5ADC + F0DC50 + 12 × 141828) / 17
+             is 42.4, 51.1, 84.7.
+
+           Hint
+             The same average, along y.
+
+  FAILED   Through the tile, each texel averages its own 17
+           pixel (38, 274) is rgb(30, 34, 42), expected rgb(29, 69, 78)
+           within 1
+
+           Why this matters
+             Panel pixel (30, 10) of the rows' tiled panel is texel (414, 394),
+             in the middle of its group (384 to 447): its 17 texels, 406 to
+             422, hold 8 of the teal band and 9 of cloth, 29.4, 69.2, 77.6.
+             Entry i of the tile is the texel i - 8 along the line from the
+             group's first, and an invocation's own texel is entry k + 8:
+             filled or read at another offset, the average is of other texels.
+
+           Hint
+             Fill entry i from the group's first texel plus (i - 8) × the
+             direction; average entries k to k + 16.
+
+  FAILED   The rows' tile brings in the 8 texels before its group
+           pixel (10, 274) is rgb(30, 34, 42), expected rgb(76, 46, 57)
+           within 1
+
+           Why this matters
+             Texel (386, 394), the same as the straight panel's: its group
+             starts at 384, so its row's texels 378 to 383, with the white
+             thread at 382, are in the tile only if the group loads the 8
+             before it, the halo (Lesson 57, Step 2). An entry never written
+             holds whatever was there.
+
+           Hint
+             80 entries: the 8 texels before the group, its 64, the 8 after.
+             Invocation k fills entries k and k + 64.
+
+  FAILED   The rows' tile brings in the 8 texels after its group
+           pixel (68, 274) is rgb(30, 34, 42), expected rgb(76, 46, 57)
+           within 1
+
+           Why this matters
+             Texel (444, 394): its group ends at 447, and its row's texels 448
+             to 452, with the red stripe at 448 to 451, come only from the halo
+             after the group.
+
+           Hint
+             The loop that fills the tile goes on to entry 79, not 71.
+
+  FAILED   Through the tile, the columns average their own 17
+           pixel (274, 294) is rgb(30, 34, 42), expected rgb(62, 41, 87)
+           within 1
+
+           Why this matters
+             Panel pixel (10, 30) of the columns' tiled panel is texel (394,
+             414), in the middle of its group (y 384 to 447): its 17 texels, y
+             406 to 422, hold 8 of the purple band and 9 of cloth, 62.4, 40.9,
+             87.1.
+
+           Hint
+             The same tile, along y: the direction (0, 1).
+
+  FAILED   The columns' tile brings in the 8 texels before its group
+           pixel (274, 266) is rgb(30, 34, 42), expected rgb(42, 51, 85)
+           within 1
+
+           Why this matters
+             Texel (394, 386): its group starts at y 384, so y 378 to 383, with
+             the yellow thread at 382, come only from the halo before it.
+
+           Hint
+             As along the rows: the 8 texels before the group are entries 0 to
+             7.
+
+  FAILED   The columns' tile brings in the 8 texels after its group
+           pixel (274, 324) is rgb(30, 34, 42), expected rgb(42, 51, 85)
+           within 1
+
+           Why this matters
+             Texel (394, 444): y 448 to 452, with the blue stripe at 448 to
+             451, come only from the halo after the group.
+
+           Hint
+             Entries 72 to 79 are the 8 texels after the group.
+
+  FAILED   Read straight, each texel is read 17 times
+           pixel (247, 225) is rgb(30, 34, 42), expected rgb(94, 129, 172)
+           within 0
+
+           Why this matters
+             The reads bar is the shader's own count of texelFetch calls, over
+             the 1048576 texels: straight, every invocation fetches 17,
+             17825792 in all, a bar of 240 pixels, x 8 to 247. Counted once an
+             invocation, it would be 1 a texel, 15 pixels.
+
+           Hint
+             Count each texelFetch in the shader; with the push's count 1, add
+             the count to reads[way] with atomicAdd.
+
+  FAILED   Through the tile, each texel is read 1.25 times
+           pixel (25, 481) is rgb(30, 34, 42), expected rgb(94, 129, 172)
+           within 0
+
+           Why this matters
+             A group reads its 64 texels and 8 on each side once: 80 for 64,
+             1.25 a texel, 1310720 in all, a bar of 240 × 1.25 / 17 = 17.6
+             pixels, x 8 to 25. Without a halo it would be 1 a texel, 15
+             pixels, and the edges of each group wrong.
+
+           Hint
+             Each of the 80 entries is fetched once, by one invocation.
+
+
+  1 of 13 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

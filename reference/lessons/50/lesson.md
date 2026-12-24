@@ -53,7 +53,7 @@ No hardware GPU was measured for this lesson's figures. Asked about five formats
 `R8G8B8A8_UNORM` can do nearly everything. Its sRGB twin cannot be a storage image (`STORAGE_IMAGE` is missing).
 `R8G8B8_UNORM`, three bytes a texel, cannot be an image at all, but can be a vertex buffer. `D32_SFLOAT`, a depth
 format, has features with optimal tiling only. `ETC2_R8G8B8_UNORM_BLOCK`, a compressed format (Lesson 51), has none.
-Each name is one feature bit; a bit with no Vulkan 1.3 name is shown as a number, and Step 3 says what those two are.
+Each name is one feature bit; a bit with no Vulkan 1.3 name is shown as a number, and Step 3 says what {os|those two are|those three are}.
 
 ## Step 2 · What a usage needs {background}
 
@@ -109,8 +109,8 @@ They agree on every bit 1.0 has. The rest only the 64-bit answer holds. `STORAGE
 shadow map's reads do (the comparison sampler of Lesson 26, Step 10). So the 1.0 answer cannot say a depth format can
 be a shadow map.
 
-Two bits here have no 1.3 name: bit 46, `0x400000000000`, which Vulkan 1.4 added (this GPU is a 1.4 device), and the
-buffer's bit 29, `0x20000000` in Step 1, an extension's. The framework accepts no GPU below Vulkan 1.3 (Lesson 06), so
+{os|Two bits here have no 1.3 name:|Three bits here have no 1.3 name:} bit 46, `0x400000000000`, which Vulkan 1.4 added (this GPU is a 1.4 device), and the
+buffer's bit 29, `0x20000000` in Step 1, an extension's{os||, and bit 59, `0x800000000000000`, another extension's. `0x800400000000000` is bits 59 and 46 together}. The framework accepts no GPU below Vulkan 1.3 (Lesson 06), so
 it can always ask the 64-bit question.
 
 @details Deeper: why bit 31 was never a flag
@@ -120,7 +120,7 @@ compilers given a C enumerant value of `0x80000000`. In some cases adding this e
 the underlying Vk*FlagBits type, breaking the ABI." The extension that brought the 64-bit flags,
 `VK_KHR_format_feature_flags2`, calls `VkFormatFeatureFlagBits` "limited to 31 flags". Bit 46 is
 `VK_FORMAT_FEATURE_2_HOST_IMAGE_TRANSFER_BIT`, from the extension `VK_EXT_host_image_copy`, which Vulkan 1.4 took in.
-Bit 29 is ray tracing's `VK_FORMAT_FEATURE_2_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR`.
+Bit 29 is ray tracing's `VK_FORMAT_FEATURE_2_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR`.{os|| Bit 59 is `VK_FORMAT_FEATURE_2_COPY_IMAGE_INDIRECT_DST_BIT_KHR`, from `VK_KHR_copy_memory_indirect`.}
 @end
 
 ## Step 4 · What every device must have {background}
@@ -141,7 +141,7 @@ Across the whole table of Lesson 49, this machine's GPU:
 
 @terminal renders/make.out 32-38
 
-So 95 of the 215 formats have no image features here, with either tiling. Linear tiling has the same features as
+{os|So 95 of the 215|So 94 of the 215} formats have no image features here, with either tiling. Linear tiling has the same features as
 optimal for 209 (two empty sets count as the same), and none for any of the 7 depth and stencil formats. Among the
 compressed, this GPU has the BC [[family]] and no other, which the rule allows.
 
@@ -258,6 +258,11 @@ std::string names = FormatFeatureNames(optimal);
     //  TRANSFER_SRC | TRANSFER_DST | SAMPLED_IMAGE_FILTER_MINMAX | SAMPLED_IMAGE_DEPTH_COMPARISON"
 ```
 
+@linux
+With the Linux recording's lavapipe, `d16.optimal` has bit 59 too (Step 3): it is `0x80000020001de01`, and `names` ends
+with one name more, the number `0x800000000000000`.
+@end
+
 **The contract.** `QueryFormatFeatures` returns the format asked about and the three 64-bit sets; `TilingFeatures` the
 set of that tiling, and 0 for any other tiling. `FormatFeatureNames` names Vulkan 1.3's 27 bits, lowest first, joined by
 `" | "`, then any other bits as one hexadecimal number, last; no bits at all is `none`.
@@ -278,7 +283,7 @@ Further cases:
 
 @byhand
 Q: A `QueryFormatFeatures` that reads the three sets of the `VkFormatProperties2` itself. What is `d16.optimal`, and which name leaves `names`?
-A: `0x1de01`, Step 3's 1.0 answer: `SAMPLED_IMAGE_DEPTH_COMPARISON`, bit 33, is gone. The test of the 64-bit features fails on `D16_UNORM`.
+A: `0x1de01`, Step 3's 1.0 answer: `SAMPLED_IMAGE_DEPTH_COMPARISON`, bit 33, is gone{os||, and so is bit 59, the number at the end}. The test of the 64-bit features fails on `D16_UNORM`.
 Q: A `QueryFormatFeatures` that never sets the outer structure's `pNext`. What is `d16.optimal`?
 A: 0. Nothing was chained, so nothing fills the `VkFormatProperties3`, and it keeps the zeros it was made with.
 Q: A `FormatFeatureNames` that adds each name but never clears its bit from the copy. `FormatFeatureNames(VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT)`?

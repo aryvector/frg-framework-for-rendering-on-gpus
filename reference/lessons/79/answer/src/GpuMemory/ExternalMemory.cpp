@@ -4,6 +4,7 @@
 #include <Devices/Device.hpp>
 
 //@@ step 11
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN   // HANDLE and CloseHandle, without the rest of Windows
 #endif
@@ -12,6 +13,7 @@
 #endif
 #include <windows.h>
 #include <vulkan/vulkan_win32.h>   // vkGetMemoryWin32HandleKHR's types, which vulkan.h leaves out
+#endif
 //@@ end
 
 using namespace FRG::Core;      // Result, Error, ErrorCode
@@ -181,6 +183,7 @@ Result<VkDeviceMemory> ImportMemoryFd(const Device& device, ExportedMemory& expo
 //@@ end
 
 //@@ step 11
+#ifdef _WIN32
 Result<ExportedMemory> ExportMemoryWin32(const Device& device, const ExportableMemory& memory)
 {
     const auto getHandle = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(
@@ -229,6 +232,7 @@ Result<VkDeviceMemory> ImportMemoryWin32(const Device& device, const ExportedMem
     if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkAllocateMemory importing an NT handle", r);
     return memory;   // the handle is still the caller's: an import from a Windows handle does not take it
 }
+#endif
 //@@ end
 
 } // namespace FRG::GpuMemory

@@ -208,7 +208,7 @@ ways:
   its end, and the run fails on the count of errors.
 - **Stage 5** fails some of the checks of the picture (7 for App A, 8 for App B), and names them.
 
-One run, a06, App A without the test of the discriminant (Step 10):
+One run, a06, App A without the test of the discriminant (Step 10){os||. It passes here, 7 of 7. In the Windows recording, which made the left picture below, it fails one check, 6 of 7}:
 
 @terminal renders/appvariants.out 145-157
 
@@ -216,7 +216,7 @@ One run, a06, App A without the test of the discriminant (Step 10):
 
 @image 122-b05-march-ignores-the-box.png,122-b11-cloud-geometry-opaque.png Left: App B's march from the camera, not from where the ray enters the box (run b05): its 96 steps run out before the far boxes, and the far hills are full of holes. Right: the cloud layer's geometry opaque (run b11): the any hit never runs, the clouds are one sheet, and the whole ground lies in their shadow.
 
-Seven mistakes pass every check, each for a reason said where its code is written. The By-hand answers name the runs;
+{os|Seven|Eight} mistakes pass every check, each for a reason said where its code is written. The By-hand answers name the runs;
 the table has all of them.
 
 @details Deeper: every run, by lesson
@@ -226,11 +226,11 @@ changes App A, b.. App B.
 | Run | Lesson | The change | Where `RunApps` stops | What it shows |
 |---|---|---|---|---|
 | a01 | 122 | the far root of the quadratic, (−b + √disc) / a | stage 5, 4 of 7 | the beads' backs: the lit front its ambient |
-| a02 | 122 | the hit attribute never written | stage 5, 3 of 7 | the lit front its ambient, a bead's edge lit: whatever the attribute held |
+| a02 | 122 | the hit attribute never written | stage 5, {os|3|2} of 7 | {os|the lit front its ambient, a bead's edge lit|the lit front, a bead's side and its edge black}: whatever the attribute held |
 | a03 | 122 | the normal written after `reportIntersectionEXT` | passes, 7 of 7 | none (Step 10) |
 | a04 | 122 | the ray taken in world space, `gl_WorldRayOriginEXT` and `gl_WorldRayDirectionEXT` | stage 5, 1 of 7 | no bead drawn |
 | a05 | 122 | `a` taken as 1, as if the direction were of length 1 | stage 5, 1 of 7 | every distance and normal wrong |
-| a06 | 122 | no test of the discriminant: the square root of a negative number | stage 5, 6 of 7 | dark patches where a ray misses its bead |
+| a06 | 122 | no test of the discriminant: the square root of a negative number | {os|stage 5, 6 of 7|passes, 7 of 7} | {os|dark patches where a ray misses its bead|none} |
 | a07 | 122 | `reportIntersectionEXT` left out | stage 3 | "The intersection shader reports what it found" |
 | a24 | 122 | `t = −b / a`, the point nearest the centre, without the square root | stage 3 | "It solves the quadratic" |
 | a08 | 122 | a triangle hit group of the closest hit for the boxes | stage 5, 1 of 7 | no bead drawn, and the layer silent |
@@ -275,10 +275,10 @@ changes App A, b.. App B.
 | b23 | 120 | the top level's binding for the ray generation stage only | stage 4, exit code 1 | "but the VkDescriptorSetLayoutBinding::stageFlags was VK_SHADER_STAGE_RAYGEN_BIT_KHR" |
 
 Every check of both apps fails for at least one mistake aimed at it. Every older lesson has mistakes that are
-caught: by a check of the picture, at stage 3, or at stage 4. The seven that pass, a03, a12, b01, b02, b06, b25 and
+caught: by a check of the picture, at stage 3, or at stage 4. The {os|seven that pass, a03,|eight that pass, a03, a06,} a12, b01, b02, b06, b25 and
 b22, are each explained in the By-hand answers of their step (10, 9, 16 and 20). Some of the runs that fail show this
-GPU's answers to what Vulkan or GLSL leaves undefined, and another GPU may answer otherwise: a02, a06, a23, b17 and
-b18.
+GPU's answers to what Vulkan or GLSL leaves undefined, and another GPU may answer otherwise: a02, {os|a06, |}a23, b17 and
+b18.{os|| The same goes for a06, which passes here and fails one check in the Windows recording.}
 @end
 
 # Part 2 · Where the code goes
@@ -533,7 +533,7 @@ edge cases:
 Q: The ray of pixel (277, 237) crosses bead 29's box, from t 5.630 to 6.116, and there `b² − ac` is −0.070. What does the shader do, and what then?
 A: It returns and reports nothing, and the traversal goes on. The ray meets bead 33, a blue backbone bead, at t 5.353. The pixel is its lit front, rgb(103, 146, 200), what "A ray through a box that misses its bead" expects.
 Q: The same, without the test of the discriminant?
-A: The square root of a negative number, which GLSL leaves undefined: this GPU drew a dark patch there, rgb(39, 58, 82) for rgb(103, 146, 200), 6 of 7 (run a06, its output in Step 6).
+A: The square root of a negative number, which GLSL leaves undefined: {os|this GPU drew a dark patch there, rgb(39, 58, 82) for rgb(103, 146, 200), 6 of 7 (run a06, its output in Step 6).|here every check passes, 7 of 7 (run a06, its output in Step 6). In the Windows recording, with an older lavapipe, a dark patch stood there, rgb(39, 58, 82) for rgb(103, 146, 200), 6 of 7.}
 Q: The far root reported, `(−b + √disc) / a`?
 A: The back of each bead: the normal there faces away from the light, and the lit front comes out its ambient, rgb(82, 60, 29), 4 of 7 (run a01).
 Q: `a` taken as 1?
@@ -541,7 +541,7 @@ A: Every distance and every normal comes out wrong: the lit front rgb(227, 179, 
 Q: The ray taken in world space, `gl_WorldRayOriginEXT` and `gl_WorldRayDirectionEXT`?
 A: The shader solves for beads round the world's origin, where no box is: no bead is drawn, 1 of 7 (run a04).
 Q: The normal never written? Written after the report?
-A: Never written, the closest hit lights the beads by whatever the attribute held: the lit front rgb(82, 60, 29), a bead's edge rgb(149, 111, 58) for rgb(82, 60, 29), 3 of 7 (run a02). What the attribute holds is not defined, and Step 3's program saw its frames change from one process to the next, so another run, or another GPU, may fail other checks. Written after the report, every check passes (run a03): the value is still undefined (Step 3), and it is checked only by reading.
+A: Never written, the closest hit lights the beads by whatever the attribute held: the lit front rgb({os|82, 60, 29|0, 0, 0}), a bead's edge rgb({os|149, 111, 58|0, 0, 0}) for rgb(82, 60, 29), {os|3|2} of 7 (run a02). What the attribute holds is not defined, and Step 3's program saw its frames change from one process to the next, so another run, or another GPU, may fail other checks. Written after the report, every check passes (run a03): the value is still undefined (Step 3), and it is checked only by reading.
 Q: `reportIntersectionEXT` left out? `t = −b / a`, with no square root?
 A: Stage 3 stops, at "The intersection shader reports what it found" (run a07) and at "It solves the quadratic" (run a24): the spec looks for the instructions `OpReportIntersectionKHR` and `GLSL.Sqrt` in the compiled shader.
 

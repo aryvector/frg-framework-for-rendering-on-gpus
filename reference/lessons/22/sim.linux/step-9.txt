@@ -1,0 +1,88 @@
+  compiler: /usr/bin/g++
+building with g++...
+
+Lesson 22 · Primitive assembly and topology
+
+  ok        Each topology reads its own number of vertices
+  ok        A list rounds down to whole primitives
+  ok        Strips and fans share vertices between neighbours
+  ok        Too few vertices make no primitives, and nothing divides by 0
+  ok        A list's primitives are consecutive vertices
+  ok        Every second triangle of a strip is turned round, so all wind one way
+  ok        A fan's triangles all end at its first vertex
+  FAILED   Adjacency vertices are where the specification puts them
+           PrimitiveVertices(kLinesAdj, 8u, 1u) == V{4u, 5u, 6u, 7u}
+             got: {} == {4, 5, 6, 7}
+           PrimitiveVertices(kLineStripAdj, 5u, 1u) == V{1u, 2u, 3u, 4u}
+             got: {} == {1, 2, 3, 4}
+           PrimitiveVertices(kTrianglesAdj, 12u, 1u) == V{6u, 7u, 8u, 9u, 10u, 11u}
+             got: {} == {6, 7, 8, 9, 10, 11}
+           PrimitiveVertices(kStripAdj, 6u, 0u) == V{0u, 1u, 2u, 5u, 4u, 3u}
+             got: {} == {0, 1, 2, 5, 4, 3}
+           PrimitiveVertices(kStripAdj, 10u, 0u) == V{0u, 1u, 2u, 6u, 4u, 3u}
+             got: {} == {0, 1, 2, 6, 4, 3}
+           PrimitiveVertices(kStripAdj, 10u, 1u) == V{2u, 5u, 6u, 8u, 4u, 0u}
+             got: {} == {2, 5, 6, 8, 4, 0}
+           PrimitiveVertices(kStripAdj, 10u, 2u) == V{4u, 2u, 6u, 9u, 8u, 7u}
+             got: {} == {4, 2, 6, 9, 8, 7}
+           PrimitiveVertices(kStripAdj, 12u, 2u) == V{4u, 2u, 6u, 10u, 8u, 7u}
+             got: {} == {4, 2, 6, 10, 8, 7}
+           PrimitiveVertices(kStripAdj, 12u, 3u) == V{6u, 9u, 10u, 11u, 8u, 4u}
+             got: {} == {6, 9, 10, 11, 8, 4}
+
+           Why this matters
+             A geometry shader reads a primitive with adjacency as six vertices
+             in a fixed order: the triangle is the first, third and fifth, and
+             the others are its neighbours'. A strip with adjacency has six
+             cases, by where the triangle is in the strip.
+
+           Hint
+             Follow the specification's table: one triangle alone; the first; a
+             middle one, odd or even; the last, odd or even.
+  waiting   The provoking vertex is the first by default
+            for ProvokingVertexOf(VkPrimitiveTopology, unsigned int, unsigned int, ProvokingVertex, unsigned int), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   With the last-vertex mode it is the last vertex, as OpenGL had it
+            for ProvokingVertexOf(VkPrimitiveTopology, unsigned int, unsigned int, ProvokingVertex, unsigned int), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   A patch has no provoking vertex, and neither has a primitive past the end
+            for ProvokingVertexOf(VkPrimitiveTopology, unsigned int, unsigned int, ProvokingVertex, unsigned int), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   Each index type has its restart value
+            for RestartIndex(VkIndexType), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   Restart cuts an index stream into runs
+            for SplitAtRestart(std::span<unsigned int const>, VkIndexType), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   Restarts together, or at an end, make no empty runs
+            for SplitAtRestart(std::span<unsigned int const>, VkIndexType), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   The restart value is the index type's, not a fixed number
+            for SplitAtRestart(std::span<unsigned int const>, VkIndexType), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   Restart needs no feature for strips and fans only
+            for RestartAllowedWithoutFeature(VkPrimitiveTopology), in src/Rasterizer/PrimitiveAssembly.cpp
+  FAILED   The builder refuses restart where Vulkan needs a feature for it
+           Has(complete(kTriangles).Validate(), "primitive restart")
+             got: false
+
+           Why this matters
+             A triangle list with primitive restart on is invalid Vulkan on a
+             device without the feature; a message before anything is created
+             beats a validation error, or nothing at all, later.
+
+           Hint
+             One more rule in Validate: restart on, and
+             RestartAllowedWithoutFeature(topology) false.
+  waiting   A strip drawn with back faces culled keeps both its triangles
+            for ProvokingVertexOf(VkPrimitiveTopology, unsigned int, unsigned int, ProvokingVertex, unsigned int), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   A fan's triangles take the colours its provoking vertices say
+            for ProvokingVertexOf(VkPrimitiveTopology, unsigned int, unsigned int, ProvokingVertex, unsigned int), in src/Rasterizer/PrimitiveAssembly.cpp
+  waiting   A restart index ends one strip and starts the next
+            for SplitAtRestart(std::span<unsigned int const>, VkIndexType), in src/Rasterizer/PrimitiveAssembly.cpp
+
+  7 of 20 passing.  11 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 22 needs 4 functions.
+
+  src/Rasterizer/PrimitiveAssembly.cpp
+    ProvokingVertexOf(VkPrimitiveTopology, unsigned int, unsigned int, ProvokingVertex, unsigned int)
+    RestartAllowedWithoutFeature(VkPrimitiveTopology)
+    RestartIndex(VkIndexType)
+    SplitAtRestart(std::span<unsigned int const>, VkIndexType)
+
+Write these, then run  frg/TestEngine.sh 22  again.

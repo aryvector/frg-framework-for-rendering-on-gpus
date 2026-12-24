@@ -475,8 +475,9 @@ skipped, and says why.
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 22 small changes to the [[reference]] engine's code for this lesson, and
 `renders/mutations.out` says which test caught each. The run counts 14 tests: these 10 and 4 from TestMain.cpp and
-TestCraft.cpp, the test program's own files, which the mutation program builds in too. 20 changes were caught. 1 does
-not build: `UpdateReservoir` without `noexcept` (error C2382). 1 passes every test, as it should: the finalise inside
+TestCraft.cpp, the test program's own files, which the mutation program builds in too. 20 changes were caught. {os|1 does
+not build: `UpdateReservoir` without `noexcept` (error C2382). 1 passes|1 passes
+because GCC builds it with a warning (clang refuses it): `UpdateReservoir` without `noexcept`. 1 more passes} every test, as it should: the finalise inside
 the combine (Step 10), checked only by reading.
 @end
 

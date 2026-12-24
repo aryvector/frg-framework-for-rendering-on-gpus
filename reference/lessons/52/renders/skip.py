@@ -39,6 +39,8 @@ os.mkdir(L)
 cl(['/O1', '/LD', '/I', os.path.join(C, 'frg', 'include'), '/I', SDK + '\\Include',
     os.path.join(C, 'tools', 'pretend-layer', 'PretendLayer.cpp'), '/Fe:' + os.path.join(L, 'VkLayer_frg_pretend.dll')], L)
 shutil.copy(os.path.join(C, 'tools', 'pretend-layer', 'VkLayer_frg_pretend.json'), L)
+if os.name != 'nt':   # the manifest names the library beside it with Windows' slash
+    m = os.path.join(L, 'VkLayer_frg_pretend.json'); text = open(m).read().replace('.\\\\', './'); open(m, 'w').write(text)
 
 print("Lesson 48's tests, on this GPU with imageCubeArray taken away")
 print('(FRG_PRETEND=no-feature=imageCubeArray, below the validation layer):')

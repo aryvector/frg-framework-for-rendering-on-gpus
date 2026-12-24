@@ -242,14 +242,15 @@ both. An image of five mip levels [[moved]] with level 0 only, then cleared on e
 
 Levels 1 to 4 are still `UNDEFINED`, one error each, at the submit. Each message reads "expects VkImage ...
 (subresource: aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, mipLevel = 1, arrayLayer = 0) to be in layout
-VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED". Layer 1.4.357 files it
-under `VUID-vkCmdDraw-None-09600`, a draw's rule, although the command is a clear. `ImmediateSubmit` returns
+VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL--instead, current layout is VK_IMAGE_LAYOUT_UNDEFINED". {os|Layer 1.4.357 files it
+under `VUID-vkCmdDraw-None-09600`, a draw's rule, although the command is a clear.|Layer 1.4.370 files it
+under `VUID-vkCmdClearColorImage-imageLayout-00004`, the clear's own rule.} `ImmediateSubmit` returns
 `ValidationFailed`, its answer when the layer reported an error during the submit
 ([Lesson 15, Step 16](lesson:15#step-16)). A depth image [[moved]] through the colour aspect:
 
-@terminal renders/make.out 40-41
+@terminal renders/make.out 40-41 linux 40-42
 
-The wrong aspect is reported at the barrier itself. The forgotten levels are reported only when something uses them,
+The wrong aspect is reported at the barrier itself{os||, under two rules}. The forgotten levels are reported only when something uses them,
 often far from the barrier that forgot them. So the framework's usual barrier covers every level and [[layer]]
 (`VK_REMAINING_MIP_LEVELS`, `VK_REMAINING_ARRAY_LAYERS`), and the aspect comes from the format (`AspectFromFormat`,
 Step 12).
@@ -1209,7 +1210,7 @@ A: `SYNC-HAZARD-READ-AFTER-WRITE`: the barrier misses the bytes the copy reads. 
 **Write** the three functions, in your `Sync.cpp`, inside `namespace FRG::Sync`, after Lesson 15's fences.
 
 @details Deeper: why not "MemoryBarrier"
-Windows' `<windows.h>` defines a macro named `MemoryBarrier`. Built with MSVC 19.51 at `/W4`, a function declared as
+{os||This is about Windows, and why the engine's name is the same on Linux.} Windows' `<windows.h>` defines a macro named `MemoryBarrier`. Built with MSVC 19.51 at `/W4`, a function declared as
 `FRG::Sync::MemoryBarrier` in a file that includes `<windows.h>` compiles without a word and comes out named
 `FRG::Sync::__faststorefence`. A file that does not include it names `FRG::Sync::MemoryBarrier`, and linking the two
 fails with `error LNK2019: unresolved external symbol "void __cdecl FRG::Sync::MemoryBarrier(int)"`
@@ -1258,7 +1259,7 @@ The pieces, each from an earlier step:
 
 @byhand
 Q: A version that never [[moves]] the image back. What does the second read in the trace give?
-A: Its first barrier names `SHADER_READ_ONLY_OPTIMAL`, but the image is in `TRANSFER_SRC_OPTIMAL`: the layer reports the layout at the submit (layer 1.4.357 files it under `VUID-vkCmdDraw-None-09600`, as in Step 5), and `ReadBack` returns `ValidationFailed`.
+A: Its first barrier names `SHADER_READ_ONLY_OPTIMAL`, but the image is in `TRANSFER_SRC_OPTIMAL`: the layer reports the layout at the submit ({os|layer 1.4.357 files it under `VUID-vkCmdDraw-None-09600`, as in Step 5|layer 1.4.370 files it under the copy's own rule, `VUID-vkCmdCopyImageToBuffer-srcImageLayout-00189`, as it does the clear in Step 5}), and `ReadBack` returns `ValidationFailed`.
 Q: Why is the size worked out as a `VkDeviceSize` before the first multiplication?
 A: A 65536 x 65536 image of 4-byte texels is 2^34 bytes, which does not fit in 32 bits: multiplied as `uint32_t`, it wraps round to 0.
 Q: A version that [[moves]] the image even when it is in `TRANSFER_SRC_OPTIMAL` already. What goes wrong?

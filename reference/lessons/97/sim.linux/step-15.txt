@@ -1,0 +1,262 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/pack.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 97b · Bandwidth compared with a G-buffer: a copper ball, its normal stored four ways
+
+  FAILED   T points where u grows
+           region (161, 131) to (166, 136): mean brightness 0.0340, expected
+           between 0.3540 and 0.4540
+
+           Why this matters
+             A dent just right of the ball's middle, in the first panel; this
+             is its wall on the side where u grows. The ball is turned, so u
+             grows to the right and up the screen, not along the screen's x. A
+             frame whose T is the step across the screen tilts this wall's
+             normal the wrong way, and it is drawn brighter (0.526 against
+             0.404 on the course's GPU). With the dent's normal used as a world
+             direction, with no frame at all, it is far darker (0.103).
+
+           Hint
+             T is how the surface point moves for a unit of u: it takes both
+             derivatives of the position and both of uv, solved together.
+
+  FAILED   B points where v grows: the wall that faces the light
+           region (159, 142) to (164, 147): mean brightness 0.0340, expected
+           between 0.5440 and 0.6640
+
+           Why this matters
+             The same dent's wall on the side where v grows. It leans back
+             towards the dent's middle, up and to the left on the screen, where
+             the light is: bright, 0.604. With B the other way round the dent
+             is lit as a bump would be, and this wall is in shadow (0.162).
+
+           Hint
+             cross(N, T) has two possible directions; the sign of its dot
+             product with dP/dv says which one is where v grows.
+
+  FAILED   B points where v grows: the wall in shadow
+           region (151, 130) to (156, 135): mean brightness 0.0340, expected
+           between 0.1710 and 0.2510
+
+           Why this matters
+             The opposite wall of the same dent, where v shrinks: it leans away
+             from the light, 0.211. With B the other way round it is the bright
+             one (0.605); lit with the ball's own normal, the dents not used,
+             it is as bright as the copper around it (0.412).
+
+           Hint
+             The normal to light with is tn.x T + tn.y B + tn.z N, made unit
+             length.
+
+  FAILED   A UNORM target holds 0 to 1: the normal is moved there, and back
+           pixel (408, 119) is rgb(5, 8, 13), expected rgb(148, 99, 84)
+           within 5
+
+           Why this matters
+             The second panel reads x, y, z from R8G8B8A8_UNORM, which holds
+             numbers from 0 to 1 only. The first pass writes n x 0.5 + 0.5 and
+             the second reads back x 2 - 1. Written without the move, what
+             comes back points elsewhere and this pixel is in shadow (15 10 8);
+             read without it, the glint lands here (255 236 194).
+
+           Hint
+             A component of a unit vector runs from -1 to 1. What must be done
+             to it before a format that holds 0 to 1 can keep it, and undone
+             after?
+
+  FAILED   Octahedral in 8 bits: two numbers give the normal back
+           pixel (90, 324) is rgb(5, 8, 13), expected rgb(184, 124, 105)
+           within 5
+
+           Why this matters
+             The third panel reads two numbers from R8G8_UNORM. This pixel's
+             normal is about (0.60, 0.67, 0.44): on the octahedron it is (0.35,
+             0.39, 0.26), and its x and y are what is stored, moved to 0 to 1.
+             Stored without the division by |x| + |y| + |z|, or read back
+             without being made unit length, the pixel is darker (105 71 60,
+             and 113 76 65).
+
+           Hint
+             Encode: divide by |x| + |y| + |z|, keep x and y. Decode: z = 1 -
+             |x| - |y|, then normalize.
+
+  FAILED   Octahedral, the lower half: folded out, and folded back
+           region (204, 378) to (212, 386): mean brightness 0.0340, expected
+           between 0.0850 and 0.1850
+
+           Why this matters
+             Far round the ball to the right, the normal's z is below 0: about
+             (0.88, 0.24, -0.41). There the octahedron's lower half is folded
+             out into the square's corners, and folded back on reading. Without
+             the fold in the encoding the normal is stored as its mirror image
+             with z above 0, and this shadowed wall of a dent is lit (0.476
+             against 0.135); without the fold in the decoding, 0.310.
+
+           Hint
+             For z below 0: x becomes (1 - |y|) with x's sign, and y becomes (1
+             - |x|) with y's sign. The decoding does the same when 1 - |x| -
+             |y| is below 0.
+
+  FAILED   The fold swaps x and y
+           region (162, 430) to (170, 438): mean brightness 0.0340, expected
+           between 0.2340 and 0.3340
+
+           Why this matters
+             Low on the ball the normal is about (0.99, -0.10, -0.04): just in
+             the lower half. Its fold takes x to 1 - |y| and y to 1 - |x|. With
+             x taken to 1 - |x| and y to 1 - |y| the point lands in another
+             corner of the square, the normal that comes back points away from
+             the light, and this patch is nearly black (0.043 against 0.284).
+
+           Hint
+             In the fold each of the two numbers is made from the other one's
+             size.
+
+  FAILED   Octahedral in 16 bits: the same ball
+           pixel (346, 324) is rgb(5, 8, 13), expected rgb(183, 124, 105)
+           within 5
+
+           Why this matters
+             The fourth panel reads the same two numbers from R16G16_UNORM.
+             This is the pixel the third panel's check reads, a panel to the
+             right: the same normal, and the same colour within a level.
+
+           Hint
+             One encoding, written to two outputs.
+
+  FAILED   Octahedral in 16 bits: the lower half too
+           region (460, 378) to (468, 386): mean brightness 0.0340, expected
+           between 0.0850 and 0.1850
+
+           Why this matters
+             The same patch as the third panel's fold check, in the fourth
+             panel: z below 0, folded out and back.
+
+           Hint
+             The fourth target's two numbers are the third's, kept in more
+             bits.
+
+  FAILED   The first target's bar: 8 bytes
+           pixel (108, 232) is rgb(5, 8, 13), expected rgb(250, 204, 76)
+           within 2
+
+           Why this matters
+             The bytes bar is 16 pixels a byte, from x = 8. R16G16B16A16_SFLOAT
+             is four components of 2 bytes: 8 bytes a texel, 128 pixels. This
+             pixel is 100 pixels along. Counting components in place of bytes
+             gives 4, and the bar ends at 64.
+
+           Hint
+             Formats::FindFormat(format)->blockBytes is the bytes of one texel.
+
+  FAILED   The third target's bar stops at 2 bytes
+           pixel (48, 488) is rgb(5, 8, 13), expected rgb(26, 26, 36) within
+           2
+
+           Why this matters
+             R8G8_UNORM is 2 bytes a texel: the bar is 32 pixels, and this
+             pixel, 40 along, is the track. Two numbers stored in an
+             R8G8B8A8_UNORM target take 4 bytes, and the bar runs on to 64.
+
+           Hint
+             Octahedral needs two components. Which 8-bit format has exactly
+             two?
+
+  FAILED   The fourth target's bar: 4 bytes
+           pixel (312, 488) is rgb(5, 8, 13), expected rgb(250, 204, 76)
+           within 2
+
+           Why this matters
+             R16G16_UNORM is two components of 2 bytes: 4 bytes, 64 pixels, and
+             this pixel is 48 along. A fourth target of R8G8_UNORM ends the bar
+             at 32: the same bytes as the third, and the same 8 bits.
+
+           Hint
+             Sixteen bits a number, two numbers.
+
+  FAILED   x, y, z in 8 bits: the worst angle is 0.38 degrees
+           pixel (334, 244) is rgb(5, 8, 13), expected rgb(242, 89, 76)
+           within 2
+
+           Why this matters
+             The angle bar is 200 pixels a degree. Over 100000 directions, each
+             rounded as an 8-bit UNORM holds it (Lesson 49's FloatToUnorm and
+             UnormToFloat) and read back, the worst is 0.3777 degrees: the bar
+             is 76 pixels, 0 to 75 along, and this pixel is 70 along. Rounded
+             to 16 bits instead, the worst is 0.0015 degrees and the bar is one
+             pixel.
+
+           Hint
+             The bits given to FloatToUnorm and UnormToFloat are the bits of
+             the format's component.
+
+  FAILED   x, y, z in 8 bits: the bar stops at 0.38 degrees
+           pixel (346, 244) is rgb(5, 8, 13), expected rgb(26, 26, 36) within
+           2
+
+           Why this matters
+             Past 76 pixels the track shows: this pixel is 82 along. A
+             conversion that cuts the fraction off, where the format rounds to
+             the nearest, doubles the worst angle (0.7585 degrees), and the bar
+             runs over this pixel.
+
+           Hint
+             FloatToUnorm rounds to the nearest; the number it is given is the
+             component moved to 0 to 1.
+
+  FAILED   Octahedral in 8 bits: the bar stops at 0.93 degrees
+           pixel (200, 500) is rgb(5, 8, 13), expected rgb(26, 26, 36) within
+           2
+
+           Why this matters
+             Two 8-bit numbers turn a normal by 0.9269 degrees at worst: a bar
+             of 186 pixels, 0 to 185 along, and this pixel is 192 along. A
+             measurement whose own encoding leaves the fold out gets normals of
+             the lower half back as their mirror images, a worst angle near 180
+             degrees, and a bar across the whole track.
+
+           Hint
+             The measurement encodes and decodes on the CPU exactly as the two
+             shaders do.
+
+  FAILED   Octahedral in 16 bits: an angle too small for acos
+           pixel (264, 500) is rgb(5, 8, 13), expected rgb(242, 89, 76)
+           within 2
+
+           Why this matters
+             The worst angle of two 16-bit numbers is 0.0036 degrees, and its
+             bar is its first pixel alone, this one. The angle comes from atan2
+             of the cross product's length and the dot product, in doubles.
+             From acos of the dot product in floats it is 0: the cosine of
+             0.0036 degrees differs from 1 by 2 parts in a thousand million,
+             less than a float can hold, and the bar is gone.
+
+           Hint
+             Near 0, the angle is in the cross product's length; the dot
+             product is 1 to more digits than a float has.
+
+  FAILED   16-bit floats: the bar stops at 0.02 degrees
+           pixel (16, 244) is rgb(5, 8, 13), expected rgb(26, 26, 36) within
+           2
+
+           Why this matters
+             Three 16-bit floats turn a normal by 0.0215 degrees at worst: a
+             bar of 5 pixels, and this pixel is 8 along. A 16-bit float has a
+             sign bit, 5 bits of exponent and 10 of mantissa; converted as if
+             it had no sign, every negative component comes back 0, the worst
+             angle is nearly 90 degrees, and the bar crosses the whole track.
+
+           Hint
+             FloatToSmallFloat and SmallFloatToFloat take the exponent's bits,
+             the mantissa's bits, and whether there is a sign.
+
+
+  1 of 18 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

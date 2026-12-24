@@ -1,0 +1,638 @@
+== 1. the references and five runs, every check's value
+==== reference-a
+Lesson 130a · Traced reflections: mirror balls
+  ok       The chrome ball shows the sky above it
+  ok       The gold ball is drawn by the mirror's hit group: the sky in it, tinted gold
+  ok       The black glass ball shines at its top edge, and only there
+  ok       Far off, the polished floor shows the sky
+  ok       Close up, the floor shows its own dark square
+  ok       The floor shows the gold ball
+  ok       The floor is drawn by the floor's hit group
+  ok       The floor's mirror rays do not hit the floor they leave
+  8 of 8 passing.
+==== reference-b
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  ok       Strip 2's reflections stay apart
+  ok       Strip 2 shows bar 5's reflection as bright as the BRDF says
+  ok       The rough strip glows evenly under its bars
+  7 of 7 passing.
+==== b05-same-numbers-everywhere
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  ok       Strip 2's reflections stay apart
+  ok       Strip 2 shows bar 5's reflection as bright as the BRDF says
+  ok       The rough strip glows evenly under its bars
+  7 of 7 passing.
+    pixels unlike reference-b: 56444 of 230400, the largest difference 123 of 255
+==== b15-data-over-handle
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  FAILED   The glassy strip shows bar 0's reflection, bright
+           region (90, 236) to (98, 250): mean brightness 0.0837, expected
+           between 0.3400 and 0.4400
+           Why this matters
+             Just below bar 0's foot, strip 0, roughness 0.02, mirrors it
+             nearly as a mirror would: the lobe is narrow, nearly every ray
+             meets the bar, and each, through seen.rchit, brings back 4 times
+             its colour. With the lobe rays mirrored the wrong way, drawn
+             evenly, traced from the floor itself, or run as ray type 0, this
+             patch goes dark or grainy (measured, Lesson 130, Step 6).
+           Hint
+             l = reflect(dir, h) with h drawn from GGX's D; the lobe ray with
+             record offset 1, stride 2, from the point 0.001 up, tmin 0.
+  FAILED   Between the glassy strip's reflections, the floor stays dark
+           region (118, 236) to (134, 250): mean brightness 0.0837, expected
+           between 0.0000 and 0.0350
+           Why this matters
+             A narrow lobe keeps each reflection to its bar: between bar 0 and
+             bar 1 the glassy strip shows the night. Facets drawn evenly in
+             height, or no G, spread light into the gap (measured, Lesson 130,
+             Step 6).
+           Hint
+             cos h = sqrt((1 - u) / (1 + (a x a - 1) u)), a the roughness
+             squared; G = G1(n . l) G1(n . v).
+  FAILED   Strip 1 reads its own record: roughness 0.12
+           region (219, 236) to (227, 250): mean brightness 0.0837, expected
+           between 0.2900 and 0.3600
+           Why this matters
+             Strip 1 is the floor's geometry 1; a camera ray that hits it runs
+             record 0 + 1 x 2 + 0 = 2, whose data say roughness 0.12, and bar
+             2's reflection below its foot is a little softer than strip 0's.
+             With the camera's stride 1, it runs record 1, a lobe-ray record,
+             and is black; with a = roughness in place of its square, it is
+             dimmer and wider (measured, Lesson 130, Step 6).
+           Hint
+             The camera's traceRayEXT passes record offset 0 and stride 2;
+             strip g's data after the handle of RecordFor(plan, 0, g, 0).
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.0837, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.0837, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0745, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  1 of 7 passing.
+    pixels unlike reference-b: 91110 of 230400, the largest difference 251 of 255
+==== b16-no-data-bytes
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  ok       Strip 2's reflections stay apart
+  ok       Strip 2 shows bar 5's reflection as bright as the BRDF says
+  ok       The rough strip glows evenly under its bars
+  7 of 7 passing.
+    pixels unlike reference-b: 0 of 230400, the largest difference 0 of 255
+==== b17-one-ray-type
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  FAILED   The glassy strip shows bar 0's reflection, bright
+           region (90, 236) to (98, 250): mean brightness 0.0257, expected
+           between 0.3400 and 0.4400
+           Why this matters
+             Just below bar 0's foot, strip 0, roughness 0.02, mirrors it
+             nearly as a mirror would: the lobe is narrow, nearly every ray
+             meets the bar, and each, through seen.rchit, brings back 4 times
+             its colour. With the lobe rays mirrored the wrong way, drawn
+             evenly, traced from the floor itself, or run as ray type 0, this
+             patch goes dark or grainy (measured, Lesson 130, Step 6).
+           Hint
+             l = reflect(dir, h) with h drawn from GGX's D; the lobe ray with
+             record offset 1, stride 2, from the point 0.001 up, tmin 0.
+  ok       Between the glassy strip's reflections, the floor stays dark
+  FAILED   Strip 1 reads its own record: roughness 0.12
+           region (219, 236) to (227, 250): mean brightness 0.0230, expected
+           between 0.2900 and 0.3600
+           Why this matters
+             Strip 1 is the floor's geometry 1; a camera ray that hits it runs
+             record 0 + 1 x 2 + 0 = 2, whose data say roughness 0.12, and bar
+             2's reflection below its foot is a little softer than strip 0's.
+             With the camera's stride 1, it runs record 1, a lobe-ray record,
+             and is black; with a = roughness in place of its square, it is
+             dimmer and wider (measured, Lesson 130, Step 6).
+           Hint
+             The camera's traceRayEXT passes record offset 0 and stride 2;
+             strip g's data after the handle of RecordFor(plan, 0, g, 0).
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.3969, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  ok       Strip 2 shows bar 5's reflection as bright as the BRDF says
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.3333, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  3 of 7 passing.
+    pixels unlike reference-b: 74491 of 230400, the largest difference 251 of 255
+==== b18-bars-not-shared
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  ok       Strip 2's reflections stay apart
+  ok       Strip 2 shows bar 5's reflection as bright as the BRDF says
+  ok       The rough strip glows evenly under its bars
+  7 of 7 passing.
+    pixels unlike reference-b: 0 of 230400, the largest difference 0 of 255
+== 2. run b14, five times
+==== b14, run 1
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.0171, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.0171, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0170, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  4 of 7 passing.
+==== b14, run 2
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.0171, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.0171, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0170, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  4 of 7 passing.
+    pixels unlike run 1: 0 of 230400, the largest difference 0 of 255
+==== b14, run 3
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.0171, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.0171, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0170, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  4 of 7 passing.
+    pixels unlike run 1: 0 of 230400, the largest difference 0 of 255
+==== b14, run 4
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.0171, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.0171, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0170, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  4 of 7 passing.
+    pixels unlike run 1: 0 of 230400, the largest difference 0 of 255
+==== b14, run 5
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  FAILED   Strip 2's reflections stay apart
+           region (376, 236) to (392, 250): mean brightness 0.0171, expected
+           between 0.0200 and 0.0450
+           Why this matters
+             Strip 2, roughness 0.3, blurs each reflection but keeps a dark gap
+             between bar 4's and bar 5's. With GGX's a taken as the roughness,
+             not its square, the lobe is far wider and the gap fills; with the
+             strips' data written into the wrong records, strip 2 reads data
+             never written and shows nothing (measured, Lesson 130, Step 6).
+           Hint
+             a = roughness x roughness; the data after the handle of each
+             strip's ray type 0 record.
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.0171, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0170, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  4 of 7 passing.
+    pixels unlike run 1: 0 of 230400, the largest difference 0 of 255
+== 3. the options to try
+==== App A --bounces 0
+    exit: 1
+    Mirrors           Mirrors runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    Mirrors           bounces: 0, a recursion depth of 1 of the 31 this GPU allows
+    Mirrors           the scene: a floor and 4 mirror balls, a top level of 880 bytes
+    Mirrors           the binding table: 128 bytes; the miss record at 32, hit records at 64, 32 bytes apart
+Lesson 130a · Traced reflections: mirror balls
+  FAILED   The chrome ball shows the sky above it
+           pixel (312, 128) is rgb(0, 0, 0), expected rgb(55, 101, 175)
+           within 4
+           Why this matters
+             The top of the chrome ball faces up: its mirror ray goes up into
+             the sky and comes back blue, times chrome's F0. With the ray
+             mirrored the wrong way, reflect(-dir, normal), it points into the
+             ball, and the ball goes black (measured, Lesson 130, Step 6).
+           Hint
+             reflect(dir, normal), with dir the ray that arrived
+             (gl_WorldRayDirectionEXT) and the normal from the ball's centre,
+             gl_ObjectToWorldEXT[3], to the point.
+  FAILED   The gold ball is drawn by the mirror's hit group: the sky in it, tinted gold
+           pixel (178, 165) is rgb(0, 0, 0), expected rgb(56, 84, 68) within
+           4
+           Why this matters
+             Every ball's instance has binding table offset 1, so its rays run
+             hit record 1, mirror.rchit, which multiplies what the mirror ray
+             saw by gold's F0. With the balls' offset 0 they run the floor's
+             shader and come out checkered; with the hit records the other way
+             round, the floor's and the balls' shaders swap (measured, Lesson
+             130, Step 6).
+           Hint
+             The balls' instances: sbtOffset 1; the hit region: the floor's
+             group first, the mirror's second; F0 by gl_InstanceCustomIndexEXT
+             - 1.
+  FAILED   The black glass ball shines at its top edge, and only there
+           region (392, 178) to (408, 182): mean brightness 0.0000, expected
+           between 0.0600 and 0.1000
+           Why this matters
+             Black glass reflects 4% looking square on, and Schlick's Fresnel
+             raises that towards all of it at a grazing angle: its edge, where
+             you see it side on, shows the sky. With F0 at every angle the edge
+             is as dark as the middle; with the first power of (1 - cos) in
+             place of the fifth, the whole ball turns grey (measured, Lesson
+             130, Step 6).
+           Hint
+             F = F0 + (1 - F0) x pow(1 - c, 5.0), c = max(dot(-dir, normal),
+             0.0), each channel; the colour F times what the mirror ray saw.
+  FAILED   Far off, the polished floor shows the sky
+           pixel (620, 212) is rgb(26, 26, 31), expected rgb(78, 83, 97)
+           within 4
+           Why this matters
+             A dark square far away is seen at a grazing angle, where Schlick's
+             Fresnel makes the floor reflect most of what it sees: here the
+             sky. With 0.04 at every angle it stays dark (measured, Lesson 130,
+             Step 6).
+           Hint
+             The floor's F = 0.04 + 0.96 x pow(1 - c, 5.0), c = max(dot(-dir,
+             normal), 0.0), and the colour mix(square, what the mirror ray saw,
+             F).
+  FAILED   Close up, the floor shows its own dark square
+           pixel (346, 359) is rgb(26, 26, 31), expected rgb(31, 33, 42)
+           within 4
+           Why this matters
+             Looking down at the floor close to the camera, F is small: the
+             dark square shows its own colour and a little of the sky. With the
+             cosine taken against dir instead of the way back to the camera, F
+             is 1 everywhere and this square shows the sky; with the blend the
+             other way round, the floor shows mostly its reflection (measured,
+             Lesson 130, Step 6).
+           Hint
+             c is the cosine between the normal and -dir, the way back to the
+             camera: dir points down into the floor. mix(square, seen, F), F
+             the reflection's share.
+  FAILED   The floor shows the gold ball
+           pixel (166, 248) is rgb(26, 26, 31), expected rgb(68, 57, 40)
+           within 4
+           Why this matters
+             Below the gold ball, a dark square shows the ball's reflection:
+             the floor's mirror ray goes up and meets it. Without the floor's
+             mirror ray, or with it mirrored into the floor, the square is
+             plain dark (measured, Lesson 130, Step 6).
+           Hint
+             In floor.rchit, a mirror ray of depth + 1 in reflect(dir, (0, 1,
+             0)), its colour blended into the square's by F.
+  FAILED   The floor is drawn by the floor's hit group
+           pixel (100, 330) is rgb(217, 217, 209), expected rgb(207, 210,
+           208) within 4
+           Why this matters
+             The floor's instance has binding table offset 0: its rays run hit
+             record 0, floor.rchit, and this light square shows its own colour,
+             a little of the sky over it. With the hit records the other way
+             round, or the hit region made from the miss region's plan, the
+             floor is drawn by other shaders (measured, Lesson 130, Step 6).
+           Hint
+             FillSbt with the hit groups in the order floor, mirror; the hit
+             region from layout.hit by StridedRegion.
+  ok       The floor's mirror rays do not hit the floor they leave
+  1 of 8 passing.
+    pixels unlike reference-a: 142517 of 230400, the largest difference 255 of 255
+==== App A --bounces 1
+    exit: 1
+    Mirrors           Mirrors runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    Mirrors           bounces: 1, a recursion depth of 2 of the 31 this GPU allows
+    Mirrors           the scene: a floor and 4 mirror balls, a top level of 880 bytes
+    Mirrors           the binding table: 128 bytes; the miss record at 32, hit records at 64, 32 bytes apart
+Lesson 130a · Traced reflections: mirror balls
+  ok       The chrome ball shows the sky above it
+  ok       The gold ball is drawn by the mirror's hit group: the sky in it, tinted gold
+  ok       The black glass ball shines at its top edge, and only there
+  ok       Far off, the polished floor shows the sky
+  ok       Close up, the floor shows its own dark square
+  FAILED   The floor shows the gold ball
+           pixel (166, 248) is rgb(20, 20, 24), expected rgb(68, 57, 40)
+           within 4
+           Why this matters
+             Below the gold ball, a dark square shows the ball's reflection:
+             the floor's mirror ray goes up and meets it. Without the floor's
+             mirror ray, or with it mirrored into the floor, the square is
+             plain dark (measured, Lesson 130, Step 6).
+           Hint
+             In floor.rchit, a mirror ray of depth + 1 in reflect(dir, (0, 1,
+             0)), its colour blended into the square's by F.
+  ok       The floor is drawn by the floor's hit group
+  ok       The floor's mirror rays do not hit the floor they leave
+  7 of 8 passing.
+    pixels unlike reference-a: 37432 of 230400, the largest difference 255 of 255
+==== App A --bounces 12
+    exit: 0
+    Mirrors           Mirrors runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    Mirrors           bounces: 12, a recursion depth of 13 of the 31 this GPU allows
+    Mirrors           the scene: a floor and 4 mirror balls, a top level of 880 bytes
+    Mirrors           the binding table: 128 bytes; the miss record at 32, hit records at 64, 32 bytes apart
+Lesson 130a · Traced reflections: mirror balls
+  ok       The chrome ball shows the sky above it
+  ok       The gold ball is drawn by the mirror's hit group: the sky in it, tinted gold
+  ok       The black glass ball shines at its top edge, and only there
+  ok       Far off, the polished floor shows the sky
+  ok       Close up, the floor shows its own dark square
+  ok       The floor shows the gold ball
+  ok       The floor is drawn by the floor's hit group
+  ok       The floor's mirror rays do not hit the floor they leave
+  8 of 8 passing.
+    pixels unlike reference-a: 1068 of 230400, the largest difference 27 of 255
+==== App A --bounces 31
+    exit: 1
+    Mirrors           Mirrors runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    ERROR    Steps             Setup failed at step 2 of 6, bounces: InvalidArgument: --bounces 31 needs a recursion depth of 32; this GPU allows 31  (Mirrors.cpp:75)
+==== App B --rays 0
+    exit: 1
+    ERROR    Steps             Setup failed at step 1 of 7, rays: InvalidArgument: --rays must be 1 or more  (Neon.cpp:48)
+==== App B --rays 1
+    exit: 1
+    Neon              Neon runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    Neon              hit records: 10 for 9 instances and 2 ray types; the floor's at 0, the bars' at 8
+    Neon              the scene: a floor of 4 strips and 8 bars, a top level of 1608 bytes
+    Neon              the binding table: 608 bytes; 10 hit records at 128, 48 bytes apart
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  ok       Strip 2's reflections stay apart
+  FAILED   Strip 2 shows bar 5's reflection as bright as the BRDF says
+           region (412, 236) to (420, 250): mean brightness 0.2897, expected
+           between 0.3100 and 0.3700
+           Why this matters
+             Each lobe ray brings back what it saw times G F (v . h) / ((n .
+             v)(n . h)): Lesson 39's BRDF times the cosine, over the chance of
+             drawing the ray. Fresnel of n . v in place of v . h, or a sum
+             divided by only the rays that left above the floor, makes this
+             patch too bright; the weight without (v . h) / ((n . v)(n . h))
+             too dark (measured, Lesson 130, Step 6).
+           Hint
+             F = f0 + (1 - f0) (1 - v . h)^5; the weight G F vh / (nv cosH);
+             the sum over every ray, divided by rays.
+  FAILED   The rough strip glows evenly under its bars
+           region (470, 240) to (600, 300): mean brightness 0.0913, expected
+           between 0.0950 and 0.1150
+           Why this matters
+             Strip 3, roughness 0.55, spreads bar 6's and bar 7's light over a
+             wide patch: a mean over 7,800 pixels is steady even though each
+             pixel is grainy. Its brightness moves with every term: G, F, the
+             weight, the division, and the strip's own record (measured, Lesson
+             130, Step 6).
+           Hint
+             Strip 3's record: roughness 0.55, F0 0.6; G with k = (roughness +
+             1)^2 / 8.
+  5 of 7 passing.
+    pixels unlike reference-b: 63250 of 230400, the largest difference 246 of 255
+==== App B --rays 256
+    exit: 0
+    Neon              Neon runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    Neon              hit records: 10 for 9 instances and 2 ray types; the floor's at 0, the bars' at 8
+    Neon              the scene: a floor of 4 strips and 8 bars, a top level of 1608 bytes
+    Neon              the binding table: 608 bytes; 10 hit records at 128, 48 bytes apart
+Lesson 130b · Traced reflections: neon
+  ok       A bar seen by the camera runs the bars' camera-ray record: white down its middle
+  ok       The glassy strip shows bar 0's reflection, bright
+  ok       Between the glassy strip's reflections, the floor stays dark
+  ok       Strip 1 reads its own record: roughness 0.12
+  ok       Strip 2's reflections stay apart
+  ok       Strip 2 shows bar 5's reflection as bright as the BRDF says
+  ok       The rough strip glows evenly under its bars
+  7 of 7 passing.
+    pixels unlike reference-b: 59671 of 230400, the largest difference 72 of 255
+==== App A --bounces 30
+    exit: 0
+    Mirrors           Mirrors runs on llvmpipe (LLVM 23.1.7, 256 bits), target 640 x 360, offscreen
+    Mirrors           bounces: 30, a recursion depth of 31 of the 31 this GPU allows
+    Mirrors           the scene: a floor and 4 mirror balls, a top level of 880 bytes
+    Mirrors           the binding table: 128 bytes; the miss record at 32, hit records at 64, 32 bytes apart
+Lesson 130a · Traced reflections: mirror balls
+  ok       The chrome ball shows the sky above it
+  ok       The gold ball is drawn by the mirror's hit group: the sky in it, tinted gold
+  ok       The black glass ball shines at its top edge, and only there
+  ok       Far off, the polished floor shows the sky
+  ok       Close up, the floor shows its own dark square
+  ok       The floor shows the gold ball
+  ok       The floor is drawn by the floor's hit group
+  ok       The floor's mirror rays do not hit the floor they leave
+  8 of 8 passing.
+    pixels unlike reference-a: 1068 of 230400, the largest difference 27 of 255

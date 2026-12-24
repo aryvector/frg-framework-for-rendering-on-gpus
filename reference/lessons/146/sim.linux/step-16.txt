@@ -1,0 +1,183 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/reservoirs.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 146b · ReSTIR for direct light: a reservoir debug view
+
+  FAILED   A reservoir that kept nothing is drawn as nothing
+           pixel (384, 18) is rgb(153, 153, 153), expected rgb(26, 38, 128)
+           within 24
+
+           Why this matters
+             Rows 0 to 2 are out after the fourth frame, and near the top no
+             lit lamp reaches: every candidate's target is 0, the reservoir
+             keeps nothing, W is 0, and the heat-map draws it dark blue. With
+             the target the lamp's brightness alone, every candidate is wanted,
+             and the pixel is white (measured, Lesson 146, Step 7).
+
+           Hint
+             A lamp's target is brightness x cos(theta) / d^2 x its falloff, 0
+             beyond its range; draw kEmpty where W is 0.
+
+  FAILED   Between the lamps the heat-map is cooler
+           region (330, 140) to (362, 156): mean brightness 0.6023, expected
+           between 0.1000 and 0.2500
+
+           Why this matters
+             Where no lamp is near, the reservoirs see less light: the region
+             averages 0.1667. With the target the lamp's brightness alone it is
+             white, 1.0000; candidates weighed by their target alone give
+             0.0070 (measured, Lesson 146, Step 7).
+
+           Hint
+             The target must fall with the distance: cos(theta) / d^2 and the
+             falloff.
+
+  FAILED   The floor is lit through W
+           region (40, 128) to (120, 160): mean brightness 0.6030, expected
+           between 0.1300 and 0.2400
+
+           Why this matters
+             The left half's pixel is the kept lamp's light times W = weightSum
+             / (count x target kept): the region averages 0.1775. W without the
+             count gives 0.9045; candidates weighed by their target alone
+             0.0222 (measured, Lesson 146, Step 7).
+
+           Hint
+             Lesson 145's FinalizeReservoir, in GLSL: W = sum / (count x
+             target), 0 when nothing was kept.
+
+  FAILED   The lamps put out are out
+           region (8, 72) to (248, 88): mean brightness 0.6021, expected
+           between 0.0000 and 0.0800
+
+           Why this matters
+             After the fourth frame rows 0 to 2 are out: the strip under row 2
+             gets only a little light from row 3, 0.0211. A list taken as slots
+             0 to 39 reads row 2's old slots, and so does a lamp put out that
+             stays in the list: 0.2240 and 0.2235 (measured, Lesson 146, Step
+             7).
+
+           Hint
+             Build the list every frame from the lamps lit now: each lit lamp's
+             slot, as Acquire gave it; forget a slot when you Release it.
+
+  FAILED   The lamps lit in fresh slots shine
+           region (8, 168) to (248, 184): mean brightness 0.6067, expected
+           between 0.1800 and 0.3600
+
+           Why this matters
+             Row 5 was lit in frame 1, in slots never used before, 40 to 47. A
+             list taken as slots 0 to 39 leaves them out, and the strip under
+             row 5 is 0.0340 where it should be 0.2672 (measured, Lesson 146,
+             Step 7).
+
+           Hint
+             A lamp's slot is whatever Acquire gave it: keep it beside the
+             lamp, and put that in the list.
+
+  FAILED   Tile 0: Every reservoir of the last frame passes the checks
+           pixel (277, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             The app reads the last frame's 65,536 reservoirs back and checks
+             each by hand: none has a problem, and tile 0 is green. Without the
+             guard in FinalizeReservoir, 17,549 reservoirs fail, the first with
+             a NaN, 0 / 0 where no lamp reaches; with the list taken as slots 0
+             to 39, 11,822 fail, the first for a lamp not lit; checked after
+             this frame's lamps change, 11,676 fail, the first for a lamp gone
+             out since (measured, Lesson 146, Step 7). Without the guard the
+             picture is the same as the right one: only the checks see it.
+
+           Hint
+             Check the last frame's reservoirs before this frame's lamps
+             change; W = 0 when nothing was kept; the list holds each lit
+             lamp's own slot.
+
+  FAILED   Tile 1: The checks find a NaN
+           pixel (311, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             Tile 1 is a reservoir made with a NaN weight: the checks must call
+             it kNotFinite and nothing else. A NaN is below nothing and above
+             nothing, so a test of W < 0 lets it through; without std::isfinite
+             tile 1 is red (measured, Lesson 146, Step 7).
+
+           Hint
+             Test std::isfinite on W and on the weight sum.
+
+  FAILED   Tile 2: The checks find a negative weight
+           pixel (345, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             Tile 2 is a reservoir with W = -0.5: the checks must call it
+             kNegative and nothing else. Without the test tile 2 is red
+             (measured, Lesson 146, Step 7).
+
+           Hint
+             Test W < 0 and the weight sum < 0.
+
+  FAILED   Tile 3: The checks find a lamp that is not lit
+           pixel (379, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             Tile 3 is a reservoir with W = 1 and the first slot of the table
+             that holds no lit lamp: the checks must call it kLampNotLit.
+             Tested only as a slot of the table, as Lesson 149's
+             lightOutOfRange is, it passes, and tile 3 is red (measured, Lesson
+             146, Step 7).
+
+           Hint
+             With W above 0, the slot must be in the table and hold a lamp lit
+             when the reservoir was made.
+
+  FAILED   Tile 4: The checks find a count over the cap
+           pixel (413, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             Tile 4 is a reservoir that saw one candidate more than the app
+             gives a reservoir: the checks must call it kCountOverCap. Without
+             the test tile 4 is red (measured, Lesson 146, Step 7).
+
+           Hint
+             Test count > cap, cap being --candidates.
+
+  FAILED   Tile 5: The checks find a weight with no candidates
+           pixel (447, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             Tile 5 is a reservoir with W = 1 and a count of 0, a weight that
+             stands for nothing: the checks must call it kWeightWithoutCount.
+             Without the test tile 5 is red (measured, Lesson 146, Step 7).
+
+           Hint
+             Test W > 0 with count == 0.
+
+  FAILED   Tile 6: An empty reservoir passes the checks
+           pixel (481, 239) is rgb(153, 153, 153), expected rgb(26, 204, 26)
+           within 40
+
+           Why this matters
+             Tile 6 is a reservoir that kept nothing, W = 0, its sample a slot
+             with no lit lamp: healthy, since a reservoir that kept nothing has
+             no lamp to be wrong about. Testing the lamp even when W is 0 calls
+             it kLampNotLit, and tile 6 is red (measured, Lesson 146, Step 7).
+
+           Hint
+             Test the lamp only when W is above 0.
+
+
+  1 of 13 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

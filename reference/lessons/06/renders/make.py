@@ -79,7 +79,7 @@ for step in (0, 8, 9):
     passing = next((l.strip() for l in lines if re.match(r'^\s+\d+ of \d+ passing', l)), 'NO COUNT')
     printed = [l.strip() for l in lines if re.search(r'warning', l, re.I)]
     log = (F / 'frg' / 'build' / 'build.log').read_text(errors='replace').splitlines()
-    warns = sorted({re.sub(r'^.*\\frg\\', '', l.strip()) for l in log if re.search(r'warning C\d', l)})
+    warns = sorted({re.sub(r'^.*[\\/]frg[\\/]', '', l.strip()) for l in log if re.search(r'warning(?: C\d|:)', l)})
     print(f'-- Step {step}: TestEngine.bat 6 prints "{passing}"; lines with "warning" it prints: {len(printed)}')
     for l in printed: print('   printed: ' + l)
     print(f'   build\\build.log: {len(warns)} different warning lines')
@@ -89,6 +89,6 @@ print('== loop: a size_t counted down with i >= 0')
                             '{ if (++k > 3) break; } return k; }\n')
 for level in (['/W3'], ['/W4'], ['/Wall'], ['/W3', '/w14296']):
     r = run(['cl', '/nologo', '/std:c++20', '/EHsc'] + level + ['/c', 'loop.cpp'])
-    said = [l for l in out(r).splitlines() if 'loop.cpp(' in l]
+    said = [l for l in out(r).splitlines() if re.search(r'loop\.cpp(\(|:\d+:\d+: warning)', l)]
     print(f'-- {" ".join(level)}: ' + (' | '.join(said) if said else 'no diagnostic'))
 shutil.rmtree(W, ignore_errors=True)

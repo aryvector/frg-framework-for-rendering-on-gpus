@@ -1,0 +1,118 @@
+1. One rule broken at a time; the rest as in the copy every case starts from:
+   a pool of 4 timestamp queries; first 0, count 4; a buffer of 128 bytes for
+   TRANSFER_DST; offset 8, stride 24; 64-bit values with availability, 16 bytes
+   a query: the last value ends at byte 96
+  firstQuery 4, queryCount 0
+    VUID-vkCmdCopyQueryPoolResults-firstQuery-09436
+  firstQuery 1, queryCount 4
+    VUID-vkCmdCopyQueryPoolResults-firstQuery-09437
+  queryCount 2, stride 0
+    VUID-vkCmdCopyQueryPoolResults-queryCount-09438
+  VK_QUERY_RESULT_PARTIAL_BIT, on a timestamp pool
+    VUID-vkCmdCopyQueryPoolResults-queryType-09439
+  dstOffset 128, queryCount 0
+    VUID-vkCmdCopyQueryPoolResults-dstOffset-00819
+  32-bit values, dstOffset 2
+    VUID-vkCmdCopyQueryPoolResults-flags-00822
+  32-bit values, stride 22
+    VUID-vkCmdCopyQueryPoolResults-queryCount-12254
+  64-bit values, dstOffset 4
+    VUID-vkCmdCopyQueryPoolResults-flags-00823
+  64-bit values, stride 20
+    VUID-vkCmdCopyQueryPoolResults-queryCount-12255
+  a buffer of 95 bytes
+    VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824
+  a buffer of 88 bytes: enough without the availability values
+    VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824
+  a buffer for TRANSFER_SRC only
+    VUID-vkCmdCopyQueryPoolResults-dstBuffer-00825
+2. Two rules broken at once
+  64-bit values, dstOffset 4, a buffer of 91 bytes
+    VUID-vkCmdCopyQueryPoolResults-flags-00823
+    VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824
+3. Each rule at its edge
+  the copy every case starts from
+    the layer: nothing
+  a buffer of 96 bytes, exactly what the copy writes
+    the layer: nothing
+  firstQuery 2, queryCount 2: up to the pool's last query
+    the layer: nothing
+  firstQuery 3, queryCount 1, stride 0
+    the layer: nothing
+  one query, stride 0, a buffer of 24 bytes: its 16 bytes from byte 8 end at 24
+    the layer: nothing
+  32-bit values, dstOffset 4, stride 12, a buffer of 48 bytes
+    the layer: nothing
+  queryCount 0, dstOffset 120
+    the layer: nothing
+  VK_QUERY_RESULT_PARTIAL_BIT, on an occlusion pool
+    the layer: nothing
+4. Where the layer draws the line for the storage rule
+  a buffer of 103 bytes
+    the layer: nothing
+  a buffer of 104 bytes: dstOffset 8 and four strides of 24
+    the layer: nothing
+  one query, stride 0, a buffer of 16 bytes
+    VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824
+  one query, stride 0, a buffer of 23 bytes
+    VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824
+5. Run: 4 timestamps written, then copied into a buffer whose every byte was 0xAB
+  64-bit values with availability, dstOffset 8, stride 24
+    bytes   0 to   7  0xAB, as before
+    bytes   8 to  15  query 0's timestamp: not 0
+    bytes  16 to  23  query 0's availability: 1
+    bytes  24 to  31  0xAB, as before
+    bytes  32 to  39  query 1's timestamp: not 0
+    bytes  40 to  47  query 1's availability: 1
+    bytes  48 to  55  0xAB, as before
+    bytes  56 to  63  query 2's timestamp: not 0
+    bytes  64 to  71  query 2's availability: 1
+    bytes  72 to  79  0xAB, as before
+    bytes  80 to  87  query 3's timestamp: not 0
+    bytes  88 to  95  query 3's availability: 1
+    bytes  96 to 127  0xAB, as before
+    the timestamps never go down: yes
+    vkGetQueryPoolResults of the same queries, 64-bit: no two of the four equal: yes
+    each value copied is the one vkGetQueryPoolResults read: yes
+  32-bit values with availability, dstOffset 4, stride 12, a buffer of 64 bytes
+    bytes   0 to   3  0xAB, as before
+    bytes   4 to   7  query 0's timestamp: not 0
+    bytes   8 to  11  query 0's availability: 1
+    bytes  12 to  15  0xAB, as before
+    bytes  16 to  19  query 1's timestamp: not 0
+    bytes  20 to  23  query 1's availability: 1
+    bytes  24 to  27  0xAB, as before
+    bytes  28 to  31  query 2's timestamp: not 0
+    bytes  32 to  35  query 2's availability: 1
+    bytes  36 to  39  0xAB, as before
+    bytes  40 to  43  query 3's timestamp: not 0
+    bytes  44 to  47  query 3's availability: 1
+    bytes  48 to  63  0xAB, as before
+    the timestamps never go down: yes
+    vkGetQueryPoolResults of the same queries, 64-bit: no two of the four equal: yes
+    each read is over 32 bits, and each value copied is its low 32 bits: yes
+  firstQuery 1, queryCount 2: 64-bit with availability, dstOffset 8, stride 24
+    bytes   0 to   7  0xAB, as before
+    bytes   8 to  15  query 1's timestamp: not 0
+    bytes  16 to  23  query 1's availability: 1
+    bytes  24 to  31  0xAB, as before
+    bytes  32 to  39  query 2's timestamp: not 0
+    bytes  40 to  47  query 2's availability: 1
+    bytes  48 to 127  0xAB, as before
+    the timestamps never go down: yes
+    vkGetQueryPoolResults of the same queries, 64-bit: no two of the four equal: yes
+    each value copied is the one vkGetQueryPoolResults read: yes
+6. Two messages whole, as the callback's pMessage holds them, broken at a space here
+   (a handle's value may differ from run to run)
+  a buffer of 95 bytes
+    vkCmdCopyQueryPoolResults(): 96 bytes is needed to store the query, but dstBuffer
+    (VkBuffer 0x3f000000003f) is only 95 bytes\nQuery size equation: dstOffset +
+    ((queryCount - 1) * stride) + querySize\n  dstOffset = 8\n  queryCount = 4\n  stride
+    = 24\n  querySize = 16\nThe Vulkan spec states: dstBuffer must have enough storage,
+    from dstOffset, to contain the result of each query, as described here
+    (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdCopyQueryPoolResults-dstBuffer-00824)
+  32-bit values, stride 22
+    vkCmdCopyQueryPoolResults(): stride (22) is not a multiple of 4 (queryCount is
+    4).\nThe Vulkan spec states: If queryCount is greater than 1 and
+    VK_QUERY_RESULT_64_BIT is not set in flags then stride must be a multiple of 4
+    (https://docs.vulkan.org/spec/latest/chapters/queries.html#VUID-vkCmdCopyQueryPoolResults-queryCount-12254)

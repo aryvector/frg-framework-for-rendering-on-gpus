@@ -222,7 +222,7 @@ differ from the finished app's picture.
 | a06 | 132 | the shadow ray asked, its answer not used | stage 5, 5 of 8 | no shadow anywhere: three checks fail | 3,317 |
 | a07 | 132 | no shadow ray at all | stage 3 | "It lets the shadow ray's traversal run" | |
 | a08 | 132 | the shift written as p plus the weighted lifts | passes, 8 of 8 | nothing | 0 |
-| a09 | 129 | the shadow ray from the point itself, tmin 0 | stage 5, 7 of 8 | acne over the left moon: region mean 0.1314 | 8,208 |
+| a09 | 129 | the shadow ray from the point itself, tmin 0 | stage 5, 7 of 8 | acne over the left moon: region mean {os|0.1314|0.2762} | {os|8,208|7,268} |
 | a10 | 129 | the offset along the flat normal turned inwards | stage 5, 7 of 8 | the left moon dark: region mean 0.0327 | 13,906 |
 | a11 | 129 | the offset along the smooth normal | passes, 8 of 8 | nothing | 0 |
 | a12 | 129 | the flat normal not turned to the smooth one's side | passes, 8 of 8 | nothing | 0 |
@@ -240,7 +240,7 @@ differ from the finished app's picture.
 | a24 | 132 | both [[instances]] left at the origin | stage 5, 5 of 8 | the pebbles cast no shadow: three checks fail | 5,067 |
 | a25 | 132 | the pebble's indices not counted on from the moon's | stage 5, 7 of 8 | light under the pebble: region mean 0.6002 | 346 |
 | a26 | 132 | shaded with the flat normal | stage 5, 7 of 8 | facets everywhere; (343, 86) in shadow | 26,656 |
-| a27 | 129 | no `OffsetRayOrigin` written: from the point, tmin 0 | stage 5, 7 of 8 | the same acne as a09 | 8,208 |
+| a27 | 129 | no `OffsetRayOrigin` written: from the point, tmin 0 | stage 5, 7 of 8 | the same acne as a09 | {os|8,208|7,268} |
 | b01 | 132 | every ray that leaves from the hit point, tmin 0.001 | stage 5, 6 of 10 | seams across the flat: far spread 0.1381 | 22,233 |
 | b02 | 132 | from the hit point, tmin 0 | stage 3 | "Those rays start by float steps" | |
 | b03 | 129 | the offset along the normal turned inwards | stage 5, 6 of 10 | the flat dark: region mean 0.1503 | 76,005 |
@@ -581,7 +581,7 @@ A: Every start lies inside the moon, and the left moon's lit side goes dark, reg
 Q: The offset along the smooth normal instead, or the face never turned?
 A: No pixel changed either way (runs a11, a12). Every triangle of `MakeSphere` is wound so that its cross product points outwards already: worked out from its code in `Common/Shapes.hpp`, all 224 of the moon's and all 960 of the pebble's. Turn it anyway, for a mesh wound the other way.
 Q: The ray from the point itself with tmin 0, no `OffsetRayOrigin`?
-A: The left moon's lit side is speckled with acne, region mean 0.1314 where 0.50 to 0.64 is allowed (run a09; with no `OffsetRayOrigin` written at all, run a27, the very same picture). From Step 13 the right moon hides it: its shifted start already lies outside the triangle.
+A: The left moon's lit side is speckled with acne, region mean {os|0.1314|0.2762} where 0.50 to 0.64 is allowed (run a09; with no `OffsetRayOrigin` written at all, run a27, the very same picture). From Step 13 the right moon hides it: its shifted start already lies outside the triangle.
 Q: The ray asked, but its answer not used; or no ray asked at all?
 A: Asked and not used: the pebble casts no shadow, three checks fail (run a06). Never asked: stage 3 stops, "It lets the shadow ray's traversal run" finds no `OpRayQueryProceedKHR` (run a07).
 Q: The moon shaded with the flat normal in place of the smooth one?

@@ -5,10 +5,14 @@
 #pragma once
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#ifdef _WIN32
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_win32.h>
 #pragma comment(lib, "user32.lib")
+#else
+#include <vulkan/vulkan.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -87,11 +91,27 @@ private:
     VkDebugUtilsMessengerEXT            messenger_{VK_NULL_HANDLE};
 };
 
-#define M36_JOIN(a, b) a##b
-using SurfaceInfo = M36_JOIN(VkWin32, SurfaceCreateInfoKHR);   // the create-info of vkCreateWin32SurfaceKHR
-
 // A window and its surface, made as the course's surface tests make theirs (Test36Swapchain.cpp, SurfaceRig): a
 // 320 x 240 window, shown without taking the focus, and a VK_KHR_win32_surface of it.
+// On Linux, as there: a VK_EXT_headless_surface, with no window behind it.
+#ifdef _WIN32
+#define M36_JOIN(a, b) a##b
+using SurfaceInfo = M36_JOIN(VkWin32, SurfaceCreateInfoKHR);   // the create-info of vkCreateWin32SurfaceKHR
+#define FRG_M36_SURFACE VK_KHR_WIN32_SURFACE_EXTENSION_NAME
+#else
+#define FRG_M36_SURFACE VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME
+struct Window
+{
+    VkSurfaceKHR surface{VK_NULL_HANDLE};
+    explicit Window(VkInstance instance, const wchar_t*)
+    {
+        const auto create = reinterpret_cast<PFN_vkCreateHeadlessSurfaceEXT>(vkGetInstanceProcAddr(instance, "vkCreateHeadlessSurfaceEXT"));
+        const VkHeadlessSurfaceCreateInfoEXT si{VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT, nullptr, 0u};
+        if (!create || create(instance, &si, nullptr, &surface) != VK_SUCCESS) surface = VK_NULL_HANDLE;
+    }
+};
+#endif
+#ifdef _WIN32
 struct Window
 {
     HWND hwnd{nullptr};
@@ -118,6 +138,7 @@ struct Window
         return std::to_string(r.right - r.left) + " x " + std::to_string(r.bottom - r.top);
     }
 };
+#endif
 
 // The layer setting the course's surface tests turn on (Test36Swapchain.cpp, SurfaceRig): layer 1.4.357 checks a
 // shader's reads and writes for hazards only with it. Chained into the instance's create-info.

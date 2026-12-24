@@ -25,6 +25,8 @@ def cl(args):
 cl(['/O1', '/LD', '/I', os.path.join(C, 'frg', 'include'), '/I', SDK + '\\Include',
     os.path.join(C, 'tools', 'pretend-layer', 'PretendLayer.cpp'), '/Fe:' + os.path.join(W, 'VkLayer_frg_pretend.dll')])
 shutil.copy(os.path.join(C, 'tools', 'pretend-layer', 'VkLayer_frg_pretend.json'), W)
+if os.name != 'nt':   # the manifest names the library beside it with Windows' slash
+    m = os.path.join(W, 'VkLayer_frg_pretend.json'); text = open(m).read().replace('.\\\\', './'); open(m, 'w').write(text)
 cl(['/O1', '/I', SDK + '\\Include', os.path.join(HERE, 'measure52.cpp'), '/Fe:' + os.path.join(W, 'm52.exe'),
     '/link', '/LIBPATH:' + SDK + '\\Lib', 'vulkan-1.lib'])
 

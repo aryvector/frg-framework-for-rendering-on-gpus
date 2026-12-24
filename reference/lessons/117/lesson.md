@@ -149,11 +149,14 @@ The times under the flower come from the course's GPU, and no check reads them. 
 
 @terminal renders/appvariants.out 13-27
 
-In this run the first rebuild, of 2,560 triangles, took 704.766 ms. It was also the first build the app ever ran; in the
+{os|In this run the first rebuild, of 2,560 triangles, took 704.766 ms. It was also the first build the app ever ran; in the
 file's other runs the first rebuild took from 676.901 ms (run a05) to 867.658 ms (run a01). Every later rebuild or refit
 took from 0.714 ms to 3.241 ms. Beside the first bar every other is drawn at its least, 3 rows, as the picture shows.
 From 5,120 triangles on, each refit took within 0.2 ms of the rebuild of the same seeds, two of them longer than the
-rebuild. The machine ran other work while these apps ran, and the times change from run to run. The course's GPU is a
+rebuild. The machine ran other work while these apps ran, and the times|In this run the first rebuild, of 2,560 triangles, took 186.153 ms. It was also the first build the app ever ran. Every
+later rebuild or refit took from 0.870 ms to 2.962 ms, and each refit took less time than the rebuild of the same seeds,
+by less than 0.2 ms. The picture above is from the Windows recording: there the first rebuild took 704.766 ms, and beside
+its bar every other is drawn at its least, 3 rows. The times} change from run to run. The course's GPU is a
 CPU, and nothing here says how it refits; on another GPU the bars will stand otherwise.
 
 ## Step 6 · Measured: how a mistake shows {background}
@@ -456,7 +459,7 @@ refitted every frame.
 
 @byhand
 Q: The bottom level made for the first growth's 2,560 triangles, not the largest head's?
-A: Frame 2 rebuilds with 5,120. The layer reports `VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-10126`, "was created with size (266264), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (532488)", and the build scratch's rule, `-12258`. Then the app crashes, exit code -1073741819, an access violation. Stage 4 (run a05).
+A: Frame 2 rebuilds with 5,120. The layer reports `VUID-vkCmdBuildAccelerationStructuresKHR-pInfos-10126`, "was created with size (266264), but an acceleration structure build with corresponding ppBuildRangeInfos[0] requires a minimum size of (532488)", and the build scratch's rule, `-12258`{os||; then, at the next refit, the update scratch's, `-12259`}. Then the app crashes, exit code -1073741819, an access violation. Stage 4 (run a05).
 Q: The bottom level made without `ALLOW_UPDATE`?
 A: It then has no update scratch, so frame 1's refit is recorded with a scratch address of 0: the layer reports "scratchData.deviceAddress is zero" (`-12260`), and the app crashes, exit code -1073741819 (run a07). The rule the flag exists for, `-03667` ("must have previously been constructed with VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR"), the layer 1.4.357 did not report ([Lesson 116](lesson:116#step-3), Step 3).
 Q: The record made without the bottom level's address?
@@ -612,7 +615,7 @@ A: The picture is right, and the bars of frames 1 and 13 are orange: 5 of 7 (run
 Q: A refit with no source structure set?
 A: "pInfos[0].mode is VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR, but srcAccelerationStructure is VK_NULL_HANDLE", `-04630`, at each refit, and stage 4 stops (run a08).
 Q: Every refit given the build's scratch?
-A: All five stages pass and the layer said nothing (run a20): on the course's GPU the two scratch sizes are equal, 2,949,144 bytes (Step 10's log). An update's scratch must hold `updateScratchSize` (`-12259`): checked only by reading.
+A: All five stages pass and the layer said nothing (run a20): on the course's GPU the two scratch sizes are equal, {os|2,949,144|2,867,252} bytes (Step 10's log). An update's scratch must hold `updateScratchSize` (`-12259`): checked only by reading.
 Q: How many triangles does frame 13's refit keep?
 A: 560 seeds × 32 = 17,920, those of frame 12's rebuild.
 

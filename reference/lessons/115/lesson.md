@@ -199,7 +199,7 @@ Step column is the step that writes the code.
 | b06 | 115 | 16 | the eye's rays with cull mask 0xFF | passes, 8 of 8 | none |
 | b07 | 115 | 21 | no second ray | stage 5, 7 of 8 | no shadow |
 | b08 | 115 | 21 | the second query never walked | stage 5, 7 of 8 | no shadow |
-| b09 | 115 | 21 | the second ray started on the [[surface]] itself | stage 5, 6 of 8 | the two checks on the planet: it shadows itself |
+| b09 | 115 | 21 | the second ray started on the [[surface]] itself | stage 5, {os|6|5} of 8 | {os|the two checks on the planet: it shadows itself|the two checks on the planet and the moon's: they shadow themselves} |
 | b25 | 115 | 21 | the second query without `gl_RayFlagsTerminateOnFirstHitEXT` | passes, 8 of 8 | none |
 | b10 | 115 | 18 | the top level built with a count of 3 | stage 5, 7 of 8 | no moon |
 | b11 | 115 | 18 | every record naming the sphere's bottom level | stage 5, 4 of 8 | the floor's record is a sphere 32 across, the eye inside it |
@@ -1248,7 +1248,7 @@ glm::vec3 shadowed = lightSquare * 0.18f;                   // (0.148, 0.148, 0.
 Q: No second ray? Started but never walked?
 A: Nothing is in shadow: 7 of 8, both (runs b07, b08).
 Q: Started on the hit itself, not 0.002 off it?
-A: The planet's lit side is speckled with its own shadow, and both checks on it read shadow: 6 of 8 (run b09).
+A: The planet's lit side is speckled with its own shadow, and both checks on it read shadow{os|: 6 of 8|. So does the moon's check: 5 of 8} (run b09).
 Q: Cull mask 0xFF?
 A: Every ray stops at the lamp's sphere, and all is in shadow: 3 of 8 (run b05).
 Q: Without `gl_RayFlagsTerminateOnFirstHitEXT`?

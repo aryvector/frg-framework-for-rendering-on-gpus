@@ -1,0 +1,90 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/soup.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 75b · Buffer device address: particle soup
+
+  FAILED   A head is where its path is at time 150
+           pixel (207, 90) is rgb(16, 36, 42), expected rgb(255, 93, 115)
+           within 2
+
+           Why this matters
+             Strand 16's head is at (207.66, 90.80) at time 150, in the
+             strand's colour FF5D73, and heads are drawn last, so nothing
+             covers it. Its place is worked out by the compute shader and
+             written through the written positions' address; the vertex shader
+             reads it through the address it is pushed.
+
+           Hint
+             Frame f writes the positions of time f + 1: a head at Head(s,
+             time), every other particle mixed towards the one ahead.
+
+  FAILED   A head is 9 pixels across
+           pixel (328, 377) is rgb(16, 36, 42), expected rgb(123, 140, 255)
+           within 2
+
+           Why this matters
+             Pixel (328, 377) is 3.4 pixels ahead of strand 45's head at
+             (331.85, 377.58): inside a point of size 9, outside one of size 4.
+             The vertex shader writes gl_PointSize 9 for a head, 4 for any
+             other particle; the device needs the largePoints feature for a
+             size other than 1.
+
+           Hint
+             gl_PointSize = 9.0 when j is 0, 4.0 otherwise.
+
+  FAILED   Each particle's colour comes through the colours' address
+           pixel (144, 396) is rgb(16, 36, 42), expected rgb(190, 189, 86)
+           within 2
+
+           Why this matters
+             Particle 148, j = 20 of strand 2, is at (144.31, 396.72); its
+             colour, F9F871 dimmed by 1 - 0.75 x 20 / 63, is the vec4 the CPU
+             wrote at index 148 of the colours, which start 65536 bytes into
+             the buffer. The vertex shader reads it through the colours'
+             address: the buffer's address plus 65536.
+
+           Hint
+             Two addresses into one buffer: the positions' at the start of
+             their array, the colours' at its own offset. Push both, and read
+             colours.c[i] for the particle i the vertex draws.
+
+  FAILED   Each particle follows the one ahead as it was the frame before
+           pixel (213, 435) is rgb(16, 36, 42), expected rgb(134, 94, 37)
+           within 2
+
+           Why this matters
+             Particle 104, j = 40 of strand 1, is at (213.41, 435.37) only if
+             every frame read the positions the frame before wrote and wrote
+             the other array: each particle moves half way towards where the
+             particle ahead of it was. Read and written in one array, a
+             particle may see the one ahead already moved this frame.
+
+           Hint
+             Frame f reads positions SlotFor(f) of the ring and writes
+             positions SlotFor(f + 1).
+
+  FAILED   The points drawn are the positions this frame wrote
+           pixel (210, 92) is rgb(16, 36, 42), expected rgb(255, 93, 115)
+           within 2
+
+           Why this matters
+             Pixel (210, 92) is 3.3 pixels ahead of strand 16's head at time
+             150, in its direction of travel; at time 149 the head was 4.6
+             pixels further back, and the pixel was outside it. Drawn from the
+             positions the frame read, the picture is a frame late.
+
+           Hint
+             Push the draw the written positions' address, the one the compute
+             shader wrote, after a barrier from the compute shader's writes to
+             the vertex shader's reads.
+
+
+  2 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

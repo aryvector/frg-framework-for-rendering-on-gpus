@@ -225,7 +225,7 @@ A: Value 2: two asked-for bits, 0 and 2, are below bit 7.
 Q: The fragment shader's bit is 128. Which number has exactly bits 0 to 6 set, the bits below it?
 A: 127, the bit minus one.
 Q: A mask that keeps the statistic's own bit as well as every bit below it. What is `c`?
-A: 2, where 1 is right: bit 10 itself is counted. Three tests fail: the order's, the statistics' and the copy's ("7 index: bit itself counted" in `renders/mutations.out`).
+A: 2, where 1 is right: bit 10 itself is counted. {os|Three tests fail: the order's, the statistics' and the copy's|The test of the order fails. The statistics' test then reads past the end of a query's values and crashes, and the run stops there} ("7 index: bit itself counted" in `renders/mutations.out`).
 Q: The first question left out: no check that the flags hold the statistic. What is `f`?
 A: 1: bit 2 is below bit 7, so a place comes back for a value the query never writes. The test of the order fails ("7 index: absent not refused").
 
@@ -584,11 +584,11 @@ would stop no test after it. The copy's test runs with synchronization validatio
 @details Deeper: how the tests themselves were tested
 41 wrong versions of the [[reference]] engine's code for this lesson, each one mistake against a rule of Steps 7 to
 11, were run through `TestEngine.bat 81` (`renders/mutations.py`, `renders/mutations.out`). 36 are caught. The five
-marked "(passes)" pass: they are the rules the steps call checked only by reading. One caught run
-crashed: a statistics pool that kept a count of 1 (Step 8) made the second `Begin` of the statistics test a query past
+marked "(passes)" pass: they are the rules the steps call checked only by reading. {os|One caught run
+crashed: a|Three caught runs crashed. In one, a} statistics pool that kept a count of 1 (Step 8) made the second `Begin` of the statistics test a query past
 the last. No handler was set there, so `FRG_ASSERT` stopped the program, and TestEngine printed "SIGABRT - Abort
 (abnormal termination) signal" and "6 not run: the run stopped at the crash"
-(`renders/keep/8_statistics_count_not_kept.txt`). The kept runs' log lines name `Reference.cpp`, the file the
+(`renders/keep/8_statistics_count_not_kept.txt`). {os||In the other two, a test read past the end of a query's values, where GCC's `std::vector` stops the program: the statistic's own bit counted (Step 7), and only a query's first value kept (Step 10). }The kept runs' log lines name `Reference.cpp`, the file the
 [[reference]] engine's code was in; in your own run they name your own files.
 @end
 

@@ -8,7 +8,11 @@
 #include <Devices/DeviceFunctions.hpp>
 #include <Devices/FeatureStructs.hpp>
 #include <vulkan/vulkan.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -48,8 +52,15 @@ int main()
     for (const auto& l : layers) std::printf(" %s", l.layerName);
     std::printf("\n");
 
-    HMODULE lib = LoadLibraryA("vulkan-1.dll");
-    std::printf("vulkan-1.dll exports vkCreateDebugUtilsMessengerEXT: %s, vkDestroyDebugUtilsMessengerEXT: %s\n",
+#ifdef _WIN32
+#define LOADER "vulkan-1.dll"
+    HMODULE lib = LoadLibraryA(LOADER);
+#else
+#define LOADER "libvulkan.so.1"
+#define GetProcAddress dlsym
+    void* lib = dlopen(LOADER, RTLD_NOW);
+#endif
+    std::printf(LOADER " exports vkCreateDebugUtilsMessengerEXT: %s, vkDestroyDebugUtilsMessengerEXT: %s\n",
                 lib && GetProcAddress(lib, "vkCreateDebugUtilsMessengerEXT") ? "yes" : "no",
                 lib && GetProcAddress(lib, "vkDestroyDebugUtilsMessengerEXT") ? "yes" : "no");
 

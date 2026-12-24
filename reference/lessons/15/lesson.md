@@ -616,7 +616,7 @@ machine every memory is. Mapped memory that is not coherent is [Lesson 16](lesso
 
 @byhand
 Q: A version checks the end as a sum, `offset + data.size() > Size()`. What happens on the first trace's last line?
-A: `UINT64_MAX - 4` plus 8 wraps round to 3, which is not past 1000, so the copy goes ahead, to the mapping plus `2^64 - 5`: 5 bytes before the buffer's start. On the course's machine, at this step, the test that writes there is reported `CRASHED` with `(exception 0xC0000374)`, a corrupted heap, and the other tests still run (renders/writesum.out).
+A: `UINT64_MAX - 4` plus 8 wraps round to 3, which is not past 1000, so the copy goes ahead, to the mapping plus `2^64 - 5`: 5 bytes before the buffer's start. On the course's machine, at this step, the test that writes there is reported `CRASHED` with {os|`(exception 0xC0000374)`, a corrupted heap|`(Segmentation fault)`}, and the other tests still run (renders/writesum.out).
 Q: A version asks for the mapping before it asks whether there is anything to write. What does `nothing` hold?
 A: An `InvalidArgument` error. `ChooseUploadPath` promised `Direct` for 0 bytes whatever the memory, and `Write` must agree.
 Q: An `IsHostVisible` that always says true. After `Buffer taken = std::move(local);`, what does `local.IsHostVisible()` give?
@@ -716,9 +716,9 @@ already signalled, once under each kind of messenger (renders/names2.out, lines 
 
 @details Deeper: if the run stops at this step
 If `Submit` drops the fence, a test that calls `ImmediateSubmit` waits for ever. At this step each test runs on its own
-and the results are printed together at the end, so the screen stays at `building with cl...`: no failure, no hint.
-Stop it with Ctrl+C. The prompt asks `Terminate batch job (Y/N)?`, and on the course's machine both `Y` and `N` ended
-the run with nothing more printed (renders/ctrlc.out).
+and the results are printed together at the end, so the screen stays at {os|`building with cl...`|`building with g++...`}: no failure, no hint.
+Stop it with Ctrl+C{os|. The prompt asks `Terminate batch job (Y/N)?`, and on the course's machine both `Y` and `N` ended
+the run with nothing more printed (renders/ctrlc.out)|: the run ends there}.
 @end
 
 @nudge

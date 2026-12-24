@@ -15,6 +15,7 @@ if r.returncode:
 
 
 def icacls(*args):
+    if os.name != 'nt': return os.chmod(args[0], 0 if args[1] == '/deny' else 0o644) or 0   # Linux: chmod 000, and back
     return subprocess.run(['icacls', *args], capture_output=True, text=True, errors='replace').returncode
 
 
@@ -23,7 +24,7 @@ for right, words in (('(R)', 'reading denied'),):
         with open(os.path.join(W, name), 'w') as f: f.write('x\n')
     locked = os.path.join(W, 'locked')
     code = icacls(locked, '/deny', '*S-1-1-0:' + right)
-    print(f'== locked: {words} to everyone (icacls /deny *S-1-1-0:{right}, exit code {code})')
+    print(f'== locked: {words} to everyone (' + (f'icacls /deny *S-1-1-0:{right}, exit code {code})' if os.name == 'nt' else 'chmod 000)'))
     sys.stdout.write(subprocess.run([W + '\\perm.exe', os.path.join(W, 'open'), locked, os.path.join(W, 'none')],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace').stdout)
     sys.stdout.flush()

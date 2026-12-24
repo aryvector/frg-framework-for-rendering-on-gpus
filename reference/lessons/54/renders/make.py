@@ -9,7 +9,6 @@ not ship (renders/.noship); make.out ships.
 Run on Windows 11 with MSVC 19.51 (Visual Studio 2026 Build Tools), the Vulkan SDK 1.4.357 (its loader and validation
 layer 1.4.357) and Mesa's lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`, the only Vulkan device."""
 import ctypes, os, shutil, subprocess, sys, tempfile
-from ctypes import wintypes
 from pathlib import Path
 
 from wintools import bat_env
@@ -48,10 +47,13 @@ shutil.copy(H / 'lessons' / '54' / 'answer' / 'MyTests.cpp', D / 'MyTests.cpp')
 r = subprocess.run(['cmd', '/c', str(W / 'course' / 'JudgeTests.bat'), '54'], cwd=W / 'course', capture_output=True, text=True,
                    errors='replace', env=bat_env({'FRG_PROGRESS_DIR': str(W / 'progress'), 'FRG_NO_RECORD': '1'}))
 if r.returncode: sys.exit('the judge did not pass:\n' + r.stdout + r.stderr)
-good = D / 'build' / 'bin' / 'good.exe'
+good = D / 'build' / 'bin' / ('good.exe' if os.name == 'nt' else 'good')
 
-k32 = ctypes.WinDLL('kernel32', use_last_error=True)
-k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+WINDOWS = os.name == 'nt'
+if WINDOWS:
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
 
 
 def cpu_seconds(handle):
@@ -65,15 +67,18 @@ tests = [('the rules', "PlanUpload keeps every region to the copy rules*"),     
          ('the levels', "PlanUpload's levels follow one another*"),             # so each is the title up to its first
          ('the extents', "PlanUpload's extents are each level's*"),              # comma, then *
          ('the GPU test', 'A sample of formats goes to the GPU and back unchanged*')]   # 10 images made and copied
-print('the four tests, built as JudgeTests.bat builds them (cl, /Zi, no /O), 5 runs each:')
+print('the four tests, built as ' + ('JudgeTests.bat builds them (cl, /Zi, no /O)' if WINDOWS else 'JudgeTests.sh builds them (g++ -g, no -O)') + ', 5 runs each:')
 for name, title in tests:
     worst = 0.0
     for _ in range(5):
         p = subprocess.Popen([str(good), '-r=plain', '-ts=L54', '-tc=' + title], cwd=W / 'course' / 'frg', stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors='replace', env=bat_env({'FRG_NO_RECORD': '1'}))
-        out, _ = p.communicate()
+        if WINDOWS: out, _ = p.communicate()
+        else:
+            out = p.stdout.read()
+            _, status, used = os.wait4(p.pid, 0); p.returncode = os.waitstatus_to_exitcode(status)
         # the plain reporter ends "1 of 1 passing." when the one test the filter picks passes
         if p.returncode != 0 or '1 of 1 passing.' not in out: sys.exit(f'{title}: did not pass\n{out}')
-        worst = max(worst, cpu_seconds(p._handle))
+        worst = max(worst, cpu_seconds(p._handle) if WINDOWS else used.ru_utime + used.ru_stime)
     print(f'  {name + ":":14s}{worst:.2f} s of CPU time, the slowest run')
 shutil.rmtree(W, ignore_errors=True)

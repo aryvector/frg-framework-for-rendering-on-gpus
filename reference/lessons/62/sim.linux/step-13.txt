@@ -1,0 +1,125 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparkle.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 62a · Subgroups as a technique: subgroup sparkle
+
+  FAILED   The brightest star of a tile sparkles
+           pixel (251, 171) is rgb(5, 8, 20), expected rgb(255, 255, 255)
+           within 0
+
+           Why this matters
+             This is the middle of cell (7, 5) of tile (3, 2), where the tile's
+             brightest star is, 0.803: white where a lane's brightness equals
+             the tile's brightest. The tile's brightest is the largest of all
+             64 values, whatever the size of the subgroups, so this pixel is
+             white on every GPU.
+
+           Hint
+             Each subgroup's subgroupMax, one lane of each into shared memory,
+             a barrier, then the largest of the gl_NumSubgroups maxima. A lane
+             sparkles when its brightness equals that exactly.
+
+  FAILED   Only the brightest star of a tile sparkles
+           pixel (243, 179) is rgb(5, 8, 20), expected rgb(139, 161, 227)
+           within 3
+
+           Why this matters
+             This is the middle of cell (6, 6) of tile (3, 2), the tile's
+             second brightest star, 0.754, and the brightest of its row of
+             cells: a plain star. White means each lane was compared with its
+             own subgroup's brightest, not the tile's: on this GPU a row of 8
+             cells is a subgroup, so every row's brightest sparkled.
+
+           Hint
+             Compare with the tile's brightest, the one read from all the
+             subgroups' maxima after the barrier.
+
+  FAILED   The tile glows with its brightest star
+           pixel (193, 137) is rgb(5, 8, 20), expected rgb(22, 37, 90) within
+           2
+
+           Why this matters
+             Every cell of a tile is lit by the tile's brightest: the night,
+             0.02, 0.03, 0.08, plus the glow, 0.10, 0.18, 0.42, times the
+             brightest squared; here 0.803 in tile (3, 2), at a cell of its row
+             1. Darker means the tile's brightest came from fewer than all its
+             subgroups: its own subgroup's alone (0.349 for row 1), or a count
+             of subgroups written in.
+
+           Hint
+             Read every subgroup's maximum, gl_NumSubgroups of them, after the
+             barrier: never a count worked out from a size.
+
+  FAILED   The subgroup that holds the brightest star is underlined
+           pixel (241, 175) is rgb(5, 8, 20), expected rgb(242, 179, 51)
+           within 2
+
+           Why this matters
+             The bottom row of pixels of each cell of the subgroup that voted
+             yes is gold. This is cell (6, 5) of tile (3, 2), beside the
+             brightest star's: on a GPU whose subgroups are 2 lanes wide or
+             more (8 here), the two are in one subgroup, places 46 and 47 of
+             the tile. Not gold means the vote was not taken by the whole
+             subgroup: inside an if, only the lanes that reach it vote.
+
+           Hint
+             subgroupAny of the comparison, where every lane of the subgroup
+             reaches it; then gold in the cell's last row of pixels when the
+             answer is yes.
+
+  FAILED   The tree agrees with the subgroups, along the top
+           region (0, 0) to (512, 1): mean brightness 0.0431, expected
+           between 0.0000 and 0.0100
+
+           Why this matters
+             Each tile also finds its brightest Lesson 58's way, a tree over
+             its 64 values in shared memory, and draws its edge red when the
+             two answers differ, black when they agree. This is the top edge of
+             the top row of tiles, all eight: black, so every one agreed.
+
+           Hint
+             Lesson 58's tree with max in place of the sum: strides 32, 16, 8,
+             4, 2, 1; the lanes below the stride keep the larger of their entry
+             and the one a stride further on; a barrier at the end of every
+             round, outside the if.
+
+  FAILED   The tree agrees with the subgroups, down the left
+           region (0, 0) to (1, 448): mean brightness 0.0431, expected
+           between 0.0000 and 0.0100
+
+           Why this matters
+             The left edge of the left column of tiles, all seven: black where
+             the tree's brightest equals the subgroups', red where it does not.
+
+           Hint
+             The tree reads what the round before wrote: a barrier in every
+             round. The first stride is half the group, 32.
+
+  FAILED   The shader's subgroups are a size the device said it may use
+           pixel (300, 455) is rgb(5, 8, 20), expected rgb(15, 61, 26) within
+           1
+
+           Why this matters
+             The legend is green when gl_SubgroupSize lies between the
+             minSubgroupSize and maxSubgroupSize the app read from the device
+             and pushed to the shader (8 and 8 here), red when it does not.
+             Both stay 0, and the legend red, when
+             VkPhysicalDeviceSubgroupSizeControlProperties is not in the chain
+             the device fills.
+
+           Hint
+             Chain VkPhysicalDeviceSubgroupProperties and
+             VkPhysicalDeviceSubgroupSizeControlProperties behind
+             VkPhysicalDeviceProperties2 (LinkExtensionStructs), call
+             vkGetPhysicalDeviceProperties2, and push the two sizes.
+
+
+  0 of 7 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

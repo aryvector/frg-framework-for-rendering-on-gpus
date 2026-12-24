@@ -512,8 +512,9 @@ A full table refuses, and a removed index comes back after the frames in flight 
 `renders/mutations.py` makes 27 small changes to the reference implementation's code for this lesson, each
 aimed at one thing Steps 8 to 11 ask, and runs these tests on each; `renders/mutations.out` says what caught it.
 24 were caught: 22 by a test that failed (one of those runs then crashed too), and 2 by a crash alone. For those 2,
-TestEngine.bat printed "The tests did not fail: they crashed (exit code -1073741819)." That code is 0xC0000005, an
-access violation: the program read or wrote memory it may not touch. The line under it, "crash came later, somewhere
+TestEngine.bat printed "The tests did not fail: they crashed (exit code {os|-1073741819|139})." That code is {os|0xC0000005, an
+access violation|128 + 11, and signal 11 is a
+segmentation fault}: the program read or wrote memory it may not touch. The line under it, "crash came later, somewhere
 unrelated to the mistake.", is the end of TestEngine.bat's general advice for a crash. It does not fit these 2: the
 mutation is the only change from a run that passes, so the mutation caused the crash. The 3 that pass are the ones
 the steps say no test can tell apart:

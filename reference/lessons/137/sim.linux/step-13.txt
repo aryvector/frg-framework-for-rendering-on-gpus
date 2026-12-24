@@ -1,0 +1,146 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 137b · Importance sampling: a ball under a sunset sky
+
+  FAILED   The map has the sun where its direction puts it
+           pixel (230, 111) is rgb(26, 26, 26), expected rgb(255, 255, 255)
+           within 0
+
+           Why this matters
+             Texel (column, row) of the map is the sky in the direction theta =
+             pi (row + 0.5) / 128 from the zenith and phi = 2 pi (column + 0.5)
+             / 256 around. The sun's centre, 78.1 degrees from the zenith at
+             phi 161.6 degrees, is in texel (114, 55); pixel (230, 111) of the
+             map drawn twice its size is texel (115, 55), inside the sun's disc
+             of 5 degrees: white.
+
+           Hint
+             Row 0 is the zenith and row 127 the nadir; the direction is (sin
+             theta cos phi, cos theta, sin theta sin phi).
+
+  FAILED   The map's top rows are the zenith
+           region (0, 0) to (512, 16): mean brightness 0.1020, expected
+           between 0.2000 and 0.3500
+
+           Why this matters
+             The top of the map is the sky straight up, a deep blue: 0.2675. A
+             map whose rows start at the nadir shows the ground there, 0.170
+             (measured, Lesson 137, Step 7).
+
+           Hint
+             theta grows with the row, from the zenith down.
+
+  FAILED   The rows' prefix sum climbs from 0 to 1
+           channel never turns back, but changes by only 0 levels from x = 1
+           to x = 511, expected at least 200
+
+           Why this matters
+             Entry r of the upper strip is the sum of the totals of rows 0 to
+             r, over the map's total: it never falls, and it climbs from near 0
+             to 1. A scan that races, or whose sums are not divided by the
+             total, fails (measured, Lesson 137, Step 7).
+
+           Hint
+             Lesson 58's rounds: at distance 1, 2, 4 ... 64, each invocation
+             adds the running total that far to its left, with a barrier after
+             the reads and one after the writes.
+
+  FAILED   The rows' prefix sum ends at 1
+           pixel (508, 264) is rgb(26, 26, 26), expected rgb(153, 230, 255)
+           within 2
+
+           Why this matters
+             The last entry is the map's total over itself, 1, drawn as (0.6,
+             0.9, 1.0). Not divided by the total, the last entry is the map's
+             total, not 1, and this check fails (measured, Lesson 137, Step 7).
+
+           Hint
+             Divide each running total by the last one, the map's total.
+
+  FAILED   The sun row's prefix sum climbs from 0 to 1
+           channel never turns back, but changes by only 0 levels from x = 1
+           to x = 511, expected at least 200
+
+           Why this matters
+             The sun's row is summed along its 256 texels like every row: it
+             rises slowly through the sky's texels, jumps at the sun's, and
+             ends at 1. A scan without its barrier between a round's reads and
+             its writes, or a row not divided by its total, fails (measured,
+             Lesson 137, Step 7).
+
+           Hint
+             The same rounds along each row: one group a row, 256 invocations,
+             distances 1 to 128.
+
+  FAILED   The sun row's prefix sum ends at 1
+           pixel (508, 280) is rgb(26, 26, 26), expected rgb(255, 191, 102)
+           within 2
+
+           Why this matters
+             Each row's running totals are divided by the row's own total, so
+             the last texel of every row is 1, drawn as (1.0, 0.75, 0.4).
+             Without the division the last entry is the row's total, not 1, and
+             this check fails (measured, Lesson 137, Step 7).
+
+           Hint
+             The row's total is its last running total; divide by it.
+
+  FAILED   The ball's shaded side is the sky's light times albedo / pi
+           region (180, 392) to (196, 408): mean brightness 0.1020, expected
+           between 0.2200 and 0.2500
+
+           Why this matters
+             Away from the sun the cosine-weighted ball averages 0.2345: the
+             light the sky and the ground send, times the cosine, gathered over
+             the hemisphere (Lesson 40's irradiance), times the diffuse BRDF,
+             albedo / pi. Without the pi it is 0.737 (measured, Lesson 137,
+             Step 7).
+
+           Hint
+             A cosine-weighted sample of a diffuse surface is (albedo / pi) x L
+             x cos(theta) / (cos(theta) / pi), with L the map's texel in the
+             sample's direction.
+
+  FAILED   Samples from the map are divided by their own pdf
+           region (316, 392) to (332, 408): mean brightness 0.1020, expected
+           between 0.5500 and 0.6200
+
+           Why this matters
+             The sunlit side averages 0.592. A texel is drawn with the chance
+             of its weight over the map's total; spread over its area of the
+             map that is the weight over the total times 256 x 128, and as a
+             pdf over directions it is divided by 2 pi^2 sin(theta). Without
+             the sin(theta) the side is 0.655; without the 256 x 128, white;
+             not over the total, black (measured, Lesson 137, Step 7).
+
+           Hint
+             pdf = weight / total x 256 x 128 / (2 pi^2 sin(theta)), with theta
+             the direction's own, not the texel centre's.
+
+  FAILED   Directions from the map light the shaded side right too
+           region (436, 392) to (452, 408): mean brightness 0.1020, expected
+           between 0.2100 and 0.2600
+
+           Why this matters
+             Away from the sun the surface hides the sun, and about two thirds
+             of the directions drawn from the map fall behind it, the sun's
+             among them: each adds nothing and still counts. The few that reach
+             the sky keep the mean right, 0.2345, the cosine-weighted ball's.
+             Divided by the samples that count, not by all 64, it is 0.738
+             (measured, Lesson 137, Step 7).
+
+           Hint
+             A direction below the surface adds 0 to the sum and 1 to the
+             count.
+
+
+  1 of 10 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+

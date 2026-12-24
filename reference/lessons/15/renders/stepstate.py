@@ -19,7 +19,7 @@ from ctypes import wintypes
 from pathlib import Path
 from frgpaths import REF_DIR   # the repo's folders (maintainer/tools/frgpaths.py)
 
-K = ctypes.windll.kernel32
+K = ctypes.windll.kernel32 if sys.platform == "win32" else None   # ctrlc only
 
 
 class COORD(ctypes.Structure): _fields_ = [('X', ctypes.c_short), ('Y', ctypes.c_short)]

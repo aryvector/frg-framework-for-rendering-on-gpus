@@ -6,6 +6,9 @@
 #include <vulkan/vulkan.h>
 #include "childprobe.hpp"
 #include <shaderc/shaderc.h>
+#ifndef _WIN32
+#include <execinfo.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -120,9 +123,13 @@ const char* Name(VkResult r)
 void OnCrash(unsigned long, const void* address)
 {
     void* frames[62];
-    const USHORT n = CaptureStackBackTrace(0u, 62u, frames, nullptr);
-    USHORT from = 0u;
-    while (from < n && frames[from] != address) ++from;      // the frames before it are this handler's and Windows'
+#ifdef _WIN32
+    const int n = CaptureStackBackTrace(0u, 62u, frames, nullptr);
+#else
+    const int n = backtrace(frames, 62);
+#endif
+    int from = 0;
+    while (from < n && frames[from] != address) ++from;      // the frames before it are this handler's and the system's
     std::vector<const void*> chain;
     if (from < n) chain.assign(frames + from, frames + n);
     else chain.push_back(address);                           // the walk did not reach it: the faulting module alone
@@ -1052,8 +1059,12 @@ int main()
             Draw(cb, 3u);
             gpu.end(cb, 0u, 0u, nullptr, nullptr);
         });
-        Rule(gpu, rig, p, "a draw by byte count with a vertexStride of 1024 (the limit 512)", true, [&](VkCommandBuffer cb) {
-            gpu.drawByteCount(cb, 1u, 0u, counter.buffer, 0u, 0u, 1024u);
+        VkPhysicalDeviceTransformFeedbackPropertiesEXT limits{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_PROPERTIES_EXT};
+        VkPhysicalDeviceProperties2 limits2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &limits};
+        vkGetPhysicalDeviceProperties2(gpu.physical, &limits2);
+        const uint32_t most = limits.maxTransformFeedbackBufferDataStride;
+        Rule(gpu, rig, p, ("a draw by byte count with a vertexStride of " + std::to_string(2u * most) + " (the limit " + std::to_string(most) + ")").c_str(), true, [&](VkCommandBuffer cb) {
+            gpu.drawByteCount(cb, 1u, 0u, counter.buffer, 0u, 0u, 2u * most);
         });
         Rule(gpu, rig, p, "a draw by byte count from a counter offset of 2", true, [&](VkCommandBuffer cb) {
             gpu.drawByteCount(cb, 1u, 0u, counter.buffer, 2u, 0u, 16u);

@@ -289,7 +289,7 @@ Q: `v.WithoutPatch();` on a line of its own. What happens to `v`?
 A: Nothing: `WithoutPatch` returns a copy. The declaration's `[[nodiscard]]` makes the compiler warn about this line, with the reason "returns a modified copy; the original is unchanged".
 
 **Also required.** These are definitions outside the class, in the header. Each keeps `constexpr` and `noexcept`, and
-leaves out `static`, which belongs only to the declaration in the class. The compiler refuses each mistake.
+leaves out `static`, which belongs only to the declaration in the class. {os|The compiler refuses each mistake.|GCC refuses `static` written again and `constexpr` left out. For `noexcept` left out it only warns, and builds; clang refuses that too.}
 
 **Write** `FromPacked` and `WithoutPatch`.
 
@@ -463,6 +463,11 @@ r.millisecondsOfDay = 43471207;                    // 12:04:31.207, in milliseco
 std::string line = FormatLogRecord(r);             // the line, in the table below
 ```
 
+@linux
+The path in this trace is a Windows one. On Linux, `std::filesystem` splits a path at `/` only, so read `r.file` as
+`frg/src/Devices/Device.cpp`.
+@end
+
 The line, 115 characters, counted from 0:
 
 | Column | Characters | Text there |
@@ -484,7 +489,7 @@ More cases:
 | category `"PipelineCacheStore"`, exactly 18 characters | `PipelineCacheStore  Selected GPU 0`: two spaces, though the column is full | a text as wide as its column, or wider, is kept whole and followed by two spaces, so the columns still separate |
 | category `"AccelerationStructureBuilder"`, 28 | the whole name, then two spaces | a cut word can change what a message means |
 | a message of exactly 60 characters | the message, two spaces, `Device.cpp:142` | the same rule, for the message's column |
-| file `C:\Users\you\frg\src\Devices\Device.cpp`, as in the trace | `Device.cpp:142` | only the file's name: the full path is long, and differs between machines |
+| file {os|`C:\Users\you\frg\src\Devices\Device.cpp`|`frg/src/Devices/Device.cpp`}, as in the trace | `Device.cpp:142` | only the file's name: the full path is long, and differs between machines |
 | message `"building the shadow pipeline\n<- loading shadow.frag"` | the first line, with `Device.cpp:142`; then a newline, 41 spaces and `<- loading shadow.frag` | a further line starts under the message's column, and the place stays on the first |
 | `millisecondsOfDay` 5 | time `00:00:00.005` | two digits each, three for the milliseconds |
 | `millisecondsOfDay` 86399999 | time `23:59:59.999` | a 24-hour clock |
@@ -498,7 +503,7 @@ A: Nothing: `PipelineCacheStoreSelected GPU 0`. A text exactly as wide as its co
 Q: How do you get hours, minutes, seconds and milliseconds out of 43471207?
 A: 43471207 / 3600000 is 12 hours; / 60000 % 60 is 4 minutes; / 1000 % 60 is 31 seconds; % 1000 is 207.
 Q: A version keeps what follows the last `/` in `file`. What does the trace's line end with?
-A: `C:\Users\you\frg\src\Devices\Device.cpp:142`: the path has no `/`, so nothing is cut. The paths `std::source_location` gives here are written with `\` (`renders/compilers.out`), and a test formats one. `std::filesystem::path(file).filename()` splits at `\` as well as `/`.
+A: {os|`C:\Users\you\frg\src\Devices\Device.cpp:142`: the path has no `/`, so nothing is cut. The paths `std::source_location` gives here are written with `\` (`renders/compilers.out`), and a test formats one. `std::filesystem::path(file).filename()` splits at `\` as well as `/`.|`Device.cpp:142`, the right text: on Linux a path is written with `/`, and this version passes every test. On Windows it fails one. The paths there are written with `\`, so nothing is cut, where `std::filesystem::path(file).filename()` splits at `\` as well as `/`.}
 
 **Also required.** `NameOf` is declared `noexcept`, and the definition says so too.
 
@@ -517,15 +522,14 @@ is `n` characters from `start`, and `substr(start)` everything from `start` to t
 
 @details Need a reminder? std::filesystem::path
 A `std::filesystem::path` holds a file's path, and its members take it apart: `parent_path()`, `filename()`,
-`extension()`. `/` joins two parts with Windows' separator, `\`. `string()` gives the path as it is held, with `\`
-between the parts it joined; `generic_string()` gives it with `/` between every two parts.
+`extension()`. `/` joins two parts with {os|Windows' separator, `\`|Linux's separator, also `/`}. `string()` gives the path as it is held{os|, with `\` between the parts it joined|}; `generic_string()` gives it with `/` between every two parts{os||, which on Linux is the same text}.
 @end
 
 @details Deeper: a switch with no default
 With a `case` for each of the six values and no `default:`, a compiler can warn when a seventh level is added and not
 named. MSVC 19.51 does not at `TestEngine`'s `/W3`, nor at `/W4`: its warning C4062 is off until asked for. With
 `/w34062` it warns, for `enum class E { A, B, C }` and a switch naming only `A` and `B`: `enumerator 'E::C' in switch
-of enum 'E' is not handled` (`renders/compilers.out`). A `return` after the switch covers a value outside the enum.
+of enum 'E' is not handled` (`renders/compilers.out`). {os||GCC does warn here, with the `-Wall` that `TestEngine.sh` uses: `enumeration value 'C' not handled in switch`.} A `return` after the switch covers a value outside the enum.
 @end
 
 @nudge
@@ -679,9 +683,9 @@ it really is. Each sink's declaration says `override`; outside the class, the de
 `FileSink` holds a `std::unique_ptr<State>`, a struct `Log.hpp` only declares. `Log.cpp` defines it, holding the
 `std::ofstream`. So `Log.hpp` need not include `<fstream>`, and every file that includes the log stays as quick to
 compile. For the same reason the destructor is defined in `Log.cpp`: `std::unique_ptr<State>` must see the whole
-`State` to destroy it, and only that file does. Microsoft's C library, which MSVC links, gives standard error no
+`State` to destroy it, and only that file does. {os|Microsoft's C library, which MSVC links,|Linux's C library, glibc,} gives standard error no
 [[buffer]] at all, even when it goes to a file: after `fputs("x", stderr)`, with no flush, the byte is already in the
-file (`renders/compilers.out`). The C standard requires only that it is not fully buffered.
+file{os| (`renders/compilers.out`)|}. The C standard requires only that it is not fully buffered.
 @end
 
 @nudge
@@ -739,14 +743,14 @@ A: Nothing: General is at Info, so "shown" is dropped, although Memory is at Deb
 **Also required.** A destructor is `noexcept` unless it says otherwise, and an exception leaving it would end the
 program. Losing one line is better, so the destructor's `End()` goes inside a `try` that catches everything. The
 members to use are `record_`, `categorySet_` and `written_`. The time is the local time of day in milliseconds, with
-the hours, minutes and seconds from `localtime_s`, never plain `localtime`, which returns a [[buffer]] the C library
+the hours, minutes and seconds from {os|`localtime_s`|`localtime_r`}, never plain `localtime`, which returns a [[buffer]] the C library
 may share between threads. No test reads a live message's time: checked only by reading it.
 
 **Write** the constructor, the destructor, `Enabled`, the two `operator<<`, and `LogDebug()` to `LogCritical()`.
 
 @details Deeper: my code's time, run outside the tests
-My code was run outside the tests (`renders/compilers.out`). A message's time matches Windows' own clock. With the C
-library told it is in Pacific time (`TZ=PST8PDT`), the time is eight hours earlier. So `localtime_s` gives local time.
+My code was run outside the tests{os| (`renders/compilers.out`)|}. A message's time matches {os|Windows' own clock|what `date` prints}. With the C
+library told it is in Pacific time (`TZ=PST8PDT`), the time is eight hours earlier. So {os|`localtime_s`|`localtime_r`} gives local time.
 @end
 
 @details Need a reminder? std::source_location
@@ -764,8 +768,8 @@ as C++17 guarantees, so nothing is copied. Returning a named local does not comp
 
 @details Need a reminder? The time of day
 `std::chrono::system_clock::now()` is the time now, and `to_time_t` turns it into the C library's `std::time_t`. A
-`std::tm` holds a time broken into fields, such as `tm_hour`. `localtime_s` fills one in local time; look up the order
-of its two arguments.
+`std::tm` holds a time broken into fields, such as `tm_hour`. {os|`localtime_s`|`localtime_r`} fills one in local time; look up the order
+of its two arguments. {os||(Windows has `localtime_s` instead, with the two the other way round.)}
 @end
 
 @nudge
@@ -802,7 +806,7 @@ continues it. The table says what text each kind of value becomes, and why.
 | a `float` | converted as a `float`, in its own overload | its shortest text is often shorter than as a `double` |
 | a null `const char*` | `(null)` | making a string from a null pointer is undefined behaviour, and a log must never be what crashes |
 | `true`, `false`, a `char` | `true`, `false`, the one character | |
-| a path | `generic_string()`: `/` between every two parts | one file logs one way, however its path was built. `string()` gives `apps\demo` for `path("apps") / "demo"` and `apps/demo` for `path("apps/demo")` (`renders/compilers.out`); the tests refuse `string()` |
+| a path | `generic_string()`: `/` between every two parts | one file logs one way, however its path was built. {os|`string()` gives `apps\demo` for `path("apps") / "demo"` and `apps/demo` for `path("apps/demo")` (`renders/compilers.out`); the tests refuse `string()`|On Linux `string()` gives the same text, so no test tells the two apart. On Windows it can give `apps\demo`, and a test refuses it} |
 
 @byhand
 Q: A version's `float` overload converts the value as a `double`. What does the `0.1f` line's text become?
@@ -964,28 +968,24 @@ SetAssertHandler(nullptr);                              // the default again: st
 | the handler's lock | released before the handler is called | the handler may assert again, or install another handler |
 | no handler | stop in a debugger, if one is attached; then `std::abort()` | the program's state is already wrong, and carrying on spreads the damage. No test can stop or abort, so this is checked only by reading it |
 
-A debugger is attached when `IsDebuggerPresent()` is not 0. To stop in it: `__debugbreak()`.
+{os|A debugger is attached when `IsDebuggerPresent()` is not 0. To stop in it: `__debugbreak()`.|A debugger is attached when the line `TracerPid:` of the file `/proc/self/status` holds a number other than 0: the debugger's process. To stop in it: `std::raise(SIGTRAP)`.}
 
 @byhand
 Q: The handler is shared between threads, so it is kept under a mutex. A version calls it while still holding that mutex, and the handler calls `SetAssertHandler`. What happens?
-A: The program ends. `SetAssertHandler` asks for the same `std::mutex` on the same thread, which is undefined behaviour. MSVC's `std::mutex` notices and throws `std::system_error` (`resource deadlock would occur`), nothing on that thread catches it, and `TestEngine` reports the test as `CRASHED`. So: copy the handler under the lock, let the lock go, then call the copy.
+A: {os|The program ends.|The call never returns.} `SetAssertHandler` asks for the same `std::mutex` on the same thread, which is undefined behaviour. {os|MSVC's `std::mutex` notices and throws `std::system_error` (`resource deadlock would occur`), nothing on that thread catches it, and `TestEngine` reports the test as `CRASHED`.|On Linux the thread waits for a lock it holds itself: the test gives up after 10 seconds, and fails. (On Windows, MSVC's `std::mutex` notices and throws, and the test is reported as `CRASHED`.)} So: copy the handler under the lock, let the lock go, then call the copy.
 Q: `FRG_ASSERT(index < 16, "never shown");` with `index` 9. What is logged, and is the handler called?
 A: Nothing, and no: the condition holds.
 Q: Why is the line logged before the handler is looked at?
 A: Without a handler, `AssertionFailed` never returns. Logged afterwards, the line saying what went wrong would never be written.
 
-**Also required.** Two lines at the top of `Log.cpp`, after the includes and before `namespace FRG::Core`:
-`#include <intrin.h>`, Microsoft's header for `__debugbreak`, and a declaration of `IsDebuggerPresent` written by hand
-(it is in my code). Declaring it saves including `<windows.h>`, whose macros (`min`, `max`, `ERROR`) break ordinary
-code.
+**Also required.** {os|Two lines at the top of `Log.cpp`, after the includes and before `namespace FRG::Core`: `#include <intrin.h>`, Microsoft's header for `__debugbreak`, and a declaration of `IsDebuggerPresent` written by hand (it is in my code). Declaring it saves including `<windows.h>`, whose macros (`min`, `max`, `ERROR`) break ordinary code.|Nothing beyond the headers `Pch.hpp` includes. My code serves both systems, so it holds Windows' lines too, between `#ifdef _WIN32` and `#else`: yours needs only Linux's.}
 
 **Write** `SetAssertHandler` and `AssertionFailed`, in `Log.cpp`.
 
 @details Deeper: my code's stop, run outside the tests
-My code builds with MSVC 19.51 at `TestEngine`'s `/W3` with no warnings, and was run outside the tests
-(`renders/compilers.out`). With no handler and no debugger, the Critical line reaches standard error, then the program
-ends with exit code `0xC0000409`, the code a plain `std::abort()` ends with too. Started under a debugger, it stops at
-`__debugbreak()` instead.
+My code builds with {os|MSVC 19.51 at `TestEngine`'s `/W3`|GCC 16.2 at `TestEngine`'s `-Wall`} with no warnings, and was run outside the tests{os| (`renders/compilers.out`)|}. With no handler and no debugger, the Critical line reaches standard error, then the program
+ends with exit code {os|`0xC0000409`|134}, the code a plain `std::abort()` ends with too. Started under a debugger{os||, `gdb`}, it stops at
+{os|`__debugbreak()`|`std::raise(SIGTRAP)`} instead.
 @end
 
 @details Need a reminder? std::function
@@ -1003,8 +1003,9 @@ Where must the lock be released, relative to calling the handler?
 `AssertionInfo` holds the message as a `std::string`, and you have a `std::string_view`. Does one turn into the other
 by itself?
 
-@mine The two lines `#include <intrin.h>` and the declaration of `IsDebuggerPresent` go at the top of `Log.cpp`,
-after the includes and before `namespace FRG::Core`; the rest goes inside the namespace.
+@mine The lines from `#ifdef _WIN32` to `#endif` go at the top of `Log.cpp`, after the includes and before
+`namespace FRG::Core`; the rest goes inside the namespace. Where the two systems differ, `#ifdef _WIN32` keeps one's
+lines from the other's compiler: yours needs only your system's.
 
 @seen
 
@@ -1130,7 +1131,7 @@ For each structure already kept, there are two questions. What are they, and doe
 
 @mine
 
-@seen All 39 pass.
+@seen All {os|39|38} pass.
 
 # Run the tests
 
@@ -1186,15 +1187,18 @@ Level names read as the columns show them | `NameOf(LogLevel)`
 A failed assertion is logged as critical, with its condition, and reaches the handler | `AssertionFailed`, with the handler called after the lock is released
 A Windows path keeps only the file's name | `std::filesystem::path(file).filename()`, which splits at `\` as well as `/`
 
-**Done when** all 39 pass, and `TestEngine.bat 5 upto` passes too: Lesson 01's tests still pass with Lesson 05's code
+**Done when** all {os|39|38} pass{os|| (the test of a Windows path is in Windows' list only)}, and `TestEngine.bat 5 upto` passes too: Lesson 01's tests still pass with Lesson 05's code
 beside them.
 
 @details Deeper: how the tests themselves were tested
-75 wrong versions of the reference engine's Lesson 05 code (which passes the same 39 tests as my answer), each with
-one mistake, were run (`renders/mutations.out`). 68 of them fail at least one of these tests. Among them: a column
-made narrower, a Windows path cut at the last `/`, a lock left out, a list sorted, a flag replaced instead of added
-to. 3 never reach the tests: the compiler refuses them (`static` written again on `FromPacked`, `constexpr` or
-`noexcept` left off `WithoutPatch`). 4 pass all 39, and the steps say so where they belong, as "checked only by reading it":
+75 wrong versions of the reference engine's Lesson 05 code (which passes the same {os|39|38} tests as my answer), each with
+one mistake, were run (`renders/mutations.out`). {os|68|66} of them fail at least one of these tests. Among them: a column
+made narrower, {os|a Windows path cut at the last `/`, |}a lock left out, a list sorted, a flag replaced instead of added
+to. {os|3 never reach the tests: the compiler refuses them (`static` written again on `FromPacked`, `constexpr` or
+`noexcept` left off `WithoutPatch`). 4 pass all 39|2 never reach the tests: the compiler refuses them (`static` written
+again on `FromPacked`, `constexpr` left off `WithoutPatch`). 7 pass all 38. Three of these are caught on Windows only:
+`noexcept` left off `WithoutPatch`, which GCC builds with a warning, a path cut at the last `/` (Step 11), and `string()`
+in place of `generic_string()` (Step 15). The other 4 pass on Windows too}, and the steps say so where they belong, as "checked only by reading it":
 
 - the default level before any `Reset`, and `MemorySink`'s own lock (Steps 12 and 13)
 - a message at `Off` (Step 14)

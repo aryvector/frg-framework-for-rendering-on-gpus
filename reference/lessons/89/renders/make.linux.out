@@ -1,0 +1,65 @@
+1. the course's GPU's mesh and task limits, and its features:
+    maxMeshOutputVertices 256, maxMeshOutputPrimitives 256
+    maxMeshOutputMemorySize 32768, maxMeshOutputComponents 128
+    meshOutputPerVertexGranularity 1, meshOutputPerPrimitiveGranularity 1
+    maxMeshWorkGroupCount 65536 65536 65536, maxMeshWorkGroupTotalCount 4194304
+    maxTaskWorkGroupCount 65536 65536 65536, maxTaskWorkGroupTotalCount 4194304
+    features: meshShader yes, taskShader yes
+five meshlets, a group each, a quad each on a 3 x 2 grid; id x + y * the launch's x:
+2. a launch of 3 x 2, the early exit for a group past meshlet 4:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+3. the same, no early exit:
+    6 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572 5:572
+    the layer: nothing
+4. a launch of 5 x 1:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+the rules, broken one at a time:
+5. a vertex stage beside the mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02095
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    the layer: VUID-vkCmdDrawMeshTasksEXT-stage-06480
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer's errors in all: 3
+6. a task shader and a fragment shader, no mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02097
+    the layer: VUID-VkGraphicsPipelineCreateInfo-stage-02096
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    exception 0x0000000B inside vkCreateGraphicsPipelines; the fault in libvulkan_lvp.so
+    the process crashed with signal 11 (SIGSEGV, a segmentation fault)
+7. vertex input and input assembly state given:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+8. push constants read by the mesh shader, the range for VERTEX:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-layout-07987
+    the layer: VUID-vkCmdPushConstants-offset-01796
+    the layer: VUID-vkCmdPushConstants-offset-01795
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer's errors in all: 3
+9. the same, the range for MESH:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+10. a mesh, a task and a compute shader, each compiled for Vulkan 1.3 and 1.2:
+    mesh: 1.3 LocalSizeId; 1.2 LocalSize
+    task: 1.3 LocalSizeId; 1.2 LocalSize
+    compute: 1.3 LocalSize; 1.2 LocalSize
+11. compiled for 1.3, on a device made without maintenance4:
+    the layer: VUID-RuntimeSpirv-LocalSizeId-06434
+    vkCreateShaderModule, three times: the layer said something
+    vkCreateGraphicsPipelines:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+12. compiled for 1.2, on a device made without maintenance4:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+13. max_vertices 257, past maxMeshOutputVertices:
+    the compiler:
+      'max_vertices' : too large, must be less than gl_MaxMeshOutputVerticesEXT
+14. max_vertices 256 (4 written), each vertex with 31 vec4s more: over 128 KB, past maxMeshOutputMemorySize:
+    by the specification's formula, its own outputs alone, before gl_Position:
+      max_vertices 256 x 32 locations x 4 scalars x 4 bytes = 131072 bytes
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+15. a launch of 65537 x 1, past maxMeshWorkGroupCount:
+    the layer: VUID-vkCmdDrawMeshTasksEXT-TaskEXT-07326
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572

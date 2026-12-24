@@ -47,7 +47,7 @@ for t in ('checks.png', 'checks-256x4.png'):
     print('    column 0, run lengths: ' + runs([im.getpixel((0, y)) for y in range(h)]))
 
 W = D / 'course'; W.mkdir()
-shutil.copy(C / 'shadertool.bat', W)
+shutil.copy(C / ('shadertool.bat' if sys.platform == 'win32' else 'shadertool.sh'), W)
 for d in ('shadertool', 'shader-specs'):
     subprocess.run(['cmd', '/c', 'mklink', '/J', str(W / d), str(C / d)], capture_output=True, check=True)
 HIDDEN = subprocess.STARTUPINFO()
@@ -59,7 +59,9 @@ COMMANDS = ['shadertool.bat --file yours.frag --check shader-specs/lesson29.spec
 def typed():
     """Step 13's two lines typed into a command prompt in W, each followed by its exit code"""
     for c in COMMANDS:
-        r = subprocess.run(['cmd', '/q'], input=c + '\necho   exit code %errorlevel%\nexit\n', cwd=W, capture_output=True,
+        prompt = (['cmd', '/q'], c + '\necho   exit code %errorlevel%\nexit\n') if sys.platform == 'win32' else (
+            ['bash'], c.replace('shadertool.bat', './shadertool.sh') + '\necho "  exit code $?"\n')
+        r = subprocess.run(prompt[0], input=prompt[1], cwd=W, capture_output=True,
                            text=True, encoding='utf-8', errors='replace', env=ENV, startupinfo=HIDDEN,
                            creationflags=subprocess.CREATE_NEW_CONSOLE)
         print(f'> {c}')
@@ -91,5 +93,5 @@ cut = a.index('uniform sampler2D u_tex;\n') + len('uniform sampler2D u_tex;\n')
 print(f"  push-constant blocks in yours.frag: {(W / 'yours.frag').read_text().count('layout(push_constant) uniform PC')}")
 typed()
 for d in ('shadertool', 'shader-specs'):           # remove the junctions only, never what they point at
-    (W / d).rmdir()
+    (W / d).unlink() if (W / d).is_symlink() else (W / d).rmdir()
 shutil.rmtree(D)

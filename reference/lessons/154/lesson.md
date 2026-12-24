@@ -198,8 +198,8 @@ here shows in one of three ways:
 
 - **Stage 3** stops: the compiled shader lacks an instruction the spec looks for (runs a08, a24, b13 and b14).
 - **Stage 4** stops: the validation layer reported an error, or the app ended with a code other than 0 (runs a15, a16,
-  a18, a21, b12 and b17).
-- **Stage 5** fails some of the picture's checks, and names them (every other run but one).
+  a18, a21, {os||b06, }b12 and b17).
+- **Stage 5** fails some of the picture's checks, and names them ({os|every other run but one|every other run}).
 
 One run, a03, App A with its shadow rays started at the point itself:
 
@@ -216,21 +216,23 @@ Every topic's checks fail for its own mistakes:
 - Lesson 66's for a17 and a23 in the picture, with a15, a16 and a18 stopped at stage 4;
 - Lesson 80's for a19 and a20, with a21 stopped at stage 4;
 - Lesson 90's for b01 to b03 and b13 to b15;
-- Lesson 112's for b04, b05 and b16;
+- Lesson 112's for b04, b05 and b16{os||, with b06 stopped at stage 4};
 - Lesson 102's for b07 to b10.
 
-And every one of the 40 checks, the 21 of App A and the 19 of App B, fails in at least one of these runs. Run b17 is
+And {os|every one of the 40 checks, the 21 of App A and the 19 of App B, fails in at least one of these runs|39 of the 40 checks, the 21 of App A and the 19 of App B, fail in at least one of these runs. The other, "The shadows: the floor in the sun has the sun's cosine", fails only in the Windows recording, for a03}. Run b17 is
 not a mistake in a topic: it is why Step 15 declares an option that Step 17 uses.
 @end
 
-One passes:
+{os|One passes:|One is caught by the layer alone:}
 
 - **b06**, no barrier after the count is set to 0: the count is set by `vkCmdFillBuffer`, a transfer, and read and
-  written by the task shader's `atomicAdd`. Nothing in Vulkan orders the two without a dependency. But the layer,
+  written by the task shader's `atomicAdd`. Nothing in Vulkan orders the two without a dependency. {os|But the layer,
   1.4.357 with the framework's settings, reported nothing, and nothing the run printed shows a fault. The rule stays,
-  checked only by reading it.
+  checked only by reading it.|The layer,
+  1.4.370, reports a `WRITE_AFTER_WRITE` hazard at `vkCmdDrawMeshTasksEXT`, three in the run, and stage 4 stops. The
+  Windows recording's layer, 1.4.357, reported nothing, and all 17 picture checks passed.}
 
-a15, a16, a18 and b12 change no region check's value (the values under each of them in `renders/appvariants.out` are the
+a15, a16, a18{os||, b06} and b12 change no region check's value (the values under each of them in `renders/appvariants.out` are the
 [[reference]]'s): lavapipe runs the passes in order and keeps an image's bytes whatever its layout. What stops them is
 the validation layer. With the framework's messenger a report does not stop the call it is about. The layer reports
 and the run goes on to its end. The framework counts the reports ("The validation layer reported 9 error(s)", run a15)
@@ -251,7 +253,7 @@ changes App A, b.. App B.
 |---|---|---|---|---|
 | a01 | 154 | the G-[[buffer]] drawn without the depth test | stage 5, 18 of 19 | the tall box's back face over its front |
 | a02 | 154 | no shadow ray: the sun seen from every point that faces it | stage 5, 17 of 19 | the tall box's shadow gone |
-| a03 | 129 | the shadow ray from the point itself, not `OffsetRayOrigin` | stage 5, 16 of 19 | the open floor speckled, spread 0.2980 |
+| a03 | 129 | the shadow ray from the point itself, not `OffsetRayOrigin` | stage 5, {os|16|17} of 19 | the open floor speckled, spread {os|0.2980|0.2840} |
 | a04 | 154 | a bounce ray brings back the sunlight on what it hit, not times its albedo | stage 5, 13 of 19 | no red beside the red wall; the bounce too bright, 0.5049 |
 | a05 | 139 | the same random numbers in every pixel | stage 5, 13 of 19 | the bounce an even colour, spread 0.0000 |
 | a06 | 154 | the sun counted at a bounce ray's hit without its shadow ray | stage 5, 17 of 19 | the white wall in the shadow 0.5216, not 0.2976 |
@@ -280,7 +282,7 @@ changes App A, b.. App B.
 | b03 | 90 | the task shader tests the patch's middle alone | stage 5, 15 of 17 | patches 27 and 22, whose middles are outside the [[view]], missing (red) |
 | b04 | 112 | the check asks whether a patch is in the list, not how many times | stage 5, 16 of 17 | patch 22 kept twice not found |
 | b05 | 112 | the list's count never set back to 0 | stage 5, 14 of 17 | patches 0, 27 and 35 found kept twice: frame 0's list still in it |
-| b06 | 112 | no barrier between setting the count to 0 and the task shader | passes, 17 of 17 | the layer said nothing |
+| b06 | 112 | no barrier between setting the count to 0 and the task shader | {os|passes, 17 of 17|stage 4} | {os|the layer said nothing|`WRITE_AFTER_WRITE` hazards at the task shader's writes} |
 | b07 | 102 | the rates without the edge test | stage 5, 16 of 17 | the walls' corner shaded 2 by 2 |
 | b08 | 102 | the emulation reads the width and the height swapped | stage 5, 16 of 17 | 2 by 1 shaded as 1 by 2 |
 | b09 | 102 | the emulation shades every pixel at its own centre | stage 5, 14 of 17 | the far wall keeps its grain |
@@ -685,7 +687,7 @@ the sunlight, and the compose reads the sunlight too: the log says `the graph re
 
 @byhand
 Q: The shadow ray started at the point itself, not at `OffsetRayOrigin`?
-A: The open floor is speckled with false shadow. "The shadows: no speckles on the open floor" fails, a spread of 0.2980 where at most 0.0020 is let through, 16 of 19 (run a03, shown in Step 6).
+A: The open floor is speckled with false shadow. "The shadows: no speckles on the open floor" fails, a spread of {os|0.2980|0.2840} where at most 0.0020 is let through, {os|16|17} of 19 (run a03, shown in Step 6).
 Q: No shadow ray: the cosine alone?
 A: The tall box's shadow is gone: "The shadows: the tall box's shadow on the floor" reads 152 there, the sunlit floor's byte, 17 of 19 (run a02).
 Q: How many image barriers does the graph record now?
@@ -1259,7 +1261,7 @@ A: Frame 1's list still holds frame 0's entries. Two frames ask for 68 slots, an
 Q: The check never asks whether a patch the reference keeps is missing?
 A: Patch 41, left out, is shown as kept: 16 of 17 (run b16).
 Q: No barrier between the fill and the task shader?
-A: Every check passes, and the layer says nothing (run b06, Step 6). Vulkan orders a transfer and a later shader access only with a dependency: the rule is checked only by reading it.
+A: {os|Every check passes, and the layer says nothing (run b06, Step 6). Vulkan orders a transfer and a later shader access only with a dependency: the rule is checked only by reading it.|Stage 4: the layer reports a `WRITE_AFTER_WRITE` hazard, the task shader writing the list that `vkCmdFillBuffer` wrote (run b06, Step 6). Vulkan orders a transfer and a later shader access only with a dependency. The Windows recording's layer, 1.4.357, said nothing.}
 Q: The band left out: culled when the margin is below 0, kept otherwise?
 A: Nothing changes in this picture, since no patch lies in a band. On another camera a patch could, and the check would then call a right decision a fault. Checked only by reading.
 Q: A band of 5 u?

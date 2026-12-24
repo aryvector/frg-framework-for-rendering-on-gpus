@@ -135,8 +135,9 @@ The command buffer of Step 2 submitted twice, with the event not reset; then wit
 
 @terminal renders/make.out 35-44
 
-Both ran, and the layer said nothing. An event is one flag: left set, the second run's wait can find it set by the
-first run and wait for nothing. Nothing here showed it. The specification (Vulkan-Docs 1.4.357, `vkCmdSetEvent2`):
+{os|Both ran, and the layer said nothing. An event|Both ran. With the event not reset, the layer reported a read-after-write hazard in the second run (line 37); with the
+reset, nothing. An event} is one flag: left set, the second run's wait can find it set by the
+first run and wait for nothing. {os|Nothing here showed it.|The copy came out right all the same: only the layer showed it.} The specification (Vulkan-Docs 1.4.357, `vkCmdSetEvent2`):
 "If event is already in the signaled state when vkCmdSetEvent2 is executed on the device, then vkCmdSetEvent2 has no
 effect, no event signal operation occurs, and no dependency is generated." A reset at the end makes each run start
 unset.

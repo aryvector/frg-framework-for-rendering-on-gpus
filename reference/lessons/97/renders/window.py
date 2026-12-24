@@ -191,7 +191,7 @@ out = g6
 sys.stdout.write(sed(out, [(None, None, 's', ('^[ \\t\\n\\r\\f\\v]*', '', False, False)), (None, None, 's', ('  *', ' ', True, False))]))
 st = 0
 st, out = run(['vulkaninfo'], err='null')
-g7 = grep(out, 'standardSampleLocations|sampledImageIntegerSampleCounts|framebufferIntegerColorSampleCounts', after=2)
+g7 = grep(out, 'standardSampleLocations|sampledImageIntegerSampleCounts|framebufferIntegerColorSampleCounts', after=3)
 out = g7
 g8 = grep(out, 'standardSampleLocations|IntegerSampleCounts|IntegerColorSampleCounts|SAMPLE_COUNT')
 out = g8

@@ -501,8 +501,9 @@ the validation layer; elsewhere it is skipped, and says why.
 @details Deeper: how the tests themselves were tested
 `renders/mutations.py` makes 46 small changes to the [[reference]] engine's code for this lesson, each breaking one rule
 of one step, and `renders/mutations.out` says which test caught each. The run counts 23 tests: these 19 and the 4
-every run includes. 45 changes were caught. The one left, a `ReadScope` defined without `noexcept`, does not build:
-cl's error C2382 holds that rule (Step 8).
+every run includes. 45 changes were caught. The one left, a `ReadScope` defined without `noexcept`, {os|does not build:
+cl's error C2382 holds that rule (Step 8).|passes every test:
+GCC builds it with a warning (clang refuses it).}
 @end
 
 @box At work

@@ -108,8 +108,8 @@ run. The program's messenger listens for errors only and returns `VK_FALSE`, so 
 |---|---|---|
 | no depth test | 12,847 valid, 0 disoccluded | the hidden floor grey, 4 x its error 0.29: a ghost of the box |
 | projected with frame 1's eye | 1,966 valid, 14,418 disoccluded | nearly everything black |
-| an absolute depth tolerance, 0.000001 | 8 valid | the floor black |
-| the old position truncated, not rounded | 10,564 valid, 2,347 disoccluded, 3,473 off-screen | the floor speckled black |
+| an absolute depth tolerance, 0.000001 | {os|8|7} valid | the floor black |
+| the old position truncated, not rounded | {os|10,564 valid, 2,347 disoccluded|10,349 valid, 2,562 disoccluded}, 3,473 off-screen | the floor speckled black |
 
 @figure rounding
 
@@ -124,10 +124,10 @@ run. The program's messenger listens for errors only and returns `VK_FALSE`, so 
 
 @details Deeper: the truncated run, pixel by pixel
 The shader run again with each pixel marked where the pixel fetched was not the nearest (the second block above):
-7,826 pixels. 6,465 were a column off, where the fraction across was a half or more. 3,041 were a row off, which looks
+{os|7,826|8,065} pixels. 6,465 were a column off, where the fraction across was a half or more. {os|3,041|3,223} were a row off, which looks
 odd, since the camera only slid sideways and every point stays on its own row. In exact arithmetic its row in frame 0
 is a whole number. In floating point it came out a hair below it often enough, which `int()` drops to the row above.
-Of the 7,826, 5,620 still passed the 1% test, the neighbour's distance being close enough, and 2,206 did not:
+Of the {os|7,826, 5,620|8,065, 5,649} still passed the 1% test, the neighbour's distance being close enough, and {os|2,206|2,416} did not:
 the speckles. And 64 points just past an edge of frame 0, off the image when rounded, landed on it. The run counts
 only the 64; the two reasons are arithmetic. Between -1 and -0.5, `int()` rounds towards 0, not down, and gives
 pixel 0. Between 127.5 and 128, the half is not added, and it gives pixel 127. That is why off-screen fell from 3,537
@@ -864,7 +864,7 @@ for now, `(s, 1)` in each panel.
 Q: The four numbers this pixel draws?
 A: 0.469 and 0.542, for the sun's unit vector; then 0.175 and 0.265, for the sky's. The README's order: the sun's first.
 Q: The depth store left until Step 18, where the right panel first reads it?
-A: Steps 15 to 17 then stop at stage 4: the layer, 1.4.357, reports a `WRITE_AFTER_WRITE` hazard: the compute shader writes an image view that a layout transition wrote before (`renders/no-store.out`). The message names the view by its handle only, so which image it is was not measured. In the same run Step 18, where the store comes back, passes all five stages.
+A: {os|Steps 15 to 17 then stop at stage 4: the layer, 1.4.357, reports a `WRITE_AFTER_WRITE` hazard: the compute shader writes an image view that a layout transition wrote before (`renders/no-store.out`). The message names the view by its handle only, so which image it is was not measured.|Here nothing shows it: Steps 15 to 17 reach stage 5 with 3, 3 and 6 of 7, the counts they have with the store (`renders/no-store.out`). In the Windows recording they stop at stage 4: the layer there, 1.4.357, reports a `WRITE_AFTER_WRITE` hazard, the compute shader writing an image view that a layout transition wrote before.} In the same run Step 18, where the store comes back, passes all five stages.
 Q: Why do the depth images hold one panel and the averages three?
 A: Every panel sees the same scene through the same camera, so one depth serves all three; each panel's average is its own.
 

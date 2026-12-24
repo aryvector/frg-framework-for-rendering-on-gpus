@@ -6,7 +6,8 @@
   and the reversed-edges variant's picture against the answer's (Step 9).
 Measured on Windows 11, Vulkan SDK 1.4.357, Mesa's lavapipe. Maintainers only (reads ../shaders and frgtools):
     python3 checks.py COURSE > checks.out"""
-import ctypes, re, subprocess, sys, tempfile, winreg
+import ctypes, os, re, subprocess, sys, tempfile
+if os.name == 'nt': import winreg
 from pathlib import Path
 from PIL import Image, ImageChops
 from wintools import bat_env
@@ -31,12 +32,19 @@ with tempfile.TemporaryDirectory() as w:
             if line.startswith(('device  ', 'subgroup size')):
                 print(f'  {tag}  {line}')
 
-    k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0')
-    print('the CPU:', winreg.QueryValueEx(k, 'ProcessorNameString')[0].strip())
-    present = ctypes.windll.kernel32.IsProcessorFeaturePresent
-    print('vector instruction sets Windows reports (IsProcessorFeaturePresent):')
-    print('  ' + ', '.join(f'{name} {"yes" if present(pf) else "no"}'
-                           for name, pf in (('AVX', 39), ('AVX2', 40), ('AVX-512F', 41))))
+    if os.name == 'nt':
+        k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'HARDWARE\DESCRIPTION\System\CentralProcessor\0')
+        print('the CPU:', winreg.QueryValueEx(k, 'ProcessorNameString')[0].strip())
+        present = ctypes.windll.kernel32.IsProcessorFeaturePresent
+        print('vector instruction sets Windows reports (IsProcessorFeaturePresent):')
+        print('  ' + ', '.join(f'{name} {"yes" if present(pf) else "no"}'
+                               for name, pf in (('AVX', 39), ('AVX2', 40), ('AVX-512F', 41))))
+    else:
+        cpu = Path('/proc/cpuinfo').read_text()
+        print('the CPU:', re.search(r'model name\s*: (.*)', cpu)[1].strip())
+        flags = re.search(r'flags\s*: (.*)', cpu)[1].split()
+        print('vector instruction sets Linux reports (/proc/cpuinfo):')
+        print('  ' + ', '.join(f'{name} {"yes" if f in flags else "no"}' for name, f in (('AVX', 'avx'), ('AVX2', 'avx2'), ('AVX-512F', 'avx512f'))))
 
     print('a ternary with a computation on one side (x < 0.5 ? red : blue * 0.5):')
     src = (R / 'ternary.frag').read_text()

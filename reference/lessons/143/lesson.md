@@ -257,7 +257,7 @@ Two of them, as `RunApps` captured them:
 
 @image 143-a16-glass-weighed.png,143-b02-tir-ends.png Left: App A with a light met through the glass weighed as if met from the floor (run a16): the caustic dims. Right: App B with every path ended at total internal [[reflection]] (run b02): everything past the window's edge is black, and the upper half of the walls with it, since it was the mirror.
 
-Five changes pass every check, each for a reason said where its code is written:
+{os|Five|Six} changes pass every check, each for a reason said where its code is written:
 
 - a path ended at total internal [[reflection]] in App A (a05);
 - a refracted ray started on the near side of the glass (a06);
@@ -265,7 +265,7 @@ Five changes pass every check, each for a reason said where its code is written:
 - Schlick's F in place of the exact one in App B (b06);
 - the roulette with no sure bounces (b19).
 
-The By-hand answers name the runs; the tables have all of them.
+{os||The sixth is the normal written for every report (b20), which fails two checks in the Windows recording. }The By-hand answers name the runs; the tables have all of them.
 
 @details Deeper: every run, by lesson
 The lesson is the one that taught the method the mistake is made in: this lesson's (143), or an older one the apps
@@ -317,7 +317,7 @@ ball's lower half), "the top" (the white ball's top edge) and "the floor".
 | b17 | 142 | the roulette: the path ended when the number is below the chance | stage 5, 5 of 7 | the mirror 0.1995, the floor 0.1658 |
 | b18 | 142 | no roulette: every path stopped after its three sure bounces | stage 5, 3 of 7 | the mirror 0.1202, the ball 0.1907, the top 0.3160, the floor 0.0791 |
 | b19 | 142 | the roulette from the first bounce, with no sure bounces | passes, 7 of 7 | the floor 0.1320 |
-| b20 | 143 | the normal written for every report, also for one the ray's range refuses | stage 5, 5 of 7 | the ball 0.1686, the top 0.2997 |
+| b20 | 143 | the normal written for every report, also for one the ray's range refuses | {os|stage 5, 5 of 7|passes, 7 of 7} | the ball {os|0.1686|0.2477}, the top {os|0.2997|0.3483} |
 @end
 
 # Part 2 · Where the code goes
@@ -933,9 +933,9 @@ extension (GLSL_EXT_ray_tracing, revision 25) says a distance that "falls outsid
 rejected. So if the ball's 2.83 is reported first, the wall's 7.00 is refused, and the closest-hit shader must read
 the ball's normal. Vulkan 1.4.357 says a reported candidate "includes the values stored in variables with the
 HitAttributeKHR storage class at the time OpReportIntersectionKHR is executed" (Ray Traversal, "AABB Intersection
-Candidates"): the normal as it stood at that report. On lavapipe (Mesa 25.2.8) that is not what the closest-hit shader
+Candidates"): the normal as it stood at that report. On {os|lavapipe (Mesa 25.2.8)|the Windows recording's lavapipe (Mesa 25.2.8)} that is not what the closest-hit shader
 got: a normal written for a candidate that was refused, or never reported, reached it (the runs are in the By-hand
-answers). So the shader returns before it writes the normal unless `t` is inside the range. Written as
+answers). {os||The lavapipe here (Mesa 26.3.3) gave it the right normal without a guard; the guard makes both right. }So the shader returns before it writes the normal unless `t` is inside the range. Written as
 `!(t >= gl_RayTminEXT && t <= gl_RayTmaxEXT)`, the test refuses a NaN too.
 
 **The table** is Lesson 122's ([Lesson 122](lesson:122#step-12), Step 12): three regions of one record each. With
@@ -980,7 +980,7 @@ A: 3.77 for the trace's ray, not 2.83: the point is on the ball's far side, and 
 Q: A ball's normal not divided by the radius?
 A: Half as long as it should be on the white ball, so every bounce from a ball goes wrong: the ball 0.2364, its top edge 0.2792 (run b10).
 Q: The normal written before the range is tested?
-A: On lavapipe the white ball reads 0.1686 where 0.2477 belongs, and its top edge 0.2997 (run b20). Two more runs differ in one write (`renders/attribute.out`): a ball behind the ray never reported but its normal still written, 0.1686; neither reported nor written, 0.2476. One write for a candidate that does not count is enough. The one picture from a hardware GPU is in Step 19.
+A: {os|On lavapipe the white ball reads 0.1686 where 0.2477 belongs, and its top edge 0.2997 (run b20). Two more runs differ in one write (`renders/attribute.out`): a ball behind the ray never reported but its normal still written, 0.1686; neither reported nor written, 0.2476. One write for a candidate that does not count is enough.|Here nothing shows: the white ball reads 0.2477, as it should, and every check passes, 7 of 7 (run b20). In the Windows recording, with an older lavapipe, it read 0.1686, and its top edge 0.2997 where 0.3483 belongs, 5 of 7. There a normal written for a ball behind the ray, never reported, was enough to spoil it (`renders/attribute.out`).} The one picture from a hardware GPU is in Step 19.
 Q: Binding 2 without the intersection stage?
 A: Not run here. Lesson 122 measured a stage left out of its binding 2: the layer reported `VUID-VkRayTracingPipelineCreateInfoKHR-layout-07988` and stage 4 failed ([Lesson 122](lesson:122#step-12), Step 12, its run a10).
 Q: A GPU whose base alignment is 64, the handle as here?

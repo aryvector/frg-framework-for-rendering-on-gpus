@@ -177,12 +177,12 @@ Vulkan's minimums; the course's GPU:
 | Limit | Every device (Vulkan 1.0) | Every Vulkan 1.4 device | The course's GPU |
 |---|---|---|---|
 | `maxBoundDescriptorSets` | 4 | 7 | 8 |
-| `maxPerStageDescriptorUniformBuffers` | 12 | 15 | 1,000,000 |
-| `maxPerStageDescriptorStorageBuffers` | 4 | 4 | 1,000,000 |
-| `maxPerStageDescriptorSampledImages` | 16 | 16 | 1,000,000 |
-| `maxPerStageDescriptorSamplers` | 16 | 16 | 1,000,000 |
-| `maxPerStageDescriptorStorageImages` | 4 | 4 | 1,000,000 |
-| `maxPerStageResources` | 128 | 200 | 1,000,000 |
+| `maxPerStageDescriptorUniformBuffers` | 12 | 15 | {os|1,000,000|1,015,808} |
+| `maxPerStageDescriptorStorageBuffers` | 4 | 4 | {os|1,000,000|1,015,808} |
+| `maxPerStageDescriptorSampledImages` | 16 | 16 | {os|1,000,000|1,015,808} |
+| `maxPerStageDescriptorSamplers` | 16 | 16 | {os|1,000,000|1,015,808} |
+| `maxPerStageDescriptorStorageImages` | 4 | 4 | {os|1,000,000|1,015,808} |
+| `maxPerStageResources` | 128 | 200 | {os|1,000,000|1,015,808} |
 | `maxPushConstantsSize` | 128 | 256 | 256 |
 
 The course's GPU runs on the CPU, and its limits are a program's. A renderer that must run everywhere plans for the

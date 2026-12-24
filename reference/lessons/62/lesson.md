@@ -123,12 +123,16 @@ The second level reads totals that other subgroups wrote, so a [[barrier]] goes 
 
 @terminal renders/make.out 12-16
 
-Groups 0 and 2 came out 128 and 2599693500, where 127 and 129 belong. The four lines under the sums are what each
-group's place 0 read, `totals[0]` to `totals[7]`. `totals[0]` is always its own subgroup's sum: 15 for group 0, written
+{os|Groups 0 and 2 came out 128 and 2599693500, where 127 and 129 belong.|Groups 1 and 2 came out 129 and 127, where 128 and 129 belong.} The four lines under the sums are what each
+group's place 0 read, `totals[0]` to `totals[7]`. `totals[0]` is always its own subgroup's sum: {os|15 for group 0, written
 by its own subgroup. The other seven were not group 0's: they are the totals group 2's subgroups write. Group 2 read
 numbers no subgroup writes, 397 and 3729875496 among them: whatever that memory held ([Lesson 57](lesson:57#step-5),
-Step 5). So here the first subgroup read before the other subgroups of its group had written. Groups 1 and 3 read the
-right numbers, and nothing says whose they were. This is a race: another run may read other numbers. With the
+Step 5).|17 for group 1, written
+by its own subgroup. The other seven were not group 1's: they are the totals group 0's subgroups write, and group 3's,
+which are the same numbers. Group 2's other seven are the totals group 1's subgroups write. Each read whatever that
+memory held ([Lesson 57](lesson:57#step-5), Step 5).} So here the first subgroup read before the other subgroups of its group had written. {os|Groups 1 and 3 read the
+right numbers|Groups 0 and 3 read the
+right numbers}, and nothing says whose they were. This is a race: another run may read other numbers. With the
 [[barrier]], every total is written before any is read.
 
 App A finds each tile's brightest star twice, with subgroups and with Lesson 58's tree. The [[barriers]] each lane

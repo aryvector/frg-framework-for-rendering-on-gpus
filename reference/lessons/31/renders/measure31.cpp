@@ -5,7 +5,13 @@
 // and a sampler written over an immutable one.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>   // AddVectoredExceptionHandler, GetModuleHandleExA: where a run died
+#else
+#include <dlfcn.h>
+#include <signal.h>
+#include <ucontext.h>
+#endif
 #include "TestSupport.hpp"
 #include "GpuKit.hpp"
 #include "RawCompute.hpp"
@@ -390,6 +396,23 @@ TEST_CASE("Lesson 31 measurements")
 // (both this program's messenger and the kit's say so); without it, neither messenger stops it.
 // An access violation names the module (the .dll or .exe) whose instruction faulted, before the test framework reports
 // the crash: this is how make.py says where a run died.
+#ifndef _WIN32
+static struct sigaction gBefore;   // the test framework's own handler, which reports the crash
+static void NameTheFault(int, siginfo_t*, void* context)
+{
+#if defined(__x86_64__)
+    void* at = reinterpret_cast<void*>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]);
+#else
+    void* at = reinterpret_cast<void*>(static_cast<ucontext_t*>(context)->uc_mcontext.pc);
+#endif
+    Dl_info module{};
+    const char* path = dladdr(at, &module) && module.dli_fname ? module.dli_fname : "a module the system did not name";
+    const char* slash = std::strrchr(path, '/');
+    std::printf("  access violation, in %s\n", slash ? slash + 1 : path);
+    std::fflush(stdout);
+    sigaction(SIGSEGV, &gBefore, nullptr);   // the instruction runs again and the framework reports the crash
+}
+#else
 static LONG CALLBACK NameTheFault(EXCEPTION_POINTERS* e)
 {
     if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) return EXCEPTION_CONTINUE_SEARCH;
@@ -403,13 +426,21 @@ static LONG CALLBACK NameTheFault(EXCEPTION_POINTERS* e)
     std::fflush(stdout);
     return EXCEPTION_CONTINUE_SEARCH;   // the test framework then reports the crash, and the process ends
 }
+#endif
 static void WriteInto(const std::vector<VkDescriptorSetLayoutBinding>& bindings, uint32_t binding, const char* title,
                       bool stop = true, uint32_t count = 1u)
 {
     FRG_REQUIRE_GPU();
     auto kit = FRG::Test::MakeKit();
+#ifdef _WIN32
     static const PVOID handler = AddVectoredExceptionHandler(1u, NameTheFault);
     (void)handler;
+#else
+    struct sigaction name{};
+    name.sa_sigaction = NameTheFault;
+    name.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &name, &gBefore);
+#endif
     gPrintNow = true;
     gStop = stop;
     // Let through: the tests' own messenger (GpuDevice.hpp's StopReportedCalls, in every kit) stops every call the layer

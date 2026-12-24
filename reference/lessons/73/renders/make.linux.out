@@ -1,0 +1,81 @@
+1. the device:
+    llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363
+    features: sparseBinding 1, sparseResidencyImage2D 1,
+              sparseResidencyAliased 1, shaderResourceResidency 1
+    properties: residencyStandard2DBlockShape 1, residencyAlignedMipSize 0,
+                residencyNonResidentStrict 0
+    sparseAddressSpaceSize 2147483648 bytes
+    queue families: 1; family 0 can bind sparse memory: yes
+2. the tile of each format, as a 2D sampled image:
+    R8_UNORM              tile 256 x 256 texels; flags none
+    R8G8_UNORM            tile 256 x 128 texels; flags none
+    R8G8B8A8_UNORM        tile 128 x 128 texels; flags none
+    R16G16B16A16_SFLOAT   tile 128 x 64 texels; flags none
+    R32G32B32A32_SFLOAT   tile 64 x 64 texels; flags none
+3. a sparse 1000 x 600 R8G8B8A8_UNORM image, 10 levels:
+    memory: 4128768 bytes, alignment 65536
+    sparse requirements: 1; tile 128 x 128; flags none
+    mip tail: from level 10, 0 bytes at resource offset 0
+    level 0: 1000 x 600  8 x 5 tiles
+    level 1:  500 x 300  4 x 3 tiles
+    level 2:  250 x 150  2 x 2 tiles
+    level 3:  125 x 75   1 x 1 tiles
+    level 4:   62 x 37   1 x 1 tiles
+    level 5:   31 x 18   1 x 1 tiles
+    level 6:   15 x 9    1 x 1 tiles
+    level 7:    7 x 4    1 x 1 tiles
+    level 8:    3 x 2    1 x 1 tiles
+    level 9:    1 x 1    1 x 1 tiles
+    63 tiles x 65536 bytes + the tail's 0 = 4128768 bytes
+4. two tiles of level 0 bound; a shader reads each tile's centre:
+    bound tile (0, 0), and tile (7, 4) as 104 x 88: VK_SUCCESS
+    filled: tile (0, 0) red, tile (7, 4) green, tile (1, 0), not bound, blue
+    level 0, tile row 0: R+ B- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 1: 0- 0- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 2: 0- 0- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 3: 0- 0- 0- 0- 0- 0- 0- 0-
+    level 0, tile row 4: 0- 0- 0- 0- 0- 0- 0- G+
+    texel (0, 0) of levels 1 to 9, resident or not: 1- 2- 3- 4- 5- 6- 7- 8- 9-
+    tiles not resident that read as anything but 0: 1
+    the layer: nothing
+5. a tile bound, then unbound:
+    tile (0, 0) bound, then bound to VK_NULL_HANDLE: VK_SUCCESS
+    tile (0, 0) after: not resident
+    the layer: nothing
+6. two tiles on one page, the image made with SPARSE_ALIASED:
+    tiles (1, 0) and (2, 0) bound to the same page: VK_SUCCESS
+    tile (1, 0) filled blue; tile (1, 0) reads B, tile (2, 0) reads B
+    the layer: nothing
+7. the same, the image made without it:
+    tiles (1, 0) and (2, 0) bound to the same page: VK_SUCCESS
+    tile (1, 0) filled blue; tile (1, 0) reads B, tile (2, 0) reads B
+    the layer: nothing
+8. the same, the device made without sparseResidencyAliased:
+    tiles (1, 0) and (2, 0) bound to the same page: VK_SUCCESS
+    tile (1, 0) filled blue; tile (1, 0) reads B, tile (2, 0) reads B
+    the layer: nothing
+9. one batch each: seven break a rule, and one (9c) keeps to the rules:
+9a. memoryOffset 4096, not a multiple of the page:
+    the layer: VUID-VkSparseImageMemoryBind-memory-01105
+    vkQueueBindSparse: VK_SUCCESS
+9b. tile (8, 0), outside the image:
+    vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing
+9c. tile (7, 0), the edge, as a whole 128 x 128, which 01108 allows:
+    vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing
+9d. a tile at texel 64, not on a tile's corner:
+    the layer: VUID-VkSparseImageMemoryBind-offset-01107
+    vkQueueBindSparse: VK_SUCCESS
+9e. a tile 64 x 128, inside the image, not reaching its edge:
+    the layer: VUID-VkSparseImageMemoryBind-extent-01108
+    vkQueueBindSparse: VK_SUCCESS
+9f. a page that starts at the end of the memory, in memory of 1 page:
+    the layer: VUID-VkSparseMemoryBind-memoryOffset-01101
+    vkQueueBindSparse: VK_SUCCESS
+9g. a page that starts inside the memory and runs past its end:
+    memory of 1.5 pages, the page at 65536: vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing
+9h. tile (0, 0) bound twice in one batch, to two pages:
+    vkQueueBindSparse: VK_SUCCESS
+    the layer: nothing

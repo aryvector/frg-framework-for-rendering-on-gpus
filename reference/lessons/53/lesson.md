@@ -450,9 +450,12 @@ subject's own mean shader, on this GPU:
 
 The SPIR-V the GPU was given still holds both instructions (lines 2 and 3). Kept in 16 bits, a sum of 256 values
 (1063.387 here) would move in steps of 0.5 from 512 and of 1 from 1024. A sum of 65536 values (261961.144) cannot
-be held at all: the largest 16-bit float is 65504 (arithmetic). Yet the means came out with the same errors as the
+be held at all: the largest 16-bit float is 65504 (arithmetic). {os|Yet the means came out with the same errors as the
 correct ones: the round trip had no effect on them. Where it went was not looked into. A planted bug must be checked to
-change the result before it judges tests; this one was replaced.
+change the result before it judges tests; this one was replaced.|On Linux it shows: the three means of `halfmean.comp` are each further off than
+the bound, the last by 0.937 of its value. On Windows, with an older lavapipe, the same shader's means came out with
+the same errors as the correct ones: there the round trip had no effect, and where it went was not looked into. A
+planted bug must be checked to change the result before it judges tests; this one was replaced.}
 @end
 
 # Where this shows up next

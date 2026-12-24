@@ -1,0 +1,99 @@
+  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/mosaic.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 63a · Ballot, shuffle, clustered: a ballot mosaic
+
+  FAILED   A tile inside all three circles is white
+           pixel (264, 248) is rgb(0, 0, 0), expected rgb(255, 255, 255)
+           within 0
+
+           Why this matters
+             Tile (16, 15) lies inside all three circles: all 64 of its points
+             hit each, so each channel is 64 / 64, 255. One subgroup alone
+             counts at most its own 8 (32 of 255 here): only the sum over every
+             subgroup of the tile, through shared memory, reaches 64.
+
+           Hint
+             Add the counts of every subgroup of the tile, gl_NumSubgroups of
+             them, from the shared array, after the barrier.
+
+  FAILED   Each frame pushes its own circles: the red one has turned
+           pixel (472, 200) is rgb(0, 0, 0), expected rgb(159, 0, 0) within 1
+
+           Why this matters
+             The capture is frame 3, where the circles have turned 60 degrees:
+             the red circle's centre is (325, 216), and tile (29, 12) at its
+             right edge has 40 of 64 points inside it (159 of 255). Circles
+             worked out once, or pushed for another frame, leave this tile
+             black.
+
+           Hint
+             In ExecuteIteration, work out the three circles for frame.Index()
+             (spin x the index, plus 120 degrees for each circle) and
+             vkCmdPushConstants them into this frame's command buffer.
+
+  FAILED   The second circle reaches the shader whole
+           pixel (200, 472) is rgb(0, 0, 0), expected rgb(0, 179, 0) within 1
+
+           Why this matters
+             Tile (12, 29) is on the green circle's lower edge, centre (256,
+             336) in frame 3: 45 of its 64 points are inside (179 of 255). The
+             green circle is the second of the push block, 16 bytes in. This
+             check fails when the circles pushed are not this frame's
+             (measured: frame 0's circles in every frame). A C++ circle of 12
+             bytes, without its padding, stops earlier, at stage 4: the push
+             range is then 36 bytes, and the shader reads 44.
+
+           Hint
+             In ExecuteIteration, push CirclesFor(frame.Index()): this frame's
+             circles. Each circle is 16 bytes in C++ as in the shader (a
+             padding float after the radius), 48 bytes for the three.
+
+  FAILED   The third circle reaches the shader whole
+           pixel (40, 200) is rgb(0, 0, 0), expected rgb(0, 0, 159) within 1
+
+           Why this matters
+             Tile (2, 12) is on the blue circle's left edge, centre (187, 216)
+             in frame 3: 40 of its 64 points are inside (159 of 255). The third
+             circle starts 32 bytes into the push constants; like the second,
+             it is wrong here when the circles pushed are not this frame's.
+
+           Hint
+             The same as the second circle: this frame's circles, every circle
+             16 bytes, the push range 48 bytes from offset 0.
+
+  FAILED   Two circles counted in one tile
+           pixel (248, 88) is rgb(0, 0, 0), expected rgb(135, 0, 247) within
+           1
+
+           Why this matters
+             Tile (15, 5) is on the upper edges of the red and the blue circle:
+             34 of its points are in the red, 62 in the blue. Three ballots,
+             one for each circle, each counted on its own.
+
+           Hint
+             One ballot and one bit count for each circle; the three counts go
+             into the shared entry together.
+
+  FAILED   One hit in a tile is counted
+           pixel (392, 72) is rgb(0, 0, 0), expected rgb(4, 0, 0) within 1
+
+           Why this matters
+             Tile (24, 4) has exactly one point inside the red circle: one bit,
+             in one subgroup's mask, 1 of 64 (4 of 255). It is counted only if
+             that subgroup's count reaches every invocation of the tile.
+
+           Hint
+             Every invocation stores the tile's sum, not its own subgroup's
+             count.
+
+
+  0 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture is not what the assignment asked for. Details above.
+
