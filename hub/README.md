@@ -362,17 +362,19 @@ the uninstall.
 
 ## On Linux
 
-There is no installer: you build the program once and start it. You need Rust (rustup.rs) and WebKitGTK 4.1's
-development package: `webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-dev` on Ubuntu, `webkit2gtk4.1-devel` on Fedora. Built
-and tested on CachyOS only. From the repo folder:
+From the repo folder:
 
 ```
-cd hub/src-tauri
-cargo build --release
-target/release/frg-hub
+./install.sh
 ```
 
-It asks for the course folder on the first start, as on Windows. What differs:
+It builds the hub and installs it for you only, with no `sudo`: the program is `~/.local/bin/frg-hub`, and FRG Hub is in
+your app menu. The first time takes a few minutes, because it downloads the Rust libraries. It needs Rust (rustup.rs) and
+WebKitGTK 4.1; when one is missing, it stops and names it. Run it again after a `git pull` to update. Tested on CachyOS
+only.
+
+The first install sets this copy's `course` folder, so the hub does not ask for it. A folder you chose yourself stays.
+What differs from Windows:
 
 | | Windows | Linux |
 |---|---|---|
@@ -384,7 +386,8 @@ It asks for the course folder on the first start, as on Windows. What differs:
 | The window's address | `http://frg.localhost/` | `frg://localhost/` |
 | Window tests | the `e2e*.mjs` files | `node hub/tests/linux.mjs`, through WebKitWebDriver |
 
-To remove it, delete the program and those two folders. Your course folder, progress and projects stay.
+To remove it, run `./install.sh --uninstall`. Your course folder, progress and projects stay, and so do those two folders:
+delete them too if you want its settings gone.
 
 ## Known limits
 

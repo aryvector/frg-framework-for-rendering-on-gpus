@@ -176,8 +176,9 @@ vkCmdDispatch(cb, groups_.x, groups_.y, groups_.z);
    ```
    git clone https://github.com/aryvector/frg-framework-for-rendering-on-gpus.git
    ```
-3. **Install FRG Hub.** *On Linux* you build it yourself, or use `./OpenCourse.sh` instead
-   ([hub/README.md](hub/README.md)). *On Windows,* download `FRG.Hub_0.2.0_x64-setup.exe` from the
+3. **Install FRG Hub.** *On Linux,* run `./install.sh` in the folder you cloned. It builds the hub and adds it to your
+   app menu, with no `sudo`; if Rust or WebKitGTK is missing, it says how to install it. *On Windows,* download
+   `FRG.Hub_0.2.0_x64-setup.exe` from the
    [latest release](https://github.com/aryvector/frg-framework-for-rendering-on-gpus/releases) and run it. It
    installs for you only, with no administrator prompt. Windows may warn about an unknown publisher, because the setup
    program is not signed. When the hub asks you to "Choose your course folder", pick the `course` folder you cloned.
