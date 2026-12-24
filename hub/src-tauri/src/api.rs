@@ -342,6 +342,7 @@ pub fn hub_api(hub: &Hub, app: Option<&tauri::AppHandle>, method: &str, route: &
                 "fromCommandLine": hub.from_command_line,
                 "suggest": settings::suggest(),
                 "version": env!("CARGO_PKG_VERSION"),
+                "os": if cfg!(windows) { "Windows" } else { "Linux" },
                 "code": open::code_command().is_some(),
                 "run": runner::latest(),
                 "shaders": settings::shader_files(),
@@ -485,7 +486,7 @@ pub fn hub_api(hub: &Hub, app: Option<&tauri::AppHandle>, method: &str, route: &
             let path = picked.and_then(|p| p.into_path().ok());
             match path {
                 Some(p) if settings::network_or_device(&p.to_string_lossy()) || !p.is_dir() => {
-                    fail(400, "Choose a folder on a drive of this PC (a drive letter, not \\\\server).")
+                    fail(400, if cfg!(windows) { "Choose a folder on a drive of this PC (a drive letter, not \\\\server)." } else { "Choose a folder." })
                 }
                 Some(p) => {
                     *export::DEST.lock().unwrap() = Some(p.clone());

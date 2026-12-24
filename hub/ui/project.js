@@ -132,7 +132,7 @@
       p = v;
       document.title = p.name;
       $('name').textContent = p.name;
-      $('sub').innerHTML = (p.created ? 'Made ' + esc(dateText(p.created)) + ' · ' : '') + '<code>' + esc(p.folder.replace(/\//g, '\\')) + '</code>';
+      $('sub').innerHTML = (p.created ? 'Made ' + esc(dateText(p.created)) + ' · ' : '') + '<code>' + esc(window.FRGCmd(p.folder.replace(/\//g, '\\'))) + '</code>';
       $('actions').hidden = $('body').hidden = false;
       renderStatus();
       renderTodos();
@@ -140,7 +140,7 @@
       $('files').innerHTML = (p.files || []).map(function (f) {
         var short = f.split('/').slice(3).join('/');   // Projects/<name>/Source/...
         return '<li><a href="#" data-path="' + esc(f) + '">' + icon('file') + '<span><strong>' + esc(short) + '</strong></span></a></li>';
-      }).join('') || '<li class="fl-none">Source\\ is empty.</li>';
+      }).join('') || '<li class="fl-none">' + window.FRGCmd('Source\\') + ' is empty.</li>';
     }).catch(function () { $('sub').textContent = 'Could not read the project.'; });
   }
   load();

@@ -50,7 +50,9 @@ pub struct Hub {
     pub ui_dir: PathBuf,
 }
 
-pub const ORIGIN: &str = "http://frg.localhost";
+/// The address the web view gives this app's pages: WebView2 shows a custom scheme as http://<scheme>.localhost, WebKitGTK
+/// as <scheme>://localhost.
+pub const ORIGIN: &str = if cfg!(windows) { "http://frg.localhost" } else { "frg://localhost" };
 
 /// hub/ui on disk, read by a debug build (UI work needs no rebuild). A release build serves the copy built into the
 /// program (tauri.conf.json's frontendDist) and reads no folder.
@@ -62,10 +64,11 @@ fn ui_dir() -> PathBuf {
     }
 }
 
-/// The window shows the app's own address only (http://frg.localhost, no port): a link to another site never loads
+/// The window shows the app's own address only (ORIGIN, no port): a link to another site never loads
 /// inside it.
 fn app_address(url: &tauri::Url) -> bool {
-    (url.scheme() == "http" && url.host_str() == Some("frg.localhost") && url.port().is_none()) || url.as_str() == "about:blank"
+    let (scheme, host) = ORIGIN.split_once("://").unwrap_or_default();
+    (url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()) || url.as_str() == "about:blank"
 }
 
 fn arg_after(args: &[String], name: &str) -> Option<String> {
@@ -174,12 +177,13 @@ mod tests {
     #[test]
     fn the_window_shows_the_app_address_only() {
         let ok = |u: &str| super::app_address(&u.parse().unwrap());
-        assert!(ok("http://frg.localhost/hub/shell.html#/lessons/01.html"));
-        assert!(ok("http://FRG.localhost:80/x"));
+        assert!(ok(&format!("{}/hub/shell.html#/lessons/01.html", super::ORIGIN)));
+        assert!(cfg!(unix) || ok("http://FRG.localhost:80/x"));
         assert!(ok("about:blank"));
         for bad in [
             "http://frg.localhost:9/x", "https://frg.localhost/x", "http://frg.localhost.evil.example/", "https://example.com/",
-            "http://127.0.0.1:9/", "data:text/html,x", "javascript:1", "file:///C:/Windows/win.ini", "frg://localhost/x",
+            "http://127.0.0.1:9/", "data:text/html,x", "javascript:1", "file:///C:/Windows/win.ini", if cfg!(windows) { "frg://localhost/x" } else { "http://frg.localhost/x" },
+            "frg://localhost:9/x", "frg://localhost.evil.example/x",
         ] {
             assert!(!ok(bad), "{bad}");
         }

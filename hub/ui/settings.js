@@ -9,7 +9,7 @@
   fetch('/hub/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
     document.getElementById('course').textContent = s.course || '';
     document.getElementById('course').parentNode.title = s.course || '';
-    document.getElementById('about').textContent = 'FRG Hub ' + s.version + ' · Windows';
+    document.getElementById('about').textContent = 'FRG Hub ' + s.version + ' · ' + s.os;
     var code = document.getElementById('code');
     code.innerHTML = s.code
       ? '<svg class="ic ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5.5 12.5 4 4 9-9"/></svg><span>VS Code is found</span>'

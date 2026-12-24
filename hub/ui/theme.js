@@ -16,6 +16,19 @@
       return r.json().catch(function () { return { ok: r.ok }; });
     }).catch(function () { return { ok: false, error: 'FRG Hub did not answer.' }; });
   };
+  // The pages write the course's commands and folders as Windows has them. On Linux a script is its .sh twin, started from
+  // the course folder: frg\TestEngine.bat 1 is frg/TestEngine.sh 1, RunApps.bat 56a is ./RunApps.sh 56a.
+  window.FRGLinux = /Linux/.test(navigator.platform);
+  window.FRGCmd = function (s) {
+    if (!window.FRGLinux) return s;
+    return s.replace(/[\w.\\-]*\.bat\b/g, function (m) {
+      m = m.replace(/\.bat$/, '.sh');
+      return m.indexOf('\\') < 0 ? './' + m : m;
+    }).replace(/\\/g, '/');
+  };
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-cmd]').forEach(function (e) { e.textContent = window.FRGCmd(e.textContent); });
+  });
   window.FRGHubTheme = {
     apply: apply,
     set: function (t) {

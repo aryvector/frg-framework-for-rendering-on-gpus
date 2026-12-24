@@ -1,8 +1,12 @@
 // The runner: starts one course script at a time from a fixed table, and keeps its output for the panel to read.
 // Nothing outside the table is ever started from a page: POST run gives a kind, an id, a mode and maybe a file, each
 // checked here, and the command line is built from them. The scripts record their own results; the app never does.
+// On Windows the scripts are the course's .bat files, started by cmd.exe; on Linux its .sh files, started by sh.
 
 use std::io::Read;
+#[cfg(unix)]
+use std::os::unix::process::CommandExt;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -12,12 +16,30 @@ use std::time::{Duration, SystemTime};
 
 use crate::Workspace;
 
-pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const MAX_OUTPUT: usize = 8 << 20; // shortcut: output past 8 MiB is dropped; raise it if a real run ever gets near
 const CUT: &[u8] = b"\n... (the output is longer than 8 MB: the rest is not shown)\n";
 
 /// The shader file extensions shadertool takes (frgcourse.cpp's CheckCmd list).
 pub const SHADER_EXT: &[&str] = &["frag", "vert", "comp", "mesh", "task", "rgen", "rmiss", "rchit", "rahit", "rint", "rcall"];
+
+/// A course script as this system runs it from the course folder: "frg/TestEngine" is frg\TestEngine.bat on Windows and
+/// frg/TestEngine.sh on Linux; "RunApps" is RunApps.bat and ./RunApps.sh.
+pub fn script(name: &str) -> String {
+    if cfg!(windows) {
+        name.replace('/', "\\") + ".bat"
+    } else {
+        format!("{}{name}.sh", if name.contains('/') { "" } else { "./" })
+    }
+}
+
+/// `cmd` without the console window Windows would open for it, and with no input or output of the app's.
+pub(crate) fn quiet(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+}
 
 /// A lesson number: 1 to 3 digits, not 0. Leading zeros go (the scripts write the number again themselves).
 pub fn lesson(id: &str) -> Result<u32, String> {
@@ -45,7 +67,8 @@ pub(crate) fn numbered(id: &str, letters: &str, optional: bool) -> bool {
 /// command line), and no \\server or other path that starts with \ or / (safe_rel refuses those).
 pub fn shader_file(file: &str, course: &Path) -> Result<String, String> {
     let refused = || format!("\"{file}\" is not a shader file inside the course folder");
-    if file.contains(['"', '&', '|', '<', '>', '^', '%', '!']) || file.chars().any(char::is_control) {
+    // $ and ` mean something to sh inside "...", as % does to cmd.
+    if file.contains(['"', '&', '|', '<', '>', '^', '%', '!']) || file.chars().any(char::is_control) || (cfg!(unix) && file.contains(['$', '`'])) {
         return Err(refused());
     }
     // An absolute path (the file picker's) is compared as a real path: --course in other letter case, or through a junction.
@@ -80,16 +103,16 @@ pub fn command_line(kind: &str, id: &str, mode: &str, file: Option<&str>, course
                 "sanitize" => " sanitize",
                 _ => return bad_mode(),
             };
-            Ok(format!("frg\\TestEngine.bat {n}{word}"))
+            Ok(format!("{} {n}{word}", script("frg/TestEngine")))
         }
-        "engine-all" => none(id).and(none(mode)).map(|_| "frg\\TestEngine.bat".into()),
+        "engine-all" => none(id).and(none(mode)).map(|_| script("frg/TestEngine")),
         "app" => {
             if !numbered(id, "ab", true) {
                 return Err(format!("\"{id}\" is not an app, such as 56a"));
             }
             match mode {
-                "" => Ok(format!("RunApps.bat {id}")),
-                "window" => Ok(format!("RunApps.bat {id} window")),
+                "" => Ok(format!("{} {id}", script("RunApps"))),
+                "window" => Ok(format!("{} {id} window", script("RunApps"))),
                 _ => bad_mode(),
             }
         }
@@ -97,17 +120,17 @@ pub fn command_line(kind: &str, id: &str, mode: &str, file: Option<&str>, course
             if !numbered(id, "abcdefghijklmnopqrstuvwxyz", false) {
                 return Err(format!("\"{id}\" is not a fixit, such as 11a"));
             }
-            none(mode).map(|_| format!("FixIt.bat {id}"))
+            none(mode).map(|_| format!("{} {id}", script("FixIt")))
         }
         "judge" => {
             let n = lesson(id)?;
-            none(mode).map(|_| format!("JudgeTests.bat {n}"))
+            none(mode).map(|_| format!("{} {n}", script("JudgeTests")))
         }
         "shader" => {
             let n = lesson(id)?;
             none(mode)?;
             let f = shader_file(file.unwrap_or("yours.frag"), course)?;
-            Ok(format!("shadertool.bat --file \"{f}\" --check shader-specs/lesson{n:02}.spec --verbose"))
+            Ok(format!("{} --file \"{f}\" --check shader-specs/lesson{n:02}.spec --verbose", script("shadertool")))
         }
         // a project of yours, by its name (projects::valid_name: letters, digits, _ and - only, so cmd reads it as it is)
         "project" => {
@@ -115,19 +138,19 @@ pub fn command_line(kind: &str, id: &str, mode: &str, file: Option<&str>, course
                 return Err(format!("\"{id}\" is not a project name"));
             }
             match mode {
-                "" => Ok(format!("RunProject.bat {id}")),
-                "window" => Ok(format!("RunProject.bat {id} window")),
+                "" => Ok(format!("{} {id}", script("RunProject"))),
+                "window" => Ok(format!("{} {id} window", script("RunProject"))),
                 _ => bad_mode(),
             }
         }
-        "setup" => none(id).and(none(mode)).map(|_| "frg\\CheckSetup.bat".into()),
-        "gpu" => none(id).and(none(mode)).map(|_| "shadertool.bat --info".into()),
-        "review" => none(id).and(none(mode)).map(|_| "frg\\Review.bat".into()),
+        "setup" => none(id).and(none(mode)).map(|_| script("frg/CheckSetup")),
+        "gpu" => none(id).and(none(mode)).map(|_| script("shadertool") + " --info"),
+        "review" => none(id).and(none(mode)).map(|_| script("frg/Review")),
         "clean" => {
             none(id)?;
             match mode {
-                "" => Ok("clean.bat".into()),
-                "dry" => Ok("clean.bat --dry-run".into()),
+                "" => Ok(script("clean")),
+                "dry" => Ok(script("clean") + " --dry-run"),
                 _ => bad_mode(),
             }
         }
@@ -183,6 +206,7 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 pub const BUSY: &str = "A check is running. Wait for it to end, or press Stop.";
 
 /// A program in Windows' System32 folder, by its full path (never one found in the course folder).
+#[cfg(windows)]
 pub(crate) fn system32(exe: &str) -> PathBuf {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     PathBuf::from(root).join("System32").join(exe)
@@ -192,7 +216,24 @@ fn with_run<T>(id: u64, f: impl FnOnce(&mut Run) -> T) -> Option<T> {
     RUN.lock().unwrap().as_mut().filter(|r| r.id == id).map(f)
 }
 
-/// Starts `cmd.exe /d /s /c "<command>"` in the course folder: no window, no input, output and errors in one stream.
+/// The system's shell, given one command line: `cmd.exe /d /s /c "<command>"`, or `/bin/sh -c <command>` in a process
+/// group of its own, which Stop ends whole.
+fn shell(command: &str) -> Command {
+    #[cfg(windows)]
+    {
+        let mut cmd = Command::new(system32("cmd.exe"));
+        cmd.raw_arg(format!("/d /s /c \"{command}\"")).creation_flags(CREATE_NO_WINDOW);
+        cmd
+    }
+    #[cfg(unix)]
+    {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.arg("-c").arg(command).process_group(0);
+        cmd
+    }
+}
+
+/// Starts the command in the course folder: no window, no input, output and errors in one stream.
 /// Err(BUSY) while another run is going. `picture`: the file the run writes its picture to (picture_source).
 pub fn start(ws: &Workspace, command: &str, asked: serde_json::Value, picture: Option<PathBuf>) -> Result<u64, String> {
     start_in(ws, &ws.course_root, command, asked, picture)
@@ -205,9 +246,8 @@ pub fn start_in(ws: &Workspace, cwd: &Path, command: &str, asked: serde_json::Va
         return Err(BUSY.into());
     }
     let (mut reader, writer) = std::io::pipe().map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(system32("cmd.exe"));
-    cmd.raw_arg(format!("/d /s /c \"{command}\""))
-        .current_dir(cwd)
+    let mut cmd = shell(command);
+    cmd.current_dir(cwd)
         .env("TERM_PROGRAM", "frg-hub") // CheckSetup.bat pauses at its end unless TERM_PROGRAM is set
         .env("FRG_PROGRESS_DIR", &ws.progress_dir)
         // The table's bare names (shadertool.bat, RunApps.bat, ...) are found in the course folder only if cmd looks in
@@ -215,8 +255,7 @@ pub fn start_in(ws: &Workspace, cwd: &Path, command: &str, asked: serde_json::Va
         .env_remove("NoDefaultCurrentDirectoryInExePath")
         .stdin(Stdio::null())
         .stdout(writer.try_clone().map_err(|e| e.to_string())?)
-        .stderr(writer)
-        .creation_flags(CREATE_NO_WINDOW);
+        .stderr(writer);
     let mut child = cmd.spawn().map_err(|e| format!("Could not start {command}: {e}"))?;
     drop(cmd); // our copies of the pipe's writing end: the reader then sees the end when the script's processes close theirs
 
@@ -322,7 +361,8 @@ pub fn latest() -> serde_json::Value {
     }
 }
 
-/// POST stop: ends the running script and every program it started (taskkill /T /F). Err when nothing runs.
+/// POST stop: ends the running script and every program it started (taskkill /T /F; on Linux, its process group). Err when
+/// nothing runs.
 pub fn stop() -> Result<(), String> {
     let pid = {
         let mut slot = RUN.lock().unwrap();
@@ -330,15 +370,25 @@ pub fn stop() -> Result<(), String> {
         r.stopped = true;
         r.pid
     };
-    let out = Command::new(system32("taskkill.exe"))
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .status()
-        .map_err(|e| format!("Could not run taskkill: {e}"))?;
-    if out.success() { Ok(()) } else { Err(format!("taskkill ended with {out}")) }
+    #[cfg(windows)]
+    let mut kill = Command::new(system32("taskkill.exe"));
+    #[cfg(windows)]
+    kill.args(["/PID", &pid.to_string(), "/T", "/F"]);
+    #[cfg(unix)]
+    let mut kill = Command::new("kill");
+    #[cfg(unix)]
+    kill.args(["-KILL", "--", &format!("-{pid}")]);
+    let out = quiet(&mut kill).status().map_err(|e| format!("Could not stop it: {e}"))?;
+    if out.success() { Ok(()) } else { Err(format!("Could not stop it: {out}")) }
+}
+
+/// A folder link that leads somewhere else, for the tests: a junction on Windows, a symbolic link on Linux.
+#[cfg(debug_assertions)]
+pub fn link_folder(link: &Path, target: &Path) -> bool {
+    #[cfg(windows)]
+    return quiet(Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(link).arg(target)).status().is_ok_and(|s| s.success());
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link).is_ok();
 }
 
 /// Waits until the run has ended (the self-test only).
@@ -362,9 +412,19 @@ mod tests {
         command_line(kind, id, mode, file, Path::new("C:\\course"))
     }
 
+    /// A command line as written here, for Windows, in this system's form.
+    fn native(windows: &str) -> String {
+        if cfg!(windows) {
+            return windows.into();
+        }
+        let (program, rest) = windows.split_once(".bat").unwrap();
+        let program = if let Some(p) = program.strip_prefix("frg\\") { format!("frg/{p}") } else { format!("./{program}") };
+        format!("{program}.sh{rest}")
+    }
+
     #[test]
     fn every_kind_builds_its_exact_command_line() {
-        let ok = |k, i, m, f, want: &str| assert_eq!(cl(k, i, m, f).as_deref(), Ok(want), "{k} {i} {m} {f:?}");
+        let ok = |k, i, m, f, want: &str| assert_eq!(cl(k, i, m, f), Ok(native(want)), "{k} {i} {m} {f:?}");
         ok("engine", "11", "", None, "frg\\TestEngine.bat 11 upto");
         ok("engine", "11", "upto", None, "frg\\TestEngine.bat 11 upto");
         ok("engine", "01", "one", None, "frg\\TestEngine.bat 1");
@@ -440,10 +500,10 @@ mod tests {
         std::fs::write(course.join("work").join("a.comp"), "x").unwrap();
         std::fs::write(tmp.join("out.frag"), "x").unwrap();
         let lower = PathBuf::from(course.to_string_lossy().to_lowercase());
-        let want = "shadertool.bat --file \"work/a.comp\" --check shader-specs/lesson09.spec --verbose";
-        for c in [&course, &lower] {
+        let want = native("shadertool.bat --file \"work/a.comp\" --check shader-specs/lesson09.spec --verbose");
+        for c in if cfg!(windows) { vec![&course, &lower] } else { vec![&course] } {
             let picked = course.join("work").join("a.comp").to_string_lossy().into_owned();
-            assert_eq!(command_line("shader", "09", "", Some(&picked), c).as_deref(), Ok(want), "{}", c.display());
+            assert_eq!(command_line("shader", "09", "", Some(&picked), c), Ok(want.clone()), "{}", c.display());
             let outside = tmp.join("out.frag").to_string_lossy().into_owned();
             assert!(command_line("shader", "09", "", Some(&outside), c).is_err(), "{}", c.display());
         }
@@ -461,6 +521,9 @@ mod tests {
             "\\\\192.0.2.1\\share\\x.frag", "\\\\?\\UNC\\192.0.2.1\\s\\x.frag", "\\\\.\\C:\\x.frag", "x.frag.", "x.frag ",
         ] {
             assert!(cl("shader", "2", "", Some(f)).is_err(), "{f:?}");
+        }
+        for f in ["a$(x).frag", "a`x`.frag", "$HOME.frag", "/etc/x.frag"] {
+            assert!(cfg!(windows) || cl("shader", "2", "", Some(f)).is_err(), "{f:?}");
         }
     }
 

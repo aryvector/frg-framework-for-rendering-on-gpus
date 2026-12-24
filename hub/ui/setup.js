@@ -1,6 +1,6 @@
-/* Setup: each tool the course needs, from the last frg\CheckSetup.bat run (GET /hub/api/setup), with the fix from
-   docs/WINDOWS-SETUP.md. The check runs through the app's runner (kind setup) when this page opens and the last one is
-   from before FRG Hub started; "Show my GPU" runs shadertool.bat --info (kind gpu). */
+/* Setup: each tool the course needs, from the last CheckSetup run (GET /hub/api/setup), with the fix from
+   docs/WINDOWS-SETUP.md (on Linux: the install command). The check runs through the app's runner (kind setup) when this page opens and the last one is
+   from before FRG Hub started; "Show my GPU" runs shadertool --info (kind gpu). */
 (function () {
   'use strict';
   var hub = window.parent !== window ? window.parent.FRGHub : null;
@@ -84,6 +84,7 @@
     });
     if (kind === 'setup' && hub) hub.refreshSetup();
   }
+  if (window.FRGLinux) $('guide').href = '/docs/LINUX-SETUP.html';
   $('check').onclick = function () { run('setup'); };
   $('gpu').onclick = function () { run('gpu'); };
 

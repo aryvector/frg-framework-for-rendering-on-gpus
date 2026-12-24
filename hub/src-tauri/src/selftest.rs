@@ -1,5 +1,5 @@
 // frg-hub --selftest <course>: the route functions against a fixture, no window. Prints PASS or FAIL per case.
-// Writes go to a new folder under %TEMP% (its own progress/ and NOTEBOOK/); the course folder given is only read.
+// Writes go to a new folder in the temporary folder (its own progress/ and NOTEBOOK/); the course folder given is only read.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -7,11 +7,16 @@ use std::time::Duration;
 
 use crate::{runner, serve, Hub, Workspace};
 
-/// The process ids of every running program with this name (tasklist).
-fn pids(image: &str) -> Vec<u32> {
-    let out = std::process::Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {image}"), "/FO", "CSV", "/NH"]).output();
+/// A command that runs for 30 seconds in a program of its own, and the process ids of that program (tasklist, pgrep).
+const LONG: &str = if cfg!(windows) { "ping -n 30 127.0.0.1 >nul" } else { "sleep 30.2 & wait" };
+fn long_pids() -> Vec<u32> {
+    let out = if cfg!(windows) {
+        std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq PING.EXE", "/FO", "CSV", "/NH"]).output()
+    } else {
+        std::process::Command::new("pgrep").args(["-xf", "sleep 30.2"]).output()
+    };
     let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    text.lines().filter_map(|l| l.split("\",\"").nth(1)?.parse().ok()).collect()
+    text.lines().filter_map(|l| if cfg!(windows) { l.split("\",\"").nth(1)? } else { l }.parse().ok()).collect()
 }
 
 struct T {
@@ -155,8 +160,7 @@ pub fn run(course: Option<String>) -> i32 {
     t.check("run refuses a shader file with '!' (400)", hp("/hub/api/run", r#"{"kind":"shader","id":"2","file":"a!PATH!.frag"}"#).status == 400, String::new);
     // a junction in the folder to a folder outside it: nothing behind it is served
     put(&tmp.join("outside/o.html"), "outside");
-    let jn = std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(fx.join("jn")).arg(tmp.join("outside"))
-        .stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success());
+    let jn = runner::link_folder(&fx.join("jn"), &tmp.join("outside"));
     let r = get("/jn/o.html");
     t.check("GET through a junction that leads out of the folder is 404", jn && r.status == 404, || format!("junction made {jn}, {}", r.status));
     let _ = std::fs::remove_dir(fx.join("jn")); // the junction only
@@ -172,29 +176,29 @@ pub fn run(course: Option<String>) -> i32 {
         t.check(&format!("run refuses {body} (400)"), r.status == 400, || format!("{} {}", r.status, s(&r.body)));
     }
     let ws = Workspace::new(course.clone());
-    match runner::start(&ws, "frg\\TestEngine.bat list", serde_json::Value::Null, None) {
+    match runner::start(&ws, &(runner::script("frg/TestEngine") + " list"), serde_json::Value::Null, None) {
         Ok(id) => {
             let ended = runner::wait(id, Duration::from_secs(60));
             let v = runner::read(id, 0).unwrap_or_default();
             let text = v["text"].as_str().unwrap_or("");
-            t.check("frg\\TestEngine.bat list through the runner: exit 0", ended && v["exit"] == 0, || v.to_string());
+            t.check("TestEngine list through the runner: exit 0", ended && v["exit"] == 0, || v.to_string());
             t.check("... output complete (both lines)", text.contains("Engine lessons:") && text.contains("Tests written so far:") && text.contains(" 01 "), || text.into());
             let from = runner::read(id, 5).unwrap_or_default();
             t.check("runs/<id>?from=5 gives the rest", from["text"].as_str() == text.get(5..), || from.to_string());
         }
-        Err(e) => t.check("frg\\TestEngine.bat list through the runner starts", false, || e),
+        Err(e) => t.check("TestEngine list through the runner starts", false, || e),
     }
-    match runner::start(&ws, "ping -n 30 127.0.0.1 >nul", serde_json::Value::Null, None) {
+    match runner::start(&ws, LONG, serde_json::Value::Null, None) {
         Ok(id) => {
             std::thread::sleep(Duration::from_millis(800));
-            let before = pids("PING.EXE");
+            let before = long_pids();
             let r = hp("/hub/api/run", r#"{"kind":"engine","id":"1"}"#);
             t.check("a second run while one runs: 409", r.status == 409, || format!("{} {}", r.status, s(&r.body)));
             let r = hp("/hub/api/stop", "{}");
             let ended = runner::wait(id, Duration::from_secs(10));
-            let left: Vec<u32> = pids("PING.EXE").into_iter().filter(|p| before.contains(p)).collect();
-            t.check("Stop ends a long command and its child (ping.exe) is gone", r.status == 200 && ended && !before.is_empty() && left.is_empty(),
-                || format!("stop {} ended {ended} ping before {before:?} left {left:?}", r.status));
+            let left: Vec<u32> = long_pids().into_iter().filter(|p| before.contains(p)).collect();
+            t.check("Stop ends a long command and its child is gone", r.status == 200 && ended && !before.is_empty() && left.is_empty(),
+                || format!("stop {} ended {ended} child before {before:?} left {left:?}", r.status));
             let v = runner::read(id, 0).unwrap_or_default();
             t.check("... the run says it was stopped", v["stopped"] == true && v["done"] == true, || v.to_string());
             t.check("Stop with nothing running: 409", hp("/hub/api/stop", "{}").status == 409, String::new);
@@ -215,7 +219,8 @@ pub fn run(course: Option<String>) -> i32 {
     // the picture: copied when the run ends, only if this run wrote it (cwd here is the fixture, never the course)
     let fws = Workspace { course_root: fx.clone(), progress_dir: prog.clone() };
     let png = fx.join(".frg_check.png");
-    match runner::start(&fws, "type START-HERE.html > .frg_check.png", serde_json::Value::Null, Some(png.clone())) {
+    let copy = if cfg!(windows) { "type START-HERE.html > .frg_check.png" } else { "cat START-HERE.html > .frg_check.png" };
+    match runner::start(&fws, copy, serde_json::Value::Null, Some(png.clone())) {
         Ok(id) => {
             runner::wait(id, Duration::from_secs(20));
             let r = get(&format!("/hub/api/picture/{id}"));
@@ -228,9 +233,12 @@ pub fn run(course: Option<String>) -> i32 {
     }
     // a bare script name (as shadertool.bat in the table) runs from the course folder even when the app was started
     // with NoDefaultCurrentDirectoryInExePath set
-    put(&fx.join("hello.bat"), "@echo hello from the course folder\r\n");
+    let hello = fx.join(if cfg!(windows) { "hello.bat" } else { "hello.sh" });
+    put(&hello, if cfg!(windows) { "@echo hello from the course folder\r\n" } else { "#!/bin/sh\necho hello from the course folder\n" });
+    #[cfg(unix)]
+    let _ = std::fs::set_permissions(&hello, std::os::unix::fs::PermissionsExt::from_mode(0o755));
     std::env::set_var("NoDefaultCurrentDirectoryInExePath", "1");
-    match runner::start(&fws, "hello.bat", serde_json::Value::Null, None) {
+    match runner::start(&fws, &runner::script("hello"), serde_json::Value::Null, None) {
         Ok(id) => {
             runner::wait(id, Duration::from_secs(20));
             let v = runner::read(id, 0).unwrap_or_default();
@@ -282,7 +290,7 @@ pub fn run(course: Option<String>) -> i32 {
         let v = sj();
         t.check("setup before any check: checked null, 5 rows, the script's 4 unknown", v["checked"].is_null() && v["rows"].as_array().map(Vec::len) == Some(5)
             && (0..4).all(|i| v["rows"][i]["state"] == "unknown"), || v.to_string());
-        match runner::start(&ws, "frg\\CheckSetup.bat", serde_json::json!({ "kind": "setup" }), None) {
+        match runner::start(&ws, &runner::script("frg/CheckSetup"), serde_json::json!({ "kind": "setup" }), None) {
             Ok(id) => {
                 runner::wait(id, Duration::from_secs(120));
                 let v = sj();

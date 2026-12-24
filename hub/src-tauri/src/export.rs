@@ -1,6 +1,6 @@
 // Export: the finished framework as one standalone folder, FRG-export-<date>, with the apps the learner picks. Open only
 // when every engine lesson's tests pass (the results the course recorded). The export is written to a folder of the
-// app's own in %TEMP%, built there with its own build.bat ("build.bat check": FRG, the apps, one app run offscreen),
+// app's own in the temporary folder, built there with its own build.bat or build.sh (check: FRG, the apps, one app run offscreen),
 // and only then copied to the folder the learner chose in the folder picker, and zipped if asked. Nothing the learner
 // owns is ever deleted; nothing outside the course folder is copied (projects::copy_inside).
 
@@ -29,8 +29,8 @@ pub struct Job {
 }
 static JOB: Mutex<Option<Job>> = Mutex::new(None);
 
-/// The command the check runs, in the export folder (cwd), never one a page sends: build.bat is the export's own.
-pub const CHECK: &str = "build.bat check";
+/// The command the check runs, in the export folder (cwd), never one a page sends: the script is the export's own.
+pub const CHECK: &str = if cfg!(windows) { "build.bat check" } else { "./build.sh check" };
 
 /// The engine lessons: those with a frg/tests/TestNN*.cpp, sorted.
 pub fn engine_lessons(course: &Path) -> Vec<u32> {
@@ -103,7 +103,7 @@ const PARTS: &[(&str, &str)] = &[
 const FILES: &[(&str, &str)] = &[
     ("frg/CMakeLists.txt", "frg/CMakeLists.txt"), ("frg/third_party/stb_image.h", "third_party/stb_image.h"),
     ("frg/export/CMakeLists.txt", "CMakeLists.txt"), ("frg/export/build.bat", "build.bat"),
-    ("frg/export/README.md", "README.md"), ("frg/export/LICENSE", "LICENSE"),
+    ("frg/export/build.sh", "build.sh"), ("frg/export/README.md", "README.md"), ("frg/export/LICENSE", "LICENSE"),
 ];
 
 /// Writes the export into `out`: the library, the third-party code, the files at the top, and each app as
@@ -224,7 +224,8 @@ pub fn finished(run: u64, exit: Option<i32>, stopped: bool) {
 }
 
 /// Copies the checked export (without its build/ and install/) to the destination, under a name not taken yet, and
-/// zips that copy if asked (Windows' own tar.exe, started without cmd.exe: the paths are its arguments).
+/// zips that copy if asked (Windows' own tar.exe, or CMake's zip on Linux, where the check has just used CMake; both
+/// started without a shell: the paths are arguments).
 fn deliver(job: &Job) -> Result<(PathBuf, Option<PathBuf>), String> {
     let mut name = job.name.clone();
     for i in 2.. {
@@ -240,13 +241,15 @@ fn deliver(job: &Job) -> Result<(PathBuf, Option<PathBuf>), String> {
         return Ok((to, None));
     }
     let zip = job.dest.join(format!("{name}.zip"));
-    use std::os::windows::process::CommandExt;
-    let ok = std::process::Command::new(runner::system32("tar.exe"))
-        .arg("-a").arg("-c").arg("-f").arg(&zip).arg("-C").arg(&job.dest).arg(&name)
-        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-        .creation_flags(runner::CREATE_NO_WINDOW)
-        .status()
-        .is_ok_and(|s| s.success());
+    #[cfg(windows)]
+    let mut cmd = std::process::Command::new(runner::system32("tar.exe"));
+    #[cfg(windows)]
+    cmd.arg("-a").arg("-c").arg("-f").arg(&zip).arg("-C").arg(&job.dest).arg(&name);
+    #[cfg(unix)]
+    let mut cmd = std::process::Command::new("cmake");
+    #[cfg(unix)]
+    cmd.args(["-E", "tar", "cf"]).arg(&zip).args(["--format=zip", "--"]).arg(&name).current_dir(&job.dest);
+    let ok = runner::quiet(&mut cmd).status().is_ok_and(|s| s.success());
     if !ok {
         return Err(format!("The export is in {}, but the zip could not be made.", to.display()));
     }
@@ -323,14 +326,13 @@ mod tests {
             ("frg/include/Core/Log.hpp", "h"), ("frg/src/Core/Log.cpp", "s"), ("frg/src/README.md", "r"), ("frg/cmake/FrgApp.cmake", "f"),
             ("frg/third_party/glm/glm.hpp", "g"), ("frg/third_party/stb_image.h", "i"), ("frg/third_party/doctest.h", "t"),
             ("shadertool/third_party/glfw/CMakeLists.txt", "w"), ("frg/CMakeLists.txt", "l"), ("frg/export/CMakeLists.txt", "x"),
-            ("frg/export/build.bat", "b"), ("frg/export/README.md", "m"), ("frg/export/LICENSE", "c"), ("frg/export/app/CMakeLists.txt", "a"),
+            ("frg/export/build.bat", "b"), ("frg/export/build.sh", "b"), ("frg/export/README.md", "m"), ("frg/export/LICENSE", "c"), ("frg/export/app/CMakeLists.txt", "a"),
             ("frg/tests/Test01.cpp", "T"), ("Apps/56a/Source/main.cpp", "A"), ("Projects/Mine/Source/main.cpp", "P"),
             ("Projects/Mine/NOTES.md", "N"), ("lessons/01.html", "L"), ("progress/results/engine-01.json", "R"),
         ]);
         put(&outside, &[("secret.txt", "S")]);
         let jn = c.join("frg").join("src").join("jn");
-        assert!(std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(&jn).arg(&outside)
-            .stdout(std::process::Stdio::null()).status().unwrap().success());
+        assert!(runner::link_folder(&jn, &outside));
         write(&c, &out, &[(c.join("Apps/56a/Source"), "lesson-56a".into()), (c.join("Projects/Mine/Source"), "Mine".into())]).unwrap();
         let mut got: Vec<String> = Vec::new();
         let mut stack = vec![out.clone()];
@@ -344,7 +346,7 @@ mod tests {
         got.sort();
         assert_eq!(got, [
             "CMakeLists.txt", "LICENSE", "README.md", "apps/Mine/CMakeLists.txt", "apps/Mine/Source/main.cpp",
-            "apps/lesson-56a/CMakeLists.txt", "apps/lesson-56a/Source/main.cpp", "build.bat", "frg/CMakeLists.txt",
+            "apps/lesson-56a/CMakeLists.txt", "apps/lesson-56a/Source/main.cpp", "build.bat", "build.sh", "frg/CMakeLists.txt",
             "frg/cmake/FrgApp.cmake", "frg/include/Core/Log.hpp", "frg/src/Core/Log.cpp", "third_party/glfw/CMakeLists.txt",
             "third_party/glm/glm.hpp", "third_party/stb_image.h",
         ]);

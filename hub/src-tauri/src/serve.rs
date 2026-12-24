@@ -1,4 +1,5 @@
-// The frg:// protocol handler: every request of the window comes here (pages load as http://frg.localhost/...).
+// The frg:// protocol handler: every request of the window comes here (pages load from ORIGIN: http://frg.localhost/...
+// on Windows, frg://localhost/... on Linux).
 // Routes, in this order: the course's /api/, the hub's /hub/api/, the hub's own files /hub/<file>, / and /resume,
 // then a file from the course folder. A port of frgcourse.cpp's Handle(), with the same rules.
 
@@ -253,9 +254,7 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(root.join("in").join("a.html"), "inside").unwrap();
         std::fs::write(outside.join("o.html"), "outside").unwrap();
-        let made = std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(root.join("jn")).arg(&outside)
-            .stdout(std::process::Stdio::null()).status().unwrap();
-        assert!(made.success() && root.join("jn").join("o.html").is_file(), "the junction was not made");
+        assert!(crate::runner::link_folder(&root.join("jn"), &outside) && root.join("jn").join("o.html").is_file(), "the junction was not made");
         assert_eq!(static_file(&root, "jn/o.html").status, 404);
         assert_eq!(static_file(&root, "jn/").status, 404);
         let r = static_file(&root, "in/a.html");
@@ -268,7 +267,7 @@ mod tests {
     #[test]
     fn every_answer_says_nosniff_and_html_gets_a_policy() {
         let hub = Hub { workspace: std::sync::Mutex::new(None), from_command_line: true, ui_dir: crate::ui_dir() };
-        let get = |p: &str| respond(&hub, None, tauri::http::Request::builder().uri(format!("http://frg.localhost{p}")).body(Vec::new()).unwrap());
+        let get = |p: &str| respond(&hub, None, tauri::http::Request::builder().uri(format!("{ORIGIN}{p}")).body(Vec::new()).unwrap());
         for (p, csp) in [("/hub/shell.html", Some(SHELL_CSP)), ("/hub/home.html", Some(PAGE_CSP)), ("/hub/hub.js", None),
             ("/hub/fonts/jetbrains-mono-latin-400-normal.woff2", None), ("/hub/nope", None), ("/api/progress", None)] {
             let r = get(p);
@@ -281,8 +280,8 @@ mod tests {
     #[test]
     fn origin_rule() {
         assert!(from_app(None));
-        assert!(from_app(Some("http://frg.localhost")));
-        assert!(!from_app(Some("http://frg.localhost.evil.example")));
+        assert!(from_app(Some(ORIGIN)));
+        assert!(!from_app(Some(&format!("{ORIGIN}.evil.example"))));
         assert!(!from_app(Some("null")));
         assert!(!from_app(Some("https://example.com")));
     }

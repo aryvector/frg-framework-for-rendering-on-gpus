@@ -1,6 +1,6 @@
 // Your own projects: course/Projects/<name>/ holds Source/ (main.cpp, the app's .hpp/.cpp, shaders), project.json
 // (name, created, status, the to-do list) and NOTES.md. Made from a template or from one of your app lessons' apps, built
-// and run by RunProject.bat (the runner's "project" row). Every route here takes a name only after valid_name, and
+// and run by RunProject (the runner's "project" row). Every route here takes a name only after valid_name, and
 // copies only files whose real path is inside the course folder.
 
 use std::path::{Path, PathBuf};
@@ -179,7 +179,9 @@ pub fn create(course: &Path, body: &[u8], created: &str) -> Result<Value, (u16, 
     }
     let _lock = WRITE.lock().unwrap();
     let dir = folder(course).join(&name);
-    if dir.exists() {
+    // On Linux Mine and mine would be two folders, but not in a course folder that is later copied to Windows.
+    let same = |e: std::fs::DirEntry| e.file_name().to_string_lossy().eq_ignore_ascii_case(&name);
+    if dir.exists() || std::fs::read_dir(folder(course)).into_iter().flatten().flatten().any(same) {
         return Err((409, format!("There is already a project {name} (names are the same whatever the letter case).")));
     }
     let part = folder(course).join(format!("{name}.part"));
@@ -340,9 +342,7 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("secret.txt"), "x").unwrap();
         let jn = c.join("Apps").join("56a").join("Source").join("jn");
-        let made = std::process::Command::new("cmd").args(["/d", "/c", "mklink", "/J"]).arg(&jn).arg(&outside)
-            .stdout(std::process::Stdio::null()).status().unwrap();
-        assert!(made.success() && jn.join("secret.txt").is_file(), "the junction was not made");
+        assert!(crate::runner::link_folder(&jn, &outside) && jn.join("secret.txt").is_file(), "the junction was not made");
         create(&c, json!({ "name": "J", "template": "app", "app": "56a" }).to_string().as_bytes(), "d").unwrap();
         assert!(c.join("Projects/J/Source/main.cpp").is_file());
         assert!(!c.join("Projects/J/Source/jn").exists());

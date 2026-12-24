@@ -43,12 +43,14 @@
   adoptRunning().then(function () { render(); });
 
   // --- the page in the frame, kept in the shell's address (#/lessons/01-....html#section) -----------------------------
+  // Not url.origin: that is "null" for the frg: address the app has on Linux.
+  function sameOrigin(u) { return u.protocol === location.protocol && u.host === location.host; }
   function wanted() {
     var h = '', u = null;
     try { h = decodeURI(location.hash.slice(1)); } catch (e) {}
     // as the URL parser reads it (it drops a tab or a line break, so "/<tab>/x" would be "//x"): this app's address only
     try { u = /^\//.test(h) ? new URL(h, location.href) : null; } catch (e) {}
-    return u && u.origin === location.origin ? u.pathname + u.search + u.hash : HOME;
+    return u && sameOrigin(u) ? u.pathname + u.search + u.hash : HOME;
   }
   frame.src = wanted();
   // The hub's own pages have no Checks panel, except a project's (Build and run) and Export (its check's output).
@@ -114,7 +116,7 @@
     var url;
     try { url = new URL(a.getAttribute('href'), frame.contentDocument.baseURI); } catch (err) { return; }
     if (url.protocol === 'javascript:' || url.protocol === 'blob:' || url.protocol === 'data:') return;
-    if (url.origin === location.origin) {
+    if (sameOrigin(url)) {
       if (a.target && a.target !== '_self') { e.preventDefault(); go(url.href); }
       return;
     }
@@ -368,10 +370,11 @@
     { k: 'sanitize', label: 'Memory check (slower)', note: 'Finds the line that wrote where it should not, after a crash.', chip: 'Memory check', running: 'Running Lesson N with the memory check' }
   ];
   var WORD = { upto: ' upto', one: '', verbose: ' verbose', sanitize: ' sanitize' };
+  var CMD = window.FRGCmd;     // theme.js: a course command in this system's form
   var MORE = [
-    { k: 'review', label: 'Review my code', note: 'clang-tidy reads your engine code and suggests changes. It fails nothing.', code: 'frg\\Review.bat' },
-    { k: 'clean-dry', label: 'What Clean would remove', note: 'Lists the build output only; removes nothing.', code: 'clean.bat --dry-run' },
-    { k: 'clean', label: 'Clean build output', note: 'Removes build folders and pictures. Your code and shader files stay.', code: 'clean.bat' }
+    { k: 'review', label: 'Review my code', note: 'clang-tidy reads your engine code and suggests changes. It fails nothing.', code: CMD('frg\\Review.bat') },
+    { k: 'clean-dry', label: 'What Clean would remove', note: 'Lists the build output only; removes nothing.', code: CMD('clean.bat --dry-run') },
+    { k: 'clean', label: 'Clean build output', note: 'Removes build folders and pictures. Your code and shader files stay.', code: CMD('clean.bat') }
   ];
   var ICONS = {
     check: '<path d="m5.5 12.5 4 4 9-9"/>', x: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
@@ -461,13 +464,13 @@
     return f;
   }
 
-  // The output: each whole line coloured by what it says, and "file(line)" from the compiler (or "file.frag:12" from
-  // the shader compiler) made a link.
-  var FILE_LINE = /([A-Za-z]:[\\/][^:*?"<>|()\r\n]*?\.(?:cpp|hpp|h|c|inl)|[\w.\\/-]+\.(?:cpp|hpp|h|c|inl))\((\d+)(?:,\d+)?\)|((?:[A-Za-z]:)?[\w.\\/-]+\.(?:frag|vert|comp|mesh|task|rgen|rmiss|rchit|rahit|rint|rcall)):(\d+)/g;
+  // The output: each whole line coloured by what it says, and "file(line)" from MSVC (or "file.frag:12" from the shader
+  // compiler, "file.cpp:12:5" from GCC) made a link.
+  var FILE_LINE = /([A-Za-z]:[\\/][^:*?"<>|()\r\n]*?\.(?:cpp|hpp|h|c|inl)|[\w.\\/-]+\.(?:cpp|hpp|h|c|inl))\((\d+)(?:,\d+)?\)|((?:[A-Za-z]:)?(?:[\w.\\/-]+|\/[^:*?"<>|()\r\n]*?)\.(?:frag|vert|comp|mesh|task|rgen|rmiss|rchit|rahit|rint|rcall|cpp|hpp|h|c|inl)):(\d+)(?::\d+)?/g;
   function lineClass(l) {
     var m;
     if (/^Lesson \d+ · |^Fixit \d+[a-z] - |^\[\d\/\d\] /.test(l)) return 'head';
-    if (/^\s*(FAILED|CRASHED|FAIL)\b|^BUILD FAILED|\berror (C|LNK)\d+|^ERROR: |Not yet\b/.test(l)) return 'failed';
+    if (/^\s*(FAILED|CRASHED|FAIL)\b|^BUILD FAILED|\berror (C|LNK)\d+|: (fatal )?error: |undefined reference to|^ERROR: |Not yet\b/.test(l)) return 'failed';
     if (/^\s*waiting\b/.test(l)) return 'wait';
     if ((m = /^\s*(\d+) of (\d+) passing\./.exec(l))) return m[1] === m[2] ? 'sum-ok' : 'sum-fail';
     if (/^\s*PASS\b|All five stages passed/.test(l)) return 'sum-ok';
@@ -484,7 +487,7 @@
       a.className = 'out-link'; a.href = '#'; a.textContent = m[0];
       a.title = 'Open in VS Code';
       // TestEngine builds in frg\; every other script works from the course folder
-      a.setAttribute('data-path', /^[A-Za-z]:/.test(file) || !run || run.kind !== 'engine' || m[3] ? file : 'frg/' + file);
+      a.setAttribute('data-path', /^([A-Za-z]:|\/)/.test(file) || !run || run.kind !== 'engine' || !/\.(cpp|hpp|h|c|inl)$/.test(file) ? file : 'frg/' + file);
       a.setAttribute('data-line', line);
       span.appendChild(a);
       at = m.index + m[0].length;
@@ -641,7 +644,7 @@
   modeBtn.onclick = function (e) {
     e.stopPropagation();
     openMenu(modeBtn, 'How to run the tests', MODES.map(function (m) {
-      return item('data-mode', m.k, withN(m.label, lesson.num), m.note, 'frg\\TestEngine.bat ' + lesson.num + WORD[m.k], m.k === mode);
+      return item('data-mode', m.k, withN(m.label, lesson.num), m.note, CMD('frg\\TestEngine.bat ') + lesson.num + WORD[m.k], m.k === mode);
     }).join(''));
   };
   openBtn.onclick = function (e) {
@@ -781,7 +784,7 @@
                  : r.kind === 'clean' ? ' · your code and shader files were not touched.' : ' · the setup page shows what it found.') };
     }
     if (r.kind === 'project') {   // nothing is graded: built and ran, or where it stopped
-      return r.exit === 0 ? { cls: 'pass', title: name + ': built and ran', text: at + ' · its log and picture are in Projects\\' + r.arg + '\\Output\\RunProject.' }
+      return r.exit === 0 ? { cls: 'pass', title: name + ': built and ran', text: at + ' · its log and picture are in ' + CMD('Projects\\' + r.arg + '\\Output\\RunProject') + '.' }
         : { cls: 'fail', title: name + ': did not run to the end', text: at + ' · exit code ' + r.exit + '. The output says where it stopped: a build error names its file and line.' };
     }
     if (r.kind === 'export') {
@@ -829,13 +832,13 @@
   }
   function whatRuns() {
     var c = [];
-    if (project) return ['RunProject.bat ' + project + (appWindow ? ' window' : '')];
-    if (exportPage()) return ['build.bat check, in the export\'s own folder'];
+    if (project) return [CMD('RunProject.bat ') + project + (appWindow ? ' window' : '')];
+    if (exportPage()) return [CMD('build.bat') + ' check, in the export\'s own folder'];
     if (hasEngine()) c.push(chip.title);
-    if (info && info.shader) c.push('shadertool.bat --file "' + shaderFile() + '" --check ' + info.shader.spec + ' --verbose');
-    (info && info.apps || []).forEach(function (a) { c.push('RunApps.bat ' + a.id + (appWindow ? ' window' : '')); });
-    if (info && info.testing) c.push('JudgeTests.bat ' + lesson.num);
-    fixits.forEach(function (f) { c.push('FixIt.bat ' + f); });
+    if (info && info.shader) c.push(CMD('shadertool.bat') + ' --file "' + shaderFile() + '" --check ' + info.shader.spec + ' --verbose');
+    (info && info.apps || []).forEach(function (a) { c.push(CMD('RunApps.bat ') + a.id + (appWindow ? ' window' : '')); });
+    if (info && info.testing) c.push(CMD('JudgeTests.bat ') + lesson.num);
+    fixits.forEach(function (f) { c.push(CMD('FixIt.bat ') + f); });
     return c;
   }
   function kindsText() {
@@ -860,7 +863,7 @@
     stopBtn.hidden = !running;
     kindBtns.innerHTML = running ? '' : kindButtonsHtml();
     fixitBtns.innerHTML = running ? '' : fixits.map(function (f) {
-      return '<button type="button" class="btn" data-kind="fixit" data-id="' + f + '" title="FixIt.bat ' + f + '">' + icon('wrench') + '<span>Run fixit ' + f + '</span></button>';
+      return '<button type="button" class="btn" data-kind="fixit" data-id="' + f + '" title="' + CMD('FixIt.bat ') + f + '">' + icon('wrench') + '<span>Run fixit ' + f + '</span></button>';
     }).join('');
     openBtn.hidden = running || !lessonFiles().length;
     moreBtn.hidden = running;
@@ -869,7 +872,7 @@
     if (engineRun || (!running && engine)) {
       var m = modeOf(running ? r.mode : mode), num = running ? r.num : lesson.num;
       chip.textContent = withN(running ? m.running : m.chip, num);
-      chip.title = running ? r.command : 'frg\\TestEngine.bat ' + num + WORD[m.k];
+      chip.title = running ? r.command : CMD('frg\\TestEngine.bat ') + num + WORD[m.k];
     } else if (running) {
       chip.textContent = 'Running: ' + nameOf(r).replace(/^\w/, function (c) { return c.toLowerCase(); });
       chip.title = r.command;

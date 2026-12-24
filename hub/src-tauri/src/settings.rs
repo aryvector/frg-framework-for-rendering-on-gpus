@@ -1,4 +1,5 @@
-// The app's one settings file: %APPDATA%\org.frg.hub\settings.json, holding the course folder.
+// The app's one settings file, holding the course folder: %APPDATA%\org.frg.hub\settings.json on Windows,
+// $XDG_CONFIG_HOME/org.frg.hub/settings.json (~/.config without that variable) on Linux.
 
 use std::path::{Path, PathBuf};
 
@@ -17,14 +18,26 @@ pub fn test_file() -> Option<PathBuf> {
 /// The settings file. In a debug build FRG_HUB_SETTINGS names another file (tests use it, so they never touch the real
 /// one); a release build ignores it.
 pub fn file() -> Option<PathBuf> {
-    test_file().or_else(|| std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("org.frg.hub").join("settings.json")))
+    test_file().or_else(|| config_dir().map(|c| c.join("org.frg.hub").join("settings.json")))
+}
+
+pub const NO_CONFIG_DIR: &str = if cfg!(windows) { "there is no APPDATA folder" } else { "HOME is not set" };
+
+/// The user's folder for programs' settings.
+fn config_dir() -> Option<PathBuf> {
+    let var = |n: &str| std::env::var_os(n).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        return var("APPDATA");
+    }
+    var("XDG_CONFIG_HOME").filter(|p| p.is_absolute()).or_else(|| var("HOME").map(|h| h.join(".config")))
 }
 
 /// A path that starts with \ or /: \\server\share, //server, \\?\UNC\..., \??\UNC\..., \\.\device, or \folder with no
 /// drive. Refused before any file system call: for some of these Windows contacts another computer, and sends it the
-/// user's Windows login (NTLM). A real course or file path starts with a drive letter, or is relative.
+/// user's Windows login (NTLM). A real course or file path starts with a drive letter, or is relative. On Linux every
+/// absolute path starts with /, and a path to a network share is a folder like any other.
 pub fn network_or_device(p: &str) -> bool {
-    p.starts_with(['\\', '/'])
+    p.starts_with('\\') || (cfg!(windows) && p.starts_with('/'))
 }
 
 /// A course folder holds START-HERE.html (the marker Progress.hpp's CourseRoot looks for).
@@ -54,7 +67,7 @@ pub fn write_json(f: &Path, text: &[u8]) -> Result<(), String> {
 }
 
 pub fn save(s: &Settings) -> Result<(), String> {
-    let f = file().ok_or("there is no APPDATA folder")?;
+    let f = file().ok_or(NO_CONFIG_DIR)?;
     write_json(&f, &serde_json::to_vec_pretty(s).map_err(|e| e.to_string())?)
 }
 
@@ -73,7 +86,7 @@ pub fn shader_files() -> serde_json::Map<String, serde_json::Value> {
 
 /// `lesson`: a checked lesson number; `file`: a path checked by runner::shader_file.
 pub fn remember_shader(lesson: u32, file: &str) -> Result<(), String> {
-    let f = beside("shader-files.json").ok_or("there is no APPDATA folder")?;
+    let f = beside("shader-files.json").ok_or(NO_CONFIG_DIR)?;
     let mut all = shader_files();
     all.insert(format!("{lesson:02}"), file.into());
     write_json(&f, &serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?)
@@ -103,6 +116,9 @@ mod tests {
             "\\\\192.0.2.1\\share", "//192.0.2.1/share", "\\\\?\\UNC\\192.0.2.1\\s", "\\\\?\\C:\\x", "\\\\.\\C:\\x",
             "\\??\\UNC\\192.0.2.1\\s", "\\/192.0.2.1/s", "/\\192.0.2.1\\s", "\\Windows",
         ] {
+            if cfg!(unix) && bad.starts_with('/') {
+                continue; // an absolute path like any other
+            }
             assert!(network_or_device(bad), "{bad:?}");
             let t = std::time::Instant::now();
             assert!(!is_course(Path::new(bad)), "{bad:?}");

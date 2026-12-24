@@ -1,38 +1,40 @@
 // POST /hub/api/open: a file of the course in VS Code, at a line. Only files inside the course folder open.
 
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-use crate::runner::{system32, CREATE_NO_WINDOW};
+use crate::runner::quiet;
+#[cfg(windows)]
+use crate::runner::system32;
 
 pub const NO_CODE: &str = "VS Code's code command is not found. Install VS Code (it adds code to PATH), then close FRG Hub and start it again.";
 
 /// Your copies of the fixits and of each testing lesson's MyTests.cpp, made from the course's originals/ as
-/// OpenCourse.bat makes them (tools/course/MyCopies.ps1 all), so the files the pages name are there. In the background,
+/// OpenCourse makes them (tools/course/MyCopies.ps1 or .sh, all), so the files the pages name are there. In the background,
 /// without a window; a course folder without the script is left alone.
 pub fn make_copies(course: &Path) {
-    let script = course.join("tools").join("course").join("MyCopies.ps1");
+    let script = course.join("tools").join("course").join(MY_COPIES);
     if !script.is_file() {
         return;
     }
-    let _ = Command::new(system32("WindowsPowerShell\\v1.0\\powershell.exe"))
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&script)
-        .arg("all")
-        .current_dir(course)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
+    #[cfg(windows)]
+    let mut cmd = Command::new(system32("WindowsPowerShell\\v1.0\\powershell.exe"));
+    #[cfg(windows)]
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script);
+    #[cfg(unix)]
+    let mut cmd = Command::new(&script);
+    let _ = quiet(cmd.arg("all").current_dir(course)).spawn();
 }
 
-/// VS Code's `code` command (code.cmd), found on PATH as cmd would find it; None if it is not installed.
+const MY_COPIES: &str = if cfg!(windows) { "MyCopies.ps1" } else { "MyCopies.sh" };
+
+/// VS Code's `code` command (code.cmd on Windows), found on PATH; None if it is not installed.
 pub fn code_command() -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
-        .flat_map(|d| [d.join("code.cmd"), d.join("code.exe")])
+        .flat_map(|d| if cfg!(windows) { vec![d.join("code.cmd"), d.join("code.exe")] } else { vec![d.join("code")] })
         .find(|f| f.is_file())
 }
 
@@ -62,18 +64,20 @@ pub fn open(course: &Path, path: &str, line: Option<u64>) -> Result<(), String> 
     }
     // shortcut: a PATH folder with " or % in its name counts as "not found"; nobody installs VS Code there
     let Some(code) = code_command().filter(|c| !c.to_string_lossy().contains(['"', '%'])) else { return Err(NO_CODE.into()) };
-    let target = match line {
-        Some(l) if l > 0 => format!("-g \"{}:{l}\"", file.display()),
-        _ => format!("\"{}\"", file.display()),
+    let (goto, at) = match line {
+        Some(l) if l > 0 => ("-g", format!("{}:{l}", file.display())),
+        _ => ("", file.display().to_string()),
     };
-    Command::new(system32("cmd.exe"))
-        // code is code.cmd: only cmd runs it. By its full path: a code.bat in the course folder (cmd's current folder) never runs.
-        .raw_arg(format!("/d /s /c \"\"{}\" {target}\"", code.display()))
-        .current_dir(course)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
+    #[cfg(windows)]
+    let mut cmd = Command::new(system32("cmd.exe"));
+    // code is code.cmd: only cmd runs it. By its full path: a code.bat in the course folder (cmd's current folder) never runs.
+    #[cfg(windows)]
+    cmd.raw_arg(format!("/d /s /c \"\"{}\" {goto} \"{at}\"\"", code.display()));
+    #[cfg(unix)]
+    let mut cmd = Command::new(code);
+    #[cfg(unix)]
+    cmd.args([goto, &at].iter().filter(|a| !a.is_empty()));
+    quiet(cmd.current_dir(course))
         .spawn()
         .map(drop)
         .map_err(|e| format!("Could not start VS Code: {e}"))
@@ -87,8 +91,12 @@ mod tests {
     fn make_copies_runs_the_course_script_with_all() {
         let course = std::env::temp_dir().join(format!("frg-hub-copies-test-{}", std::process::id()));
         std::fs::create_dir_all(course.join("tools").join("course")).unwrap();
-        // A stand-in for MyCopies.ps1: it writes what it was given beside itself.
-        std::fs::write(course.join("tools/course/MyCopies.ps1"), "Set-Content -Path (Join-Path $PSScriptRoot 'ran.txt') -Value $args[0]").unwrap();
+        // A stand-in for MyCopies: it writes what it was given beside itself.
+        let stand_in = course.join("tools/course").join(MY_COPIES);
+        std::fs::write(&stand_in, if cfg!(windows) { "Set-Content -Path (Join-Path $PSScriptRoot 'ran.txt') -Value $args[0]" }
+            else { "#!/bin/sh\necho \"$1\" > \"$(dirname \"$0\")/ran.txt\"\n" }).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&stand_in, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         make_copies(&course);
         let ran = course.join("tools/course/ran.txt");
         let t = std::time::Instant::now();
