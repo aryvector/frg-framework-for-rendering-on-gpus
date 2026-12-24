@@ -30,6 +30,55 @@
   }
   makeToggle();
 
+  // --- Windows or Linux ----------------------------------------------------
+  // The pages hold the course's commands and folders as Windows has them. On Linux they are shown as Linux has them
+  // (RunApps.bat 56a: ./RunApps.sh 56a), and of two recordings of one run (.os-windows, .os-linux) course.css shows
+  // yours. The button at the bottom changes sides; the first visit follows the browser.
+  const osPage = !/\/WINDOWS-SETUP\.html$|\/LINUX-SETUP\.html$/.test(location.pathname);   // each for one system: as written
+  let os = null;
+  try { os = localStorage.getItem('frg-os'); } catch (e) {}
+  if (os !== 'linux' && os !== 'windows') os = /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent) ? 'linux' : 'windows';
+  const FOLDERS = 'frg|Apps|apps|tools|shadertool|shader-specs|subject|testing|build|Source|docs|lessons|originals|fixit|progress|practice';
+  // One piece of text in Linux's form; code: it stands in a code element, where a \ can be a folder's.
+  function linuxText(s, code) {
+    s = s.replace(/VerifyWindows\.bat/g, 'VerifyLinux.sh')
+         .replace(/([\w.\\-]*)\b(FixIt|GetNewLessons|JudgeTests|OpenCourse|RunApps|RunProject|clean|shadertool|CheckSetup|Review|TestEngine|build|run|VerifyCoopMat|VerifyLinux)\.(bat\b|sh\b)/g,
+           (m, dir, name, ext) => ext === 'sh' && !/VerifyLinux/.test(name) ? m : (dir ? dir.replace(/\\/g, '/') : code ? './' : '') + name + '.sh');
+    if (!code) return s;
+    return s.replace(new RegExp('(^|[\\s"\'=(])((?:' + FOLDERS + ')\\\\(?:[\\w.<>-]+\\\\)*[\\w.<>-]*)', 'g'), (m, before, path) => before + path.replace(/\\/g, '/'))
+         .replace(/(Build\/app)\.exe\b/g, '$1').replace(/^set (\w+=\S)/gm, 'export $1').replace(/%TEMP%/g, '/tmp');
+  }
+  const asWritten = new Map();   // text node: its text as the page was written
+  function showOs(root) {
+    document.documentElement.setAttribute('data-os', os);
+    if (!osPage) return;
+    asWritten.forEach((text, n) => { if (n.isConnected) n.nodeValue = text; else asWritten.delete(n); });
+    if (os !== 'linux') return;
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n =>
+      /\.bat\b|\\|%TEMP%|\bset /.test(n.nodeValue) && !n.parentElement.closest('script, style, .os-windows, .os-linux')
+        ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const text = linuxText(n.nodeValue, !!n.parentElement.closest('code, pre'));
+      if (text !== n.nodeValue) { asWritten.set(n, n.nodeValue); n.nodeValue = text; }
+    }
+  }
+  window.FRGOsText = s => os === 'linux' ? linuxText(s, true) : s;   // for the commands course-ui.js writes
+  showOs(document.body);
+  if (osPage) {
+    const b = document.createElement('button');
+    b.id = 'os-toggle';
+    b.type = 'button';
+    const paint = () => { b.title = 'Commands and outputs for ' + (os === 'linux' ? 'Linux. Switch to Windows' : 'Windows. Switch to Linux'); b.setAttribute('aria-label', b.title); };
+    b.addEventListener('click', () => {
+      os = os === 'linux' ? 'windows' : 'linux';
+      try { localStorage.setItem('frg-os', os); } catch (e) {}
+      showOs(document.body); paint();
+      document.dispatchEvent(new CustomEvent('frg-os', { detail: os }));
+    });
+    paint();
+    document.body.appendChild(b);
+  }
+
   // --- the course interface: status, toolbar, Hub -------------------------
   // Loaded in order, relative to this file, so it works at any page depth.
   (function loadUi() {

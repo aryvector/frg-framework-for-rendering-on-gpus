@@ -22,7 +22,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent
 BUNDLE = KIT.parent
 REF = BUNDLE / 'engine_reference'
-CACHE = KIT / 'cache'
+CACHE = KIT / ('cache' if os.name == 'nt' else 'cache.linux')   # MSVC's names and g++'s differ
 # Windows (from 3 December 2026): TestEngine.bat built by MSVC on lavapipe; msvcobj reads the objects (lessonkit/msvcobj.py).
 WIN = os.name == 'nt'
 if WIN:

@@ -25,6 +25,7 @@ lesson.md starts with "key: value" lines (lesson, title, emoji, kind, time), a b
   @question ANSWER TOL ... @hint ... @worked ... @end   a question answered with a number, checked on the page
                                     within TOL; then a hint and the worked answer, each opened by press-and-hold
   @p                                back to ordinary text after @write or @why
+  @linux [TITLE] / @windows [TITLE] ... @end    a passage for one system's readers: with a title a box, else plain
 An engine or testing build step (third edition, 11 November) is, in this order:
   @job                              "The job": what the code must do, its inputs, result and failures, in words
   @idea                             "The idea": the thinking that makes it work, as numbered stations (a @figure after it
@@ -55,12 +56,13 @@ caption, which names the page step. An app step's @seen also lists the expected.
 Inline: {{word|key|form,form|one-sentence definition}} teaches a term; [[word]] keeps a word from being linked to a
 term it only looks like ("moves" a point is not a C++ move: tools/term_links.py lists every link to check); [text](lesson:10#step-5) links a lesson,
 [text](maths:3), [text](review:1-2) and [text](fixit:11a) the other pages; each target is checked to exist.
+{os|words|words} shows its first words to Windows readers, its second to Linux ones; either may be empty.
 A `code span` keeps the spaces at its ends (` -> ` shows its spaces); write `` `x` `` to show a backtick.
 Everything else is Markdown. The page refuses to build if a build step lacks any of its four parts, a link has no
 target, or the test table and the simulation disagree.
 """
 from PIL import Image as _Image
-import html, json, os, re, sys, time
+import difflib, html, json, os, re, sys, time
 from pathlib import Path
 import markdown
 
@@ -111,13 +113,17 @@ def md(text, ctx):
     """Markdown with the course's inline extensions."""
     def dfn(m):
         word, key, forms, definition = m.group(1), m.group(2), m.group(3), m.group(4)
+        key = re.sub(r'\s+', '-', key.strip().lower())   # an id: "mesh shader" is mesh-shader
         ctx['terms'].append(key)
         return kit.dfn(word, key, [f.strip() for f in forms.split(',') if f.strip()], definition)
-    text = re.sub(r'\{\{([^|{}]+)\|([a-z0-9-]+)\|([^|{}]*)\|([^{}]+)\}\}', dfn, text)
+    text = re.sub(r'\{\{([^|{}]+)\|([A-Za-z0-9\s-]+)\|([^|{}]*)\|([^{}]+)\}\}', dfn, text)
     def link(m):
         label, kind, target = m.group(1), m.group(2), m.group(3)
         return f'[{label}]({ctx["resolve"](kind, target)})'
     text = re.sub(r'\[([^\]]+)\]\((lesson|maths|review|fixit):([^)\s]+)\)', link, text)
+    # {os|on Windows|on Linux}: words for one system each; either may be empty.
+    text = re.sub(r'\{os\|([^{}|]*)\|([^{}|]*)\}', lambda m: ''.join(f'<span class="os-{k}">{t}</span>' for k, t in
+                  zip(('windows', 'linux'), m.groups()) if t), text)
     # [[word]] keeps a word plain: course.js links no term inside .no-term (a word used in another sense).
     # Not inside code: `[[nodiscard]]` is C++, and a fenced block is code too.
     parts = re.split(r'(```.*?```|`[^`\n]*`)', text, flags=re.S)
@@ -198,9 +204,111 @@ def term_block(text_):
     return out_
 
 
+# ---- Linux (24 December 2026) ---------------------------------------------------------------------------------------
+# Every recording has a Linux twin: sim.linux/ beside sim/, renders/X.linux.out beside renders/X.out, a fixit's
+# broken-linux.txt. The page is built twice: first from the twins, only to collect the text of each output block, then
+# from the Windows files; a block whose two texts differ is written twice, and course.js shows the reader's own.
+LINUX = {'on': False, 'collect': None, 'texts': [], 'notes': [], 'seen': {}}
+_kit_terminal = kit.terminal
+
+
+def _both_terminals(text_):
+    if LINUX['on']: LINUX['collect'].append(text_); return ''
+    other = LINUX['texts'].pop(0) if LINUX['texts'] else None
+    if other is None or other == text_: return _kit_terminal(text_)
+    return f'<div class="os-windows">{_kit_terminal(text_)}</div><div class="os-linux">{_kit_terminal(other)}</div>'
+
+
+kit.terminal = _both_terminals   # kit.seen's too
+
+
+def linux_twin(p):
+    """The Linux recording of p, or p itself when there is none (a file that is the same on both, a source)."""
+    twin = p.parent.with_name('sim.linux') / p.name if p.parent.name == 'sim' else \
+        p.with_name(f'{p.stem}-linux{p.suffix}') if p.name in ('broken.txt', 'fixed.txt') else p.with_name(f'{p.stem}.linux{p.suffix}')
+    return twin if twin.exists() else p
+
+
+def same_place(win, lin, a, b):
+    """Lines a to b (from 1, both included) of a Windows recording, found in the Linux one. Returns (first, last, sure).
+    Compared without numbers, times and slashes; sure is False when an end falls where the two do not line up."""
+    plain = lambda l: re.sub(r'0x[0-9a-fA-F]+|\d+', '#', l.replace('\\', '/').replace('.exe', '')).strip()
+    ops = difflib.SequenceMatcher(None, [plain(l) for l in win], [plain(l) for l in lin], False).get_opcodes()
+    def at(i, last):
+        """The Linux boundary for Windows' boundary i (0-based, between lines)."""
+        for tag, i1, i2, j1, j2 in ops:
+            if i1 < i < i2: return (j1 + i - i1, True) if tag == 'equal' or i2 - i1 == j2 - j1 else (min(j2, j1 + i - i1), False)
+        # on an edge: the end of what ends there, or the start of what starts there
+        edge = [(j2, True) for tag, i1, i2, j1, j2 in ops if i2 == i and i2 > i1] if last else \
+               [(j1, True) for tag, i1, i2, j1, j2 in ops if i1 == i and i2 > i1]
+        return edge[-1] if edge else (len(lin) if last else 0, True)
+    (first, s1), (end, s2) = at(a - 1, False), at(b, True)
+    if not (s1 and s2 and end - first == b - a + 1) and len(win) == len(lin): return a, b, True   # one program, as many lines: they line up
+    return first + 1, end, s1 and s2 and end > first
+
+
+# What Windows calls a thing the text names, and what Linux calls it: shown on the pages that name it.
+WINDOWS_NAMES = [
+    (r'0xC0000005|-1073741819|−1073741819|3221225477', '0xC0000005, -1073741819: an access violation', 'SIGSEGV, a segmentation fault: exit code 139 in a shell, -11 in a Python script'),
+    (r'0xC0000409|-1073740791|3221226505', '0xC0000409, -1073740791: a fast fail, as after std::abort()', 'SIGABRT: 134 in a shell, -6 in a Python script'),
+    (r'0xC0000374|-1073740940', '0xC0000374, -1073740940: heap corruption', 'SIGABRT too, from the C library or from GCC\'s own checks: 134, -6'),
+    (r'integer division by zero|0xC0000094', 'an integer division by zero', 'SIGFPE: 136 in a shell, -8 in a Python script'),
+    (r'vulkan-1\.dll', 'vulkan-1.dll, the Vulkan loader', 'libvulkan.so.1'),
+    (r'vulkan_lvp\.dll', 'vulkan_lvp.dll, lavapipe', 'libvulkan_lvp.so')]
+
+
+def linux_note(src, body, ctx):
+    """The box a Linux reader gets at the top of a page with recordings or MSVC's words on it."""
+    gcc = src / 'renders' / 'gcc.out'
+    rows = [l.split('\t') for l in gcc.read_text(encoding='utf-8').splitlines()] if gcc.exists() else []
+    names = [(w, l) for pat, w, l in WINDOWS_NAMES if re.search(pat, body)]
+    if not LINUX['texts'] and not rows and not names and 'MSVC' not in body: return ''
+    out = ('<p>The commands and outputs below are Linux\'s. The text quotes the Windows recordings, so a time, a version or a line '
+           'number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC '
+           '16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The '
+           'button at the bottom of the page switches between the two.'
+           + (' The whole runs kept in a folder of their own are Windows\'.' if re.search(r'renders/(?:\w*(?:keep|kept)\w*/|mut_)', body) else '') + '</p></details>')
+    if rows:
+        out += ('<details><summary>The compiler\'s messages quoted here, in GCC\'s words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr>'
+                + ''.join(f'<tr><td><code>{c_}</code> {html.escape(w)}</td><td>{"nothing, with the flags TestEngine.sh uses" if g == "nothing" else "<code>" + html.escape(g) + "</code>"}</td></tr>'
+                          for c_, w, g in rows) + '</table></details>')
+    if names:
+        out += ('<details><summary>Windows\' names in the text, and Linux\'s</summary><table><tr><th>Windows</th><th>Linux</th></tr>'
+                + ''.join(f'<tr><td>{html.escape(w)}</td><td>{html.escape(l)}</td></tr>' for w, l in names) + '</table></details>')
+    return f'<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span>{out}</div>'
+
+
+def build_both(src, course):
+    """build(), with the Linux recordings beside the Windows ones where they differ."""
+    LINUX.update(on=True, collect=[], texts=[], notes=[], seen={})
+    try: build(src, course)
+    finally: LINUX['on'] = False
+    LINUX['texts'] = list(LINUX['collect'])
+    _NOTE_STATE.update(done=False)
+    page = build(src, course)
+    if LINUX['texts']: raise Fail(f'{len(LINUX["texts"])} more output blocks from the Linux recordings than from the Windows ones')
+    return page
+
+
 def _terminal_lines(src, arg):
-    """@terminal FILE [FIRST-LAST]: real output kept beside the lesson (sim/step-0.txt, a fixit's broken.txt ...)."""
+    """@terminal FILE [FIRST-LAST] [linux FIRST-LAST | linux same]: real output kept beside the lesson (sim/step-0.txt, a
+    fixit's broken.txt ...). The Linux twin's lines are found by same_place; the last part names them where that cannot, or,
+    with "same", shows the Windows recording to everyone: the text reads it line by line and says where Linux differs."""
     parts_ = arg.split()
+    given = None
+    if len(parts_) == 4 and parts_[2] == 'linux': given = parts_[3]; parts_ = parts_[:2]
+    twin = src / parts_[0] if given == 'same' else linux_twin(src / parts_[0])
+    if LINUX['on'] and twin != src / parts_[0]:
+        lin = twin.read_text(encoding='utf-8').splitlines()
+        if len(parts_) == 1: return '\n'.join(lin)
+        a_, b_ = (int(x) for x in parts_[1].split('-'))
+        if given: a_, b_ = (int(x) for x in given.split('-'))
+        else:
+            win_ = (src / parts_[0]).read_text(encoding='utf-8').splitlines()
+            wa, wb = a_, b_
+            a_, b_, sure = same_place(win_, lin, a_, b_)
+            if not sure or abs((b_ - a_) - (wb - wa)) > max(2, (wb - wa) // 4): LINUX['notes'].append(f'@terminal {arg}: Linux lines {a_}-{b_}')
+        return '\n'.join(lin[a_ - 1:b_])
     text_ = (src / parts_[0]).read_text().splitlines()
     if len(parts_) > 1:
         a_, b_ = (int(x) for x in parts_[1].split('-'))
@@ -261,10 +369,10 @@ def blocks(body):
                         if name != 'write' or not re.match(r'^(\s+|\d+\.\s|- )', nxt): break
                     own.append(lines[i]); i += 1
                 items.append(('directive', name, arg, '\n'.join(own))); continue
-            if name in ('box', 'details', 'practice', 'question'):
+            if name in ('box', 'details', 'practice', 'question', 'linux', 'windows'):
                 i += 1; depth = 1
                 while i < len(lines):
-                    if re.match(r'^@(box|details|practice|question)\b', lines[i]): depth += 1
+                    if re.match(r'^@(box|details|practice|question|linux|windows)\b', lines[i]): depth += 1
                     if lines[i].strip() == '@end':
                         depth -= 1
                         if depth == 0: break
@@ -455,6 +563,7 @@ def render_fixit(ident, ctx):
     if not src.exists(): raise Fail(f'fixit {ident}: no {src}')
     meta, body = parse_header(src.read_text())
     broken = BUNDLE / 'fixits' / ident / 'broken.txt'
+    if LINUX['on']: broken = linux_twin(broken)
     parts = re.split(r'^@(output|hint1|hint2|answer)\s*$', body, flags=re.M)
     task, sections = parts[0], dict(zip(parts[1::2], parts[2::2]))
     if not all(k in sections for k in ('hint1', 'hint2', 'answer')): raise Fail(f'fixit {ident}: needs @hint1, @hint2 and @answer')
@@ -560,9 +669,15 @@ def build(src, course):
                 buf.append(line)
         if any(x.strip() for x in buf): out.append(md('\n'.join(buf), ctx))
         return ''.join(out)
-    sim = src / 'sim'
+    sim = src / ('sim.linux' if LINUX['on'] and (src / 'sim.linux').is_dir() else 'sim')
     summary = json.loads((sim / 'summary.json').read_text()) if (sim / 'summary.json').exists() else None
-    chunks = json.loads((sim / 'chunks.json').read_text()) if (sim / 'chunks.json').exists() else {}
+    # Engine steps whose count is another on Linux (its GPU runs a test that Windows' skips, Lesson 73): the rail and
+    # @seen show each system's own.
+    counts_ = [{k: f'{v["passing"]}/{v["total"]}' for k, v in json.loads((src / d / 'summary.json').read_text()).items() if k.isdigit()}
+               if meta['kind'] == 'Engine' and (src / d / 'summary.json').exists() else {} for d in ('sim', 'sim.linux')]
+    differ = {k: v for k, v in counts_[1].items() if counts_[0].get(k, v) != v}
+    chunks = src / 'sim' / 'chunks.json'      # the code is one for both systems
+    chunks = json.loads(chunks.read_text()) if chunks.exists() else {}
     diagrams = None
     if (src / 'diagrams.py').exists():
         import importlib.util
@@ -576,6 +691,8 @@ def build(src, course):
     total = summary['final']['total'] if summary else None
     page = kit.Page(n, r['title'], meta['emoji'], kind, (r['part'], r['chapter'], r['session']), head, total)
     items = blocks(body)
+    note_ = linux_note(src, body, ctx)
+    if note_: page.raw(note_)
     section_html, current = [], None   # current: ('section', title) or ('step', ...)
     step_parts, step_seen = {}, []
     expect = 1
@@ -654,6 +771,7 @@ def build(src, course):
                     count = f'bugs {s_["passing"]}/{s_["total"]}'   # a testing step counts planted bugs caught, not tests
                 else:
                     count = f'{s_["passing"]}/{s_["total"]}'
+                    if str(snum) in differ: count = f'<span class="os-windows">{count}</span><span class="os-linux">{differ[str(snum)]}</span>'
             current = ['step', num, title, k, sig, count]
             current = tuple(current)
             step_parts[num] = {'kind': k, 'build': in_build, 'parts': set()}
@@ -841,6 +959,7 @@ def build(src, course):
                 section_html.append(f'<div class="outcome seen"><span class="box-title">What you see now</span>{body_html}</div>')
                 prev_ok = set(s['ok'])
                 continue
+            if str(num) in differ: kit.terminal = _kit_terminal   # the whole box is written for each system, below
             new = [t for t in s['ok'] if t not in prev_ok]
             lines = [l for l in out_text.splitlines() if l.startswith('  ok ') and l[12:].strip() in new]
             if new and not s.get('listed', True):
@@ -862,7 +981,12 @@ def build(src, course):
                 body_html = (f'<p><strong>{s["passing"]} of {s["total"]} passing.</strong> No new test passes at this step'
                              f'{why}.</p>')
             if arg: body_html += md(arg, ctx)
-            section_html.append(f'<div class="outcome seen"><span class="box-title">What you see now</span>{body_html}</div>')
+            seen_ = f'<div class="outcome seen"><span class="box-title">What you see now</span>{body_html}</div>'
+            if str(num) in differ:
+                kit.terminal = _both_terminals
+                if LINUX['on']: LINUX['seen'][str(num)] = seen_
+                else: seen_ = f'<div class="os-windows">{seen_}</div><div class="os-linux">{LINUX["seen"][str(num)]}</div>'
+            section_html.append(seen_)
             prev_ok = set(s['ok'])
         elif name == 'mine':
             num = current[1]
@@ -935,6 +1059,9 @@ def build(src, course):
             section_html.append(kit.box('What you will have at the end', term_block(head_line + '\n\n' + count_line) + md(own or '', ctx), 'outcome-box'))
         elif name == 'tests':
             fin_ok = summary['final']['ok']
+            # a test one system does not build: its row shows on the other only
+            twin = src / 'sim.linux/summary.json'
+            on_linux = json.loads(twin.read_text())['final']['ok'] if twin.exists() else fin_ok
             first = {}
             for k_ in sorted((int(x) for x in summary if x.isdigit())):
                 for t in summary[str(k_)]['ok']: first.setdefault(t, k_)
@@ -950,6 +1077,7 @@ def build(src, course):
                 t, sep, what = line.partition(' | ')
                 shown = t.strip()   # [[word]] in a test name keeps that word plain, as in prose
                 t = re.sub(r'\[\[([^\[\]]+)\]\]', r'\1', shown)
+                if LINUX['on'] and t not in fin_ok: continue
                 if t not in fin_ok: raise Fail(f'@tests names "{t}", which the finished lesson does not pass')
                 seen_names.append(t)
                 if kind == 'Testing':
@@ -959,9 +1087,10 @@ def build(src, course):
                     page_of = {s_: p_ for p_, s_ in sim_of.items()}   # the fourth shape numbers page steps its own way
                     when = 'before you start' if first[t] == 0 else f'Step {page_of.get(first[t], first[t])}'
                 cell = re.sub(r'\[\[([^\[\]]+)\]\]', r'<span class="no-term">\1</span>', html.escape(shown))
-                table.append(f'<tr><td>{cell}</td><td>{when}</td><td>{md(what, ctx)[3:-4]}</td></tr>')
+                row = '<tr>' if t in on_linux else '<tr class="os-windows">'
+                table.append(f'{row}<td>{cell}</td><td>{when}</td><td>{md(what, ctx)[3:-4]}</td></tr>')
             missing = [t for t in fin_ok if t not in seen_names and not (kind == 'Testing' and t.startswith('bug '))]
-            if missing: raise Fail(f'@tests leaves out: {missing}')
+            if missing and not LINUX['on']: raise Fail(f'@tests leaves out: {missing}')
             table.append('</table>')
             section_html.append('\n'.join(table))
         elif name == 'fixit':
@@ -980,6 +1109,9 @@ def build(src, course):
                                              else app_labels) if summary.get('final', {}).get('app') else (quick_steps_write_nothing(body) if '\n@question' in body and '\n@seen' not in body else LABELS_SHADER))
         elif name == 'box':
             section_html.append(kit.box(html.escape(arg), box_body(own)))
+        elif name in ('linux', 'windows'):   # a passage for one system: with a title a box, else plain
+            inner_ = kit.box(html.escape(arg), box_body(own)) if arg else box_body(own)
+            section_html.append(f'<div class="os-{name}">{inner_}</div>')
         elif name == 'details':
             section_html.append(f'<details><summary>{html.escape(arg)}</summary>{box_body(own)}</details>')
         else:
@@ -1031,9 +1163,10 @@ def write_page(out, page):
 if __name__ == '__main__':
     src, course = sys.argv[1], sys.argv[2]
     try:
-        page, n, name = build(src, course)
+        page, n, name = build_both(src, course)
     except Fail as e:
         print(f'  lesson page not built: {e}'); sys.exit(1)
     out = Path(sys.argv[sys.argv.index('--out') + 1]) if '--out' in sys.argv else Path(course) / 'lessons' / name
     write_page(out, page)
     print(f'  wrote {out}')
+    for l in LINUX['notes']: print(f'  check by eye: {l}')

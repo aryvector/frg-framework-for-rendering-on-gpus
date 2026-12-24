@@ -44,9 +44,9 @@
   function itemByKey(k) { for (var i = 0; i < SITE.items.length; ++i) if (SITE.items[i].key === k) return SITE.items[i]; return null; }
   function rerun(item, kind, app) {
     var n = S.pad(item.num);
-    if (kind === 'engine') return 'frg\\TestEngine.bat ' + item.num + ' upto';
-    if (kind === 'app' || kind === 'app1') return 'RunApps.bat ' + item.num + (app || '');
-    return 'shadertool.bat <your shader> --check shader-specs/lesson' + n + '.spec';
+    return window.FRGOsText(kind === 'engine' ? 'frg\\TestEngine.bat ' + item.num + ' upto'
+      : kind === 'app' || kind === 'app1' ? 'RunApps.bat ' + item.num + (app || '')
+      : 'shadertool.bat <your shader> --check shader-specs/lesson' + n + '.spec');
   }
   var KIND = { engine: 'tests', app: 'apps', app1: 'app', shader: 'shader spec' };
   // An app lesson's two apps are reported one by one, by their folder's name: "app 56a".
@@ -434,6 +434,7 @@
     updateTreeDots();     // in place: rebuilding the tree closed every branch you had opened
   }
   load(function () { renderAll(); saveSession(); });
+  document.addEventListener('frg-os', renderAll);   // its commands follow the Windows or Linux button
   if (SERVER) setInterval(function () { load(function (changed) { if (changed) renderAll(); }); }, 3000);
   window.FRGCourse = { renderAll: renderAll, state: function () { return progress; } };
 })();
