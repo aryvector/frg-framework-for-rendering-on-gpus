@@ -2,6 +2,7 @@
 
 Everything in the course was measured on one device: lavapipe, a CPU emulating a GPU. These are the checks that need
 yours. `VerifyWindows.bat` runs all of them (twenty-seven tests) and writes `windows-report.txt`; send back that file.
+On Linux it is `./VerifyLinux.sh` and `linux-report.txt`, and each script below ends in `.sh`.
 
 ## 1 · Lesson 153's cooperative path
 

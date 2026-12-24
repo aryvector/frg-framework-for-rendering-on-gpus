@@ -1,6 +1,6 @@
 # Windows setup
 
-The course runs on Windows only. Three things to install. Nothing needs a Developer Command Prompt — the scripts
+This is the guide for Windows; for Linux read [LINUX-SETUP.md](LINUX-SETUP.md). Three things to install. Nothing needs a Developer Command Prompt — the scripts
 find Visual Studio themselves.
 
 ## 1. A C++ compiler

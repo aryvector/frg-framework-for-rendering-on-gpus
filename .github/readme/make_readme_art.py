@@ -112,7 +112,7 @@ def banner(t, style):
             text(132, 80, 40, t['ink'], 'FRG', bold=True),
             text(133, 106, 16, t['muted'], 'Framework for Rendering on GPUs'),
             text(40, 162, 14, t['ink'], 'A self-study course: build a Vulkan library in C++,'),
-            text(40, 184, 14, t['ink'], 'test first, in 154 lessons on Windows.'),
+            text(40, 184, 14, t['ink'], 'test first, in 154 lessons, on Windows and Linux.'),
             f'<line x1="540.5" y1="20" x2="540.5" y2="{h - 20}" stroke="{t["line"]}"/>']
     # The course's first idea, vertex to pixel: the icon's triangle rasterised on a pixel grid. A square is filled when
     # its centre is inside the triangle, lit left of the apex and in shade right of it, as on the icon.

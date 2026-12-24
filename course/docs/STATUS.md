@@ -1,6 +1,10 @@
 # Status
 
-**3 December 2026.** From this date the course is tested on Windows 11 (MSVC 19.51, lavapipe) only. This page
+**24 December 2026.** The course runs on Linux too. Every script has a `.sh` twin, and every page shows each reader
+their own system's commands and outputs. The Linux runs were made on CachyOS with GCC 16.2, validation layer 1.4.370 and
+Mesa 26.3's lavapipe; Lessons 76 and 79, and a part of 107, on an AMD Radeon RX 9070 XT.
+
+**3 December 2026.** From this date the course is tested on Windows 11 (MSVC 19.51, lavapipe). This page
 keeps what was checked since then; the record before then is kept with the maintainers' files.
 
 What exists, what does not. Checked by running things, not by memory.

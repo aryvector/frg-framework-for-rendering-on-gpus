@@ -18,8 +18,8 @@ detail and the history; this is the short list.
 
 ## Known limits, stated where they matter
 
-- Windows only, since 3 December 2026: tested on Windows 11 with MSVC 19.51 (Visual Studio 2026), the Vulkan SDK 1.4.357
-  (validation layer 1.4.357) and lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`. Every lesson shows runs made there (76 and 79 on an AMD Radeon RX 9070 XT).
+- Tested on one Windows machine and one Linux machine. Windows: Windows 11 with MSVC 19.51 (Visual Studio 2026), the Vulkan SDK 1.4.357
+  (validation layer 1.4.357) and lavapipe, `llvmpipe (LLVM 21.1.7, 256 bits)`. Linux, since 24 December 2026: CachyOS with GCC 16.2, layer 1.4.370 and Mesa 26.3's lavapipe. Every lesson shows runs made on both (76, 79 and a part of 107 on an AMD Radeon RX 9070 XT).
 - Real hardware: one AMD RX 9070 XT, with MSVC 14.44 and SDK 1.4.357. NVIDIA and Intel are not planned.
 - Timings come from the machine they were measured on.
 

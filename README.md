@@ -1,12 +1,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/banner-dark.svg">
-    <img src=".github/readme/banner-light.svg" width="880" alt="FRG: Framework for Rendering on GPUs. A self-study course: build a Vulkan library in C++, test first, in 154 lessons on Windows.">
+    <img src=".github/readme/banner-light.svg" width="880" alt="FRG: Framework for Rendering on GPUs. A self-study course: build a Vulkan library in C++, test first, in 154 lessons on Windows and Linux.">
   </picture>
 </p>
 
 **FRG** is a course in which you write your own Vulkan library in C++, then draw everything with it, from a lit
-sphere to a path-traced room. It has 154 lessons and runs on Windows. You don't need a graphics card.
+sphere to a path-traced room. It has 154 lessons and runs on Windows and Linux. You don't need a graphics card.
 
 <p align="center">
   <picture>
@@ -20,7 +20,7 @@ sphere to a path-traced room. It has 154 lessons and runs on Windows. You don't 
 | You need | You don't need |
 |---|---|
 | C++: you can write a class, use the standard library and read a compiler error | Vulkan, shaders or 3D maths. Lessons 01 and 02 start from zero, and 24 maths days teach the maths when it comes up |
-| A Windows 11 PC | A graphics card. Every check also runs on lavapipe, a Vulkan driver that runs on the CPU |
+| A PC with Windows 11 or a recent Linux | A graphics card. Every check also runs on lavapipe, a Vulkan driver that runs on the CPU |
 
 ## What you get
 
@@ -168,20 +168,23 @@ vkCmdDispatch(cb, groups_.x, groups_.y, groups_.z);
 
 ## Start
 
-1. **Install** Visual Studio Build Tools (with "Desktop development with C++"), CMake and the Vulkan SDK. Then open a
-   *new* Command Prompt, so it sees the SDK. [WINDOWS-SETUP.md](course/docs/WINDOWS-SETUP.md) walks through each one.
+1. **Install the tools.**
+   - *Windows:* Visual Studio Build Tools (with "Desktop development with C++"), CMake and the Vulkan SDK. Then open a
+     *new* Command Prompt, so it sees the SDK. [WINDOWS-SETUP.md](course/docs/WINDOWS-SETUP.md) walks through each one.
+   - *Linux:* one command, in [LINUX-SETUP.md](course/docs/LINUX-SETUP.md).
 2. **Get the course:**
    ```
    git clone https://github.com/aryvector/frg-framework-for-rendering-on-gpus.git
    ```
-3. **Install FRG Hub.** Download `FRG.Hub_0.2.0_x64-setup.exe` from the
+3. **Install FRG Hub.** *On Linux* you build it yourself, or use `./OpenCourse.sh` instead
+   ([hub/README.md](hub/README.md)). *On Windows,* download `FRG.Hub_0.2.0_x64-setup.exe` from the
    [latest release](https://github.com/aryvector/frg-framework-for-rendering-on-gpus/releases) and run it. It
    installs for you only, with no administrator prompt. Windows may warn about an unknown publisher, because the setup
    program is not signed. When the hub asks you to "Choose your course folder", pick the `course` folder you cloned.
 4. **Open Setup** in the hub. It checks your tools and says what is missing.
 5. **Open Lesson 01** and write the code in VS Code. Press **Run tests** until it turns green.
 
-No hub? Double-click `course\OpenCourse.bat` to read the lessons in your browser, and run the checks with
+No hub? Double-click `course\OpenCourse.bat` (on Linux run `course/OpenCourse.sh`) to read the lessons in your browser, and run the checks with
 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> in VS Code or the commands below.
 
 <details>
@@ -207,7 +210,8 @@ The setup program is `hub\src-tauri\target\release\bundle\nsis\FRG Hub_0.2.0_x64
 
 ## Commands
 
-Run them from the `course` folder. The hub runs the same scripts for you.
+Run them from the `course` folder. The hub runs the same scripts for you. They are written here as on Windows. On Linux
+each one ends in `.sh` and takes the same options: `frg\TestEngine.bat 11` is `frg/TestEngine.sh 11`.
 
 | Command | Does |
 |---|---|
@@ -246,7 +250,7 @@ Run them from the `course` folder. The hub runs the same scripts for you.
 | `RunProject.bat NAME` | builds your framework and the project `Projects\NAME`, and runs it offscreen; `RunProject.bat NAME window` runs it in a window |
 | `GetNewLessons.bat` | takes the course's updates with git and brings your fixit and test copies up to date |
 | `clean.bat` | removes build output and never touches your code; `clean.bat --dry-run` shows what would go |
-| `VerifyWindows.bat` | runs every script in the course in 27 tests and writes `windows-report.txt` |
+| `VerifyWindows.bat` | runs every script in the course in 27 tests and writes `windows-report.txt`; on Linux, `VerifyLinux.sh` and `linux-report.txt` |
 
 The `frg\` scripts also run from inside `course\frg`.
 
@@ -320,7 +324,9 @@ Two pages in FRG Hub:
 
 ## Requirements
 
-Every lesson was measured on one PC with these versions.
+Every lesson was measured on one PC, on Windows and on Linux. The pages show the outputs of the system you read them on,
+and a button switches. Linux: CachyOS, GCC 16.2, the Vulkan loader and validation layer 1.4.370, Mesa 26.3's lavapipe;
+[LINUX-SETUP.md](course/docs/LINUX-SETUP.md) lists the packages. Windows:
 
 | What | Version the course was run with | Needed for |
 |---|---|---|

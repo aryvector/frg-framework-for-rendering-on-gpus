@@ -29,13 +29,14 @@ on your own engine, and `RunApps` checks it.
 
 ## Setting up
 
-The course runs on Windows only. Read `WINDOWS-SETUP.md` — three installs, and no
-Developer Command Prompt needed; the scripts locate Visual Studio themselves. It ends with
-the check to run when something fails: `CheckSetup`.
+**On Windows**, read `WINDOWS-SETUP.md`: three installs, and no Developer Command Prompt needed; the scripts locate
+Visual Studio themselves. **On Linux**, read `LINUX-SETUP.md`: one command installs everything. Both end with the check
+to run when something fails: `CheckSetup`. Every script here has a `.bat` for Windows and a `.sh` for Linux, which take
+the same options: `TestEngine.bat 5` is `./TestEngine.sh 5`.
 
 ## Start here
 
-Double-click `OpenCourse.bat`. It serves the
+Double-click `OpenCourse.bat`, or run `./OpenCourse.sh` on Linux. It serves the
 course on this machine only and opens your browser where you left off — the same page
 and section — or, the first time, at the first lesson. Keep its window open while you
 work.
@@ -180,7 +181,7 @@ is yours.
 `windows-report.txt`. Each test in it says what to expect; when a script misbehaves, compare its output
 with that, and see `docs/WINDOWS-SETUP.md`, "If something still fails".
 It last ran on 3 December 2026, on Windows 11 with MSVC 19.51 and lavapipe, a CPU
-standing in for the GPU.
+standing in for the GPU. `VerifyLinux.sh` is its Linux twin: the same twenty-seven tests, and `linux-report.txt`.
 
 It changes nothing you wrote and records nothing in `progress/`. It builds what it
 runs, into build folders (`frg\build`, `shadertool\build`, `tools\course\build`, and the
