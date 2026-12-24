@@ -131,6 +131,8 @@ struct ExportableMemory final
 [[nodiscard]] Core::Result<VkDeviceMemory> ImportMemoryFd(const Devices::Device& device, ExportedMemory& exported,
                                                     VkExternalMemoryHandleTypeFlags bufferHandleTypes);
 
+// The Windows pair: write it on Windows. On Linux nothing calls it, and Windows' types are not there to write it with.
+
 /**
  * @brief   @p memory exported as an OPAQUE_WIN32 NT handle, in win32Handle, with its size, type and the device's
  *          identifiers. The handle is the caller's, to import, to pass on, and to close with CloseHandle in the end.

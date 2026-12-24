@@ -4,7 +4,7 @@
  * @details The choices are decisions over data the surface reported, so they
  *          can be tested by reporting it yourself — including hardware
  *          configurations you do not own. The frame loop runs on a real surface:
- *          a window.
+ *          a window on Windows, a headless surface (VK_EXT_headless_surface) on Linux.
  */
 #include "GpuDevice.hpp"
 #include <Resources/Buffer.hpp>
@@ -16,10 +16,12 @@
 #include <memory>
 #include <optional>
 #include <set>
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <vulkan/vulkan_win32.h>
 #pragma comment(lib, "user32.lib")   // a real window for the swapchain tests; TestEngine.bat links no other system library
+#endif
 #include "TestSupport.hpp"
 #include <Presentation/Swapchain.hpp>
 
@@ -305,13 +307,17 @@ FRG_TEST("The swapchain builder replaces defaults when you give your own",
 // ------------------------------------------------------------------ surfaces, swapchains and frames on the GPU
 
 namespace {
+#ifdef _WIN32
 constexpr const char* kPlatformSurface = VK_KHR_WIN32_SURFACE_EXTENSION_NAME;
+#else
+constexpr const char* kPlatformSurface = VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME;
+#endif
 bool PlatformSurfaceOffered()
 {
     const auto offered = EnumerateInstanceExtensions();
     return std::find(offered.begin(), offered.end(), std::string(kPlatformSurface)) != offered.end();
 }
-// An instance with the surface extensions, a surface (a real window's), a device that can present to
+// An instance with the surface extensions, a surface (a real window's; headless on Linux), a device that can present to
 // it, and an allocator - made in that order on the heap, and destroyed in the reverse.
 struct SurfaceRig final
 {
@@ -320,7 +326,9 @@ struct SurfaceRig final
     std::optional<Surface> surface;
     std::optional<Device> device;
     std::optional<MemoryAllocator> allocator;
+#ifdef _WIN32
     HWND window{nullptr};
+#endif
     /// @p synchronizationValidation: the validation layer checks every barrier too (Lesson 26), as MakeGpu does.
     explicit SurfaceRig(bool synchronizationValidation = false)
     {
@@ -345,6 +353,7 @@ struct SurfaceRig final
         auto i = ib.Build();
         REQUIRE_MESSAGE(i, "no instance with the surface extensions: " << (i ? "" : i.GetError().Detail()));
         instance.emplace(std::move(i).Value());
+#ifdef _WIN32
         const HINSTANCE module = GetModuleHandleW(nullptr);
         WNDCLASSW wc{}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = module; wc.lpszClassName = L"frg_test30";
         RegisterClassW(&wc);
@@ -353,6 +362,12 @@ struct SurfaceRig final
         ShowWindow(window, SW_SHOWNOACTIVATE);
         VkWin32SurfaceCreateInfoKHR si{}; si.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR; si.hinstance = module; si.hwnd = window;
         REQUIRE(vkCreateWin32SurfaceKHR(instance->Handle(), &si, nullptr, &raw) == VK_SUCCESS);
+#else
+        const auto create = reinterpret_cast<PFN_vkCreateHeadlessSurfaceEXT>(vkGetInstanceProcAddr(instance->Handle(), "vkCreateHeadlessSurfaceEXT"));
+        REQUIRE(create);
+        VkHeadlessSurfaceCreateInfoEXT si{}; si.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
+        REQUIRE(create(instance->Handle(), &si, nullptr, &raw) == VK_SUCCESS);
+#endif
         auto s = Surface::Adopt(*instance, raw);
         REQUIRE_MESSAGE(s, "Adopt failed: " << (s ? "" : s.GetError().Detail()));
         surface.emplace(std::move(s).Value());
@@ -369,7 +384,9 @@ struct SurfaceRig final
     {
         if (device) (void)device->WaitIdle();
         allocator.reset(); device.reset(); surface.reset(); instance.reset();
+#ifdef _WIN32
         if (window) DestroyWindow(window);
+#endif
     }
     Swapchain Make(uint32_t w = 160u, uint32_t h = 120u) const
     {

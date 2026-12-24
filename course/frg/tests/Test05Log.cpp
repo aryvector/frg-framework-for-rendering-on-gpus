@@ -438,6 +438,7 @@ FRG_TEST("A failed assertion is logged as critical, with its condition, and reac
     SetAssertHandler(nullptr);
 }
 
+#ifdef _WIN32   // elsewhere std::filesystem splits a path at / only, and the compiler gives no other
 FRG_TEST("A Windows path keeps only the file's name",
          "std::source_location gives a path with backslashes on Windows: the line still ends with the file's name "
          "and line, not the whole path.",
@@ -450,5 +451,6 @@ FRG_TEST("A Windows path keeps only the file's name",
     CHECK(line.substr(line.size() - 15) == " Device.cpp:142");
     CHECK(line.find("Users") == std::string::npos);
 }
+#endif
 
 } // TEST_SUITE

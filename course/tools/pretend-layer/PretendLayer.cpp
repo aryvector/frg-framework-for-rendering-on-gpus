@@ -38,7 +38,11 @@
 #include <string_view>
 #include <vector>
 
+#ifdef _WIN32
 #define FRG_LAYER_EXPORT extern "C" __declspec(dllexport)
+#else
+#define FRG_LAYER_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
 
 namespace
 {
@@ -425,8 +429,12 @@ FRG_LAYER_EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL FrgPretend_GetDevicePr
 
 // vk_layer.h (SDK 1.4.357) declares this one without dllexport, and MSVC will not add it at the definition (error C2375,
 // "different linkage"; measured 3 December 2026): the linker exports it instead.
+#ifdef _WIN32
 #pragma comment(linker, "/EXPORT:vkNegotiateLoaderLayerInterfaceVersion")
 extern "C" VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface* v)
+#else
+FRG_LAYER_EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface* v)
+#endif
 {
     if (v == nullptr || v->sType != LAYER_NEGOTIATE_INTERFACE_STRUCT) return VK_ERROR_INITIALIZATION_FAILED;
     if (v->loaderLayerInterfaceVersion >= 2u)

@@ -18,12 +18,22 @@
 #include <regex>
 #include <thread>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <ws2tcpip.h>
 using Socket = SOCKET;
 static void CloseSocket(Socket s) { closesocket(s); }
 static bool BadSocket(Socket s) { return s == INVALID_SOCKET; }
+#else
+#include <csignal>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+using Socket = int;
+static void CloseSocket(Socket s) { close(s); }
+static bool BadSocket(Socket s) { return s < 0; }
+#endif
 
 namespace fs = std::filesystem;
 using namespace FRG::Course;
@@ -296,7 +306,11 @@ static int Serve(int port, bool open)
 {
     const fs::path root = CourseRoot();
     if (root.empty()) { std::cerr << "  run this from inside the course folder\n"; return 1; }
+#ifdef _WIN32
     WSADATA wsa; WSAStartup(MAKEWORD(2, 2), &wsa);
+#else
+    std::signal(SIGPIPE, SIG_IGN);             // a browser that closed its connection must not end the server
+#endif
     Socket s = socket(AF_INET, SOCK_STREAM, 0);
     int yes = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof yes);
     sockaddr_in a{}; a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);   // this machine only
@@ -311,7 +325,11 @@ static int Serve(int port, bool open)
     std::cout << "\n  The course is at " << url << "\n  Keep this window open while you work; close it to stop.\n\n" << std::flush;
     if (open)
     {
+#ifdef _WIN32
         const int r = std::system(("start \"\" \"" + url + "\"").c_str());
+#else
+        const int r = std::system(("xdg-open \"" + url + "\" >/dev/null 2>&1").c_str());
+#endif
         if (r != 0) std::cout << "  (could not open a browser: open " << url << " yourself)\n" << std::flush;
     }
     for (;;)
@@ -468,14 +486,29 @@ static int CheckCmd(const std::string& arg)
         return 2;
     }
     char nn[8]; std::snprintf(nn, sizeof nn, "%02d", lesson);
+#ifdef _WIN32
     if (kind == "app")    cmd = "RunApps.bat " + std::to_string(lesson) + app;
     if (kind == "engine") cmd = "frg\\TestEngine.bat " + std::to_string(lesson) + " upto";
     if (kind == "shader") cmd = "shadertool.bat \"" + file.string() + "\" --check shader-specs/lesson" + nn + ".spec";
+#else
+    if (kind == "app")    cmd = "./RunApps.sh " + std::to_string(lesson) + app;
+    if (kind == "engine") cmd = "frg/TestEngine.sh " + std::to_string(lesson) + " upto";
+    if (kind == "shader")
+    {
+        std::string quoted = "'";                      // for sh: every character but ' stands for itself inside '...'
+        for (const char ch : file.string()) quoted += ch == '\'' ? std::string("'\\''") : std::string(1, ch);
+        cmd = "./shadertool.sh " + quoted + "' --check shader-specs/lesson" + nn + ".spec";
+    }
+#endif
     std::cout << "  Lesson " << lesson << ": " << cmd << "\n\n" << std::flush;
     if (const char* dry = std::getenv("FRG_CHECK_DRY"); dry && *dry && *dry != '0') return 0;   // for the course's own tests
     fs::current_path(root, ec);
     const std::string started = Now();
+#ifndef _WIN32
+    const int rc = std::system(cmd.c_str());
+#else
     const int rc = std::system(("cmd /c \".\\" + cmd + "\"").c_str());   // .\: found without the current-folder search
+#endif
 
     // Every result recorded by this run, as file:line: error: lines the Problems panel reads.
     int problems = 0;

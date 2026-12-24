@@ -51,7 +51,12 @@ static ApiVersion LoaderVersion()
 // Sets an environment variable for this process, or removes it (nullptr).
 static void SetVariable(const char* name, const char* value)
 {
+#ifdef _WIN32
     _putenv_s(name, value ? value : "");
+#else
+    if (value && *value) setenv(name, value, 1);
+    else unsetenv(name);
+#endif
 }
 
 // Does an error's text name something? Printed as a sentence, not as two npos values.

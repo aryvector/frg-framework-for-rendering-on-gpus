@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -22,6 +23,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>   // CloseHandle
+#else
+#include <unistd.h>    // close
+#endif
 
 using namespace FRG::Core;
 using namespace FRG::Devices;
@@ -34,9 +38,15 @@ namespace
 {
 const VkExternalMemoryHandleTypeFlagBits kFd = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
 
+#ifdef _WIN32
 // What the GPU tests below share memory through: an NT handle, so they check ExportMemoryWin32 and ImportMemoryWin32.
 const VkExternalMemoryHandleTypeFlagBits kNative = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
 const char* const kNativeExtension = "VK_KHR_external_memory_win32";
+#else
+// What the GPU tests below share memory through: a file descriptor, so they check ExportMemoryFd and ImportMemoryFd.
+const VkExternalMemoryHandleTypeFlagBits kNative = kFd;
+const char* const kNativeExtension = "VK_KHR_external_memory_fd";
+#endif
 
 // What the shared buffers are for: a storage buffer, which the GPU also writes and copies (the test across two devices
 // moves its bytes with the GPU: a buffer made for export need not allow memory the CPU can map).
@@ -72,8 +82,8 @@ bool Mentions(const std::vector<std::string>& problems, size_t k, const char* te
     return k < problems.size() && problems[k].find(text) != std::string::npos;
 }
 
-/// Whether the GPU the tests choose has VK_KHR_external_memory_win32 and can export and import a storage buffer's
-/// memory through an OPAQUE_WIN32 handle.
+/// Whether the GPU the tests choose has kNativeExtension and can export and import a storage buffer's memory through
+/// a kNative handle.
 bool CanShare()
 {
     FRG::Test::Gpu gpu = FRG::Test::MakeGpu();
@@ -88,7 +98,7 @@ bool CanShare()
     return has && s.exportable && s.importable;
 }
 
-/// Whether the GPU the tests choose shares a storage buffer's memory through an NT handle (OPAQUE_WIN32) only as a dedicated
+/// Whether the GPU the tests choose shares a storage buffer's memory through a kNative handle only as a dedicated
 /// allocation. The course's imports take no VkMemoryDedicatedAllocateInfo, so they cannot import such memory.
 bool SharesDedicatedOnly()
 {
@@ -101,7 +111,7 @@ FRG::Test::Gpu MakeSharingGpu()
     return FRG::Test::MakeGpu([](DeviceBuilder& b) { b.AddRequiredExtension(kNativeExtension); });
 }
 
-/// A 1024-byte storage buffer made for OPAQUE_WIN32.
+/// A 1024-byte storage buffer made for kNative handles.
 VkBuffer MakeSharedBuffer(const Device& device)
 {
     VkExternalMemoryBufferCreateInfo x{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
@@ -178,22 +188,35 @@ std::vector<uint32_t> Through(FRG::Test::Kit& kit, VkBuffer buffer, const std::f
     return FRG::Test::Words(seen, 256u);
 }
 
-/// The export and import the GPU tests use: the Win32 pair.
+/// The export and import the GPU tests use: the Win32 pair on Windows, the file descriptor's elsewhere.
 Result<ExportedMemory> Export(const Device& device, const ExportableMemory& memory)
 {
+#ifdef _WIN32
     return ExportMemoryWin32(device, memory);
+#else
+    return ExportMemoryFd(device, memory);
+#endif
 }
 
 Result<VkDeviceMemory> Import(const Device& device, ExportedMemory& exported, VkExternalMemoryHandleTypeFlags types)
 {
+#ifdef _WIN32
     return ImportMemoryWin32(device, exported, types);
+#else
+    return ImportMemoryFd(device, exported, types);
+#endif
 }
 
-/// The caller's handle, closed with CloseHandle.
+/// The caller's handle, closed with CloseHandle, or its descriptor with close, if an import has not taken it.
 void Release(ExportedMemory& exported)
 {
+#ifdef _WIN32
     if (exported.win32Handle != nullptr) CloseHandle(static_cast<HANDLE>(exported.win32Handle));
     exported.win32Handle = nullptr;
+#else
+    if (exported.fd >= 0) close(exported.fd);
+    exported.fd = -1;
+#endif
 }
 
 /// What ExportMemoryFd answers on @p device: 0, FeatureUnsupported; 1, anything else. A call of the null that
@@ -399,6 +422,7 @@ FRG_TEST("An OPAQUE_WIN32 import is held to the same rules, and needs a handle, 
     CHECK(ValidateMemoryImport(kmt, other).size() == 2u);
 }
 
+#ifdef _WIN32
 FRG_TEST("On a device made without VK_KHR_external_memory_win32, an NT handle is not exported",
          "vkGetMemoryWin32HandleKHR is an extension's command: a device made without VK_KHR_external_memory_win32 "
          "gives null for it, and there is none to call.",
@@ -417,6 +441,7 @@ FRG_TEST("On a device made without VK_KHR_external_memory_win32, an NT handle is
     FRG_CHECK_NO_VALIDATION_ERRORS(watch);
 }
 
+#endif
 FRG_TEST("A device made without the extension cannot export",
          "vkGetMemoryFdKHR is an extension's command: on a device made without VK_KHR_external_memory_fd there is "
          "none to call.",
@@ -467,12 +492,20 @@ FRG_TEST("Memory exported by one device is read and written by another",
         REQUIRE_MESSAGE(e, (e ? "" : e.GetError().Detail()));
         // Before anything is imported: an import of the wrong size would be bound and copied past its end.
         REQUIRE(e->handleType == kNative);
+#ifdef _WIN32
         REQUIRE(e->win32Handle != nullptr);
+#else
+        REQUIRE(e->fd >= 0);
+#endif
         REQUIRE(e->allocationSize == m->allocationSize);
         REQUIRE(e->memoryTypeIndex == m->memoryTypeIndex);
         Result<VkDeviceMemory> imported = Import(b->gpu.device, *e, kNative);
         REQUIRE_MESSAGE(imported, (imported ? "" : imported.GetError().Detail()));
+#ifdef _WIN32
         CHECK(e->win32Handle != nullptr);   // still the caller's: an import from a Windows handle does not take it
+#else
+        CHECK(e->fd == -1);                 // Vulkan's now: a successful import takes the descriptor
+#endif
         Release(*e);                        // closed now; the memory holds its own reference to the payload
         REQUIRE(vkBindBufferMemory(db, to, *imported, 0u) == VK_SUCCESS);
         // The importer's GPU reads what the exporter's wrote, then writes 1000 into word 1.
@@ -533,7 +566,31 @@ FRG_TEST("An import Vulkan refuses imports nothing, and the fd stays the caller'
          "vkAllocateMemory's failure as VulkanCallFailed; exported.fd set to -1 only after the call succeeded.")
 {
     FRG_REQUIRE_GPU();
+#ifdef _WIN32
     FRG_REQUIRE_GPU_SUPPORT(false, "a file descriptor import, which this test makes, is not tested on Windows");
+#else
+    FRG_REQUIRE_GPU_SUPPORT(CanShare(), "the GPU cannot export and import this system's opaque memory handles");
+    // No ValidationWatch: the import is invalid on purpose, and a layer may say so.
+    FRG::Test::Gpu a = MakeSharingGpu();
+    const VkBuffer from = MakeSharedBuffer(a.device);
+    Result<ExportableMemory> m = AllocateExportable(a.device, from, 0u, SharesDedicatedOnly(), kNative);
+    REQUIRE_MESSAGE(m, (m ? "" : m.GetError().Detail()));
+    Result<ExportedMemory> e = Export(a.device, *m);
+    REQUIRE_MESSAGE(e, (e ? "" : e.GetError().Detail()));
+    // A descriptor that is no memory: every rule the check knows holds, and vkAllocateMemory refuses it.
+    int ends[2]{-1, -1};
+    REQUIRE(pipe(ends) == 0);
+    close(e->fd);
+    e->fd = ends[0];
+    Result<VkDeviceMemory> refused = Import(a.device, *e, kNative);
+    REQUIRE_FALSE(refused);
+    CHECK(refused.GetError().Code() == ErrorCode::VulkanCallFailed);
+    CHECK(e->fd == ends[0]);
+    close(ends[0]);
+    close(ends[1]);
+    vkDestroyBuffer(a.device.Handle(), from, nullptr);
+    vkFreeMemory(a.device.Handle(), m->memory, nullptr);
+#endif
 }
 
 FRG_TEST("Exportable memory is of a type the buffer allows, with what was asked for",

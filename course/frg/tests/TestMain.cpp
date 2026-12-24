@@ -32,6 +32,13 @@ const bool kUnbufferedOutput = [] { std::setvbuf(stdout, nullptr, _IONBF, 0); re
 namespace
 {
 
+/// The script that runs these tests, as the messages name it.
+#ifdef _WIN32
+const char* const kTestEngine = "TestEngine.bat";
+#else
+const char* const kTestEngine = "frg/TestEngine.sh";
+#endif
+
 /// Lesson titles, so output says what the lesson is rather than just "L01".
 const char* LessonTitle(const std::string& suite)
 {
@@ -312,11 +319,11 @@ struct PlainReporter : public doctest::IReporter
 
         if (std::any_of(failures.begin(), failures.end(), [](const Failure& f) { return f.crash; })) {
             const int lesson = LessonOf(currentSuite);
-            const std::string again = "TestEngine.bat " + std::to_string(lesson) + " sanitize";
+            const std::string again = std::string(kTestEngine) + " " + std::to_string(lesson) + " sanitize";
             std::printf("\n           A crash is not a failed check\n");
             // An integer division by zero stops at the line that divides: the memory advice below would mislead (23-REVIEW S2).
             if (std::any_of(failures.begin(), failures.end(),
-                            [](const Failure& f) { return f.crash && f.values.find("Divide by zero") != std::string::npos; })) {
+                            [](const Failure& f) { return f.crash && (f.values.find("Divide by zero") != std::string::npos || f.values.find("SIGFPE") != std::string::npos); })) {
                 PrintWrapped("This one is an integer division by zero. The program stopped at the line that divides, so the "
                              "mistake is there, or in the code that reached it with a divisor of 0.", "             ", 66);
                 std::printf("\n");
@@ -384,7 +391,7 @@ struct PlainReporter : public doctest::IReporter
         if (passedCases != ran + notRun) {
             // The word TestEngine takes is "verbose" after the lesson number, not "--verbose": TestEngine ignored that
             // one, so a learner who followed this line got the same output again (found 7 November, Lesson 01 review).
-            const char* engine = "TestEngine.bat";
+            const char* engine = kTestEngine;
             if (failedLesson > 0)
                 std::printf("\n  For file, line and expression detail:  %s %d verbose", engine, failedLesson);
             else
@@ -448,8 +455,13 @@ DOCTEST_REGISTER_REPORTER("plain", 1, PlainReporter);
 
 #include <filesystem>
 #include <fstream>
+#ifdef _WIN32
 #include <io.h>
 #include <process.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -468,7 +480,12 @@ std::string Quoted(const std::string& arg)
 
 void SetVariable(const char* name, const char* value)
 {
+#ifdef _WIN32
     _putenv_s(name, value ? value : "");
+#else
+    if (value && *value) setenv(name, value, 1);
+    else unsetenv(name);
+#endif
 }
 
 /// Runs one test - the k-th the filters select - in a process of its own, and reads how it ended.
@@ -477,9 +494,17 @@ Outcome RunOne(const std::string& self, const std::vector<std::string>& args, un
     std::string command = Quoted(self);
     for (const std::string& a : args) command += " " + Quoted(a);
     command += " " + Quoted("-f=" + std::to_string(k)) + " " + Quoted("-l=" + std::to_string(k)) + " " + Quoted("--frg-out=" + out.string());
+#ifdef _WIN32
     command = "\"" + command + "\"";              // cmd /c drops the outer quotes and keeps the inner ones
     std::fflush(stdout);
     const int code = std::system(command.c_str());
+#else
+    std::fflush(stdout);
+    const int status = std::system(command.c_str());
+    // A signal that ended the test, as a negative number: the shell reports it as 128 and the signal.
+    const int exited = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    const int code = exited > 128 ? 128 - exited : exited;
+#endif
     std::string text;
     { std::ifstream in(out, std::ios::binary); std::stringstream ss; ss << in.rdbuf(); text = ss.str(); }
     std::error_code ec;
@@ -511,7 +536,7 @@ Outcome RunOne(const std::string& self, const std::vector<std::string>& args, un
     }
     while (!body.empty() && (body.back() == '\n' || body.back() == '\r')) body.pop_back();
     o.detail = body;
-    const bool exception = code < 0;              // 0xC0000005 and the like: an exception nothing caught
+    const bool exception = code < 0;              // 0xC0000005 and the like, or a signal: an exception nothing caught
     if (exception || c != std::string::npos) { o.kind = Outcome::Kind::Crashed; o.code = code; return o; }
     if (code == 0 && text.find("  1 of 1 passing.") != std::string::npos) { o.kind = Outcome::Kind::Passed; return o; }
     if (const size_t at = text.find("GPU test skipped: "); code == 0 && at != std::string::npos) {
@@ -531,7 +556,11 @@ std::string Report(const std::string& name, const Outcome& o)
 {
     const bool crashed = o.kind == Outcome::Kind::Crashed;
     std::string how;
+#ifdef _WIN32
     if (crashed && o.code < 0) { char hex[16]; std::snprintf(hex, sizeof hex, "0x%08X", static_cast<unsigned>(o.code)); how = std::string("   (exception ") + hex + ")"; }
+#else
+    if (crashed && o.code < 0) how = std::string("   (") + strsignal(-o.code) + ")";
+#endif
     std::string d = o.detail;
     if (d.rfind("  FAILED   ", 0) == 0 || d.rfind("  CRASHED  ", 0) == 0) {
         if (crashed) d.replace(0, 11, "  CRASHED  ");
@@ -579,7 +608,11 @@ int RunIsolated(const std::string& self, const std::vector<std::string>& args)
     for (unsigned k = 1; k <= tests.size(); ++k) {
         const ListedTest& t = tests[k - 1];
         if (!bySuite.count(t.suite)) suiteOrder.push_back(t.suite);
+#ifdef _WIN32
         const int pid = _getpid();
+#else
+        const int pid = getpid();
+#endif
         const std::filesystem::path out = dir / ("frg-test-" + std::to_string(pid) + "-" + std::to_string(k) + ".txt");
         bySuite[t.suite].push_back({t.name, RunOne(self, childArgs, k, out)});
     }
@@ -659,7 +692,11 @@ int main(int argc, char** argv)
     }
     if (!out.empty()) {                            // a child of RunIsolated: everything it prints goes to its file
         if (std::freopen(out.c_str(), "w", stdout)) {
+#ifdef _WIN32
             _dup2(_fileno(stdout), _fileno(stderr));
+#else
+            dup2(fileno(stdout), fileno(stderr));
+#endif
             std::setvbuf(stdout, nullptr, _IONBF, 0);
         }
     }

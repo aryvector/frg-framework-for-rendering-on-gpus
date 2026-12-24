@@ -1,8 +1,9 @@
 // fixit 79a - "One buffer, two devices." Run it, read what it reports, and fix Message.hpp; leave main.cpp as it is.
-// main.cpp makes two devices with VK_KHR_external_memory_win32. The first makes a storage buffer of 1000 bytes for
-// OPAQUE_WIN32 memory, allocates it with your AllocateExportable, has its GPU write 1 to 250 into it, and exports it
-// with your ExportMemoryWin32. A Message carries the export to the second, which imports it with your
-// ImportMemoryWin32, binds it to a buffer of 1000 bytes of its own, and has its GPU copy it into memory the CPU can read.
+// main.cpp makes two devices with VK_KHR_external_memory_win32 (on Linux, VK_KHR_external_memory_fd). The first makes a
+// storage buffer of 1000 bytes for OPAQUE_WIN32 (OPAQUE_FD) memory, allocates it with your AllocateExportable, has its
+// GPU write 1 to 250 into it, and exports it with your ExportMemoryWin32 (ExportMemoryFd). A Message carries the export
+// to the second, which imports it with your ImportMemoryWin32 (ImportMemoryFd), binds it to a buffer of 1000 bytes of
+// its own, and has its GPU copy it into memory the CPU can read.
 // It passes when the second reads 1 to 250 and the validation layer said nothing.
 #include "Message.hpp"
 
@@ -11,6 +12,7 @@
 #include <Devices/Instance.hpp>
 #include <Core/Log.hpp>
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -18,6 +20,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>   // CloseHandle
+#else
+#include <unistd.h>    // close
+#endif
 
 #include <cstdio>
 #include <functional>
@@ -26,12 +31,18 @@
 namespace
 {
 const VkDeviceSize kBufferBytes = 1000u;
-const VkExternalMemoryHandleTypeFlagBits kNt = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+#ifdef _WIN32
+const VkExternalMemoryHandleTypeFlagBits kShared = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+const char* const kExtension = "VK_KHR_external_memory_win32";
+#else
+const VkExternalMemoryHandleTypeFlagBits kShared = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+const char* const kExtension = "VK_KHR_external_memory_fd";
+#endif
 
 VkBuffer MakeBuffer(const FRG::Devices::Device& device, VkBufferUsageFlags usage, bool shared)
 {
     VkExternalMemoryBufferCreateInfo x{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
-    x.handleTypes = kNt;
+    x.handleTypes = kShared;
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.pNext = shared ? &x : nullptr;
     bi.size = kBufferBytes;
@@ -93,16 +104,16 @@ int main()
     auto instance = FRG::Devices::InstanceBuilder().SetApplicationName("fixit79a").SetValidation(true).Build();
     if (!instance) { std::printf("no instance: %s\n", instance.GetError().Detail().c_str()); return 2; }
     auto build = [&]() {
-        return FRG::Devices::DeviceBuilder().SetPresentRequired(false).AddRequiredExtension("VK_KHR_external_memory_win32").Build(*instance);
+        return FRG::Devices::DeviceBuilder().SetPresentRequired(false).AddRequiredExtension(kExtension).Build(*instance);
     };
     auto a = build();
     auto b = build();
-    if (!a || !b) { std::printf("no devices with VK_KHR_external_memory_win32: this GPU cannot run the fixit\n"); return 2; }
+    if (!a || !b) { std::printf("no devices with %s: this GPU cannot run the fixit\n", kExtension); return 2; }
     const uint64_t errorsBefore = FRG::Core::ValidationErrorsOnThisThread();
     const VkPipelineStageFlags2 copy = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
 
     const VkBuffer from = MakeBuffer(*a, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-    auto memory = FRG::GpuMemory::AllocateExportable(*a, from, 0u, false, kNt);
+    auto memory = FRG::GpuMemory::AllocateExportable(*a, from, 0u, false, kShared);
     if (!memory) { std::printf("AllocateExportable: %s\n", memory.GetError().Detail().c_str()); return 1; }
     vkBindBufferMemory(a->Handle(), from, memory->memory, 0u);
     uint32_t words[250];
@@ -112,21 +123,30 @@ int main()
         Hand(cb, from, a->GraphicsQueue().FamilyIndex(), VK_QUEUE_FAMILY_EXTERNAL, copy, VK_ACCESS_2_TRANSFER_WRITE_BIT,
              VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE);
     });
+#ifdef _WIN32
     auto exported = FRG::GpuMemory::ExportMemoryWin32(*a, *memory);
-    if (!exported) { std::printf("ExportMemoryWin32: %s\n", exported.GetError().Detail().c_str()); return 1; }
+#else
+    auto exported = FRG::GpuMemory::ExportMemoryFd(*a, *memory);
+#endif
+    if (!exported) { std::printf("the export: %s\n", exported.GetError().Detail().c_str()); return 1; }
     std::printf("exported: the buffer %llu bytes, its memory %llu bytes of type %u\n", (unsigned long long)kBufferBytes,
                 (unsigned long long)memory->allocationSize, memory->memoryTypeIndex);
 
     const Message message = MakeMessage(*exported);
-    const FRG::GpuMemory::ExportedMemory received = ReadMessage(message);
+    FRG::GpuMemory::ExportedMemory received = ReadMessage(message);
     std::printf("the message: %llu bytes of type %u\n", (unsigned long long)message.bytes, message.memoryType);
     std::fflush(stdout);   // before the layer's messages, which are not buffered
     const VkBuffer to = MakeBuffer(*b, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-    auto imported = FRG::GpuMemory::ImportMemoryWin32(*b, received, kNt);
+#ifdef _WIN32
+    auto imported = FRG::GpuMemory::ImportMemoryWin32(*b, received, kShared);
     CloseHandle(static_cast<HANDLE>(exported->win32Handle));   // the handle is this program's either way
+#else
+    auto imported = FRG::GpuMemory::ImportMemoryFd(*b, received, kShared);
+    if (received.fd >= 0) close(received.fd);   // still this program's: the import was refused
+#endif
     if (!imported)
     {
-        std::printf("ImportMemoryWin32: %s\nFAIL: the import was refused\n", imported.GetError().Detail().c_str());
+        std::printf("the import: %s\nFAIL: the import was refused\n", imported.GetError().Detail().c_str());
         vkDestroyBuffer(b->Handle(), to, nullptr);
         vkDestroyBuffer(a->Handle(), from, nullptr);
         vkFreeMemory(a->Handle(), memory->memory, nullptr);

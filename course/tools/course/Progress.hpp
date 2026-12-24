@@ -91,7 +91,11 @@ inline std::string Now()
 {
     std::time_t t = std::time(nullptr);
     std::tm tm{};
+#ifdef _WIN32
     localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
     char b[32]; std::strftime(b, sizeof b, "%Y-%m-%dT%H:%M:%S", &tm);
     return b;
 }

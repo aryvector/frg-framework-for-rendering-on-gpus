@@ -30,8 +30,8 @@ extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameW(stru
 namespace FRG::Framework
 {
 
-/// @brief  The app's folder: FRG_APP_FOLDER when the build defines it, else the folder of the running .exe (the current
-///         folder if Windows cannot say).
+/// @brief  The app's folder: FRG_APP_FOLDER when the build defines it, else the folder of the running program (the
+///         current folder if the system cannot say).
 [[nodiscard]] inline std::filesystem::path AppFolder()
 {
 #if defined(FRG_APP_FOLDER)
@@ -44,7 +44,9 @@ namespace FRG::Framework
     exe.resize(n);
     return std::filesystem::path(exe).parent_path();
 #else
-    return ".";
+    std::error_code failed;
+    const std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", failed);   // Linux
+    return failed ? std::filesystem::path(".") : exe.parent_path();
 #endif
 }
 

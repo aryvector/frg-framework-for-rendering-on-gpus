@@ -34,7 +34,12 @@ std::string Why(const Result<ParsedArguments>& r) { return r ? std::string("(it 
 
 void SetVariable(const char* name, const char* value)
 {
+#ifdef _WIN32
     _putenv_s(name, value ? value : "");
+#else
+    if (value && *value) setenv(name, value, 1);
+    else unsetenv(name);
+#endif
 }
 } // namespace
 

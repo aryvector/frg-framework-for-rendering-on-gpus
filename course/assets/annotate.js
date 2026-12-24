@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   var PROMPT_FIRST_LINE = 'I am studying a GPU programming course (Vulkan, C++). Answer briefly, at the level of this lesson.';
-  var SERVER = /^https?:$/.test(location.protocol);
+  var SERVER = /^(https?|frg):$/.test(location.protocol);   // OpenCourse, or FRG Hub (frg: on Linux)
   var SITE = window.FRG_SITE || { items: [], docs: [], parts: {}, catalogues: [] };
   var ROOT = (function () {
     var s = document.querySelector('script[src$="annotate.js"]');

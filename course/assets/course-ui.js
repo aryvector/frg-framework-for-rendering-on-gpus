@@ -14,7 +14,7 @@
   'use strict';
   var SITE = window.FRG_SITE || { items: [], docs: [], parts: {} };
   var S = window.FRGStatus;
-  var SERVER = /^https?:$/.test(location.protocol);
+  var SERVER = /^(https?|frg):$/.test(location.protocol);   // OpenCourse, or FRG Hub (frg: on Linux)
   var ROOT = (function () {
     var s = document.querySelector('script[src$="course-ui.js"]');
     return s ? s.src.replace(/assets\/course-ui\.js(\?.*)?$/, '') : '';

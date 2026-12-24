@@ -58,7 +58,7 @@ struct LayerToolPlan final
 [[nodiscard]] std::string LayerToolEnables(const LayerToolPlan& plan);
 
 /// @brief Sets VK_KHRONOS_VALIDATION_ENABLES to the plan's enables, for the next instance made in this process; an
-///        empty plan clears it: _putenv_s with an empty value removes the variable.
+///        empty plan clears it: _putenv_s with an empty value removes the variable (on Linux: setenv, unsetenv).
 /// @return NotSupported when the plan asks for tools and VK_LAYER_ENABLES is set to other ones, since the layer would
 ///         read that and run them instead. Nothing is set then.
 [[nodiscard]] Core::Result<void> RequestLayerTools(const LayerToolPlan& plan);

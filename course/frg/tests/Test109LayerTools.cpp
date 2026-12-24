@@ -41,7 +41,12 @@ bool ListsSync(const std::string& m)
 /// Sets the environment variable @p name to @p value, or removes it when @p value is null.
 void SetVariable(const char* name, const char* value)
 {
+#ifdef _WIN32
     _putenv_s(name, value ? value : "");   // an empty value removes it
+#else
+    if (value && *value) setenv(name, value, 1);
+    else unsetenv(name);
+#endif
 }
 
 /// The messages one instance's layer sent, kept as they came.

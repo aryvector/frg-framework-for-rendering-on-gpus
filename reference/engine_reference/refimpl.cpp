@@ -3597,7 +3597,11 @@ uint32_t MillisecondsOfDayNow() {
     const auto now = std::chrono::system_clock::now();
     const std::time_t t = std::chrono::system_clock::to_time_t(now);
     std::tm local{};
+#ifdef _WIN32
     localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
     return uint32_t(((local.tm_hour * 60 + local.tm_min) * 60 + local.tm_sec) * 1000 + ms);
 }
@@ -3726,8 +3730,10 @@ LogLevel LogLevelFor(MessageSeverity severity) noexcept {
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#ifdef _WIN32
 #include <intrin.h>
 extern "C" __declspec(dllimport) int __stdcall IsDebuggerPresent();
+#endif
 namespace FRG::Core
 {
 namespace {
@@ -3737,7 +3743,14 @@ std::string Place(const std::source_location& where) {
 std::mutex g_assertMutex;
 std::function<void(const AssertionInfo&)> g_assertHandler;
 bool DebuggerAttached() {
+#ifdef _WIN32
     return IsDebuggerPresent() != 0;
+#else
+    std::ifstream status("/proc/self/status");       // "TracerPid:" and the debugger's process, 0 for none
+    for (std::string line; std::getline(status, line);)
+        if (line.rfind("TracerPid:", 0) == 0) return std::atoi(line.c_str() + 10) != 0;
+    return false;
+#endif
 }
 } // namespace
 std::string_view NameOf(ErrorCode code) noexcept {
@@ -3789,7 +3802,11 @@ void AssertionFailed(std::string_view condition, std::string_view message, std::
     std::function<void(const AssertionInfo&)> handler;
     { std::lock_guard lock(g_assertMutex); handler = g_assertHandler; }
     if (handler) { handler(AssertionInfo{condition, std::string(message), where}); return; }
+#ifdef _WIN32
     if (DebuggerAttached()) __debugbreak();
+#else
+    if (DebuggerAttached()) std::raise(SIGTRAP);
+#endif
     std::abort();
 }
 } // namespace FRG::Core
@@ -9307,6 +9324,7 @@ std::vector<std::string> ValidateNullDescriptors(std::span<const VkWriteDescript
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN   // HANDLE and CloseHandle, without the rest of Windows
 #endif
@@ -9316,6 +9334,7 @@ std::vector<std::string> ValidateNullDescriptors(std::span<const VkWriteDescript
 #include <windows.h>
 #include <vulkan/vulkan_win32.h>   // vkGetMemoryWin32HandleKHR's types, which vulkan.h leaves out
 #undef DrawState                    // <windows.h>'s macro for DrawStateA would rename Pipelines::DrawState below
+#endif
 
 namespace FRG::GpuMemory
 {
@@ -9472,6 +9491,7 @@ Result<VkDeviceMemory> ImportMemoryFd(const Device& device, ExportedMemory& expo
     return memory;
 }
 
+#ifdef _WIN32
 Result<ExportedMemory> ExportMemoryWin32(const Device& device, const ExportableMemory& memory)
 {
     const auto getHandle = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(
@@ -9520,6 +9540,7 @@ Result<VkDeviceMemory> ImportMemoryWin32(const Device& device, const ExportedMem
     if (r != VK_SUCCESS) return Error(ErrorCode::VulkanCallFailed, "vkAllocateMemory importing an NT handle", r);
     return memory;   // the handle is still the caller's: an import from a Windows handle does not take it
 }
+#endif
 
 } // namespace FRG::GpuMemory
 
@@ -10686,7 +10707,12 @@ Result<void> RequestLayerTools(const LayerToolPlan& plan)
         return Error(ErrorCode::NotSupported, "VK_LAYER_ENABLES is set to " + std::string(manifest) +
                                                   ", which the layer reads in place of VK_KHRONOS_VALIDATION_ENABLES: "
                                                   "the tools asked for would not run");
+#ifdef _WIN32
     _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());          // an empty value removes it
+#else
+    if (enables.empty()) unsetenv("VK_KHRONOS_VALIDATION_ENABLES");
+    else setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);
+#endif
     return {};
 }
 
