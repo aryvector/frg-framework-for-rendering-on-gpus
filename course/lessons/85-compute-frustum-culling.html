@@ -52,6 +52,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 85 · Part 4 · Chapter 1 · Session 4</span></div>
 <div class="eyebrow">Part 4 · Chapter 1 · Shader</div>
 <h1><span class="emoji">✂</span>Shader: Compute frustum culling</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 84, about ten minutes. A colleague packs the predicates of eight objects one byte each, and
 hidden objects are drawn while a seen one is not. Before you open a hint, say how many bits of a predicate the GPU
@@ -62,7 +63,7 @@ each, "all a yes or no needs". <code>main.cpp</code> writes the predicates of ei
 each one's place with your Lesson 84 <code>ValidatePredicate</code>, reads each as the GPU does, the 32 bits at its offset, and
 asks your <code>Executes</code> whether its draw would run (past the buffer's end nothing is defined; <code>main.cpp</code> reads 0 there).
 It passes when nothing is reported and exactly the seen objects would be drawn. It builds on your Lesson 84, so FixIt
-runs it only once <code>TestEngine.bat 84</code> has passed. Fix <code>Predicates.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 84a - Hidden objects are drawn
+runs it only once <code>TestEngine.bat 84</code> has passed. Fix <code>Predicates.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 84a - Hidden objects are drawn
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -89,7 +90,34 @@ object 7: seen; the predicate read: 0x00000000; drawn: no  (wrong)
 FAIL: 9 problems with the predicates' places; 3 of 8 objects drawn or skipped wrongly
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Your check reports most offsets. Hidden objects 1 and 2 would be drawn, and seen object 7 would not be.</p><p>Run it from the course folder: <code>FixIt.bat 84a</code>. The code is in <code>fixit/84a-hidden-objects-are-drawn</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 84, Step 2: how many bits of the predicate are tested? Then: what else is in the 32 bits that start at object
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 84a - Hidden objects are drawn
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+the predicates: 8 bytes for 8 objects
+object 0: seen; the predicate read: 0x01000001; drawn: yes
+object 1: ValidatePredicate: an offset of 1, not a multiple of 4 (VUID-VkConditionalRenderingBeginInfoEXT-offset-01984)
+object 1: hidden; the predicate read: 0x01010000; drawn: yes  (wrong)
+object 2: ValidatePredicate: an offset of 2, not a multiple of 4 (VUID-VkConditionalRenderingBeginInfoEXT-offset-01984)
+object 2: hidden; the predicate read: 0x00010100; drawn: yes  (wrong)
+object 3: ValidatePredicate: an offset of 3, not a multiple of 4 (VUID-VkConditionalRenderingBeginInfoEXT-offset-01984)
+object 3: seen; the predicate read: 0x00000101; drawn: yes
+object 4: seen; the predicate read: 0x01000001; drawn: yes
+object 5: ValidatePredicate: an offset of 5, not a multiple of 4 (VUID-VkConditionalRenderingBeginInfoEXT-offset-01984)
+object 5: ValidatePredicate: an offset of 5 in a buffer of 8 bytes: no 32-bit value fits (VUID-VkConditionalRenderingBeginInfoEXT-offset-01983)
+object 5: hidden; the predicate read: 0x00000000; drawn: no
+object 6: ValidatePredicate: an offset of 6, not a multiple of 4 (VUID-VkConditionalRenderingBeginInfoEXT-offset-01984)
+object 6: ValidatePredicate: an offset of 6 in a buffer of 8 bytes: no 32-bit value fits (VUID-VkConditionalRenderingBeginInfoEXT-offset-01983)
+object 6: hidden; the predicate read: 0x00000000; drawn: no
+object 7: ValidatePredicate: an offset of 7, not a multiple of 4 (VUID-VkConditionalRenderingBeginInfoEXT-offset-01984)
+object 7: ValidatePredicate: an offset of 7 in a buffer of 8 bytes: no 32-bit value fits (VUID-VkConditionalRenderingBeginInfoEXT-offset-01983)
+object 7: seen; the predicate read: 0x00000000; drawn: no  (wrong)
+FAIL: 9 problems with the predicates' places; 3 of 8 objects drawn or skipped wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Your check reports most offsets. Hidden objects 1 and 2 would be drawn, and seen object 7 would not be.</p><p>Run it from the course folder: <code>FixIt.bat 84a</code>. The code is in <code>fixit/84a-hidden-objects-are-drawn</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 84, Step 2: how many bits of the predicate are tested? Then: what else is in the 32 bits that start at object
 1's byte?</p></details><details><summary>Hint 2: what it means</summary><p>The predicate is a whole 32-bit value at a multiple of 4. Read at object 1's byte, it takes in objects 2, 3 and 4 as
 well: any of them seen makes it not 0, and object 1 is drawn. Near the end, the four bytes run past the buffer.</p></details><details><summary>Answer</summary><pre><code>    std::vector&lt;uint8_t&gt; bytes(visible.size() * 4u);
     for (size_t k = 0; k &lt; visible.size(); ++k)
@@ -104,7 +132,7 @@ can read, and a yes or no takes the 32 bits the GPU tests.</p></details>
 
 
 <h2 id="sec-before-you-start">Before you start</h2>
-<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/85a-step-14.png" width="512" height="512" alt="App 85a, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/85a-step-14.png" width="512" height="512" alt="App 85a, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -116,7 +144,19 @@ Lesson 85a · Compute frustum culling: an asteroid belt
   9 of 9 passing.
 
   All five stages passed for app 85a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><figure class="render"><img src="images/85b-step-19.png" width="512" height="512" alt="App 85b, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85a · Compute frustum culling: an asteroid belt
+
+  9 of 9 passing.
+
+  All five stages passed for app 85a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><figure class="render"><img src="images/85b-step-19.png" width="512" height="512" alt="App 85b, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -128,7 +168,19 @@ Lesson 85b · Compute frustum culling: a forest and its map
   10 of 10 passing.
 
   All five stages passed for app 85b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85b · Compute frustum culling: a forest and its map
+
+  10 of 10 passing.
+
+  All five stages passed for app 85b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div></div>
 <p>The first time the GPU culls: it decides, object by object, which objects are drawn. You build that twice, on
 your framework, and <code>RunApps</code> checks both. App A is an asteroid belt round a planet. A compute shader tests the
 bounding sphere of each of 512 rocks against the planes of the camera's volume, writes a draw command for each rock it
@@ -358,7 +410,7 @@ The count says how many were kept only when only the kept objects take a slot.</
 fill recorded after the dispatch. The program's second run turns on the layer's setting
 <code>syncval_shader_accesses_heuristic</code>, as your framework does (<a href="37-frame-pacing.html#step-14">Lesson 37</a>, Step 14), so these are the
 reports the apps of this lesson would get (validation layer 1.4.357):</p>
-<pre><code>6. as 1, synchronization validation on:
+<div class="os-windows"><pre><code>6. as 1, synchronization validation on:
     the count after each frame: 32; objects drawn: 32
     the picture: the same objects as case 1
     the layer: nothing
@@ -400,9 +452,43 @@ reports the apps of this lesson would get (validation layer 1.4.357):</p>
       a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
     the count after each frame: 0; objects drawn: 0
     the picture: no object at all
-    the layer's errors in all: 2</code></pre>
+    the layer's errors in all: 2</code></pre></div><div class="os-linux"><pre><code>6. as 1, synchronization validation on:
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+    the layer: nothing
+7. as 6, no barrier from the shader to the indirect read:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+8. as 6, no barrier from the fill to the shader:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDispatch:
+      Shader stage VK_SHADER_STAGE_COMPUTE_BIT reads VkBuffer, which was previously written by vkCmdFillBuffer
+      through descriptor binding 1
+      a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+9. as 6, that barrier's source stage CLEAR instead of ALL_TRANSFER:
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+    the layer: nothing
+10. as 7, the commands' binding without writeonly:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+    the count after each frame: 32; objects drawn: 32
+    the picture: the same objects as case 1
+11. as 6, the fill recorded after the dispatch, the barriers where they were:
+    the layer: SYNC-HAZARD-WRITE-AFTER-READ, at vkCmdFillBuffer:
+      vkCmdFillBuffer writes to dstBuffer VkBuffer, which was previously read by vkCmdDispatch
+      a prior read (VK_ACCESS_2_SHADER_STORAGE_READ_BIT) at VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer, which was previously written by vkCmdFillBuffer
+      a prior write (VK_ACCESS_2_TRANSFER_WRITE_BIT) at VK_PIPELINE_STAGE_2_CLEAR_BIT
+    the count after each frame: 0; objects drawn: 0
+    the picture: no object at all
+    the layer's errors in all: 2</code></pre></div>
 <p>With both barriers, nothing was reported (case 6). Without the barrier to the draw (case 7), the layer reported the
-draw's read of the commands after the shader's write, and its read of the count after the fill's. Without the barrier
+<span class="os-windows">draw's read of the commands after the shader's write, and its read of the count after the fill's.</span><span class="os-linux">draw's read of the count after the fill's write. It said nothing of the draw's read of the commands after the shader's write, which layer 1.4.357 reports too, though no barrier orders that read either.</span> Without the barrier
 after the fill (case 8), it reported the shader's read of the count, at the dispatch. With the fill after the dispatch
 (case 11), it reported the fill's write after the shader's read, and the draw's read after the fill. Here the picture
 showed it too: the fill set the count back to 0 after the shader had counted, and no object was drawn.</p>
@@ -431,7 +517,7 @@ fill "is treated as a 'transfer' operation for the purposes of synchronization b
 "at VK_PIPELINE_STAGE_2_CLEAR_BIT". So a barrier from <code>CLEAR</code> covers it. <code>ALL_TRANSFER</code> is the copy, blit, resolve and
 clear stages together, with the copy of acceleration structures (the registry, <code>vk.xml</code>: <a href="renders/85/specquotes.out"><code>renders/specquotes.out</code></a>). So
 it covers the fill whichever of them a tool counts it in. The apps use it.</p>
-<p>Case 10 is case 7 with the commands' binding declared without <code>writeonly</code>: the same two reports. The layer goes by the
+<p>Case 10 is case 7 with the commands' binding declared without <code>writeonly</code>: the same <span class="os-windows">two reports</span><span class="os-linux">one report</span>. The layer goes by the
 shader's instructions, a store into the commands, and <code>writeonly</code> changes nothing it reports. And in case 7 the count's
 report names the fill as the count's last writer, though the shader's <code>atomicAdd</code> wrote it afterwards: the layer did
 not count that add as a write. Its silence is no proof that a barrier is there.</p>
@@ -1298,11 +1384,15 @@ The meshes, the matrices and the random numbers come from the framework's Common
 handed out by <code>BindlessIndexAllocator</code>) and <a href="43-depth-precision.html">Lesson 43</a> (reversed depth).</p>
 <p><code>RunApps.bat 85</code> runs both apps, App A then App B, each through the five stages of <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>,
 Step 6; <code>RunApps.bat 85a</code> runs App A alone. Run <code>RunApps.bat 85a</code> before writing anything:</p>
-<pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 
-  Apps\85a\Source has no .cpp yet. Read Apps\85a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre>
+  Apps\85a\Source has no .cpp yet. Read Apps\85a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+
+  Apps/85a/Source has no .cpp yet. Read Apps/85a/README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · App A: the app, and empty space</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
@@ -1408,12 +1498,17 @@ public:
 #include "Belt.hpp"
 
 int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Belt&gt;(argc, argv); }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
 
-  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>The framework and the app build (stages 1 and 2). Stage 3 needs the shader the spec names, which Step 12 writes.</p></div>
+  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+
+  The assignment's shader checks are for Source/Shaders/cull.comp, and Apps/85a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>The framework and the app build (stages 1 and 2). Stage 3 needs the shader the spec names, which Step 12 writes.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · The pool, the rocks, and 513 draws</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
@@ -1872,12 +1967,17 @@ void main()
     shape = rock.shape;
     gl_Position = camera.viewProjection * vec4(world, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
 
-  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3: <code>RunApps</code> checks the shader before it runs the app. Run the app yourself to see this step: <code>Apps\85a\Build\app.exe</code>, built by stage 2, writes its capture into <code>Apps\85a\Output</code>. The reference app as it stands after this step, run so here (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>):</p></div>
+  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+
+  The assignment's shader checks are for Source/Shaders/cull.comp, and Apps/85a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3: <code>RunApps</code> checks the shader before it runs the app. Run the app yourself to see this step: <code>Apps\85a\Build\app.exe</code>, built by stage 2, writes its capture into <code>Apps\85a\Output</code>. The reference app as it stands after this step, run so here (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>):</p></div>
 <figure class="render"><img src="images/85a-hand-step-10.png" width="512" height="512" alt="App A after Step 10, run by hand: the planet and the belt, all 512 rocks drawn by the CPU. Above the belt, the slivers are what is left of rock 1; rock 0 is not there."><figcaption>App A after Step 10, run by hand: the planet and the belt, all 512 rocks drawn by the CPU. Above the belt, the slivers are what is left of rock 1; rock 0 is not there.</figcaption></figure>
 <div class="step-next"><a href="#step-11">Next: Step 11 · Depth clamp: the rocks nearer than the near plane</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
@@ -2141,12 +2241,17 @@ Result&lt;void&gt; Belt::ExecuteIteration(Frame&amp; frame)
 }
 
 } // namespace Apps</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
 
-  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3. Run by hand, the picture has two more rocks, large, above the belt: the red boulder is rock 0, the blue block rock 1. The reference app after this step (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>; 14413 pixels differ from Step 10's picture, all in the rectangle of these two rocks):</p></div>
+  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+
+  The assignment's shader checks are for Source/Shaders/cull.comp, and Apps/85a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3. Run by hand, the picture has two more rocks, large, above the belt: the red boulder is rock 0, the blue block rock 1. The reference app after this step (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>; 14413 pixels differ from Step 10's picture, all in the rectangle of these two rocks):</p></div>
 <figure class="render"><img src="images/85a-hand-step-11.png" width="512" height="512" alt="App A after Step 11, run by hand: rock 0, the red boulder, and rock 1, the blue block, drawn whole."><figcaption>App A after Step 11, run by hand: rock 0, the red boulder, and rock 1, the blue block, drawn whole.</figcaption></figure>
 <div class="step-next"><a href="#step-12">Next: Step 12 · The culling</a><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
@@ -2748,7 +2853,7 @@ void main()
     Shape s = shapes[r.shape];
     commands[slot] = Command(s.indexCount, 1u, s.firstIndex, s.vertexOffset, rock);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85a-step-12.png" width="512" height="512" alt="What the app wrote after step 12"></figure><p><strong>Four stages pass; the image: 7 of 9 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85a-step-12.png" width="512" height="512" alt="What the app wrote after step 12"></figure><p><strong>Four stages pass; the image: 7 of 9 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -2767,7 +2872,26 @@ Lesson 85a · Compute frustum culling: an asteroid belt
 
   7 of 9 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>8 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Each kept rock takes its slot atomically</span></li><li><span class="no-term">The rock drifting past the lens is drawn</span></li><li><span class="no-term">A rock across the near plane is drawn whole</span></li><li><span class="no-term">A rock half below the picture is still drawn</span></li><li><span class="no-term">Each command draws its own rock</span></li><li><span class="no-term">A block is drawn from the block&#x27;s place in the pool</span></li><li><span class="no-term">The picture has the viewport&#x27;s shape</span></li><li><span class="no-term">The planet hides the rocks behind it</span></li></ul><p>Every stage runs now. The picture is Step 11's, drawn by the CPU's 513 draws; the log has what the GPU decided: <code>the culling kept 236 of 512 rocks</code>, the model's count. The checks that fail are the tally's two.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85a · Compute frustum culling: an asteroid belt
+
+<span class="failed">  FAILED   The tally counts all 236 rocks</span>
+           pixel (235, 496) is rgb(5, 7, 13), expected rgb(255, 176, 0)
+           within 3
+
+<span class="failed">  FAILED   The tally counts no more than 236</span>
+           pixel (236, 496) is rgb(5, 7, 13), expected rgb(32, 36, 44) within
+           3
+
+  7 of 9 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>8 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Each kept rock takes its slot atomically</span></li><li><span class="no-term">The rock drifting past the lens is drawn</span></li><li><span class="no-term">A rock across the near plane is drawn whole</span></li><li><span class="no-term">A rock half below the picture is still drawn</span></li><li><span class="no-term">Each command draws its own rock</span></li><li><span class="no-term">A block is drawn from the block&#x27;s place in the pool</span></li><li><span class="no-term">The picture has the viewport&#x27;s shape</span></li><li><span class="no-term">The planet hides the rocks behind it</span></li></ul><p>Every stage runs now. The picture is Step 11's, drawn by the CPU's 513 draws; the log has what the GPU decided: <code>the culling kept 236 of 512 rocks</code>, the model's count. The checks that fail are the tally's two.</p></div>
 <div class="step-next"><a href="#step-13">Next: Step 13 · One call draws what was kept</a><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 
@@ -2843,7 +2967,7 @@ the drawIndirectFirstInstance feature is not enabled, firstInstance must be 0"
 app's own check, and by reading.</p></details></li><li><p>The count's buffer without the indirect usage?</p><details><summary>The answer</summary><p>Stage 4 stops on <code>VUID-vkCmdDrawIndexedIndirectCount-countBuffer-02715</code> (run a38): <code>ValidateIndirectDraw</code> checks only
 the commands' buffer. The commands' buffer without it: the app's own check, "the buffer was made without
 VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT (VUID-vkCmdDrawIndexedIndirect-buffer-02709)" (run a35).</p></details></li><li><p>No barrier after the dispatch?</p><details><summary>The answer</summary><p>Stage 4 stops on "vkCmdDrawIndexedIndirectCount(): READ_AFTER_WRITE hazard detected. vkCmdDrawIndexedIndirectCount
-reads indirect VkBuffer 0xe000000000e[commands], which was previously written by vkCmdDispatch." (run a11; the handle
+reads <span class="os-windows">indirect VkBuffer 0xe000000000e[commands], which was previously written by vkCmdDispatch.</span><span class="os-linux">draw count VkBuffer 0xf000000000f[count], which was previously written by vkCmdFillBuffer.</span>" (run a11; the handle
 differs from machine to machine).</p></details></li><li><p>The slot as each command's first instance?</p><details><summary>The answer</summary><p>The commands draw other rocks in other places: four checks fail (run a05). Which rocks depends on the order the
 invocations took their slots, and that can change from run to run: here 5 of 9, in each of three runs.</p></details></li><li><p>The planet's draw with first instance 0?</p><details><summary>The answer</summary><p>The planet's mesh is drawn as object 0, at rock 0's place and size: "The planet hides the rocks behind it" fails (run
 a43).</p></details></li></ol></div>
@@ -3278,7 +3402,7 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85a-step-13.png" width="512" height="512" alt="What the app wrote after step 13"></figure><p><strong>Four stages pass; the image: 7 of 9 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85a-step-13.png" width="512" height="512" alt="What the app wrote after step 13"></figure><p><strong>Four stages pass; the image: 7 of 9 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -3297,7 +3421,26 @@ Lesson 85a · Compute frustum culling: an asteroid belt
 
   7 of 9 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>The same picture, and the same checks as after Step 12: the rocks are now drawn from the commands the GPU wrote. What changed is not in the picture: the frame records one call where it recorded 512.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85a · Compute frustum culling: an asteroid belt
+
+<span class="failed">  FAILED   The tally counts all 236 rocks</span>
+           pixel (235, 496) is rgb(5, 7, 13), expected rgb(255, 176, 0)
+           within 3
+
+<span class="failed">  FAILED   The tally counts no more than 236</span>
+           pixel (236, 496) is rgb(5, 7, 13), expected rgb(32, 36, 44) within
+           3
+
+  7 of 9 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>The same picture, and the same checks as after Step 12: the rocks are now drawn from the commands the GPU wrote. What changed is not in the picture: the frame records one call where it recorded 512.</p></div>
 <div class="step-next"><a href="#step-14">Next: Step 14 · The tally</a><button type="button" data-step="step-13">Mark this step done</button></div>
 </div>
 
@@ -3808,7 +3951,7 @@ void main()
     gl_Position = vec4(pixel / 256.0 - 1.0, 0.0, 1.0);
     colour = gl_InstanceIndex == 0 ? vec3(32, 36, 44) / 255.0 : vec3(255, 176, 0) / 255.0;
 }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85a-step-14.png" width="512" height="512" alt="What the app wrote after step 14"></figure><p><strong>All five stages pass; 9 of 9 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85a-step-14.png" width="512" height="512" alt="What the app wrote after step 14"></figure><p><strong>All five stages pass; 9 of 9 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -3820,7 +3963,19 @@ Lesson 85a · Compute frustum culling: an asteroid belt
   9 of 9 passing.
 
   All five stages passed for app 85a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The tally counts all 236 rocks</span></li><li><span class="no-term">The tally counts no more than 236</span></li></ul></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85a · Compute frustum culling: an asteroid belt
+
+  9 of 9 passing.
+
+  All five stages passed for app 85a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The tally counts all 236 rocks</span></li><li><span class="no-term">The tally counts no more than 236</span></li></ul></div>
 <div class="step-next"><a href="#step-15">Next: Step 15 · App B: the app, and a sky</a><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 
@@ -3911,12 +4066,17 @@ public:
 #include "Forest.hpp"
 
 int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Forest&gt;(argc, argv); }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
 
-  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85b has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>The framework and the app build (stages 1 and 2). Stage 3 needs the shader the spec names, which Step 18 writes.</p></div>
+  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85b has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+
+  The assignment's shader checks are for Source/Shaders/cull.comp, and Apps/85b has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>The framework and the app build (stages 1 and 2). Stage 3 needs the shader the spec names, which Step 18 writes.</p></div>
 <div class="step-next"><a href="#step-16">Next: Step 16 · The forest, whole, with depth reversed</a><button type="button" data-step="step-15">Mark this step done</button></div>
 </div>
 
@@ -4371,12 +4531,17 @@ void main()
     what = uint(uv.x);
     gl_Position = draw.viewProjection * vec4(world, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
 
-  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85b has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3. Run the app yourself (<code>Apps\85b\Build\app.exe --frames 3</code>): a green forest, every crown in the same green, and dark grey mountains with pale tops. The pale tops are this step's proof: each is a triangle of snow 0.03 in front of its mountain, more than 400 away. The reference app after this step, run so here (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>):</p></div>
+  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85b has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+
+  The assignment's shader checks are for Source/Shaders/cull.comp, and Apps/85b has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3. Run the app yourself (<code>Apps\85b\Build\app.exe --frames 3</code>): a green forest, every crown in the same green, and dark grey mountains with pale tops. The pale tops are this step's proof: each is a triangle of snow 0.03 in front of its mountain, more than 400 away. The reference app after this step, run so here (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>):</p></div>
 <figure class="render"><img src="images/85b-hand-step-16.png" width="512" height="512" alt="App B after Step 16, run by hand: one green for every tree, and the snow in front of each mountain&#x27;s rock."><figcaption>App B after Step 16, run by hand: one green for every tree, and the snow in front of each mountain's rock.</figcaption></figure>
 <div class="step-next"><a href="#step-17">Next: Step 17 · A table of materials, and the seasons</a><button type="button" data-step="step-16">Mark this step done</button></div>
 </div>
@@ -5064,12 +5229,17 @@ void main()
     slot = draw.slots[use];
     gl_Position = draw.viewProjection * vec4(world, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
 
-  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85b has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3. Run by hand, <code>Apps\85b\Build\app.exe --frames 3</code>: autumn, gold birches and red maples among the pines; <code>--frames 1</code> is spring, <code>--frames 4</code> winter. The reference app after this step, with <code>--frames 3</code> (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>):</p></div>
+  The assignment's shader checks are for Source\Shaders\cull.comp, and Apps\85b has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+
+  The assignment's shader checks are for Source/Shaders/cull.comp, and Apps/85b has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3. Run by hand, <code>Apps\85b\Build\app.exe --frames 3</code>: autumn, gold birches and red maples among the pines; <code>--frames 1</code> is spring, <code>--frames 4</code> winter. The reference app after this step, with <code>--frames 3</code> (<a href="renders/85/pictures.out"><code>renders/pictures.out</code></a>):</p></div>
 <figure class="render"><img src="images/85b-hand-step-17.png" width="512" height="512" alt="App B after Step 17, run by hand with three frames: autumn."><figcaption>App B after Step 17, run by hand with three frames: autumn.</figcaption></figure>
 <div class="step-next"><a href="#step-18">Next: Step 18 · The culling, and one call for the trees</a><button type="button" data-step="step-17">Mark this step done</button></div>
 </div>
@@ -5765,7 +5935,7 @@ void main()
     uint slot = atomicAdd(drawCount, 1u);
     commands[slot] = Command(mesh.indexCount, 1u, 0u, 0, tree);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85b-step-18.png" width="512" height="512" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 5 of 10 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85b-step-18.png" width="512" height="512" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 5 of 10 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -5796,7 +5966,38 @@ Lesson 85b · Compute frustum culling: a forest and its map
 
   5 of 10 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Each kept tree takes its slot atomically</span></li><li><span class="no-term">The birches have turned gold</span></li><li><span class="no-term">The maples have turned red</span></li><li><span class="no-term">A pine near the camera hides what is behind it</span></li><li><span class="no-term">The ground has turned with the season</span></li><li><span class="no-term">A mountain&#x27;s snow is in front of its rock</span></li></ul><p>Every stage runs now. The picture is Step 17's autumn, drawn from 142 commands: the log has <code>the culling kept 142 of 512 trees</code>, the model's count. The checks that pass read the picture; the map's wait for Step 19.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85b · Compute frustum culling: a forest and its map
+
+<span class="failed">  FAILED   A tree the camera sees is in colour on the map</span>
+           pixel (428, 54) is rgb(183, 212, 236), expected rgb(240, 100, 42)
+           within 3
+
+<span class="failed">  FAILED   A tree behind the camera is grey on the map</span>
+           pixel (369, 185) is rgb(80, 83, 92), expected rgb(140, 140, 140)
+           within 3
+
+<span class="failed">  FAILED   A tree whose sphere reaches into the wedge is kept</span>
+           pixel (392, 134) is rgb(179, 180, 182), expected rgb(240, 100, 42)
+           within 3
+
+<span class="failed">  FAILED   The map's ground is bright where the camera sees</span>
+           pixel (440, 50) is rgb(183, 212, 236), expected rgb(168, 144, 80)
+           within 3
+
+<span class="failed">  FAILED   The map's ground is dark where the camera does not see</span>
+           pixel (348, 144) is rgb(183, 212, 236), expected rgb(92, 79, 44)
+           within 3
+
+  5 of 10 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Each kept tree takes its slot atomically</span></li><li><span class="no-term">The birches have turned gold</span></li><li><span class="no-term">The maples have turned red</span></li><li><span class="no-term">A pine near the camera hides what is behind it</span></li><li><span class="no-term">The ground has turned with the season</span></li><li><span class="no-term">A mountain&#x27;s snow is in front of its rock</span></li></ul><p>Every stage runs now. The picture is Step 17's autumn, drawn from 142 commands: the log has <code>the culling kept 142 of 512 trees</code>, the model's count. The checks that pass read the picture; the map's wait for Step 19.</p></div>
 <div class="step-next"><a href="#step-19">Next: Step 19 · The map: what the culling kept, from above</a><button type="button" data-step="step-18">Mark this step done</button></div>
 </div>
 
@@ -6587,7 +6788,7 @@ void main()
     slot = draw.slots[use];
     gl_Position = draw.viewProjection * vec4(world, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85b-step-19.png" width="512" height="512" alt="What the app wrote after step 19"></figure><p><strong>All five stages pass; 10 of 10 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/85b-step-19.png" width="512" height="512" alt="What the app wrote after step 19"></figure><p><strong>All five stages pass; 10 of 10 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\cull.comp
@@ -6599,7 +6800,19 @@ Lesson 85b · Compute frustum culling: a forest and its map
   10 of 10 passing.
 
   All five stages passed for app 85b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>5 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">A tree the camera sees is in colour on the map</span></li><li><span class="no-term">A tree behind the camera is grey on the map</span></li><li><span class="no-term">A tree whose sphere reaches into the wedge is kept</span></li><li><span class="no-term">The map&#x27;s ground is bright where the camera sees</span></li><li><span class="no-term">The map&#x27;s ground is dark where the camera does not see</span></li></ul></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/cull.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 85b · Compute frustum culling: a forest and its map
+
+  10 of 10 passing.
+
+  All five stages passed for app 85b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>5 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">A tree the camera sees is in colour on the map</span></li><li><span class="no-term">A tree behind the camera is grey on the map</span></li><li><span class="no-term">A tree whose sphere reaches into the wedge is kept</span></li><li><span class="no-term">The map&#x27;s ground is bright where the camera sees</span></li><li><span class="no-term">The map&#x27;s ground is dark where the camera does not see</span></li></ul></div>
 <div class="step-next"><a href="#step-20">Next: Step 20 · Run it</a><button type="button" data-step="step-19">Mark this step done</button></div>
 </div>
 
@@ -6615,7 +6828,7 @@ Lesson 85b · Compute frustum culling: a forest and its map
 with validation layer 1.4.357, with the course's reference framework in place of yours. In a window,
 <code>RunApps.bat 85a window</code> and <code>RunApps.bat 85b window</code>; both finished apps ran so here, each capture checked against its
 spec, with no error and no hazard in the log (<a href="renders/85/window.out"><code>renders/window.out</code></a>):</p>
-<pre><code>==== 85a --window --frames 2
+<div class="os-windows"><pre><code>==== 85a --window --frames 2
 exit code 0
 Belt runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, window
 lines of ERROR or hazard in the log: 0
@@ -6624,7 +6837,16 @@ lines of ERROR or hazard in the log: 0
 exit code 0
 Forest runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, window
 lines of ERROR or hazard in the log: 0
-  10 of 10 passing.</code></pre>
+  10 of 10 passing.</code></pre></div><div class="os-linux"><pre><code>==== 85a --window --frames 2
+exit code 0
+Belt runs on llvmpipe (LLVM 23.1.7, 256 bits), target 512 x 512, window
+lines of ERROR or hazard in the log: 0
+  9 of 9 passing.
+==== 85b --window --frames 3
+exit code 0
+Forest runs on llvmpipe (LLVM 23.1.7, 256 bits), target 512 x 512, window
+lines of ERROR or hazard in the log: 0
+  10 of 10 passing.</code></pre></div>
 <p>The expected colours of both <span class="no-term">specs</span> are the reference apps' on this GPU. A check of the tally or of the map reads a
 flat colour to within 3 of 255. A check of a rock or of a tree reads a lit <span class="no-term">surface</span>, to within 8, at a pixel chosen
 away from an edge. The planet's to within 10, the snow's to within 6, App B's ground in the picture to

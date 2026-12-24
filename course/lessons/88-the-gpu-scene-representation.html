@@ -42,6 +42,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 88 · Part 4 · Chapter 1 · Session 7</span></div>
 <div class="eyebrow">Part 4 · Chapter 1 · Engine</div>
 <h1><span class="emoji">🗄</span>Engine: The GPU scene representation</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2382</code> &#x27;FRG::GpuDriven::RecordsInBuffer&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘uint64_t FRG::GpuDriven::RecordsInBuffer(uint64_t, const StructLayout&amp;)’ has a different exception specifier</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 87, about ten minutes. A colleague sizes transform feedback buffers, and a strip of 5 vertices
 keeps only one of its triangles. Before you open a hint, say how many vertices a capture of that strip writes.</p>
@@ -50,7 +51,7 @@ keeps only one of its triangles. Before you open a hint, say how many vertices a
 captures, as in Lesson 87. <code>main.cpp</code> sizes a buffer with it for six draws, 16 bytes a vertex, then captures each draw
 into it the way a GPU does: each line or triangle written on its own, whole, and none that does not fit. It passes
 when every primitive is written and no byte is left over. It needs no engine. Fix <code>CaptureSize.hpp</code>; leave <code>main.cpp</code>
-as it is.</p><pre><code>Fixit 87a - The strip keeps one triangle of three
+as it is.</p><div class="os-windows"><pre><code>Fixit 87a - The strip keeps one triangle of three
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -65,7 +66,22 @@ a triangle fan of 5    buffer  80 bytes: 1 of 3 primitives written, 32 bytes spa
 FAIL: 4 of 6 buffers are the wrong size
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The point list and the list of 6 are right. The triangle strip and the fan of 5 vertices each keep 1 triangle of 3,
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 87a - The strip keeps one triangle of three
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+a point list of 3      buffer  48 bytes: 3 of 3 primitives written,  0 bytes spare
+a triangle list of 6   buffer  96 bytes: 2 of 2 primitives written,  0 bytes spare
+a triangle list of 7   buffer 112 bytes: 2 of 2 primitives written, 16 bytes spare  &lt;- wrong
+a line strip of 4      buffer  64 bytes: 2 of 3 primitives written,  0 bytes spare  &lt;- wrong
+a triangle strip of 5  buffer  80 bytes: 1 of 3 primitives written, 32 bytes spare  &lt;- wrong
+a triangle fan of 5    buffer  80 bytes: 1 of 3 primitives written, 32 bytes spare  &lt;- wrong
+FAIL: 4 of 6 buffers are the wrong size
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The point list and the list of 6 are right. The triangle strip and the fan of 5 vertices each keep 1 triangle of 3,
 the line strip of 4 keeps 2 lines of 3, and the triangle list of 7 has 16 bytes it never uses.</p><p>Run it from the course folder: <code>FixIt.bat 87a</code>. The code is in <code>fixit/87a-the-strip-keeps-one-triangle-of-three</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 87, Step 2: what did a strip of 5 vertices write, and how many vertices was that?</p></details><details><summary>Hint 2: what it means</summary><p>A capture writes primitives, not the draw's vertices: "Individual lines or triangles of a strip or fan primitive will
 be extracted and recorded separately." A strip of 5 makes 3 triangles, and each is written whole, 3 vertices: 9
 vertices, 144 bytes, where the colleague's 5 vertices give 80, room for 1 triangle. A list of 7 makes 2 triangles; the
@@ -682,7 +698,7 @@ uint64_t none = RecordsInBuffer(1000u, LayoutStruct({}));   // none: 0: a size o
 </code></pre>
 <p><strong>The contract.</strong> As many whole records of the <span class="no-term">layout</span>'s size as fit in the buffer; none for a size of 0, with no
 division by 0. No input makes it fail.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A buffer of 95 bytes, for the scene record?</p><details><summary>The answer</summary><p>0: not one whole record.</p></details></li><li><p>A version that divides by where the last member ends, 92. What is <code>unpadded</code>?</p><details><summary>The answer</summary><p>4, where the shader read 3. "Records in a buffer are its bytes over the stride, whole records only" and the GPU test of the records fail ("8 records: by the members' end").</p></details></li><li><p>A version with no size-0 check. What happens at <code>none</code>?</p><details><summary>The answer</summary><p>A division by 0, which C++ leaves undefined. Here the empty-struct test crashes: <code>TestEngine</code> marks it CRASHED, "Divide by zero error", and the other 15 pass (<a href="renders/88/keep_zero_guard.txt"><code>renders/keep_zero_guard.txt</code></a>). The size-0 check makes it never happen.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A buffer of 95 bytes, for the scene record?</p><details><summary>The answer</summary><p>0: not one whole record.</p></details></li><li><p>A version that divides by where the last member ends, 92. What is <code>unpadded</code>?</p><details><summary>The answer</summary><p>4, where the shader read 3. "Records in a buffer are its bytes over the stride, whole records only" and the GPU test of the records fail ("8 records: by the members' end").</p></details></li><li><p>A version with no size-0 check. What happens at <code>none</code>?</p><details><summary>The answer</summary><p>A division by 0, which C++ leaves undefined. Here the empty-struct test crashes: <code>TestEngine</code> marks it CRASHED, <span class="os-windows">"Divide by zero error"</span><span class="os-linux">"SIGFPE - Floating point error signal" (Linux's name for it, though no floating point is involved)</span>, and the other 15 pass (<a href="renders/88/keep_zero_guard.txt"><code>renders/keep_zero_guard.txt</code></a>). The size-0 check makes it never happen.</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>noexcept</code>, a promise that the function throws nothing, on the definition, as the header declares
 it. cl refuses a definition without it (MSVC
 19.51): <code>error C2382: 'FRG::GpuDriven::RecordsInBuffer': redefinition; different exception specifications</code>.</p>
@@ -809,7 +825,7 @@ one they are skipped, and say so.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>27 wrong versions of the <span class="no-term">reference</span> engine's code for this lesson, each one mistake against a rule of
 Steps 7 to 9, were run through <code>TestEngine.bat 88</code> (<a href="renders/88/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/88/mutations.out"><code>renders/mutations.out</code></a>).
 All 27 fail at least one test. In 26 a check fails, and in the 27th, Step 8 without its size-0 check, the
-empty-struct test crashes:</p><pre><code><span class="failed">  CRASHED  An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
+empty-struct test crashes:</p><div class="os-windows"><pre><code><span class="failed">  CRASHED  An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
            Divide by zero error
 <span class="failed">  FAILED   An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
            the test crashed
@@ -821,7 +837,19 @@ empty-struct test crashes:</p><pre><code><span class="failed">  CRASHED  An empt
              that reached it with a divisor of 0.
 
 
-  15 of 16 passing.</code></pre></details>
+  15 of 16 passing.</code></pre></div><div class="os-linux"><pre><code><span class="failed">  CRASHED  An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
+           SIGFPE - Floating point error signal
+<span class="failed">  FAILED   An empty struct is 0 bytes, aligned to 4 or 16, and a buffer holds none of it</span>
+           the test crashed
+             got: SIGFPE - Floating point error signal
+
+           A crash is not a failed check
+             This one is an integer division by zero. The program stopped at
+             the line that divides, so the mistake is there, or in the code
+             that reached it with a divisor of 0.
+
+
+  15 of 16 passing.</code></pre></div></details>
 <div class="box"><span class="box-title">At work</span><p>GPU-driven renderers keep the scene in a few such buffers, read by the first <span class="no-term">instance</span> or an index in a command. A
 pass that needs one field still reads whole cache lines (the fixed-size blocks memory is read in), mostly filled with
 other fields. So records are often split by who reads them: the bounds in one tight array for culling, transforms and

@@ -42,6 +42,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 91 · Part 4 · Chapter 2 · Session 3</span></div>
 <div class="eyebrow">Part 4 · Chapter 2 · Engine</div>
 <h1><span class="emoji">🧶</span>Engine: Meshlet generation and culling</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2382</code> &#x27;Culled&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘bool Culled(float)’ has a different exception specifier</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 90, about ten minutes. A colleague's task shader launches the right number of mesh workgroups, and
 they draw the wrong meshlets. Before you open a hint, say which slot of the payload mesh workgroup 2 reads.</p>
@@ -50,7 +51,7 @@ they draw the wrong meshlets. Before you open a hint, say which slot of the payl
 payload, and the count <code>EmitMeshTasksEXT</code> is given. Mesh workgroup k then draws <code>payload.meshlets[k]</code>. <code>main.cpp</code> culls
 sixteen meshlets three ways, compacts the survivors with <code>Compact</code>, and draws as the mesh workgroups would. It passes when
 every frame draws exactly its visible meshlets. It needs nothing of your engine. Fix <code>Compaction.hpp</code>; leave <code>main.cpp</code>
-as it is.</p><pre><code>Fixit 90a - The wrong meshlets drawn
+as it is.</p><div class="os-windows"><pre><code>Fixit 90a - The wrong meshlets drawn
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -62,7 +63,19 @@ frame 2: visible 3 12 15; launched 3; drawn 0 0 0  (wrong)
 FAIL: 3 of 3 frames drew the wrong meshlets
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Every frame launches as many mesh workgroups as it has survivors, and draws the wrong meshlets: mostly meshlet 0.</p><p>Run it from the course folder: <code>FixIt.bat 90a</code>. The code is in <code>fixit/90a-the-wrong-meshlets-drawn</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 90, Steps 1 and 2: mesh workgroup k reads slot k. Which slots does <code>Compact</code> write, and which does a launch of 4 read?</p></details><details><summary>Hint 2: what it means</summary><p><code>Compact</code> writes each survivor at its own number, so the survivors of frame 0 sit in slots 5, 6, 9 and 10, and slots 0
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 90a - The wrong meshlets drawn
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+frame 0: visible 5 6 9 10; launched 4; drawn 0 0 0 0  (wrong)
+frame 1: visible 0 1 4 5; launched 4; drawn 0 1 0 0  (wrong)
+frame 2: visible 3 12 15; launched 3; drawn 0 0 0  (wrong)
+FAIL: 3 of 3 frames drew the wrong meshlets
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Every frame launches as many mesh workgroups as it has survivors, and draws the wrong meshlets: mostly meshlet 0.</p><p>Run it from the course folder: <code>FixIt.bat 90a</code>. The code is in <code>fixit/90a-the-wrong-meshlets-drawn</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 90, Steps 1 and 2: mesh workgroup k reads slot k. Which slots does <code>Compact</code> write, and which does a launch of 4 read?</p></details><details><summary>Hint 2: what it means</summary><p><code>Compact</code> writes each survivor at its own number, so the survivors of frame 0 sit in slots 5, 6, 9 and 10, and slots 0
 to 3, which the four mesh workgroups read, were never written: 0. The count is right; the slots are not packed.</p></details><details><summary>Answer</summary><pre><code>        p.meshlets[p.count++] = i;   // the next slot: atomicAdd on the count, on the GPU
 </code></pre>
 <p>In place of the two lines that wrote slot <code>i</code> and counted. Each survivor takes the next slot, as <code>atomicAdd</code> gives it
@@ -160,7 +173,7 @@ past its limit of vertices or of triangles.</p>
 </svg></div>
 <p>Meshlet 1's list is 4, 6, 5, 7, 8, 9. Its first triangle is mesh vertices 4, 6, 5, and it keeps them as 0, 1, 2: their
 places in meshlet 1's own list. A place in that list is a
-{{local index|local index|local indices|A triangle's corner as its meshlet keeps it: the place of the vertex in the meshlet's own vertex list, one byte.}},
+<dfn id="term-local-index" data-forms="local indices" data-def="A triangle&#x27;s corner as its meshlet keeps it: the place of the vertex in the meshlet&#x27;s own vertex list, one byte.">local index</dfn>,
 one byte each. Vertices 4 and 5 are in both lists: that copy is what lets each meshlet be drawn alone.</p>
 <p>Each meshlet is a few triangles close together, so most of them face roughly one way. That makes a test possible that a
 whole model cannot have: does every triangle of this meshlet face away from the camera? If so, the task shader leaves
@@ -173,7 +186,7 @@ it out, and none of its vertices is ever made.</p>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Re-explained from <a href="09-lighting-from-scratch.html#step-2">Lesson 09</a>, Step 2: a <span class="no-term">surface</span>'s <em>normal</em> is the direction straight out of it, a
 vector of length 1. A triangle's normal comes from its corners p0, p1, p2. The
-{{cross product|cross product|cross products|cross(a, b): a vector at right angles to both a and b, as long as the area of the parallelogram they span.}}
+<dfn id="term-cross-product" data-forms="cross products" data-def="cross(a, b): a vector at right angles to both a and b, as long as the area of the parallelogram they span.">cross product</dfn>
 <code>cross(p1 - p0, p2 - p0)</code> is at right angles to both edges, so it points out of the triangle; divided by its length it
 is the normal. <a href="115-blas-and-tlas.html#step-16">Lesson 115</a>, Step 16, uses it again, to find a camera's right and up.</p>
 <p>Sixteen patches of eight triangles, one in each cell of a 4 by 4 grid, looked at along (0, 0, 1). A faces the camera;
@@ -187,7 +200,7 @@ Its red channel is its number plus 1, so that the 0 of a pixel no patch covered 
 <p>A program in plain Vulkan did it, with the validation layer on; it holds its own copy of Steps 7 and 9, so it stays in
 the maintainers' folder. What it printed is in <a href="renders/91/make.out"><code>renders/make.out</code></a>, and the layer's own words would be in
 <a href="renders/91/words.out"><code>renders/words.out</code></a>, which is empty:</p>
-<pre><code>the fixture: 149 vertices, 128 triangles, 16 patches of 8 (types ABABCDAEBADCACBA)
+<div class="os-windows"><pre><code>the fixture: 149 vertices, 128 triangles, 16 patches of 8 (types ABABCDAEBADCACBA)
 the view (0, 0, 1), into the scene; a triangle faces the camera when dot(n, view) &lt; 0
 1. each patch drawn culling back faces, then front faces, front counter-clockwise:
     patch: type, pixels facing the camera, pixels facing away
@@ -196,7 +209,16 @@ the view (0, 0, 1), into the scene; a triangle faces the camera when dot(n, view
      8: B   0 216   9: A 216   0  10: D   0 144  11: C 144   0 
     12: A 216   0  13: C 144   0  14: B   0 216  15: A 216   0 
     the layer: nothing
-    drawn by llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318; validation layer 1.4.357</code></pre>
+    drawn by llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318; validation layer 1.4.357</code></pre></div><div class="os-linux"><pre><code>the fixture: 149 vertices, 128 triangles, 16 patches of 8 (types ABABCDAEBADCACBA)
+the view (0, 0, 1), into the scene; a triangle faces the camera when dot(n, view) &lt; 0
+1. each patch drawn culling back faces, then front faces, front counter-clockwise:
+    patch: type, pixels facing the camera, pixels facing away
+     0: A 216   0   1: B   0 216   2: A 216   0   3: B   0 216 
+     4: C 144   0   5: D   0 144   6: A 216   0   7: E  37 108 
+     8: B   0 216   9: A 216   0  10: D   0 144  11: C 144   0 
+    12: A 216   0  13: C 144   0  14: B   0 216  15: A 216   0 
+    the layer: nothing
+    drawn by llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363; validation layer 1.4.370</code></pre></div>
 <p>"the layer: nothing" means validation layer 1.4.357 reported no error while the patches were drawn, on lavapipe
 (llvmpipe, a software GPU; Vulkan 1.4.318). The program's messenger listens for errors only, so a warning would not
 show.</p>
@@ -271,7 +293,7 @@ table, "8/8 toward"), and all 216 of its pixels are in the first column.</p></de
 <h3><span class="num">Step 3</span>Measured: the normal cone</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>A meshlet's
-{{normal cone|normal cone|normal cones|A cone of directions around the mean of a meshlet's triangle normals, wide enough to hold every one of them.}}
+<dfn id="term-normal-cone" data-forms="normal cones" data-def="A cone of directions around the mean of a meshlet&#x27;s triangle normals, wide enough to hold every one of them.">normal cone</dfn>
 is the cone around its triangles' normals. Its <span class="no-term">axis</span> is their sum, divided by its length. Its <em>half-angle</em> is the
 angle between the <span class="no-term">axis</span> and the normal farthest from it. Take patch D: its eight triangles are turned together, so
 their normals are one direction; the <span class="no-term">axis</span> is that direction, and the half-angle is 0.</p>
@@ -643,7 +665,7 @@ or the strip cut at 64 and 124 into one meshlet of 10 vertices and 8 triangles):
 </tbody>
 </table>
 <p>The tests look for each line anywhere in the list, so every problem is collected, not only the first.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The <code>~0u</code> left out of the triangles given back. What does the trace's second call return?</p><details><summary>The answer</summary><p>The local index line, then "the meshlets hold 7 triangles, the mesh 8": 23 indices given back, which reads as a lost triangle. No test tells the two apart ("8 validate: no entry for a bad local index (passes)"): checked only by reading.</p></details></li><li><p>The triangle numbered within the whole build. What is the trace's first line?</p><details><summary>The answer</summary><p>"meshlet 1, triangle 4: local index 60, past its 6 vertices". The test looks for "triangle 0" ("8 validate: triangle numbered in the build").</p></details></li><li><p>The trace's two meshlets checked against a vertex limit of 4. Which lines?</p><details><summary>The answer</summary><p>"meshlet 0: 6 vertices, more than 4" and "meshlet 1: 6 vertices, more than 4": each meshlet's own <code>vertexCount</code>. The parameter in its place would say 10 twice; the test cannot tell, as its one meshlet and its mesh both have 10 vertices: checked only by reading.</p></details></li><li><p>Meshlet 1's <code>vertexOffset</code> set to 4294967295, the sum taken in 32 bits. What happens?</p><details><summary>The answer</summary><p>4294967295 + 6 wraps round to 5, under 12, so the range looks right and the walk reads far past <code>vertices</code>. In 64 bits it is 4294967301: "meshlet 1: 6 vertices from 4294967295, past the build's 12". No test has offsets that large: checked only by reading.</p></details></li><li><p>A meshlet out of range read anyway, with no <code>continue</code>. What does the ranges test see?</p><details><summary>The answer</summary><p>The test gives the arrays spare room, so the read stays in memory the vector owns and nothing crashes. The line "the meshlets hold 4 triangles, the mesh 8" is missing, and the test says "meshlet 1 was read, though its triangles pass the build's" (<a href="renders/91/keep_ranges_unchecked.txt"><code>renders/keep_ranges_unchecked.txt</code></a>). The read is still past the vector's size, which C++ does not define.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The <code>~0u</code> left out of the triangles given back. What does the trace's second call return?</p><details><summary>The answer</summary><p>The local index line, then "the meshlets hold 7 triangles, the mesh 8": 23 indices given back, which reads as a lost triangle. No test tells the two apart ("8 validate: no entry for a bad local index (passes)"): checked only by reading.</p></details></li><li><p>The triangle numbered within the whole build. What is the trace's first line?</p><details><summary>The answer</summary><p>"meshlet 1, triangle 4: local index 60, past its 6 vertices". The test looks for "triangle 0" ("8 validate: triangle numbered in the build").</p></details></li><li><p>The trace's two meshlets checked against a vertex limit of 4. Which lines?</p><details><summary>The answer</summary><p>"meshlet 0: 6 vertices, more than 4" and "meshlet 1: 6 vertices, more than 4": each meshlet's own <code>vertexCount</code>. The parameter in its place would say 10 twice; the test cannot tell, as its one meshlet and its mesh both have 10 vertices: checked only by reading.</p></details></li><li><p>Meshlet 1's <code>vertexOffset</code> set to 4294967295, the sum taken in 32 bits. What happens?</p><details><summary>The answer</summary><p>4294967295 + 6 wraps round to 5, under 12, so the range looks right and the walk reads far past <code>vertices</code>. In 64 bits it is 4294967301: "meshlet 1: 6 vertices from 4294967295, past the build's 12". No test has offsets that large: checked only by reading.</p></details></li><li><p>A meshlet out of range read anyway, with no <code>continue</code>. What does the ranges test see?</p><details><summary>The answer</summary><p><span class="os-windows">The test gives the arrays spare room, so the read stays in memory the vector owns and nothing crashes. The line "the meshlets hold 4 triangles, the mesh 8" is missing, and the test says "meshlet 1 was read, though its triangles pass the build's" (<a href="renders/91/keep_ranges_unchecked.txt"><code>renders/keep_ranges_unchecked.txt</code></a>). The read is still</span><span class="os-linux">A crash. The test gives the arrays spare room, but GCC's <code>std::vector</code> checks each index against its size and stops the program: the test is marked CRASHED, and the 8 tests after it are not run ("8 validate: ranges unchecked" in <a href="renders/91/mutations.out"><code>renders/mutations.out</code></a>). The read is</span> past the vector's size, which C++ does not define.</p></details></li></ol></div>
 <p><strong>Write</strong> <code>ValidateMeshlets</code>.</p>
 <details><summary>Need a reminder? std::to_string, and widening before adding</summary><p><code>std::to_string(42)</code> (<code>&lt;string&gt;</code>) is the text "42". <code>uint32_t a = 4294967295u;</code> then <code>a + 1u</code> is made in 32 bits and
 wraps to 0; <code>uint64_t(a) + 1u</code> converts first, so the sum is made in 64 bits: 4294967296.</p></details>

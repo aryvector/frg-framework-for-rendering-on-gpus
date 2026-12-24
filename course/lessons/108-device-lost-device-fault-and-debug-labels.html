@@ -42,6 +42,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 108 · Part 4 · Chapter 5 · Session 2</span></div>
 <div class="eyebrow">Part 4 · Chapter 5 · Engine</div>
 <h1><span class="emoji">🏷</span>Engine: Device lost, device fault and debug labels</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C3863</code> array type &#x27;float [4]&#x27; is not assignable</td><td><code>error: incompatible types in assignment of ‘std::array&lt;float, 4&gt;’ to ‘float [4]’</code></td></tr><tr><td><code>C2382</code> &#x27;FRG::Debug::IsDeviceLost&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘bool FRG::Debug::IsDeviceLost(VkResult)’ has a different exception specifier</code></td></tr></table></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>vulkan-1.dll, the Vulkan loader</td><td>libvulkan.so.1</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 107, about ten minutes. A colleague's overlap rule says every command a culling pass laid down
 overlaps the next. Before you open a hint, say which slot <code>firstInstance + instanceCount</code> names.</p>
@@ -50,7 +51,7 @@ overlaps the next. Before you open a hint, say which slot <code>firstInstance + 
 commands overlap when each one's range reaches the other's". On commands that sit side by side in the instance list,
 every one is flagged. <code>main.cpp</code> takes the three commands Lesson 93's generation made, triangles in slots 0 to 9, quads in
 10 to 20, diamonds in 21 to 31, and one pair that does share slots, and asks the colleague's <code>Overlap</code> of each pair. It
-passes when it answers as the slots do. It needs no engine. Fix <code>Overlap.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 107a - Every draw overlaps the next
+passes when it answers as the slots do. It needs no engine. Fix <code>Overlap.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 107a - Every draw overlaps the next
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -63,7 +64,20 @@ two commands over slots 5 and 6  slots  4 to  6 and  5 to  6: overlap
 FAIL: 2 of 4 pairs answered wrongly
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The triangles and the quads overlap, it says, and the quads and the diamonds: two pairs that share no slot.</p><p>Run it from the course folder: <code>FixIt.bat 107a</code>. The code is in <code>fixit/107a-every-draw-overlaps-the-next</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 107, Step 8: in the overlap test, is the comparison <code>&lt;</code> or <code>&lt;=</code>, and what is <code>firstInstance + instanceCount</code>?</p></details><details><summary>Hint 2: what it means</summary><p><code>firstInstance + instanceCount</code> is the slot after the last one drawn: the triangles' 10 is the quads' first, not the
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 107a - Every draw overlaps the next
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+triangles and quads              slots  0 to  9 and 10 to 20: overlap   &lt;- wrong
+quads and diamonds               slots 10 to 20 and 21 to 31: overlap   &lt;- wrong
+triangles and diamonds           slots  0 to  9 and 21 to 31: apart
+two commands over slots 5 and 6  slots  4 to  6 and  5 to  6: overlap
+FAIL: 2 of 4 pairs answered wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The triangles and the quads overlap, it says, and the quads and the diamonds: two pairs that share no slot.</p><p>Run it from the course folder: <code>FixIt.bat 107a</code>. The code is in <code>fixit/107a-every-draw-overlaps-the-next</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 107, Step 8: in the overlap test, is the comparison <code>&lt;</code> or <code>&lt;=</code>, and what is <code>firstInstance + instanceCount</code>?</p></details><details><summary>Hint 2: what it means</summary><p><code>firstInstance + instanceCount</code> is the slot after the last one drawn: the triangles' 10 is the quads' first, not the
 triangles' last. With <code>&lt;=</code>, a range that ends where the next begins counts as reaching it, and every command a culling
 pass lays down after another is flagged. Strictly less: each start before the other's end.</p></details><details><summary>Answer</summary><pre><code>    return a.firstInstance &lt; b.firstInstance + b.instanceCount &amp;&amp; b.firstInstance &lt; a.firstInstance + a.instanceCount;
 </code></pre>
@@ -121,7 +135,7 @@ with a report that lists its objects by handle, a number that says nothing about
 <code>VK_EXT_debug_utils</code>: a named buffer is "particles" in every report about it. A mistake the layer cannot see shows up
 on the GPU, a shader reading out of bounds or a command running too long, and the driver may give up the device. Then
 what is left to go on is where the work was.</p>
-<p>One new word: a {{label|debug label|labels|A name for a region of a command buffer's commands, or of a queue's submissions, from VK_EXT_debug_utils; regions nest, and the layer's reports and capture tools list the ones open.}}
+<p>One new word: a <dfn id="term-debug-label" data-forms="labels" data-def="A name for a region of a command buffer&#x27;s commands, or of a queue&#x27;s submissions, from VK_EXT_debug_utils; regions nest, and the layer&#x27;s reports and capture tools list the ones open.">label</dfn>
 names a region of commands. <code>vkCmdBeginDebugUtilsLabelEXT</code> begins one in a command buffer, "frame", and
 <code>vkCmdEndDebugUtilsLabelEXT</code> ends the innermost one open, so regions nest: "shadows" inside "frame". Three command
 buffers submitted to one queue, in order; a region may begin in one command buffer and end in a later one:</p>
@@ -151,12 +165,12 @@ buffers submitted to one queue, in order; a region may begin in one command buff
 <p>Three more label commands: <code>vkCmdInsertDebugUtilsLabelEXT</code> marks a single point, a <em>point label</em>, such as "here"; a
 queue gets regions of its own, around submissions, with <code>vkQueueBeginDebugUtilsLabelEXT</code> and
 <code>vkQueueEndDebugUtilsLabelEXT</code>.</p>
-<p>A second new word: the {{device lost|device lost|device lost|The state a device is in once the driver can no longer run its work: work in flight is gone, and the calls that can report it return VK_ERROR_DEVICE_LOST.}}.
+<p>A second new word: the <dfn id="term-device-lost" data-forms="device lost" data-def="The state a device is in once the driver can no longer run its work: work in flight is gone, and the calls that can report it return VK_ERROR_DEVICE_LOST.">device lost</dfn>.
 The driver can no longer run the device's work: the work in flight is gone, and the calls that can report it return
 <code>VK_ERROR_DEVICE_LOST</code>. For example, a frame waits for its fence with <code>vkWaitForFences</code>; that wait has
 <code>VK_ERROR_DEVICE_LOST</code> among its results (the registry, <code>vk.xml</code>), returned in place of <code>VK_SUCCESS</code> once the device is
 lost.</p>
-<p>A third, a {{device fault|device fault|device faults|What VK_EXT_device_fault lets an application ask a device after it is lost: the addresses it faulted on and their kind, and the vendor's own codes.}},
+<p>A third, a <dfn id="term-device-fault" data-forms="device faults" data-def="What VK_EXT_device_fault lets an application ask a device after it is lost: the addresses it faulted on and their kind, and the vendor&#x27;s own codes.">device fault</dfn>,
 is what <code>VK_EXT_device_fault</code> lets an application ask a lost device: the addresses it faulted on, their kind, and the
 vendor's own codes. For example, Step 9's fault, made up: a read at address 0x20010, which the device knows only to
 within 0x10 bytes.</p>
@@ -286,14 +300,21 @@ characters of each message. Its cases:</p>
 <li>(b2) an end in a new command buffer after (b);</li>
 <li>(c) a region begun in one command buffer and ended in the next.</li>
 </ul>
-<pre><code>layer VK_LAYER_KHRONOS_validation spec 1.4.357
+<div class="os-windows"><pre><code>layer VK_LAYER_KHRONOS_validation spec 1.4.357
 (a) end with none open: recording
 (a) submitting
     [sev 0x1000 type 0x2] VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912 | vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] (VkCommandBuffer 0x21ad9a780e0) contains vkCmdEndDebugUtilsLabelEXT that does not have a matching vkCmdBeginDebu
 (b) label left open: recording
 (b) submitting
 (b2) a fresh queue state? end in a new command buffer after (b), submitted
-(c) begin in one command buffer, end in the next, each submitted in order</code></pre>
+(c) begin in one command buffer, end in the next, each submitted in order</code></pre></div><div class="os-linux"><pre><code>layer VK_LAYER_KHRONOS_validation spec 1.4.370
+(a) end with none open: recording
+(a) submitting
+    [sev 0x1000 type 0x2] VUID-vkCmdEndDebugUtilsLabelEXT-commandBuffer-01912 | vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] (VkCommandBuffer 0x55f764139870) contains vkCmdEndDebugUtilsLabelEXT that does not have a matching vkCmdBeginDeb
+(b) label left open: recording
+(b) submitting
+(b2) a fresh queue state? end in a new command buffer after (b), submitted
+(c) begin in one command buffer, end in the next, each submitted in order</code></pre></div>
 <p>Only (a) gets a line, and only at the submit. (b2) and (c) are allowed: "When viewed from the linear series of
 submissions to a single queue, the calls to vkCmdBeginDebugUtilsLabelEXT and vkCmdEndDebugUtilsLabelEXT must be matched
 and balanced". An end needs "an outstanding vkCmdBeginDebugUtilsLabelEXT command prior to the
@@ -307,7 +328,7 @@ signalled fence, and it went on. Your AMD Radeon RX 9070 XT crashed the whole te
 with no pipeline (reported 9 November; not rerun here). Under <code>VK_TRUE</code> a submit returns
 <code>VK_ERROR_VALIDATION_FAILED_EXT</code> (case 11), and a recorded command is left out (case 12). The fill wrote its bytes
 under <code>VK_FALSE</code>, none under <code>VK_TRUE</code>. The report still comes first (Step 7's trace shows its labels under
-<code>VK_TRUE</code>):</p><pre><code>11. Case 5's submit three times with one signalled fence, the messenger returning
+<code>VK_TRUE</code>):</p><div class="os-windows"><pre><code>11. Case 5's submit three times with one signalled fence, the messenger returning
     VK_TRUE for a report on vkQueueSubmit
     the layer: VUID-vkQueueSubmit-fence-00063
       the text names "particles": no; a label: no
@@ -367,7 +388,67 @@ under <code>VK_FALSE</code>, none under <code>VK_TRUE</code>. The report still c
       object 0: VkQueue, no name
       object 1: VkFence, no name
     submit 2 returned VK_SUCCESS
-    the program went on</code></pre><p>What <code>VK_TRUE</code> does is up to the layer: "The callback returns a VkBool32, which is interpreted in a layer-specified
+    the program went on</code></pre></div><div class="os-linux"><pre><code>11. Case 5's submit three times with one signalled fence, the messenger returning
+    VK_TRUE for a report on vkQueueSubmit
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 1 returned VK_ERROR_VALIDATION_FAILED_EXT
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 2 returned VK_ERROR_VALIDATION_FAILED_EXT
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 3 returned VK_ERROR_VALIDATION_FAILED_EXT
+    the program went on
+12. Case 1's fill, 0xFFFFFFFF at offset 2 of a buffer of zeros, recorded and
+    submitted, the messenger returning VK_FALSE, then VK_TRUE, for every report;
+    bytes 0 to 19 read back
+  the messenger returning VK_FALSE
+    the layer: VUID-vkCmdFillBuffer-dstOffset-00025
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+      object 1: VkBuffer, no name
+    bytes 0 to 19: 00 00 ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff 00 00
+  the messenger returning VK_TRUE
+    the layer: VUID-vkCmdFillBuffer-dstOffset-00025
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkCommandBuffer, no name
+      object 1: VkBuffer, no name
+    bytes 0 to 19: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+13. Case 5's submit twice with one signalled fence, the messenger returning
+    VK_FALSE, so the layer lets both reach the driver
+    the driver: llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 1 returned VK_SUCCESS
+    the layer: VUID-vkQueueSubmit-fence-00063
+      the text names "particles": no; a label: no
+      command buffer labels: none
+      queue labels: none
+      object 0: VkQueue, no name
+      object 1: VkFence, no name
+    submit 2 returned VK_SUCCESS
+    the program went on</code></pre></div><p>What <code>VK_TRUE</code> does is up to the layer: "The callback returns a VkBool32, which is interpreted in a layer-specified
 manner. The application should always return VK_FALSE. The VK_TRUE value is reserved for use in layer development."
 So FRG's messenger, an app's, returns <code>VK_FALSE</code>, and the label test checks that both its submits returned
 <code>VK_ERROR_VALIDATION_FAILED_EXT</code>: another layer version may do otherwise.</p></details>
@@ -453,7 +534,7 @@ none of the six commands, made with it all six, with the layer or without it.</p
 definitions go inside <code>FRG::Debug</code>, with a <code>using namespace</code> line for <code>FRG::Core</code> (<code>Load</code> returns Lesson 10's
 <code>Result</code>). Run <code>TestEngine.bat 108</code> before writing anything. All 8 tests wait (the <code>...KHR</code> type names in it are
 Step 4's box):</p>
-<pre><code>Lesson 108 · Device lost, device fault and debug labels
+<div class="os-windows"><pre><code>Lesson 108 · Device lost, device fault and debug labels
 
 <span class="waiting">  waiting   A name given to a buffer is in the layer's report about it</span>
             for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
@@ -472,7 +553,26 @@ Step 4's box):</p>
 <span class="waiting">  waiting   The device fault support is what Vulkan reports for it</span>
             for QueryDeviceFault(VkPhysicalDevice_T*), in src/Debug/Diagnostics.cpp
 
-  0 of 8 passing.  8 waiting for functions not written yet.</code></pre>
+  0 of 8 passing.  8 waiting for functions not written yet.</code></pre></div><div class="os-linux"><pre><code>Lesson 108 · Device lost, device fault and debug labels
+
+<span class="waiting">  waiting   A name given to a buffer is in the layer's report about it</span>
+            for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   DebugUtils loads only from an instance made with VK_EXT_debug_utils</span>
+            for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A command buffer's labels and the queue's are in the layer's reports about them</span>
+            for DebugUtils::Load(VkInstance_T*), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A queue's labels may span command buffers, and each end needs one open</span>
+            for QueueLabels::Submit(std::span&lt;LabelEvent const&gt;), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   Only VK_ERROR_DEVICE_LOST means the device is lost</span>
+            for IsDeviceLost(VkResult), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A fault's address is a range, as precise as the device reports it</span>
+            for FaultAddressRange(unsigned long, unsigned long), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   A fault is described by its addresses' types, ranges and buffers</span>
+            for DescribeFault(std::string_view, std::span&lt;VkDeviceFaultAddressInfoKHR const&gt;, std::span&lt;VkDeviceFaultVendorInfoKHR const&gt;, std::span&lt;KnownRegion const&gt;), in src/Debug/Diagnostics.cpp
+<span class="waiting">  waiting   The device fault support is what Vulkan reports for it</span>
+            for QueryDeviceFault(VkPhysicalDevice_T*), in src/Debug/Diagnostics.cpp
+
+  0 of 8 passing.  8 waiting for functions not written yet.</code></pre></div>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Names and labels</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -485,7 +585,7 @@ Step 4's box):</p>
 <p><code>DebugUtils</code> (given) holds six commands of <code>VK_EXT_debug_utils</code>: the naming command and Step 1's five label commands.
 <code>Load</code> finds them; each other function fills one small structure and calls one of them.</p>
 <p><strong><code>Load</code>.</strong> Re-explained from <a href="101-shader-objects-and-pipeline-libraries.html#step-9">Lesson 101</a>, Step 9: an extension's commands are not in the loader's
-library (<code>vulkan-1.dll</code> exports none of these: <a href="renders/108/loader-exports.out"><code>renders/loader-exports.out</code></a>). An instance's extension command is asked
+library (<span class="os-windows"><code>vulkan-1.dll</code></span><span class="os-linux"><code>libvulkan.so.1</code></span> exports none of these: <a href="renders/108/loader-exports.out"><code>renders/loader-exports.out</code></a>). An instance's extension command is asked
 of the instance by name: <code>vkGetInstanceProcAddr(instance, "vkCmdBeginDebugUtilsLabelEXT")</code> returns a generic
 <code>PFN_vkVoidFunction</code>, null when the instance does not have it, which <code>reinterpret_cast</code> turns into the command's own
 type, <code>PFN_vkCmdBeginDebugUtilsLabelEXT</code>. A call through null crashes, so <code>Load</code> checks all six first, and returns

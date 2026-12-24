@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 93 · Part 4 · Chapter 2 · Session 5</span></div>
 <div class="eyebrow">Part 4 · Chapter 2 · Engine</div>
 <h1><span class="emoji">🗂️</span>Engine: Indirect command generation</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000374, -1073740940: heap corruption</td><td>SIGABRT too, from the C library or from GCC&#x27;s own checks: 134, -6</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 92, about ten minutes. A colleague's scene report says 256 small cubes use every lane of their
 workgroups. Before you open a hint, say how many lanes one cube's workgroup launches, how many of them have a vertex to
@@ -52,7 +53,7 @@ make, and so what share of its lanes the report should give the scene.</p>
 For a scene of 256 small cubes, each a mesh of its own, it says every lane does work. <code>main.cpp</code> cuts one cube, asks
 your Lesson 92 <code>ComputeMeshletStats</code> how full its workgroup of 32 is, and asks <code>SceneLaneUse</code> the same of one cube and
 of 256. It passes when all three agree. It builds on your Lesson 92, so FixIt runs it only once <code>TestEngine.bat 92</code> has
-passed. Fix <code>CutReport.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 92a - 256 cubes fill every lane
+passed. Fix <code>CutReport.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 92a - 256 cubes fill every lane
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -65,7 +66,20 @@ SceneLaneUse, 256 cubes:        100.0%
 FAIL: 256 workgroups, each 75.0% full, reported as 100.0% together
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>One cube: 75 per cent from both. 256 of the same cube: 100 per cent from <code>SceneLaneUse</code>.</p><p>Run it from the course folder: <code>FixIt.bat 92a</code>. The code is in <code>fixit/92a-256-cubes-fill-every-lane</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 92, Step 8: the lanes are counted a meshlet at a time. In <code>SceneLaneUse</code>, where does one meshlet's last pass end?</p></details><details><summary>Hint 2: what it means</summary><p>Each meshlet is a workgroup of its own. A cube's 24 vertices take one pass of 32, and 8 lanes wait; the next cube is
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 92a - 256 cubes fill every lane
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+one cube: 1 meshlet, 24 vertices
+ComputeMeshletStats, one cube:  75.0% of the lanes
+SceneLaneUse, one cube:         75.0%
+SceneLaneUse, 256 cubes:        100.0%
+FAIL: 256 workgroups, each 75.0% full, reported as 100.0% together
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>One cube: 75 per cent from both. 256 of the same cube: 100 per cent from <code>SceneLaneUse</code>.</p><p>Run it from the course folder: <code>FixIt.bat 92a</code>. The code is in <code>fixit/92a-256-cubes-fill-every-lane</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 92, Step 8: the lanes are counted a meshlet at a time. In <code>SceneLaneUse</code>, where does one meshlet's last pass end?</p></details><details><summary>Hint 2: what it means</summary><p>Each meshlet is a workgroup of its own. A cube's 24 vertices take one pass of 32, and 8 lanes wait; the next cube is
 another workgroup, with its own pass. Summing every cube's vertices first and rounding once packs the next cube's
 vertices into those 8 lanes, which no GPU does: 6144 vertices round to 192 passes exactly, every lane full.</p></details><details><summary>Answer</summary><pre><code>    if (threadsPerGroup == 0u) return 0.0f;
     uint64_t vertices = 0u, lanes = 0u;
@@ -133,7 +147,7 @@ a barrier that reaches one of the two stages where the draw reads the shader's w
 Objects that share a mesh can share one instanced command instead, one command per mesh. Three meshes, three commands.</p>
 <p><strong>Where it sits.</strong> An instanced command draws its mesh <code>instanceCount</code> times. Each copy, an <span class="no-term">instance</span>, must find its
 own object. It finds it in the
-{{instance list|instance list|instance lists|A buffer of object numbers, grouped by mesh: instance k of a command reads slot firstInstance + k.}}:
+<dfn id="term-instance-list" data-forms="instance lists" data-def="A buffer of object numbers, grouped by mesh: instance k of a command reads slot firstInstance + k.">instance list</dfn>:
 a buffer of object numbers. The vertex shader reads it at <code>gl_InstanceIndex</code>, which counts from the command's
 <code>firstInstance</code> (<a href="82-indirect-command-buffers.html#step-1">Lesson 82</a>, Step 1). So each mesh's objects take a <em>range</em> of the list:
 <code>instanceCount</code> slots from slot <code>firstInstance</code>.</p>
@@ -309,7 +323,7 @@ range's objects in another order. Which objects a range holds is fixed; where in
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The same shader with each start the count <em>up to and with</em> the mesh's own, an inclusive prefix sum: 10, 21 and 32.
 The cursors start there too. First with the list's room for 64, then for 32, the visible objects:</p>
-<pre><code>3. firstInstance the counts up to and with the mesh's (inclusive):
+<div class="os-windows"><pre><code>3. firstInstance the counts up to and with the mesh's (inclusive):
     command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
     command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 32
@@ -340,7 +354,38 @@ The cursors start there too. First with the list's room for 64, then for 32, the
 5, run 4, in a new process:
     the diamonds' 11 reads past the list gave: 0 in 5, 1 to 63 in 0, 64 or more in 6; object 0 drawn as a diamond: yes
 5, run 5, in a new process:
-    the diamonds' 11 reads past the list gave: 0 in 5, 1 to 63 in 0, 64 or more in 6; object 0 drawn as a diamond: yes</code></pre>
+    the diamonds' 11 reads past the list gave: 0 in 5, 1 to 63 in 0, 64 or more in 6; object 0 drawn as a diamond: yes</code></pre></div><div class="os-linux"><pre><code>3. firstInstance the counts up to and with the mesh's (inclusive):
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 32
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+       . . . . . . . .
+       . . q d t q . .
+       . d t q d t q .
+       . q d t q d t .
+       . t q d t q d .
+       . d t q d t q .
+       . . d t q d . .
+       . . . . . . . .
+    the layer: nothing
+4. as 3, the picture against 1's:
+    objects drawn differently: 0
+5. as 3, the list with room for 32, the visible objects:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 10
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 21
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 32
+    the list: 21 of 32 slots written
+    visible triangles and quads drawn in their own shape: 21 of 21; visible diamonds: 0 of 11
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes
+    the layer: nothing
+5, run 2, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes
+5, run 3, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes
+5, run 4, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes
+5, run 5, in a new process:
+    the diamonds' 11 reads past the list gave: 0 in 11, 1 to 63 in 0, 64 or more in 0; object 0 drawn as a diamond: yes</code></pre></div>
 <div class="fig"><!-- diagram:l93-shifted -->
 <svg viewBox="0 0 760 250" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l93-shifted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -473,8 +518,8 @@ diamonds' writes did not land in the list. The triangles and quads were drawn ri
 should be. The layer reported no error. Without the robustness features (<a href="78-robustness-and-null-descriptors.html#step-1">Lesson 78</a>, Step 1),
 reading or writing past the end of a buffer is undefined: what this GPU did, another need not.</p>
 <details><summary>Deeper: what the diamonds&#x27; reads past the end gave</summary><p>In this case the vertex shader also wrote the object it read into a buffer of its own, so the run could count what
-the diamonds' reads past the end gave. It changed from process to process: 0 every time in two runs; 0 five times and
-numbers of 64 or more six times in the other three. A 0 draws object 0, which culling removed, as a diamond in its
+the diamonds' reads past the end gave. <span class="os-windows">It changed from process to process: 0 every time in two runs; 0 five times and
+numbers of 64 or more six times in the other three.</span><span class="os-linux">They gave 0 every time, in each of five runs. On Windows some gave numbers of 64 or more.</span> A 0 draws object 0, which culling removed, as a diamond in its
 corner. A number of 64 or more would be drawn outside the picture: by the shader's position formula its row is 8 or
 more, its centre at y 1.125 or more (arithmetic; no run looked where).</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: ranges at 0, and the barriers</a><button type="button" data-step="step-3">Mark this step done</button></div>
@@ -485,7 +530,7 @@ more, its centre at y 1.125 or more (arithmetic; no run looked where).</p></deta
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Every <code>firstInstance</code> left at 0. The <code>barrier()</code> between counting and the prefix sum left out, five runs. Then, with
 the layer's synchronization validation, the barrier after the dispatch to both stages, then to one of them:</p>
-<pre><code>6. firstInstance always 0:
+<div class="os-windows"><pre><code>6. firstInstance always 0:
     command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 0
     command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 0
@@ -531,7 +576,49 @@ the layer's synchronization validation, the barrier after the dispatch to both s
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
     command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
     the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
-    the layer's errors in all: 2</code></pre>
+    the layer's errors in all: 2</code></pre></div><div class="os-linux"><pre><code>6. firstInstance always 0:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 0
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 0
+    the list: 32 of 64 slots written; 11 objects drawn, 11 in another mesh's shape
+       . . . . . . . .
+       . . * . * . . .
+       . . * . . * . .
+       . . . * . . * .
+       . * . . * . . .
+       . . * . . * . .
+       . . . * . . . .
+       . . . . . . . .
+    the layer: nothing
+7. no barrier between counting and the scan, five runs:
+    run 1: instanceCounts 0, 0, 0; objects drawn 0
+    run 2: instanceCounts 0, 0, 0; objects drawn 0
+    run 3: instanceCounts 0, 0, 0; objects drawn 0
+    run 4: instanceCounts 0, 0, 0; objects drawn 0
+    run 5: instanceCounts 0, 0, 0; objects drawn 0
+    the layer: nothing
+8. synchronization validation on, the barrier after the dispatch to both readers:
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+    the layer: nothing
+9. as 8, the barrier to DRAW_INDIRECT only:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      Shader stage VK_SHADER_STAGE_VERTEX_BIT reads VkBuffer 0x...,
+      which was previously written by vkCmdDispatch.
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape
+10. as 8, the barrier to VERTEX_SHADER only:
+    the layer: SYNC-HAZARD-READ-AFTER-WRITE, at vkCmdDrawIndirectCount:
+      vkCmdDrawIndirectCount reads draw count VkBuffer 0x...,
+      which was previously written by vkCmdDispatch.
+    command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
+    command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
+    command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape</code></pre></div>
 <p>With every range at 0, all three commands read from slot 0: the ten triangle objects, and the <span class="no-term">quad</span>'s and the
 diamond's commands one more each, object 10. Eleven objects drawn, each with more than one shape (<code>*</code>), the rest not at
 all.</p>
@@ -541,7 +628,7 @@ not defined, so another GPU may read some of the counts, or all. The layer repor
 covers the order of a workgroup's invocations.</p>
 <p>After the dispatch, a barrier that reached only <code>DRAW_INDIRECT</code> left the vertex shader's read of the list unordered
 after the shader's writes: one report, at the draw. One that reached only <code>VERTEX_SHADER</code> left the two indirect reads
-unordered, of the commands and of the count of draws: two reports. The program's messenger let each reported call go
+unordered, of the commands and of the count of draws: <span class="os-windows">two reports</span><span class="os-linux">one report, of the count's read, where layer 1.4.357 gives two</span>. The program's messenger let each reported call go
 on, and the picture was right both times on this GPU.</p>
 <details><summary>Deeper: what the layer says, and the setting it needs</summary><p>Case 9's report is in <a href="renders/93/words.out"><code>renders/words.out</code></a>, each handle printed as 0x..., since a handle changes from run to run. The
 rest of it says which barrier was missing: "The current synchronization allows VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT accesses at
@@ -568,7 +655,7 @@ setting never passed (<code>make.py</code> runs it as <code>m93 noheur</code>, c
     command 0: vertexCount 3, instanceCount 10, firstVertex 0, firstInstance 0
     command 1: vertexCount 6, instanceCount 11, firstVertex 3, firstInstance 10
     command 2: vertexCount 6, instanceCount 11, firstVertex 9, firstInstance 21
-    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape</code></pre><p>Case 9 gave "the layer: nothing", and case 10 one report, not two: the read of the count of draws, with
+    the list: 32 of 64 slots written; 32 objects drawn, 0 in another mesh's shape</code></pre><p>Case 9 gave "the layer: nothing", and case 10 one report<span class="os-windows">, not two</span>: the read of the count of draws, with
 <code>vkCmdFillBuffer</code> named as the earlier writer, not the dispatch (<a href="renders/93/noheur-words.out"><code>renders/noheur-words.out</code></a>).</p></details>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Measured: the CPU's own mistake</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
@@ -580,31 +667,43 @@ setting never passed (<code>make.py</code> runs it as <code>m93 noheur</code>, c
 sized for the visible objects, the last range writes past the end. The tests, built with every earlier lesson's
 <span class="no-term">reference</span> code and this lesson's answer with that mistake put in, through <code>TestEngine.bat 93</code>
 (<a href="renders/93/inclusive.txt"><code>renders/inclusive.txt</code></a>):</p>
-<pre><code>Lesson 93 · Indirect command generation
+<div class="os-windows"><pre><code>Lesson 93 · Indirect command generation
 
 <span class="failed">  FAILED   One mesh: one command, every visible object an instance, in the order given</span>
            Same(d.commands[0], 3u, 3u, 0u, 0u)
              got: false
            d.instances == std::vector&lt;uint32_t&gt;({6u, 0u, 3u})
-             got: {0, 0, 0} == {6, 0, 3}</code></pre>
-<p>Five tests failed like this one. Its three triangles start at slot 3 of a list of 3, so all three writes landed past
-the end, and the list kept its three 0s. Then the run ended:</p>
-<pre><code>  The tests did not fail: they crashed (exit code -1073740940).
+             got: {0, 0, 0} == {6, 0, 3}</code></pre></div><div class="os-linux"><pre><code>Lesson 93 · Indirect command generation
+
+
+<span class="failed">  CRASHED  One mesh: one command, every visible object an instance, in the order given</span>
+           SIGABRT - Abort (abnormal termination) signal
+<span class="failed">  FAILED   One mesh: one command, every visible object an instance, in the order given</span>
+           the test crashed
+             got: SIGABRT - Abort (abnormal termination) signal</code></pre></div>
+<p><span class="os-windows">Five tests failed like this one. Its</span><span class="os-linux">The run stopped at the first test. Its</span> three triangles start at slot 3 of a list of 3, so all three writes <span class="os-windows">landed past the end, and the list kept its three 0s</span><span class="os-linux">go past the end</span>. Then the run ended:</p>
+<div class="os-windows"><pre><code>  The tests did not fail: they crashed (exit code -1073740940).
   That usually means your code wrote or read out of bounds, and the
   crash came later, somewhere unrelated to the mistake.
   Run the same lesson under AddressSanitizer to find the line:
 
-      TestEngine.bat 93 sanitize</code></pre>
-<p>-1073740940 is 0xC0000374, the code Windows ends a program with when it finds its heap corrupted: the writes past the
-end broke the heap's own records. <code>TestEngine.bat 93 sanitize</code> builds the tests with MSVC's AddressSanitizer, which
-checks each access as it happens (<a href="renders/93/inclusive-sanitize.txt"><code>renders/inclusive-sanitize.txt</code></a>; the folder in front of <code>frg</code> is shortened to
-<code>...</code>):</p>
-<pre><code>=================================================================
+      TestEngine.bat 93 sanitize</code></pre></div><div class="os-linux"><pre><code>  The tests did not fail: they crashed (exit code 134).
+  That usually means your code wrote or read out of bounds, and the
+  crash came later, somewhere unrelated to the mistake.
+  Run the same lesson under AddressSanitizer to find the line:
+
+      frg/TestEngine.sh 93 sanitize</code></pre></div>
+<p><span class="os-windows">-1073740940 is 0xC0000374, the code Windows ends a program with when it finds its heap corrupted: the writes past the end broke the heap's own records.</span><span class="os-linux">134 is how a shell reports <code>std::abort()</code>. GCC's <code>std::vector</code> checked the index itself, as GCC 15 and later do in a build without optimization, and stopped before the first write: <code>Assertion '__n &lt; this-&gt;size()' failed</code>, in a line of the library, not of yours. With an older GCC the writes land, and the tests fail or the program crashes later.</span> <code>TestEngine.bat 93 sanitize</code> builds the tests with <span class="os-windows">MSVC's</span><span class="os-linux">the compiler's</span> AddressSanitizer, which
+checks each access as it happens <span class="os-windows">(<a href="renders/93/inclusive-sanitize.txt"><code>renders/inclusive-sanitize.txt</code></a>; the folder in front of <code>frg</code> is shortened to <code>...</code>)</span><span class="os-linux">(<a href="renders/93/inclusive-sanitize.txt"><code>renders/inclusive-sanitize.txt</code></a>)</span>:</p>
+<div class="os-windows"><pre><code>=================================================================
 ==3712==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x11ce4d3a37fc at pc 0x7ff7984ccf86 bp 0x00a7d1f3d9a0 sp 0x00a7d1f3d9a0
 WRITE of size 4 at 0x11ce4d3a37fc thread T0
-    #0 0x7ff7984ccf85 in FRG::GpuDriven::GenerateInstancedDraws(class std::vector&lt;unsigned int, class std::allocator&lt;unsigned int&gt;&gt; const &amp;, class std::vector&lt;unsigned int, class std::allocator&lt;unsigned int&gt;&gt; const &amp;, class std::vector&lt;struct FRG::GpuDriven::MeshRange, class std::allocator&lt;struct FRG::GpuDriven::MeshRange&gt;&gt; const &amp;, enum FRG::GpuDriven::EmptyMeshes) ...\frg\src\GpuDriven\DrawGeneration.cpp:34</code></pre>
+    #0 0x7ff7984ccf85 in FRG::GpuDriven::GenerateInstancedDraws(class std::vector&lt;unsigned int, class std::allocator&lt;unsigned int&gt;&gt; const &amp;, class std::vector&lt;unsigned int, class std::allocator&lt;unsigned int&gt;&gt; const &amp;, class std::vector&lt;struct FRG::GpuDriven::MeshRange, class std::allocator&lt;struct FRG::GpuDriven::MeshRange&gt;&gt; const &amp;, enum FRG::GpuDriven::EmptyMeshes) ...\frg\src\GpuDriven\DrawGeneration.cpp:34</code></pre></div><div class="os-linux"><pre><code>=================================================================
+==2101299==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x7bda1d1e021c at pc 0x55e1f855ceca bp 0x7fffe1ed8430 sp 0x7fffe1ed8420
+WRITE of size 4 at 0x7bda1d1e021c thread T0
+    #0 0x55e1f855cec9 in FRG::GpuDriven::GenerateInstancedDraws(std::vector&lt;unsigned int, std::allocator&lt;unsigned int&gt; &gt; const&amp;, std::vector&lt;unsigned int, std::allocator&lt;unsigned int&gt; &gt; const&amp;, std::vector&lt;FRG::GpuDriven::MeshRange, std::allocator&lt;FRG::GpuDriven::MeshRange&gt; &gt; const&amp;, FRG::GpuDriven::EmptyMeshes) src/GpuDriven/DrawGeneration.cpp:34</code></pre></div>
 <p>And, further down the same report, where that address lies:</p>
-<pre><code>0x11ce4d3a37fc is located 0 bytes after 12-byte region [0x11ce4d3a37f0,0x11ce4d3a37fc)</code></pre>
+<div class="os-windows"><pre><code>0x11ce4d3a37fc is located 0 bytes after 12-byte region [0x11ce4d3a37f0,0x11ce4d3a37fc)</code></pre></div><div class="os-linux"><pre><code>0x7bda1d1e021c is located 0 bytes after 12-byte region [0x7bda1d1e0210,0x7bda1d1e021c)</code></pre></div>
 <p>A write of 4 bytes just past a 12-byte vector, the three triangles' list, in <code>GenerateInstancedDraws</code>, at line 34 of
 <code>DrawGeneration.cpp</code>: the line that places the objects. Line 34 is that line in the file the course's simulation built
 from this lesson's answer with the mistake put in; in your own file the report names your own line.</p>
@@ -654,7 +753,7 @@ from this lesson's answer with the mistake put in; in your own file the report n
 <p><code>GpuDriven/DrawGeneration.hpp</code> is given, with <code>MeshRange</code> (a mesh's <code>firstVertex</code> and <code>vertexCount</code> in the shared
 vertex pool), <code>EmptyMeshes</code> and <code>GeneratedDraws</code> (the <code>commands</code>, and the list, <code>instances</code>). Run <code>TestEngine.bat 93</code>
 before writing anything. All 15 tests wait:</p>
-<pre><code>Lesson 93 · Indirect command generation
+<div class="os-windows"><pre><code>Lesson 93 · Indirect command generation
 
 <span class="waiting">  waiting   One mesh: one command, every visible object an instance, in the order given</span>
             for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
@@ -697,7 +796,50 @@ Not implemented yet: lesson 93 needs 3 functions.
     GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes)
     ValidateGeneratedDraws(GeneratedDraws const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;)
 
-Write these, then run  TestEngine.bat 93  again.</code></pre>
+Write these, then run  TestEngine.bat 93  again.</code></pre></div><div class="os-linux"><pre><code>Lesson 93 · Indirect command generation
+
+<span class="waiting">  waiting   One mesh: one command, every visible object an instance, in the order given</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   The scene's firstInstance is the counts before each mesh's: 0, 10, 21</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   Each object is placed in its own mesh's range, in the order given</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   KeepSlot keeps an empty mesh's command; Compact leaves it out, and the others are unchanged</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   Nothing visible: a command of 0 per mesh, or none, and an empty list</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   A visible object with no mesh: nothing generated</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   The reference's draws validate cleanly, kept or compacted</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   The inclusive sum's draws: a range past the list, slots in no range, objects not drawn</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   A vertex range that is no mesh's is reported, and its command read no further</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   Overlapping ranges, an object past the objects, and the list against the visible objects are reported</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   The same draws with each range in another order: no difference</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   Commands that differ are reported field by field, and so is their number</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   An object in another mesh's range is reported in both ranges, and once for each time it is out of place</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   A range past either list is reported, not read</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+<span class="waiting">  waiting   On the GPU: the generator's draws agree with the reference; the inclusive sum's differ in every firstInstance</span>
+            for GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes), in src/GpuDriven/DrawGeneration.cpp
+
+  0 of 15 passing.  15 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 93 needs 3 functions.
+
+  src/GpuDriven/DrawGeneration.cpp
+    CompareGeneratedDraws(GeneratedDraws const&amp;, GeneratedDraws const&amp;)
+    GenerateInstancedDraws(std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;, EmptyMeshes)
+    ValidateGeneratedDraws(GeneratedDraws const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;unsigned int&gt; const&amp;, std::vector&lt;MeshRange&gt; const&amp;)
+
+Write these, then run  frg/TestEngine.sh 93  again.</code></pre></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The reference</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -774,8 +916,8 @@ out a count of 0. The list is as long as the visible objects, each mesh's range 
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The cursor never <span class="no-term">moved</span> on: each object written at its mesh's start. What is the trace's list?</p><details><summary>The answer</summary><p>0 0 4 0. Objects 6 then 0 both go to slot 0, and 1 then 4 both to slot 2; slots 1 and 3 keep the 0 they were made with. A test fails ("8 generate: cursor not <span class="no-term">moved</span>" in <a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>The list made a copy of <code>visibleObjects</code>. What does the triangles' range hold?</p><details><summary>The answer</summary><p>Objects 6 and 1, so <span class="no-term">quad</span> 1 is drawn as a triangle. The list 6 1 0 4 has the right objects, in the wrong ranges ("8 generate: placed in order of visibility").</p></details></li><li><p>With <code>KeepSlot</code>, every empty mesh's command left out anyway. How many commands does the trace get?</p><details><summary>The answer</summary><p>Two, so command m is no longer mesh m. The test of objects 0, 2 and 3 expects three ("8 generate: compact always").</p></details></li><li><p>The start set after the count is added, the inclusive sum. What are the trace's starts, and what does placing do?</p><details><summary>The answer</summary><p>2, 4 and 4. The quads' cursor starts at slot 4 and writes slots 4 and 5 of a list of 4: past the end of the vector, the mistake Step 5 measured.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Check every visible object before counting any, both its number and its mesh. Check the mesh but not
 the object's number, and object 70's mesh is read from past the end of <code>meshOfObject</code>: <code>TestEngine.bat 93 sanitize</code>
-stops on that read ("8 generate: object <span class="no-term">id</span> unchecked, sanitize"). In a normal build what lies past the vector
-decides: one run of <a href="renders/93/mutations.py"><code>renders/mutations.py</code></a> failed a test, the next passed every one ("8 generate: object <span class="no-term">id</span>
+stops on that read ("8 generate: object <span class="no-term">id</span> unchecked, sanitize"). In a normal build <span class="os-windows">what lies past the vector
+decides: one run of <a href="renders/93/mutations.py"><code>renders/mutations.py</code></a> failed a test, the next passed every one</span><span class="os-linux">GCC's <code>std::vector</code> stops the program at that read, as in Step 5: the test crashes, and the run ends there</span> ("8 generate: object <span class="no-term">id</span>
 unchecked, normal run").</p>
 <p><strong>Write</strong> <code>GenerateInstancedDraws</code>.</p>
 <details><summary>Need a reminder? Brace initialisation of a structure</summary><p><code>VkDrawIndirectCommand cmd{3u, 2u, 0u, 0u};</code> sets the members in the order the structure declares them:
@@ -1137,16 +1279,16 @@ TestEngine.bat 93 sanitize
 </table>
 <p><strong>Done when</strong> all 15 pass, and <code>TestEngine.bat 93 upto</code> passes too. One needs a GPU; elsewhere it is skipped, and says
 so.</p>
-<details><summary>Deeper: what these tests catch</summary><p>Of 36 small changes to the <span class="no-term">reference</span> FRG's code for this lesson, 34 were seen by these tests. The script is
-<a href="renders/93/mutations.py"><code>renders/mutations.py</code></a>, run with cl, and its output <a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>. Each run has 19 tests: the 15 here and the
-4 of TestCraft.cpp, linked into every run. 31 fail a test. The inclusive sum fails some tests first (nine in this
-run, four in the run before it, five in Step 5's), then ends the program with 0xC0000374, as in Step 5. Two read past
+<details><summary>Deeper: what these tests catch</summary><p>Of 36 small changes to the <span class="no-term">reference</span> FRG's code for this lesson, <span class="os-windows">34</span><span class="os-linux">35</span> were seen by these tests. The script is
+<a href="renders/93/mutations.py"><code>renders/mutations.py</code></a>, run with <span class="os-windows">cl</span><span class="os-linux">GCC</span>, and its output <a href="renders/93/mutations.out"><code>renders/mutations.out</code></a>. Each run has 19 tests: the 15 here and the
+4 of TestCraft.cpp, linked into every run. <span class="os-windows">31</span><span class="os-linux">32</span> fail a test. The inclusive sum <span class="os-windows">fails some tests first (nine in this
+run, four in the run before it, five in Step 5's), then ends the program with 0xC0000374, as in Step 5</span><span class="os-linux">stops the run at its first test, as in Step 5</span>. Two read past
 the end of a vector. They are built as <code>sanitize</code> mode builds, which stops at the read: Step 8's object number left
 unchecked (object 70 of 64), and Step 10's range read past a list cut to 30.</p>
-<p>The same two built normally: Step 10's fails its test, which got lines it did not expect from what lay past the list
+<p>The same two built normally: <span class="os-windows">Step 10's fails its test, which got lines it did not expect from what lay past the list
 (<a href="renders/93/keep10.out"><code>renders/keep10.out</code></a>; those numbers change from run to run). Step 8's passed every test in this run and failed one
 in the run before it (<a href="renders/93/mutations-run1.out"><code>renders/mutations-run1.out</code></a>, where its name still ended "(passes)"): what lies past the vector
-decides. The other one missed is a range's end added up in 32 bits (Step 9): no test has numbers that large.</p></details>
+decides. The other one</span><span class="os-linux">each crashes its test and stops the run, since GCC's <code>std::vector</code> checks the index itself. The only one</span> missed is a range's end added up in 32 bits (Step 9): no test has numbers that large.</p></details>
 <div class="box"><span class="box-title">At work</span><p>A renderer that draws from the GPU keeps a CPU <span class="no-term">reference</span> like this one beside it. Its tests read the GPU's draws
 back and compare them, for scenes chosen to have empty meshes, full meshes and objects at every edge of the region.
 At scale the phases split: many workgroups count, one sums, many place, each phase its own dispatch with a

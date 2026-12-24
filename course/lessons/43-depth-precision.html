@@ -45,6 +45,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 43 · Part 2 · Chapter 4 · Session 2</span></div>
 <div class="eyebrow">Part 2 · Chapter 4 · Shader</div>
 <h1><span class="emoji">🎯</span>Shader: Depth precision and reverse-Z</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 42, about ten minutes. A colleague's bindless table is full in its first frame: before you open a
 hint, say how long a removed texture's slot waits.</p>
@@ -54,7 +55,7 @@ texture's slot is free again for the one that replaces it, so the table holds wh
 textures in a table made by <code>MakeTextureTable</code>, with 2 frames in flight, and for 8 frames replaces one every frame:
 <code>Remove</code> the oldest, <code>Add</code> the new one, <code>EndFrame</code>. It passes when every <code>Add</code> succeeds, 4 textures are in the table at
 the end, and the validation layer reports nothing. It builds on your Lesson 42, so FixIt runs it only once
-<code>TestEngine.bat 42</code> has passed. Fix <code>TextureTable.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 42a - The table is full of nothing
+<code>TestEngine.bat 42</code> has passed. Fix <code>TextureTable.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 42a - The table is full of nothing
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -73,7 +74,26 @@ validation errors: 0
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The table has 4 slots, and the first frame's <code>Add</code> already fails: 3 textures in the table and 1 removed and waiting,
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 42a - The table is full of nothing
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:03:56.223  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+11:03:56.223  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:03:56.231  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:03:56.231  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+11:03:56.232  ERROR    Bindless          OutOfMemory: the bindless table is full: 4 slots, 3 in use and 1 removed and waiting for the frames in flight  (Reference.cpp:6899)  Reference.cpp:6900
+the table: 4 slots
+frame 0: no slot for the new texture: 3 in the table, 1 removed and waiting
+
+every Add succeeded: no; textures in the table: 3
+validation errors: 0
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>The table has 4 slots, and the first frame's <code>Add</code> already fails: 3 textures in the table and 1 removed and waiting,
 and your <code>Add</code> logs that the table is full. The layer reports nothing.</p><p>Run it from the course folder: <code>FixIt.bat 42a</code>. The code is in <code>fixit/42a-the-table-is-full-of-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 41, Step 5: how many slots does a table need when textures are replaced every frame and a removed slot waits?</p></details><details><summary>Hint 2: what it means</summary><p>A removed slot is not free at once: it waits as many frames as are in flight (Lesson 41, Steps 2 and 4), so the
 texture that replaces it needs another slot. Every frame removes 1 more, and each waits 2 frames, so up to 2 slots are
 waiting at any moment beside the 4 in use: the table needs 4 + 1 × 2 = 6.</p></details><details><summary>Answer</summary><pre><code>    // A removed texture's slot waits framesInFlight frames (Lesson 41), and every frame removes replacedPerFrame more.
@@ -329,7 +349,7 @@ name the layer, 1.4.357, and the GPU.</p></details>
 <p>The ragged edges are the rounding: whether two depths land on the same float depends on where the rounding
 boundaries fall. Measured over bands of 16 columns, the separation above which every row is at least 99 per cent
 white:</p>
-<pre><code>== the picture: white pixels per half, and where the GPU and numpy's float32 disagree
+<div class="os-windows"><pre><code>== the picture: white pixels per half, and where the GPU and numpy's float32 disagree
   standard (left)   white  43514 of 65536;  pixels that differ from numpy: 557
   reversed (right)  white  58188 of 65536;  pixels that differ from numpy: 234
 == the smallest separation told apart near five distances (16 columns; every row above 99% white)
@@ -338,7 +358,16 @@ white:</p>
        1.58     1.02e-06     6.02e-08
          10     4.09e-06     6.02e-08
        63.1     4.47e-05     1.87e-07
-        398     2.03e-04     6.02e-08</code></pre>
+        398     2.03e-04     6.02e-08</code></pre></div><div class="os-linux"><pre><code>== the picture: white pixels per half, and where the GPU and numpy's float32 disagree
+  standard (left)   white  43514 of 65536;  pixels that differ from numpy: 538
+  reversed (right)  white  58188 of 65536;  pixels that differ from numpy: 234
+== the smallest separation told apart near five distances (16 columns; every row above 99% white)
+  distance      standard     reversed
+      0.251     3.09e-07     6.02e-08
+       1.58     1.02e-06     6.02e-08
+         10     4.09e-06     6.02e-08
+       63.1     4.47e-05     1.87e-07
+        398     2.03e-04     6.02e-08</code></pre></div>
 <p>Standard needs 3e-7 of the distance near the camera and 2e-4 at 398 units. Below 2^-24, about 6e-8, 1 + eps rounds to
 1 in float32 when a result is rounded to the nearest value. So d2 is d itself, and no depth could tell them apart, in
 either half. That is the band along the bottom. Reversed needs nothing more than that at four of the five distances.

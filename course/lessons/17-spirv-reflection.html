@@ -49,6 +49,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 17 · Part 1 · Chapter 4 · Session 1</span></div>
 <div class="eyebrow">Part 1 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🔬</span>Engine: SPIR-V reflection</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2397</code> conversion from &#x27;uint32_t&#x27; to &#x27;uint16_t&#x27; requires a narrowing conversion</td><td><code>warning: narrowing conversion of ‘opcode’ from ‘uint32_t’ {aka ‘unsigned int’} to ‘uint16_t’ {aka ‘short unsigned int’} [-Wnarrowing]</code></td></tr><tr><td><code>C2664</code> &#x27;std::string FRG::Shaders::ReadSpirvString(std::span&lt;const uint32_t,18446744073709551615&gt;,size_t &amp;)&#x27;: cannot convert argument 2 from &#x27;int&#x27; to &#x27;size_t &amp;&#x27;</td><td><code>error: cannot bind non-const lvalue reference of type ‘size_t&amp;’ {aka ‘long unsigned int&amp;’} to a value of type ‘int’</code></td></tr><tr><td><code>C2572</code> &#x27;FRG::Shaders::SpirvSizeOf&#x27;: redefinition of default argument: parameter 1</td><td><code>error: default argument given for parameter 3 of ‘uint32_t FRG::Shaders::SpirvSizeOf(const SpirvFacts&amp;, uint32_t, uint32_t, uint32_t)’ [-fpermissive]</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 15, about fifteen minutes. A colleague's bounds check accepts a write it should refuse: before you
 run it, work out by hand what their check computes for an offset near the largest 64-bit number.</p>
@@ -57,7 +58,7 @@ run it, work out by hand what their check computes for an offset near the larges
 Their comment says it is bounds-checked, so a write that does not fit is refused and can never land in another
 buffer's memory. <code>main.cpp</code> asks their <code>FitsIn</code> about four writes into a 256-byte buffer and says what it expected for
 each; then it makes, for real, only the writes that should fit, and reads the buffer back. It builds on your Lesson 15,
-so FixIt runs it only once <code>TestEngine.bat 15</code> has passed. Fix <code>VertexWrite.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 15a - The bounds check that adds
+so FixIt runs it only once <code>TestEngine.bat 15</code> has passed. Fix <code>VertexWrite.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 15a - The bounds check that adds
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -74,7 +75,24 @@ so FixIt runs it only once <code>TestEngine.bat 15</code> has passed. Fix <code>
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The four log lines at the top end in the file and line that wrote them; this run used the course's own reference
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 15a - The bounds check that adds
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:03:46.550  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+11:03:46.550  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:03:46.561  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:03:46.561  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+256 bytes at offset 0, the whole buffer                      FitsIn says true  expected true
+64 bytes at offset 200, 8 past the end                       FitsIn says false expected false
+8 bytes at offset 18446744073709551612, far past the end     FitsIn says true  expected false
+0 bytes at offset 256, nothing at the very end               FitsIn says true  expected true
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The four log lines at the top end in the file and line that wrote them; this run used the course's own reference
 engine, <code>Reference.cpp</code>, so on your machine they name your own files and lines instead. The wrong answer is the third
 line of results: a write of 8 bytes at offset 2^64 - 4, far past the end, is accepted. Had <code>main.cpp</code> made that write,
 the address <code>MappedData() + offset</code> would itself have wrapped round (in C++ that is undefined behaviour; compiled with
@@ -736,7 +754,7 @@ function it needs (the first test is shown), and the functions to write come aft
 
 <span class="waiting">  waiting   A module not starting with the SPIR-V magic number is rejected</span>
             for SplitSpirv(std::span&lt;unsigned int const&gt;), in src/Shaders/SpirvReflection.cpp</code></pre>
-<pre><code>  0 of 37 passing.  37 waiting for functions not written yet.
+<div class="os-windows"><pre><code>  0 of 37 passing.  37 waiting for functions not written yet.
 
 
 Not implemented yet: lesson 17 needs 7 functions.
@@ -750,7 +768,21 @@ Not implemented yet: lesson 17 needs 7 functions.
     SplitSpirv(std::span&lt;unsigned int const&gt;)
     ValidateStageInterface(ReflectionResult const&amp;, ReflectionResult const&amp;)
 
-Write these, then run  TestEngine.bat 17  again.</code></pre>
+Write these, then run  TestEngine.bat 17  again.</code></pre></div><div class="os-linux"><pre><code>  0 of 37 passing.  37 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 17 needs 7 functions.
+
+  src/Shaders/SpirvReflection.cpp
+    GatherSpirvFacts(std::span&lt;SpirvInstruction const&gt;)
+    ReadSpirvString(std::span&lt;unsigned int const&gt;, unsigned long&amp;)
+    ReflectSpirv(std::span&lt;unsigned int const&gt;)
+    SpirvDescriptorType(SpirvFacts const&amp;, unsigned int, unsigned int)
+    SpirvSizeOf(SpirvFacts const&amp;, unsigned int, unsigned int, unsigned int)
+    SplitSpirv(std::span&lt;unsigned int const&gt;)
+    ValidateStageInterface(ReflectionResult const&amp;, ReflectionResult const&amp;)
+
+Write these, then run  frg/TestEngine.sh 17  again.</code></pre></div>
 <p><code>unsigned long long&amp;</code> above is <code>ReadSpirvString</code>'s <code>size_t&amp;</code>: with MSVC 19.51, a <code>size_t</code> is an <code>unsigned long long</code>.</p>
 <div class="step-next"><a href="#step-9">Next: Step 9 · Cutting a module into instructions</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
@@ -1835,7 +1867,7 @@ there is none. <code>std::to_string(7u)</code> is <code>"7"</code>.</p></details
 locations differ from the figure's), one pipeline each, on this machine. The program's messenger returns <code>VK_FALSE</code>, so
 every call goes on to the driver (<a href="10-error-handling.html#step-5">Lesson 10, Step 5</a>) and every pipeline is still created: the layer
 reports, and does not refuse. Location 0 Component 3 is the fourth component of location 0, the one a <code>vec3</code> does not
-write:</p><pre><code>the layer: VK_LAYER_KHRONOS_validation 1.4.357
+write:</p><div class="os-windows"><pre><code>the layer: VK_LAYER_KHRONOS_validation 1.4.357
 the GPU: llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318
 == two stages (maintenance4 not enabled)
 vec3 written at 0, vec3 read; vec4 written at 2, not read
@@ -1861,10 +1893,36 @@ vec4 written at 0, vec3 read
       [VK_SHADER_STAGE_VERTEX_BIT] has a Vec4 The input [VK_SHADER_STAGE_FRAGMENT_BIT]
       has a Vec3 This mismatch between vector sizes is not allowed, but can be relaxed
       by enabling VK_KHR_maintenance4.
-    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre><p>With <code>maintenance4</code> enabled, the last case is silent:</p><pre><code>== two stages, maintenance4 enabled
+    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre></div><div class="os-linux"><pre><code>the layer: VK_LAYER_KHRONOS_validation 1.4.370
+the GPU: llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363
+== two stages (maintenance4 not enabled)
+vec3 written at 0, vec3 read; vec4 written at 2, not read
+    no validation message
+    vkCreateGraphicsPipelines: VK_SUCCESS
+vec3 written at 0, vec4 read
+    VUID-RuntimeSpirv-OpEntryPoint-08743
+      pCreateInfos[0] (SPIR-V Interface) [VK_SHADER_STAGE_FRAGMENT_BIT] has a declared
+      Input at Location 0 Component 3 but the previous stage
+      ([VK_SHADER_STAGE_VERTEX_BIT]) has no Output declared there. The input variable
+      is: pointer to Input -&gt; vec4 of float32
+    vkCreateGraphicsPipelines: VK_SUCCESS
+vec3 written at 0, vec3 read; nothing written at 1, vec4 read
+    VUID-RuntimeSpirv-OpEntryPoint-08743
+      pCreateInfos[0] (SPIR-V Interface) [VK_SHADER_STAGE_FRAGMENT_BIT] has a declared
+      Input at Location 1 Component 0 but the previous stage
+      ([VK_SHADER_STAGE_VERTEX_BIT]) has no Output declared there. The input variable
+      is: pointer to Input -&gt; vec4 of float32
+    vkCreateGraphicsPipelines: VK_SUCCESS
+vec4 written at 0, vec3 read
+    VUID-RuntimeSpirv-maintenance4-06817
+      pCreateInfos[0] (SPIR-V Interface) starting at Location 0 Component 0 The output
+      [VK_SHADER_STAGE_VERTEX_BIT] has a Vec4 The input [VK_SHADER_STAGE_FRAGMENT_BIT]
+      has a Vec3 This mismatch between vector sizes is not allowed, but can be relaxed
+      by enabling maintenance4.
+    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre></div><p>With <code>maintenance4</code> enabled, the last case is silent:</p><pre><code>== two stages, maintenance4 enabled
 vec4 written at 0, vec3 read
     no validation message
-    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre><p>A pipeline <span class="no-term">layout</span> that disagrees with a shader's resources is reported the same way, by its own VUID:</p><pre><code>== a shader and its layout
+    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre><p>A pipeline <span class="no-term">layout</span> that disagrees with a shader's resources is reported the same way, by its own VUID:</p><div class="os-windows"><pre><code>== a shader and its layout
 a uniform buffer read at set 0, binding 0; the layout has a storage buffer there
     VUID-VkGraphicsPipelineCreateInfo-layout-07990
       pCreateInfos[0].pStages[1] shader [VK_SHADER_STAGE_FRAGMENT_BIT] uses descriptor
@@ -1878,9 +1936,23 @@ a uniform buffer read at set 0, binding 0; the layout has a storage buffer there
       OpTypeStruct as Uniform Full list of mappings can be found at
       https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-resources-storage-class-correspondence
       (VkDescriptorSetLayout from VkPipelineLayoutCreateInfo::pSetLayouts[0]).
-    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre><p>Below, the same program's messenger now returns <code>VK_TRUE</code>, as the messenger the GPU tests add from Lesson 11 on does
+    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre></div><div class="os-linux"><pre><code>== a shader and its layout
+a uniform buffer read at set 0, binding 0; the layout has a storage buffer there
+    VUID-VkGraphicsPipelineCreateInfo-layout-07990
+      pCreateInfos[0].pStages[1] shader [VK_SHADER_STAGE_FRAGMENT_BIT] uses descriptor
+      [Set 0, Binding 0, variable "u"] which has a VkDescriptorType mismatch.
+      VkDescriptorSetLayoutBinding::descriptorType is
+      VK_DESCRIPTOR_TYPE_STORAGE_BUFFER Possible VkDescriptorType for the SPIR-V
+      variable are: VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC or
+      VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK or VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER
+      Info on SPIR-V mapping for each type: -
+      VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER/VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK is an
+      OpTypeStruct as Uniform Full list of mappings can be found at
+      https://docs.vulkan.org/spec/latest/chapters/interfaces.html#interfaces-resources-storage-class-correspondence
+      (VkDescriptorSetLayout from VkPipelineLayoutCreateInfo::pSetLayouts[0]).
+    vkCreateGraphicsPipelines: VK_SUCCESS</code></pre></div><p>Below, the same program's messenger now returns <code>VK_TRUE</code>, as the messenger the GPU tests add from Lesson 11 on does
 (this lesson's tests use no GPU). For every case the layer reports, layer 1.4.357 stops the call itself, and no
-pipeline is made. This run prints only each message's VUID:</p><pre><code>== the same pipelines, the messenger returning VK_TRUE, as the tests' messenger does (each message's VUID only)
+pipeline is made. This run prints only each message's VUID:</p><div class="os-windows"><pre><code>== the same pipelines, the messenger returning VK_TRUE, as the tests' messenger does (each message's VUID only)
 the layer: VK_LAYER_KHRONOS_validation 1.4.357
 the GPU: llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318
 == two stages (maintenance4 not enabled)
@@ -1899,7 +1971,26 @@ vec4 written at 0, vec3 read
 == a shader and its layout
 a uniform buffer read at set 0, binding 0; the layout has a storage buffer there
     VUID-VkGraphicsPipelineCreateInfo-layout-07990
-    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED, and no pipeline</code></pre></details>
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED, and no pipeline</code></pre></div><div class="os-linux"><pre><code>== the same pipelines, the messenger returning VK_TRUE, as the tests' messenger does (each message's VUID only)
+the layer: VK_LAYER_KHRONOS_validation 1.4.370
+the GPU: llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363
+== two stages (maintenance4 not enabled)
+vec3 written at 0, vec3 read; vec4 written at 2, not read
+    no validation message
+    vkCreateGraphicsPipelines: VK_SUCCESS
+vec3 written at 0, vec4 read
+    VUID-RuntimeSpirv-OpEntryPoint-08743
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED, and no pipeline
+vec3 written at 0, vec3 read; nothing written at 1, vec4 read
+    VUID-RuntimeSpirv-OpEntryPoint-08743
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED, and no pipeline
+vec4 written at 0, vec3 read
+    VUID-RuntimeSpirv-maintenance4-06817
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED, and no pipeline
+== a shader and its layout
+a uniform buffer read at set 0, binding 0; the layout has a storage buffer there
+    VUID-VkGraphicsPipelineCreateInfo-layout-07990
+    vkCreateGraphicsPipelines: VK_ERROR_VALIDATION_FAILED, and no pipeline</code></pre></div></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>After the search there are three outcomes. Which two are problems, and what does each message need first?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Shaders/SpirvReflection.cpp</code></p><pre><code>std::vector&lt;std::string&gt; ValidateStageInterface(const ReflectionResult&amp; producer, const ReflectionResult&amp; consumer)
 {
     std::vector&lt;std::string&gt; problems;

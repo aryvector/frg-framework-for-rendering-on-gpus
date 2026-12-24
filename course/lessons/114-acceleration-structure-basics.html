@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 114 · Part 5 · Chapter 1 · Session 1</span></div>
 <div class="eyebrow">Part 5 · Chapter 1 · Engine</div>
 <h1><span class="emoji">🎯</span>Engine: Acceleration structure basics</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2475</code> &#x27;FRG::RayTracing::AlignUp&#x27;: redefinition; &#x27;constexpr&#x27; specifier mismatch</td><td><code>error: redeclaration ‘VkDeviceSize FRG::RayTracing::AlignUp(VkDeviceSize, VkDeviceSize)’ differs in ‘constexpr’ from previous declaration</code></td></tr><tr><td><code>C2382</code> &#x27;FRG::RayTracing::AlignUp&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘constexpr VkDeviceSize FRG::RayTracing::AlignUp(VkDeviceSize, VkDeviceSize)’ has a different exception specifier</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 113, about ten minutes. A colleague's test of an alignment rule passes on a check that has lost
 that rule. Before you open a hint, say how many rules the colleague's copy breaks.</p>
@@ -51,7 +52,7 @@ that rule. Before you open a hint, say how many rules the colleague's copy break
 offset 4, "with a buffer too short as well, to be sure it is refused", must give a problem. It passes. FixIt judges it
 as <code>JudgeTests</code> judged yours: on the correct <code>QueryCopy</code> and on one planted bug, which checks 64-bit results against 4,
 as if they were 32-bit. It builds on your Lesson 110, so FixIt runs it only once <code>TestEngine.bat 110</code> has passed. Fix
-<code>MyTests.cpp</code>; leave <code>subject\</code> and <code>planted\</code> as they are.</p><pre><code>Fixit 113a - Their broken copy breaks two rules
+<code>MyTests.cpp</code>; leave <code>subject\</code> and <code>planted\</code> as they are.</p><div class="os-windows"><pre><code>Fixit 113a - Their broken copy breaks two rules
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/4] building your tests, against the correct code and each planted bug
@@ -66,7 +67,22 @@ this GPU, as it is:
 
   bug 01: NOT CAUGHT in any world
 
-  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre><p>The test passes on the correct code, and on the planted bug too: the copy is refused by both.</p><p>Run it from the course folder: <code>FixIt.bat 113a</code>. The code is in <code>fixit/113a-their-broken-copy-breaks-two-rules</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 113, Step 3: the copy at offset 4 with a buffer of 91 bytes. How many VUIDs did the layer report for it, and
+  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre></div><div class="os-linux"><pre><code>Fixit 113a - Their broken copy breaks two rules
+
+  compiler: /usr/bin/g++
+[1/4] building your tests, against the correct code and each planted bug
+[2/4] building the pretend layer and the judge
+
+[3/4] your tests on the correct QueryCopy, in each world
+
+this GPU, as it is:
+<span class="ok">  ok        A 64-bit copy at an offset that is not a multiple of 8 is refused with 00823</span>
+
+[4/4] your tests on each planted bug
+
+  bug 01: NOT CAUGHT in any world
+
+  Not yet: 0 problem(s) on the correct code, 1 bug(s) not caught.</code></pre></div><p>The test passes on the correct code, and on the planted bug too: the copy is refused by both.</p><p>Run it from the course folder: <code>FixIt.bat 113a</code>. The code is in <code>fixit/113a-their-broken-copy-breaks-two-rules</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 113, Step 3: the copy at offset 4 with a buffer of 91 bytes. How many VUIDs did the layer report for it, and
 which?</p></details><details><summary>Hint 2: what it means</summary><p>The colleague's copy breaks two rules: offset 4 is not a multiple of 8 (00823), and its results end at
 4 + 3 * 24 + 16 = 92, past a buffer of 91 (00824). The planted bug forgets the first, and still finds the second, so the
 copy is refused all the same, and a test that asks only "refused?" cannot tell. A negative test breaks one rule and
@@ -208,17 +224,24 @@ degrees to (-0.45, 0.45), 90 degrees to (0.45, 0.40), 225 degrees to (0, -0.45).
 picture, straight down the z <span class="no-term">axis</span>. Each pixel coloured by the <span class="no-term">instance</span> it hits: red 0, green 1, blue 2. The
 program is <a href="renders/114/measure114.cpp"><code>renders/measure114.cpp</code></a>, run by <a href="renders/114/make.py"><code>renders/make.py</code></a>, on lavapipe, a software GPU, with the Vulkan SDK's
 validation layer, 1.4.357. In cases 1 to 7 it lets every call go on to the driver, even one the layer reports:</p>
-<pre><code>the device: minAccelerationStructureScratchOffsetAlignment 8
+<div class="os-windows"><pre><code>the device: minAccelerationStructureScratchOffsetAlignment 8
 1. the arrow, three instances, the inputs as the lesson fills them
     asked for: BLAS 320 bytes, scratch 41368; TLAS 544 bytes, scratch 41440
     instance 0: 125 pixels, centred at (13.2, 17.1)
     instance 1: 128 pixels, centred at (45.8, 22.7)
     instance 2: 122 pixels, centred at (34.3, 43.1)
     pixel (32, 32): nothing; pixels hit in all: 375
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>the device: minAccelerationStructureScratchOffsetAlignment 8
+1. the arrow, three instances, the inputs as the lesson fills them
+    asked for: BLAS 320 bytes, scratch 472; TLAS 544 bytes, scratch 556
+    instance 0: 125 pixels, centred at (13.2, 17.1)
+    instance 1: 128 pixels, centred at (45.8, 22.7)
+    instance 2: 122 pixels, centred at (34.3, 43.1)
+    pixel (32, 32): nothing; pixels hit in all: 375
+    the layer: nothing</code></pre></div>
 <figure class="render"><img src="images/114-right.png" width="256" height="256" alt="The trace as the inputs are filled here, four times as large: each arrow where its transform puts it, the second pointing up."><figcaption>The trace as the inputs are filled here, four times as large: each arrow where its transform puts it, the second pointing up.</figcaption></figure>
 <p>Before a build, the program asks the device how much memory it needs. The answers: 320 bytes for the BLAS, 544 for
-the TLAS, and 41,368 and 41,440 bytes of <strong>scratch</strong>, memory a build works in and then leaves. The scratch address must
+the TLAS, and <span class="os-windows">41,368 and 41,440</span><span class="os-linux">472 and 556</span> bytes of <strong>scratch</strong>, memory a build works in and then leaves. The scratch address must
 be a multiple of 8 on this GPU (the first line). Nothing is at the centre.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: the transform copied as it lies</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
@@ -229,12 +252,17 @@ be a multiple of 8 on this GPU (the first line). Nothing is at the centre.</p>
 <p>A transform is usually kept as a 4 by 4 matrix, column by column, as GLSL and most maths libraries keep it. The
 <span class="no-term">instance</span> record wants a 3 by 4 "row-major affine transformation matrix" (the specification's words): row by row,
 and only three rows. Copying the first twelve floats across:</p>
-<pre><code>2. each transform's first twelve floats copied as they lie
+<div class="os-windows"><pre><code>2. each transform's first twelve floats copied as they lie
     instance 0: 126 pixels, centred at (27.6, 31.5)
     instance 1:  71 pixels, centred at (31.9, 24.5)
     instance 2:  76 pixels, centred at (35.8, 36.3)
     pixel (32, 32): instance 0; pixels hit in all: 273
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>2. each transform's first twelve floats copied as they lie
+    instance 0: 117 pixels, centred at (27.3, 31.6)
+    instance 1:  78 pixels, centred at (31.7, 25.2)
+    instance 2:  78 pixels, centred at (35.9, 35.9)
+    pixel (32, 32): instance 0; pixels hit in all: 273
+    the layer: nothing</code></pre></div>
 <figure class="render"><img src="images/114-copied.png" width="256" height="256" alt="The same scene with each transform&#x27;s first twelve floats copied: all three arrows at the centre, the second and third turned the wrong way."><figcaption>The same scene with each transform's first twelve floats copied: all three arrows at the centre, the second and third turned the wrong way.</figcaption></figure>
 <div class="fig"><!-- diagram:l114-matrix -->
 <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -355,7 +383,7 @@ centre, overlapping, 273 pixels hit where 375 were. The layer reported no error:
 <p>The specification (1.4.357) defines the triangles' <code>maxVertex</code> as "the number of vertices in vertexData minus one".
 It defines the build range's <code>primitiveCount</code>, for triangles, as "the number of triangles to be built, where each
 triangle is treated as 3 vertices". For the arrow, 7 vertices and 9 indices: 6 and 3. Each changed:</p>
-<pre><code>3. primitiveCount the index count, 9, the index buffer padded with zeros
+<div class="os-windows"><pre><code>3. primitiveCount the index count, 9, the index buffer padded with zeros
     asked for: BLAS 936 bytes, scratch 42040
     instance 0: 125 pixels, centred at (13.2, 17.1)
     instance 1: 128 pixels, centred at (45.8, 22.7)
@@ -373,11 +401,29 @@ triangle is treated as 3 vertices". For the arrow, 7 vertices and 9 indices: 6 a
     instance 1: 128 pixels, centred at (45.8, 22.7)
     instance 2: 122 pixels, centred at (34.3, 43.1)
     pixel (32, 32): nothing; pixels hit in all: 375
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>3. primitiveCount the index count, 9, the index buffer padded with zeros
+    asked for: BLAS 936 bytes, scratch 1192
+    instance 0: 125 pixels, centred at (13.2, 17.1)
+    instance 1: 128 pixels, centred at (45.8, 22.7)
+    instance 2: 122 pixels, centred at (34.3, 43.1)
+    pixel (32, 32): nothing; pixels hit in all: 375
+    the layer: nothing
+4. maxVertex the vertex count, 7
+    instance 0: 125 pixels, centred at (13.2, 17.1)
+    instance 1: 128 pixels, centred at (45.8, 22.7)
+    instance 2: 122 pixels, centred at (34.3, 43.1)
+    pixel (32, 32): nothing; pixels hit in all: 375
+    the layer: nothing
+5. maxVertex 5, below the largest index, 6
+    instance 0: 125 pixels, centred at (13.2, 17.1)
+    instance 1: 128 pixels, centred at (45.8, 22.7)
+    instance 2: 122 pixels, centred at (34.3, 43.1)
+    pixel (32, 32): nothing; pixels hit in all: 375
+    the layer: nothing</code></pre></div>
 <p>The index count as <code>primitiveCount</code> builds three times the triangles, from 27 indices where the mesh has 9. Here the
 index buffer was padded with zeros, so each of the six extra triangles was vertex 0 three times over, a triangle with
 no area that no ray can hit. Nothing showed but the sizes the device asked for: 936 bytes where 320 were enough, and
-42,040 bytes of scratch where 41,368 were. Past the end of a real index buffer, what is read is not defined.</p>
+<span class="os-windows">42,040</span><span class="os-linux">1,192</span> bytes of scratch where <span class="os-windows">41,368</span><span class="os-linux">472</span> were. Past the end of a real index buffer, what is read is not defined.</p>
 <p><code>maxVertex</code> 7 and 5 changed neither the picture nor the layer's output, which stayed empty. Only a test of the counts
 catches them.</p>
 <details><summary>Deeper: the rules 1.4.357 has on maxVertex</summary><p>Two valid usage rules of 1.4.357 bound <code>maxVertex</code> for an indexed build. The vertices a build reads must number no
@@ -484,7 +530,7 @@ misaligned address that works on one GPU may fail on another.</p>
 <code>ValidateTriangles</code> gives. All of it is in <code>namespace FRG::RayTracing</code>, where the new file's functions go too. The file
 starts as every <code>.cpp</code> of FRG does: the module's <code>Pch.hpp</code>, then its own header (<code>frg/src/README.md</code> shows the shape).
 Run <code>TestEngine.bat 114</code> from the <code>frg</code> folder before writing anything. All 16 tests wait:</p>
-<pre><code>Lesson 114 · Acceleration structure basics
+<div class="os-windows"><pre><code>Lesson 114 · Acceleration structure basics
 
 <span class="waiting">  waiting   maxVertex is the vertex count minus one</span>
             for DescribeTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
@@ -533,7 +579,56 @@ Not implemented yet: lesson 114 needs 5 functions.
   RayTracing/AccelerationInputs.hpp, at YOUR IMPLEMENTATION GOES HERE  (templates and constexpr live in the header)
     AlignUp(unsigned long long, unsigned long long)
 
-Write these, then run  TestEngine.bat 114  again.</code></pre>
+Write these, then run  TestEngine.bat 114  again.</code></pre></div><div class="os-linux"><pre><code>Lesson 114 · Acceleration structure basics
+
+<span class="waiting">  waiting   maxVertex is the vertex count minus one</span>
+            for DescribeTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   primitiveCount counts triangles, not indices</span>
+            for DescribeTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   The geometry says what it is and where its data lives</span>
+            for DescribeTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   An opaque mesh is marked opaque</span>
+            for DescribeTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   Meshes that cannot be triangles are reported</span>
+            for ValidateTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   Every problem is said, in the header's order</span>
+            for ValidateTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   A stride is checked only for the format whose size is known</span>
+            for ValidateTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   The transform keeps its translation</span>
+            for ToTransformMatrix(std::array&lt;float, 16ul&gt; const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   The transform turns the right way</span>
+            for ToTransformMatrix(std::array&lt;float, 16ul&gt; const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   An instance packs its fields and points at its BLAS</span>
+            for MakeInstance(AsInstanceDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   A custom index or offset that does not fit in 24 bits is refused</span>
+            for MakeInstance(AsInstanceDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   Flags that do not fit in 8 bits are refused</span>
+            for MakeInstance(AsInstanceDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   An instance without a BLAS is refused</span>
+            for MakeInstance(AsInstanceDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+<span class="waiting">  waiting   Scratch is aligned up, not down, and exact multiples stay</span>
+            for AlignUp(unsigned long, unsigned long), in RayTracing/AccelerationInputs.hpp
+<span class="waiting">  waiting   AlignUp gives the same answer wherever it is evaluated</span>
+            for AlignUp(unsigned long, unsigned long), in RayTracing/AccelerationInputs.hpp
+<span class="waiting">  waiting   On the GPU: the arrow placed three times, each copy where its transform puts it</span>
+            for ValidateTriangles(TriangleMeshDesc const&amp;), in src/RayTracing/AccelerationInputs.cpp
+
+  0 of 16 passing.  16 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 114 needs 5 functions.
+
+  src/RayTracing/AccelerationInputs.cpp
+    DescribeTriangles(TriangleMeshDesc const&amp;)
+    MakeInstance(AsInstanceDesc const&amp;)
+    ToTransformMatrix(std::array&lt;float, 16ul&gt; const&amp;)
+    ValidateTriangles(TriangleMeshDesc const&amp;)
+
+  RayTracing/AccelerationInputs.hpp, at YOUR IMPLEMENTATION GOES HERE  (templates and constexpr live in the header)
+    AlignUp(unsigned long, unsigned long)
+
+Write these, then run  frg/TestEngine.sh 114  again.</code></pre></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The geometry</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -825,7 +920,7 @@ VkDeviceSize c = AlignUp(129u, 128u);   // c: 256
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds the alignment, not the alignment less one. <code>b</code>?</p><details><summary>The answer</summary><p>256, where 128 is right: a multiple <span class="no-term">moves</span> on to the next. "Scratch is aligned up, not down, and exact multiples stay", "AlignUp gives the same answer wherever it is evaluated" and the GPU test fail ("header: AlignUp one too far", <a href="renders/114/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A mask made in 32 bits, <code>~uint32_t(alignment - 1u)</code>. The last row?</p><details><summary>The answer</summary><p><code>0x100</code>: the 32-bit mask, widened to 64 bits, has zeros in its top 32 bits, so the address loses them. "AlignUp gives the same answer wherever it is evaluated" fails, and so does the GPU test ("header: AlignUp 32-bit mask").</p></details></li><li><p>The definition without <code>constexpr</code>, or without <code>noexcept</code>?</p><details><summary>The answer</summary><p>cl (MSVC 19.51) refuses each: <code>error C2475: 'FRG::RayTracing::AlignUp': redefinition; 'constexpr' specifier mismatch</code>, and <code>error C2382: 'FRG::RayTracing::AlignUp': redefinition; different exception specifications</code>. Nothing of the lesson builds until it is fixed ("header: AlignUp not constexpr (does not build)").</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that adds the alignment, not the alignment less one. <code>b</code>?</p><details><summary>The answer</summary><p>256, where 128 is right: a multiple <span class="no-term">moves</span> on to the next. "Scratch is aligned up, not down, and exact multiples stay", "AlignUp gives the same answer wherever it is evaluated" and the GPU test fail ("header: AlignUp one too far", <a href="renders/114/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A mask made in 32 bits, <code>~uint32_t(alignment - 1u)</code>. The last row?</p><details><summary>The answer</summary><p><code>0x100</code>: the 32-bit mask, widened to 64 bits, has zeros in its top 32 bits, so the address loses them. "AlignUp gives the same answer wherever it is evaluated" fails, and so does the GPU test ("header: AlignUp 32-bit mask").</p></details></li><li><p>The definition without <code>constexpr</code>, or without <code>noexcept</code>?</p><details><summary>The answer</summary><p>cl (MSVC 19.51) refuses each: <code>error C2475: 'FRG::RayTracing::AlignUp': redefinition; 'constexpr' specifier mismatch</code>, and <code>error C2382: 'FRG::RayTracing::AlignUp': redefinition; different exception specifications</code>. <span class="os-windows">Nothing of the lesson builds until it is fixed</span><span class="os-linux">GCC refuses the first too, and nothing of the lesson builds until it is fixed. The second it builds, with a warning (clang refuses it)</span> ("header: AlignUp not constexpr (does not build)").</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>AlignUp</code> goes in the header, below <code>YOUR IMPLEMENTATION GOES HERE</code> and inside the namespace, not
 in the <code>.cpp</code>: a <code>constexpr</code> function's body must be visible wherever it is used, as a template's is. The definition
 says <code>constexpr</code> and <code>noexcept</code>, as the declaration does.</p>

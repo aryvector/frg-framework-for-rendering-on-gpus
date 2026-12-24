@@ -48,6 +48,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 24 · Part 1 · Chapter 5 · Session 3</span></div>
 <div class="eyebrow">Part 1 · Chapter 5 · Engine</div>
 <h1><span class="emoji">✂️</span>Engine: Clipping, depth clamp and the viewport</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2397</code> conversion from &#x27;double&#x27; to &#x27;float&#x27; requires a narrowing conversion</td><td><code>warning: narrowing conversion of ‘(((double)width) * 5.0e-1)’ from ‘double’ to ‘float’ [-Wnarrowing]</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 23, about fifteen minutes. A colleague's nightly line test has started failing on a new GPU:
 before you change anything, find what the check demands of a line, and what the specification promises.</p>
@@ -56,7 +57,7 @@ before you change anything, find what the check demands of a line, and what the 
 pixels a GPU drew in Bresenham mode with the reference, your <code>BresenhamLine</code>. The suite has started failing on a new
 GPU. <code>main.cpp</code> gives the check two lines such a GPU draws (the course's GPU drew them, Lesson 23, Step 4) and one line
 with a pixel two rows out of place. It builds on your Lesson 23, so FixIt runs it only once <code>TestEngine.bat 23</code> has
-passed. Fix <code>LineCheck.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 23a - The line test fails the new GPU
+passed. Fix <code>LineCheck.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 23a - The line test fails the new GPU
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -74,7 +75,25 @@ a line with a pixel two rows out         check says wrong, expected wrong
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The check calls both of the GPU's lines wrong, each for one pixel at a tie, and calls the broken line wrong too. Two of
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 23a - The line test fails the new GPU
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+the GPU's line from (5, 11) to (4, 1)    check says wrong, expected right
+    drew (5, 6), which the reference does not
+    left out (4, 6), which the reference has
+the GPU's line from (3, 15) to (12, 5)   check says wrong, expected right
+    drew (8, 10), which the reference does not
+    left out (7, 10), which the reference has
+a line with a pixel two rows out         check says wrong, expected wrong
+    drew (5, 6), which the reference does not
+    left out (5, 4), which the reference has
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The check calls both of the GPU's lines wrong, each for one pixel at a tie, and calls the broken line wrong too. Two of
 the three verdicts are mistakes: a nightly suite like this one fails a correct GPU every night, and the team learns to
 ignore its line results, the broken line's among them.</p><p>Run it from the course folder: <code>FixIt.bat 23a</code>. The code is in <code>fixit/23a-the-line-test-fails-the-new-gpu</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 23, Step 4: what does the specification require of a GPU's Bresenham line, and what does it only describe as
 the ideal? Compare that with what <code>CheckLine</code> demands.</p></details><details><summary>Hint 2: what it means</summary><p>The specification lets a GPU draw a line other than the diamond-exit rule's, within limits: each pixel within one unit
@@ -418,9 +437,11 @@ Step 13 writes the same point as a + t (b - a): its t runs from a to b, which is
 there.</p>
 <p>What a program can get wrong is the viewport itself (Step 5): its corners must stay within the device's
 <code>viewportBoundsRange</code>, and its size within <code>maxViewportDimensions</code>. On the course's GPU:</p>
-<pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits)
+<div class="os-windows"><pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits)
   maxViewportDimensions 16384 by 16384, viewportBoundsRange -32768 to 32768, subPixelPrecisionBits 8
-  maxClipDistances 8, maxCullDistances 8, maxCombinedClipAndCullDistances 8</code></pre>
+  maxClipDistances 8, maxCullDistances 8, maxCombinedClipAndCullDistances 8</code></pre></div><div class="os-linux"><pre><code>== the course's GPU: llvmpipe (LLVM 23.1.7, 256 bits)
+  maxViewportDimensions 16384 by 16384, viewportBoundsRange -32768 to 32768, subPixelPrecisionBits 8
+  maxClipDistances 8, maxCullDistances 8, maxCombinedClipAndCullDistances 8</code></pre></div>
 <p>Step 14 checks a viewport against those rules.</p>
 <details><summary>Deeper: guard-band clipping</summary><p>A GPU may rasterise a primitive that runs off the sides without making new vertices, and let the edge of the picture do
 the cutting; this is often called guard-band clipping. The pixels covered are the clipped triangle's either way. Which
@@ -759,7 +780,7 @@ The Vulkan spec
              (https://docs.vulkan.org/spec/latest/chapters/primsrast.html#VUID-
              VkPipelineRasterizationStateCreateInfo-depthClampEnable-00782)</code></pre>
 <p>The end of the run counts them, and lists the nine functions:</p>
-<pre><code>  0 of 18 passing.  16 waiting for functions not written yet.  2 failed.
+<div class="os-windows"><pre><code>  0 of 18 passing.  16 waiting for functions not written yet.  2 failed.
 
 
 Not implemented yet: lesson 24 needs 9 functions.
@@ -777,7 +798,25 @@ Not implemented yet: lesson 24 needs 9 functions.
     ToFramebuffer(ClipPosition const&amp;, VkViewport const&amp;)
     ViewportProblems(VkViewport const&amp;, VkPhysicalDeviceLimits const&amp;)
 
-Write these, then run  TestEngine.bat 24  again.</code></pre>
+Write these, then run  TestEngine.bat 24  again.</code></pre></div><div class="os-linux"><pre><code>  0 of 18 passing.  16 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 24 needs 9 functions.
+
+  src/Devices/Device.cpp
+    DeviceBuilder::SetDepthClamp(bool)
+    DeviceBuilder::SetShaderClipDistance(bool)
+    DeviceBuilder::SetShaderCullDistance(bool)
+
+  src/Rasterizer/Clipping.cpp
+    ClampDepth(float, VkViewport const&amp;)
+    ClipPolygon(std::span&lt;ClipPosition const&gt;, bool)
+    FlippedViewport(float, float, float, float)
+    OutsidePlanes(ClipPosition const&amp;, bool)
+    ToFramebuffer(ClipPosition const&amp;, VkViewport const&amp;)
+    ViewportProblems(VkViewport const&amp;, VkPhysicalDeviceLimits const&amp;)
+
+Write these, then run  frg/TestEngine.sh 24  again.</code></pre></div>
 <p>Eleven of the tests need no GPU; seven need one, and five of those draw.</p>
 <div class="step-next"><a href="#step-9">Next: Step 9 · Three rows and three setters</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>

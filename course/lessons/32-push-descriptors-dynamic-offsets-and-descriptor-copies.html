@@ -50,6 +50,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 32 · Part 2 · Chapter 2 · Session 2</span></div>
 <div class="eyebrow">Part 2 · Chapter 2 · Engine</div>
 <h1><span class="emoji">📌</span>Engine: Push descriptors, dynamic offsets and descriptor copies</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000005, -1073741819: an access violation</td><td>SIGSEGV, a segmentation fault: exit code 139 in a shell, -11 in a Python script</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 31, about ten minutes. A colleague's frames each fill their buffer, and the validation layer
 objects twice a frame: before you open a hint, say in what order a frame's set must be written, recorded and
@@ -60,7 +61,7 @@ buffer into the set those commands bind, then submits: "The buffer for a frame i
 commands are ready, so the set is written last, just before the submit." Every frame's buffer comes out filled.
 <code>main.cpp</code> runs two frames on your Lesson 31 engine with the validation layer on, each with a new buffer through the
 same set, and passes only when both buffers are filled and the layer reports nothing. It builds on your Lesson 31, so
-FixIt runs it only once <code>TestEngine 31</code> has passed. Fix <code>FrameFill.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 31a - Each frame fills, and the layer objects twice
+FixIt runs it only once <code>TestEngine 31</code> has passed. Fix <code>FrameFill.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 31a - Each frame fills, and the layer objects twice
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -88,7 +89,35 @@ validation errors: 4
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Both frames' buffers are filled, and the validation layer reports two errors a frame: VUID-vkCmdDispatch-None-08114
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 31a - Each frame fills, and the layer objects twice
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:03:52.543  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+11:03:52.543  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:03:52.575  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:03:52.575  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+11:03:52.581  ERROR    Validation        vkCmdDispatch(): the descriptor [VkDescriptorSet 0x50000000005, Set 0, Binding 0, Index 0, variable "outBuf"] is being used in dispatch but has never been updated via vkUpdateDescriptorSets() or a similar call.  Reference.cpp:5484
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+11:03:52.581  ERROR    Validation        vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] was called in VkCommandBuffer 0x55ff4600d890 which was recorded but now has become invalid to use because the following objects bound to the command buffer were invalidated:  Reference.cpp:5484
+                                         - VkDescriptorSet 0x50000000005 was destroyed or updated without UPDATE_AFTER_BIND
+                                         The Vulkan spec states: Each element of the pCommandBuffers member of each element of pSubmits must be in the pending or executable state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkQueueSubmit-pCommandBuffers-00070)
+11:03:52.585  ERROR    Validation        vkCmdDispatch(): the storage buffer descriptor [VkDescriptorSet 0x50000000005, Set 0, Binding 0, Index 0, variable "outBuf"] is using buffer VkBuffer 0x90000000009 that is invalid or has been destroyed.  Reference.cpp:5484
+                                         The Vulkan spec states: Descriptors in each bound descriptor set, specified via vkCmdBindDescriptorSets, must be valid if they are accessed as described by descriptor validity by the VkPipeline bound to the pipeline bind point used by this command and the bound VkPipeline was not created with VK_PIPELINE_CREATE_DESCRIPTOR_BUFFER_BIT_EXT (https://docs.vulkan.org/spec/latest/chapters/dispatch.html#VUID-vkCmdDispatch-None-08114)
+11:03:52.585  ERROR    Validation        vkQueueSubmit(): pSubmits[0].pCommandBuffers[0] was called in VkCommandBuffer 0x55ff47b4d550 which was recorded but now has become invalid to use because the following objects bound to the command buffer were invalidated:  Reference.cpp:5484
+                                         - VkDescriptorSet 0x50000000005 was destroyed or updated without UPDATE_AFTER_BIND
+                                         The Vulkan spec states: Each element of the pCommandBuffers member of each element of pSubmits must be in the pending or executable state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkQueueSubmit-pCommandBuffers-00070)
+frame 0: its buffer filled
+frame 1: its buffer filled
+
+frames filled: 2 of 2
+validation errors: 4
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Both frames' buffers are filled, and the validation layer reports two errors a frame: VUID-vkCmdDispatch-None-08114
 while the dispatch is recorded, and VUID-vkQueueSubmit-pCommandBuffers-00070 at the submit.</p><p>Run it from the course folder: <code>FixIt.bat 31a</code>. The code is in <code>fixit/31a-each-frame-fills-and-the-layer-objects-twice</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 31, Step 7: a set and the command buffer that binds it. What happens to a command buffer when a set it binds is
 written after it was recorded, and what does a submission of such a command buffer break?</p></details><details><summary>Hint 2: what it means</summary><p>At the moment the dispatch is recorded, the set holds nothing yet in the first frame, and the second frame's set still
 points at the first frame's buffer, which is gone: the layer reports 08114 for both. Then the write: a set "bound ...
@@ -302,10 +331,13 @@ end inside the buffer.</p>
 <p><strong>Where it sits.</strong> A dynamic uniform buffer's offset is a multiple of the device's <code>minUniformBufferOffsetAlignment</code>
 (VUID 01971), a dynamic storage buffer's a multiple of <code>minStorageBufferOffsetAlignment</code> (01972); each is a power of
 two, at most 256. And the slice must end inside the buffer (01979). The course's GPU:</p>
-<pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), dynamic buffer limits
+<div class="os-windows"><pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), dynamic buffer limits
   maxDescriptorSetUniformBuffersDynamic 500000
   maxDescriptorSetStorageBuffersDynamic 500000
-  minUniformBufferOffsetAlignment 16, minStorageBufferOffsetAlignment 16</code></pre>
+  minUniformBufferOffsetAlignment 16, minStorageBufferOffsetAlignment 16</code></pre></div><div class="os-linux"><pre><code>== the course's GPU: llvmpipe (LLVM 23.1.7, 256 bits), dynamic buffer limits
+  maxDescriptorSetUniformBuffersDynamic 507904
+  maxDescriptorSetStorageBuffersDynamic 507904
+  minUniformBufferOffsetAlignment 16, minStorageBufferOffsetAlignment 16</code></pre></div>
 <p>Both alignments are 16. Step 2's set bound at an offset of 8, then at 7680, whose 1024-byte slice ends at byte 8704 of
 an 8192-byte buffer:</p>
 <pre><code>== bound at dynamic offset 8 (recorded, nothing dispatched)
@@ -320,7 +352,7 @@ offset must be 0 (VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715):</p>
   validation: VUID-vkCmdBindDescriptorSets-pDescriptorSets-06715</code></pre>
 <p>A dynamic binding is written with one slice's size as its range.</p>
 <details><summary>Deeper: how many dynamic buffers a pipeline layout may hold</summary><p>Two limits count them across all the sets of a pipeline layout: <code>maxDescriptorSetUniformBuffersDynamic</code>, at least 8 on
-every device, and <code>maxDescriptorSetStorageBuffersDynamic</code>, at least 4. The course's GPU allows 500,000 of each (the
+every device, and <code>maxDescriptorSetStorageBuffersDynamic</code>, at least 4. The course's GPU allows <span class="os-windows">500,000</span><span class="os-linux">507,904</span> of each (the
 run's lines 2 and 3).</p></details>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Descriptors in the command buffer: push descriptors</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
@@ -363,7 +395,7 @@ extension and finds the command by name with <code>vkGetDeviceProcAddr</code>. T
 <code>VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR</code>: a <em>push set layout</em>.</p>
 <p><strong>One push, by numbers.</strong> A device made with the extension, its limit, the command found, then <code>fill.comp</code> with its
 buffer pushed at offset 1024:</p>
-<pre><code>== the loader, and the device made with VK_KHR_push_descriptor
+<div class="os-windows"><pre><code>== the loader, and the device made with VK_KHR_push_descriptor
   the loader offers Vulkan 1.4.357
   the validation layer: VK_LAYER_KHRONOS_validation 1.4.357
   maxPushDescriptors 32
@@ -372,7 +404,16 @@ buffer pushed at offset 1024:</p>
   validation: nothing
 == fill.comp through a pushed storage buffer at offset 1024, with no set and no pool
   words 256 to 511 filled
-  validation: nothing</code></pre>
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== the loader, and the device made with VK_KHR_push_descriptor
+  the loader offers Vulkan 1.4.370
+  the validation layer: VK_LAYER_KHRONOS_validation 1.4.370
+  maxPushDescriptors 32
+  vkGetDeviceProcAddr("vkCmdPushDescriptorSetKHR"): found
+== a set layout with PUSH_DESCRIPTOR_BIT and one storage buffer
+  validation: nothing
+== fill.comp through a pushed storage buffer at offset 1024, with no set and no pool
+  words 256 to 511 filled
+  validation: nothing</code></pre></div>
 <p>Byte 1024 is word 256: filled, with no pool, no set and no <code>vkUpdateDescriptorSets</code>. "Push descriptors do not use
 dynamic offsets": to give the next draw another slice, push again with another offset.</p>
 <p><strong>The push's two rules.</strong> It takes at least one write (a rule whose VUID ends in <code>arraylength</code>). Pushed with none:</p>
@@ -391,7 +432,7 @@ through, crashed the program in every run (the box below).</p>
 <li>with a dispatch after it, under the tests' messenger;</li>
 <li>the same, let through;</li>
 <li>let through, with no dispatch.</li>
-</ul><pre><code>== a push at set 1 of a pipeline layout with one set, then a dispatch (under the tests' stopping messenger)
+</ul><div class="os-windows"><pre><code>== a push at set 1 of a pipeline layout with one set, then a dispatch (under the tests' stopping messenger)
   validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
   validation: VUID-vkCmdDispatch-None-08600
   vkQueueSubmit returned 0; the queue is idle, in 10 of 10 runs
@@ -401,11 +442,24 @@ through, crashed the program in every run (the box below).</p>
   the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 10 of 10 runs: exit code 0x00000001, doctest: SIGSEGV - Segmentation violation signal
 == a push at set 1 of a pipeline layout with one set, and no dispatch (let through: the tests' stopping messenger removed)
   validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
-  the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 10 of 10 runs: exit code 0x00000001, doctest: SIGSEGV - Segmentation violation signal</code></pre><p>The layer reported the push (00364) and the dispatch, whose shader reads a set 0 that nothing was pushed to (08600).
-Stopped, the reported calls never reached the driver, and every run ended normally. Let through, the program crashed
-in every run, after <code>vkQueueSubmit</code> returned, with or without the dispatch. "SIGSEGV - Segmentation violation signal"
-is doctest's name for a Windows <em>access violation</em> (exception 0xC0000005): a read or write of memory the process may
-not touch. When doctest catches one, it prints that name and ends the program with exit code 1.</p></details>
+  the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 10 of 10 runs: exit code 0x00000001, doctest: SIGSEGV - Segmentation violation signal</code></pre></div><div class="os-linux"><pre><code>== a push at set 1 of a pipeline layout with one set, then a dispatch (under the tests' stopping messenger)
+  validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
+  validation: VUID-vkCmdDispatch-None-08600
+  vkQueueSubmit returned 0; the queue is idle, in 10 of 10 runs
+== a push at set 1 of a pipeline layout with one set, then a dispatch (let through: the tests' stopping messenger removed)
+  validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
+  validation: VUID-vkCmdDispatch-None-08600
+  the process ended after the recording, before vkQueueSubmit returned, in 1 of 10 runs: exit code 0xFFFFFFF5, doctest: SIGSEGV - Segmentation violation signal
+  the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 9 of 10 runs: exit code 0xFFFFFFF5, doctest: SIGSEGV - Segmentation violation signal
+== a push at set 1 of a pipeline layout with one set, and no dispatch (let through: the tests' stopping messenger removed)
+  validation: VUID-vkCmdPushDescriptorSet-set-00364 (vkCmdPushDescriptorSetKHR)
+  the process ended after the recording, before vkQueueSubmit returned, in 2 of 10 runs: exit code 0xFFFFFFF5, doctest: SIGSEGV - Segmentation violation signal
+  the process ended after vkQueueSubmit returned, before vkQueueWaitIdle did, in 8 of 10 runs: exit code 0xFFFFFFF5, doctest: SIGSEGV - Segmentation violation signal</code></pre></div><p>The layer reported the push (00364) and the dispatch, whose shader reads a set 0 that nothing was pushed to (08600).
+Stopped, the reported calls never reached the driver, and every run ended normally. <span class="os-windows">Let through, the program crashed
+in every run, after <code>vkQueueSubmit</code> returned, with or without the dispatch.</span><span class="os-linux">Let through, the program crashed
+in every run, with or without the dispatch: in 3 of the 20 before <code>vkQueueSubmit</code> returned, in the others after it.</span> "SIGSEGV - Segmentation violation signal"
+is doctest's name for a <span class="os-windows">Windows <em>access violation</em> (exception 0xC0000005)</span><span class="os-linux"><em>segmentation fault</em></span>: a read or write of memory the process may
+not touch. When doctest catches one, it prints that name<span class="os-windows"> and ends the program with exit code 1</span><span class="os-linux">, and the signal ends the program: exit code 0xFFFFFFF5 is -11, signal 11</span>.</p></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · The rules of a push set layout</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -573,15 +627,18 @@ tests' messenger, then let through:</p>
   validation: nothing</code></pre>
 <pre><code>== set A's binding 0 copied onto itself
   validation: nothing</code></pre>
-<p>Nothing, either way: the validation layer installed here (1.4.357) does not report it.</p>
+<p>Nothing, either way: the validation layer installed here (<span class="os-windows">1.4.357</span><span class="os-linux">1.4.370</span>) does not report it.</p>
 <p><strong>A copy from a binding of count 0.</strong> A binding may be declared with a count of 0, and hold no descriptors. The rule
-against copying from one, VUID-VkCopyDescriptorSet-srcBinding-12533 (and 12534 for the destination), is not in the
-1.4.357 registry installed here; the 1.4.367 specification has it. Set A's binding 0, of count 0, copied into set B, twenty times, each run a process of
+against copying from one, VUID-VkCopyDescriptorSet-srcBinding-12533 (and 12534 for the destination), <span class="os-windows">is not in the
+1.4.357 registry installed here; the 1.4.367 specification has it.</span><span class="os-linux">is a newer
+one: the 1.4.357 registry does not have it, the 1.4.367 specification does.</span> Set A's binding 0, of count 0, copied into set B, twenty times, each run a process of
 its own:</p>
-<pre><code>== a copy from binding 0 of set A, declared with a count of 0, into set B (12533)
+<div class="os-windows"><pre><code>== a copy from binding 0 of set A, declared with a count of 0, into set B (12533)
   layer on: the call returned, in all 20 runs
-  validation: nothing</code></pre>
-<p>Nothing, in every run. FRG's <code>ValidateDescriptorCopy</code> (Step 15) reports both rules, and its test checks that it does.</p>
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== a copy from binding 0 of set A, declared with a count of 0, into set B (12533)
+  layer on: the call returned, in all 20 runs
+  validation: VUID-VkCopyDescriptorSet-srcBinding-12533 (vkUpdateDescriptorSets)</code></pre></div>
+<p><span class="os-windows">Nothing, in every run.</span><span class="os-linux">Layer 1.4.370 reports it, in every run, so here only the copy onto itself goes unreported. Windows' layer, 1.4.357, reported neither.</span> FRG's <code>ValidateDescriptorCopy</code> (Step 15) reports both rules, and its test checks that it does.</p>
 <div class="step-next"><a href="#step-9">Next: Step 9 · One new file</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
@@ -618,7 +675,7 @@ two shown):</p>
             for IsDynamicBuffer(VkDescriptorType), in src/Descriptors/DescriptorCommands.cpp
 <span class="waiting">  waiting   A dynamic array binding takes one offset per element</span>
             for CountDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;), in src/Descriptors/DescriptorCommands.cpp</code></pre>
-<pre><code>Not implemented yet: lesson 32 needs 11 functions.
+<div class="os-windows"><pre><code>Not implemented yet: lesson 32 needs 11 functions.
 
   src/Descriptors/DescriptorCommands.cpp
     BindDescriptorSet(VkCommandBuffer_T*, VkPipelineBindPoint, VkPipelineLayout_T*, unsigned int, VkDescriptorSet_T*, std::span&lt;unsigned int const&gt;)
@@ -633,7 +690,22 @@ two shown):</p>
     ValidateDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;, std::span&lt;unsigned int const&gt;, VkPhysicalDeviceLimits const&amp;)
     ValidatePushDescriptorLayout(DescriptorSetLayoutDesc const&amp;, unsigned int)
 
-Write these, then run  TestEngine.bat 32  again.</code></pre>
+Write these, then run  TestEngine.bat 32  again.</code></pre></div><div class="os-linux"><pre><code>Not implemented yet: lesson 32 needs 11 functions.
+
+  src/Descriptors/DescriptorCommands.cpp
+    BindDescriptorSet(VkCommandBuffer_T*, VkPipelineBindPoint, VkPipelineLayout_T*, unsigned int, VkDescriptorSet_T*, std::span&lt;unsigned int const&gt;)
+    CopyDescriptors(Device const&amp;, VkDescriptorSet_T*, VkDescriptorSet_T*, std::span&lt;DescriptorCopy const&gt;)
+    CountDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;)
+    DynamicStride(unsigned long, unsigned long)
+    IsDynamicBuffer(VkDescriptorType)
+    MakeDescriptorCopy(VkDescriptorSet_T*, VkDescriptorSet_T*, DescriptorCopy const&amp;)
+    MaxPushDescriptors(Device const&amp;)
+    PushDescriptors(Device const&amp;, VkCommandBuffer_T*, VkPipelineBindPoint, VkPipelineLayout_T*, unsigned int, DescriptorWriter const&amp;)
+    ValidateDescriptorCopy(std::vector&lt;DescriptorBinding&gt; const&amp;, std::vector&lt;DescriptorBinding&gt; const&amp;, DescriptorCopy const&amp;, bool)
+    ValidateDynamicOffsets(std::vector&lt;DescriptorBinding&gt; const&amp;, std::span&lt;unsigned int const&gt;, VkPhysicalDeviceLimits const&amp;)
+    ValidatePushDescriptorLayout(DescriptorSetLayoutDesc const&amp;, unsigned int)
+
+Write these, then run  frg/TestEngine.sh 32  again.</code></pre></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · Dynamic buffers counted</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 

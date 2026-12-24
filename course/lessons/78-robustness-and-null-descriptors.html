@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 78 · Part 3 · Chapter 4 · Session 5</span></div>
 <div class="eyebrow">Part 3 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🛡</span>Engine: Robustness and null descriptors</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000005, -1073741819: an access violation</td><td>SIGSEGV, a segmentation fault: exit code 139 in a shell, -11 in a Python script</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 77, about ten minutes. A colleague's header places Lesson 77's kernels on the roofline, and puts
 every heavy one below the ridge. Before you open a hint, say in which unit arithmetic intensity is counted.</p>
@@ -50,7 +51,7 @@ every heavy one below the ridge. Before you open a hint, say in which unit arith
 <p>A colleague's <code>Roofline.hpp</code> places a kernel on the roofline from what it does: its intensity, the FLOPs a second it
 can reach, and whether its bytes set its time. <code>main.cpp</code> asks it about three of Lesson 77's kernels, 4, 64 and 1024
 FMAs an element at 8 bytes, against the two roofs written in <code>main.cpp</code>, 29.89 GB/s and 283.29 GFLOP/s, and passes when
-each answer is right. Fix <code>Roofline.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 77a - Every kernel is bound by bytes
+each answer is right. Fix <code>Roofline.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 77a - Every kernel is bound by bytes
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -62,7 +63,19 @@ each answer is right. Fix <code>Roofline.hpp</code>; leave <code>main.cpp</code>
 FAIL: 2 of 3 kernels placed on the wrong side, or with the wrong intensity
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The 4-FMA kernel is right. The other two come out bytes-bound, at 1.87 and 0.12 GFLOP/s, with intensities that fall as
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 77a - Every kernel is bound by bytes
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+4 FMAs an element: intensity 1.0000 FLOPs a byte (1.00 expected), attainable 29.89 GFLOP/s, bytes-bound
+64 FMAs an element: intensity 0.0625 FLOPs a byte (16.00 expected), attainable 1.87 GFLOP/s, bytes-bound  (wrong)
+1024 FMAs an element: intensity 0.0039 FLOPs a byte (256.00 expected), attainable 0.12 GFLOP/s, bytes-bound  (wrong)
+FAIL: 2 of 3 kernels placed on the wrong side, or with the wrong intensity
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The 4-FMA kernel is right. The other two come out bytes-bound, at 1.87 and 0.12 GFLOP/s, with intensities that fall as
 their arithmetic rises: 0.0625 and 0.0039 where 16 and 256 belong.</p><p>Run it from the course folder: <code>FixIt.bat 77a</code>. The code is in <code>fixit/77a-every-kernel-is-bound-by-bytes</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 77, Step 1: what is arithmetic intensity, and in which unit? Then compare it with what the colleague divides.</p></details><details><summary>Hint 2: what it means</summary><p>Intensity is FLOPs for each byte moved: more arithmetic for the same bytes is a higher intensity. The colleague divides
 bytes by FLOPs, the reciprocal, so every heavy kernel looks lighter than a copy, and lands below the ridge.</p></details><details><summary>Answer</summary><pre><code>inline double Intensity(const Kernel&amp; k) { return k.flops / k.bytes; }
 </code></pre>
@@ -185,7 +198,7 @@ box.</p>
 every call go on after the layer reports it (it returns <code>VK_FALSE</code>), so each case runs to the end. "the layer: nothing"
 means the layer reported no error. Cases 2 to 5 make the device four ways; case 6 is case 2 with the range the whole
 buffer:</p>
-<pre><code>1. the device:
+<div class="os-windows"><pre><code>1. the device:
     the validation layer: VK_LAYER_KHRONOS_validation, written for Vulkan 1.4.357
     the GPU: llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318
     robustBufferAccess 1, robustImageAccess 1
@@ -223,7 +236,45 @@ buffer:</p>
     4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
     length(): 32; word 20 after the write: 99
     the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>1. the device:
+    the validation layer: VK_LAYER_KHRONOS_validation, written for Vulkan 1.4.370
+    the GPU: llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363
+    robustBufferAccess 1, robustImageAccess 1
+    robustBufferAccess2 1, robustImageAccess2 1, nullDescriptor 1
+    robustStorageBufferAccessSizeAlignment 1
+    robustUniformBufferAccessSizeAlignment 1
+    minStorageBufferOffsetAlignment 16
+32 words, 1 to 32, bound with a range of 16 bytes; 32 read, 99 written to word 20:
+2. no robustness:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 5 6 7 8; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+3. robustBufferAccess:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+4. robustBufferAccess and robustBufferAccess2:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing
+5. robustBufferAccess2 alone:
+    the layer: VUID-VkPhysicalDeviceRobustness2FeaturesKHR-robustBufferAccess2-04000, in vkCreateDevice
+    words 0 to 3: 1 2 3 4; words 4 to 7: 0 0 0 0; 4 to 31 read as 0: 28 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 0 of 27
+    length(): 4; word 20 after the write: 21
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+6. no robustness, the range the whole buffer:
+    words 0 to 3: 1 2 3 4; words 4 to 7: 5 6 7 8; 4 to 31 read as 0: 0 of 28
+    4 to 31 but 20 (the word written to) read as the buffer's own word, 5 to 32: 27 of 27
+    length(): 32; word 20 after the write: 99
+    the uvec4 of words 4 to 7, its range 6 words: 5 6 0 0
+    the layer: nothing</code></pre></div>
 <div class="fig"><!-- diagram:l78-words -->
 <svg viewBox="0 0 760 260" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l78-words" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -386,7 +437,7 @@ Outside, both formats read 0, the missing components filled in the same way: 0 0
 <div class="bite" id="step-4" data-title="Step 4 · Measured: a descriptor with nothing in it">
 <h3><span class="num">Step 4</span>Measured: a descriptor with nothing in it</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<p>One more word. A {{null descriptor|null descriptor|null descriptors|A descriptor written with VK_NULL_HANDLE in place of its buffer, image view or texel buffer view; with the nullDescriptor feature, its reads return 0 and its writes are dropped.}}
+<p>One more word. A <dfn id="term-null-descriptor" data-forms="null descriptors" data-def="A descriptor written with VK_NULL_HANDLE in place of its buffer, image view or texel buffer view; with the nullDescriptor feature, its reads return 0 and its writes are dropped.">null descriptor</dfn>
 is a descriptor written with <code>VK_NULL_HANDLE</code>, no resource at all; the extension's third feature, <code>nullDescriptor</code>,
 allows it. A bindless table (<a href="42-the-bindless-table.html">Lesson 42</a>) can keep empty slots that way. Step 2's buffer again, its two
 descriptors written with no buffer, offset 0 and <code>VK_WHOLE_SIZE</code>
@@ -466,11 +517,15 @@ zero and range must be VK_WHOLE_SIZE" (02999). An input attachment can never be 
 words as layer 1.4.357 gives them (<a href="renders/78/words.out"><code>renders/words.out</code></a>).</p>
 <p>One more mistake, which Step 10 must be careful with: a write with no array of infos at all for its type. Here it is a
 storage buffer, one descriptor, its <code>pBufferInfo</code> a null pointer:</p>
-<pre><code>a write with no array of infos for its type:
+<div class="os-windows"><pre><code>a write with no array of infos for its type:
 15. nullDescriptor off:
   a storage buffer, descriptorCount 1, pBufferInfo null:
     the layer: VUID-VkWriteDescriptorSet-descriptorType-00324, in vkUpdateDescriptorSets
-    the process crashed with exception 0xC0000005 (an access violation)</code></pre>
+    the process crashed with exception 0xC0000005 (an access violation)</code></pre></div><div class="os-linux"><pre><code>a write with no array of infos for its type:
+15. nullDescriptor off:
+  a storage buffer, descriptorCount 1, pBufferInfo null:
+    the layer: VUID-VkWriteDescriptorSet-descriptorType-00324, in vkUpdateDescriptorSets
+    the process crashed with signal 11 (SIGSEGV, a segmentation fault)</code></pre></div>
 <p>The layer reported <code>VUID-VkWriteDescriptorSet-descriptorType-00324</code>, whose words end "pBufferInfo must be a valid
 pointer to an array of descriptorCount valid VkDescriptorBufferInfo structures". With the call let through, the program
 crashed while it ran, with exception 0xC0000005: an access violation, a read through a pointer to memory the
@@ -570,7 +625,7 @@ so its second report never came, and 08114 stopped the dispatch. No shader ran: 
   not supported, vkCreateDevice must return VK_ERROR_FEATURE_NOT_PRESENT" (the specification, 1.4.357,
   <code>chapters/devsandqueues.adoc</code>; not measured here). The plan names every feature missing, so a program can ask for
   less in one go.</li>
-<li><strong>Know which bytes the check allows.</strong> A {{bounds check|bounds check|bounds checks|The device's test of whether a shader's access is inside its descriptor's range, made for robustBufferAccess2.}}
+<li><strong>Know which bytes the check allows.</strong> A <dfn id="term-bounds-check" data-forms="bounds checks" data-def="The device&#x27;s test of whether a shader&#x27;s access is inside its descriptor&#x27;s range, made for robustBufferAccess2.">bounds check</dfn>
   does not use the range exactly. <code>robustStorageBufferAccessSizeAlignment</code> is "the number of bytes that the range of a
   storage buffer descriptor is rounded up to when used for bounds-checking", "either 1 or 4". The uniform one is "a
   power of two in the range [1, 256]". So bytes just past a range may still be read:</li>
@@ -651,7 +706,7 @@ module's namespace, <code>FRG::Descriptors</code>, with a <code>using namespace<
 <code>FRG::Core</code> (for <code>Result</code> and <code>Error</code>) and <code>FRG::Devices</code> (for <code>DeviceBuilder</code>).</p>
 <p><code>Robustness.hpp</code> is given, with <code>RobustnessSupport</code>, <code>RobustnessRequest</code>, <code>RobustnessPlan</code>, <code>RobustnessChain</code> and
 <code>NullBufferInfo</code>. Run <code>TestEngine.bat 78</code> from the <code>frg</code> folder before writing anything. All 15 tests wait:</p>
-<pre><code>Lesson 78 · Robustness and null descriptors
+<div class="os-windows"><pre><code>Lesson 78 · Robustness and null descriptors
 
 <span class="waiting">  waiting   The device's robustness is what Vulkan reports for it</span>
             for QueryRobustness(VkPhysicalDevice_T*), in src/Descriptors/Robustness.cpp
@@ -684,7 +739,40 @@ module's namespace, <code>FRG::Descriptors</code>, with a <code>using namespace<
 <span class="waiting">  waiting   On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0</span>
             for QueryRobustness(VkPhysicalDevice_T*), in src/Descriptors/Robustness.cpp
 
-  0 of 15 passing.  15 waiting for functions not written yet.</code></pre>
+  0 of 15 passing.  15 waiting for functions not written yet.</code></pre></div><div class="os-linux"><pre><code>Lesson 78 · Robustness and null descriptors
+
+<span class="waiting">  waiting   The device's robustness is what Vulkan reports for it</span>
+            for QueryRobustness(VkPhysicalDevice_T*), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Asking for nothing plans nothing</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   robustBufferAccess2 brings robustBufferAccess with it</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Null descriptors alone need the extension, and not robustBufferAccess</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A feature the device lacks is refused, every one named</span>
+            for PlanRobustness(RobustnessSupport const&amp;, RobustnessRequest const&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A plan is chained into the builder only as far as it goes</span>
+            for ApplyRobustness(DeviceBuilder&amp;, RobustnessPlan const&amp;, RobustnessChain&amp;), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A bounds check reaches the range rounded up to the alignment</span>
+            for RobustRangeBytes(unsigned long, unsigned long, unsigned long, unsigned long), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   VK_WHOLE_SIZE is the rest of the buffer from the offset</span>
+            for RobustRangeBytes(unsigned long, unsigned long, unsigned long, unsigned long), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A null buffer is allowed with the feature, at offset 0 and VK_WHOLE_SIZE</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A null buffer without the feature is reported</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A null buffer at an offset, or with a range, is reported even with the feature</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Images and texel buffers need the feature; an input attachment never may be null</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   Descriptors with real resources are never reported</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   A write with no array of infos for its type is not looked at</span>
+            for ValidateNullDescriptors(std::span&lt;VkWriteDescriptorSet const&gt;, bool), in src/Descriptors/Robustness.cpp
+<span class="waiting">  waiting   On the GPU: past the range reads 0, a write there is dropped, a null descriptor reads 0</span>
+            for QueryRobustness(VkPhysicalDevice_T*), in src/Descriptors/Robustness.cpp
+
+  0 of 15 passing.  15 waiting for functions not written yet.</code></pre></div>
 <div class="step-next"><a href="#step-7">Next: Step 7 · What the device has</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 

@@ -53,6 +53,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 64 · Part 3 · Chapter 2 · Session 5</span></div>
 <div class="eyebrow">Part 3 · Chapter 2 · Shader</div>
 <h1><span class="emoji">🔢</span>Shader: Wave-level algorithms</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2338</code> static assertion failed: &#x27;the shaders&#x27; Spark is 32 bytes&#x27;</td><td><code>error: static assertion failed: the shaders&#x27; Spark is 32 bytes</code></td></tr></table></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000005, -1073741819: an access violation</td><td>SIGSEGV, a segmentation fault: exit code 139 in a shell, -11 in a Python script</td></tr><tr><td>0xC0000409, -1073740791: a fast fail, as after std::abort()</td><td>SIGABRT: 134 in a shell, -6 in a Python script</td></tr><tr><td>0xC0000374, -1073740940: heap corruption</td><td>SIGABRT too, from the C library or from GCC&#x27;s own checks: 134, -6</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 63, about ten minutes. A colleague's compaction puts every value one column late: before you open
 a hint, say which of the ballot's counts includes an invocation's own bit.</p>
@@ -60,7 +61,7 @@ a hint, say which of the ballot's counts includes an invocation's own bit.</p>
 <p>A colleague's <code>keep.comp</code> is Lesson 63's compaction for one group: the places whose value is 3, packed in order from
 column 0, each as a grey of <code>place + 1</code>. Their list is all there, but every value is one column to the right of where
 it belongs. FixIt runs the shader with shadertool and checks four columns against <code>fixit.spec</code>. Fix <code>keep.comp</code>; leave
-<code>fixit.spec</code> as it is.</p><pre><code>Fixit 63a - The list starts one late
+<code>fixit.spec</code> as it is.</p><div class="os-windows"><pre><code>Fixit 63a - The list starts one late
 
 [1/2] checking keep.comp with shadertool
 
@@ -117,7 +118,63 @@ Lesson 63 · The list starts one late
   The picture the checks read: fixit\63a-the-list-starts-one-late\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Column 0 is black, column 1 holds 3 where 6 belongs, column 20 holds 60, and column 21, which should be black, holds
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 63a - The list starts one late
+
+[1/2] checking keep.comp with shadertool
+
+
+Lesson 63 · The list starts one late
+
+<span class="failed">  FAILED   The list starts at column 0</span>
+           pixel (0, 0) is rgb(0, 0, 0), expected rgb(3, 3, 3) within 0
+
+           Why this matters
+             The first value 3 is at place 2: column 0 holds 3. Black here
+             means the list started a column late.
+
+           Hint
+             A kept value's slot is the kept values before it: the bits of the
+             ballot below its own.
+
+<span class="failed">  FAILED   The second kept value is next to it</span>
+           pixel (1, 0) is rgb(3, 3, 3), expected rgb(6, 6, 6) within 0
+
+           Why this matters
+             The second 3 is at place 5: column 1 holds 6.
+
+           Hint
+             The same slot rule for every kept value.
+
+<span class="failed">  FAILED   The last of the 21 is in column 20</span>
+           pixel (20, 0) is rgb(60, 60, 60), expected rgb(63, 63, 63) within
+           0
+
+           Why this matters
+             21 places hold a 3, the last at place 62: column 20 holds 63. Its
+             slot counts the kept values of every subgroup before its own.
+
+           Hint
+             Each subgroup's count, from shared memory, added to the slot
+             within the subgroup.
+
+<span class="failed">  FAILED   Nothing is written past the list</span>
+           pixel (21, 0) is rgb(63, 63, 63), expected rgb(0, 0, 0) within 0
+
+           Why this matters
+             21 kept, columns 0 to 20. A 63 at column 21 means the last one
+             landed a column late.
+
+           Hint
+             The slot of the first kept value is 0.
+
+
+  1 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/63a-the-list-starts-one-late/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>Column 0 is black, column 1 holds 3 where 6 belongs, column 20 holds 60, and column 21, which should be black, holds
 63: the whole list, one column late.</p><p>Run it from the course folder: <code>FixIt.bat 63a</code>. The code is in <code>fixit/63a-the-list-starts-one-late</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 63, Step 1: of the ballot's three counts, which one counts this invocation's own bit, and which only the bits
 below it?</p></details><details><summary>Hint 2: what it means</summary><p>The inclusive count is 1 for the first kept invocation of a subgroup, so the first kept value goes to column 1, and
 each after it one further. A slot is the number of kept values before this one: the exclusive count, 0 for the first.</p></details><details><summary>Answer</summary><pre><code>    const uint slot = subgroupBallotExclusiveBitCount(mask);     // the kept ones before this one: its slot
@@ -128,7 +185,7 @@ for a place to write to, the exclusive one.</p></details>
 
 
 <h2 id="sec-before-you-start">Before you start</h2>
-<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/64a-step-14.png" width="512" height="512" alt="App 64a, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/64a-step-14.png" width="512" height="512" alt="App 64a, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
@@ -140,7 +197,19 @@ Lesson 64a · Wave-level algorithms: falling sparks
   6 of 6 passing.
 
   All five stages passed for app 64a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><figure class="render"><img src="images/64b-step-20.png" width="512" height="512" alt="App 64b, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64a · Wave-level algorithms: falling sparks
+
+  6 of 6 passing.
+
+  All five stages passed for app 64a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><figure class="render"><img src="images/64b-step-20.png" width="512" height="512" alt="App 64b, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
@@ -152,7 +221,19 @@ Lesson 64b · Wave-level algorithms: a wave sort of bars
   6 of 6 passing.
 
   All five stages passed for app 64b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64b · Wave-level algorithms: a wave sort of bars
+
+  6 of 6 passing.
+
+  All five stages passed for app 64b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div></div>
 <p>Two algorithms made of the last two lessons' subgroup operations. A sort: a stable split by one bit, counted with a
 ballot, done eight times, the lowest bit first. And a compaction across a whole dispatch: a ballot in each subgroup,
 then one atomic add a subgroup, so that thousands of values find their places with a few hundred adds. App A is a
@@ -532,10 +613,12 @@ fails at its end with exit code 1, and <code>RunApps</code> stops at stage 4. Th
 mistakes that belong to them.</p>
 <p>Every check of both apps fails for at least one mistake aimed at it. Nine runs pass every check of the picture, and each
 is a mistake all the same: three are caught by something else (stage 3, or a second subgroup size), six only by reading.
-Four mistakes crashed the program at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. Each
-run ended with a Windows exit code that names a crash, not a failed check (the box below lists them). Read in the
+<span class="os-windows">Four mistakes crashed the program at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. Each
+run ended with a Windows exit code that names a crash, not a failed check (the box below lists them).</span><span class="os-linux">Four mistakes
+crashed the program on Windows, at stage 4, in each of three runs: b06, b08, b09 and b19 with its check left out. On
+Linux none crashed in any of its three runs: the picture was wrong, and stage 5 failed five or all six of the checks.</span> Read in the
 shader, the places a pass works out there can run past the end of a shared array (Step 18 says how). And lavapipe runs
-the shader on the CPU, in the program's own memory. That is the page's guess at the cause; no run here shows it.</p>
+the shader on the CPU, in the program's own memory. That is the page's guess at the cause<span class="os-linux"> of the crashes</span>; no run here shows it.</p>
 <p>Both apps also passed every check at a second subgroup size. llvmpipe with 128-bit vectors
 (<code>LP_NATIVE_VECTOR_WIDTH=128</code>) has subgroups of 4. Each app logs the size, App A twice as many subgroups and so at most
 twice as many <span class="no-term">atomic</span> adds a frame:</p>
@@ -754,8 +837,8 @@ two 171s and "the verdict". The Lesson column is the lesson whose idea each mist
 <td>b06</td>
 <td>64</td>
 <td>no workgroup barrier after the counts</td>
-<td>stage 4</td>
-<td>the program crashed: exit code -1073740791</td>
+<td><span class="os-windows">stage 4</span><span class="os-linux">stage 5, 0 of 6</span></td>
+<td><span class="os-windows">the program crashed: exit code -1073740791</span><span class="os-linux">all six</span></td>
 </tr>
 <tr>
 <td>b19</td>
@@ -768,8 +851,8 @@ two 171s and "the verdict". The Lesson column is the lesson whose idea each mist
 <td>b19, picture</td>
 <td>64</td>
 <td>the same, with that check left out of the spec</td>
-<td>stage 4</td>
-<td>the program crashed: exit code -1073741819</td>
+<td><span class="os-windows">stage 4</span><span class="os-linux">stage 5, 0 of 6</span></td>
+<td><span class="os-windows">the program crashed: exit code -1073741819</span><span class="os-linux">all six</span></td>
 </tr>
 <tr>
 <td>b07</td>
@@ -782,15 +865,15 @@ two 171s and "the verdict". The Lesson column is the lesson whose idea each mist
 <td>b08</td>
 <td>63</td>
 <td>the zeros before a key from its own subgroup only</td>
-<td>stage 4</td>
-<td>the program crashed: exit code -1073741819</td>
+<td><span class="os-windows">stage 4</span><span class="os-linux">stage 5, 1 of 6</span></td>
+<td><span class="os-windows">the program crashed: exit code -1073741819</span><span class="os-linux">all but the first pass</span></td>
 </tr>
 <tr>
 <td>b09</td>
 <td>63</td>
 <td>each subgroup's count written at <code>gl_<wbr>SubgroupInvocationID</code></td>
-<td>stage 4</td>
-<td>the program crashed: exit code -1073741819</td>
+<td><span class="os-windows">stage 4</span><span class="os-linux">stage 5, 0 of 6</span></td>
+<td><span class="os-windows">the program crashed: exit code -1073741819</span><span class="os-linux">all six</span></td>
 </tr>
 <tr>
 <td>b10</td>
@@ -872,7 +955,8 @@ cannot say. Runs a03, b05, b06, b08, b09 and b19, picture race, or read shared m
 they show depends on how this GPU's invocations fell and what that memory held. Each was run three times
 (<a href="renders/64/appvariants.out"><code>renders/appvariants.out</code></a>, the table's run, and <a href="renders/64/races.out"><code>renders/races.out</code></a>, two more). Run a03 failed "no gaps" in all three,
 and the two checks of the spark in the first. Run b05 failed the same five checks in all three. The other four crashed
-in all three. Another GPU may differ.</p>
+in all three.<span class="os-linux"> Those are the Windows runs. On Linux a03 failed "no gaps" in all three
+and the two checks of the spark in two, b05 failed the same five checks in all three, and the other four crashed in none.</span> Another GPU may differ.</p>
 <p>The crashes' exit codes, as Windows names them. Nine of the twelve runs ended with -1073741819, which is 0xC0000005, an
 access violation: the program touched memory it does not own (the code does not say whether it read or wrote). Two
 ended with -1073740791, 0xC0000409, which Windows names STATUS_STACK_BUFFER_OVERRUN. One ended with -1073740940,
@@ -940,11 +1024,15 @@ uses, <code>ExecuteIteration</code> records and submits one frame, and <code>mai
 <p><code>RunApps.bat 64</code> runs both apps, each through the five stages of <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>, Step 6;
 <code>RunApps.bat 64a</code> runs only App A. Stage 3 checks the shader the spec's <code>shader</code> line names: App A's <code>sparks.comp</code>,
 App B's <code>bars.comp</code>. Run <code>RunApps.bat 64a</code> before writing anything:</p>
-<pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 
-  Apps\64a\Source has no .cpp yet. Read Apps\64a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre>
+  Apps\64a\Source has no .cpp yet. Read Apps\64a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+
+  Apps/64a/Source has no .cpp yet. Read Apps/64a/README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · App A: the app, a device for points, and a ballot</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
@@ -1087,12 +1175,17 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
 
-  The assignment's shader checks are for Source\Shaders\sparks.comp, and Apps\64a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the spec names <code>Shaders/sparks.comp</code>, which Step 11 writes.</p></div>
+  The assignment's shader checks are for Source\Shaders\sparks.comp, and Apps\64a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+
+  The assignment's shader checks are for Source/Shaders/sparks.comp, and Apps/64a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the spec names <code>Shaders/sparks.comp</code>, which Step 11 writes.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · Two lists, and a ring that picks them</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
@@ -1341,12 +1434,17 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
 
-  The assignment's shader checks are for Source\Shaders\sparks.comp, and Apps\64a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3: <code>Shaders/sparks.comp</code> comes next.</p></div>
+  The assignment's shader checks are for Source\Shaders\sparks.comp, and Apps\64a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+
+  The assignment's shader checks are for Source/Shaders/sparks.comp, and Apps/64a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3: <code>Shaders/sparks.comp</code> comes next.</p></div>
 <div class="step-next"><a href="#step-11">Next: Step 11 · The shader: step, keep, compact</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
 
@@ -1704,7 +1802,7 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-11.png" width="512" height="512" alt="What the app wrote after step 11"></figure><p><strong>Four stages pass; the image: 2 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-11.png" width="512" height="512" alt="What the app wrote after step 11"></figure><p><strong>Four stages pass; the image: 2 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
@@ -1731,7 +1829,34 @@ Lesson 64a · Wave-level algorithms: falling sparks
 
   2 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>5 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The survivors are counted with a ballot</span></li><li><span class="no-term">Each survivor&#x27;s place in its subgroup is a count of the ballot&#x27;s bits</span></li><li><span class="no-term">Each subgroup takes its places with one atomic add</span></li><li><span class="no-term">Nothing past the count: 2577 sparks live</span></li><li><span class="no-term">A spark is round: the corners of its square are left out</span></li></ul><p>All five stages run now, and two of the six checks of the picture pass: the two that expect the sky, past the strip's end and at the spark's corner. The picture is the night sky alone: no frame dispatches the shader yet (Step 12), and nothing is drawn (Step 13).</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64a · Wave-level algorithms: falling sparks
+
+<span class="failed">  FAILED   The list starts at slot 0</span>
+           pixel (0, 504) is rgb(11, 14, 26), expected rgb(255, 255, 255)
+           within 0
+
+<span class="failed">  FAILED   No gaps: the last slot below the count holds a spark</span>
+           pixel (16, 509) is rgb(11, 14, 26), expected rgb(255, 255, 255)
+           within 0
+
+<span class="failed">  FAILED   The sparks drawn are the ones this frame wrote</span>
+           pixel (320, 288) is rgb(11, 14, 26), expected rgb(255, 174, 86)
+           within 1
+
+<span class="failed">  FAILED   A spark is a disc 5 pixels across</span>
+           pixel (322, 288) is rgb(11, 14, 26), expected rgb(255, 174, 86)
+           within 1
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>5 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The survivors are counted with a ballot</span></li><li><span class="no-term">Each survivor&#x27;s place in its subgroup is a count of the ballot&#x27;s bits</span></li><li><span class="no-term">Each subgroup takes its places with one atomic add</span></li><li><span class="no-term">Nothing past the count: 2577 sparks live</span></li><li><span class="no-term">A spark is round: the corners of its square are left out</span></li></ul><p>All five stages run now, and two of the six checks of the picture pass: the two that expect the sky, past the strip's end and at the spark's corner. The picture is the night sky alone: no frame dispatches the shader yet (Step 12), and nothing is drawn (Step 13).</p></div>
 <div class="step-next"><a href="#step-12">Next: Step 12 · A frame: empty one list, compact into it</a><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 
@@ -1997,7 +2122,7 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-12.png" width="512" height="512" alt="What the app wrote after step 12"></figure><p><strong>Four stages pass; the image: 2 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-12.png" width="512" height="512" alt="What the app wrote after step 12"></figure><p><strong>Four stages pass; the image: 2 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
@@ -2024,7 +2149,34 @@ Lesson 64a · Wave-level algorithms: falling sparks
 
   2 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>The same two of six: the compaction runs every frame now, and fills the lists, but nothing draws them yet: the picture is still the sky (Step 13).</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64a · Wave-level algorithms: falling sparks
+
+<span class="failed">  FAILED   The list starts at slot 0</span>
+           pixel (0, 504) is rgb(11, 14, 26), expected rgb(255, 255, 255)
+           within 0
+
+<span class="failed">  FAILED   No gaps: the last slot below the count holds a spark</span>
+           pixel (16, 509) is rgb(11, 14, 26), expected rgb(255, 255, 255)
+           within 0
+
+<span class="failed">  FAILED   The sparks drawn are the ones this frame wrote</span>
+           pixel (320, 288) is rgb(11, 14, 26), expected rgb(255, 174, 86)
+           within 1
+
+<span class="failed">  FAILED   A spark is a disc 5 pixels across</span>
+           pixel (322, 288) is rgb(11, 14, 26), expected rgb(255, 174, 86)
+           within 1
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>The same two of six: the compaction runs every frame now, and fills the lists, but nothing draws them yet: the picture is still the sky (Step 13).</p></div>
 <div class="step-next"><a href="#step-13">Next: Step 13 · The strip: the list, a pixel a slot</a><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 
@@ -2380,7 +2532,7 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-13.png" width="512" height="512" alt="What the app wrote after step 13"></figure><p><strong>Four stages pass; the image: 4 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-13.png" width="512" height="512" alt="What the app wrote after step 13"></figure><p><strong>Four stages pass; the image: 4 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
@@ -2399,7 +2551,26 @@ Lesson 64a · Wave-level algorithms: falling sparks
 
   4 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The list starts at slot 0</span></li><li><span class="no-term">No gaps: the last slot below the count holds a spark</span></li></ul><p>Four of six: the strip is drawn, white from slot 0 to slot 2576 along the bottom, 2577 sparks with no gap and nothing past the count. The two checks of the spark at (320, 288) wait for Step 14, which draws the sparks.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64a · Wave-level algorithms: falling sparks
+
+<span class="failed">  FAILED   The sparks drawn are the ones this frame wrote</span>
+           pixel (320, 288) is rgb(11, 14, 26), expected rgb(255, 174, 86)
+           within 1
+
+<span class="failed">  FAILED   A spark is a disc 5 pixels across</span>
+           pixel (322, 288) is rgb(11, 14, 26), expected rgb(255, 174, 86)
+           within 1
+
+  4 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The list starts at slot 0</span></li><li><span class="no-term">No gaps: the last slot below the count holds a spark</span></li></ul><p>Four of six: the strip is drawn, white from slot 0 to slot 2576 along the bottom, 2577 sparks with no gap and nothing past the count. The two checks of the spark at (320, 288) wait for Step 14, which draws the sparks.</p></div>
 <div class="step-next"><a href="#step-14">Next: Step 14 · The sparks, as round points</a><button type="button" data-step="step-13">Mark this step done</button></div>
 </div>
 
@@ -2578,7 +2749,7 @@ void main()
     colour = t &lt; list.count ? vec3(1.0) : vec3(1.0, 0.0, 0.0);
     disc = 0u;
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-14.png" width="512" height="512" alt="What the app wrote after step 14"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64a-step-14.png" width="512" height="512" alt="What the app wrote after step 14"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\sparks.comp
@@ -2590,7 +2761,19 @@ Lesson 64a · Wave-level algorithms: falling sparks
   6 of 6 passing.
 
   All five stages passed for app 64a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The sparks drawn are the ones this frame wrote</span></li><li><span class="no-term">A spark is a disc 5 pixels across</span></li></ul><p>Every check passes: the fountain of frame 119, hot white sparks rising from the middle, cooling to orange and dark red as they fall, glowing where they overlap, and the list of 2577 along the bottom.</p></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/sparks.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64a · Wave-level algorithms: falling sparks
+
+  6 of 6 passing.
+
+  All five stages passed for app 64a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The sparks drawn are the ones this frame wrote</span></li><li><span class="no-term">A spark is a disc 5 pixels across</span></li></ul><p>Every check passes: the fountain of frame 119, hot white sparks rising from the middle, cooling to orange and dark red as they fall, glowing where they overlap, and the list of 2577 along the bottom.</p></div>
 <div class="step-next"><a href="#step-15">Next: Step 15 · App B: the app, and the keys</a><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 
@@ -2728,12 +2911,17 @@ private:
 #include "Bars.hpp"
 
 int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Bars&gt;(argc, argv); }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
 
-  The assignment's shader checks are for Source\Shaders\bars.comp, and Apps\64b has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the spec names <code>Shaders/bars.comp</code>, which Step 17 writes.</p></div>
+  The assignment's shader checks are for Source\Shaders\bars.comp, and Apps\64b has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+
+  The assignment's shader checks are for Source/Shaders/bars.comp, and Apps/64b has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the spec names <code>Shaders/bars.comp</code>, which Step 17 writes.</p></div>
 <div class="step-next"><a href="#step-16">Next: Step 16 · The buffers, the picture, and the pipeline</a><button type="button" data-step="step-15">Mark this step done</button></div>
 </div>
 
@@ -2961,12 +3149,17 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
 
-  The assignment's shader checks are for Source\Shaders\bars.comp, and Apps\64b has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3: <code>Shaders/bars.comp</code> comes next.</p></div>
+  The assignment's shader checks are for Source\Shaders\bars.comp, and Apps\64b has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+
+  The assignment's shader checks are for Source/Shaders/bars.comp, and Apps/64b has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stopped at stage 3: <code>Shaders/bars.comp</code> comes next.</p></div>
 <div class="step-next"><a href="#step-17">Next: Step 17 · The bars as given, on the target</a><button type="button" data-step="step-16">Mark this step done</button></div>
 </div>
 
@@ -3254,7 +3447,7 @@ void main()
     Paint(0, place, keys.key[place], place);
     sorted.bar[place] = uvec2(keyAt[place], fromAt[place]);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
@@ -3269,7 +3462,22 @@ Lesson 64b · Wave-level algorithms: a wave sort of bars
 
   0 of 2 passing.   Add --verbose to see the checks that passed.
 
-  The shader does not yet meet the assignment. The picture is checked later.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the shader has no ballot and no workgroup barrier yet, which Step 18 brings. The picture is checked once stage 3 passes.</p></div>
+  The shader does not yet meet the assignment. The picture is checked later.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+
+Lesson 64b · Wave-level algorithms: a wave sort of bars
+
+<span class="failed">  FAILED   Each pass counts with a ballot</span>
+           OpGroupNonUniformBallot does not appear in the compiled shader
+
+<span class="failed">  FAILED   The passes wait at barriers</span>
+           OpControlBarrier does not appear in the compiled shader
+
+  0 of 2 passing.   Add --verbose to see the checks that passed.
+
+  The shader does not yet meet the assignment. The picture is checked later.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the shader has no ballot and no workgroup barrier yet, which Step 18 brings. The picture is checked once stage 3 passes.</p></div>
 <div class="step-next"><a href="#step-18">Next: Step 18 · One pass</a><button type="button" data-step="step-17">Mark this step done</button></div>
 </div>
 
@@ -3293,7 +3501,7 @@ counted with one ballot a subgroup, and paints band b + 1. Step 4's two workgrou
 and the writes apart.</p>
 <p>The loop runs b from 0 while below a constant, 1 here, so that Step 19 changes one number. After the loop the sorted
 entry is written as before.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Place 13 holds the key 2. Where does it go?</p><details><summary>The answer</summary><p>Place 7: 2 zeros before it in subgroup 1, plus subgroup 0's 5.</p></details></li><li><p>The zeros before a key from <code>subgroupBallotInclusiveBitCount</code>. What changes?</p><details><summary>The answer</summary><p>Every zero goes one place late. In run b07 the first pass's band, "never steps down" and the verdict fail: 114 of 256 keys differ.</p></details></li><li><p>The subgroups before left out: only the zeros in the key's own subgroup. Where does place 11's key go?</p><details><summary>The answer</summary><p>10 + (11 − 2) = 19, past the end of 16. In the group of 256 the ones run past the shared arrays: a write out of bounds. Here the program crashed at stage 4 in each of three runs (run b08, Step 7).</p></details></li><li><p>The elected invocation writes its count at <code>gl_SubgroupInvocationID</code>, which is 0 for every elected one. What then?</p><details><summary>The answer</summary><p>Every subgroup writes entry 0, and entries 1 to 31 are never written: what they hold is whatever shared memory held. Here the program crashed at stage 4 in each of three runs (run b09).</p></details></li><li><p>32 written in for <code>gl_NumSubgroups</code>. Does a run here see it?</p><details><summary>The answer</summary><p>Not at subgroups of 8, where a group of 256 has 32: every check passes (run b11). At subgroups of 4 it has 64, and every check fails (the run at subgroups of 4).</p></details></li><li><p>Either <code>barrier()</code> left out. What do the runs show?</p><details><summary>The answer</summary><p>Without the second, five checks fail (run b05). Without the first, the counts are read before they are written, and the program crashed (run b06). Both are races. In three runs here b05 failed the same five checks each time, and b06 crashed each time, though not always with the same exit code (Step 7); another GPU may differ. With both left out, stage 3 stops: its check looks for <code>OpControlBarrier</code> (run b19).</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Place 13 holds the key 2. Where does it go?</p><details><summary>The answer</summary><p>Place 7: 2 zeros before it in subgroup 1, plus subgroup 0's 5.</p></details></li><li><p>The zeros before a key from <code>subgroupBallotInclusiveBitCount</code>. What changes?</p><details><summary>The answer</summary><p>Every zero goes one place late. In run b07 the first pass's band, "never steps down" and the verdict fail: 114 of 256 keys differ.</p></details></li><li><p>The subgroups before left out: only the zeros in the key's own subgroup. Where does place 11's key go?</p><details><summary>The answer</summary><p>10 + (11 − 2) = 19, past the end of 16. In the group of 256 the ones run past the shared arrays: a write out of bounds. <span class="os-windows">Here the program crashed at stage 4 in each of three runs</span><span class="os-linux">On Windows the program crashed at stage 4 in each of three runs. On Linux it never crashed, and five of the six checks failed in each of the three</span> (run b08, Step 7).</p></details></li><li><p>The elected invocation writes its count at <code>gl_SubgroupInvocationID</code>, which is 0 for every elected one. What then?</p><details><summary>The answer</summary><p>Every subgroup writes entry 0, and entries 1 to 31 are never written: what they hold is whatever shared memory held. <span class="os-windows">Here the program crashed at stage 4 in each of three runs</span><span class="os-linux">On Windows the program crashed at stage 4 in each of three runs. On Linux it never crashed, and all six checks failed in each of the three</span> (run b09).</p></details></li><li><p>32 written in for <code>gl_NumSubgroups</code>. Does a run here see it?</p><details><summary>The answer</summary><p>Not at subgroups of 8, where a group of 256 has 32: every check passes (run b11). At subgroups of 4 it has 64, and every check fails (the run at subgroups of 4).</p></details></li><li><p>Either <code>barrier()</code> left out. What do the runs show?</p><details><summary>The answer</summary><p>Without the second, five checks fail (run b05). Without the first, the counts are read before they are written, and <span class="os-windows">the program crashed</span><span class="os-linux">all six checks fail</span> (run b06). Both are races. In three runs <span class="os-windows">here</span><span class="os-linux">on Windows</span> b05 failed the same five checks each time, and b06 crashed <span class="os-windows">each time, though not always with the same exit code (Step 7)</span><span class="os-linux">the program each time</span>; another GPU may differ. With both left out, stage 3 stops: its check looks for <code>OpControlBarrier</code> (run b19).</p></details></li></ol></div>
 <p><strong>Also required.</strong> <code>subgroupBallot(zero)</code> taken by every invocation, before any <code>if</code>. Stage 3's "Each pass counts with a
 ballot" looks for <code>OpGroupNonUniformBallot</code>, and stops a count made with <code>subgroupExclusiveAdd</code> and <code>subgroupAdd</code>
 (run b10), which is right but not this lesson's tool. Both <code>barrier()</code>s outside any <code>if</code>.</p>
@@ -3385,7 +3593,7 @@ void main()
     }
     sorted.bar[place] = uvec2(keyAt[place], fromAt[place]);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64b-step-18.png" width="512" height="512" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 1 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64b-step-18.png" width="512" height="512" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 1 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
@@ -3416,7 +3624,38 @@ Lesson 64b · Wave-level algorithms: a wave sort of bars
 
   1 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Each pass counts with a ballot</span></li><li><span class="no-term">The passes wait at barriers</span></li><li><span class="no-term">The first pass puts the even keys first, each set in its order</span></li></ul><p>All five stages run, and one check of six passes: band 1, the bars after the pass by bit 0, the even keys first, in their order. Bands 2 to 8 are black: no pass writes them yet, and the picture's memory held nothing here (an image's contents start undefined: on another GPU they may be anything). The frame is grey: nothing is checked yet.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64b · Wave-level algorithms: a wave sort of bars
+
+<span class="failed">  FAILED   The sorted bars never step down</span>
+           channel never turns back, but changes by only 0 levels from x = 1
+           to x = 511, expected at least 200
+
+<span class="failed">  FAILED   The sorted bars are the bars given: place 128 holds the key 130</span>
+           pixel (256, 485) is rgb(0, 0, 0), expected rgb(130, 250, 125)
+           within 0
+
+<span class="failed">  FAILED   Equal keys keep the order they had: the first 171</span>
+           pixel (340, 486) is rgb(0, 0, 0), expected rgb(95, 95, 95) within
+           0
+
+<span class="failed">  FAILED   Equal keys keep the order they had: the last 171</span>
+           pixel (348, 486) is rgb(0, 0, 0), expected rgb(229, 229, 229)
+           within 0
+
+<span class="failed">  FAILED   The GPU's sort is the CPU's stable sort</span>
+           pixel (5, 5) is rgb(76, 86, 106), expected rgb(46, 158, 91) within
+           0
+
+  1 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Each pass counts with a ballot</span></li><li><span class="no-term">The passes wait at barriers</span></li><li><span class="no-term">The first pass puts the even keys first, each set in its order</span></li></ul><p>All five stages run, and one check of six passes: band 1, the bars after the pass by bit 0, the even keys first, in their order. Bands 2 to 8 are black: no pass writes them yet, and the picture's memory held nothing here (an image's contents start undefined: on another GPU they may be anything). The frame is grey: nothing is checked yet.</p></div>
 <div class="step-next"><a href="#step-19">Next: Step 19 · Eight passes</a><button type="button" data-step="step-18">Mark this step done</button></div>
 </div>
 
@@ -3522,7 +3761,7 @@ void main()
     }
     sorted.bar[place] = uvec2(keyAt[place], fromAt[place]);
 }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64b-step-19.png" width="512" height="512" alt="What the app wrote after step 19"></figure><p><strong>Four stages pass; the image: 5 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64b-step-19.png" width="512" height="512" alt="What the app wrote after step 19"></figure><p><strong>Four stages pass; the image: 5 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
@@ -3537,7 +3776,22 @@ Lesson 64b · Wave-level algorithms: a wave sort of bars
 
   5 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>4 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The sorted bars never step down</span></li><li><span class="no-term">The sorted bars are the bars given: place 128 holds the key 130</span></li><li><span class="no-term">Equal keys keep the order they had: the first 171</span></li><li><span class="no-term">Equal keys keep the order they had: the last 171</span></li></ul><p>Five of six: every band is drawn, band 8 a smooth ramp from blue to red, and under each run of equal heights the greys of where they came from rise. The frame is still grey: the check comes at Step 20.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64b · Wave-level algorithms: a wave sort of bars
+
+<span class="failed">  FAILED   The GPU's sort is the CPU's stable sort</span>
+           pixel (5, 5) is rgb(76, 86, 106), expected rgb(46, 158, 91) within
+           0
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>4 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The sorted bars never step down</span></li><li><span class="no-term">The sorted bars are the bars given: place 128 holds the key 130</span></li><li><span class="no-term">Equal keys keep the order they had: the first 171</span></li><li><span class="no-term">Equal keys keep the order they had: the last 171</span></li></ul><p>Five of six: every band is drawn, band 8 a smooth ramp from blue to red, and under each run of equal heights the greys of where they came from rise. The frame is still grey: the check comes at Step 20.</p></div>
 <div class="step-next"><a href="#step-20">Next: Step 20 · The check</a><button type="button" data-step="step-19">Mark this step done</button></div>
 </div>
 
@@ -3855,7 +4109,7 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64b-step-20.png" width="512" height="512" alt="What the app wrote after step 20"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/64b-step-20.png" width="512" height="512" alt="What the app wrote after step 20"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\bars.comp
@@ -3867,7 +4121,19 @@ Lesson 64b · Wave-level algorithms: a wave sort of bars
   6 of 6 passing.
 
   All five stages passed for app 64b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The GPU&#x27;s sort is the CPU&#x27;s stable sort</span></li></ul><p>Every check passes: the sort in nine bands, and the frame green, the GPU's sort equal to the CPU's at every key and every place.</p></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/bars.comp
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 64b · Wave-level algorithms: a wave sort of bars
+
+  6 of 6 passing.
+
+  All five stages passed for app 64b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The GPU&#x27;s sort is the CPU&#x27;s stable sort</span></li></ul><p>Every check passes: the sort in nine bands, and the frame green, the GPU's sort equal to the CPU's at every key and every place.</p></div>
 <div class="step-next"><a href="#step-21">Next: Step 21 · Run it</a><button type="button" data-step="step-20">Mark this step done</button></div>
 </div>
 

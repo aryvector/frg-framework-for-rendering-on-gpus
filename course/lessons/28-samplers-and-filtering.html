@@ -47,6 +47,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 28 · Part 2 · Chapter 1 · Session 3</span></div>
 <div class="eyebrow">Part 2 · Chapter 1 · Shader</div>
 <h1><span class="emoji">🔬</span>Shader: Samplers and filtering</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 27, about ten minutes. A colleague's blue icon has a greyish line down both sides: before you
 open a hint, work out which two texel centres a linear sample reads at the icon's right edge, and at its left.</p>
@@ -55,7 +56,7 @@ open a hint, work out which two texel centres a linear sample reads at the icon'
 <code>atlas.png</code>, is 8 by 4 texels: a blue icon of 4 by 4 on the left, its four columns four blues from dark to light, and
 an orange one on the right. The shader draws the blue one, with linear filtering "so the icon scales smoothly to any
 size", through a sampler that repeats (<code>shadertool</code>'s default). Users report a greyish line down both sides of every
-blue icon. The checks draw it 64 by 64. Fix <code>icon.frag</code>; keep <code>texture()</code> and the linear filtering.</p><pre><code>Fixit 27a - The blue icon has an orange edge
+blue icon. The checks draw it 64 by 64. Fix <code>icon.frag</code>; keep <code>texture()</code> and the linear filtering.</p><div class="os-windows"><pre><code>Fixit 27a - The blue icon has an orange edge
 
 [1/2] checking icon.frag with shadertool
 
@@ -95,7 +96,46 @@ Lesson 27 · The blue icon has an orange edge
   The picture the checks read: fixit\27a-the-blue-icon-has-an-orange-edge\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>The middle of the icon is right. Both side edges are greyish, nearly half their own blue and half orange: rgb(160, 151,
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 27a - The blue icon has an orange edge
+
+[1/2] checking icon.frag with shadertool
+
+
+Lesson 27 · The blue icon has an orange edge
+
+<span class="failed">  FAILED   Its right edge is the lightest blue</span>
+           pixel (63, 32) is rgb(160, 151, 147), expected rgb(90, 160, 250)
+           within 2
+
+           Why this matters
+             The last column of pixels is inside the icon's last column of
+             texels, rgb(90, 160, 250). Orange there is the neighbouring icon's
+             colour; a blend of the last two blues means the coordinate was
+             kept too far in.
+
+<span class="failed">  FAILED   Its left edge is the darkest blue</span>
+           pixel (0, 32) is rgb(128, 103, 115), expected rgb(30, 70, 190)
+           within 2
+
+           Why this matters
+             The first column of pixels is inside the icon's first column of
+             texels, rgb(30, 70, 190).
+
+<span class="failed">  FAILED   The corner is the icon's too</span>
+           pixel (63, 63) is rgb(160, 151, 147), expected rgb(90, 160, 250)
+           within 2
+
+           Why this matters
+             The bottom-right corner is the last column's blue as well.
+
+
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/27a-the-blue-icon-has-an-orange-edge/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>The middle of the icon is right. Both side edges are greyish, nearly half their own blue and half orange: rgb(160, 151,
 147) on the right, rgb(128, 103, 115) on the left.</p><p>Run it from the course folder: <code>FixIt.bat 27a</code>. The code is in <code>fixit/27a-the-blue-icon-has-an-orange-edge</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 27, Steps 2 and 8: a linear sample reads the two texel centres either side of its coordinate. At the icon's right
 edge, s = 4/8, which two columns are they, and whose are they? At its left edge, s = 0, what does the sampler's
 address mode make of column -1?</p></details><details><summary>Hint 2: what it means</summary><p>At the right edge the two columns are 3, the blue icon's last, and 4, the orange icon's first: the neighbour bleeds
@@ -196,13 +236,16 @@ is what a sampler does with the texels around a coordinate. There are two:</p>
 32 pixels to a texel, with each:</p>
 <figure class="render"><div class="row"><img src="images/28-nearest.png" width="256" height="256" alt="texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone."><img src="images/28-linear.png" width="256" height="256" alt="texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone."></div><figcaption>texels.png over 256 by 256: nearest filtering on the left, 64 flat squares; linear on the right, a smooth blend in which the squares are gone.</figcaption></figure>
 <p>Along row 100, the red channel (which counts columns):</p>
-<pre><code>== texels.png magnified to 256 x 256 (32 pixels a texel), clamp to edge: nearest and linear, red along row 100
+<div class="os-windows"><pre><code>== texels.png magnified to 256 x 256 (32 pixels a texel), clamp to edge: nearest and linear, red along row 100
   x           0    8   15   16   17   31   32   47   48   63   64  239  240  247  255
   nearest    16   16   16   16   16   16   48   48   48   48   80  240  240  240  240
-  linear     16   16   16   17   18   32   33   48   49   64   65  240  240  240  240</code></pre>
-<p>Nearest keeps each texel's red for 32 pixels and jumps 32 levels at once. Linear climbs one level a pixel. It is flat
+  linear     16   16   16   17   18   32   33   48   49   64   65  240  240  240  240</code></pre></div><div class="os-linux"><pre><code>== texels.png magnified to 256 x 256 (32 pixels a texel), clamp to edge: nearest and linear, red along row 100
+  x           0    8   15   16   17   31   32   47   48   63   64  239  240  247  255
+  nearest    16   16   16   16   16   16   48   48   48   48   80  240  240  240  240
+  linear     16   16   16   16   18   32   32   48   48   64   64  240  240  240  240</code></pre></div>
+<p>Nearest keeps each texel's red for 32 pixels and jumps 32 levels at once. <span class="os-windows">Linear climbs one level a pixel.</span><span class="os-linux">Linear climbs 32 levels in the same 32 pixels: here two levels at every second pixel.</span> It is flat
 only in the first 16 pixels and the last 16: half a texel at each end, where there is nothing further out to blend
-with. Step 4 says why, and Step 5 why pixel 239 already shows 240. The choice of filter is a choice of picture, not of
+with. Step 4 says why, and Step 5 why <span class="os-windows">pixel 239 already shows 240</span><span class="os-linux">pixel 16 still shows 16 and pixel 239 already shows 240</span>. The choice of filter is a choice of picture, not of
 quality. Nearest is right for pixel art, and for anything whose texels are numbers rather than colours, such as
 material <span class="no-term">ids</span>. Linear suits anything meant to look smooth.</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Where a texel's colour lives</a><button type="button" data-step="step-1">Mark this step done</button></div>
@@ -324,13 +367,17 @@ texel. This lesson's checks use clamp to edge.</p>
 <p><code>texelFetch(u_tex, ivec2(i, j), 0)</code> reads texel (i, j) by its number, with no filter and no address mode (Lesson 27,
 Step 6). A linear filter written by hand is four of them and three <code>mix</code>. Against the linear filter of the course's
 GPU, Mesa's lavapipe on Windows 11, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, at three sizes:</p>
-<pre><code>== linear by hand (four texelFetch: texels from floor(u - 0.5), weights from its fraction) against the GPU's linear filter
+<div class="os-windows"><pre><code>== linear by hand (four texelFetch: texels from floor(u - 0.5), weights from its fraction) against the GPU's linear filter
   256 x 256: 14239 of 65536 pixels differ, by at most 1 in a channel
   250 x 250: 6331 of 62500 pixels differ, by at most 1 in a channel
-  171 x 171: 3641 of 29241 pixels differ, by at most 1 in a channel</code></pre>
+  171 x 171: 3641 of 29241 pixels differ, by at most 1 in a channel</code></pre></div><div class="os-linux"><pre><code>== linear by hand (four texelFetch: texels from floor(u - 0.5), weights from its fraction) against the GPU's linear filter
+  256 x 256: 35461 of 65536 pixels differ, by at most 1 in a channel
+  250 x 250: 5856 of 62500 pixels differ, by at most 1 in a channel
+  171 x 171: 3960 of 29241 pixels differ, by at most 1 in a channel</code></pre></div>
 <p>Never more than one level apart, out of 255, on this GPU. Its sampler rounds the filtered value to a whole level
-before the shader sees it, and rounds a value exactly half way up. In Step 1's row, 16.5 became 17 at pixel 16, and
-239.5 became 240 at pixel 239. The specification requires neither: on precision it says only that the weights keep
+before the shader sees it, and rounds a value exactly half way <span class="os-windows">up. In Step 1's row, 16.5 became 17 at pixel 16, and
+239.5 became 240 at pixel 239.</span><span class="os-linux">to the even level of the two. In Step 1's row, 16.5 became 16 at pixel 16,
+17.5 became 18 at pixel 17, and 239.5 became 240 at pixel 239.</span> The specification requires neither: on precision it says only that the weights keep
 the device's <code>subTexelPrecisionBits</code> of fraction (the box below). The filter by hand is floating point, rounded only
 when the picture is stored, and there a value on or near a half can go either way. At 256 by 256 that is nearly every
 pixel: more than half a texel from the edges, the exact red at pixel x is x + 0.5. So the checks, whose colours were
@@ -346,18 +393,25 @@ maintainer's copy). On the course's GPU:</p><pre><code>== is the GPU's filtered 
   250 x 250: largest 0.561 of a level
   171 x 171: largest 0.561 of a level</code></pre><p>The sampler's value is a whole level already; the value by hand is up to half a level from one. So before storing,
 the two are up to half a level apart at 256 by 256 (the 0.502 is a half, to the measurement's step of 1/255 of a
-level). What each filter made of the 57,344 red values from pixel 16 to 239, each exactly halfway between two levels:</p><pre><code>== 256 x 256, red in columns 16 to 239 (exact value x + 0.5): the value by hand before it is stored, against what is stored
+level). What each filter made of the 57,344 red values from pixel 16 to 239, each exactly halfway between two levels:</p><div class="os-windows"><pre><code>== 256 x 256, red in columns 16 to 239 (exact value x + 0.5): the value by hand before it is stored, against what is stored
   above the half, x even, by hand stored x+1, GPU stored x+1: 20960
   above the half, x odd, by hand stored x+1, GPU stored x+1: 17152
   below the half, x even, by hand stored x+0, GPU stored x+1: 48
   below the half, x odd, by hand stored x+0, GPU stored x+1: 16
   exactly the half, x even, by hand stored x+0, GPU stored x+1: 7664
   exactly the half, x odd, by hand stored x+1, GPU stored x+1: 11504
-  red differs at 7728 of 57344</code></pre><p>The sampler made every one x + 1. The filter by hand landed exactly on the half at 19,168 of them, a hair above it
+  red differs at 7728 of 57344</code></pre></div><div class="os-linux"><pre><code>== 256 x 256, red in columns 16 to 239 (exact value x + 0.5): the value by hand before it is stored, against what is stored
+  above the half, x even, by hand stored x+1, GPU stored x+0: 20960
+  above the half, x odd, by hand stored x+1, GPU stored x+1: 17152
+  below the half, x even, by hand stored x+0, GPU stored x+0: 48
+  below the half, x odd, by hand stored x+0, GPU stored x+1: 16
+  exactly the half, x even, by hand stored x+0, GPU stored x+0: 7664
+  exactly the half, x odd, by hand stored x+1, GPU stored x+1: 11504
+  red differs at 20976 of 57344</code></pre></div><p><span class="os-windows">The sampler made every one x + 1.</span><span class="os-linux">The sampler took every one to the even level of the two: x where x is even, x + 1 where it is odd.</span> The filter by hand landed exactly on the half at 19,168 of them, a hair above it
 at 38,112, and a hair below at 64. Stored in 8 bits, a hair above became x + 1 and a hair below x. On the course's
 GPU, a value exactly on the half went to the even level of the two (16.5 to 16, 17.5 to 18). Vulkan allows that: a
 value between two levels may be stored as either, and "Implementations should round to nearest". So red differs at
-7,728 pixels: the 7,664 exact halves with an even x, and the 64 below. The rest of the 14,239 pixels that differ do
+<span class="os-windows">7,728 pixels: the 7,664 exact halves with an even x, and the 64 below. The rest of the 14,239 pixels</span><span class="os-linux">20,976 pixels: the 20,960 a hair above with an even x, and 16 a hair below with an odd x. On the exact halves the two agree. The rest of the 35,461 pixels</span> that differ do
 so in green, which is blended the same way down the rows (blue is 96 in every texel, so no blend can move it).</p>
 <p>At 250 and 171 pixels the two values are up to 0.561 of a level apart before storing: 0.06 more than rounding to a
 whole level explains. The specification says of the weights only that "the number of fraction bits retained is
@@ -384,14 +438,18 @@ texture with sharper steps (black beside white differ by 255). None of that can 
 <h3><span class="num">Step 6</span>The half texel, missed</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The usual mistake in a filter by hand is to work from u, not u − 0.5. Against the filter of the course's GPU:</p>
-<pre><code>== the same by hand without the half-texel shift (p = uv * size), against the GPU, 256 x 256
+<div class="os-windows"><pre><code>== the same by hand without the half-texel shift (p = uv * size), against the GPU, 256 x 256
   65212 of 65536 pixels differ, by at most 16; red along row 100:
   x            16   48   80  112
   GPU          17   49   81  113
-  no shift     32   64   96  129</code></pre>
+  no shift     32   64   96  129</code></pre></div><div class="os-linux"><pre><code>== the same by hand without the half-texel shift (p = uv * size), against the GPU, 256 x 256
+  65212 of 65536 pixels differ, by at most 17; red along row 100:
+  x            16   48   80  112
+  GPU          16   48   80  112
+  no shift     32   64   96  129</code></pre></div>
 <figure class="render"><img src="images/28-noshift.png" width="256" height="256" alt="The filter by hand without the half texel, 256 by 256."><figcaption>The filter by hand without the half texel, 256 by 256.</figcaption></figure>
 <p>Every pixel shows the colour from 16 pixels, half a texel, further on: away from the edges every colour is 16 levels
-too high, 15 or 16 once stored. Seen alone, the picture looks fine: smooth, the right colours in the right order. That
+too high, <span class="os-windows">15 or 16</span><span class="os-linux">up to 17</span> once stored. Seen alone, the picture looks fine: smooth, the right colours in the right order. That
 is what makes it a bug that ships. It shows only beside something drawn right, such as a line in a texture that should
 meet a line in the geometry, and is half a texel off instead.</p>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Magnified and minified</a><button type="button" data-step="step-6">Mark this step done</button></div>
@@ -816,7 +874,7 @@ colour = (1 − α)(1 − β) T(i0, j0)  +  α (1 − β) T(i1, j0)
 <div class="practice frg-question" data-answer="0.6406" data-tol="0.005"><div class="practice-q"><p><strong>The weight across, inside the image.</strong> At pixel (100, 100) on <code>texels.png</code>, what is α, the weight of the second
 column?</p></div><details><summary>A hint, then the worked answer</summary><div class="frg-hint"><p>p = s × 8 − 0.5, with s = 100.5 / 256. Then α is p less its floor.</p></div><div class="frg-full"><p>s × 8 = 100.5 / 32 = 3.140625; less 0.5, p = 2.640625. The columns are i0 = 2 and i1 = 3, and α = 0.640625: column 3
 gets 0.64 of the blend, column 2 the rest. Red is 80 × (1 − 0.640625) + 112 × 0.640625 = 100.5. The filter of the
-course's GPU makes that 101 (Step 5: it rounds a half up). That is the check "Inside the image, both channels are
+course's GPU makes that <span class="os-windows">101 (Step 5: it rounds a half up)</span><span class="os-linux">100 (Step 5: it rounds a half to the even level)</span>. That is the check "Inside the image, both channels are
 blended", rgb(101, 101, 96), within 1. Stored from your shader, 100.5 may come out 100 or 101.
 Without the half, α = 0.140625, between columns 3 and 4 instead, and red 116.5. Taken the wrong way round,
 1 − α = 0.359, and red 91.5.</p></div></details></div>

@@ -53,6 +53,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 36 · Part 2 · Chapter 2 · Session 6</span></div>
 <div class="eyebrow">Part 2 · Chapter 2 · Engine</div>
 <h1><span class="emoji">🔁</span>Engine: The swapchain</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 35, about ten minutes. A colleague's ball gets brighter all over as it gets shinier: before you
 open a hint, say which part of the BRDF the factor (s + 8) / (8π) was worked out for.</p>
@@ -60,7 +61,7 @@ open a hint, say which part of the BRDF the factor (s + 8) / (8π) was worked ou
 <p>A colleague's ball shader, <code>ball.frag</code>, is Lesson 35's model with one change: "The normalisation keeps the material's
 energy right, so it goes on the whole material." Since then, making the ball shinier makes all of it brighter, not
 only its highlight: at a shininess of 32 the factor is 1.59, and the dull side of the ball is 1.59 times as bright as
-before. The checks draw Lesson 35's sphere and expect, at three pixels, what the lesson's model gives. Fix <code>ball.frag</code>.</p><pre><code>Fixit 35a - Shinier makes the whole ball brighter
+before. The checks draw Lesson 35's sphere and expect, at three pixels, what the lesson's model gives. Fix <code>ball.frag</code>.</p><div class="os-windows"><pre><code>Fixit 35a - Shinier makes the whole ball brighter
 
 [1/2] checking ball.frag with shadertool
 
@@ -113,7 +114,59 @@ Lesson 35 · Shinier makes the whole ball brighter
   The picture the checks read: fixit\35a-shinier-makes-the-whole-ball-brighter\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>All three checks fail. The pixel of diffuse light alone is too bright; the two highlight pixels fail only because the
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 35a - Shinier makes the whole ball brighter
+
+[1/2] checking ball.frag with shadertool
+
+
+Lesson 35 · Shinier makes the whole ball brighter
+
+<span class="failed">  FAILED   The highlight carries the normalised energy</span>
+           pixel (172, 105) is rgb(235, 198, 188), expected rgb(204, 181,
+           175) within 8
+
+           Why this matters
+             At the top of the highlight. With the lobe's factor on the diffuse
+             part too, the diffuse light under the highlight is 1.59 times too
+             bright, and this pixel is 31 brighter in its channel furthest off.
+
+           Hint
+             The highlight itself is right: what else adds to this pixel?
+
+<span class="failed">  FAILED   The highlight fades with the light's cosine</span>
+           pixel (159, 108) is rgb(89, 65, 59), expected rgb(69, 54, 50)
+           within 8
+
+           Why this matters
+             Where the light falls at a slant. The highlight here is right; the
+             diffuse light under it, times the factor, makes this pixel 20
+             brighter in its channel furthest off.
+
+           Hint
+             Look at the diffuse part alone first: the next check.
+
+<span class="failed">  FAILED   The diffuse part is albedo over pi</span>
+           pixel (185, 125) is rgb(96, 54, 43), expected rgb(61, 35, 28)
+           within 8
+
+           Why this matters
+             Away from the highlight: Lambert's BRDF is kAlbedo / kPi, which
+             already sends back exactly the albedo (Lesson 35, Step 2). Times
+             the factor (s + 8) / (8 pi), 1.59 at s = 32, it sends back 1.59
+             times the albedo: 35 brighter here.
+
+           Hint
+             Lesson 35, Step 2: what does Lambert's BRDF send back, summed over
+             the hemisphere, before anything multiplies it?
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/35a-shinier-makes-the-whole-ball-brighter/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>All three checks fail. The pixel of diffuse light alone is too bright; the two highlight pixels fail only because the
 diffuse light under them is too bright too: the highlight itself is as the lesson's.</p><p>Run it from the course folder: <code>FixIt.bat 35a</code>. The code is in <code>fixit/35a-shinier-makes-the-whole-ball-brighter</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 35, Step 2: Lambert's BRDF, kAlbedo / kPi, sends back exactly the albedo already. What would multiplying it by
 1.59 make it send back?</p></details><details><summary>Hint 2: what it means</summary><p>(s + 8) / (8 pi) is there because the Blinn-Phong lobe, as it is, sends back less light the larger s is (Lesson 35,
 Step 3): it makes the lobe send back about 1. The diffuse part has no s, and sends back the albedo whatever the
@@ -210,19 +263,22 @@ images too, but not the program's own: they belong to a <em>swapchain</em>, and 
 <p><code>vkAcquireNextImageKHR</code> borrows an image: it returns the image's index, a number from 0. <code>vkQueueSubmit2</code> runs the
 frame's commands, which draw into that image. <code>vkQueuePresentKHR</code> hands the image back, to be shown. The swapchain
 owns several images, so the program can draw into one while another is on the screen.</p>
-<p><strong>One loop, by numbers.</strong> Eight frames of the swapchain you will write, on the course's GPU, in a 320 x 240 window.
+<p><strong>One loop, by numbers.</strong> Eight frames of the swapchain you will write, on the course's GPU, in <span class="os-windows">a 320 x 240 window</span><span class="os-linux">a surface with no window (Step 2)</span>.
 For each frame, the <em>frame slot</em> (Step 4) and the image the acquire returned:</p>
-<pre><code>== 8 frames with depth, the engine's barriers; 3 images, VK_FORMAT_D32_SFLOAT
+<div class="os-windows"><pre><code>== 8 frames with depth, the engine's barriers; 3 images, VK_FORMAT_D32_SFLOAT
   (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
   EndFrame succeeded every time
-  validation: nothing</code></pre>
-<p>The swapchain had 3 images, and every acquire returned image 0. Which image an acquire returns is the presentation
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== 8 frames with depth, the engine's barriers; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,1) (0,0) (1,2) (0,0) (1,1) (0,0) (1,3) 
+  EndFrame succeeded every time
+  validation: nothing</code></pre></div>
+<p>The swapchain had <span class="os-windows">3 images, and every acquire returned image 0</span><span class="os-linux">4 images, and the acquires returned them in no fixed order</span>. Which image an acquire returns is the presentation
 engine's choice, not the program's.</p>
 <p>Every <a href="renders/36/make.out"><code>renders/make.out</code></a> block on this page comes from the maintainer's measuring program. It is not shipped: it
 writes the frame loop of Steps 16 and 17 by hand. Built against the reference engine, it ran on Mesa's lavapipe on
-Windows 11 (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a GPU in software). It used validation layer 1.4.357 and FRG's own
+<span class="os-windows">Windows 11 (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a GPU in software). It used validation layer 1.4.357</span><span class="os-linux">Linux (<code>llvmpipe (LLVM 23.1.7, 256 bits)</code>, a GPU in software). It used validation layer 1.4.370</span> and FRG's own
 messenger, which lets a reported call go on:</p>
-<pre><code>== the validation layer: VK_LAYER_KHRONOS_validation, version 1.4.357, syncval_shader_accesses_heuristic on, as the tests set it</code></pre>
+<div class="os-windows"><pre><code>== the validation layer: VK_LAYER_KHRONOS_validation, version 1.4.357, syncval_shader_accesses_heuristic on, as the tests set it</code></pre></div><div class="os-linux"><pre><code>== the validation layer: VK_LAYER_KHRONOS_validation, version 1.4.370, syncval_shader_accesses_heuristic on, as the tests set it</code></pre></div>
 <div class="step-next"><a href="#step-2">Next: Step 2 · What the window offers</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
@@ -233,11 +289,14 @@ messenger, which lets a reported call go on:</p>
 window system needs. Vulkan reports all of that before the swapchain exists.</p>
 <p><strong>Where it sits.</strong> A window becomes a
 <dfn id="term-surface" data-forms="surface|surfaces" data-def="The window as Vulkan sees it: what a swapchain presents to. It belongs to the instance, and the platform makes it.">surface</dfn>
-through a platform call: <code>vkCreateWin32SurfaceKHR</code>, given the window's handle. The surface belongs to the instance;
+through a platform call: <code>vkCreateWin32SurfaceKHR</code>, given the window's handle<span class="os-linux">, on Windows; <code>vkCreateWaylandSurfaceKHR</code> or <code>vkCreateXcbSurfaceKHR</code> on Linux</span>. The surface belongs to the instance;
 <code>vkGetPhysicalDeviceSurfaceCapabilitiesKHR</code> and two more calls ask a GPU what it can do with it.</p>
-<p><strong>One window, by numbers.</strong> The tests open a window of 320 x 240 pixels, border and title bar included. Its surface,
-on the course's GPU:</p>
-<pre><code>== the surface of a 320 x 240 window (VK_KHR_win32_surface), inside it 304 x 201, on llvmpipe (LLVM 21.1.7, 256 bits)
+<div class="os-linux"><div class="box"><span class="box-title">A surface with no window</span><p>On Windows the tests of this lesson open a small window. On Linux they make a surface that belongs to no window, with
+<code>VK_EXT_headless_surface</code>: it runs the same code on Wayland, on X11 and on a machine with no screen. What you write is the
+same, and your apps do open a real window. But such a surface has no size, and that changes some answers on this page.
+Boxes like this one give them.</p></div></div>
+<p><span class="os-windows"><strong>One window, by numbers.</strong> The tests open a window of 320 x 240 pixels, border and title bar included. Its surface, on the course's GPU:</span><span class="os-linux"><strong>One surface, by numbers.</strong> The headless surface the tests make, on the course's GPU:</span></p>
+<div class="os-windows"><pre><code>== the surface of a 320 x 240 window (VK_KHR_win32_surface), inside it 304 x 201, on llvmpipe (LLVM 21.1.7, 256 bits)
   minImageCount 1, maxImageCount 0
   currentExtent 304 x 201
   minImageExtent 1 x 1, maxImageExtent 16384 x 16384
@@ -245,7 +304,24 @@ on the course's GPU:</p>
   2 formats, in the order the surface lists them:
     VK_FORMAT_B8G8R8A8_SRGB, SRGB_NONLINEAR
     VK_FORMAT_B8G8R8A8_UNORM, SRGB_NONLINEAR
-  1 present modes, in that order: FIFO</code></pre>
+  1 present modes, in that order: FIFO</code></pre></div><div class="os-linux"><pre><code>== a headless surface (VK_EXT_headless_surface), on llvmpipe (LLVM 23.1.7, 256 bits)
+  minImageCount 4, maxImageCount 0
+  currentExtent 4294967295 x 4294967295
+  minImageExtent 1 x 1, maxImageExtent 16384 x 16384
+  supportedUsageFlags 0x8009f, supportedCompositeAlpha 0x3, currentTransform 0x1
+  4 formats, in the order the surface lists them:
+    VK_FORMAT_R8G8B8A8_UNORM, SRGB_NONLINEAR
+    VK_FORMAT_B8G8R8A8_UNORM, SRGB_NONLINEAR
+    VK_FORMAT_R8G8B8A8_SRGB, SRGB_NONLINEAR
+    VK_FORMAT_B8G8R8A8_SRGB, SRGB_NONLINEAR
+  2 present modes, in that order: MAILBOX FIFO</code></pre></div>
+<div class="os-linux"><div class="box"><span class="box-title">How it reads</span><ul>
+<li><code>currentExtent</code> is 4294967295 twice, the special value 0xFFFFFFFF: the surface has no size, and takes the
+  swapchain's. The swapchain must choose one between the two limits. A Wayland window answers the same way.</li>
+<li><code>minImageCount</code> is 4, not 1. <code>supportedCompositeAlpha</code> 0x3 lacks POST_MULTIPLIED.</li>
+<li>There are four formats, and two present modes: MAILBOX, then FIFO.</li>
+</ul></div></div>
+<p>The same table for <span class="os-windows">this</span><span class="os-linux">Windows' 320 x 240</span> window, field by field:</p>
 <table>
 <thead>
 <tr>
@@ -344,17 +420,22 @@ image replaces the one waiting. IMMEDIATE shows an image at once, even halfway t
 tear.</p>
 <p><strong>Two swapchains, by numbers.</strong> The swapchain asked for the default and for 160 x 120, then for what this window
 lacks:</p>
-<pre><code>== SetExtent(160, 120), SetFormat(VK_FORMAT_B8G8R8A8_UNORM), and 3 images (the default)
+<div class="os-windows"><pre><code>== SetExtent(160, 120), SetFormat(VK_FORMAT_B8G8R8A8_UNORM), and 3 images (the default)
   log: Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images
   validation: nothing
 == the same with VK_FORMAT_R16G16B16A16_SFLOAT, IMMEDIATE then MAILBOX, and 2 images
   log: Present mode VK_PRESENT_MODE_IMMEDIATE_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR
   log: Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB
   log: Swapchain created: 304 x 201, VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images
-  validation: nothing</code></pre>
-<p>The first got the format asked for, FIFO, 3 images, and the window's 304 x 201, not 160 x 120. The second asked for
-<code>R16G16B16A16_SFLOAT</code>, not offered, and got <code>B8G8R8A8_SRGB</code>, the <code>_SRGB</code> one; it asked for IMMEDIATE, then MAILBOX,
-and got FIFO. Each fallback is a warning in the log, not an error: the swapchain works, and the log says what it is.</p>
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== SetExtent(160, 120), SetFormat(VK_FORMAT_B8G8R8A8_UNORM), and 3 images (the default)
+  log: Swapchain created: 160 x 120, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 4 images
+  validation: nothing
+== the same with VK_FORMAT_R16G16B16A16_SFLOAT, IMMEDIATE then MAILBOX, and 2 images
+  log: Present mode VK_PRESENT_MODE_IMMEDIATE_KHR is not offered: using VK_PRESENT_MODE_MAILBOX_KHR
+  log: Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_R8G8B8A8_SRGB
+  log: Swapchain created: 160 x 120, VK_FORMAT_R8G8B8A8_SRGB, VK_PRESENT_MODE_MAILBOX_KHR, 4 images
+  validation: nothing</code></pre></div>
+<p><span class="os-windows">The first got the format asked for, FIFO, 3 images, and the window's 304 x 201, not 160 x 120. The second asked for <code>R16G16B16A16_SFLOAT</code>, not offered, and got <code>B8G8R8A8_SRGB</code>, the <code>_SRGB</code> one; it asked for IMMEDIATE, then MAILBOX, and got FIFO.</span><span class="os-linux">The first got the format asked for, FIFO, the 160 x 120 asked for, since the surface has no size of its own, and 4 images, the least it allows. The second asked for <code>R16G16B16A16_SFLOAT</code>, not offered, and got <code>R8G8B8A8_SRGB</code>, the first <code>_SRGB</code> one; it asked for IMMEDIATE, then MAILBOX, and got MAILBOX.</span> Each fallback is a warning in the log, not an error: the swapchain works, and the log says what it is.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Two semaphores and a fence: who owns which</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -400,17 +481,20 @@ from vkAcquireNextImageKHR and then waiting on its semaphore or fence guarantees
 operation that used the just-acquired image index has completed". So a semaphore kept per image is signalled again only
 after its image came back. A semaphore kept per slot is signalled again whenever the slot comes round, perhaps while a
 present still waits on it.</p>
-<p><strong>Twelve frames, by numbers.</strong> The same loop written by hand, two slots, 3 images, once with the render-finished
+<p><strong>Twelve frames, by numbers.</strong> The same loop written by hand, two slots, <span class="os-windows">3</span><span class="os-linux">4</span> images, once with the render-finished
 semaphore per slot and once per image:</p>
-<pre><code>== 12 frames by hand, 2 slots, 3 images, a render-finished semaphore per slot
+<div class="os-windows"><pre><code>== 12 frames by hand, 2 slots, 3 images, a render-finished semaphore per slot
   images acquired: 0 0 0 0 0 0 0 0 0 0 0 0 
   validation: nothing
 == 12 frames by hand, 2 slots, 3 images, a render-finished semaphore per image
   images acquired: 0 0 0 0 0 0 0 0 0 0 0 0 
-  validation: nothing</code></pre>
-<p>Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be
-told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands
-images back in its own order, it keeps a present from losing its semaphore. Lesson 37 works out frame by frame when a
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== 12 frames by hand, 2 slots, 4 images, a render-finished semaphore per slot
+  images acquired: 0 1 0 2 0 1 0 3 0 1 0 2 
+  validation: VUID-vkQueueSubmit2-semaphore-03868, in vkQueueSubmit2(), 2 times
+== 12 frames by hand, 2 slots, 4 images, a render-finished semaphore per image
+  images acquired: 0 1 0 2 0 1 0 3 0 1 0 2 
+  validation: nothing</code></pre></div>
+<p><span class="os-windows">Every acquire returned image 0 in both runs, and layer 1.4.357 reported nothing for either: the two ways cannot be told apart here. The rule comes from the guide, not from this run. On a screen where the presentation engine hands images back in its own order, it keeps a present from losing its semaphore.</span><span class="os-linux">The acquires came back out of order, and the two ways differ. With a semaphore per slot, layer 1.4.370 reported <code>VUID-vkQueueSubmit2-semaphore-03868</code> twice: a submit signals a semaphore that is still signalled, because an earlier present waits on it. With one per image, nothing. On Windows every acquire returned image 0, and no run showed the mistake.</span> Lesson 37 works out frame by frame when a
 per-slot semaphore is reused too early.</p>
 <p>One more order, inside a frame's start: wait on the slot's fence, acquire, and only then reset the fence. An acquire
 can fail (Step 8); with the fence already reset, no submit follows to signal it, and the next wait on that slot never
@@ -469,7 +553,7 @@ Lesson 26's table (Step 3) names no source stage for <code>UNDEFINED</code>, and
 can run before the semaphore's wait.</p>
 <p><strong>One frame, by numbers.</strong> The swapchain built with that barrier's source half NONE, synchronization validation on
 (the layer's words, up to its hint):</p>
-<pre><code>== 1 frame with depth, colour barrier's source half NONE; 3 images, VK_FORMAT_D32_SFLOAT
+<div class="os-windows"><pre><code>== 1 frame with depth, colour barrier's source half NONE; 3 images, VK_FORMAT_D32_SFLOAT
   (frame slot, image) of each: (0,0) 
   EndFrame returned ValidationFailed, from vkQueueSubmit2
   validation: SYNC-HAZARD-WRITE-AFTER-READ, in vkQueueSubmit2()
@@ -477,8 +561,17 @@ can run before the semaphore's wait.</p>
     submitted on the current VkQueue 0x1a3d63cbcc0) writes to VkImage 0x50000000005, which was
     previously accessed by vkAcquireNextImageKHR. The current synchronization defines the destination
     stage mask as VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, but layout transition does not
-    synchronize with these stages.</code></pre>
-<p>(The <code>0x...</code> numbers are handles, and yours will differ.) The barrier "writes to VkImage": a layout change is a
+    synchronize with these stages.</code></pre></div><div class="os-linux"><pre><code>== 1 frame with depth, colour barrier's source half NONE; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) 
+  EndFrame returned ValidationFailed, from vkQueueSubmit2
+  validation: SYNC-HAZARD-WRITE-AFTER-READ, in vkQueueSubmit2()
+    pSubmits[0].pCommandBufferInfos[0] WRITE_AFTER_READ hazard detected. vkCmdPipelineBarrier2 (from
+    VkCommandBuffer 0x56460f620ca0 submitted on the current VkQueue 0x56460f5f9668) performs image
+    layout transition on the VkImage 0x50000000005, which was previously accessed by
+    vkAcquireNextImageKHR. The current synchronization defines the destination stage mask as
+    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, but layout transition does not synchronize with
+    these stages.</code></pre></div>
+<p>(The <code>0x...</code> numbers are handles, and yours will differ.) The barrier <span class="os-windows">"writes to VkImage"</span><span class="os-linux">"performs image layout transition on the VkImage"</span>: a layout change is a
 write. The image "was previously accessed by vkAcquireNextImageKHR": the presentation engine's read. The submit waits
 at COLOR_ATTACHMENT_OUTPUT, "but layout transition does not synchronize with these stages". With
 COLOR_ATTACHMENT_OUTPUT in the barrier's source half, it does: the swapchain's own barriers ran the eight frames of
@@ -486,7 +579,7 @@ Step 1 with nothing reported.</p>
 <p>The run stops at that first frame. The submit was made, but the layer reported an error during it, so <code>FRG_CHECK</code>
 (Lesson 10) turned it into <code>Error{ValidationFailed}</code>, and <code>EndFrame</code> returned before presenting. An image never
 presented is never handed back. The same program, going on after each failure:</p>
-<pre><code>== colour barrier's source half NONE, going on after each failure; 3 images
+<div class="os-windows"><pre><code>== colour barrier's source half NONE, going on after each failure; 3 images
   frame 0: BeginFrame ... returned slot 0, image 0; EndFrame: ValidationFailed
     layer: SYNC-HAZARD-WRITE-AFTER-READ
   frame 1: BeginFrame ... returned slot 0, image 1; EndFrame: ValidationFailed
@@ -494,16 +587,25 @@ presented is never handed back. The same program, going on after each failure:</
   frame 2: BeginFrame ... returned slot 0, image 2; EndFrame: ValidationFailed
     layer: SYNC-HAZARD-WRITE-AFTER-READ
   frame 3: BeginFrame ...
-  (the program crashed there: SIGSEGV - Segmentation violation signal, as the test runner reports it)</code></pre>
+  (the program crashed there: SIGSEGV - Segmentation violation signal, as the test runner reports it)</code></pre></div><div class="os-linux"><pre><code>== colour barrier's source half NONE, going on after each failure; 4 images
+  frame 0: BeginFrame ... returned slot 0, image 0; EndFrame: ValidationFailed
+    layer: SYNC-HAZARD-WRITE-AFTER-READ
+  frame 1: BeginFrame ... returned slot 0, image 1; EndFrame: ValidationFailed
+    layer: VUID-vkAcquireNextImageKHR-surface-07783, SYNC-HAZARD-WRITE-AFTER-READ
+    the specification, as the layer quotes it:
+      If forward progress cannot be guaranteed for the surface used to create the
+      swapchain member of pAcquireInfo, timeout must not be UINT64_MAX
+  frame 2: BeginFrame ... returned slot 0, image 2; EndFrame: ValidationFailed
+    layer: VUID-vkAcquireNextImageKHR-surface-07783, SYNC-HAZARD-WRITE-AFTER-READ
+  frame 3: BeginFrame ... returned slot 0, image 3; EndFrame: ValidationFailed
+    layer: VUID-vkAcquireNextImageKHR-surface-07783, SYNC-HAZARD-WRITE-AFTER-READ
+  frame 4: BeginFrame ...
+  (nothing more: make.py stopped the program after 60 s)</code></pre></div>
 <p>Each failed frame returned before its slot moved on, so every frame used slot 0. It returned before its present too,
-so its image stayed with the program, and the next acquire handed out another: 0, 1, 2. At frame 3 the program held
-all three. In the specification (1.4.357, the window system chapter), S counts the swapchain's images and M is the
+so its image stayed with the program, and the next acquire handed out another: <span class="os-windows">0, 1, 2. At frame 3 the program held all three</span><span class="os-linux">0, 1, 2, 3. At frame 4 the program held all four</span>. In the specification (1.4.357, the window system chapter), S counts the swapchain's images and M is the
 surface's <code>minImageCount</code>. <code>vkAcquireNextImageKHR</code> "should not be called if the number of images that the
 application has currently acquired is greater than S-M", and "Acquiring too many images at once may block
-indefinitely". Here S-M is 3 - 1 = 2. The layer reported that acquire,
-<code>VUID-vkAcquireNextImageKHR-surface-07783</code>: "Application has already
-previously acquired 3 images from swapchain" (the last line of <a href="renders/36/make.messages.txt"><code>renders/make.messages.txt</code></a>, the layer's whole
-messages). This driver did not block: the program crashed inside that fourth <code>BeginFrame</code>.</p>
+indefinitely". Here S-M is <span class="os-windows">3 - 1 = 2. The layer reported that acquire, <code>VUID-vkAcquireNextImageKHR-surface-07783</code>: "Application has already previously acquired 3 images from swapchain" (the last line of <a href="renders/36/make.messages.txt"><code>renders/make.messages.txt</code></a>, the layer's whole messages). This driver did not block: the program crashed inside that fourth <code>BeginFrame</code>.</span><span class="os-linux">4 - 4 = 0, so the layer reported every acquire after the first, <code>VUID-vkAcquireNextImageKHR-surface-07783</code>. The fifth, with no image left, never returned: the program stood still for 60 seconds, until the measuring script stopped it. (On Windows, with 3 images, the driver did not block: the fourth <code>BeginFrame</code> crashed.)</span></p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · The depth image, shared by every frame</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
 
@@ -537,7 +639,7 @@ at once, so frame 1 is recorded and submitted while frame 0 may still be writing
 Here frame 0 does. So the barrier names frame 0's writes in its source half, by hand: EARLY_ and LATE_FRAGMENT_TESTS,
 where depth is written (the store at the end of rendering is at the late one), and <code>DEPTH_STENCIL_ATTACHMENT_WRITE</code>.</p>
 <p><strong>Two frames, by numbers.</strong> The depth barrier with its source half NONE:</p>
-<pre><code>== 2 frames with depth, depth barrier's source half NONE; 3 images, VK_FORMAT_D32_SFLOAT
+<div class="os-windows"><pre><code>== 2 frames with depth, depth barrier's source half NONE; 3 images, VK_FORMAT_D32_SFLOAT
   (frame slot, image) of each: (0,0) (1,0) 
   EndFrame returned ValidationFailed, from vkQueueSubmit2
   validation: SYNC-HAZARD-WRITE-AFTER-WRITE, in vkQueueSubmit2()
@@ -546,7 +648,17 @@ where depth is written (the store at the end of rendering is at the late one), a
     previously written at the end of the render pass instance (vkCmdEndRendering) by the attachment
     storeOp (from VkCommandBuffer 0x20f683740b0 submitted on VkQueue 0x20f6833a7a0). No sufficient
     synchronization is present to ensure that a layout transition does not conflict with a prior write
-    (VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT.</code></pre>
+    (VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT.</code></pre></div><div class="os-linux"><pre><code>== 2 frames with depth, depth barrier's source half NONE; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,1) 
+  EndFrame returned ValidationFailed, from vkQueueSubmit2
+  validation: SYNC-HAZARD-WRITE-AFTER-WRITE, in vkQueueSubmit2()
+    pSubmits[0].pCommandBufferInfos[0] WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier2 (from
+    VkCommandBuffer 0x55caaded33e0 submitted on the current VkQueue 0x55caadea7628) performs image
+    layout transition on the VkImage 0x110000000011, which was previously written at the end of the
+    render pass instance (vkCmdEndRendering) by the attachment storeOp (from VkCommandBuffer
+    0x55caadeceaa0 submitted on VkQueue 0x55caadea7628). No sufficient synchronization is present to
+    ensure that a layout transition does not conflict with a prior write
+    (VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) at VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT.</code></pre></div>
 <p>Frame 0 passed. Frame 1's layout change was found writing after frame 0's depth store, "at the end of the render pass
 instance ... by the attachment storeOp", with nothing ordering the two. The colour image needs no such thing: each
 frame's colour barrier already waits for the presentation engine, which had the image last.</p>
@@ -615,10 +727,13 @@ same for a render pass. With the semaphore signalled at ALL_COMMANDS, the depend
 be omitted". Then the render pass's implicit dependency, whose destination stage is NONE, applies.</p>
 <p><strong>Eight frames, by numbers.</strong> The swapchain built with that row's destination stage NONE, synchronization validation
 on:</p>
-<pre><code>== 8 frames with depth, present barrier's destination NONE; 3 images, VK_FORMAT_D32_SFLOAT
+<div class="os-windows"><pre><code>== 8 frames with depth, present barrier's destination NONE; 3 images, VK_FORMAT_D32_SFLOAT
   (frame slot, image) of each: (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) (0,0) (1,0) 
   EndFrame succeeded every time
-  validation: nothing</code></pre>
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== 8 frames with depth, present barrier's destination NONE; 4 images, VK_FORMAT_D32_SFLOAT
+  (frame slot, image) of each: (0,0) (1,1) (0,0) (1,2) (0,0) (1,1) (0,0) (1,3) 
+  EndFrame succeeded every time
+  validation: nothing</code></pre></div>
 <p>Nothing reported, and <code>EndFrame</code> succeeded every time: what the specification allows with the signal at ALL_COMMANDS,
 though a layer's silence is not the proof; the text above is. One more
 thing <code>EndFrame</code> shows: it reads the present's <code>VkResult</code> itself, without <code>FRG_CHECK</code> (Step 17 says why), so a message
@@ -677,10 +792,12 @@ the driver may reuse what it can, and destroys the old one. Passing it is also r
 VK_NULL_HANDLE, and the native window referred to by pCreateInfo-&gt;surface is already associated with a Vulkan
 swapchain, VK_ERROR_NATIVE_WINDOW_IN_USE_KHR must be returned". The frame slots are kept: they do not depend on the size.</p>
 <p><strong>One window, by numbers.</strong> After Step 1's eight frames, <code>Recreate</code> asked for 200 x 100:</p>
-<pre><code>== Recreate({200, 100}), then a frame: extent 304 x 201
+<div class="os-windows"><pre><code>== Recreate({200, 100}), then a frame: extent 304 x 201
   log: Swapchain recreated: 304 x 201, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 3 images
-  validation: nothing</code></pre>
-<p>The window decides the size, so the new swapchain is 304 x 201 again. Step 18 resizes the window and minimises it, on
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== Recreate({200, 100}), then a frame: extent 200 x 100
+  log: Swapchain recreated: 200 x 100, VK_FORMAT_B8G8R8A8_UNORM, VK_PRESENT_MODE_FIFO_KHR, 4 images
+  validation: nothing</code></pre></div>
+<p><span class="os-windows">The window decides the size, so the new swapchain is 304 x 201 again.</span><span class="os-linux">A surface with no size takes what it is given, so the new swapchain is 200 x 100. On Windows the window decides, and it stays 304 x 201.</span> Step 18 resizes the window and minimises it, on
 this machine. After the resize, a frame still began and ended with success: the acquire did not say out of date, and
 the present said neither out of date nor suboptimal. (<code>BeginFrame</code> takes a suboptimal acquire as success, so the trace
 cannot tell whether the acquire said that.) The specification allows a present that says neither. <code>VK_SUBOPTIMAL_KHR</code> "may be returned if an image became
@@ -749,8 +866,7 @@ write follows:</p>
 the private <code>Swapchain::Build</code> it shares with <code>Recreate</code>, the swapchain's deleter, and
 <code>Semaphore::Create(const Device&amp;, const SemaphoreDesc&amp;)</code>. Steps 14 and 15 write them.</p>
 <p>From Step 14 on, the GPU traces run as the surface tests do. <code>instance</code> is an <code>Instance</code> with validation layer 1.4.357
-and the two surface extensions (<code>VK_KHR_surface</code>, <code>VK_KHR_win32_surface</code>); <code>WindowSurface(instance)</code> opens a 320 x 240
-window and makes its surface with the platform's call; <code>window</code> is that window's handle. In Steps 15 to 19, <code>device</code>,
+and the two surface extensions (<code>VK_KHR_surface</code>, <span class="os-windows"><code>VK_KHR_win32_surface</code></span><span class="os-linux"><code>VK_EXT_headless_surface</code></span>); <code>WindowSurface(instance)</code> <span class="os-windows">opens a 320 x 240 window and makes its surface with the platform's call; <code>window</code> is that window's handle</span><span class="os-linux">makes the headless surface, and the sizes in the traces are those of Windows' 320 x 240 window: a headless surface gives the size asked for, 160 x 120</span>. In Steps 15 to 19, <code>device</code>,
 <code>allocator</code> and <code>surface</code> are a device that can present to it, Lesson 11's allocator, and the adopted surface. FRG's
 messenger lets a reported call go on, as in the surface tests, and each trace ends with no report unless it says one.</p>
 <div class="step-next"><a href="#step-10">Next: Step 10 · The choices</a><button type="button" data-step="step-9">Mark this step done</button></div>
@@ -1145,7 +1261,7 @@ an empty <code>std::string_view</code>. Further cases, on the same window:</p>
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never sets <code>formatFellBack</code>. What does Step 15's log then miss?</p><details><summary>The answer</summary><p>The warning "Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB" (Step 3's output). The test "A colour space of your own is honoured when the surface offers it" plans for a format the surface lacks, expects the flag, and fails (renders/mutations.out).</p></details></li><li><p>A version that returns a minimised window as <code>NotSupported</code>. Why is that wrong?</p><details><summary>The answer</summary><p><code>NotSupported</code> is final; a minimised window comes back. The render loop waits on <code>WindowMinimized</code> and tries again.</p></details></li><li><p>Why are the checks after the choices, not before?</p><details><summary>The answer</summary><p>The size, the transform and the alpha mode are known only once chosen: a 0 side is a fact about the chosen extent.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never sets <code>formatFellBack</code>. What does Step 15's log then miss?</p><details><summary>The answer</summary><p>The warning "Format VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using <span class="os-windows">VK_FORMAT_B8G8R8A8_SRGB</span><span class="os-linux">VK_FORMAT_R8G8B8A8_SRGB</span>" (Step 3's output). The test "A colour space of your own is honoured when the surface offers it" plans for a format the surface lacks, expects the flag, and fails (renders/mutations.out).</p></details></li><li><p>A version that returns a minimised window as <code>NotSupported</code>. Why is that wrong?</p><details><summary>The answer</summary><p><code>NotSupported</code> is final; a minimised window comes back. The render loop waits on <code>WindowMinimized</code> and tries again.</p></details></li><li><p>Why are the checks after the choices, not before?</p><details><summary>The answer</summary><p>The size, the transform and the alpha mode are known only once chosen: a 0 side is a fact about the chosen extent.</p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
 <li><code>formatFellBack</code> is true when the format or the colour space differs from those asked for; <code>presentModeFellBack</code>
@@ -1491,6 +1607,8 @@ is found; a minimised window is returned unlogged.</p>
 "Present mode VK_PRESENT_MODE_MAILBOX_KHR is not offered: using VK_PRESENT_MODE_FIFO_KHR" and "Format
 VK_FORMAT_R16G16B16A16_SFLOAT is not offered: using VK_FORMAT_B8G8R8A8_SRGB". Then "Swapchain created: 304 x 201,
 VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images" follows, and <code>DepthFormat()</code> is <code>VK_FORMAT_UNDEFINED</code>.</p>
+<div class="os-linux"><p>That log is a Windows window's. The headless surface offers MAILBOX (Step 2), so there only the format falls back, to
+<code>VK_FORMAT_R8G8B8A8_SRGB</code>, and there are 4 images, as for Step 3's second swapchain.</p></div>
 <p>The pieces, each from an earlier lesson:</p>
 <ul>
 <li><code>Image::Wrap</code> (<a href="26-images-and-layouts.html#step-20">Lesson 26, Step 20</a>) wraps each swapchain image with a view, and never destroys
@@ -1503,7 +1621,7 @@ VK_FORMAT_B8G8R8A8_SRGB, VK_PRESENT_MODE_FIFO_KHR, 2 images" follows, and <code>
 <li>An error a callee has logged is returned with a frame added (<code>Context</code>, <a href="10-error-handling.html#step-15">Lesson 10, Step 15</a>);
   one nothing has logged yet is logged here, at Error.</li>
 </ul>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why one <code>Build</code> for both <code>Create</code> and <code>Recreate</code>?</p><details><summary>The answer</summary><p>Both make the same things against the surface as it is at that moment; only the old swapchain differs (none, or the current one). Reading the surface afresh is what picks up a window's new size.</p></details></li><li><p>Asked for 3 images, a driver may make more. Which count goes in the Info line, and how many render-finished semaphores are made?</p><details><summary>The answer</summary><p>The count <code>vkGetSwapchainImagesKHR</code> gives, for both. Here Vulkan made the 3 asked for, so a count taken from the plan passes every test too (renders/mutations.out): checked only by reading it.</p></details></li><li><p>A version that wraps each image in <code>R8G8B8A8_UNORM</code>, whatever the swapchain's format. What does the layer say?</p><details><summary>The answer</summary><p><code>VUID-VkImageViewCreateInfo-image-12397</code>: a view's format differs from its image's, which was made without MUTABLE_FORMAT.</p></details></li><li><p>Why must the slots' fences be made signalled?</p><details><summary>The answer</summary><p><code>BeginFrame</code> waits on the slot's fence first, with no time limit. A fence nothing has signalled would never let the first frame start.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why one <code>Build</code> for both <code>Create</code> and <code>Recreate</code>?</p><details><summary>The answer</summary><p>Both make the same things against the surface as it is at that moment; only the old swapchain differs (none, or the current one). Reading the surface afresh is what picks up a window's new size.</p></details></li><li><p>Asked for 3 images, a driver may make more. Which count goes in the Info line, and how many render-finished semaphores are made?</p><details><summary>The answer</summary><p>The count <code>vkGetSwapchainImagesKHR</code> gives, for both. Here Vulkan made the <span class="os-windows">3 asked for, so a count</span><span class="os-linux">4 the plan raises the 3 to (Step 3), so a count</span> taken from the plan passes every test too (renders/mutations.out): checked only by reading it.</p></details></li><li><p>A version that wraps each image in <code>R8G8B8A8_UNORM</code>, whatever the swapchain's format. What does the layer say?</p><details><summary>The answer</summary><p><code>VUID-VkImageViewCreateInfo-image-12397</code>: a view's format differs from its image's, which was made without MUTABLE_FORMAT.</p></details></li><li><p>Why must the slots' fences be made signalled?</p><details><summary>The answer</summary><p><code>BeginFrame</code> waits on the slot's fence first, with no time limit. A fence nothing has signalled would never let the first frame start.</p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
 <li>What was made for the old swapchain (the images' views, the depth image, the render-finished semaphores) is let go
@@ -1842,13 +1960,14 @@ for (int i = 0; i &lt; 6; ++i)
 }
 // seen: (0, 0), (1, 0), (0, 0), (1, 0), (0, 0), (1, 0): the slots in turn; image 0 every time
 </code></pre>
+<div class="os-linux"><p>On Linux the slots are the same, and the images are not all 0: each acquire returns whichever image is free (Step 1).</p></div>
 <p><strong>The contract.</strong> Move the image to <code>PRESENT_SRC_KHR</code> and end the recording. Submit: wait on the slot's semaphore at
 COLOR_ATTACHMENT_OUTPUT, signal the image's at ALL_COMMANDS, and the slot's fence. Present, waiting on that same
 semaphore; then the next slot, whatever the present said.</p>
 <p><code>TransitionImage</code> (<a href="26-images-and-layouts.html#step-14">Lesson 26, Step 14</a>) records the move from <code>COLOR_ATTACHMENT_OPTIMAL</code>, as Lesson
 26's table has it (this lesson's Step 7 says why that stage). <code>Queue::Submit</code> (<a href="15-buffers-and-staging.html#step-16">Lesson 15, Step 16</a>) takes the <code>VkSubmitInfo2</code> and
-the fence. The slots took turns, 0 then 1; every acquire returned image 0, as in Step 1.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose slot never moves. What does <code>seen</code> hold?</p><details><summary>The answer</summary><p>Every frame on slot 0: the test that checks two frames in a row never share a slot fails.</p></details></li><li><p>A present that waits on nothing. What does the layer say?</p><details><summary>The answer</summary><p>The render-finished semaphore stays signalled, so the next submit signals it again: <code>VUID-vkQueueSubmit2-semaphore-03868</code>. Under synchronization validation the layer also reports <code>SYNC-HAZARD-PRESENT-AFTER-WRITE</code> at the present. The frame tests fail (renders/mutations.out).</p></details></li><li><p>The submit's wait at BOTTOM_OF_PIPE instead of COLOR_ATTACHMENT_OUTPUT. What does synchronization validation say?</p><details><summary>The answer</summary><p>Step 5's <code>SYNC-HAZARD-WRITE-AFTER-READ</code>: the colour barrier, whose source half is COLOR_ATTACHMENT_OUTPUT, is no longer after the wait.</p></details></li><li><p>A version that signals the render-finished semaphore of the slot, not of the image. Which test notices?</p><details><summary>The answer</summary><p>None here: the tests cannot see which semaphore a frame signals (Step 4). Checked only by reading it.</p></details></li></ol></div>
+the fence. The slots took turns, 0 then 1<span class="os-windows">; every acquire returned image 0, as in Step 1</span>.</p>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version whose slot never moves. What does <code>seen</code> hold?</p><details><summary>The answer</summary><p>Every frame on slot 0: the test that checks two frames in a row never share a slot fails.</p></details></li><li><p>A present that waits on nothing. What does the layer say?</p><details><summary>The answer</summary><p>The render-finished semaphore stays signalled, so the next submit signals it again: <code>VUID-vkQueueSubmit2-semaphore-03868</code>. Under synchronization validation the layer also reports <code>SYNC-HAZARD-PRESENT-AFTER-WRITE</code> at the present. The frame tests fail (renders/mutations.out).</p></details></li><li><p>The submit's wait at BOTTOM_OF_PIPE instead of COLOR_ATTACHMENT_OUTPUT. What does synchronization validation say?</p><details><summary>The answer</summary><p>Step 5's <code>SYNC-HAZARD-WRITE-AFTER-READ</code>: the colour barrier, whose source half is COLOR_ATTACHMENT_OUTPUT, is no longer after the wait.</p></details></li><li><p>A version that signals the render-finished semaphore of the slot, not of the image. Which test notices?</p><details><summary>The answer</summary><p><span class="os-windows">None here: the tests cannot see which semaphore a frame signals (Step 4). Checked only by reading it.</span><span class="os-linux">Three here (renders/mutations.out): "Frames are acquired, drawn and presented - and the image holds what was drawn", "Each frame in flight uses its own command buffer, in turn" and "The frame's barriers wait for the presentation engine and for the frame before". Step 4 shows the layer's report. On Windows, where every acquire returned image 0, all the tests pass.</span></p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
 <li>Without the move to <code>PRESENT_SRC_KHR</code>, the layer reports <code>VUID-VkPresentInfoKHR-pImageIndices-01430</code> at the present.</li>
@@ -1935,12 +2054,14 @@ ShowWindow(window, SW_MINIMIZE);
 Result&lt;void&gt; gone = sc.Recreate({96u, 72u});
     // WindowMinimized: &quot;the window is minimised (0 x 0): wait until it has a size&quot;
 </code></pre>
+<div class="os-linux"><p>The two calls that change the window are Windows' own, and this trace is Windows' run. On Linux the first <code>Recreate</code> gives
+96 x 72, the size asked for. A Wayland surface never reports a size (Step 2), so a minimised window is not 0 x 0 there.</p></div>
 <p><strong>The contract.</strong> Wait for the device to go idle, its error returned; then return <code>Build(newExtent, the current
 swapchain)</code>, <code>WindowMinimized</code> included. The frame slots stay.</p>
 <p><code>Device::WaitIdle</code> (<a href="10-error-handling.html#step-34">Lesson 10, Step 34</a>) returns once the device has run everything it was
 given. The test's own run (three frames, <code>Recreate(96 x 72)</code>, three frames) with the reference engine as it is, then
 with its wait taken out:</p>
-<pre><code>== the validation layer: 1.4.357, as the loader here finds it
+<div class="os-windows"><pre><code>== the validation layer: 1.4.357, as the loader here finds it
 == Recreate as it is: 3 frames, Recreate(96 x 72), 3 frames
   Recreate succeeded; extent 304 x 201; 6 of 6 frames succeeded
   validation: nothing
@@ -1948,11 +2069,20 @@ with its wait taken out:</p>
   Recreate succeeded; extent 304 x 201; 6 of 6 frames succeeded
   validation: VUID-vkDestroyImage-image-01000, in vkDestroyImage()
   validation: VUID-vkDestroySemaphore-semaphore-05149, in vkDestroySemaphore()
-  validation: VUID-vkDestroySwapchainKHR-swapchain-01282, in vkDestroySwapchainKHR()</code></pre>
+  validation: VUID-vkDestroySwapchainKHR-swapchain-01282, in vkDestroySwapchainKHR()</code></pre></div><div class="os-linux"><pre><code>== the validation layer: 1.4.370, as the loader here finds it
+== Recreate as it is: 3 frames, Recreate(96 x 72), 3 frames
+  Recreate succeeded; extent 96 x 72; 6 of 6 frames succeeded
+  validation: nothing
+== Recreate without its WaitIdle: 3 frames, Recreate(96 x 72), 3 frames
+  Recreate succeeded; extent 96 x 72; 6 of 6 frames succeeded
+  validation: VUID-vkDestroyImageView-imageView-01026, in vkDestroyImageView(), 2 times
+  validation: VUID-vkDestroyImage-image-01000, in vkDestroyImage()
+  validation: VUID-vkDestroySemaphore-semaphore-05149, in vkDestroySemaphore(), 2 times
+  validation: VUID-vkDestroySwapchainKHR-swapchain-01282, in vkDestroySwapchainKHR()</code></pre></div>
 <p>Without the wait, every call still succeeded (the program's own messenger, like FRG's, lets each call go on). The
-layer reported the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282)
+layer reported <span class="os-linux">two old image views (01026), </span>the old depth image (01000), the old semaphores (05149) and the old swapchain's images (01282)
 destroyed while work that uses them may still run.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why is waiting for the whole device "the usual way", and not a guaranteed one?</p><details><summary>The answer</summary><p>Idle is defined by fences, and a present signals none. The Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.</p></details></li><li><p>The test is called "Recreate gives a swapchain of the new size". What does it check of the size?</p><details><summary>The answer</summary><p>Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. A window keeps its own size, as the trace shows.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Why is waiting for the whole device "the usual way", and not a guaranteed one?</p><details><summary>The answer</summary><p>Idle is defined by fences, and a present signals none. The Vulkan guide says "In theory, this means vkDeviceWaitIdle can't guarantee that it's safe to delete swapchain resources", and "In practice, applications do this because there is no better alternative." The Deeper box below has the exact way.</p></details></li><li><p>The test is called "Recreate gives a swapchain of the new size". What does it check of the size?</p><details><summary>The answer</summary><p>Nothing: it recreates at 96 x 72 after three frames, and runs three more, watching the layer. <span class="os-windows">A window keeps its own size, as the trace shows.</span><span class="os-linux">On Windows a window keeps its own size, as the trace shows, and the test is the same on both systems.</span></p></details></li></ol></div>
 <p><strong>Also required.</strong> The handle to replace is <code>swapchain_.Get()</code>.</p>
 <p><strong>Write</strong> <code>Recreate</code>, in <code>Swapchain.cpp</code>.</p>
 <details><summary>Compare with mine</summary><p class="code-file"><code>src/Presentation/Swapchain.cpp</code></p><pre><code>Result&lt;void&gt; Swapchain::Recreate(VkExtent2D newExtent)
@@ -2035,7 +2165,7 @@ TestEngine.bat 36 upto
 <tr><td>The swapchain hands out its handle and its images, for code that acquires and presents itself</td><td>Step 19</td><td><code>Handle</code>, <code>Images</code></td></tr>
 </table>
 <p><strong>Done when</strong> all 25 pass, and <code>TestEngine.bat 36 upto</code> passes too. Eight need a GPU, and seven of those a surface:
-the tests open a small window of their own, and present to it; without <code>VK_KHR_win32_surface</code> they are skipped, and
+the tests <span class="os-windows">open a small window of their own</span><span class="os-linux">make a headless surface</span>, and present to it; without <span class="os-windows"><code>VK_KHR_win32_surface</code></span><span class="os-linux"><code>VK_EXT_headless_surface</code></span> they are skipped, and
 say so.</p>
 <p>DONE_WHEN_MUTATIONS</p>
 <div class="box"><span class="box-title">At work</span><p>A renderer's frame loop is this lesson's, with more in the frame: the same acquire, an image-available semaphore and a
@@ -2058,7 +2188,7 @@ itself, so a renderer using them changes <code>EndFrame</code>.</p></details>
 <details><summary>Why the default is 3 images and 2 frames in flight</summary><p>With FIFO, one image is on the screen and one waits for the next refresh; a third lets the program draw while both
 are taken, so the GPU does not wait for the screen. Two frames in flight let the CPU record frame k + 1 while the GPU
 draws frame k. A third would let the CPU run further ahead, and make what is shown one frame older still. The
-window here allows from 1 image, so the swapchain got the 3 it asked for.</p></details>
+<span class="os-windows">window here allows from 1 image, so the swapchain got the 3 it asked for.</span><span class="os-linux">headless surface here allows no fewer than 4 images, so the swapchain got 4. Windows' window allows from 1, and gave the 3 asked for.</span></p></details>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
 <ul>

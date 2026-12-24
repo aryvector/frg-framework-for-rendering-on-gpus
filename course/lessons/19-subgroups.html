@@ -44,6 +44,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 19 · Part 1 · Chapter 4 · Session 3</span></div>
 <div class="eyebrow">Part 1 · Chapter 4 · Shader</div>
 <h1><span class="emoji">🧮</span>Shader: Subgroup operations</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000005, -1073741819: an access violation</td><td>SIGSEGV, a segmentation fault: exit code 139 in a shell, -11 in a Python script</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 17, about ten minutes. A colleague's reader gets one shader's entry point right and another's
 wrong: before you run it, write out the words of the name "main" by hand.</p>
@@ -51,7 +52,7 @@ wrong: before you run it, write out the words of the name "main" by hand.</p>
 <p>A colleague's reader for OpEntryPoint, <code>ReadEntryPoint</code> in <code>EntryPoint.hpp</code>, returns a shader's entry-point name and
 the ids of its interface variables. They say it is tested on every shader they have. <code>main.cpp</code> reads two
 OpEntryPoint instructions: the compute shader's from Lesson 17, word for word, and a fragment shader's whose entry
-point is called "lit". It needs nothing from your engine. Fix <code>EntryPoint.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 17a - Four letters, and one id too many
+point is called "lit". It needs nothing from your engine. Fix <code>EntryPoint.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 17a - Four letters, and one id too many
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -63,7 +64,19 @@ fragment: name "lit", interface ids %9 %12
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>One shader is read right and the other gets an id that is not in it: <code>%0</code>, which is never a valid id in SPIR-V.</p><p>Run it from the course folder: <code>FixIt.bat 17a</code>. The code is in <code>fixit/17a-four-letters-and-one-id-too-many</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 17, Step 4 says where the next operand starts after a string. Lay out the compute shader's words for "main" by
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 17a - Four letters, and one id too many
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+compute: name "main", interface ids %0 %11 %19 %26 %33
+  expected "main" and %11 %19 %26 %33
+fragment: name "lit", interface ids %9 %12
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>One shader is read right and the other gets an id that is not in it: <code>%0</code>, which is never a valid id in SPIR-V.</p><p>Run it from the course folder: <code>FixIt.bat 17a</code>. The code is in <code>fixit/17a-four-letters-and-one-id-too-many</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 17, Step 4 says where the next operand starts after a string. Lay out the compute shader's words for "main" by
 hand, byte by byte, and follow <code>ReadString</code> through them: which word is <code>at</code> pointing at when it returns?</p></details><details><summary>Hint 2: what it means</summary><p>"main" is four letters, so it fills its first word exactly, and its 0 byte is the first byte of a word of its own.
 <code>ReadString</code> finds that 0 at <code>byte == 0</code> and, because of <code>if (byte &gt; 0)</code>, does not move <code>at</code> past the word. The loop
 that reads the ids then starts at the word of zeros and reads it as an id. "lit" passes because its 0 is the fourth
@@ -274,16 +287,18 @@ basic on with it:</p>
 <p>The course's GPU supports all eight sets, and has subgroups in the fragment stage.
 <code>shadertool.bat --info</code> prints the sets and the size for yours. Its device and subgroup lines here, with the spaces
 that line up its colons taken out:</p>
-<pre><code>device: llvmpipe (LLVM 21.1.7, 256 bits)
+<div class="os-windows"><pre><code>device: llvmpipe (LLVM 21.1.7, 256 bits)
 device type: CPU
 subgroup size: 8
-subgroup ops: basic vote arithmetic ballot shuffle shuffle_relative clustered quad</code></pre>
+subgroup ops: basic vote arithmetic ballot shuffle shuffle_relative clustered quad</code></pre></div><div class="os-linux"><pre><code>device: llvmpipe (LLVM 23.1.7, 256 bits)
+device type: CPU
+subgroup size: 8
+subgroup ops: basic vote arithmetic ballot shuffle shuffle_relative clustered quad</code></pre></div>
 <details><summary>Deeper: what a GPU reports, and what Vulkan promises</summary><p>A GPU reports its sets as bits of <code>VkPhysicalDeviceSubgroupProperties::supportedOperations</code>, and its stages as bits of
 <code>supportedStages</code>. Vulkan promises only the basic set, and only in compute shaders (on a GPU that runs compute at
 all), so a fragment shader with subgroup operations needs the fragment bit too.</p>
 <p>The stages, and the smallest and largest subgroup size (Going deeper), are in <code>vulkaninfo</code>'s output, which <code>--info</code>
-does not print. Type <code>vulkaninfo</code>; the Vulkan SDK also has it as <code>vulkaninfoSDK</code>, which prints the same subgroup lines
-on the course's machine. Its subgroup lines on the course's GPU, with their indentation taken out, show the fragment,
+does not print. Type <code>vulkaninfo</code><span class="os-windows">; the Vulkan SDK also has it as <code>vulkaninfoSDK</code>, which prints the same subgroup lines on the course's machine</span>. Its subgroup lines on the course's GPU, with their indentation taken out, show the fragment,
 compute, task and mesh stages, and not the vertex stage:</p><pre><code>subgroupSupportedStages: count = 4
 SHADER_STAGE_FRAGMENT_BIT
 SHADER_STAGE_COMPUTE_BIT
@@ -798,12 +813,17 @@ reports 16. What a fragment shader's subgroups then hold could not be seen: at t
 writing a picture on every shader it was given, the plain ramp with no subgroup operation among them (exit code
 3221225477, which is 0xC0000005, an access violation: the program touched memory it may not, Lesson 15). If
 <code>gl_SubgroupSize</code> read 16 there, a shader that divided by it would halve the mean wherever a subgroup had 8 active
-lanes (arithmetic: 8 values over 16), and the checks would catch it. The run at 512 bits:</p><pre><code>== LP_NATIVE_VECTOR_WIDTH=512 (Lesson 12): the size reported, then four shaders drawn at that width
+lanes (arithmetic: 8 values over 16), and the checks would catch it. The run at 512 bits:</p><div class="os-windows"><pre><code>== LP_NATIVE_VECTOR_WIDTH=512 (Lesson 12): the size reported, then four shaders drawn at that width
 subgroup size: 16
 groups.frag (counts the active lanes): shadertool exited with 3221225477 (0xC0000005), no picture
 size.frag (reads gl_SubgroupSize): shadertool exited with 3221225477 (0xC0000005), no picture
 ramp.frag (no subgroup operation): shadertool exited with 3221225477 (0xC0000005), no picture
-step-10.frag (the answer): shadertool exited with 3221225477 (0xC0000005), no picture</code></pre><p>The course always runs at the default.</p></details>
+step-10.frag (the answer): shadertool exited with 3221225477 (0xC0000005), no picture</code></pre></div><div class="os-linux"><pre><code>== LP_NATIVE_VECTOR_WIDTH=512 (Lesson 12): the size reported, then four shaders drawn at that width
+subgroup size: 16
+groups.frag (counts the active lanes): shadertool exited with -11 (0xFFFFFFF5), no picture
+size.frag (reads gl_SubgroupSize): shadertool exited with -11 (0xFFFFFFF5), no picture
+ramp.frag (no subgroup operation): shadertool exited with -11 (0xFFFFFFF5), no picture
+step-10.frag (the answer): shadertool exited with -11 (0xFFFFFFF5), no picture</code></pre></div><p>The course always runs at the default.</p></details>
 
 <h2 id="sec-where-this-shows-up-next">Where this shows up next</h2>
 <ul>

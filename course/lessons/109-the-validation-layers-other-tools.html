@@ -42,6 +42,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 109 · Part 4 · Chapter 5 · Session 3</span></div>
 <div class="eyebrow">Part 4 · Chapter 5 · Engine</div>
 <h1><span class="emoji">🧰</span>Engine: The validation layer's other tools</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000409, -1073740791: a fast fail, as after std::abort()</td><td>SIGABRT: 134 in a shell, -6 in a Python script</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 108, about ten minutes. A colleague's label check calls a correct end of a region a mistake.</p>
 <div id="fixit-108a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 108a: A region split across command buffers</strong><span class="fixit-who">a colleague's label check</span></div>
@@ -49,7 +50,7 @@
 region open is a mistake, and what is open is where the queue is. <code>main.cpp</code> submits the three command buffers of
 Lesson 108's labels figure to one queue, a region begun in one and ended in the next, then a fourth that ends a region
 with none open. It
-needs no engine. Fix <code>Labels.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 108a - A region split across command buffers
+needs no engine. Fix <code>Labels.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 108a - A region split across command buffers
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -62,7 +63,20 @@ command buffer 4: ends with none open 1 (should be 1); open "" (should be "")
 FAIL: 2 of 4 command buffers judged wrong
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The first and the fourth are judged right. The second's end of "shadows" is called a mistake, and "frame" is lost from
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 108a - A region split across command buffers
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+command buffer 1: ends with none open 0 (should be 0); open "frame &gt; shadows" (should be "frame &gt; shadows")
+command buffer 2: ends with none open 1 (should be 0); open "lighting" (should be "frame &gt; lighting")  &lt;- wrong
+command buffer 3: ends with none open 2 (should be 0); open "" (should be "")  &lt;- wrong
+command buffer 4: ends with none open 1 (should be 1); open "" (should be "")
+FAIL: 2 of 4 command buffers judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The first and the fourth are judged right. The second's end of "shadows" is called a mistake, and "frame" is lost from
 where the queue is; the third's two ends are both called mistakes.</p><p>Run it from the course folder: <code>FixIt.bat 108a</code>. The code is in <code>fixit/108a-a-region-split-across-command-buffers</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 108, Step 3: over what does the specification say begins and ends must balance: a command buffer, or a queue?</p></details><details><summary>Hint 2: what it means</summary><p>"When viewed from the linear series of submissions to a single queue, the calls ... must be matched and balanced": a
 region may begin in one command buffer and end in a later one. The colleague keeps a fresh list of open regions for each
 command buffer, so an end in the next one finds nothing open, and what the previous one left open is forgotten. One
@@ -217,7 +231,7 @@ that asks for synchronization validation through it, outside the framework's <co
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>A compute shader of four invocations, each writing 1 at index 100 times its own index of the buffer of 16 words: from
 invocation 1 on, far past the end.</p>
-<pre><code>2. A shader writing at index 100 i of a buffer of 16 words
+<div class="os-windows"><pre><code>2. A shader writing at index 100 i of a buffer of 16 words
   core checks only
     the layer: nothing
   with GPU-assisted validation
@@ -231,7 +245,20 @@ invocation 1 on, far past the end.</p>
       at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
     error VUID-vkCmdDispatch-storageBuffers-06936
       size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
-      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)</code></pre>
+      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)</code></pre></div><div class="os-linux"><pre><code>2. A shader writing at index 100 i of a buffer of 16 words
+  core checks only
+    the layer: nothing
+  with GPU-assisted validation
+    warning WARNING-Setting-Limit-Adjusted
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [403] bytes; Global invocation ID (x, y, z) = (1, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [803] bytes; Global invocation ID (x, y, z) = (2, 0, 0)
+    error VUID-vkCmdDispatch-storageBuffers-06936
+      size is 64 bytes, 64 bytes were bound, and the highest out of bounds access was
+      at [1203] bytes; Global invocation ID (x, y, z) = (3, 0, 0)</code></pre></div>
 <p>The core checks said nothing: they see the dispatch, not what the shader does in it. GPU-assisted validation rewrites
 the shader to check each access before it makes it. It reported every invocation that wrote out of range, each in a
 message of its own. These were invocations 1, 2 and 3, at bytes 403, 803 and 1203 of a descriptor of 64 bytes (word
@@ -240,9 +267,9 @@ message of its own. These were invocations 1, 2 and 3, at bytes 403, 803 and 120
 buffers a pipeline's shaders reach (its words are in <a href="renders/109/words.out"><code>renders/words.out</code></a>). So the <span class="no-term">ID</span> of a GPU-assisted report does
 not say which part of the layer sent it. With <code>robustBufferAccess</code> (Lesson 78), an access past the range would be
 allowed, and handled as that lesson measured.</p>
-<details><summary>Deeper: the warnings before the reports</summary><p>Before the reports came warnings about the layer's own settings, under two <span class="no-term">IDs</span>, <code>VALIDATION-SETTINGS</code> and
-<code>WARNING-Setting-Limit-Adjusted</code> (the lines above show each <span class="no-term">ID</span> once, as Step 2 said). Case 10, with the same
-tool, printed them whole, three messages:</p><pre><code>10. The warnings about the layer's own settings, whole: GPU-assisted validation, debug printf, the variable
+<details><summary>Deeper: the warnings before the reports</summary><p>Before the reports came warnings about the layer's own settings, under <span class="os-windows">two <span class="no-term">IDs</span>, <code>VALIDATION-SETTINGS</code> and
+<code>WARNING-Setting-Limit-Adjusted</code></span><span class="os-linux">the <span class="no-term">ID</span> <code>WARNING-Setting-Limit-Adjusted</code></span> (the lines above show each <span class="no-term">ID</span> once, as Step 2 said). Case 10, with the same
+tool, printed them whole, <span class="os-windows">three</span><span class="os-linux">two</span> messages:</p><div class="os-windows"><pre><code>10. The warnings about the layer's own settings, whole: GPU-assisted validation, debug printf, the variable
   GPU-assisted validation in the structure, the instance and the device made
     VALIDATION-SETTINGS:
     vkCreateInstance(): Both GPU Assisted Validation and Normal Core Check Validation
@@ -265,9 +292,27 @@ tool, printed them whole, three messages:</p><pre><code>10. The warnings about t
     validation option was enabled, but neither the rayTracingPipeline nor the rayQuery
     feature are supported. [Disabling gpuav_validate_trace_ray]\n\tMesh Shading
     validation option was enabled, but the meshShader feature is not supported.
-    [Disabling gpuav_mesh_shading]\n</code></pre><p>The first says that GPU-assisted validation with the core checks "will be very slow". The second says the layer
+    [Disabling gpuav_mesh_shading]\n</code></pre></div><div class="os-linux"><pre><code>10. The warnings about the layer's own settings, whole: GPU-assisted validation, debug printf, the variable
+  GPU-assisted validation in the structure, the instance and the device made
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tForcing
+    shaderInt64 to VK_TRUE\n\tForcing shaderInt16 to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModel to VK_TRUE\n\tForcing
+    VkPhysicalDeviceVulkan12Features::vulkanMemoryModelDeviceScope to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::scalarBlockLayout to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::storageBuffer8BitAccess to
+    VK_TRUE\n\tForcing VkPhysicalDeviceVulkan12Features::shaderInt8 to
+    VK_TRUE\n\tAdding a VkPhysicalDevice16BitStorageFeatures to pNext with
+    storageBuffer16BitAccess set to VK_TRUE\n
+
+    WARNING-Setting-Limit-Adjusted:
+    vkCreateDevice(): Warning that validation is adjusting settings:\n\tRay Tracing
+    validation option was enabled, but neither the rayTracingPipeline nor the rayQuery
+    feature are supported. [Disabling gpuav_validate_trace_ray]\n\tMesh Shading
+    validation option was enabled, but the meshShader feature is not supported.
+    [Disabling gpuav_mesh_shading]\n</code></pre></div><p><span class="os-windows">The first says that GPU-assisted validation with the core checks "will be very slow". The second</span><span class="os-linux">The first</span> says the layer
 switched on device features the program did not ask for, <code>shaderInt64</code>, <code>shaderInt16</code> and more, for the checks it adds
-to the shaders. The third says it turned off two of its own checks this GPU has no features for
+to the shaders. The <span class="os-windows">third</span><span class="os-linux">second</span> says it turned off two of its own checks this GPU has no features for
 (<code>gpuav_validate_trace_ray</code> and <code>gpuav_mesh_shading</code>). So with this tool the device your program runs on is not quite
 the device it asked for: one more reason to read a GPU-assisted run for its reports, and time nothing in it.</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: what a shader printed</a><button type="button" data-step="step-3">Mark this step done</button></div>
@@ -297,10 +342,14 @@ invocations, each writing its index times 7.</p>
 here. Its text is the call, then <code>pSubmits[0] DebugPrintf:</code>, a line break (written <code>\n</code> here), and the shader's words.
 Lesson 107, Step 4 used the tool the same way, for the values a failing command had.</p>
 <p>The <code>VALIDATION-SETTINGS</code> warning before the prints is this tool's own. Case 10 printed it whole:</p>
-<pre><code>  debug printf in the structure, the instance and the device made
+<div class="os-windows"><pre><code>  debug printf in the structure, the instance and the device made
     VALIDATION-SETTINGS:
     vkCreateInstance(): DebugPrintf logs to the Information message severity, enabling
-    Information level logging otherwise the message will not be seen.</code></pre>
+    Information level logging otherwise the message will not be seen.</code></pre></div><div class="os-linux"><pre><code>  debug printf in the structure, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): Information with the layer settings provided:\n- DebugPrintf
+    logs to the Information message severity, enabling Information level logging
+    otherwise the message will not be seen.\n</code></pre></div>
 <p>So a messenger that asks for warnings and errors only hears none of the prints. The framework's messenger is one
 unless told otherwise: warnings and errors are the default of <code>messageSeverities</code> in <code>Devices/Instance.hpp</code>, which
 is why Lesson 107's App B makes a second messenger (<a href="107-debugging-work-the-cpu-never-issued.html#step-4">its Step 4</a>).</p>
@@ -346,7 +395,7 @@ in the environment variable of Step 6 with the shader that prints (case 9).</p>
       wrote 14
     info VVL-DEBUG-PRINTF: vkQueueSubmit(): pSubmits[0] DebugPrintf:\ninvocation 3
       wrote 21</code></pre>
-<p>Both runs made the instance and the device with no error, and only Step 3's settings warnings. In case 9 the two
+<p>Both runs made the instance and the device with no error, and only <span class="os-windows">Step 3's settings warnings</span><span class="os-linux">the settings warnings of Steps 3 and 4</span>. In case 9 the two
 tools ran together, and every print came back. The registry of this version (<code>validusage.json</code>, the specification's
 rules as data, in the SDK) has no rule against the pair.</p>
 <div class="step-next"><a href="#step-6">Next: Step 6 · Measured: the tools asked for in the environment</a><button type="button" data-step="step-5">Mark this step done</button></div>
@@ -435,13 +484,20 @@ environment variable, <code>VK_KHRONOS_VALIDATION_ENABLES</code>, when an instan
 <p>So a program that sets <code>VK_KHRONOS_VALIDATION_ENABLES</code> is ignored wherever <code>VK_LAYER_ENABLES</code> is set: in that run,
 the prints it asked for never came.</p>
 <p>At every instance made with the variable came a <code>VALIDATION-SETTINGS</code> warning. Case 10 printed one whole:</p>
-<pre><code>  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES, the instance and the device made
+<div class="os-windows"><pre><code>  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES, the instance and the device made
     VALIDATION-SETTINGS:
     vkCreateInstance(): Application is using deprecated "enables" (VK_LAYER_ENABLES)
     layer settings.\nDeprecated settings and new settings cannot be mixed, and
     deprecated ones take precedence. Consider only using the new settings:\n 
     Deprecated: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT | New:
-    "validate_sync" (VK_LAYER_VALIDATE_SYNC=1)\n</code></pre>
+    "validate_sync" (VK_LAYER_VALIDATE_SYNC=1)\n</code></pre></div><div class="os-linux"><pre><code>  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES, the instance and the device made
+    VALIDATION-SETTINGS:
+    vkCreateInstance(): Information with the layer settings provided:\n- Application
+    is using deprecated "enables" (VK_LAYER_ENABLES) layer settings.\n  Deprecated
+    settings and new settings cannot be mixed, and deprecated ones take precedence.
+    Consider only using the new settings:\n  Deprecated:
+    VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT | New: "validate_sync"
+    (VK_LAYER_VALIDATE_SYNC=1)\n</code></pre></div>
 <p>The variable set was <code>VK_KHRONOS_VALIDATION_ENABLES</code>, and the warning names <code>VK_LAYER_ENABLES</code>. The layer reports the
 variable under the manifest's name, as a deprecated setting. It names the new setting for the tool case 10 asked for
 (<code>VK_LAYER_VALIDATE_SYNC=1</code>, synchronization validation). It still reads it: every case above ran the tools it named.</p>
@@ -454,7 +510,7 @@ call's name, then the layer's words, over several lines. Case 7's print, whole:<
 <p><strong>The status message.</strong> One message every measurement above filtered out: the layer's own status message, sent at
 <code>vkCreateInstance</code>, which lists the tools it turned on. Case 8 printed it, its <span class="no-term">ID</span> <code>CURRENT-VALIDATION-ENABLED</code>, a
 tool a line, each line beginning with two spaces:</p>
-<pre><code>8. The layer's status message at vkCreateInstance: the tools it turned on
+<div class="os-windows"><pre><code>8. The layer's status message at vkCreateInstance: the tools it turned on
   nothing in the environment
     CURRENT-VALIDATION-ENABLED:
     vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  - Stateless
@@ -473,9 +529,28 @@ tool a line, each line beginning with two spaces:</p>
     vkCreateInstance(): Current Validaiton Enabled:\n  - Core Checks\n  - Stateless
     Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n  - Debug
     Printf\n
-</code></pre>
+</code></pre></div><div class="os-linux"><pre><code>8. The layer's status message at vkCreateInstance: the tools it turned on
+  nothing in the environment
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validation Enabled:\n  - Core Checks\n  - Stateless
+    Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n
+
+  synchronization validation in VK_KHRONOS_VALIDATION_ENABLES
+    warning VALIDATION-SETTINGS
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validation Enabled:\n  - Core Checks\n  -
+    Synchronization\n  - Stateless Parameter\n  - Object lifetime\n  - Thread Safety\n
+     - Handle Wrapping\n
+
+  debug printf in VK_KHRONOS_VALIDATION_ENABLES
+    warning VALIDATION-SETTINGS
+    CURRENT-VALIDATION-ENABLED:
+    vkCreateInstance(): Current Validation Enabled:\n  - Core Checks\n  - Stateless
+    Parameter\n  - Object lifetime\n  - Thread Safety\n  - Handle Wrapping\n  - Debug
+    Printf\n
+</code></pre></div>
 <p>It is the plainest way to ask the layer which tools it runs: no mistake has to be made to find out.
-("Validaiton" is the layer's own spelling.)</p>
+<span class="os-windows">("Validaiton" is the layer's own spelling.)</span></p>
 <div class="step-next"><a href="#step-7">Next: Step 7 · What the framework decides, and one file</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -556,9 +631,8 @@ Run <code>TestEngine.bat 109</code> from the <code>frg</code> folder before writ
 names Steps 2 to 6 put in <code>VkValidationFeaturesEXT</code> and in the variable. <code>PlanLayerTools</code> makes a <code>LayerToolPlan</code>:
 the enables, one for each tool asked for. <code>LayerToolEnables</code> writes a plan as the variable's text.
 <code>RequestLayerTools</code> sets <code>VK_KHRONOS_VALIDATION_ENABLES</code> to that text, for the next instance made.</p>
-<p>One new thing: an environment variable set from inside the program. Windows has <code>_putenv_s(name, value)</code>: it sets
-<code>name</code> for this process, and with an empty <code>value</code> it removes <code>name</code>. <code>std::getenv(name)</code> reads a variable back, and
-gives null for one that is not set. So after <code>_putenv_s("X", "")</code>, <code>std::getenv("X")</code> is null.</p>
+<p>One new thing: an environment variable set from inside the program. <span class="os-windows">Windows has <code>_putenv_s(name, value)</code>: it sets <code>name</code> for this process, and with an empty <code>value</code> it removes <code>name</code>.</span><span class="os-linux">Linux has two functions, in <code>&lt;stdlib.h&gt;</code>: <code>setenv(name, value, 1)</code> sets <code>name</code> for this process, replacing what it held, and <code>unsetenv(name)</code> removes it.</span> <code>std::getenv(name)</code> reads a variable back, and
+gives null for one that is not set. So after <span class="os-windows"><code>_putenv_s("X", "")</code></span><span class="os-linux"><code>unsetenv("X")</code></span>, <code>std::getenv("X")</code> is null. <span class="os-linux">(<code>setenv("X", "", 1)</code> would leave it set, and empty.)</span></p>
 <div class="fig"><!-- diagram:l109-plan -->
 <svg viewBox="0 0 760 270" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l109-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -646,7 +720,7 @@ practices. Further cases, each a test's (the names without their common start, <
 <p>The fourth row's detail is "VK_LAYER_ENABLES is set to VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT,
 which the layer reads in place of VK_KHRONOS_VALIDATION_ENABLES: the tools asked for would not run". The test asks
 only that it names <code>VK_LAYER_ENABLES</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>GPU-assisted validation alone. What does <code>LayerToolEnables</code> give?</p><details><summary>The answer</summary><p><code>"VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT"</code>: one name, and no comma.</p></details></li><li><p>A version that asks about best practices first. What is <code>plan.enables</code> in the trace?</p><details><summary>The answer</summary><p>Best practices, then synchronization. "Each tool is asked for once, in LayerTool's order" and "The environment variable names the tools, joined by commas" fail (<a href="renders/109/mutations.out"><code>renders/mutations.out</code></a>, "8 plan: best practices first").</p></details></li><li><p>A version that calls <code>_putenv_s</code> only when the text is not empty. What does <code>std::getenv</code> give after <code>cleared</code>?</p><details><summary>The answer</summary><p>The text, still: the variable stays set for whatever instance is made next. "Tools asked for while VK_LAYER_ENABLES names others are refused" fails, at its last check ("8 request: an empty plan leaves the variable").</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>GPU-assisted validation alone. What does <code>LayerToolEnables</code> give?</p><details><summary>The answer</summary><p><code>"VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT"</code>: one name, and no comma.</p></details></li><li><p>A version that asks about best practices first. What is <code>plan.enables</code> in the trace?</p><details><summary>The answer</summary><p>Best practices, then synchronization. "Each tool is asked for once, in LayerTool's order" and "The environment variable names the tools, joined by commas" fail (<a href="renders/109/mutations.out"><code>renders/mutations.out</code></a>, "8 plan: best practices first").</p></details></li><li><p>A version that calls <span class="os-windows"><code>_putenv_s</code></span><span class="os-linux"><code>setenv</code></span> only when the text is not empty<span class="os-linux">, and nothing when it is</span>. What does <code>std::getenv</code> give after <code>cleared</code>?</p><details><summary>The answer</summary><p>The text, still: the variable stays set for whatever instance is made next. "Tools asked for while VK_LAYER_ENABLES names others are refused" fails, at its last check ("8 request: an empty plan leaves the variable").</p></details></li></ol></div>
 <p><strong>Also required.</strong> Nothing in the engine gives an enable's name: each is written out whole, and the test compares the
 whole text ("8 enables: GPU-assisted misspelt" is caught). A refused request leaves <code>VK_KHRONOS_VALIDATION_ENABLES</code> as
 it was: the test reads it after the refusal.</p>
@@ -654,7 +728,7 @@ it was: the test reads it after the refusal.</p>
 <details><summary>Need a reminder? std::find</summary><p><code>std::find(first, last, x)</code> (<code>&lt;algorithm&gt;</code>) walks from <code>first</code> towards <code>last</code> and returns where it finds <code>x</code>, or <code>last</code>
 when it does not. A <code>std::span</code> has <code>begin()</code> and <code>end()</code>, as a vector has.</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p><code>std::find</code> tells you whether one tool was asked for. In which order do you ask it about the four tools, so that the
-same tools always make the same plan?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>VK_LAYER_ENABLES</code> holds exactly your text. Is anything lost if you go ahead? And when nothing is asked for?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>What must the variable be after an empty plan, and what does <code>_putenv_s</code> do with an empty value?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/LayerTools.cpp</code></p><pre><code>LayerToolPlan PlanLayerTools(std::span&lt;const LayerTool&gt; tools)
+same tools always make the same plan?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p><code>VK_LAYER_ENABLES</code> holds exactly your text. Is anything lost if you go ahead? And when nothing is asked for?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 3"><p class="part-of-step">Question 3</p><p>What must the variable be after an empty plan, and <span class="os-windows">what does <code>_putenv_s</code> do with an empty value</span><span class="os-linux">which of the two functions leaves it so</span>?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Debug/LayerTools.cpp</code></p><pre><code>LayerToolPlan PlanLayerTools(std::span&lt;const LayerTool&gt; tools)
 {
     auto asked = [&amp;](LayerTool t) { return std::find(tools.begin(), tools.end(), t) != tools.end(); };
     LayerToolPlan plan;
@@ -687,7 +761,12 @@ Result&lt;void&gt; RequestLayerTools(const LayerToolPlan&amp; plan)
         return Error(ErrorCode::NotSupported, "VK_LAYER_ENABLES is set to " + std::string(manifest) +
                                                   ", which the layer reads in place of VK_KHRONOS_VALIDATION_ENABLES: "
                                                   "the tools asked for would not run");
+#ifdef _WIN32
     _putenv_s("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str());          // an empty value removes it
+#else
+    if (enables.empty()) unsetenv("VK_KHRONOS_VALIDATION_ENABLES");       // setenv would leave it set, and empty
+    else setenv("VK_KHRONOS_VALIDATION_ENABLES", enables.c_str(), 1);
+#endif
     return {};
 }</code></pre></div></details></div>
 <div class="outcome seen"><span class="box-title">What you see now</span><p><strong>4 of 7 passing.</strong> New at this step:</p><pre><code><span class="ok">  ok        Each tool is asked for once, in LayerTool's order</span>
@@ -829,8 +908,7 @@ enable ("any other case, not covered above").</p>
 <ul>
 <li>The user data still names the callback after <code>Create</code> returns and after the listener is moved. A version that
   points it at the parameter <code>callback</code> failed the listener test with "the test threw an exception", "got: bad
-  function call" (<a href="renders/109/mutation-user-data.txt"><code>renders/mutation-user-data.txt</code></a>). Then the program ended with exit code 0xC0000409, a fast fail:
-  Windows' code for a program that ended itself at once, with no clean-up.</li>
+  function call" (<a href="renders/109/mutation-user-data.txt"><code>renders/mutation-user-data.txt</code></a>). Then the program ended <span class="os-windows">with exit code 0xC0000409, a fast fail: Windows' code for a program that ended itself at once, with no clean-up.</span><span class="os-linux">at once, with no clean-up, as <code>std::abort()</code> ends one.</span></li>
 <li>The severity bit becomes a <code>MessageSeverity</code> as in Lesson 10's messenger: error, then warning, then info, anything
   else verbose.</li>
 <li>The callback returns <code>VK_FALSE</code>, as the specification asks of an application (quoted in

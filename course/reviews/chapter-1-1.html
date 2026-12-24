@@ -25,7 +25,7 @@
 loader counts uploads to make sure. <code>main.cpp</code> copies one texture on purpose, for the level-select preview, so it
 expects seven uploads. With MSVC 19.51 it counts seventeen. Nothing else in <code>main.cpp</code> copies a texture, and the move constructor in
 <code>Texture.hpp</code> is written so that a move uploads nothing. Find where the extra uploads come from and fix <code>Texture.hpp</code>
-(not <code>main.cpp</code>: the loader cannot know how many textures a level has, so it cannot <code>reserve</code>).</p><pre><code>Fixit 01a - Every time the list grows, the textures upload again
+(not <code>main.cpp</code>: the loader cannot know how many textures a level has, so it cannot <code>reserve</code>).</p><div class="os-windows"><pre><code>Fixit 01a - Every time the list grows, the textures upload again
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -36,7 +36,18 @@ uploads:         17 (expected 7)
 FAIL: each texture should upload once, and the preview's copy once; 10 more happened
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>With MSVC 19.51 (Visual Studio 2026), a <code>std::vector</code> that runs out of room grows by half its size, rounded down, and by at least one element (measured: lessons/renders/01/compilers.out).</p><p>Run it from the course folder: <code>FixIt.bat 01a</code>. The code is in <code>fixit/01a-every-growth-uploads</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Count where the vector runs out of room as the six textures go in, and what it does with the textures it already
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 01a - Every time the list grows, the textures upload again
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+textures loaded: 6, and one copy for the preview
+uploads:         14 (expected 7)
+FAIL: each texture should upload once, and the preview's copy once; 7 more happened
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>With MSVC 19.51 (Visual Studio 2026), a <code>std::vector</code> that runs out of room grows by half its size, rounded down, and by at least one element (measured: lessons/renders/01/compilers.out).</p><p>Run it from the course folder: <code>FixIt.bat 01a</code>. The code is in <code>fixit/01a-every-growth-uploads</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Count where the vector runs out of room as the six textures go in, and what it does with the textures it already
 holds each time. Lesson 01, Step 9's Deeper box, "what the vector does with the promise", describes the decision it
 makes.</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>When <code>std::vector</code> grows it moves its elements only if their move constructor cannot throw, or if they cannot be
 copied. <code>Texture</code> can be copied, and its move constructor does not say it cannot throw, so every growth copies every
@@ -62,7 +73,7 @@ editor, the "move texture to slot" command runs <code>slots[to] = std::move(slot
 on the slot it came from, the slot goes empty and the texture is destroyed.</p>
 <p>It builds on your Lesson 01, so FixIt runs it only once <code>TestEngine 1</code> has passed. Do not fix their class. Write <strong>one test</strong> in <code>MyTest.cpp</code> that proves the bug: it must fail on their <code>ScopedHandle</code>
 and pass on your <code>FRG::Core::UniqueHandle</code>. FixIt builds the tests twice, once against each, and passes when yours tells
-them apart. As shipped, <code>MyTest.cpp</code> checks nothing, so it passes on both:</p><pre><code>Fixit 01b - All their tests pass, and a texture still vanishes
+them apart. As shipped, <code>MyTest.cpp</code> checks nothing, so it passes on both:</p><div class="os-windows"><pre><code>Fixit 01b - All their tests pass, and a texture still vanishes
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building, twice: against their code and against yours
@@ -82,7 +93,27 @@ on yours:
   pass reset to the same handle destroys nothing
 
 [3/3] judging
-  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre><p>A test that fails on both is not proof of their bug either: it checks something your class is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 01b</code>. The code is in <code>fixit/01b-their-tests-pass</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Their four tests never do one thing the editor does when you drop a texture back where it came from. What are <code>to</code>
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre></div><div class="os-linux"><pre><code>Fixit 01b - All their tests pass, and a texture still vanishes
+
+  compiler: /usr/bin/g++
+[1/3] building, twice: against their code and against yours
+[2/3] running
+
+on their code:
+  pass my test
+  pass an owned handle is destroyed once
+  pass moving leaves the source empty
+  pass move assignment destroys what the target held
+  pass reset to the same handle destroys nothing
+on yours:
+  pass my test
+  pass an owned handle is destroyed once
+  pass moving leaves the source empty
+  pass move assignment destroys what the target held
+  pass reset to the same handle destroys nothing
+
+[3/3] judging
+  Not yet: every test passes on their code, so your test does not catch the bug.</code></pre></div><p>A test that fails on both is not proof of their bug either: it checks something your class is right not to do.</p><p>Run it from the course folder: <code>FixIt.bat 01b</code>. The code is in <code>fixit/01b-their-tests-pass</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Their four tests never do one thing the editor does when you drop a texture back where it came from. What are <code>to</code>
 and <code>from</code> then, and so what are <code>slots[to]</code> and <code>slots[from]</code>?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p>When <code>to == from</code>, the line is a move assignment from an object to itself. Read their <code>operator=</code> with <code>this</code> and
 <code>&amp;other</code> being the same object: what does <code>Reset()</code> do to <code>other.handle_</code> before it is read?</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><pre><code>TEST(&quot;assigning a handle to itself keeps it&quot;)
 {
@@ -107,7 +138,7 @@ the same-object check (<code>if (this != &amp;other)</code>, Lesson 01, Step 10)
 <div id="fixit-02a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 02a: The orange comes out red</strong><span class="fixit-who">a colleague's shader</span></div>
 <p>The "low fuel" light should be the design document's orange, rgb(255, 128, 0). A colleague remembered Lesson 02's
 trap, that GLSL colours run from 0 to 1, and divided each byte by 255. The light comes out pure red. Fix
-<code>warning.frag</code>.</p><pre><code>Fixit 02a - The orange comes out red
+<code>warning.frag</code>.</p><div class="os-windows"><pre><code>Fixit 02a - The orange comes out red
 
 [1/2] checking warning.frag with shadertool
 
@@ -128,7 +159,29 @@ Lesson 02 · The orange comes out red
   The picture the checks read: fixit\02a-the-orange-comes-out-red\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 02a</code>. The code is in <code>fixit/02a-the-orange-comes-out-red</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Red is 1 and green is 0. Work out <code>255 / 255</code> and <code>128 / 255</code> exactly as written: what type is each number?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>255</code>, <code>128</code> and <code>0</code> have no decimal point, so they are <code>int</code>s, and an <code>int</code> divided by an <code>int</code> is an <code>int</code>, with the
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 02a - The orange comes out red
+
+[1/2] checking warning.frag with shadertool
+
+building shadertool (first run only; GLFW is built too if it is not installed)...
+
+Lesson 02 · The orange comes out red
+
+<span class="failed">  FAILED   The light is the design document's orange</span>
+           pixel (32, 32) is rgb(255, 0, 0), expected rgb(255, 128, 0) within
+           4
+
+           Why this matters
+             The colour is the one the design document gives, rgb(255, 128, 0).
+
+
+  0 of 1 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/02a-the-orange-comes-out-red/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>Run it from the course folder: <code>FixIt.bat 02a</code>. The code is in <code>fixit/02a-the-orange-comes-out-red</code>.</p><details class="frg-staged"><summary>Hint 1, hint 2, then the answer</summary><div class="frg-reveal-stage" data-hold="Hold for hint 1: where to look"><p class="part-of-step">Hint 1: where to look</p><p>Red is 1 and green is 0. Work out <code>255 / 255</code> and <code>128 / 255</code> exactly as written: what type is each number?</p></div><div class="frg-reveal-stage" data-hold="Hold for hint 2: what it means"><p class="part-of-step">Hint 2: what it means</p><p><code>255</code>, <code>128</code> and <code>0</code> have no decimal point, so they are <code>int</code>s, and an <code>int</code> divided by an <code>int</code> is an <code>int</code>, with the
 fraction thrown away: <code>128 / 255</code> is 0. The <code>vec4</code> constructor then turns 1, 0 and 0 into floats, too late.</p></div><div class="frg-reveal-stage" data-hold="Hold for the answer"><p class="part-of-step">Answer</p><p>Write the numbers as floats, so the division keeps its fraction:</p>
 <pre><code>out_color = vec4(255.0 / 255.0, 128.0 / 255.0, 0.0 / 255.0, 1.0);
 </code></pre>

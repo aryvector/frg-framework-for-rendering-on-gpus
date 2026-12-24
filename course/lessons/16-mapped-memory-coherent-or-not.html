@@ -47,6 +47,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 16 · Part 1 · Chapter 3 · Session 6</span></div>
 <div class="eyebrow">Part 1 · Chapter 3 · Engine</div>
 <h1><span class="emoji">🧽</span>Engine: Mapped memory: coherent or not</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 15, about fifteen minutes. A colleague's loader returns a fence and still lets the GPU's copy read
 memory that has been given back: before you run it, find the line where its staging buffer is destroyed.</p>
@@ -56,7 +57,7 @@ fence. Their comment says the caller waits on that fence before drawing, "so the
 <code>main.cpp</code> uploads 32 MiB and checks one rule before it waits: the staging buffer the
 copy reads must still exist until the fence says the copy has run. It counts the allocator's live allocations to see.
 It builds on your Lesson 15, so FixIt runs it only once <code>TestEngine 15</code> has passed. Fix <code>MeshUpload.hpp</code>; leave
-<code>main.cpp</code> and <code>UploadCheck.hpp</code> as they are.</p><pre><code>Fixit 01d - The loader waits on the fence
+<code>main.cpp</code> and <code>UploadCheck.hpp</code> as they are.</p><div class="os-windows"><pre><code>Fixit 01d - The loader waits on the fence
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -73,7 +74,25 @@ ERROR: the validation layer reported errors
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>This run is on lavapipe, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, with the SDK 1.4.357 validation layer. The copy had
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 01d - The loader waits on the fence
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:03:35.392  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+11:03:35.392  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:03:35.400  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:03:35.400  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+11:03:35.444  ERROR    Validation        vkDestroyBuffer(): can't be called on VkBuffer 0x50000000005[staging] that is currently in use by VkCommandBuffer 0x56474673dfc0  Reference.cpp:5484
+                                         The Vulkan spec states: All submitted commands that refer to buffer, either directly or via a VkBufferView, must have completed execution (https://docs.vulkan.org/spec/latest/chapters/resources.html#VUID-vkDestroyBuffer-buffer-00922)
+live allocations: 1 before the upload, 1 after it returned; the copy has not run yet
+ERROR: the staging buffer went back to the allocator while the copy that reads it had not run
+ERROR: the validation layer reported errors
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>This run is on lavapipe, <code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, with the SDK 1.4.357 validation layer. The copy had
 already run by the time <code>main.cpp</code> asked, so its own check could not see the mistake; the count, 1 before and 1 after,
 still shows that the staging buffer's memory went back. The validation layer caught the mistake at the moment it happened:
 <code>vkDestroyBuffer</code> on a buffer still in use by a command buffer (<code>VUID-vkDestroyBuffer-buffer-00922</code>). FRG's own
@@ -278,10 +297,10 @@ Two rules apply to it:</p>
   <text x="140" y="128" text-anchor="end" font-size="12" font-weight="600" fill="#2D3748">handed over</text>
   <text x="20" y="186" text-anchor="start" font-size="12" fill="#2D3748">Offset 100 is rounded down to 64; the end, 150, up to 192: offset 64, size 128, bytes 64 to 191.</text>
 </svg></div>
-<details><summary>Deeper: what the validation layer says about a range that is not widened</summary><p>Measured on the course's machine, Windows 11 with Mesa's lavapipe (<code>llvmpipe (LLVM 21.1.7, 256 bits)</code>, a software
+<details><summary>Deeper: what the validation layer says about a range that is not widened</summary><p>Measured on the course's machine, <span class="os-windows">Windows 11</span><span class="os-linux">Linux</span> with Mesa's lavapipe (<span class="os-windows"><code>llvmpipe (LLVM 21.1.7, 256 bits)</code></span><span class="os-linux"><code>llvmpipe (LLVM 23.1.7, 256 bits)</code></span>, a software
 GPU), by a small program of raw Vulkan calls (<a href="renders/16/atoms.cpp"><code>renders/atoms.cpp</code></a>) with the validation layer on. <code>make.py</code> prints the
-CPU's cache line, as Windows reports it; then the program prints the layer's version, the GPU's Vulkan version, the
-first 120 characters of each report, and each call's result:</p><pre><code>CPU cache line: 64 bytes (GetLogicalProcessorInformation, level-1 data cache)
+CPU's cache line, as <span class="os-windows">Windows</span><span class="os-linux">Linux</span> reports it; then the program prints the layer's version, the GPU's Vulkan version, the
+first 120 characters of each report, and each call's result:</p><div class="os-windows"><pre><code>CPU cache line: 64 bytes (GetLogicalProcessorInformation, level-1 data cache)
 VK_LAYER_KHRONOS_validation 1.4.357
 llvmpipe (LLVM 21.1.7, 256 bits): Vulkan 1.4.318, nonCoherentAtomSize 64
 memory type 0: DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED
@@ -289,7 +308,15 @@ memory type 0: DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED
 flush offset 3, size 64: 0
   layer: vkFlushMappedMemoryRanges(): pMemoryRanges[0].size (70) is not a multiple of VkPhysicalDeviceLimits::nonCoherentAtomSize...
 flush offset 0, size 70: 0
-flush offset 0, size 128: 0</code></pre><p>Offset 3 and size 70 are each reported, and the report says which rule. Both calls still return 0, which is
+flush offset 0, size 128: 0</code></pre></div><div class="os-linux"><pre><code>CPU cache line: 64 bytes (/sys/devices/system/cpu, level-1 data cache)
+VK_LAYER_KHRONOS_validation 1.4.370
+llvmpipe (LLVM 23.1.7, 256 bits): Vulkan 1.4.363, nonCoherentAtomSize 64
+memory type 0: DEVICE_LOCAL HOST_VISIBLE HOST_COHERENT HOST_CACHED
+  layer: vkFlushMappedMemoryRanges(): pMemoryRanges[0].offset (3) is not a multiple of VkPhysicalDeviceLimits::nonCoherentAtomSiz...
+flush offset 3, size 64: 0
+  layer: vkFlushMappedMemoryRanges(): pMemoryRanges[0].size (70) is not a multiple of VkPhysicalDeviceLimits::nonCoherentAtomSize...
+flush offset 0, size 70: 0
+flush offset 0, size 128: 0</code></pre></div><p>Offset 3 and size 70 are each reported, and the report says which rule. Both calls still return 0, which is
 <code>VK_SUCCESS</code>: this program's messenger returns <code>VK_FALSE</code>, so the layer passes the call on to the driver after
 reporting it. (The tests' messenger returns <code>VK_TRUE</code>, which stops such a call in the layer.)</p></details>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Two allocations in one atom</a><button type="button" data-step="step-2">Mark this step done</button></div>
@@ -570,11 +597,14 @@ ends at the memory's end have a size that is not whole atoms.</p>
 <p><code>MemoryAllocator.hpp</code> and <code>Buffer.hpp</code> already declare all of it. Run <code>TestEngine.bat 16</code> before writing anything.
 All ten wait, each for the first function it needs (the first test is shown here), and the functions to write come
 after the results:</p>
-<pre><code>Lesson 16 · Mapped memory: coherent or not
+<div class="os-windows"><pre><code>Lesson 16 · Mapped memory: coherent or not
 
 <span class="waiting">  waiting   A range is widened to whole atoms</span>
-            for MakeMappedRange(VkDeviceMemory_T*, unsigned long long, unsigned long long, unsigned long long, unsigned long long), in src/GpuMemory/MemoryAllocator.cpp</code></pre>
-<pre><code>  0 of 10 passing.  10 waiting for functions not written yet.
+            for MakeMappedRange(VkDeviceMemory_T*, unsigned long long, unsigned long long, unsigned long long, unsigned long long), in src/GpuMemory/MemoryAllocator.cpp</code></pre></div><div class="os-linux"><pre><code>Lesson 16 · Mapped memory: coherent or not
+
+<span class="waiting">  waiting   A range is widened to whole atoms</span>
+            for MakeMappedRange(VkDeviceMemory_T*, unsigned long, unsigned long, unsigned long, unsigned long), in src/GpuMemory/MemoryAllocator.cpp</code></pre></div>
+<div class="os-windows"><pre><code>  0 of 10 passing.  10 waiting for functions not written yet.
 
 
 Not implemented yet: lesson 16 needs 7 functions.
@@ -590,7 +620,23 @@ Not implemented yet: lesson 16 needs 7 functions.
     Buffer::Flush(unsigned long long, unsigned long long) const
     Buffer::Invalidate(unsigned long long, unsigned long long) const
 
-Write these, then run  TestEngine.bat 16  again.</code></pre>
+Write these, then run  TestEngine.bat 16  again.</code></pre></div><div class="os-linux"><pre><code>  0 of 10 passing.  10 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 16 needs 7 functions.
+
+  src/GpuMemory/MemoryAllocator.cpp
+    MakeMappedRange(VkDeviceMemory_T*, unsigned long, unsigned long, unsigned long, unsigned long)
+    MappedAlignment(unsigned long, unsigned int, unsigned long)
+    MemoryAllocator::Flush(Allocation const&amp;, unsigned long, unsigned long) const
+    MemoryAllocator::Invalidate(Allocation const&amp;, unsigned long, unsigned long) const
+    MemoryAllocator::IsCoherent(Allocation const&amp;) const
+
+  src/Resources/Buffer.cpp
+    Buffer::Flush(unsigned long, unsigned long) const
+    Buffer::Invalidate(unsigned long, unsigned long) const
+
+Write these, then run  frg/TestEngine.sh 16  again.</code></pre></div>
 <p>Seven functions, not eight: <code>Allocate</code> is not on the list, because you wrote it in Lesson 11 and it links. Step 11
 changes it all the same, and no waiting test points you to it: Step 11 is your reminder.</p>
 <p>Four of the six tests that run on your GPU also fail on a validation-layer error (Step 14 says what happens with no

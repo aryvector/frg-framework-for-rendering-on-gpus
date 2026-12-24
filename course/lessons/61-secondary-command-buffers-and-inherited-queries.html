@@ -44,6 +44,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 61 · Part 3 · Chapter 2 · Session 2</span></div>
 <div class="eyebrow">Part 3 · Chapter 2 · Engine</div>
 <h1><span class="emoji">🪆</span>Engine: Secondary command buffers and inherited queries</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 60, about ten minutes. A colleague resets every pool at the start of each frame, "to be safe",
 and frame 1 cannot begin: before you open a hint, say which pools hold the buffers the GPU is still running.</p>
@@ -53,7 +54,7 @@ record: "every pool is reset, so that no frame starts with stale commands". <cod
 threads and 2 frames in flight and runs two frames, each recorded on two threads. Frame 0 is kept running on the GPU
 while frame 1 begins, as a slow frame would be. It passes when every <code>BeginFrame</code> succeeds, the validation layer
 reports nothing, and both frames' fills land. It builds on your Lesson 60, so FixIt runs it only once
-<code>TestEngine.bat 60</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 60a - The next frame resets this one
+<code>TestEngine.bat 60</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 60a - The next frame resets this one
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -71,7 +72,25 @@ words: 0 101 0 0 (100 101 102 103 when both frames ran)
 FAIL: a frame could not begin; a fill did not land; the validation layer reported errors
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 1's <code>BeginFrame</code> fails: the validation layer (1.4.357) reports VUID-vkResetCommandPool-commandPool-00040, a
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 60a - The next frame resets this one
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:04:10.052  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+11:04:10.052  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:04:10.059  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:04:10.059  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+11:04:10.061  ERROR    Validation        vkResetCommandPool(): (VkCommandBuffer 0x7fa364000f20) is in use.  Reference.cpp:5484
+                                         The Vulkan spec states: All VkCommandBuffer objects allocated from commandPool must not be in the pending state (https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html#VUID-vkResetCommandPool-commandPool-00040)
+frame 0: recorded on 2 threads and submitted
+frame 1: BeginFrame failed: vkResetCommandPool(device_-&gt;Handle(), pool_.Get(), flags): vkResetCommandPool(): (VkCommandBuffer 0x7fa364000f
+words: 0 101 0 0 (100 101 102 103 when both frames ran)
+FAIL: a frame could not begin; a fill did not land; the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 1's <code>BeginFrame</code> fails: the validation layer (1.4.357) reports VUID-vkResetCommandPool-commandPool-00040, a
 pool reset while one of its buffers is pending, and <code>CommandPool::Reset</code> returns it. The words end as 0, 101, 0
 and 0: frame 1 never ran, and of frame 0's two fills only thread 1's landed. Thread 0's buffer was reset while it
 waited to run: the framework's own messenger lets a call the layer reports go on (it returns <code>VK_FALSE</code>), so the reset
@@ -424,7 +443,7 @@ inside <code>namespace FRG::Commands</code>, with a <code>using namespace FRG::C
 <code>InheritedRenderPass</code>, a second <code>MakeInheritanceInfo</code> and <code>BeginSecondary</code> that take one, and
 <code>ValidateSecondaryInRenderPass</code>: those are <a href="67-render-passes-and-subpasses.html">Lesson 67</a>'s. Leave them unwritten; nothing calls them here.
 Run <code>TestEngine.bat 61</code> from the <code>frg</code> folder before writing anything. All 15 tests wait, for six functions:</p>
-<pre><code>Lesson 61 · Secondary command buffers and inherited queries
+<div class="os-windows"><pre><code>Lesson 61 · Secondary command buffers and inherited queries
 
 <span class="waiting">  waiting   The rendering a secondary inherits becomes VkCommandBufferInheritanceRenderingInfo</span>
             for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
@@ -470,7 +489,53 @@ Not implemented yet: lesson 61 needs 6 functions.
     ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool)
     ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;)
 
-Write these, then run  TestEngine.bat 61  again.</code></pre>
+Write these, then run  TestEngine.bat 61  again.</code></pre></div><div class="os-linux"><pre><code>Lesson 61 · Secondary command buffers and inherited queries
+
+<span class="waiting">  waiting   The rendering a secondary inherits becomes VkCommandBufferInheritanceRenderingInfo</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   The queries a secondary may run inside become VkCommandBufferInheritanceInfo</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A secondary that matches the rendering it runs in draws no message</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A rendering begun without CONTENTS_SECONDARY_COMMAND_BUFFERS is reported</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A rendering begun with any other flag is reported: a secondary is told none</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A different number of colour attachments is reported, and stops the pairing</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A colour format that differs is reported with its attachment and both formats</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Depth, stencil, samples and viewMask are each compared, and all are reported</span>
+            for ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Without inheritedQueries, a secondary may run inside no query at all</span>
+            for ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   With inheritedQueries, a secondary must have been told every query it runs inside</span>
+            for ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Executing no secondaries is refused before Vulkan sees it</span>
+            for ExecuteSecondaries(VkCommandBuffer_T*, std::span&lt;VkCommandBuffer_T* const&gt;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A secondary begun by BeginSecondary runs inside the primary's rendering, and draws</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   Two threads record a secondary each, from their own pools, and one primary runs both</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   A secondary begun outside rendering runs outside it</span>
+            for BeginSecondary(CommandBuffer&amp;, InheritedRendering const*, InheritedQueries const&amp;, unsigned int), in src/Commands/Secondary.cpp
+<span class="waiting">  waiting   ValidateSecondaryInRendering agrees with the validation layer</span>
+            for MakeInheritanceRendering(InheritedRendering const&amp;), in src/Commands/Secondary.cpp
+
+  0 of 15 passing.  15 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 61 needs 6 functions.
+
+  src/Commands/Secondary.cpp
+    BeginSecondary(CommandBuffer&amp;, InheritedRendering const*, InheritedQueries const&amp;, unsigned int)
+    ExecuteSecondaries(VkCommandBuffer_T*, std::span&lt;VkCommandBuffer_T* const&gt;)
+    MakeInheritanceInfo(InheritedQueries const&amp;, VkCommandBufferInheritanceRenderingInfo const*)
+    MakeInheritanceRendering(InheritedRendering const&amp;)
+    ValidateInheritedQueries(ActiveQueries const&amp;, InheritedQueries const&amp;, bool)
+    ValidateSecondaryInRendering(unsigned int, InheritedRendering const&amp;, InheritedRendering const&amp;)
+
+Write these, then run  frg/TestEngine.sh 61  again.</code></pre></div>
 <div class="step-next"><a href="#step-7">Next: Step 7 · What a secondary is told</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 

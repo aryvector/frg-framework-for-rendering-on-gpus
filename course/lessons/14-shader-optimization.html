@@ -44,6 +44,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 14 · Part 1 · Chapter 3 · Session 4</span></div>
 <div class="eyebrow">Part 1 · Chapter 3 · Shader</div>
 <h1><span class="emoji">⚡</span>Shader: Shader optimisation</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 12, about ten minutes. It is a colleague's two-colour sign: before you open a hint, work out by
 hand what its <code>step</code> gives on the left of the sign.</p>
@@ -51,7 +52,7 @@ hand what its <code>step</code> gives on the left of the sign.</p>
 <p>A colleague's shader for a two-colour sign: warm on the left of 0.4 of the width, cool from there on. It used to be an
 <code>if</code>; they rewrote it with <code>mix</code> and <code>step</code> so that it has no branch, as Lesson 12 suggests for two cheap sides. Now
 the sign is back to front: cool on the left, warm on the right. The fixit's spec checks four pixels and that there is
-still no branch. Find out why, and fix the shader without bringing the <code>if</code> back.</p><pre><code>Fixit 12a - The sign is back to front
+still no branch. Find out why, and fix the shader without bringing the <code>if</code> back.</p><div class="os-windows"><pre><code>Fixit 12a - The sign is back to front
 
 [1/2] checking sign.frag with shadertool
 
@@ -96,7 +97,52 @@ Lesson 12 · The sign is back to front
   The picture the checks read: fixit\12a-the-sign-is-back-to-front\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 12a</code>. The code is in <code>fixit/12a-the-sign-is-back-to-front</code>.</p><details><summary>Hint 1: where to look</summary><p>The <code>if</code> it replaced is in the comment: warm where <code>x &lt; 0.4</code>. Work out what <code>step(x, 0.4)</code> gives at <code>x = 0.1</code> and at
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 12a - The sign is back to front
+
+[1/2] checking sign.frag with shadertool
+
+
+Lesson 12 · The sign is back to front
+
+<span class="failed">  FAILED   The left of the sign is warm</span>
+           pixel (40, 100) is rgb(51, 115, 230), expected rgb(242, 140, 51)
+           within 6
+
+           Why this matters
+             The sign is warm, rgb(242, 140, 51), on the left of 0.4 of the
+             width.
+
+<span class="failed">  FAILED   The right of the sign is cool</span>
+           pixel (280, 100) is rgb(242, 140, 51), expected rgb(51, 115, 230)
+           within 6
+
+           Why this matters
+             From 0.4 of the width on, the sign is cool, rgb(51, 115, 230).
+
+<span class="failed">  FAILED   Just left of the edge is still warm</span>
+           pixel (127, 100) is rgb(51, 115, 230), expected rgb(242, 140, 51)
+           within 6
+
+           Why this matters
+             Pixel 127's centre is at 0.398 of the 320-pixel width, just left
+             of 0.4.
+
+<span class="failed">  FAILED   Just right of the edge is cool</span>
+           pixel (128, 100) is rgb(242, 140, 51), expected rgb(51, 115, 230)
+           within 6
+
+           Why this matters
+             Pixel 128's centre is at 0.402 of the width, just right of 0.4:
+             the edge has not moved.
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/12a-the-sign-is-back-to-front/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>Run it from the course folder: <code>FixIt.bat 12a</code>. The code is in <code>fixit/12a-the-sign-is-back-to-front</code>.</p><details><summary>Hint 1: where to look</summary><p>The <code>if</code> it replaced is in the comment: warm where <code>x &lt; 0.4</code>. Work out what <code>step(x, 0.4)</code> gives at <code>x = 0.1</code> and at
 <code>x = 0.9</code>, then what <code>mix(warm, cool, t)</code> gives for each. Lesson 12, Step 7 says which argument of <code>step</code> is which.</p></details><details><summary>Hint 2: what it means</summary><p><code>step(edge, value)</code> is 0 where <code>value</code> is below <code>edge</code>, and 1 from there on: the edge comes first. <code>step(x, 0.4)</code> has
 them the other way round, so it treats <code>x</code> as the edge and 0.4 as the value: it is 1 where <code>0.4 &gt;= x</code>, on the left,
 and <code>mix</code> gives its second colour, <code>cool</code>, there.</p></details><details><summary>Answer</summary><p>Put the edge first:</p>
@@ -166,9 +212,11 @@ costs time and proves nothing. So the first move is to measure, and <code>shader
 <p>A frame is one drawing of the whole picture (Lesson 02, Step 1); this command draws 20 of them, 1024 by 1024 pixels each. <code>--bench</code>
 times every frame on the CPU's clock, from handing the frame to the GPU to the GPU saying it is done. On the course's
 machine, for the colleague's shader:</p>
-<pre><code>[shadertool] bench: 1024 x 1024, 20 frames
+<div class="os-windows"><pre><code>[shadertool] bench: 1024 x 1024, 20 frames
 [shadertool]   frame 1: 50.39 ms (it may include the driver compiling the shader)
-[shadertool]   frames 2 to 20: best 21.47 ms, median 23.34 ms, worst 28.01 ms</code></pre>
+[shadertool]   frames 2 to 20: best 21.47 ms, median 23.34 ms, worst 28.01 ms</code></pre></div><div class="os-linux"><pre><code>[shadertool] bench: 1024 x 1024, 20 frames
+[shadertool]   frame 1: 44.45 ms (it may include the driver compiling the shader)
+[shadertool]   frames 2 to 20: best 21.24 ms, median 23.60 ms, worst 26.30 ms</code></pre></div>
 <p>Three things to read there:</p>
 <ul>
 <li><strong>Frame 1 is slower</strong>, and is left out of the rest: it can include the driver compiling the shader.</li>
@@ -281,7 +329,7 @@ centre of each light is <code>(vec2(i % 8, i / 8) + 0.5) / 8.0</code>. Multiplyi
 looks like a free win. Measured (the last bar of Step 2's figure), it is 21 to 22 ms against the colleague's 23 to
 24, again a gap no bigger than the variation between runs.</p>
 <p>The compiled code says why. Lesson 13, Step 5 read it: lavapipe's compiler turns each shader into the CPU's own
-instructions, x86 <em>machine code</em>, and with <code>GALLIVM_DEBUG=asm</code> set it prints them, on every run. The colleague's
+instructions, x86 <em>machine code</em>, and with <code>GALLIVM_DEBUG=asm</code> <span class="os-linux">and <code>MESA_SHADER_CACHE_DISABLE=true</code> </span>set it prints them, on every run. The colleague's
 shader and the one with <code>* 0.125</code> compile to exactly the same machine code, so the difference between them is only
 the clock varying from run to run.</p>
 <p>Dividing by 8 and multiplying by 0.125 give exactly the same result for every number, because 8 is a power of two:
@@ -748,9 +796,11 @@ lights fails, look at the corner.</p></div><div class="frg-full"><pre><code>void
 <li><strong><code>continue</code> outside the grid</strong>: no light there in the colleague's shader, so none here.</li>
 <li><strong><code>c.y * 8 + c.x</code></strong> and the centre from <code>c</code>: the light the colleague's loop has in that cell, at its own centre.</li>
 </ul>
-<p>On the course's machine, the time, as <code>--bench</code> printed it in the same session as Step 1's run:</p><pre><code>[shadertool] bench: 1024 x 1024, 20 frames
+<p>On the course's machine, the time, as <code>--bench</code> printed it in the same session as Step 1's run:</p><div class="os-windows"><pre><code>[shadertool] bench: 1024 x 1024, 20 frames
 [shadertool]   frame 1: 51.02 ms (it may include the driver compiling the shader)
-[shadertool]   frames 2 to 20: best 1.35 ms, median 1.46 ms, worst 1.56 ms</code></pre><p>1.46 ms against the colleague's 23.34: 16 times faster in that pair of runs.</p>
+[shadertool]   frames 2 to 20: best 1.35 ms, median 1.46 ms, worst 1.56 ms</code></pre></div><div class="os-linux"><pre><code>[shadertool] bench: 1024 x 1024, 20 frames
+[shadertool]   frame 1: 33.49 ms (it may include the driver compiling the shader)
+[shadertool]   frames 2 to 20: best 1.34 ms, median 1.43 ms, worst 2.71 ms</code></pre></div><p>1.46 ms against the colleague's 23.34: 16 times faster in that pair of runs.</p>
 <p>The mistakes the checks were measured against, each made in this answer alone (the maintainer's
 <code>turn/variants.py</code> and <code>turn/variants.out</code>, not in your copy):</p>
 <ul>

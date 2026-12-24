@@ -49,6 +49,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 11 · Part 1 · Chapter 3 · Session 1</span></div>
 <div class="eyebrow">Part 1 · Chapter 3 · Engine</div>
 <h1><span class="emoji">🧮</span>Engine: The memory allocator</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2036</code> &#x27;void *&#x27;: unknown size</td><td><code>warning: pointer of type ‘void *’ used in arithmetic [-Wpointer-arith]</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 09, about ten minutes. It is a colleague's lighting shader: before you open a hint, say which
 way each of its three directions points.</p>
@@ -56,7 +57,7 @@ way each of its three directions points.</p>
 <p>A colleague's Blinn-Phong shader for a red ball. The light is at (3, 4, 2): above the ball, to the right, and in front
 of it, on the camera's side. In the picture it draws (FixIt saves it, and prints where) the ball is lit from the lower left instead, white highlight and all, and
 its upper right, the side facing the light, is dark. The fixit's spec checks three points. Find out why, and fix the
-shader.</p><pre><code>Fixit 09a - The light comes from the wrong side
+shader.</p><div class="os-windows"><pre><code>Fixit 09a - The light comes from the wrong side
 
 [1/2] checking ball.frag with shadertool
 
@@ -95,7 +96,46 @@ Lesson 09 · The light comes from the wrong side
   The picture the checks read: fixit\09a-lit-from-the-wrong-side\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 09a</code>. The code is in <code>fixit/09a-lit-from-the-wrong-side</code>.</p><details><summary>Hint 1: where to look</summary><p>Every term here depends on one direction. Which way does <code>toLight</code> point: from the surface towards the light, or from
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 09a - The light comes from the wrong side
+
+[1/2] checking ball.frag with shadertool
+
+
+Lesson 09 · The light comes from the wrong side
+
+<span class="failed">  FAILED   The highlight is on the upper right, towards the light</span>
+           pixel (152, 109) is rgb(20, 8, 8), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             With the light up and to the right, and the camera in front, the
+             halfway vector lines up with the normal on the upper right of the
+             ball: the white spot belongs there.
+
+<span class="failed">  FAILED   The upper side, facing the light, is lit</span>
+           pixel (147, 77) is rgb(20, 8, 8), expected rgb(210, 80, 80) within
+           12
+
+           Why this matters
+             This point faces the light: the cosine to the light is high, so
+             the material shows at about full strength.
+
+<span class="failed">  FAILED   The lower left, facing away, gets only the ambient light</span>
+           pixel (100, 174) is rgb(213, 156, 156), expected rgb(20, 8, 8)
+           within 8
+
+           Why this matters
+             This point faces away from the light, so only the ambient tenth of
+             the material reaches it.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/09a-lit-from-the-wrong-side/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>Run it from the course folder: <code>FixIt.bat 09a</code>. The code is in <code>fixit/09a-lit-from-the-wrong-side</code>.</p><details><summary>Hint 1: where to look</summary><p>Every term here depends on one direction. Which way does <code>toLight</code> point: from the surface towards the light, or from
 the light towards the surface? Lesson 09, Step 7 says which it must be.</p></details><details><summary>Hint 2: what it means</summary><p>A direction from here to there is "there minus here". <code>v_world - pc.u_light.xyz</code> is "here minus there": it points from
 the light to the surface, exactly opposite to the direction to the light. Every <code>dot(n, toLight)</code> changes sign, so the
 side facing the light gets the ambient only and the side facing away is lit, and the halfway vector, built from it,
@@ -496,10 +536,13 @@ type, mapped pointer, how many allocations are live in it, and its <code>FreeLis
 five functions and one <code>Block</code> field that are Lesson 16's, each marked so in its comment: <code>MappedAlignment</code>,
 <code>MakeMappedRange</code>, <code>IsCoherent</code>, <code>Flush</code>, <code>Invalidate</code> and the field <code>properties</code>. Leave them for that lesson.</p>
 <p>Run <code>TestEngine.bat 11</code> before writing anything. Every test waits, each for the first function it needs:</p>
-<pre><code>Lesson 11 · The memory allocator
+<div class="os-windows"><pre><code>Lesson 11 · The memory allocator
 
 <span class="waiting">  waiting   A fresh list offers the whole block</span>
-            for FreeList::FreeList(unsigned long long), in src/GpuMemory/MemoryAllocator.cpp</code></pre>
+            for FreeList::FreeList(unsigned long long), in src/GpuMemory/MemoryAllocator.cpp</code></pre></div><div class="os-linux"><pre><code>Lesson 11 · The memory allocator
+
+<span class="waiting">  waiting   A fresh list offers the whole block</span>
+            for FreeList::FreeList(unsigned long), in src/GpuMemory/MemoryAllocator.cpp</code></pre></div>
 <pre><code>  0 of 23 passing.  23 waiting for functions not written yet.
 
 
@@ -1266,8 +1309,9 @@ allocation's (Deeper, below).</p>
 <details><summary>Deeper: why the memory check is a guard, not a guarantee</summary><p><code>TrimEmptyBlocks</code> frees only blocks with nothing live, so an allocation can name a trimmed slot only if it was freed
 already. If the slot now holds a new block, a second <code>Free</code> would give the old range to it and corrupt its list.
 Comparing the memory catches that only when the new block's handle differs, and Vulkan may hand back the same value.
-On the course's machine, without the validation layer, a new allocation got the very handle value just freed 71 and 25
-times in 1000, in two runs. It got some value freed before it 992 and 976 times. With layer 1.4.357 it never did
+On the course's machine, without the validation layer, a new allocation got the very handle value just freed <span class="os-windows">71 and 25
+times in 1000, in two runs. It got some value freed before it 992 and 976 times. With layer 1.4.357</span><span class="os-linux">every time: 1000
+times in 1000, in each of two runs. With layer 1.4.370</span> it never did
 (<a href="renders/11/layer.out"><code>renders/layer.out</code></a>). Freeing twice stays the caller's bug. Without the comparison, all 23
 tests still pass (<a href="renders/11/mutations.out"><code>renders/mutations.out</code></a>).</p></details>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Before you index <code>blocks_</code> with the allocation's block index, what must you know about that index?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>What is a <code>Block{}</code>? Which of its members say "empty slot" to the rest of your code?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/GpuMemory/MemoryAllocator.cpp</code></p><pre><code>void MemoryAllocator::Free(const Allocation&amp; allocation) noexcept
@@ -1396,7 +1440,10 @@ with 4096, in each of the three runs (by arithmetic on the table). Each step of 
 node of its own, where the vector's ranges lie side by side in memory; whether that is where the time goes was not
 measured. (The list's nodes here were allocated in order; a long-running program scatters them over the heap, and that
 case was not measured here.) The free list stays a vector for the reason in Step 4: merged after every give, a block's
-list stays short, and short is where the vector is faster, and simpler.</p></details>
+list stays short, and short is where the vector is faster, and simpler.</p>
+<p><span class="os-linux">On Linux the same program, built by GCC 16.2 with <code>-O2</code> on the same machine, gives the same order. With 16 ranges
+the vector takes 10 to 24 percent less time. Asking 512 bytes, the list takes 2.3 to 2.5 times the vector's time with
+256 ranges, and 3.0 to 3.1 times with 4096.</span></p></details>
 <details><summary>What the allocator does not do</summary><p>It does not reliably detect an allocation freed twice: <code>Give</code> would insert the range again, and the list would claim
 memory free that is not (Step 15's comparison catches only some cases). It does not keep apart resources that should
 have an allocation of their own. <code>VkMemoryDedicatedRequirements</code>, core since Vulkan 1.1, says when a driver prefers

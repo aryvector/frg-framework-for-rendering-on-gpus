@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 129 · Part 5 · Chapter 4 · Session 1</span></div>
 <div class="eyebrow">Part 5 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🌒</span>Engine: Traced shadow integration</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 128, about ten minutes. A colleague's barrier plan lets the second build start while the first
 frame's fragment queries may still be reading the top level. Before you open a hint, say which stages the barrier before
@@ -52,7 +53,7 @@ a rebuild must wait for.</p>
 pass's ray query and then a compute pass's, as Lesson 128 plans them: one barrier after a build, shared by the queries
 after it, and before each rebuild one that waits for the build before it and for every query since. <code>main.cpp</code> asks
 <code>PlanTopLevel</code> for two frames, prints the plan, and passes when every rebuild waits for every query before it. It needs
-no engine. Fix <code>Plan.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 128a - The rebuild does not wait for the fragment pass
+no engine. Fix <code>Plan.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 128a - The rebuild does not wait for the fragment pass
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -65,7 +66,20 @@ step 3 (build) rewrites the top level after step 1 (fragment query), and no barr
 FAIL: 1 query read the top level before a rebuild that does not wait for it
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The second build waits for the build before it and for the compute query, but not for the fragment query, which read
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 128a - The rebuild does not wait for the fragment pass
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+before step 1: waits for BUILD; blocks FRAGMENT_SHADER | COMPUTE_SHADER
+before step 3: waits for BUILD | COMPUTE_SHADER; blocks BUILD
+before step 4: waits for BUILD; blocks FRAGMENT_SHADER | COMPUTE_SHADER
+step 3 (build) rewrites the top level after step 1 (fragment query), and no barrier between them waits for FRAGMENT_SHADER
+FAIL: 1 query read the top level before a rebuild that does not wait for it
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The second build waits for the build before it and for the compute query, but not for the fragment query, which read
 the top level before the compute query did.</p><p>Run it from the course folder: <code>FixIt.bat 128a</code>. The code is in <code>fixit/128a-rebuild-does-not-wait</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 128, Step 2: a write after a read needs the reader's stage in the barrier's source. How many readers can there be
 between two builds?</p></details><details><summary>Hint 2: what it means</summary><p>Every query since the last build must be waited for, so the stages since the build are collected, one bit each, until
 the next build clears them. The colleague keeps only the last query's stage: each query replaces the one before.</p></details><details><summary>Answer</summary><pre><code>        readStages |= StageOf(steps[i]);                         // every query's stage since the build, for the next to wait for
@@ -477,7 +491,7 @@ shadow ray, by ray query (Lesson 126). Then the whole scene <span class="no-term
 <a href="renders/129/measure129.cpp"><code>renders/measure129.cpp</code></a>, built and run by <a href="renders/129/make.py"><code>renders/make.py</code></a>, on the course's GPU, lavapipe, with the validation
 layer; its first line names the device, the layer's version and the compiler. Everything it printed is in
 <a href="renders/129/make.out"><code>renders/make.out</code></a>. <code>unlike case 1</code> counts the pixels whose colour differs from case 1's frame, at the origin:</p>
-<pre><code>llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318; validation layer 1.4.357; built with MSVC 19.51
+<div class="os-windows"><pre><code>llvmpipe (LLVM 21.1.7, 256 bits), Vulkan 1.4.318; validation layer 1.4.357; built with MSVC 19.51
 the floor, the arrow 0.1 above it, a light 10 degrees up; 128 x 128
 1. at the origin, the offset origin, tmin 0
     floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
@@ -503,7 +517,33 @@ the floor, the arrow 0.1 above it, a light 10 degrees up; 128 x 128
     layer: nothing
 8. at 65,536, the offset origin
     floor lit 11125, shadow 0; unlike case 1: 735, shadow lost 727, gained 0
-    layer: nothing</code></pre>
+    layer: nothing</code></pre></div><div class="os-linux"><pre><code>llvmpipe (LLVM 23.1.7, 256 bits), Vulkan 1.4.363; validation layer 1.4.370; built with GCC 16.2
+the floor, the arrow 0.1 above it, a light 10 degrees up; 128 x 128
+1. at the origin, the offset origin, tmin 0
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing
+2. at the origin, from the hit point, tmin 0.001
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing
+3. at 1,024, from the hit point, tmin 0.001
+    floor lit 10392, shadow 727; unlike case 1: 0, shadow lost 0, gained 0
+    layer: nothing
+4. at 1,024, the offset origin
+    floor lit 10451, shadow 668; unlike case 1: 205, shadow lost 132, gained 73
+    columns: shadow lost in 82 to 118, gained in 78 to 81 (the light is to the left)
+    layer: nothing
+5. at 16,384, from the hit point, tmin 0.001
+    floor lit 10391, shadow 727; unlike case 1: 2, shadow lost 0, gained 1
+    layer: nothing
+6. at 16,384, the offset origin
+    floor lit 11118, shadow 0; unlike case 1: 727, shadow lost 726, gained 0
+    layer: nothing
+7. at 65,536, from the hit point, tmin 0.001
+    floor lit 0, shadow 11125; unlike case 1: 10399, shadow lost 0, gained 10391
+    layer: nothing
+8. at 65,536, the offset origin
+    floor lit 11125, shadow 0; unlike case 1: 735, shadow lost 727, gained 0
+    layer: nothing</code></pre></div>
 <figure class="render"><div class="row"><img src="images/129-right.png" width="256" height="256" alt="Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001."><img src="images/129-huge-tmin.png" width="256" height="256" alt="Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001."></div><figcaption>Left: at the origin. Right: at 65,536, from the hit point with tmin 0.001.</figcaption></figure>
 <p>From the hit point with <code>tmin</code> 0.001, at 1,024 the frame was the one at the origin: 727 floor pixels in shadow. At
 16,384 two pixels differed. At 65,536 every floor pixel was in shadow, 0 lit. <code>layer: nothing</code> means no error reached
@@ -624,7 +664,7 @@ scores <code>+infinity</code>: first, and no division by 0. Equal scores go in i
 <code>FRG::RayTracing</code>. It uses no other module. <code>ShadowRays.hpp</code> is given: <code>Vec3</code> (a <code>std::array&lt;float, 3&gt;</code>), the three
 constants, <code>ShadowRay</code>, <code>LightCandidate</code> and the five functions. Run <code>TestEngine.bat 129</code> before writing anything. All
 17 tests wait, for five functions:</p>
-<pre><code>  0 of 17 passing.  17 waiting for functions not written yet.
+<div class="os-windows"><pre><code>  0 of 17 passing.  17 waiting for functions not written yet.
 
 
 Not implemented yet: lesson 129 needs 5 functions.
@@ -636,7 +676,19 @@ Not implemented yet: lesson 129 needs 5 functions.
     OffsetLift(float)
     OffsetRayOrigin(Vec3, Vec3)
 
-Write these, then run  TestEngine.bat 129  again.</code></pre>
+Write these, then run  TestEngine.bat 129  again.</code></pre></div><div class="os-linux"><pre><code>  0 of 17 passing.  17 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 129 needs 5 functions.
+
+  src/RayTracing/ShadowRays.cpp
+    ChooseShadowedLights(std::vector&lt;LightCandidate&gt; const&amp;, Vec3, unsigned int)
+    LargestMagnitudeFor(float)
+    MakeShadowRay(Vec3, Vec3, Vec3)
+    OffsetLift(float)
+    OffsetRayOrigin(Vec3, Vec3)
+
+Write these, then run  frg/TestEngine.sh 129  again.</code></pre></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The offset</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -940,8 +992,9 @@ in the way. More cases:</p>
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version takes the direction and the distance from <code>p</code>, not from the start. What is <code>r.tmax</code>, and where does the ray end?</p><details><summary>The answer</summary><p>10 × (1 - 1e-4), 9.999. From the start at 65,538 it reaches about 65,548, 2 past the light: a bulb at the light would shadow its own light. The test "The direction and the distance are taken from the offset origin" fails.</p></details></li><li><p>The light of intensity 0 at the point, scored as intensity over squared distance. What score does it get?</p><details><summary>The answer</summary><p>0 / 0, a NaN. A NaN compares false with everything, so it has no place in an order. Scored <code>+infinity</code> it comes first.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Equal scores keep their index order on every platform: <code>std::stable_sort</code> keeps equal elements in
-the order they came, <code>std::sort</code> promises no order for them. With MSVC's <code>std::sort</code> forty equal lights still come
-out in index order, but forty lights of two scores do not (<a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>, part 8). The test "Equal contributions
+the order they came, <code>std::sort</code> promises no order for them. <span class="os-windows">With MSVC's <code>std::sort</code> forty equal lights still come
+out in index order, but forty lights of two scores do not</span><span class="os-linux">With GCC's <code>std::sort</code> neither forty equal lights nor forty
+lights of two scores come out in index order</span> (<a href="renders/129/cpu.out"><code>renders/cpu.out</code></a>, part 8). The test "Equal contributions
 go to the lower index" checks both (<a href="renders/129/mutations.out"><code>renders/mutations.out</code></a>, "lights: unstable sort").</p>
 <p><strong>Write</strong> <code>MakeShadowRay</code> and <code>ChooseShadowedLights</code>.</p>
 <details><summary>Need a reminder? std::stable_sort with a comparison</summary><p><code>std::stable_sort(v.begin(), v.end(), less)</code> sorts <code>v</code> so that <code>less(a, b)</code> puts <code>a</code> before <code>b</code>, and keeps elements

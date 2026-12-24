@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 60 · Part 3 · Chapter 2 · Session 1</span></div>
 <div class="eyebrow">Part 3 · Chapter 2 · Engine</div>
 <h1><span class="emoji">🧵</span>Engine: Command pools per thread</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two. The whole runs kept in a folder of their own are Windows'.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 59, about ten minutes. A colleague's clear is recorded once and submitted every frame, and the
 second frame stops: before you open a hint, say what state their command buffer is in after the first frame completes.</p>
@@ -51,7 +52,7 @@ second frame stops: before you open a hint, say what state their command buffer 
 <code>CommandBuffer</code> of your Lesson 59 engine. <code>main.cpp</code> then runs three frames: each sets the buffer to 0 from the host,
 submits the clear with a fence, marks the buffer submitted, waits, and marks it complete. It passes when every frame
 cleared the buffer, no <code>FRG_ASSERT</code> fired, and the validation layer reported nothing. It builds on your Lesson 59, so
-FixIt runs it only once <code>TestEngine.bat 59</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 59a - The second frame stops
+FixIt runs it only once <code>TestEngine.bat 59</code> has passed. Fix <code>Frame.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 59a - The second frame stops
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -70,7 +71,26 @@ frame 1: Submit failed: vkQueueSubmit2(handle_, 1, &amp;submit, fence): vkQueueS
 FAIL: a frame did not clear; a FRG_ASSERT fired; the validation layer reported errors
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 0 clears the buffer. Frame 1's submission draws the validation layer's (1.4.357)
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 59a - The second frame stops
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:04:07.779  INFO     Instance          Instance created: Vulkan 1.4, 1 extension, validation on    Reference.cpp:5575
+11:04:07.780  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:04:07.787  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:04:07.787  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+11:04:07.791  ERROR    Validation        vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].commandBuffer VkCommandBuffer 0x5561d9850900 recorded with VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT has been submitted 2 times.  Reference.cpp:5484
+11:04:07.791  ERROR    Sync              ValidationFailed: vkQueueSubmit2(handle_, 1, &amp;submit, fence): vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].commandBuffer VkCommandBuffer 0x5561d9850900 recorded with VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT has been submitted 2 times.  (Reference.cpp:5642)  Reference.cpp:6597
+11:04:07.791  CRITICAL Assert            Assertion failed: IsLegalTransition(state_, RecordingState::Pending) — MarkSubmitted on a command buffer that was not executable  Reference.cpp:6736
+frame 0: word 0x600D, validation errors 0
+  FRG_ASSERT: MarkSubmitted on a command buffer that was not executable
+frame 1: Submit failed: vkQueueSubmit2(handle_, 1, &amp;submit, fence): vkQueueSubmit2(): pSubmits[0].pCommandBufferInfos[0].com
+FAIL: a frame did not clear; a FRG_ASSERT fired; the validation layer reported errors
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Frame 0 clears the buffer. Frame 1's submission draws the validation layer's (1.4.357)
 <code>UNASSIGNED-DrawState-CommandBufferSingleSubmitViolation</code>, "has been submitted 2 times", which <code>Submit</code> returns and
 logs, and your <code>MarkSubmitted</code> asserts that the buffer was not executable.</p><p>Run it from the course folder: <code>FixIt.bat 59a</code>. The code is in <code>fixit/59a-the-second-frame-stops</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 59, Step 6: what state is a buffer in once its execution completes, and what decides which?</p></details><details><summary>Hint 2: what it means</summary><p><code>Begin</code> with no arguments begins with <code>ONE_TIME_SUBMIT</code>, Lesson 59's default. A one-time buffer is invalid once it has
 run, so <code>MarkComplete</code> made it <code>Invalid</code>, and the second submission is of an invalid buffer. A buffer recorded once
@@ -133,13 +153,18 @@ guard it, so two threads must never use one pool at once, whichever of its buffe
 <p><strong>By numbers.</strong> Two threads each reset and record a buffer 200 times, both buffers from one pool, then each from its
 own pool. <a href="renders/60/make.py"><code>renders/make.py</code></a> runs <a href="renders/60/measure60.cpp"><code>renders/measure60.cpp</code></a> on the course's GPU, lavapipe (llvmpipe, a GPU in software),
 with validation layer 1.4.357. Its first line says this machine runs 12 threads at once.</p>
-<pre><code>hardware threads: 12
+<div class="os-windows"><pre><code>hardware threads: 12
 two threads recording at once into buffers of one pool:
     the layer: UNASSIGNED-Threading-MultipleThreads-Write
     the layer's errors in all: 6726
 two threads recording at once, each into a buffer of its own pool:
-    the layer: nothing</code></pre>
-<p>One pool: 6726 reports of "object of type VkCommandPool is simultaneously used" (<a href="renders/60/words.out"><code>renders/words.out</code></a>; the program lifts
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>hardware threads: 12
+two threads recording at once into buffers of one pool:
+    the layer: UNASSIGNED-Threading-MultipleThreads-Write
+    the layer's errors in all: 5619
+two threads recording at once, each into a buffer of its own pool:
+    the layer: nothing</code></pre></div>
+<p>One pool: <span class="os-windows">6726 reports</span><span class="os-linux">5619 reports</span> of "object of type VkCommandPool is simultaneously used" (<a href="renders/60/words.out"><code>renders/words.out</code></a>; the program lifts
 the layer's limit of 10 reports a message). A pool each: none. The program's messenger answers <code>VK_FALSE</code>, as FRG's
 does (<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24), so every racing call reached the driver, and nothing crashed. The
 count is how often the threads happened to overlap; five more runs, each a new process (<a href="renders/60/repeat.py"><code>renders/repeat.py</code></a>):</p>
@@ -238,15 +263,20 @@ measured both. So this lesson's pools have no flag, and their buffers are reset 
 <p>A fill is <code>vkCmdFillBuffer</code>, which writes one 4-byte word over a range of a buffer
 (<a href="15-buffers-and-staging.html#step-16">Lesson 15</a>, Step 16). Four buffers of 400000 fills each, recorded on one, two and four threads, a
 pool for each buffer, without the validation layer, so that its checks do not enter the timing:</p>
-<pre><code>4 buffers of 400000 fills recorded, no layer (ms, the median of five runs):
+<div class="os-windows"><pre><code>4 buffers of 400000 fills recorded, no layer (ms, the median of five runs):
     1 thread, a pool for each buffer: 72
     2 threads, a pool for each buffer: 42
-    4 threads, a pool for each buffer: 28</code></pre>
+    4 threads, a pool for each buffer: 28</code></pre></div><div class="os-linux"><pre><code>4 buffers of 400000 fills recorded, no layer (ms, the median of five runs):
+    1 thread, a pool for each buffer: 27
+    2 threads, a pool for each buffer: 14
+    4 threads, a pool for each buffer: 7</code></pre></div>
 <p>Each number is the median of five wall-clock timings: the time a clock on the wall would show, from before the threads
-start until the last one has finished. The median is the middle one of the five, sorted. Two threads took 58 % of one
+start until the last one has finished. The median is the middle one of the five, sorted. <span class="os-windows">Two threads took 58 % of one
 thread's time, four 39 % (arithmetic): recording spreads over threads, though not as well as a perfect split, 50 and
-25 %.</p>
-<details><summary>Deeper: two more runs</summary><p><a href="renders/60/make.run2.out"><code>renders/make.run2.out</code></a> and <code>make.run3.out</code>, the same program run again: two threads took 55 and 58 % of one thread's
+25 %.</span><span class="os-linux">Two threads took 52 % of one
+thread's time, four 26 % (arithmetic): recording spreads over threads, here almost as well as a perfect split, 50 and
+25 %.</span></p>
+<details><summary>Deeper: two more runs</summary><p><span class="os-linux">On Windows, </span><a href="renders/60/make.run2.out"><code>renders/make.run2.out</code></a> and <code>make.run3.out</code>, the same program run again: two threads took 55 and 58 % of one thread's
 time, four 37 and 31 % (arithmetic on their medians). The machine runs 12 threads at once, more than the four used.</p></details>
 <div class="step-next"><a href="#step-5">Next: Step 5 · Measured: one reset or a thousand</a><button type="button" data-step="step-4">Mark this step done</button></div>
 </div>
@@ -255,13 +285,15 @@ time, four 37 and 31 % (arithmetic on their medians). The machine runs 12 thread
 <h3><span class="num">Step 5</span>Measured: one reset or a thousand</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>A thousand buffers of 1000 fills each, reset one by one, then recorded again and reset by one <code>vkResetCommandPool</code>:</p>
-<pre><code>1000 buffers of 1000 fills reset, no layer (ms, the median of five runs):
-    one by one: 45.23; the pool once: 45.69</code></pre>
-<p>The two took about the same time: 45.69 ms for the pool's one reset against 45.23 one by one, medians of five. In two
-more runs (below) the pool's reset was 1 % to 3.4 % slower, so on this driver it is no faster. The pool timed here had
+<div class="os-windows"><pre><code>1000 buffers of 1000 fills reset, no layer (ms, the median of five runs):
+    one by one: 45.23; the pool once: 45.69</code></pre></div><div class="os-linux"><pre><code>1000 buffers of 1000 fills reset, no layer (ms, the median of five runs):
+    one by one: 0.19; the pool once: 0.21</code></pre></div>
+<p>The two took about the same time: <span class="os-windows">45.69 ms for the pool's one reset against 45.23 one by one, medians of five. In two
+more runs (below)</span><span class="os-linux">0.21 ms for the pool's one reset against 0.19 one by one, medians of five. In two
+more runs on Windows (below)</span> the pool's reset was 1 % to 3.4 % slower, so on this driver it is no faster. The pool timed here had
 <code>RESET_COMMAND_BUFFER</code>, which the resets one by one need. A frame's pools are reset whole for two other reasons: it
 takes one call for each pool, and such pools can be made without that flag.</p>
-<details><summary>Deeper: the two more runs</summary><p>In <a href="renders/60/make.run2.out"><code>renders/make.run2.out</code></a> and <code>make.run3.out</code> the pool reset took 47.15 ms against 45.61, and 42.73 against 42.29:
+<details><summary>Deeper: the two more runs</summary><p><span class="os-windows">In</span><span class="os-linux">On Windows, in</span> <a href="renders/60/make.run2.out"><code>renders/make.run2.out</code></a> and <code>make.run3.out</code> the pool reset took 47.15 ms against 45.61, and 42.73 against 42.29:
 between 1 % and 3.4 % longer each time (arithmetic).</p></details>
 <div class="step-next"><a href="#step-6">Next: Step 6 · Checking a plan before anyone records</a><button type="button" data-step="step-5">Mark this step done</button></div>
 </div>
@@ -305,7 +337,7 @@ functions go inside <code>namespace FRG::Commands</code>, with a <code>using nam
 <p><code>CommandPoolSet.hpp</code> is given, with <code>CommandPoolSet</code>, <code>RecordingIsSafe</code> and <code>PlannedRecording</code>. Run
 <code>TestEngine.bat 60</code> from the <code>frg</code> folder before writing anything. Six tests pass already, on what the header gives;
 eight wait:</p>
-<pre><code>Lesson 60 · Command pools per thread
+<div class="os-windows"><pre><code>Lesson 60 · Command pools per thread
 
 <span class="ok">  ok        The pool count is threads times frames, not threads plus frames</span>
 <span class="ok">  ok        Distinct thread and frame pairs get distinct pools</span>
@@ -340,7 +372,42 @@ Not implemented yet: lesson 60 needs 3 functions.
     ResetFramePools(std::vector&lt;CommandPool&gt;&amp;, CommandPoolSet const&amp;, unsigned int)
     ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;)
 
-Write these, then run  TestEngine.bat 60  again.</code></pre>
+Write these, then run  TestEngine.bat 60  again.</code></pre></div><div class="os-linux"><pre><code>Lesson 60 · Command pools per thread
+
+<span class="ok">  ok        The pool count is threads times frames, not threads plus frames</span>
+<span class="ok">  ok        Distinct thread and frame pairs get distinct pools</span>
+<span class="ok">  ok        The same pair always gets the same pool</span>
+<span class="ok">  ok        Frame numbers beyond the ring wrap</span>
+<span class="ok">  ok        Zero threads or zero frames is treated as one</span>
+<span class="ok">  ok        Two threads sharing a pool is rejected</span>
+<span class="waiting">  waiting   A plan with a cross-thread conflict is reported</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   A plan reusing a pool across frames is reported separately</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   Every conflicting pair is reported, and one thread in one frame is none</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   A correct plan produces nothing</span>
+            for ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   CreateCommandPools makes a pool for each thread and frame, and each hands out buffers</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   The pools are reset whole, never a buffer alone</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   Two threads record at once into their own pools, and their buffers run together</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+<span class="waiting">  waiting   ResetFramePools resets one frame's pools, and leaves the other frame's</span>
+            for CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int), in src/Commands/CommandPoolSet.cpp
+
+  6 of 14 passing.  8 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 60 needs 3 functions.
+
+  src/Commands/CommandPoolSet.cpp
+    CreateCommandPools(Device const&amp;, CommandPoolSet const&amp;, unsigned int)
+    ResetFramePools(std::vector&lt;CommandPool&gt;&amp;, CommandPoolSet const&amp;, unsigned int)
+    ValidateRecordingPlan(std::vector&lt;PlannedRecording&gt; const&amp;)
+
+Write these, then run  frg/TestEngine.sh 60  again.</code></pre></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The plan, checked</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 

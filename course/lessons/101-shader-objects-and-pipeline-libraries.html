@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 101 · Part 4 · Chapter 4 · Session 3</span></div>
 <div class="eyebrow">Part 4 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🧩</span>Engine: Shader objects and pipeline libraries</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two. The whole runs kept in a folder of their own are Windows'.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2440</code> &#x27;static_cast&#x27;: cannot convert from &#x27;PFN_vkVoidFunction&#x27; to &#x27;PFN_vkCreateShadersEXT&#x27;</td><td><code>error: invalid ‘static_cast’ from type ‘PFN_vkVoidFunction’ {aka ‘void (*)()’} to type ‘PFN_vkCreateShadersEXT’ {aka ‘VkResult (*)(VkDevice_T*, unsigned int, const VkShaderCreateInfoEXT*, const VkAllocationCallbacks*, VkShaderEXT_T**)’}</code></td></tr><tr><td><code>C2382</code> &#x27;FRG::Shaders::PlanLibraries&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘FRG::Shaders::LibraryPlan FRG::Shaders::PlanLibraries(uint32_t, uint32_t, uint32_t)’ has a different exception specifier</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 100, about ten minutes. A colleague's mirror test gets three of seven statues wrong: two mirrors
 it misses, and one rotation it takes for a mirror. Before you open a hint, say what a transform must do for its object
@@ -51,7 +52,7 @@ to be mirrored.</p>
 <p>A colleague's <code>Mirror.hpp</code> decides whether an object's transform mirrors it, so that its front face can be turned
 round before it is drawn with back faces culled, as Lesson 100's <code>FrontFaceFor</code> does. <code>main.cpp</code> asks it about seven
 transforms of a statue and compares each answer with whether the transform really mirrors. It needs no engine. Fix
-<code>Mirror.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 100a - The statue turns inside out
+<code>Mirror.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 100a - The statue turns inside out
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -67,7 +68,23 @@ x and y swapped              mirrors: yes  colleague: no   &lt;- wrong: drawn in
 FAIL: 3 of 7 transforms judged wrong
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Four answers are right. The statue mirrored in z and the one with x and y swapped are judged not mirrored, and the one
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 100a - The statue turns inside out
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+as modelled                  mirrors: no   colleague: no 
+mirrored in x                mirrors: yes  colleague: yes
+mirrored in z                mirrors: yes  colleague: no   &lt;- wrong: drawn inside out
+turned 180 degrees about y   mirrors: no   colleague: yes  &lt;- wrong: its fronts culled
+turned 90 degrees about z    mirrors: no   colleague: no 
+twice as large               mirrors: no   colleague: no 
+x and y swapped              mirrors: yes  colleague: no   &lt;- wrong: drawn inside out
+FAIL: 3 of 7 transforms judged wrong
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Four answers are right. The statue mirrored in z and the one with x and y swapped are judged not mirrored, and the one
 turned 180 degrees about y is judged mirrored: each of the three would be drawn showing its inside.</p><p>Run it from the course folder: <code>FixIt.bat 100a</code>. The code is in <code>fixit/100a-the-statue-turns-inside-out</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 100, Step 10: what decides whether a transform mirrors, and how much of the matrix does it look at?</p></details><details><summary>Hint 2: what it means</summary><p>The colleague looks at one number, the sign of x's scale. A mirror in z leaves it positive; turning 180 degrees about
 y makes it negative, but negates z as well, and two negated axes are a rotation, not a mirror; swapping x and y negates
 nothing at all and still mirrors, across the line x = y. What mirrors is the sign of the determinant of the upper 3 x 3:
@@ -162,11 +179,11 @@ and three fragment shaders make 9 pipelines and 18 shader compilations, though o
 </tbody>
 </table>
 <p>One new word: a
-{{pipeline library|pipeline library|pipeline libraries|A pipeline made with VK_PIPELINE_CREATE_LIBRARY_BIT_KHR that holds one or more of the four parts of a graphics pipeline; a complete pipeline is linked from libraries that hold the four between them.}}
+<dfn id="term-pipeline-library" data-forms="pipeline libraries" data-def="A pipeline made with VK_PIPELINE_CREATE_LIBRARY_BIT_KHR that holds one or more of the four parts of a graphics pipeline; a complete pipeline is linked from libraries that hold the four between them.">pipeline library</dfn>
 is a pipeline that holds one or more of the four parts, made with <code>VK_PIPELINE_CREATE_LIBRARY_BIT_KHR</code>
 (<code>VK_EXT_graphics_pipeline_library</code>). A complete pipeline is <em>linked</em> from libraries that hold the four between them.</p>
 <p>A second new word: a
-{{shader object|shader object|shader objects|One shader stage compiled alone by vkCreateShadersEXT (VK_EXT_shader_object) and bound alone with vkCmdBindShadersEXT; with no pipeline bound, every state is set by commands.}}
+<dfn id="term-shader-object" data-forms="shader objects" data-def="One shader stage compiled alone by vkCreateShadersEXT (VK_EXT_shader_object) and bound alone with vkCmdBindShadersEXT; with no pipeline bound, every state is set by commands.">shader object</dfn>
 is one stage compiled alone by <code>vkCreateShadersEXT</code> and bound alone by <code>vkCmdBindShadersEXT</code>
 (<code>VK_EXT_shader_object</code>). There is no pipeline, so every state a pipeline would have fixed is set by a command, as
 Lesson 100 set six.</p>
@@ -460,7 +477,7 @@ specification names more (logicOp, depthClipEnable, and extensions such as <code
 <h3><span class="num">Step 4</span>Measured: a pipeline from four parts</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The four parts built as libraries and linked into a pipeline, as they are and with
-{{link-time optimisation|link-time optimisation|link-time optimisation,LTO|A link of pipeline libraries made with VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT, which asks the driver to optimise the linked pipeline as a whole; it needs every part made with VK_PIPELINE_CREATE_RETAIN_LINK_TIME_OPTIMIZATION_INFO_BIT_EXT.}}
+<dfn id="term-link-time-optimisation" data-forms="link-time optimisation|LTO" data-def="A link of pipeline libraries made with VK_PIPELINE_CREATE_LINK_TIME_OPTIMIZATION_BIT_EXT, which asks the driver to optimise the linked pipeline as a whole; it needs every part made with VK_PIPELINE_CREATE_RETAIN_LINK_TIME_OPTIMIZATION_INFO_BIT_EXT.">link-time optimisation</dfn>
 (LTO: the driver is asked to optimise the linked pipeline as a whole). Then three vertex shaders and three fragment
 shaders, every combination linked. Then a link without its fragment output part:</p>
 <pre><code>5. A pipeline linked from four library parts

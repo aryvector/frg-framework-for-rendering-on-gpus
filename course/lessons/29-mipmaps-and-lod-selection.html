@@ -46,6 +46,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 29 · Part 2 · Chapter 1 · Session 4</span></div>
 <div class="eyebrow">Part 2 · Chapter 1 · Shader</div>
 <h1><span class="emoji">🪜</span>Shader: Mipmaps and LOD selection</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 28, about ten minutes. A colleague's half-size copy reads one texel of every four instead of
 their average: before you open a hint, work out where the centre of the copy's first pixel is, in texels of the
@@ -54,7 +55,7 @@ original.</p>
 <p>A colleague's half-size copy, <code>half.frag</code>, is the first step of a bloom chain: each pixel of the copy should be the
 average of the 2 by 2 texels of the original under it, made with one linear sample. "Texel centres are at + 0.5, so I
 add half a texel to land on one." The checks copy <code>texels.png</code> (Lesson 27's texture, 8 by 8) to 4 by 4 and read four of
-the pixels. Fix <code>half.frag</code>; keep the one <code>texture()</code> call.</p><pre><code>Fixit 28a - The half-size copy keeps one texel in four
+the pixels. Fix <code>half.frag</code>; keep the one <code>texture()</code> call.</p><div class="os-windows"><pre><code>Fixit 28a - The half-size copy keeps one texel in four
 
 [1/2] checking half.frag with shadertool
 
@@ -97,7 +98,49 @@ Lesson 28 · The half-size copy keeps one texel in four
   The picture the checks read: fixit\28a-the-half-size-copy-keeps-one-texel-in-four\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Every pixel is exactly one texel of the original, the lower-right one of its 2 by 2: pixel (0, 0) is texel (1, 1),
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 28a - The half-size copy keeps one texel in four
+
+[1/2] checking half.frag with shadertool
+
+
+Lesson 28 · The half-size copy keeps one texel in four
+
+<span class="failed">  FAILED   The first pixel is the average of texels (0, 0) to (1, 1)</span>
+           pixel (0, 0) is rgb(48, 48, 96), expected rgb(32, 32, 96) within 1
+
+           Why this matters
+             Columns 0 and 1 have red 16 and 48, rows 0 and 1 green 16 and 48:
+             the average is rgb(32, 32, 96).
+
+<span class="failed">  FAILED   The last pixel of the first row averages columns 6 and 7</span>
+           pixel (3, 0) is rgb(240, 48, 96), expected rgb(224, 32, 96) within
+           1
+
+           Why this matters
+             Red 208 and 240 average to 224.
+
+<span class="failed">  FAILED   Inside, columns 2 and 3, rows 4 and 5</span>
+           pixel (1, 2) is rgb(112, 176, 96), expected rgb(96, 160, 96)
+           within 1
+
+           Why this matters
+             Red (80 + 112) / 2 = 96, green (144 + 176) / 2 = 160.
+
+<span class="failed">  FAILED   The last pixel averages the last four texels</span>
+           pixel (3, 3) is rgb(240, 240, 96), expected rgb(224, 224, 96)
+           within 1
+
+           Why this matters
+             Columns and rows 6 and 7: rgb(224, 224, 96).
+
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/28a-the-half-size-copy-keeps-one-texel-in-four/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>Every pixel is exactly one texel of the original, the lower-right one of its 2 by 2: pixel (0, 0) is texel (1, 1),
 rgb(48, 48, 96), where the average is rgb(32, 32, 96).</p><p>Run it from the course folder: <code>FixIt.bat 28a</code>. The code is in <code>fixit/28a-the-half-size-copy-keeps-one-texel-in-four</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 28, Steps 2 and 3: a linear sample reads the four texel centres around it. Where is the centre of pixel (0, 0)
 of the copy, in texels of the original, and which four centres are around it there?</p></details><details><summary>Hint 2: what it means</summary><p>The copy's pixel (0, 0) covers the original's texels 0 and 1 on each axis, and its centre, <code>v_uv</code> = (1/8, 1/8), is
 exactly the corner where those four texels meet: in texels, the position 1, and from centres, 1 - 0.5 = 0.5, so a
@@ -1213,8 +1256,9 @@ neither.</p></details>
 specification's λ_base becomes the shader's number). From there everything is as for <code>texture()</code>: the sampler's
 bias and range still apply, then the levels are picked and blended. So a shader can work λ out itself, with <code>dFdx</code> and
 <code>dFdy</code>, and give it to <code>textureLod</code>. On the floor, against <code>texture()</code>:</p>
-<pre><code>== the floor drawn with textureLod and that lambda, against texture() with the GPU's own, 256 x 256
-  3909 of 65536 pixels differ, by at most 4 in a channel, all in rows 132 to 167</code></pre>
+<div class="os-windows"><pre><code>== the floor drawn with textureLod and that lambda, against texture() with the GPU's own, 256 x 256
+  3909 of 65536 pixels differ, by at most 4 in a channel, all in rows 132 to 167</code></pre></div><div class="os-linux"><pre><code>== the floor drawn with textureLod and that lambda, against texture() with the GPU's own, 256 x 256
+  3921 of 65536 pixels differ, by at most 4 in a channel, all in rows 132 to 167</code></pre></div>
 <p>Never more than 4 brightness steps apart, and only in the middle distance: where λ differs by up to 0.011, the blend
 of two levels differs a little. At the nine pixels the checks read, the two pictures differ by at most 1 here.</p>
 <p>One thing the first set cannot see: on this floor, the change down the picture is the larger of the two at almost every

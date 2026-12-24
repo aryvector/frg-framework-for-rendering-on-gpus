@@ -49,6 +49,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 45 · Part 2 · Chapter 4 · Session 4</span></div>
 <div class="eyebrow">Part 2 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🔬</span>Engine: Multisampling and resolve</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 44, about ten minutes. A colleague's menu comes out a dull grey-blue over the sky: before you
 open a hint, say whether what is in the menu's <span class="no-term">layer</span> is straight colour or premultiplied.</p>
@@ -57,7 +58,7 @@ open a hint, say whether what is in the menu's <span class="no-term">layer</span
 panel at alpha 0.6 with an opaque orange button on it, is drawn with over into a transparent layer of its own, and the
 layer then goes over the sky with "the usual alpha blend, the UI's colour by its alpha": <code>mix(scene, ui.rgb, ui.a)</code>.
 The white panel should be a light wash over the sky; it comes out a dull grey-blue. The checks draw the picture 256 by
-256 and expect, at three pixels, the colours of the menu put over the sky correctly. Fix <code>ui.frag</code>.</p><pre><code>Fixit 44a - The panel is darker than designed
+256 and expect, at three pixels, the colours of the menu put over the sky correctly. Fix <code>ui.frag</code>.</p><div class="os-windows"><pre><code>Fixit 44a - The panel is darker than designed
 
 [1/2] checking ui.frag with shadertool
 
@@ -86,7 +87,35 @@ Lesson 44 · The panel is darker than designed
   The picture the checks read: fixit\44a-the-panel-is-darker-than-designed\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: on the panel the pixel is 112 133 173 where 173 194 235 is expected, 0.6 of white and 0.4 of the sky
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 44a - The panel is darker than designed
+
+[1/2] checking ui.frag with shadertool
+
+
+Lesson 44 · The panel is darker than designed
+
+<span class="failed">  FAILED   The panel lightens the sky behind it</span>
+           pixel (50, 80) is rgb(112, 133, 173), expected rgb(173, 194, 235)
+           within 8
+
+           Why this matters
+             A white panel at alpha 0.6 over the sky: 0.6 of white and 0.4 of
+             the sky, 173 194 235. Put over with the layer's colour multiplied
+             by its alpha a second time, it is 112 133 173: a dull grey-blue,
+             darker than designed.
+
+           Hint
+             Lesson 44, Step 4: what is in a layer drawn with over, straight
+             colour or premultiplied?
+
+
+  2 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/44a-the-panel-is-darker-than-designed/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>One check fails: on the panel the pixel is 112 133 173 where 173 194 235 is expected, 0.6 of white and 0.4 of the sky
 51 102 204. The button and the sky outside the menu pass.</p><p>Run it from the course folder: <code>FixIt.bat 44a</code>. The code is in <code>fixit/44a-the-panel-is-darker-than-designed</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 44, Steps 4 and 5: what does a layer drawn with over hold, and which blend mode puts it over the scene?</p></details><details><summary>Hint 2: what it means</summary><p><code>mix(scene, ui.rgb, ui.a)</code> is <code>ui.rgb × ui.a + scene × (1 - ui.a)</code>, Lesson 21's <code>AlphaBlend</code>. It expects straight
 colour, but the layer holds premultiplied colour: on the panel <code>ui.rgb</code> is already 0.6, white times its alpha, and
 <code>mix</code> multiplies it by 0.6 again, 0.36 of white where 0.6 belongs. The button passes because its alpha is 1, and
@@ -369,13 +398,17 @@ count.</p>
 "1 and 4" is 0x5. Two sources give such a set. The device's limits: Vulkan 1.0's <code>framebufferColorSampleCounts</code>,
 <code>framebufferDepthSampleCounts</code> and <code>framebufferStencilSampleCounts</code>. Vulkan 1.2 adds the counts for integer colour
 formats, and the <em>resolve modes</em>, the ways depth and stencil may be resolved (Step 5). On the course's GPU:</p>
-<pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), ReadMultisampleLimits
+<div class="os-windows"><pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), ReadMultisampleLimits
   framebuffer sample counts: colour 1 4, integer colour 1, depth 1 4, stencil 1 4
   resolve modes: depth SAMPLE_ZERO, stencil SAMPLE_ZERO
   independentResolveNone false, independentResolve false
-  Lesson 10's MaxUsableSampleCount: 4; sampleRateShading offered, alphaToOne offered</code></pre>
+  Lesson 10's MaxUsableSampleCount: 4; sampleRateShading offered, alphaToOne offered</code></pre></div><div class="os-linux"><pre><code>== the course's GPU: llvmpipe (LLVM 23.1.7, 256 bits), ReadMultisampleLimits
+  framebuffer sample counts: colour 1 4 8, integer colour 1, depth 1 4 8, stencil 1 4 8
+  resolve modes: depth SAMPLE_ZERO, stencil SAMPLE_ZERO
+  independentResolveNone true, independentResolve true
+  Lesson 10's MaxUsableSampleCount: 8; sampleRateShading offered, alphaToOne offered</code></pre></div>
 <p>And one format's own counts, from <code>vkGetPhysicalDeviceImageFormatProperties</code> with one usage:</p>
-<pre><code>== ImageSampleCounts, an optimal 2D image
+<div class="os-windows"><pre><code>== ImageSampleCounts, an optimal 2D image
   VK_FORMAT_R8G8B8A8_UNORM       colour attachment              1 4
   VK_FORMAT_R16G16B16A16_SFLOAT  colour attachment              1 4
   VK_FORMAT_R32G32B32A32_SFLOAT  colour attachment              1 4
@@ -385,7 +418,17 @@ formats, and the <em>resolve modes</em>, the ways depth and stencil may be resol
   VK_FORMAT_R8G8B8A8_UNORM       colour attachment, transient   1 4
   VK_FORMAT_R8G8B8A8_UNORM       depth-stencil attachment       NotSupported
     the device cannot make an optimal 2D image of VK_FORMAT_R8G8B8A8_UNORM with that usage
-  ChooseSampleCount: R8G8B8A8_UNORM with D32_SFLOAT, up to 64: 4; R32_UINT, up to 4: 4</code></pre>
+  ChooseSampleCount: R8G8B8A8_UNORM with D32_SFLOAT, up to 64: 4; R32_UINT, up to 4: 4</code></pre></div><div class="os-linux"><pre><code>== ImageSampleCounts, an optimal 2D image
+  VK_FORMAT_R8G8B8A8_UNORM       colour attachment              1 4 8
+  VK_FORMAT_R16G16B16A16_SFLOAT  colour attachment              1 4 8
+  VK_FORMAT_R32G32B32A32_SFLOAT  colour attachment              1 4 8
+  VK_FORMAT_R32_UINT             colour attachment              1 4 8
+  VK_FORMAT_D32_SFLOAT           depth-stencil attachment       1 4 8
+  VK_FORMAT_D24_UNORM_S8_UINT    depth-stencil attachment       1 4 8
+  VK_FORMAT_R8G8B8A8_UNORM       colour attachment, transient   1 4 8
+  VK_FORMAT_R8G8B8A8_UNORM       depth-stencil attachment       NotSupported
+    the device cannot make an optimal 2D image of VK_FORMAT_R8G8B8A8_UNORM with that usage
+  ChooseSampleCount: R8G8B8A8_UNORM with D32_SFLOAT, up to 64: 8; R32_UINT, up to 4: 4</code></pre></div>
 <p><code>R32_UINT</code> can have 4 samples here, though the integer limit is 1. A limit holds for every format of its kind; the
 query gives the counts for that one format. The specification (1.4.357) makes a format's counts "a superset of" its
 kind's limit, never less. So Lesson 10, Step 33's <code>MaxUsableSampleCount</code>, which reads only the colour and depth
@@ -417,6 +460,7 @@ the last line.</p>
   <line x1="241" y1="176" x2="268" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-support)"/>
   <line x1="471" y1="176" x2="498" y2="176" stroke="#4A5568" stroke-width="1.5" marker-end="url(#ah-l45-support)"/>
 </svg></div>
+<div class="os-linux"><p>The figure has the counts of the Windows run: where it says "1 4", the course's GPU allows 1, 4 and 8 here.</p></div>
 <p>A colour format asked as a depth attachment is no image: the query returns <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code>,
 which FRG turns into <code>NotSupported</code> (the last <code>R8G8B8A8_UNORM</code> line, and the line under it).</p>
 <details><summary>Deeper: the specification&#x27;s words</summary><p>The chapter on additional capabilities covers a format that can be such an attachment at all. Its counts for a colour
@@ -639,7 +683,7 @@ the alpha value to a temporary coverage mask", so another GPU's pattern will dif
 <code>namespace FRG::Rasterizer</code>, with a <code>using namespace</code> line above it for each other module the file names: <code>FRG::Core</code>
 (<code>Result</code>, <code>Error</code>, <code>NameOf</code>) and <code>FRG::Resources</code> (<code>AspectFromFormat</code>). Run <code>TestEngine.bat 45</code> before writing
 anything. Sixteen tests wait for the eleven new functions:</p>
-<pre><code>  1 of 19 passing.  16 waiting for functions not written yet.  2 failed.
+<div class="os-windows"><pre><code>  1 of 19 passing.  16 waiting for functions not written yet.  2 failed.
 
 
 Not implemented yet: lesson 45 needs 11 functions.
@@ -657,7 +701,25 @@ Not implemented yet: lesson 45 needs 11 functions.
     MakeResolvingColorAttachment(VkImageView_T*, VkImageView_T*, union VkClearColorValue, VkResolveModeFlagBits)
     MakeResolvingDepthAttachment(VkImageView_T*, VkImageView_T*, float, VkResolveModeFlagBits)
     ReadMultisampleLimits(VkPhysicalDevice_T*)
-    ResolveProblems(ResolveDesc const&amp;, MultisampleLimits const&amp;)</code></pre>
+    ResolveProblems(ResolveDesc const&amp;, MultisampleLimits const&amp;)</code></pre></div><div class="os-linux"><pre><code>  1 of 19 passing.  16 waiting for functions not written yet.  2 failed.
+
+
+Not implemented yet: lesson 45 needs 11 functions.
+
+  src/Devices/Device.cpp
+    DeviceBuilder::SetAlphaToOne(bool)
+    DeviceBuilder::SetSampleRateShading(bool)
+
+  src/Rasterizer/Multisample.cpp
+    ChooseSampleCount(VkPhysicalDevice_T*, std::span&lt;VkFormat const&gt;, VkSampleCountFlagBits)
+    CommonSampleCounts(std::span&lt;unsigned int const&gt;)
+    HighestSampleCount(unsigned int, VkSampleCountFlagBits)
+    ImageSampleCounts(VkPhysicalDevice_T*, VkFormat, unsigned int)
+    IsIntegerColorFormat(VkFormat)
+    MakeResolvingColorAttachment(VkImageView_T*, VkImageView_T*, VkClearColorValue, VkResolveModeFlagBits)
+    MakeResolvingDepthAttachment(VkImageView_T*, VkImageView_T*, float, VkResolveModeFlagBits)
+    ReadMultisampleLimits(VkPhysicalDevice_T*)
+    ResolveProblems(ResolveDesc const&amp;, MultisampleLimits const&amp;)</code></pre></div>
 <p>Two fail rather than wait, because your <code>MissingDeviceFeatures</code> and <code>Build</code> exist already and know neither rule
 (Step 10). One passes from the start: it tests <code>RecordClearColorImage</code> and <code>RecordResolve</code>, given whole in
 <code>Commands/Recording.hpp</code>. <code>RecordResolve</code> records <code>vkCmdResolveImage</code>, a resolve as a command of its own, outside a
@@ -836,12 +898,14 @@ it is.</p>
     // limits: color, depth and stencil 0x5 (1 and 4); integerColor 0x1 (1);
     //   depthResolveModes and stencilResolveModes SAMPLE_ZERO; independentResolveNone and independentResolve false
 </code></pre>
+<div class="os-linux"><p>The comments are the Windows run's. Here colour, depth and stencil are 0xD (1, 4 and 8), and <code>independentResolveNone</code> and
+<code>independentResolve</code> are true (Step 4, lines 2 and 4).</p></div>
 <p><strong>The contract.</strong> One <code>vkGetPhysicalDeviceProperties2</code>, with the 1.2 structure chained to it. Each field comes from
 the property its header comment names; each bool is true exactly when its <code>VkBool32</code> is <code>VK_TRUE</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never chains the 1.2 structure. What are <code>limits.integerColor</code> and the two resolve modes?</p><details><summary>The answer</summary><p>0, all three: the structure was never filled. The test expects at least 1 sample for integer colour and <code>SAMPLE_ZERO</code> in both modes, as every device has, and fails ("11 limits: the 1.2 structure not chained").</p></details></li><li><p><code>integerColor</code> read from <code>framebufferColorSampleCounts</code>. What is it?</p><details><summary>The answer</summary><p>0x5 where 0x1 is right. The test compares each field with the device's own property, and fails ("11 limits: integer read from the colour count").</p></details></li><li><p><code>depth</code> read from the colour count. What is it, and which test fails?</p><details><summary>The answer</summary><p>0x5, the right value here: on the course's GPU colour, depth and stencil are all 0x5. No test fails ("11 limits: depth read from the colour count (passes)"). Only another GPU would show it: checked only by reading it.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that never chains the 1.2 structure. What are <code>limits.integerColor</code> and the two resolve modes?</p><details><summary>The answer</summary><p>0, all three: the structure was never filled. The test expects at least 1 sample for integer colour and <code>SAMPLE_ZERO</code> in both modes, as every device has, and fails ("11 limits: the 1.2 structure not chained").</p></details></li><li><p><code>integerColor</code> read from <code>framebufferColorSampleCounts</code>. What is it?</p><details><summary>The answer</summary><p><span class="os-windows">0x5</span><span class="os-linux">0xD</span> where 0x1 is right. The test compares each field with the device's own property, and fails ("11 limits: integer read from the colour count").</p></details></li><li><p><code>depth</code> read from the colour count. What is it, and which test fails?</p><details><summary>The answer</summary><p><span class="os-windows">0x5</span><span class="os-linux">0xD</span>, the right value here: on the course's GPU colour, depth and stencil are all <span class="os-windows">0x5</span><span class="os-linux">0xD</span>. No test fails ("11 limits: depth read from the colour count (passes)"). Only another GPU would show it: checked only by reading it.</p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
-<li><code>independentResolveNone</code> and <code>independentResolve</code> each from its own field. Both are false here, so the two swapped
+<li><code>independentResolveNone</code> and <code>independentResolve</code> each from its own field. Both are <span class="os-windows">false</span><span class="os-linux">true</span> here, so the two swapped
   pass every test ("11 limits: independentResolveNone read from independentResolve (passes)"): checked only by
   reading it.</li>
 </ul>
@@ -1010,6 +1074,7 @@ const VkFormat both[] = {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_D32_SFLOAT};
 Result&lt;VkSampleCountFlagBits&gt; chosen = ChooseSampleCount(gpu, both, VK_SAMPLE_COUNT_8_BIT);
                                // chosen: 4, the highest both allow that is not above 8
 </code></pre>
+<div class="os-linux"><p>The comments are the Windows run's. Here <code>rgba</code> is 0xD, 1, 4 and 8, and <code>chosen</code> is 8, which both formats allow (Step 4).</p></div>
 <p><strong>The contract.</strong> <code>ImageSampleCounts</code> gives the <code>sampleCounts</code> of <code>vkGetPhysicalDeviceImageFormatProperties</code> for a 2D
 image, optimal tiling, the usage, no flags; <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code> is an answer, not a failed call:
 <code>NotSupported</code>, with the trace's text and the format's <code>NameOf</code>. <code>ChooseSampleCount</code> asks each format with
@@ -1026,7 +1091,7 @@ otherwise, and gives <code>HighestSampleCount</code> of <code>CommonSampleCounts
 <tbody>
 <tr>
 <td><code>ChooseSampleCount(gpu, both, VK_<wbr>SAMPLE_<wbr>COUNT_<wbr>2_<wbr>BIT)</code></td>
-<td>1: the two allow 1 and 4 only</td>
+<td>1: the two allow <span class="os-windows">1 and 4</span><span class="os-linux">1, 4 and 8</span> only</td>
 </tr>
 <tr>
 <td><code>ChooseSampleCount</code> of no formats</td>
@@ -1042,11 +1107,11 @@ otherwise, and gives <code>HighestSampleCount</code> of <code>CommonSampleCounts
 </tr>
 <tr>
 <td><code>ImageSampleCounts</code> of <code>R32_UINT</code>, colour attachment</td>
-<td>0x5</td>
+<td><span class="os-windows">0x5</span><span class="os-linux">0xD</span></td>
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that treats <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code> like any other failure. What is <code>asDepth</code>?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>, where <code>NotSupported</code> is right: the device answered, nothing failed. The test fails ("13 counts: FORMAT_NOT_SUPPORTED not told apart").</p></details></li><li><p>A <code>ChooseSampleCount</code> that asks every format as a colour attachment. What is <code>chosen</code>?</p><details><summary>The answer</summary><p><code>NotSupported</code>, naming <code>VK_FORMAT_D32_SFLOAT</code>: a depth format is no colour attachment. Caught ("13 choose: colour usage for a depth format").</p></details></li><li><p>One that uses depth-stencil usage only for a format with depth. What does the <code>S8_UINT</code> further case give?</p><details><summary>The answer</summary><p><code>NotSupported</code>: <code>S8_UINT</code> has stencil and no depth, and asked as a colour attachment it is refused ("13 choose: depth-stencil usage only for a format with depth").</p></details></li><li><p>One that skips a refused attachment and goes on. What does the <code>BC1_RGB_UNORM_BLOCK</code> row give?</p><details><summary>The answer</summary><p>4, from <code>R8G8B8A8_UNORM</code> alone, for a set the device cannot draw. Caught ("13 choose: a refused attachment skipped").</p></details></li><li><p>One that passes <code>VK_SAMPLE_COUNT_64_BIT</code> in place of <code>wanted</code>. What is the first further case?</p><details><summary>The answer</summary><p>4, more than the 2 wanted ("13 choose: wanted ignored").</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A version that treats <code>VK_ERROR_FORMAT_NOT_SUPPORTED</code> like any other failure. What is <code>asDepth</code>?</p><details><summary>The answer</summary><p><code>VulkanCallFailed</code>, where <code>NotSupported</code> is right: the device answered, nothing failed. The test fails ("13 counts: FORMAT_NOT_SUPPORTED not told apart").</p></details></li><li><p>A <code>ChooseSampleCount</code> that asks every format as a colour attachment. What is <code>chosen</code>?</p><details><summary>The answer</summary><p><code>NotSupported</code>, naming <code>VK_FORMAT_D32_SFLOAT</code>: a depth format is no colour attachment. Caught ("13 choose: colour usage for a depth format").</p></details></li><li><p>One that uses depth-stencil usage only for a format with depth. What does the <code>S8_UINT</code> further case give?</p><details><summary>The answer</summary><p><code>NotSupported</code>: <code>S8_UINT</code> has stencil and no depth, and asked as a colour attachment it is refused ("13 choose: depth-stencil usage only for a format with depth").</p></details></li><li><p>One that skips a refused attachment and goes on. What does the <code>BC1_RGB_UNORM_BLOCK</code> row give?</p><details><summary>The answer</summary><p>4, from <code>R8G8B8A8_UNORM</code> alone, for a set the device cannot draw. Caught ("13 choose: a refused attachment skipped").</p></details></li><li><p>One that passes <code>VK_SAMPLE_COUNT_64_BIT</code> in place of <code>wanted</code>. What is the first further case?</p><details><summary>The answer</summary><p><span class="os-windows">4</span><span class="os-linux">8</span>, more than the 2 wanted ("13 choose: wanted ignored").</p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
 <li>No attachments is <code>InvalidArgument</code>, "no attachments to choose a sample count for".</li>

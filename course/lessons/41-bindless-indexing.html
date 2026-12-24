@@ -45,6 +45,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 41 · Part 2 · Chapter 3 · Session 5</span></div>
 <div class="eyebrow">Part 2 · Chapter 3 · Engine</div>
 <h1><span class="emoji">🎟️</span>Engine: Bindless descriptor indexing</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2398</code> Element &#x27;1&#x27;: conversion from &#x27;uint32_t&#x27; to &#x27;bool&#x27; requires a narrowing conversion</td><td><code>warning: narrowing conversion of ‘capacity’ from ‘uint32_t’ {aka ‘unsigned int’} to ‘bool’ [-Wnarrowing]</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 40, about ten minutes. A colleague's mirror shows a dark wall where the warm one should be:
 before you open a hint, say which way the eye's ray arrives at the surface.</p>
@@ -52,7 +53,7 @@ before you open a hint, say which way the eye's ray arrives at the surface.</p>
 <p>A colleague's shader, <code>sphere.frag</code>, is Lesson 40's model with one change: "The mirror direction is the view
 reflected about the normal: reflect(V, N)." Since then the sphere's rim shows a dark wall where the lesson's shows the
 warm one. The checks draw Lesson 40's sphere in Lesson 40's surroundings and expect, at three pixels, what the lesson's
-model gives. Fix <code>sphere.frag</code>.</p><pre><code>Fixit 40a - The mirror looks the wrong way
+model gives. Fix <code>sphere.frag</code>.</p><div class="os-windows"><pre><code>Fixit 40a - The mirror looks the wrong way
 
 [1/2] checking sphere.frag with shadertool
 
@@ -91,7 +92,45 @@ Lesson 40 · The mirror looks the wrong way
   The picture the checks read: fixit\40a-the-mirror-looks-the-wrong-way\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>Two checks fail, both darker: (154, 89, 75) where (198, 119, 87) is expected, 44 darker in red, and 23 darker in red
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 40a - The mirror looks the wrong way
+
+[1/2] checking sphere.frag with shadertool
+
+
+Lesson 40 · The mirror looks the wrong way
+
+<span class="failed">  FAILED   The diffuse gathers the whole hemisphere</span>
+           pixel (182, 112) is rgb(154, 89, 75), expected rgb(198, 119, 87)
+           within 8
+
+           Why this matters
+             Here N leans right, and the eye's ray, bounced off, goes right
+             too, to the warm +X face, which F of 0.11 adds to the diffuse. A
+             mirror that looks the opposite way sees the dark -X face instead.
+
+           Hint
+             Lesson 40, Step 5: which way does the eye's ray arrive at the
+             surface, and what does reflect expect?
+
+<span class="failed">  FAILED   The diffuse looks round N, the mirror along R</span>
+           pixel (176, 146) is rgb(138, 77, 62), expected rgb(161, 93, 69)
+           within 8
+
+           Why this matters
+             Here the bounced ray goes right, to the warm face; the opposite
+             way it reaches the dark -X face.
+
+           Hint
+             reflect(I, N) bounces a direction I that arrives at the surface.
+
+
+  2 of 4 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/40a-the-mirror-looks-the-wrong-way/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>Two checks fail, both darker: (154, 89, 75) where (198, 119, 87) is expected, 44 darker in red, and 23 darker in red
 at (176, 146). The check at the top passes, and so does the <code>reflect</code> check. The checks' titles are Lesson 40's: here it is the
 mirror, not the diffuse, that moves the first one.</p><p>Run it from the course folder: <code>FixIt.bat 40a</code>. The code is in <code>fixit/40a-the-mirror-looks-the-wrong-way</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 40, Step 5: which way does the eye's ray arrive at the surface, and what does <code>reflect</code> expect as its first
 argument?</p></details><details><summary>Hint 2: what it means</summary><p><code>reflect(I, N)</code> is I − 2 dot(N, I) N: it bounces a direction I that arrives at the surface. V points from the surface
@@ -109,7 +148,7 @@ chose its pixels against the wrong models it measured, and this one was not amon
 
   8 of 8 passing.</code></pre></div>
 <p>How a renderer gives every texture a numbered slot in one table, and why a slot given back waits before it is handed
-out again. Measured: a slot reused too early, read wrong by 15 frames of 16 with the validation layer silent; what the
+out again. Measured: a slot reused too early, read wrong by <span class="os-windows">15</span><span class="os-linux">13</span> frames of 16 with the validation layer silent; what the
 waiting costs in slots; a slot released twice. Your FRG gains the 7 functions of <code>BindlessIndexAllocator</code>; its 8 tests
 need no GPU.</p>
 <p><strong>Time:</strong> about an hour and a quarter. Ten minutes of warm-up, thirty of reading with measurements, then four steps,
@@ -244,7 +283,7 @@ stand-in for Lesson 42's: a host-visible buffer of numbers, one per slot, mapped
 pointer (Lesson 11, Step 5). Frame k takes a slot with <code>Acquire</code>, writes k into it, records slow GPU work, then a
 "draw" that copies the slot's number into frame k's result, submits, and releases the slot. The allocator defers a
 released slot's reuse by 0, 1 or 2 frames:</p>
-<pre><code>== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 0
+<div class="os-windows"><pre><code>== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 0
   the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
   what each frame's draw read:       1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15 
   frames that drew another frame's texture: 15 of 16; most slots taken at once: 1
@@ -258,7 +297,21 @@ released slot's reuse by 0, 1 or 2 frames:</p>
   the slot each frame's texture got: 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 
   what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
   frames that drew another frame's texture: 0 of 16; most slots taken at once: 2
-  validation layer messages, synchronization validation on: 0</code></pre>
+  validation layer messages, synchronization validation on: 0</code></pre></div><div class="os-linux"><pre><code>== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 0
+  the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+  what each frame's draw read:       1 2 3 4 5 6 7 8 9 10 11 12 13 13 14 15 
+  frames that drew another frame's texture: 13 of 16; most slots taken at once: 1
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 1
+  the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+  what each frame's draw read:       1 2 3 4 5 6 7 7 9 10 11 12 13 14 15 15 
+  frames that drew another frame's texture: 14 of 16; most slots taken at once: 1
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released in the frame of its draw; reuse deferred by 2
+  the slot each frame's texture got: 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 
+  what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+  frames that drew another frame's texture: 0 of 16; most slots taken at once: 2
+  validation layer messages, synchronization validation on: 0</code></pre></div>
 <div class="fig"><!-- diagram:l41-timeline -->
 <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l41-timeline" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -286,7 +339,7 @@ released slot's reuse by 0, 1 or 2 frames:</p>
   <text x="470" y="250" text-anchor="start" font-size="11" fill="#2F855A">reads texture 0</text>
   <text x="20" y="290" text-anchor="start" font-size="12" fill="#2D3748">Released in frame 0, slot 0 is safe only once frame 0 has finished: frame 2, which waits for frame 0&#x27;s fence.</text>
 </svg></div>
-<p>Deferred by 0 or 1, every texture got slot 0, and 15 frames of 16 drew the next frame's texture: frame k + 1 wrote into
+<p>Deferred by 0 or 1, every texture got slot 0, and <span class="os-windows">15 frames</span><span class="os-linux">13 or 14 frames</span> of 16 drew the next frame's texture: frame k + 1 wrote into
 slot 0 before frame k's draw ran. Deferred by 1, a slot released in frame k is free as frame k ends, while frame k is
 still in flight. Deferred by 2, the frames took slots 0 and 1 in turn, and each drew its own texture. So a slot
 released in the frame of its last draw needs a deferral of 2.</p>
@@ -296,12 +349,13 @@ and stops no call. The early write is the CPU's, through mapped memory: not a GP
 <details><summary>Deeper: the program, and what its runs show</summary><p>Each frame takes one of two frame slots in turn (Lesson 36, Step 4: a command buffer and a fence that every second
 frame uses). The slow work is 12 clears of a 1024 by 1024 image. The program needs the reference engine, which is not
 in your copy; its output is <a href="renders/41/make.out"><code>renders/make.out</code></a>.</p>
-<p>Which frames read wrong is a matter of timing. A second run gave the same lines (<a href="renders/41/make.run2.out"><code>renders/make.run2.out</code></a>); another
-machine need not. Only the course's GPU, lavapipe, was measured.</p>
+<p>Which frames read wrong is a matter of timing. <span class="os-windows">A second run gave the same lines (<a href="renders/41/make.run2.out"><code>renders/make.run2.out</code></a>); another
+machine need not.</span><span class="os-linux">Another run, or another
+machine, need not give the same lines.</span> Only the course's GPU, lavapipe, was measured.</p>
 <p>The program makes its instance with FRG's own messenger (Lesson 10, Step 24). The messenger asks the layer for
 warnings and errors, puts each message in the log under "Validation", and returns <code>VK_FALSE</code>, so it stops no call.
 The program counts those records after each run. That synchronization validation was on is shown by a hazard made on
-purpose in the same program; the second line is the layer the loader found:</p><pre><code>== the check that synchronization validation is on: two copies into one place, no barrier: reported as a hazard</code></pre><pre><code>== the validation layer: VK_LAYER_KHRONOS_validation 1.4.357</code></pre><p>Lesson 42, Step 4 reuses a slot too early with a real descriptor.</p></details>
+purpose in the same program; the second line is the layer the loader found:</p><pre><code>== the check that synchronization validation is on: two copies into one place, no barrier: reported as a hazard</code></pre><div class="os-windows"><pre><code>== the validation layer: VK_LAYER_KHRONOS_validation 1.4.357</code></pre></div><div class="os-linux"><pre><code>== the validation layer: VK_LAYER_KHRONOS_validation 1.4.370</code></pre></div><p>Lesson 42, Step 4 reuses a slot too early with a real descriptor.</p></details>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Counted from the release</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
 
@@ -310,7 +364,7 @@ purpose in the same program; the second line is the layer the loader found:</p><
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The rule counts from the release, not from the last draw. The same runs, each texture released a frame after its draw,
 before the next frame's <code>Acquire</code>:</p>
-<pre><code>== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 0
+<div class="os-windows"><pre><code>== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 0
   the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
   what each frame's draw read:       1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 15 
   frames that drew another frame's texture: 15 of 16; most slots taken at once: 1
@@ -324,7 +378,21 @@ before the next frame's <code>Acquire</code>:</p>
   the slot each frame's texture got: 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 
   what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
   frames that drew another frame's texture: 0 of 16; most slots taken at once: 3
-  validation layer messages, synchronization validation on: 0</code></pre>
+  validation layer messages, synchronization validation on: 0</code></pre></div><div class="os-linux"><pre><code>== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 0
+  the slot each frame's texture got: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
+  what each frame's draw read:       1 1 2 3 4 5 7 7 9 10 11 12 13 13 15 15 
+  frames that drew another frame's texture: 8 of 16; most slots taken at once: 1
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 1
+  the slot each frame's texture got: 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 
+  what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+  frames that drew another frame's texture: 0 of 16; most slots taken at once: 2
+  validation layer messages, synchronization validation on: 0
+== 16 frames, 2 in flight; a texture released a frame after its draw; reuse deferred by 2
+  the slot each frame's texture got: 0 1 2 0 1 2 0 1 2 0 1 2 0 1 2 0 
+  what each frame's draw read:       0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 
+  frames that drew another frame's texture: 0 of 16; most slots taken at once: 3
+  validation layer messages, synchronization validation on: 0</code></pre></div>
 <p>Now deferring by 1 is enough. Texture k, last read by frame k and released in frame k + 1, is handed out again in
 frame k + 2. That frame first waited for frame k's fence. So with 2 frames in flight a deferral of 2 is safe whenever
 the release comes in the frame of the last draw or later, and a release a frame later needs only 1. The frame loop
@@ -440,7 +508,7 @@ slot. With one slot for two textures, the second's write replaces the first's (r
 <code>namespace FRG::Descriptors</code> (<code>frg/src/README.md</code> shows the shape). It names nothing from another module, so it needs
 no <code>using namespace</code> line. Run <code>TestEngine.bat 41</code> before writing anything. Every test waits for the constructor, and
 the list at the end names all seven functions:</p>
-<pre><code>  0 of 8 passing.  8 waiting for functions not written yet.
+<div class="os-windows"><pre><code>  0 of 8 passing.  8 waiting for functions not written yet.
 
 
 Not implemented yet: lesson 41 needs 7 functions.
@@ -454,7 +522,21 @@ Not implemented yet: lesson 41 needs 7 functions.
     BindlessIndexAllocator::Pending() const
     BindlessIndexAllocator::Release(unsigned int)
 
-Write these, then run  TestEngine.bat 41  again.</code></pre>
+Write these, then run  TestEngine.bat 41  again.</code></pre></div><div class="os-linux"><pre><code>  0 of 8 passing.  8 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 41 needs 7 functions.
+
+  src/Descriptors/BindlessIndex.cpp
+    BindlessIndexAllocator::Acquire()
+    BindlessIndexAllocator::BindlessIndexAllocator(unsigned int, unsigned int)
+    BindlessIndexAllocator::Capacity() const
+    BindlessIndexAllocator::EndFrame()
+    BindlessIndexAllocator::InUse() const
+    BindlessIndexAllocator::Pending() const
+    BindlessIndexAllocator::Release(unsigned int)
+
+Write these, then run  frg/TestEngine.sh 41  again.</code></pre></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The constructor and the counts</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -473,7 +555,7 @@ uint32_t p = slots.Pending();           // p: 0: nothing given back yet
 </code></pre>
 <p><strong>The contract.</strong> The constructor keeps both numbers and makes <code>held_</code> one <code>false</code> per slot; every other member keeps
 its starting value. <code>Capacity</code> is the capacity, <code>InUse</code> the slots handed out now, <code>Pending</code> the entries of <code>pending_</code>.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A constructor that keeps only the capacity. What does an allocator made with a deferral of 0 then wait?</p><details><summary>The answer</summary><p>2 frames, the header's starting value of <code>framesInFlight_</code>. "Zero frames in flight reuses immediately" fails, and so does "Reclaimed slots are preferred over unused space", made with 1.</p></details></li><li><p><code>held_{capacity, false}</code> in place of round brackets?</p><details><summary>The answer</summary><p>Braces ask for a list of two <code>bool</code>s, and <code>capacity</code> cannot become a <code>bool</code> in braces. MSVC 19.51 refuses it: <code>error C2398: Element '1': conversion from 'uint32_t' to 'bool' requires a narrowing conversion</code>.</p></details></li><li><p>Two of four slots handed out, one given back with a deferral of 2. What do <code>InUse</code> and <code>Pending</code> say? And an <code>InUse</code> that returns <code>nextUnused_</code>?</p><details><summary>The answer</summary><p>1 and 1. <code>nextUnused_</code> is 2, the slots ever handed out: "In-use and pending counts stay honest" expects 1.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>A constructor that keeps only the capacity. What does an allocator made with a deferral of 0 then wait?</p><details><summary>The answer</summary><p>2 frames, the header's starting value of <code>framesInFlight_</code>. "Zero frames in flight reuses immediately" fails, and so does "Reclaimed slots are preferred over unused space", made with 1.</p></details></li><li><p><code>held_{capacity, false}</code> in place of round brackets?</p><details><summary>The answer</summary><p>Braces ask for a list of two <code>bool</code>s, and <code>capacity</code> cannot become a <code>bool</code> in braces. <span class="os-windows">MSVC 19.51 refuses it: <code>error C2398: Element '1': conversion from 'uint32_t' to 'bool' requires a narrowing conversion</code>.</span><span class="os-linux">MSVC 19.51 refuses it. GCC 16.2 only warns (<code>narrowing conversion</code>), and makes a <code>held_</code> of two entries, whatever the capacity: "A slot that is not in use cannot be released" then reads past its end, and is reported as <code>CRASHED</code> (<a href="renders/41/mutations.out"><code>renders/mutations.out</code></a>).</span></p></details></li><li><p>Two of four slots handed out, one given back with a deferral of 2. What do <code>InUse</code> and <code>Pending</code> say? And an <code>InUse</code> that returns <code>nextUnused_</code>?</p><details><summary>The answer</summary><p>1 and 1. <code>nextUnused_</code> is 2, the slots ever handed out: "In-use and pending counts stay honest" expects 1.</p></details></li></ol></div>
 <p><strong>Write</strong> the constructor and the three counts in <code>BindlessIndex.cpp</code>.</p>
 <details><summary>Need a reminder? The member initialiser list</summary><p>The part after the constructor's colon gives each member its value before the body runs, so the body can be empty.
 Lesson 01, Step 5 wrote one for <code>UniqueHandle</code>.</p></details>
@@ -587,8 +669,10 @@ release frame, or straight onto <code>free_</code> when it is already safe. Any 
 </table>
 <div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Released now, the release frame is <code>frame_</code> itself. With what deferral is the slot already safe?</p><details><summary>The answer</summary><p>Only 0: <code>frame_</code> is at least <code>frame_ + framesInFlight_</code> only when <code>framesInFlight_</code> is 0. So asking <code>EndFrame</code>'s test gives "free at once" with a deferral of 0, and needs no special case: "Release applies the same rule" (the header).</p></details></li><li><p>A version with no <code>held_</code> check, a deferral of 0: slot 0 handed out, released twice, then two <code>Acquire</code>s?</p><details><summary>The answer</summary><p>Both <code>true</code>; then 0 and 0, Step 6's bug. "A slot that is not in use cannot be released" fails.</p></details></li><li><p>A version that forgets to take 1 from <code>inUse_</code>. One slot handed out and given back, then two handed out: <code>InUse()</code>?</p><details><summary>The answer</summary><p>3 where it should be 2. "In-use and pending counts stay honest" fails, and so does "A slot that is not in use cannot be released".</p></details></li><li><p>A version that writes 0 as the release frame. A slot released during frame 5, a deferral of 2: from which frame is it free?</p><details><summary>The answer</summary><p>From frame 6, the next <code>EndFrame</code>, where the rule says 7. Every test releases during frame 0, so all 8 pass: this one is checked only by reading it.</p></details></li></ol></div>
 <p><strong>Also required.</strong> Ask whether the index is inside the table before reading <code>held_[index]</code>: for <code>Release(4)</code> that read
-would be past the vector's end, which C++ leaves undefined (reasoned, not run). Asked the other way round, all 8 tests
-still pass (<a href="renders/41/mutations.out"><code>renders/mutations.out</code></a>): this one is checked only by reading it.</p>
+would be past the vector's end, which C++ leaves undefined<span class="os-windows"> (reasoned, not run)</span>. Asked the other way round, <span class="os-windows">all 8 tests
+still pass (<a href="renders/41/mutations.out"><code>renders/mutations.out</code></a>): this one is checked only by reading it.</span><span class="os-linux">the read
+stops the program here: in a build without optimisation, GCC's library checks the index. "A slot that is not in use
+cannot be released" is reported as <code>CRASHED</code> (<a href="renders/41/mutations.out"><code>renders/mutations.out</code></a>).</span></p>
 <p><strong>Write</strong> <code>Release</code>.</p>
 <div class="practice step-help"><span class="box-title">When you are stuck</span><p>Write it yourself first. Then, one at a time: questions that point the way, then my code.</p><details class="frg-staged"><summary>Questions, then my code</summary><div class="frg-reveal-stage" data-hold="Hold for question 1"><p class="part-of-step">Question 1</p><p>Two things decide whether a slot is out: is the index inside the table, and what does <code>held_</code> say. Which one must be
 asked first, and how does <code>||</code> let one guard the other?</p></div><div class="frg-reveal-stage" data-hold="Hold for question 2"><p class="part-of-step">Question 2</p><p>Where does a slot go when it is safe at once, and where otherwise? What does <code>pending_</code> need to remember about it?</p></div><div class="frg-reveal-stage" data-hold="Hold for my code"><p class="part-of-step">Compare with mine</p><p class="code-file"><code>src/Descriptors/BindlessIndex.cpp</code></p><pre><code>bool BindlessIndexAllocator::Release(uint32_t index)

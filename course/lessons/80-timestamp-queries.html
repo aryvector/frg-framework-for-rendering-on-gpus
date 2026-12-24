@@ -44,18 +44,19 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 80 · Part 3 · Chapter 4 · Session 7</span></div>
 <div class="eyebrow">Part 3 · Chapter 4 · Engine</div>
 <h1><span class="emoji">⏱</span>Engine: Timestamp queries</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two. The whole runs kept in a folder of their own are Windows'.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2382</code> &#x27;Timer::Regions&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘unsigned int Timer::Regions() const’ has a different exception specifier</code></td></tr><tr><td><code>C4334</code> &#x27;&lt;&lt;&#x27;: result of 32-bit shift implicitly converted to 64 bits (was 64-bit shift intended?)</td><td>nothing, with the flags TestEngine.sh uses</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 79, about ten minutes. A colleague's message carries everything <code>vkAllocateMemory</code> takes for an
-import, and your <code>ImportMemoryWin32</code> refuses it, between two devices on the same GPU. Before you open a hint, say what
-an <code>OPAQUE_WIN32</code> import is checked against that <code>vkAllocateMemory</code> never sees.</p>
+import, and your <span class="os-windows"><code>ImportMemoryWin32</code></span><span class="os-linux"><code>ImportMemoryFd</code></span> refuses it, between two devices on the same GPU. Before you open a hint, say what
+an <span class="os-windows"><code>OPAQUE_WIN32</code></span><span class="os-linux"><code>OPAQUE_FD</code></span> import is checked against that <code>vkAllocateMemory</code> never sees.</p>
 <div id="fixit-79a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 79a: The same GPU is refused</strong><span class="fixit-who">a colleague's message</span></div>
-<p>A colleague's <code>Message.hpp</code> is what one device sends another so it can import memory: the NT handle, the size and
+<p>A colleague's <code>Message.hpp</code> is what one device sends another so it can import memory: the <span class="os-windows">NT handle</span><span class="os-linux">file <span class="no-term">descriptor</span></span>, the size and
 the memory type, all that <code>vkAllocateMemory</code> takes for an import. <code>main.cpp</code> makes two devices on the same GPU, each
-with <code>VK_KHR_external_memory_win32</code>; the first allocates a buffer's memory for <code>OPAQUE_WIN32</code> with your Lesson 79
-<code>AllocateExportable</code>, has its GPU write 1 to 250 into it and exports it with your <code>ExportMemoryWin32</code>; a <code>Message</code>
-carries the export to the second, which imports it with your <code>ImportMemoryWin32</code> and has its GPU copy it out to be
+with <span class="os-windows"><code>VK_KHR_external_memory_win32</code></span><span class="os-linux"><code>VK_KHR_external_memory_fd</code></span>; the first allocates a buffer's memory for <span class="os-windows"><code>OPAQUE_WIN32</code></span><span class="os-linux"><code>OPAQUE_FD</code></span> with your Lesson 79
+<code>AllocateExportable</code>, has its GPU write 1 to 250 into it and exports it with your <span class="os-windows"><code>ExportMemoryWin32</code></span><span class="os-linux"><code>ExportMemoryFd</code></span>; a <code>Message</code>
+carries the export to the second, which imports it with your <span class="os-windows"><code>ImportMemoryWin32</code></span><span class="os-linux"><code>ImportMemoryFd</code></span> and has its GPU copy it out to be
 read. It passes when the second device reads 1 to 250 and the validation layer says nothing. It builds on your Lesson
-79, so FixIt runs it only once <code>TestEngine.bat 79</code> has passed. Fix <code>Message.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 79a - The same GPU is refused
+79, so FixIt runs it only once <code>TestEngine.bat 79</code> has passed. Fix <code>Message.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 79a - The same GPU is refused
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -68,19 +69,31 @@ read. It passes when the second device reads 1 to 250 and the validation layer s
 no devices with VK_KHR_external_memory_win32: this GPU cannot run the fixit
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Your <code>ImportMemoryWin32</code> refuses the import: the deviceUUIDs differ, and the driverUUIDs. Both devices are on one GPU.</p><p>Run it from the course folder: <code>FixIt.bat 79a</code>. The code is in <code>fixit/79a-the-same-gpu-is-refused</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 79, Step 4: for <code>OPAQUE_WIN32</code>, what must match between the exporter and the importer? Then: where does the
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 79a - The same GPU is refused
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+exported: the buffer 1000 bytes, its memory 1000 bytes of type 0
+the message: 1000 bytes of type 0
+the import: the deviceUUIDs differ: an opaque handle crosses only to the same device; the driverUUIDs differ: an opaque handle crosses only to the same driver build
+FAIL: the import was refused
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p>Your <span class="os-windows"><code>ImportMemoryWin32</code></span><span class="os-linux"><code>ImportMemoryFd</code></span> refuses the import: the deviceUUIDs differ, and the driverUUIDs. Both devices are on one GPU.</p><p>Run it from the course folder: <code>FixIt.bat 79a</code>. The code is in <code>fixit/79a-the-same-gpu-is-refused</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 79, Step 4: for <span class="os-windows"><code>OPAQUE_WIN32</code></span><span class="os-linux"><code>OPAQUE_FD</code></span>, what must match between the exporter and the importer? Then: where does the
 importer's <code>ExportedMemory</code> get the exporter's side of it?</p></details><details><summary>Hint 2: what it means</summary><p>The import is checked against the exporter's <code>deviceUUID</code> and <code>driverUUID</code>, which travel in <code>ExportedMemory::ids</code>. The
 colleague's message carries only what <code>vkAllocateMemory</code> needs, so <code>ReadMessage</code> leaves the identifiers at all zeros,
 and no real device has those.</p></details><details><summary>Answer</summary><pre><code>struct Message
 {
-    void*        handle{nullptr};   // the NT handle (a HANDLE)
+    Handle       handle{};          // the NT handle, or Linux's file descriptor
     VkDeviceSize bytes{0u};
     uint32_t     memoryType{0u};
-    FRG::GpuMemory::DeviceIds ids;  // the exporter's: an OPAQUE_WIN32 import is refused without them
+    FRG::GpuMemory::DeviceIds ids;  // the exporter's: an opaque import is refused without them
 };
 </code></pre>
 <p>With <code>m.ids = exported.ids;</code> in <code>MakeMessage</code> and <code>e.ids = m.ids;</code> in <code>ReadMessage</code>. Vulkan's call takes no
-identifiers, but the rule needs them: an <code>OPAQUE_WIN32</code> handle crosses only between devices whose two identifiers
+identifiers, but the rule needs them: an <span class="os-windows"><code>OPAQUE_WIN32</code></span><span class="os-linux"><code>OPAQUE_FD</code></span> handle crosses only between devices whose two identifiers
 match, and only the exporter knows its own.</p></details>
 </div>
 
@@ -240,7 +253,7 @@ fewer and more steps (<a href="renders/80/measure80.cpp"><code>renders/measure80
 words <a href="renders/80/words.out"><code>renders/words.out</code></a>). It ran on lavapipe (llvmpipe (LLVM 21.1.7, 256 bits), a GPU in software;
 Vulkan 1.4.318) with validation layer 1.4.357, built with MSVC 19.51; its own messenger returns <code>VK_FALSE</code>, so a
 reported call goes on.</p>
-<pre><code>1. the device's timer:
+<div class="os-windows"><pre><code>1. the device's timer:
     timestampPeriod 1 ns a tick; timestampComputeAndGraphics 1
     queue family 0: timestampValidBits 64
 one dispatch, 262144 invocations, timed from TOP_OF_PIPE to BOTTOM_OF_PIPE:
@@ -254,17 +267,31 @@ one dispatch, 262144 invocations, timed from TOP_OF_PIPE to BOTTOM_OF_PIPE:
      500 steps an invocation: 11.92 ms, the fastest of 5
     1000 steps an invocation: 23.57 ms, the fastest of 5
     2000 steps an invocation: 47.28 ms, the fastest of 5
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>1. the device's timer:
+    timestampPeriod 1 ns a tick; timestampComputeAndGraphics 1
+    queue family 0: timestampValidBits 64
+one dispatch, 262144 invocations, timed from TOP_OF_PIPE to BOTTOM_OF_PIPE:
+2. the same dispatch, ten times:
+    the first stamp: 88422862886717 ticks
+    ms, runs 1 to 5:    41.00 36.09 35.42 35.53 35.58
+    ms, runs 6 to 10:    35.75 36.63 39.66 35.47 35.46
+    the layer: nothing
+3. more work an invocation:
+     250 steps an invocation: 9.13 ms, the fastest of 5
+     500 steps an invocation: 18.29 ms, the fastest of 5
+    1000 steps an invocation: 35.59 ms, the fastest of 5
+    2000 steps an invocation: 70.70 ms, the fastest of 5
+    the layer: nothing</code></pre></div>
 <p>Two more words, read off line 3. <strong>timestampValidBits</strong> is how many bits of the counter count, given for each queue
 family (<a href="06-device-and-features.html#step-2">Lesson 06</a>, Step 2: a group of the GPU's queues that do the same kinds of work). Past its top
 "the timestamp value must wrap back to zero". Here a tick is a nanosecond, and all 64 bits count.
 <code>timestampComputeAndGraphics 1</code> on line 2 is the device's promise that every graphics and compute queue writes
 timestamps of at least 36 bits; the framework reads each family's own bits instead. After each case, <code>the layer:</code>
 lists what validation layer 1.4.357 reported during it, or <code>nothing</code>.</p>
-<p>The same dispatch took 24.00 to 40.57 ms, the slowest 1.7 times the fastest, with nothing in the program changed. Why
+<p>The same dispatch took <span class="os-windows">24.00 to 40.57 ms, the slowest 1.7 times</span><span class="os-linux">35.42 to 41.00 ms, the slowest 1.2 times</span> the fastest, with nothing in the program changed. Why
 was not looked into; lavapipe runs on the machine's 12 logical processors (the last line of <code>make.out</code>), which every
 other program on it shares. A single time says little; an average says more (Step 11). More steps took more time,
-6.01 ms to 11.92 to 23.57 to 47.28: each doubling took 1.98 to 2.01 times as long.</p>
+<span class="os-windows">6.01 ms to 11.92 to 23.57 to 47.28: each doubling took 1.98 to 2.01</span><span class="os-linux">9.13 ms to 18.29 to 35.59 to 70.70: each doubling took 1.95 to 2.00</span> times as long.</p>
 <div class="step-next"><a href="#step-3">Next: Step 3 · Measured: reading before the work is done, and in 32 bits</a><button type="button" data-step="step-2">Mark this step done</button></div>
 </div>
 
@@ -273,7 +300,7 @@ other program on it shares. A single time says little; an average says more (Ste
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The same dispatch with more work, its two timestamps read at once after <code>vkQueueSubmit</code>, without
 <code>VK_QUERY_RESULT_WAIT_BIT</code>; then a region read in 32 bits as well as 64:</p>
-<pre><code>4. results read before the work is done:
+<div class="os-windows"><pre><code>4. results read before the work is done:
     vkQueueSubmit returned after 0 ms
     at once, no wait: VK_SUCCESS after 128 ms; the values left as they were: no
     with availability: VK_SUCCESS; available: begin 1, end 1
@@ -289,10 +316,27 @@ other program on it shares. A single time says little; an average says more (Ste
     64 bits: 2642929584953000, 2642929609087400
     32 bits (VK_SUCCESS): 4279490216, 8657320
     the low 32 bits of the 64: 4279490216, 8657320
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>4. results read before the work is done:
+    vkQueueSubmit returned after 0 ms
+    at once, no wait: VK_SUCCESS after 183 ms; the values left as they were: no
+    with availability: VK_SUCCESS; available: begin 1, end 1
+    after the queue is idle: VK_SUCCESS; available: begin 1, end 1; 182.55 ms
+    the layer: nothing
+4b. the same without the validation layer:
+    vkQueueSubmit returned after 0 ms
+    at once, no wait: VK_SUCCESS after 183 ms; the values left as they were: no
+    with availability: VK_SUCCESS; available: begin 1, end 1
+    after the queue is idle: VK_SUCCESS; available: begin 1, end 1; 183.27 ms
+5. results read in 32 bits:
+    runs until the low 32 bits crossed their top inside the region: 117
+    64 bits: 88429056087862, 88429092545865
+    32 bits (VK_SUCCESS): 4269397814, 10888521
+    the low 32 bits of the 64: 4269397814, 10888521
+    the layer: nothing</code></pre></div>
 <p>The specification: "If VK_QUERY_RESULT_WAIT_BIT is not set, vkGetQueryPoolResults may return VK_NOT_READY if there
-are queries in the unavailable state." The course's GPU did not: it waited until the work was done, 128 ms with
-the validation layer and 133 ms without it, and returned the times. A program cannot count on that: another GPU may
+are queries in the unavailable state." The course's GPU did not: it waited until the work was done, <span class="os-windows">128 ms with
+the validation layer and 133 ms without it</span><span class="os-linux">183 ms with
+the validation layer and without it</span>, and returned the times. A program cannot count on that: another GPU may
 return <code>VK_NOT_READY</code> at once, and then the values it wrote are not times.</p>
 <p>Without <code>VK_QUERY_RESULT_64_BIT</code>, results are 32 bits. On this GPU they were the low 32 bits of the counter; another GPU
 may give 4294967295 for every value past it, and then no arithmetic recovers the time. So the framework reads 64 bits.</p>
@@ -300,9 +344,9 @@ may give 4294967295 for every value past it, and then no arithmetic recovers the
 type may "either wrap or saturate". One exception, in the 1.4.357 specification: "If the maintenance7 feature is
 enabled, for an unsigned integer query, the 32-bit result value must be equal to the 32 least significant bits of the
 equivalent 64-bit result value." The measurement did not enable that feature.</p></details>
-<p>At 1 ns a tick the low 32 bits go round every 4.29 seconds, so a region of about 24 ms crosses their top about once in
-178 runs (arithmetic). The program runs the region until one does; here the 3rd did. Its end, 8657320, is below its
-begin, 4279490216:</p>
+<p>At 1 ns a tick the low 32 bits go round every 4.29 seconds, so a region of about <span class="os-windows">24</span><span class="os-linux">36</span> ms crosses their top about once in
+<span class="os-windows">178</span><span class="os-linux">118</span> runs (arithmetic). The program runs the region until one does; here the <span class="os-windows">3rd</span><span class="os-linux">117th</span> did. Its end, <span class="os-windows">8657320</span><span class="os-linux">10888521</span>, is below its
+begin, <span class="os-windows">4279490216:</span><span class="os-linux">4269397814. The figure shows the same on Windows, with that run's numbers:</span></p>
 <div class="fig"><!-- diagram:l80-wrap -->
 <svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l80-wrap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -317,7 +361,7 @@ begin, 4279490216:</p>
   <text x="20" y="158" text-anchor="start" font-size="12" fill="#2D3748">amber: the region; it runs off the top of the counter and on from 0</text>
 </svg></div>
 <p>Taken <strong>modulo</strong> 2^32, the difference is the region's time, the same as the 64-bit values give. Modulo 2^32 means:
-add 2^32 until the number is not negative, 8657320 − 4279490216 + 4294967296 = 24134400. So the difference of two
+add 2^32 until the number is not negative, <span class="os-windows">8657320 − 4279490216 + 4294967296 = 24134400</span><span class="os-linux">10888521 − 4269397814 + 4294967296 = 36458003</span>. So the difference of two
 timestamps is taken modulo 2 to the power of the valid bits.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Measured: stages, resets, queries never written, a first dispatch</a><button type="button" data-step="step-3">Mark this step done</button></div>
 </div>
@@ -332,7 +376,7 @@ timestamps is taken modulo 2 to the power of the valid bits.</p>
 <li>Two dispatches with nothing between them.</li>
 <li>The first dispatch of a new pipeline.</li>
 </ul>
-<pre><code>6. the stage a timestamp is written at:
+<div class="os-windows"><pre><code>6. the stage a timestamp is written at:
     after the heavy dispatch, written at TOP_OF_PIPE: 103.39 ms from the first stamp
     after the heavy dispatch, at ALL_COMMANDS: 103.45 ms
     after a light dispatch, at BOTTOM_OF_PIPE: 107.72 ms
@@ -351,10 +395,29 @@ timestamps is taken modulo 2 to the power of the valid bits.</p>
 10. the first dispatch of a pipeline, timed in a region of one group:
     the first submission: 1 group 5.85 ms; 65535 groups 1.66 ms; 1 group again 0.03 ms
     the second: 1 group 0.04 ms; 65535 groups 1.06 ms; 1 group again 0.02 ms
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>6. the stage a timestamp is written at:
+    after the heavy dispatch, written at TOP_OF_PIPE: 145.90 ms from the first stamp
+    after the heavy dispatch, at ALL_COMMANDS: 145.93 ms
+    after a light dispatch, at BOTTOM_OF_PIPE: 149.03 ms
+    the layer: nothing
+7. timestamps written without a reset:
+    the layer: VUID-vkCmdWriteTimestamp2-None-03864
+    read without waiting: VK_SUCCESS
+    the layer's errors in all: 2
+8. queries reset and never written:
+    queries 0 to 3, 2 and 3 reset and never written: VK_NOT_READY
+    available: 1 1 0 0; values of 2 and 3: 7 7
+    the layer: nothing
+9. two dispatches, no barrier between them:
+    the first: 0.00 to 39.93 ms; the second: 39.93 to 78.60 ms
+    the layer: nothing
+10. the first dispatch of a pipeline, timed in a region of one group:
+    the first submission: 1 group 3.77 ms; 65535 groups 2.09 ms; 1 group again 0.03 ms
+    the second: 1 group 0.02 ms; 65535 groups 1.27 ms; 1 group again 0.03 ms
+    the layer: nothing</code></pre></div>
 <ul>
 <li><strong>The stage.</strong> The timestamp at <code>TOP_OF_PIPE</code>, which waits for nothing, was written at the end of the heavy dispatch,
-  0.06 ms before the one at <code>ALL_COMMANDS</code>: the course's GPU ran these commands one after another. The framework begins
+  <span class="os-windows">0.06</span><span class="os-linux">0.03</span> ms before the one at <code>ALL_COMMANDS</code>: the course's GPU ran these commands one after another. The framework begins
   each region at <code>TOP_OF_PIPE</code>, which holds nothing up, and ends it at <code>BOTTOM_OF_PIPE</code>, which waits for the work.</li>
 <li><strong>No reset.</strong> Written into a new pool whose queries were never reset, the two timestamps drew two reports of
   <code>VUID-vkCmdWriteTimestamp2-None-03864</code> from the layer (1.4.357), "All queries used by the command must be
@@ -362,11 +425,11 @@ timestamps is taken modulo 2 to the power of the valid bits.</p>
 <li><strong>Never written.</strong> Queries 2 and 3, reset but never written: <code>VK_NOT_READY</code>, availability 0, and their values left
   as they were, 7 and 7 (the program put 7 there before the read). The availability tells a time from whatever was in
   memory.</li>
-<li><strong>Two dispatches.</strong> The second began as the first ended, at 31.85 ms (to two decimals): here regions in one
+<li><strong>Two dispatches.</strong> The second began as the first ended, at <span class="os-windows">31.85</span><span class="os-linux">39.93</span> ms (to two decimals): here regions in one
   command buffer did not overlap, so their times add up.</li>
-<li><strong>The first dispatch of a pipeline.</strong> One group around a pipeline's first dispatch took 5.85 ms; the same group
-  dispatched again, 0.03 ms, and 65,535 groups between the two, 1.66 ms. In the second submission one group took
-  0.04 ms. The first region held some 5.8 ms more (arithmetic: 5.85 − 0.03) that lavapipe spent once, at the
+<li><strong>The first dispatch of a pipeline.</strong> One group around a pipeline's first dispatch took <span class="os-windows">5.85</span><span class="os-linux">3.77</span> ms; the same group
+  dispatched again, 0.03 ms, and 65,535 groups between the two, <span class="os-windows">1.66</span><span class="os-linux">2.09</span> ms. In the second submission one group took
+  <span class="os-windows">0.04</span><span class="os-linux">0.02</span> ms. The first region held some <span class="os-windows">5.8 ms more (arithmetic: 5.85 − 0.03)</span><span class="os-linux">3.7 ms more (arithmetic: 3.77 − 0.03)</span> that lavapipe spent once, at the
   pipeline's first dispatch; on what was not looked into. So the test that compares two regions (Step 12) dispatches
   its pipeline once, untimed, before them.</li>
 </ul>
@@ -450,7 +513,7 @@ namespace</code> line above it for each other module they use: <code>FRG::Core</
 <code>FRG::Devices</code> (for <code>Device</code>).</p>
 <p><code>Timestamps.hpp</code> is given, with <code>TimestampProperties</code>, <code>GpuTimer</code>, <code>TimedRegion</code> and <code>RegionsAreDisjoint</code>. Run
 <code>TestEngine.bat 80</code> from the <code>frg</code> folder before writing anything. All 14 tests wait:</p>
-<pre><code>Lesson 80 · Timestamp queries
+<div class="os-windows"><pre><code>Lesson 80 · Timestamp queries
 
 <span class="waiting">  waiting   The timer is the device's period and the family's valid bits</span>
             for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
@@ -481,7 +544,38 @@ namespace</code> line above it for each other module they use: <code>FRG::Core</
 <span class="waiting">  waiting   Later samples are blended</span>
             for SmoothedEstimate(std::optional&lt;double&gt;, double, double), in src/Profiling/Timestamps.cpp
 
-  0 of 14 passing.  14 waiting for functions not written yet.</code></pre>
+  0 of 14 passing.  14 waiting for functions not written yet.</code></pre></div><div class="os-linux"><pre><code>Lesson 80 · Timestamp queries
+
+<span class="waiting">  waiting   The timer is the device's period and the family's valid bits</span>
+            for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A difference of ticks is scaled by the period</span>
+            for ElapsedNanoseconds(unsigned long, unsigned long, TimestampProperties const&amp;), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   An end past the top of the counter still gives the time between</span>
+            for ElapsedNanoseconds(unsigned long, unsigned long, TimestampProperties const&amp;), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   Bits above validBits are ignored</span>
+            for ElapsedNanoseconds(unsigned long, unsigned long, TimestampProperties const&amp;), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A timer is two queries a region</span>
+            for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A region past the last is a bug, and nothing is recorded for it</span>
+            for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A region times the work between its begin and its end</span>
+            for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A region not written reads as nothing, and the read does not wait for it</span>
+            for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   Reset makes every region unavailable again</span>
+            for QueryTimestampProperties(VkPhysicalDevice_T*, unsigned int), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A region longer than its frame is reported</span>
+            for ValidateTimings(std::vector&lt;TimedRegion&gt; const&amp;, double), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   A region of no time, or less, is reported</span>
+            for ValidateTimings(std::vector&lt;TimedRegion&gt; const&amp;, double), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   Plausible timings produce nothing</span>
+            for ValidateTimings(std::vector&lt;TimedRegion&gt; const&amp;, double), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   The first sample is taken as it is</span>
+            for SmoothedEstimate(std::optional&lt;double&gt;, double, double), in src/Profiling/Timestamps.cpp
+<span class="waiting">  waiting   Later samples are blended</span>
+            for SmoothedEstimate(std::optional&lt;double&gt;, double, double), in src/Profiling/Timestamps.cpp
+
+  0 of 14 passing.  14 waiting for functions not written yet.</code></pre></div>
 <div class="step-next"><a href="#step-7">Next: Step 7 · Ticks to nanoseconds</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -548,7 +642,7 @@ double d = ElapsedNanoseconds(100u, 500u, props);             // d: 1000: 400 ti
 </tr>
 </tbody>
 </table>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The difference not masked again: <code>(end &amp; mask) - (begin &amp; mask)</code> and no more. What is <code>b</code>?</p><details><summary>The answer</summary><p>18446744069414584330, about 1.8 × 10^19: unsigned subtraction in C++ wraps at 64 bits, not at the counter's 32. The test of a wrap fails ("elapsed: wrap not masked" in <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A mask one bit short, the low <code>validBits - 1</code> bits. Which of <code>a</code>, <code>b</code>, <code>c</code> and the table's four rows comes out wrong?</p><details><summary>The answer</summary><p>Only the table's second row: 1879048192 where 4026531840 was expected. The difference is then taken modulo 2^31, not 2^32, which loses only a result of 2^31 or more: 4026531840 is one; every other result here is below 2^31, or on the 64-bit path.</p></details></li><li><p>Step 3's region, read in 32 bits: begin 4279490216, end 8657320. What does <code>ElapsedNanoseconds</code> give with <code>validBits</code> 32?</p><details><summary>The answer</summary><p>24134400, the 64-bit values' difference: 2642929609087400 − 2642929584953000.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>The difference not masked again: <code>(end &amp; mask) - (begin &amp; mask)</code> and no more. What is <code>b</code>?</p><details><summary>The answer</summary><p>18446744069414584330, about 1.8 × 10^19: unsigned subtraction in C++ wraps at 64 bits, not at the counter's 32. The test of a wrap fails ("elapsed: wrap not masked" in <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>).</p></details></li><li><p>A mask one bit short, the low <code>validBits - 1</code> bits. Which of <code>a</code>, <code>b</code>, <code>c</code> and the table's four rows comes out wrong?</p><details><summary>The answer</summary><p>Only the table's second row: 1879048192 where 4026531840 was expected. The difference is then taken modulo 2^31, not 2^32, which loses only a result of 2^31 or more: 4026531840 is one; every other result here is below 2^31, or on the 64-bit path.</p></details></li><li><p><span class="os-windows">Step 3's region</span><span class="os-linux">The region in Step 3's figure</span>, read in 32 bits: begin 4279490216, end 8657320. What does <code>ElapsedNanoseconds</code> give with <code>validBits</code> 32?</p><details><summary>The answer</summary><p>24134400, the 64-bit values' difference: 2642929609087400 − 2642929584953000.</p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
 <li>Both timestamps masked before the subtraction, as the header says. Masking only the difference gives the same number
@@ -898,8 +992,8 @@ region past the last never submits it). So a timer that asserts, or writes past 
 the layer's words. The tests' messenger returns <code>VK_TRUE</code>, so the layer also stops each call
 it reports, and the GPU is never handed a write past the pool.</p></details>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>34 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 7 to 11,
-were run through <code>TestEngine.bat 80</code> (<a href="renders/80/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>). 25 are caught, and none
-crashed the run. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:</p>
+were run through <code>TestEngine.bat 80</code> (<a href="renders/80/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/80/mutations.out"><code>renders/mutations.out</code></a>). 25 are caught, and <span class="os-windows">none
+crashed the run</span><span class="os-linux">one crashed the run: with the family not checked (Step 8), the read past the end of the list of families stops the program in GCC's <code>std::vector</code></span>. The nine marked "(passes)" pass, each a rule the steps call checked only by reading:</p>
 <ul>
 <li>a family of 0 bits accepted;</li>
 <li>the bits always 64;</li>

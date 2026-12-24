@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 89 · Part 4 · Chapter 2 · Session 1</span></div>
 <div class="eyebrow">Part 4 · Chapter 2 · Engine</div>
 <h1><span class="emoji">🧱</span>Engine: The meshlet pipeline builder</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two. The whole runs kept in a folder of their own are Windows'.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2382</code> &#x27;Flags&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘unsigned int Flags(bool)’ has a different exception specifier</code></td></tr></table></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000005, -1073741819: an access violation</td><td>SIGSEGV, a segmentation fault: exit code 139 in a shell, -11 in a Python script</td></tr><tr><td>an integer division by zero</td><td>SIGFPE: 136 in a shell, -8 in a Python script</td></tr><tr><td>vulkan_lvp.dll, lavapipe</td><td>libvulkan_lvp.so</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 88, about ten minutes. A colleague's particles are written by C++ and moved by a shader, and not
 one reads back what C++ wrote. Before you open a hint, say where the shader puts a <code>vec3</code> that follows a <code>vec3</code>.</p>
@@ -52,7 +53,7 @@ one reads back what C++ wrote. Before you open a hint, say where the shader puts
 side, "the same three members, in the same order". <code>main.cpp</code> compares the two with your Lesson 88 <code>LayoutStruct</code> and
 <code>CompareLayout</code>, then reads three particles from the bytes C++ wrote as the shader would, at the stride and offsets your
 <code>LayoutStruct</code> gives. It passes when nothing is reported and each particle reads back what C++ wrote. It builds on your
-Lesson 88, so FixIt runs it only once <code>TestEngine.bat 88</code> has passed. Fix <code>Particles.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 88a - Every particle drifts
+Lesson 88, so FixIt runs it only once <code>TestEngine.bat 88</code> has passed. Fix <code>Particles.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 88a - Every particle drifts
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -68,7 +69,23 @@ particle 2, as the shader reads it: moving up at 0, living 0; C++ wrote 3 and 12
 FAIL: 3 problems; 3 of 3 particles read wrongly
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Three problems: two members at the wrong offsets, and the stride. No particle reads back what C++ wrote, not even the
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 88a - Every particle drifts
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+CompareLayout: member 1: C++ puts it at 12, the shader at 16
+CompareLayout: member 2: C++ puts it at 24, the shader at 28
+CompareLayout: C++ steps by 28 bytes, the shader by 32: element 1 from 4 bytes off, and each later one 4 bytes further
+the buffer: 84 bytes; the shader's stride 32: 2 particles
+particle 0, as the shader reads it: moving up at 0, living 1; C++ wrote 1 and 10  (wrong)
+particle 1, as the shader reads it: moving up at 11, living 0; C++ wrote 2 and 11  (wrong)
+particle 2, as the shader reads it: moving up at 0, living 0; C++ wrote 3 and 12  (wrong)
+FAIL: 3 problems; 3 of 3 particles read wrongly
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Three problems: two members at the wrong offsets, and the stride. No particle reads back what C++ wrote, not even the
 first, and the 84 bytes C++ wrote hold only 2 particles at the shader's stride.</p><p>Run it from the course folder: <code>FixIt.bat 88a</code>. The code is in <code>fixit/88a-every-particle-drifts</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 88, Step 2: where did the shader put a <code>vec3</code> that follows a <code>vec3</code>, and a <code>float</code> that follows a <code>vec3</code>? Then:
 where does C++ put a <code>float[3]</code> that follows a <code>float[3]</code>?</p></details><details><summary>Hint 2: what it means</summary><p>The shader puts <code>velocity</code> at 16, not 12: a <code>vec3</code> starts on a multiple of 16. <code>life</code> then fills velocity's fourth slot,
 at 28, and the struct is 32. C++ packs the three tightly: 0, 12, 24, and 28 bytes. One <code>float</code> of padding after
@@ -140,7 +157,7 @@ the vertex shader, and primitive assembly (<a href="22-primitive-assembly-and-to
 pieces of a model before one vertex is read needs those three replaced by code of its own, and <code>VK_EXT_mesh_shader</code>
 gives it that.</p>
 <p><strong>Where it sits.</strong> One new word. A
-{{mesh shader|mesh shader|mesh shaders|A shader that runs as workgroups, like a compute shader, each workgroup writing a small mesh of its own: its vertices' positions and the triangles between them. It replaces the vertex input, the vertex shader and primitive assembly.}}
+<dfn id="term-mesh-shader" data-forms="mesh shaders" data-def="A shader that runs as workgroups, like a compute shader, each workgroup writing a small mesh of its own: its vertices&#x27; positions and the triangles between them. It replaces the vertex input, the vertex shader and primitive assembly.">mesh shader</dfn>
 runs as workgroups, like a compute shader. Each workgroup writes a small mesh of its own, in place of all three.</p>
 <div class="fig"><!-- diagram:l89-pipelines -->
 <svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
@@ -211,7 +228,7 @@ the array of its triangles, each three places in the vertex array.</p>
 command, so it is found with <code>vkGetDeviceProcAddr</code>, as Lesson 84 found its two
 (<a href="84-conditional-rendering.html#step-9">Lesson 84</a>, Step 9). The device is made with the extension's <code>meshShader</code> feature.</p>
 <p><strong>The task stage.</strong> A third new word: a
-{{task shader|task shader|task shaders|An optional stage before the mesh shader: its workgroups run first and decide how many mesh workgroups to launch.}}
+<dfn id="term-task-shader" data-forms="task shaders" data-def="An optional stage before the mesh shader: its workgroups run first and decide how many mesh workgroups to launch.">task shader</dfn>
 is an optional stage before the mesh shader, whose workgroups launch the mesh workgroups (Lesson 90 uses one). It
 needs the extension's <code>taskShader</code> feature as well.</p>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Measured: a launch of groups</a><button type="button" data-step="step-1">Mark this step done</button></div>
@@ -289,7 +306,7 @@ holds 65536 groups, so a million meshlets need 16 rows. Its task limits are its 
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>The rules of a mesh pipeline, broken one at a time, under a messenger that returns <code>VK_FALSE</code>, so a call the layer
 reports still goes on to the driver:</p>
-<pre><code>the rules, broken one at a time:
+<div class="os-windows"><pre><code>the rules, broken one at a time:
 5. a vertex stage beside the mesh shader:
     the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02095
     the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
@@ -313,7 +330,31 @@ reports still goes on to the driver:</p>
     the layer's errors in all: 3
 9. the same, the range for MESH:
     5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
-    the layer: nothing</code></pre>
+    the layer: nothing</code></pre></div><div class="os-linux"><pre><code>the rules, broken one at a time:
+5. a vertex stage beside the mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02095
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    the layer: VUID-vkCmdDrawMeshTasksEXT-stage-06480
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer's errors in all: 3
+6. a task shader and a fragment shader, no mesh shader:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-pStages-02097
+    the layer: VUID-VkGraphicsPipelineCreateInfo-stage-02096
+    the layer: VUID-RuntimeSpirv-OpEntryPoint-08743
+    exception 0x0000000B inside vkCreateGraphicsPipelines; the fault in libvulkan_lvp.so
+    the process crashed with signal 11 (SIGSEGV, a segmentation fault)
+7. vertex input and input assembly state given:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing
+8. push constants read by the mesh shader, the range for VERTEX:
+    the layer: VUID-VkGraphicsPipelineCreateInfo-layout-07987
+    the layer: VUID-vkCmdPushConstants-offset-01796
+    the layer: VUID-vkCmdPushConstants-offset-01795
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer's errors in all: 3
+9. the same, the range for MESH:
+    5 meshlets drawn, meshlet:pixels 0:572 1:572 2:572 3:572 4:572
+    the layer: nothing</code></pre></div>
 <p>What layer 1.4.357 said. A pipeline is one kind or the other: a vertex stage beside the mesh shader was 02095 first,
 and, let through, was made and drawn. Something must make the vertices: a task shader with no mesh shader was 02096.
 Let through, it crashed lavapipe inside <code>vkCreateGraphicsPipelines</code>, in its own <code>vulkan_lvp.dll</code>. Exception
@@ -445,7 +486,7 @@ functions go inside the module's namespace, <code>FRG::MeshShading</code>. They 
 file needs no <code>using namespace</code> line.</p>
 <p><code>MeshPipeline.hpp</code> is given, with <code>MeshLimits</code>, <code>MeshSupport</code>, <code>MeshPipelineStages</code> and <code>GroupCount</code>. Run
 <code>TestEngine.bat 89</code> before writing anything. All 13 tests wait:</p>
-<pre><code>Lesson 89 · The meshlet pipeline builder
+<div class="os-windows"><pre><code>Lesson 89 · The meshlet pipeline builder
 
 <span class="waiting">  waiting   The support is what Vulkan reports for it</span>
             for QueryMeshSupport(VkPhysicalDevice_T*), in src/MeshShading/MeshPipeline.cpp
@@ -486,7 +527,48 @@ Not implemented yet: lesson 89 needs 5 functions.
     SplitGroupCount(unsigned int, MeshLimits const&amp;, bool)
     ValidateMeshStages(MeshPipelineStages const&amp;)
 
-Write these, then run  TestEngine.bat 89  again.</code></pre>
+Write these, then run  TestEngine.bat 89  again.</code></pre></div><div class="os-linux"><pre><code>Lesson 89 · The meshlet pipeline builder
+
+<span class="waiting">  waiting   The support is what Vulkan reports for it</span>
+            for QueryMeshSupport(VkPhysicalDevice_T*), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A mesh shader is enough; task and fragment shaders are optional</span>
+            for ValidateMeshStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A vertex shader beside a task or mesh shader is reported</span>
+            for ValidateMeshStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   No mesh shader and no vertex shader is reported, a task shader alone included</span>
+            for ValidateMeshStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   Push constants cover the stages that are present, and never VERTEX</span>
+            for PushConstantStages(MeshPipelineStages const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A count that fits in x is one row</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A count past the x limit spreads over rows, less than a row more than asked</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   With a task shader the task limits are used</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   Zero groups, or more than one launch can hold, give nothing; exactly at a limit is one launch</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   LocalSizeId is detected, LocalSize is not</span>
+            for NeedsMaintenance4(std::vector&lt;unsigned int&gt; const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   A malformed stream stops rather than looping or overrunning</span>
+            for NeedsMaintenance4(std::vector&lt;unsigned int&gt; const&amp;), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   On the GPU: a mesh pipeline draws five meshlets from a 3 x 2 launch</span>
+            for QueryMeshSupport(VkPhysicalDevice_T*), in src/MeshShading/MeshPipeline.cpp
+<span class="waiting">  waiting   Limits never read, or a count near 2^32, give nothing rather than a division by 0</span>
+            for SplitGroupCount(unsigned int, MeshLimits const&amp;, bool), in src/MeshShading/MeshPipeline.cpp
+
+  0 of 13 passing.  13 waiting for functions not written yet.
+
+
+Not implemented yet: lesson 89 needs 5 functions.
+
+  src/MeshShading/MeshPipeline.cpp
+    NeedsMaintenance4(std::vector&lt;unsigned int&gt; const&amp;)
+    PushConstantStages(MeshPipelineStages const&amp;)
+    QueryMeshSupport(VkPhysicalDevice_T*)
+    SplitGroupCount(unsigned int, MeshLimits const&amp;, bool)
+    ValidateMeshStages(MeshPipelineStages const&amp;)
+
+Write these, then run  frg/TestEngine.sh 89  again.</code></pre></div>
 <div class="step-next"><a href="#step-7">Next: Step 7 · What the device offers</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 

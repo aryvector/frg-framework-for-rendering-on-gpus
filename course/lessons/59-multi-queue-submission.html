@@ -54,6 +54,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 59 · Part 3 · Chapter 1 · Session 5</span></div>
 <div class="eyebrow">Part 3 · Chapter 1 · Engine</div>
 <h1><span class="emoji">🚦</span>Engine: Multi-queue submission</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two. The whole runs kept in a folder of their own are Windows'.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2397</code> conversion from &#x27;VkCommandPoolCreateFlagBits&#x27; to &#x27;VkCommandPoolCreateFlags&#x27; requires a narrowing conversion</td><td>nothing, with the flags TestEngine.sh uses</td></tr><tr><td><code>C2397</code> conversion from &#x27;VkQueueFlagBits&#x27; to &#x27;VkQueueFlags&#x27; requires a narrowing conversion</td><td>nothing, with the flags TestEngine.sh uses</td></tr></table></details><details><summary>Windows' names in the text, and Linux's</summary><table><tr><th>Windows</th><th>Linux</th></tr><tr><td>0xC0000409, -1073740791: a fast fail, as after std::abort()</td><td>SIGABRT: 134 in a shell, -6 in a Python script</td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 58, about ten minutes. A colleague's group sums come out at about half: before you open a hint,
 say which of a group's 64 values their tree never reads.</p>
@@ -61,7 +62,7 @@ say which of a group's 64 values their tree never reads.</p>
 <p>A colleague's <code>sum.comp</code> is Lesson 58's reduction: four groups of 64, each summing its values with a tree in shared
 memory, and invocation 0 writing the sum at its group's column. Their sums come out at about half: 63 where the CPU
 says 127. Nothing races: every run gives the same numbers. FixIt runs the shader with shadertool, as Lesson 58's app
-runs its shader, and checks the four sums against <code>fixit.spec</code>. Fix <code>sum.comp</code>; leave <code>fixit.spec</code> as it is.</p><pre><code>Fixit 58a - Their sums are half
+runs its shader, and checks the four sums against <code>fixit.spec</code>. Fix <code>sum.comp</code>; leave <code>fixit.spec</code> as it is.</p><div class="os-windows"><pre><code>Fixit 58a - Their sums are half
 
 [1/2] checking sum.comp with shadertool
 
@@ -105,7 +106,50 @@ Lesson 58 · Their sums are half
   The picture the checks read: fixit\58a-their-sums-are-half\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>The four sums are 63, 65, 64 and 63, where 127, 128, 129 and 127 belong. The barrier check passes: the barriers are
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 58a - Their sums are half
+
+[1/2] checking sum.comp with shadertool
+
+
+Lesson 58 · Their sums are half
+
+<span class="failed">  FAILED   Group 0 sums all 64 of its values</span>
+           pixel (0, 0) is rgb(63, 63, 63), expected rgb(127, 127, 127)
+           within 0
+
+           Why this matters
+             22 ones, 21 twos and 21 threes: 127. 63 is the sum of the first 32
+             alone.
+
+<span class="failed">  FAILED   Group 1 sums all 64 of its values</span>
+           pixel (1, 0) is rgb(65, 65, 65), expected rgb(128, 128, 128)
+           within 0
+
+           Why this matters
+             Its values start at 2: 21 ones, 22 twos and 21 threes, 128.
+
+<span class="failed">  FAILED   Group 2 sums all 64 of its values</span>
+           pixel (2, 0) is rgb(64, 64, 64), expected rgb(129, 129, 129)
+           within 0
+
+           Why this matters
+             Its values start at 3: 21 ones, 21 twos and 22 threes, 129.
+
+<span class="failed">  FAILED   Group 3 sums all 64 of its values</span>
+           pixel (3, 0) is rgb(63, 63, 63), expected rgb(127, 127, 127)
+           within 0
+
+           Why this matters
+             Group 3's values are group 0's again: 127.
+
+
+  1 of 5 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/58a-their-sums-are-half/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>The four sums are 63, 65, 64 and 63, where 127, 128, 129 and 127 belong. The barrier check passes: the barriers are
 there.</p><p>Run it from the course folder: <code>FixIt.bat 58a</code>. The code is in <code>fixit/58a-their-sums-are-half</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 58, Step 2: 64 values take six steps, and the first step's stride is 32. What is this loop's first stride, and
 which entries does the tree then never read?</p></details><details><summary>Hint 2: what it means</summary><p>The loop starts at 16, a group of 32's first stride (they say the shader once ran in groups of 32). The first step adds
 entries 16 to 31 into 0 to 15, and nothing ever reads entries 32 to 63: invocation 0 ends with the sum of the first
@@ -178,25 +222,35 @@ which need a GPU.</p>
 this lesson's title means. The course's GPU is lavapipe (llvmpipe, a GPU in software; Vulkan 1.4.318), with the
 validation layer 1.4.357, both as <a href="06-device-and-features.html">Lesson 06</a>'s <a href="renders/59/make.out"><code>renders/make.out</code></a> printed them. <a href="renders/59/measure59.cpp"><code>renders/measure59.cpp</code></a>,
 run by <a href="renders/59/make.py"><code>renders/make.py</code></a>, asked it (<a href="renders/59/make.out"><code>renders/make.out</code></a>):</p>
-<pre><code>llvmpipe (LLVM 21.1.7, 256 bits): 1 queue family
+<div class="os-windows"><pre><code>llvmpipe (LLVM 21.1.7, 256 bits): 1 queue family
   family 0: GRAPHICS | COMPUTE | TRANSFER; 1 queue
 maxTimelineSemaphoreValueDifference: 18446744073709551615
 a device that asks for 2 queues of family 0:
     the layer: VUID-VkDeviceQueueCreateInfo-queueCount-00382
-    vkCreateDevice: VK_SUCCESS</code></pre>
-<p>One family, and one queue in it. A device that asks for two queues of it draws the layer's 00382, "must be less than
+    vkCreateDevice: VK_SUCCESS</code></pre></div><div class="os-linux"><pre><code>llvmpipe (LLVM 23.1.7, 256 bits): 1 queue family
+  family 0: GRAPHICS | COMPUTE | TRANSFER | SPARSE_BINDING; 2 queues
+maxTimelineSemaphoreValueDifference: 18446744073709551615
+a device that asks for 2 queues of family 0:
+    the layer: nothing
+    vkCreateDevice: VK_SUCCESS</code></pre></div>
+<p><span class="os-windows">One family, and one queue in it. A device that asks for two queues of it draws the layer's 00382, "must be less than
 or equal to the queueCount member" the family reports. So there is no second queue here, and work on two queues at
-once could not be measured. Your GPU, an AMD Radeon RX 9070 XT, has five families by the report you sent (driver
+once could not be measured.</span><span class="os-linux">One family, and two queues in it. A device may ask for as many queues as the family reports, so the one that asks for
+two is made. (A family with one queue, as in the Windows recording, draws the layer's 00382: the count "must be less
+than or equal to the queueCount member".) This lesson's measurements use one queue: work on two queues at once was not
+measured.</span> Your GPU, an AMD Radeon RX 9070 XT, has five families by the report you sent (driver
 25.8.1, Windows 11); that report cannot be repeated on this machine. The tests check the case of several families on
 made-up lists, the RX 9070 XT's among them.</p>
 <p>The program's messenger answers <code>VK_FALSE</code>, as FRG's own does (<a href="10-error-handling.html#step-24">Lesson 10</a>, Step 24): the layer
 reports a call and lets it reach the driver, so these runs see what the driver does. The tests' messenger
 (<code>tests/GpuDevice.hpp</code>) answers <code>VK_TRUE</code>: the layer stops each call it reports, which returns
 <code>VK_ERROR_VALIDATION_FAILED_EXT</code> and never reaches the driver. <code>make.py</code> runs every case that way too, into
-<a href="renders/59/make_stop.out"><code>renders/make_stop.out</code></a>. There the device with two queues is not made:</p>
-<pre><code>a device that asks for 2 queues of family 0:
+<a href="renders/59/make_stop.out"><code>renders/make_stop.out</code></a>. <span class="os-windows">There the device with two queues is not made:</span><span class="os-linux">There too the device with two queues is made:</span></p>
+<div class="os-windows"><pre><code>a device that asks for 2 queues of family 0:
     the layer: VUID-VkDeviceQueueCreateInfo-queueCount-00382
-    vkCreateDevice: VK_ERROR_VALIDATION_FAILED_EXT</code></pre>
+    vkCreateDevice: VK_ERROR_VALIDATION_FAILED_EXT</code></pre></div><div class="os-linux"><pre><code>a device that asks for 2 queues of family 0:
+    the layer: nothing
+    vkCreateDevice: VK_SUCCESS</code></pre></div>
 <div class="step-next"><a href="#step-2">Next: Step 2 · Choosing a family, on a device that has several</a><button type="button" data-step="step-1">Mark this step done</button></div>
 </div>
 
@@ -228,6 +282,8 @@ frame is drawn. Uploads want a family that only transfers, so copies stay off th
   <text x="20" y="236" text-anchor="start" font-size="12" fill="#2D3748">The compute and transfer Finds prefer the family that does their work and least else, then fall back: here,</text>
   <text x="20" y="256" text-anchor="start" font-size="12" fill="#2D3748">to family 0 every time. Only the made-up devices of the tests can show a choice.</text>
 </svg></div>
+<div class="os-linux"><p>The figure's "1 queue" is the Windows recording's. On Linux the family has two, and the answer is the same: one family,
+nothing to choose.</p></div>
 <p>Each choice has a fallback. Compute may live only in the graphics family. And "All commands that are allowed on a
 queue that supports transfer operations are also allowed on a queue that supports either graphics or compute
 operations". So "reporting the VK_QUEUE_TRANSFER_BIT capability separately for that queue family is optional". A
@@ -304,7 +360,7 @@ A buffer begun with <code>SIMULTANEOUS_USE</code> may be submitted again while p
 <p>Each case in a new device. A buffer is kept pending for certain by a submission that waits for a value of a timeline
 semaphore. Such a semaphore holds a number (Step 7); the host can raise it, and a submission can wait for a value.
 The host raises it only after the step measured:</p>
-<pre><code>vkBeginCommandBuffer on a buffer that is recording:
+<div class="os-windows"><pre><code>vkBeginCommandBuffer on a buffer that is recording:
     the layer: VUID-vkBeginCommandBuffer-commandBuffer-00049
     vkBeginCommandBuffer: VK_SUCCESS
 vkQueueSubmit2 of a buffer that is still recording:
@@ -319,11 +375,29 @@ vkResetCommandBuffer on a pending buffer:
     result: VK_SUCCESS
 vkQueueSubmit2 of a pending buffer, again:
     the layer: VUID-vkQueueSubmit2-commandBuffer-03875
-    result: VK_SUCCESS</code></pre>
-<p>The driver returned <code>VK_SUCCESS</code> to every one, and ran the buffer that was still recording: its fill wrote 7. Only the
-layer said anything, and Vulkan has no call that says which state a buffer is in. So the framework keeps the state
-itself, and refuses a step the lifecycle does not have before Vulkan sees it. Under the tests' messenger each call
-returns <code>VK_ERROR_VALIDATION_FAILED_EXT</code>, and the buffer still recording never runs:</p>
+    result: VK_SUCCESS</code></pre></div><div class="os-linux"><pre><code>vkBeginCommandBuffer on a buffer that is recording:
+    the layer: nothing
+    vkBeginCommandBuffer: VK_SUCCESS
+vkQueueSubmit2 of a buffer that is still recording:
+    the layer: VUID-vkQueueSubmit2-commandBuffer-03874
+    vkQueueSubmit2: VK_SUCCESS
+    the fill's word afterwards: 7 (7 if it ran)
+vkBeginCommandBuffer on a pending buffer (held by a timeline wait not yet raised):
+    the layer: VUID-vkBeginCommandBuffer-commandBuffer-00049
+    result: VK_SUCCESS
+vkResetCommandBuffer on a pending buffer:
+    the layer: VUID-vkResetCommandBuffer-commandBuffer-00045
+    result: VK_SUCCESS
+vkQueueSubmit2 of a pending buffer, again:
+    the layer: VUID-vkQueueSubmit2-commandBuffer-03875
+    result: VK_SUCCESS</code></pre></div>
+<p>The driver returned <code>VK_SUCCESS</code> to every one, and ran the buffer that was still recording: its fill wrote 7. <span class="os-windows">Only the
+layer said anything, and Vulkan has no call</span><span class="os-linux">Only the
+layer said anything, and not each time: it did not report the first, the second begin on a buffer that is recording.
+Vulkan has no call</span> that says which state a buffer is in. So the framework keeps the state
+itself, and refuses a step the lifecycle does not have before Vulkan sees it. <span class="os-windows">Under the tests' messenger each call
+returns</span><span class="os-linux">Under the tests' messenger each call the layer reports
+returns</span> <code>VK_ERROR_VALIDATION_FAILED_EXT</code>, and the buffer still recording never runs:</p>
 <pre><code>vkQueueSubmit2 of a buffer that is still recording:
     the layer: VUID-vkQueueSubmit2-commandBuffer-03874
     vkQueueSubmit2: VK_ERROR_VALIDATION_FAILED_EXT
@@ -532,7 +606,7 @@ uses, from Lesson 15. <code>Device.cpp</code> needs one header more, <code>Devic
 <code>DeviceBuilder::SetAsyncCompute</code>, and <code>DeviceFeatureSet</code>'s <code>AsyncCompute</code> and <code>WantsAsyncCompute</code>. Run
 <code>TestEngine.bat 59</code> from the <code>frg</code> folder before writing anything. Four tests pass already, on what the headers give.
 "ApplyTo passes the wish for a compute queue of its own to the builder" fails until Step 20. 32 wait:</p>
-<pre><code>Not implemented yet: lesson 59 needs 46 functions.
+<div class="os-windows"><pre><code>Not implemented yet: lesson 59 needs 46 functions.
 
   src/Commands/Command.cpp
     CommandBuffer::Begin(unsigned int, VkCommandBufferInheritanceInfo const*)
@@ -586,7 +660,61 @@ uses, from Lesson 15. <code>Device.cpp</code> needs one header more, <code>Devic
     TimelineSemaphore::SemaphoreDeleter::operator()(VkSemaphore_T*) const
     TimelineSemaphore::Signal(unsigned long long)
     TimelineSemaphore::Value() const
-    TimelineSemaphore::WaitFor(unsigned long long, unsigned long long) const</code></pre>
+    TimelineSemaphore::WaitFor(unsigned long long, unsigned long long) const</code></pre></div><div class="os-linux"><pre><code>Not implemented yet: lesson 59 needs 46 functions.
+
+  src/Commands/Command.cpp
+    CommandBuffer::Begin(unsigned int, VkCommandBufferInheritanceInfo const*)
+    CommandBuffer::CommandBuffer(VkCommandBuffer_T*)
+    CommandBuffer::End()
+    CommandBuffer::Handle() const
+    CommandBuffer::MarkComplete()
+    CommandBuffer::MarkSubmitted()
+    CommandBuffer::Reset(unsigned int)
+    CommandBuffer::State() const
+    CommandPoolBuilder::AddExtensionStruct(void*)
+    CommandPoolBuilder::AddFlags(unsigned int)
+    CommandPoolBuilder::Build(Device const&amp;) const
+    CommandPoolBuilder::SetDebugName(std::string)
+    CommandPoolBuilder::SetProtected(bool)
+    CommandPoolBuilder::SetQueueFamily(unsigned int)
+    CommandPoolBuilder::SetResettable(bool)
+    CommandPoolBuilder::SetTransient(bool)
+    IsLegalTransition(RecordingState, RecordingState)
+    MakeCommandBufferAllocateInfo(VkCommandPool_T*, VkCommandBufferLevel, unsigned int)
+    MakeCommandBufferBeginInfo(unsigned int, VkCommandBufferInheritanceInfo const*)
+    MakeCommandPoolCreateInfo(CommandPoolDesc const&amp;)
+
+  src/Devices/Device.cpp
+    Device::ComputeQueue() const
+    Device::HasAsyncComputeQueue() const
+    MakeQueueCreateInfos(DeviceDesc const&amp;, std::optional&lt;unsigned int&gt;)
+
+  src/Devices/Queues.cpp
+    FindAsyncComputeFamily(std::vector&lt;QueueFamily&gt; const&amp;)
+    FindGraphicsFamily(std::vector&lt;QueueFamily&gt; const&amp;)
+    FindSeparateComputeFamily(std::vector&lt;QueueFamily&gt; const&amp;, unsigned int)
+    FindTransferFamily(std::vector&lt;QueueFamily&gt; const&amp;)
+
+  src/Sync/Sync.cpp
+    MakeFenceCreateInfo(FenceDesc const&amp;)
+    MakeSemaphoreCreateInfo(SemaphoreDesc const&amp;, VkSemaphoreTypeCreateInfo&amp;)
+    MakeSubmitInfo(SubmitDesc const&amp;)
+    Semaphore::CreateTimeline(Device const&amp;, unsigned long)
+    Semaphore::WaitValue(unsigned long, unsigned long) const
+    SemaphoreBuilder::AddExtensionStruct(void*)
+    SemaphoreBuilder::SetTimeline(unsigned long)
+    SubmitBuilder::AddCommandBuffer(VkCommandBuffer_T*)
+    SubmitBuilder::AddExtensionStruct(void*)
+    SubmitBuilder::AddFlags(unsigned int)
+    SubmitBuilder::AddSignal(VkSemaphore_T*, unsigned long, unsigned long)
+    SubmitBuilder::AddWait(VkSemaphore_T*, unsigned long, unsigned long)
+    SubmitBuilder::Submit(Queue const&amp;, VkFence_T*) const
+    TimelineSemaphore::Create(Device const&amp;, unsigned long)
+    TimelineSemaphore::Handle() const
+    TimelineSemaphore::SemaphoreDeleter::operator()(VkSemaphore_T*) const
+    TimelineSemaphore::Signal(unsigned long)
+    TimelineSemaphore::Value() const
+    TimelineSemaphore::WaitFor(unsigned long, unsigned long) const</code></pre></div>
 <div class="step-next"><a href="#step-11">Next: Step 11 · Choosing families</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
 
@@ -2051,9 +2179,9 @@ skipped, and say so. The failed-submission test is skipped when the validation l
 reports the mistake it makes.</p>
 <details><summary>Deeper: how the tests themselves were tested</summary><p>81 wrong versions of the reference engine's code for this lesson, each one mistake against a rule of Steps 11 to 20,
 were run through <code>TestEngine.bat 59</code> (<a href="renders/59/mutations.py"><code>renders/mutations.py</code></a>, <a href="renders/59/mutations.out"><code>renders/mutations.out</code></a>). 73 fail at least one of the
-37 tests. One of them, a timeline that does not keep its device, ends the whole run: the loader prints
+37 tests. One of them, a timeline that does not keep its device, <span class="os-windows">ends the whole run: the loader prints
 <code>vkGetSemaphoreCounterValue: Invalid device</code>, and the test program stops with exit code -1073740791 (0xC0000409)
-before any summary (<a href="renders/59/mut_17_timeline_device_not_kept.txt"><code>renders/mut_17_timeline_device_not_kept.txt</code></a>). 8 pass all 37, and the steps say so where they
+before any summary (<a href="renders/59/mut_17_timeline_device_not_kept.txt"><code>renders/mut_17_timeline_device_not_kept.txt</code></a>)</span><span class="os-linux">crashes its test, and the run stops there: 25 tests pass, and 11 are not run</span>. 8 pass all 37, and the steps say so where they
 belong:</p>
 <ul>
 <li>a fence's failed <code>Create</code> not logged (Step 13);</li>

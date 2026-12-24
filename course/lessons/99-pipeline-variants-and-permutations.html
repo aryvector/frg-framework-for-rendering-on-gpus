@@ -41,6 +41,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 99 · Part 4 · Chapter 4 · Session 1</span></div>
 <div class="eyebrow">Part 4 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🎛️</span>Engine: Pipeline variants and permutations</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2382</code> &#x27;FRG::Shaders::IsValidKey&#x27;: redefinition; different exception specifications</td><td><code>warning: declaration of ‘bool FRG::Shaders::IsValidKey(const std::vector&lt;Feature&gt;&amp;, uint32_t)’ has a different exception specifier</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 98, about ten minutes. A colleague's pass culler does in one loop over each pass's uses what the
 framework's <code>LivePasses</code> does in two, and their frame's blur, an in-place <span class="no-term">filter</span>, reads an image that holds nothing.
@@ -51,7 +52,7 @@ comes after it, is taken out.</p>
 pass's uses, not two". Their frame's blur, an in-place filter, reads an image that holds nothing. <code>main.cpp</code> describes
 a frame of three passes, light, blur and tonemap, the blur declaring a read and a write of the lit image, and asks the
 colleague's <code>Live</code> and your Lesson 98 <code>LivePasses</code> which passes run. It passes when they agree. It builds on your Lesson
-98, so FixIt runs it only once <code>TestEngine.bat 98</code> has passed. Fix <code>Culler.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 98a - The blur reads nothing
+98, so FixIt runs it only once <code>TestEngine.bat 98</code> has passed. Fix <code>Culler.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 98a - The blur reads nothing
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -62,7 +63,18 @@ LivePasses:             light, blur, tonemap
 FAIL: the frame would run without 'light'
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>The colleague's passes: blur and tonemap. <code>LivePasses</code>: light, blur and tonemap. The light pass, which makes what the
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 98a - The blur reads nothing
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+the colleague's passes: blur, tonemap
+LivePasses:             light, blur, tonemap
+FAIL: the frame would run without 'light'
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>The colleague's passes: blur and tonemap. <code>LivePasses</code>: light, blur and tonemap. The light pass, which makes what the
 blur reads, is culled.</p><p>Run it from the course folder: <code>FixIt.bat 98a</code>. The code is in <code>fixit/98a-the-blur-reads-nothing</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 98, Step 4: in which order does the walk take a live pass's writes out and put its reads in?</p></details><details><summary>Hint 2: what it means</summary><p>The blur declares its read first and its write second. In one loop the read goes in, then the write takes the lit image
 out again: going on back, nothing needs the lit image, and the light pass is culled. Every write out first, then every
 read in: the lit image is needed from before the blur, and the light pass runs.</p></details><details><summary>Answer</summary><pre><code>        for (const FRG::FrameGraph::ResourceUse&amp; u : passes[i].uses)   // first what it overwrites
@@ -610,7 +622,7 @@ even listening to warnings and information as well (<a href="renders/99/all.out"
 of the pipeline".</p>
 <p>A GLSL <code>bool</code> constant is a SPIR-V boolean, and Vulkan requires its data to be a <code>VkBool32</code>'s size, four bytes
 (<code>VUID-VkSpecializationMapEntry-constantID-00776</code>). A C++ <code>bool</code> is one byte:</p>
-<pre><code>3. C++ bool data, one byte a constant, offsets counted in bools, each entry 4 bytes:
+<div class="os-windows"><pre><code>3. C++ bool data, one byte a constant, offsets counted in bools, each entry 4 bytes:
     making the pipeline
     the layer: VUID-VkSpecializationInfo-pMapEntries-00774
     the shader saw on: normal map, tangents, alpha blend, shadows, soft shadows, fog, height fog
@@ -619,7 +631,16 @@ of the pipeline".</p>
     making the pipeline
     the layer: VUID-VkSpecializationMapEntry-constantID-00776
     the shader saw on: tangents, fog
-    the layer's errors in all: 8</code></pre>
+    the layer's errors in all: 8</code></pre></div><div class="os-linux"><pre><code>3. C++ bool data, one byte a constant, offsets counted in bools, each entry 4 bytes:
+    making the pipeline
+    the layer: VUID-VkSpecializationInfo-pMapEntries-00774
+    the shader saw on: normal map, tangents, alpha blend, shadows, soft shadows, fog
+    the layer's errors in all: 3
+4. C++ bool data, each entry 1 byte:
+    making the pipeline
+    the layer: VUID-VkSpecializationMapEntry-constantID-00776
+    the shader saw on: tangents, fog
+    the layer's errors in all: 8</code></pre></div>
 <div class="fig"><!-- diagram:l99-bytes -->
 <svg viewBox="0 0 760 336" xmlns="http://www.w3.org/2000/svg" style="max-width:100%;height:auto;margin:0">
   <defs><marker id="ah-l99-bytes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4A5568"/></marker></defs>
@@ -742,9 +763,9 @@ of the pipeline".</p>
 </svg></div>
 <p>In case 3 the layer reported three entries (<code>VUID-VkSpecializationInfo-pMapEntries-00774</code>); make.out does not say
 which. By arithmetic they are 5, 6 and 7: entry i reads bytes i to i + 3, and only those three reach past the 8 bytes
-of data. Entries 0 to 4 are within the data, so Vulkan's rules allow them. The shader saw five
-features on that the key has off: normal map, alpha blend, shadows, soft shadows and height fog. What entries 5 to 7
-read past the data no rule defines.</p>
+of data. Entries 0 to 4 are within the data, so Vulkan's rules allow them. The shader saw <span class="os-windows">five</span><span class="os-linux">four</span>
+features on that the key has off: normal map, alpha blend, shadows<span class="os-windows">, soft shadows and height fog</span><span class="os-linux"> and soft shadows</span>. What entries 5 to 7
+read past the data no rule defines<span class="os-linux">: in the Windows recording, which the figure shows, the shader saw height fog on too</span>.</p>
 <p>In case 4 the shader saw what was asked, and the layer still reported all eight entries. The layer's words
 for both VUIDs are in <a href="renders/99/words.out"><code>renders/words.out</code></a>.</p>
 <p>The tests' messenger returns <code>VK_TRUE</code> instead, which asks the layer to stop the call. The same program run that way

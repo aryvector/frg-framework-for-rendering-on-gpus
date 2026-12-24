@@ -47,6 +47,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 47 · Part 2 · Chapter 4 · Session 6</span></div>
 <div class="eyebrow">Part 2 · Chapter 4 · Engine</div>
 <h1><span class="emoji">🗃️</span>Engine: Pipeline caching</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2228</code> left of &#x27;.size&#x27; must have class/struct/union</td><td><code>error: request for member ‘size’ in ‘text’, which is of non-class type ‘std::string(std::istreambuf_iterator&lt;char, std::char_traits&lt;char&gt; &gt;, std::istreambuf_iterator&lt;char, std::char_traits&lt;char&gt; &gt; (*)())’ {aka ‘std::__cxx11::basic_string&lt;char&gt;(std::istreambuf_iterator&lt;char, std::char_traits&lt;char&gt; &gt;, std::istreambuf_iterator&lt;char, std::char_traits&lt;char&gt; &gt; (*)())’}</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 46, about ten minutes. A colleague's fade is too dark in the middle and wrong at its ends: before
 you open a hint, say whether the number the shader writes is a stored number or an amount of light.</p>
@@ -55,7 +56,7 @@ you open a hint, say whether the number the shader writes is a stored number or 
 Lesson 46: "a fade mixes light, not numbers", so it decodes the two colours and mixes them. The designer says the middle
 is too dark, and that the ends are not their colours either. The checks draw the fade 256 by 64 and expect, at three
 pixels near the left end, in the middle and near the right end, the fade mixed as light and stored correctly. Fix
-<code>fade.frag</code>.</p><pre><code>Fixit 46a - The fade is dark, and so are its ends
+<code>fade.frag</code>.</p><div class="os-windows"><pre><code>Fixit 46a - The fade is dark, and so are its ends
 
 [1/2] checking fade.frag with shadertool
 
@@ -105,7 +106,56 @@ Lesson 46 · The fade is dark, and so are its ends
   The picture the checks read: fixit\46a-the-fade-is-dark-and-so-are-its-ends\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>All three checks fail: near the left end 253 67 10 where 254 140 56 is expected, in the middle 131 55 93 where 190 128
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 46a - The fade is dark, and so are its ends
+
+[1/2] checking fade.frag with shadertool
+
+
+Lesson 46 · The fade is dark, and so are its ends
+
+<span class="failed">  FAILED   The left end is the sunset the designer picked</span>
+           pixel (2, 32) is rgb(253, 67, 10), expected rgb(254, 140, 56)
+           within 4
+
+           Why this matters
+             Near the left end the fade is almost all sunset: the numbers 1.0
+             0.55 0.2, which are 255 140 51 stored. Light written out as if it
+             were a number comes out 253 67 10, much darker.
+
+           Hint
+             Lesson 46, Step 1: what is a stored number, and what is light?
+
+<span class="failed">  FAILED   Half way, half the light of each</span>
+           pixel (128, 32) is rgb(131, 55, 93), expected rgb(190, 128, 163)
+           within 4
+
+           Why this matters
+             Mixed as light and encoded, the middle is 190 128 163. Written as
+             light it is 131 55 93.
+
+           Hint
+             Lesson 46, Step 9: what is done to the mix before it goes into
+             out_color?
+
+<span class="failed">  FAILED   The right end is the sky the designer picked</span>
+           pixel (253, 32) is rgb(11, 44, 175), expected rgb(58, 115, 216)
+           within 4
+
+           Why this matters
+             Near the right end the fade is almost all sky: 0.2 0.45 0.85,
+             stored 51 115 217. Written as light it is 11 44 175.
+
+           Hint
+             The same fix as the left end.
+
+
+  0 of 3 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/46a-the-fade-is-dark-and-so-are-its-ends/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>All three checks fail: near the left end 253 67 10 where 254 140 56 is expected, in the middle 131 55 93 where 190 128
 163 is, near the right end 11 44 175 where 58 115 216 is.</p><p>Run it from the course folder: <code>FixIt.bat 46a</code>. The code is in <code>fixit/46a-the-fade-is-dark-and-so-are-its-ends</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 46, Steps 1 and 9: the colours were decoded into light. What does <code>shadertool</code>'s <code>_UNORM</code> image do with the
 light written into it?</p></details><details><summary>Hint 2: what it means</summary><p>The mix is light, and an <code>_UNORM</code> image stores the number written as it is: the middle's green is light 0.217, and
 written out as the number 0.217, stored 55, it is shown as 0.038 of the light. Even at the ends, where the mix is
@@ -224,14 +274,19 @@ rounds. The columns: no cache; through a new, empty cache; through that same cac
 the bytes that cache saved after its second pass. Wall-clock milliseconds for all twenty, on the course's GPU, with the
 course's reference code and validation layer 1.4.357, the checking layer between a program and the driver (Lesson 05).
 <a href="renders/47/make.out"><code>renders/make.out</code></a> holds the run; the program that made it needs the reference engine, which is not in your copy:</p>
-<pre><code>== twenty pipelines, milliseconds to build them all, three rounds
+<div class="os-windows"><pre><code>== twenty pipelines, milliseconds to build them all, three rounds
   round  no cache  empty cache  same cache again  loaded from its blob
   round 1      3.3          2.4               2.4                   2.5
   round 2      2.3          2.3               2.3                   2.3
   round 3      2.3          2.3               2.4                   2.3
-  the cache's blob after each pass of twenty into it, in bytes: 32 32 32 32 32 32</code></pre>
-<p>No column is faster than the others beyond the spread between rounds. The first number of all, the program's first
-twenty pipelines, is the largest, and it comes before any cache is used. The last line holds the reason: the saved
+  the cache's blob after each pass of twenty into it, in bytes: 32 32 32 32 32 32</code></pre></div><div class="os-linux"><pre><code>== twenty pipelines, milliseconds to build them all, three rounds
+  round  no cache  empty cache  same cache again  loaded from its blob
+  round 1      5.9          7.0               5.2                  12.9
+  round 2      6.7          7.1               6.2                   6.0
+  round 3      6.8          5.3               5.9                   5.7
+  the cache's blob after each pass of twenty into it, in bytes: 32 32 32 32 32 32</code></pre></div>
+<p>No column is faster than the others beyond the spread between rounds. <span class="os-windows">The first number of all, the program's first
+twenty pipelines, is the largest, and it comes before any cache is used.</span><span class="os-linux">The largest number, 12.9, is in the last column of round 1, and rounds 2 and 3 of that column do not repeat it.</span> The last line holds the reason: the saved
 bytes are 32 every time, however many pipelines went through the cache. The course's GPU keeps nothing in a pipeline
 cache, so on it a cache saves no time. What a hardware GPU's driver keeps, and what that saves, was not measured here.
 This lesson measures and tests the file around the cache instead, what it says about the GPU that wrote it, and what a
@@ -282,18 +337,26 @@ knows:</p>
 specification, 1.4.357): the vendor 0x10005 is the bytes 05 00 01 00. The last three fields are the GPU's own
 <code>VkPhysicalDeviceProperties</code> (<code>vendorID</code>, <code>deviceID</code>, <code>pipelineCacheUUID</code>), as <code>Device::Properties()</code> gives them
 (<a href="10-error-handling.html#step-28">Lesson 10, Step 28</a>). The course's GPU, and the 32 bytes Step 2 saved, read as the header:</p>
-<pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), vendor 0x10005, device 0x0
+<div class="os-windows"><pre><code>== the course's GPU: llvmpipe (LLVM 21.1.7, 256 bits), vendor 0x10005, device 0x0
   driver version 104865800 (25.2.8, unpacked as Vulkan packs a version)
   pipelineCacheUUID 742d3736363930396233323129616161
     read as ASCII text: "t-766909b321)aaa"
-  driverInfo "Mesa 25.2.8 (git-766909b321) (LLVM 21.1.7)"</code></pre>
-<pre><code>== the blob's 32 bytes, read as the header
+  driverInfo "Mesa 25.2.8 (git-766909b321) (LLVM 21.1.7)"</code></pre></div><div class="os-linux"><pre><code>== the course's GPU: llvmpipe (LLVM 23.1.7, 256 bits), vendor 0x10005, device 0x0
+  driver version 109064195 (26.3.3, unpacked as Vulkan packs a version)
+  pipelineCacheUUID 32362e332e332d61726368332e316161
+    read as ASCII text: "26.3.3-arch3.1aa"
+  driverInfo "Mesa 26.3.3-arch3.1 (LLVM 23.1.7)"</code></pre></div>
+<div class="os-windows"><pre><code>== the blob's 32 bytes, read as the header
   size 32, version 1, vendor 0x10005, device 0x0
-  uuid 742d3736363930396233323129616161</code></pre>
+  uuid 742d3736363930396233323129616161</code></pre></div><div class="os-linux"><pre><code>== the blob's 32 bytes, read as the header
+  size 32, version 1, vendor 0x10005, device 0x0
+  uuid 32362e332e332d61726368332e316161</code></pre></div>
 <p>The UUID ("universally unique identifier") is the field that names the driver. Read as text, this one is
-<code>t-766909b321)aaa</code>: the last 13 characters of <code>(git-766909b321)</code>, the git commit named in the driver's own
+<span class="os-windows"><code>t-766909b321)aaa</code>: the last 13 characters of <code>(git-766909b321)</code>, the git commit named in the driver's own
 description, its <code>driverInfo</code>, then the letter a three times. So a lavapipe built from another commit would have
-another UUID, and every cache saved before would become foreign to it; no other build was run here. What a driver puts
+another UUID, and every cache saved before would become foreign to it; no other build was run here.</span><span class="os-linux"><code>26.3.3-arch3.1aa</code>: the driver's version as its own description, its <code>driverInfo</code>, gives it, then the letter a twice.
+So a lavapipe of another version would have another UUID, and every cache saved before would become foreign to it. The
+Windows recording's lavapipe, an older version, has another one.</span> What a driver puts
 in its UUID, and when it changes, is
 the driver's choice.</p>
 <div class="step-next"><a href="#step-4">Next: Step 4 · Bytes from somewhere else</a><button type="button" data-step="step-3">Mark this step done</button></div>
@@ -308,10 +371,13 @@ bytes' last UUID byte changed, standing in for another driver's bytes, and with 
 straight to <code>vkCreatePipelineCache</code> under validation layer 1.4.357. The layer reports to a <em>messenger</em>, the function it
 calls with each report (<a href="10-error-handling.html#step-9">Lesson 10, Step 9</a>). This program's messenger returns <code>VK_TRUE</code>, as the
 tests' does, so a call the layer reported would fail (<a href="10-error-handling.html#step-5">Lesson 10, Step 5</a>, the Deeper box):</p>
-<pre><code>== vkCreatePipelineCache given the uuid-altered blob, not through the engine
+<div class="os-windows"><pre><code>== vkCreatePipelineCache given the uuid-altered blob, not through the engine
   result 0 (VK_SUCCESS); the cache then holds 32 bytes; validation: nothing
   twenty pipelines through it: 2.5 ms, and it holds 32 bytes
-  validation: nothing</code></pre>
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== vkCreatePipelineCache given the uuid-altered blob, not through the engine
+  result 0 (VK_SUCCESS); the cache then holds 32 bytes; validation: nothing
+  twenty pipelines through it: 8.2 ms, and it holds 32 bytes
+  validation: nothing</code></pre></div>
 <pre><code>== vkCreatePipelineCache given 100 bytes of the letter x, not through the engine
   result 0 (VK_SUCCESS); the cache then holds 32 bytes; validation: nothing</code></pre>
 <p>Both succeed, and the layer reports nothing. The first is allowed: a program may give another driver's bytes, and gets
@@ -339,16 +405,24 @@ is an error, logged once where it happens, so that whoever reads the log knows w
 <h3><span class="num">Step 6</span>The driver's own cache</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
 <p>Mesa, the open-source <span class="no-term">family</span> of drivers lavapipe belongs to, can keep compiled shaders in a folder of its own,
-whatever the program does. Such a cache could hide what a pipeline cache saves. On the course's GPU it hid nothing in
-Step 2. On another driver, time a cold start and a warm one with that driver's own cache in mind.</p>
+whatever the program does. Such a cache could hide what a pipeline cache saves. <span class="os-windows">On the course's GPU it hid nothing in
+Step 2.</span><span class="os-linux">On Linux lavapipe does use that folder, as the box below shows, so Step 2's times may hold its help
+too.</span> On another driver, time a cold start and a warm one with that driver's own cache in mind.</p>
 <details><summary>Deeper: Mesa&#x27;s folder, measured</summary><p>The variable <code>MESA_SHADER_CACHE_DIR</code> names that folder. Step 2's rounds, run again with the variable set to a new,
-empty folder:</p><pre><code>== the same rounds, with Mesa's shader cache folder set to a new, empty folder (MESA_SHADER_CACHE_DIR)
+empty folder:</p><div class="os-windows"><pre><code>== the same rounds, with Mesa's shader cache folder set to a new, empty folder (MESA_SHADER_CACHE_DIR)
   round  no cache  empty cache  same cache again  loaded from its blob
   round 1      3.3          2.3               2.3                   2.3
   round 2      2.4          2.6               2.7                   2.3
   round 3      2.4          2.3               2.3                   2.3
-  afterwards the folder holds 0 files, 0 bytes</code></pre><p>Lavapipe wrote nothing to that folder, and the times stay within Step 2's spread, 2.3 to 3.3 ms, so nothing hid a
-pipeline cache there.</p></details>
+  afterwards the folder holds 0 files, 0 bytes</code></pre></div><div class="os-linux"><pre><code>== the same rounds, with Mesa's shader cache folder set to a new, empty folder (MESA_SHADER_CACHE_DIR)
+  round  no cache  empty cache  same cache again  loaded from its blob
+  round 1      7.1          3.8               3.7                   3.0
+  round 2      3.2          3.8               3.0                   4.3
+  round 3      3.0          3.3               3.8                   5.4
+  afterwards the folder holds 15 files, 2104671 bytes</code></pre></div><p><span class="os-windows">Lavapipe wrote nothing to that folder, and the times stay within Step 2's spread, 2.3 to 3.3 ms, so nothing hid a
+pipeline cache there.</span><span class="os-linux">Here lavapipe wrote 15 files to that folder. The first twenty pipelines, built while it was empty, took 7.1 ms, and
+every later twenty 3.0 to 5.4 ms, with a pipeline cache or without one. So a pipeline cache is not what made the later
+ones faster.</span></p></details>
 <div class="step-next"><a href="#step-7">Next: Step 7 · One thread at a time, or many</a><button type="button" data-step="step-6">Mark this step done</button></div>
 </div>
 
@@ -363,20 +437,29 @@ threads where allowed". The flag needs Vulkan 1.3's <code>pipelineCreationCacheC
 capability a device must be asked for when it is made (<a href="06-device-and-features.html">Lesson 06</a>). FRG's <code>DeviceBuilder</code> never asks for
 this one. Under the tests' messenger (Step 4), first without the feature, then with it asked for by a
 <code>VkPhysicalDeviceVulkan13Features</code> of your own given to <code>DeviceBuilder::AddExtensionStruct</code> (Lesson 06):</p>
-<pre><code>== PipelineCache::Create with EXTERNALLY_SYNCHRONIZED, the feature not enabled
+<div class="os-windows"><pre><code>== PipelineCache::Create with EXTERNALLY_SYNCHRONIZED, the feature not enabled
   created: no: VulkanCallFailed: vkCreatePipelineCache -&gt; VK_ERROR_VALIDATION_FAILED  (refimpl.cpp:6738)
   validation: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892
   the same, the feature asked for through DeviceBuilder::AddExtensionStruct
   created: yes
-  validation: nothing</code></pre>
+  validation: nothing</code></pre></div><div class="os-linux"><pre><code>== PipelineCache::Create with EXTERNALLY_SYNCHRONIZED, the feature not enabled
+  created: no: VulkanCallFailed: vkCreatePipelineCache -&gt; VK_ERROR_VALIDATION_FAILED  (refimpl.cpp:6755)
+  validation: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892
+  the same, the feature asked for through DeviceBuilder::AddExtensionStruct
+  created: yes
+  validation: nothing</code></pre></div>
 <p>FRG's <code>Create</code> takes the flag; its default, 0, needs no feature.</p>
 <details><summary>Deeper: the same flag under FRG&#x27;s own messenger</summary><p>The tests' messenger returns <code>VK_TRUE</code>, so the layer stops every call it reports: <code>vkCreatePipelineCache</code> returns
 <code>VK_ERROR_VALIDATION_FAILED_EXT</code>, and no cache is made. FRG's own messenger returns <code>VK_FALSE</code>: the call goes on to the
-driver. A small plain-Vulkan program, the flag on a device without the feature, once with a messenger of each kind:</p><pre><code>layer VK_LAYER_KHRONOS_validation 1.4.357
+driver. A small plain-Vulkan program, the flag on a device without the feature, once with a messenger of each kind:</p><div class="os-windows"><pre><code>layer VK_LAYER_KHRONOS_validation 1.4.357
 messenger returns VK_FALSE: result VK_SUCCESS, cache made
   reported: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892
 messenger returns VK_TRUE : result VK_ERROR_VALIDATION_FAILED, cache not made
-  reported: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892</code></pre><p>With <code>VK_FALSE</code>, the course's GPU made the cache; what another driver does there was not measured.</p></details>
+  reported: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892</code></pre></div><div class="os-linux"><pre><code>layer VK_LAYER_KHRONOS_validation 1.4.370
+messenger returns VK_FALSE: result VK_SUCCESS, cache made
+  reported: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892
+messenger returns VK_TRUE : result VK_ERROR_VALIDATION_FAILED, cache not made
+  reported: VUID-VkPipelineCacheCreateInfo-pipelineCreationCacheControl-02892</code></pre></div><p>With <code>VK_FALSE</code>, the course's GPU made the cache; what another driver does there was not measured.</p></details>
 <div class="step-next"><a href="#step-8">Next: Step 8 · The files</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -441,7 +524,7 @@ trace writes its files in the folder the program runs in, <code>&lt;this folder&
 <h3><span class="num">Step 9</span>The verdict</h3>
 <div class="bite-meta"><span class="chip quick">quick</span><code>CacheVerdict InspectCache(std::span&lt;const std::byte&gt; blob, const CacheHeader&amp; device) noexcept;</code></div>
 <p><code>InspectCache</code> reads a blob's header and says whether this device can use it. <code>CacheHeader</code> holds Step 3's five fields
-as numbers: <code>headerSize</code>, <code>headerVersion</code>, <code>vendorId</code>, <code>deviceId</code> and <code>uuid</code>. On Step 3's 32 bytes:</p>
+as numbers: <code>headerSize</code>, <code>headerVersion</code>, <code>vendorId</code>, <code>deviceId</code> and <code>uuid</code>. <span class="os-windows">On Step 3's 32 bytes:</span><span class="os-linux">On the 32 bytes that Windows' lavapipe saves, Step 3's but for the UUID:</span></p>
 <pre><code>const uint8_t saved[32] = {0x20, 0, 0, 0,  0x01, 0, 0, 0,  0x05, 0, 0x01, 0,  0, 0, 0, 0,     // Step 3's header
                            't', '-', '7', '6', '6', '9', '0', '9', 'b', '3', '2', '1', ')', 'a', 'a', 'a'};
 std::span&lt;const std::byte&gt; blob = std::as_bytes(std::span(saved));   // the same 32 bytes, as std::byte
@@ -656,7 +739,7 @@ the program ran in, and <code>generic_string</code> writes <code>/</code> on eve
 wrote, and that is the number that goes to the file. It may return <code>VK_INCOMPLETE</code> if the cache grew between the
 calls (another thread building through it). That is a success, since "Any data written to pData is valid and can be
 provided as the pInitialData member" (the specification, 1.4.357). Only a negative result is a failure.</p>
-<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Open the file as a text stream, <code>std::ofstream out(path)</code>. What would a blob byte of 10 become in the file?</p><details><summary>The answer</summary><p>Two bytes, 13 and 10: on Windows a text stream writes every 10 that way. Step 3's 32 bytes hold no 10, so the tests pass with a text stream (renders/mutations.out): checked only by reading it.</p></details></li><li><p>A version that writes <code>path.generic_string()</code> in its Info line. What does <code>saved</code>'s line say?</p><details><summary>The answer</summary><p><code>Pipeline cache saved: saved.cache (32 bytes)</code>, with no folder. The tests save to a full path, so they pass (renders/mutations.out); this trace's check catches it.</p></details></li><li><p>A version that never checks whether the file opened and the write worked. What is <code>failed</code>?</p><details><summary>The answer</summary><p>A success, with an Info line for a file that was never written. The test of the folder that does not exist fails.</p></details></li><li><p>A version that logs the failure again before returning it. How many Error records does <code>failed</code> leave?</p><details><summary>The answer</summary><p>2. The test expects exactly one.</p></details></li></ol></div>
+<div class="practice by-hand"><span class="box-title">By hand</span><p>Work each one out on paper before you write any code.</p><ol><li><p>Open the file as a text stream, <code>std::ofstream out(path)</code>. What would a blob byte of 10 become in the file?</p><details><summary>The answer</summary><p><span class="os-windows">Two bytes, 13 and 10: on Windows a text stream writes every 10 that way.</span><span class="os-linux">On Windows two bytes, 13 and 10: a text stream there writes every 10 that way. On Linux it stays one byte, so a cache saved by such a version is right here and broken there.</span> Step 3's 32 bytes hold no 10, so the tests pass with a text stream (renders/mutations.out): checked only by reading it.</p></details></li><li><p>A version that writes <code>path.generic_string()</code> in its Info line. What does <code>saved</code>'s line say?</p><details><summary>The answer</summary><p><code>Pipeline cache saved: saved.cache (32 bytes)</code>, with no folder. The tests save to a full path, so they pass (renders/mutations.out); this trace's check catches it.</p></details></li><li><p>A version that never checks whether the file opened and the write worked. What is <code>failed</code>?</p><details><summary>The answer</summary><p>A success, with an Info line for a file that was never written. The test of the folder that does not exist fails.</p></details></li><li><p>A version that logs the failure again before returning it. How many Error records does <code>failed</code> leave?</p><details><summary>The answer</summary><p>2. The test expects exactly one.</p></details></li></ol></div>
 <p><strong>Also required.</strong></p>
 <ul>
 <li>Open the file with <code>std::ios::binary</code>.</li>
@@ -758,7 +841,7 @@ that row is checked only by reading it too.</p>
 <p><strong>Also required.</strong></p>
 <ul>
 <li><code>HeaderOf</code> and <code>WhyNot</code> go in an unnamed namespace above <code>FromFile</code>.</li>
-<li>The file is read whole with <code>std::ios::binary</code>: on Windows a text stream would turn each 13 10 back into 10. The
+<li>The file is read whole with <code>std::ios::binary</code>: on Windows a text stream would turn each 13 10 back into 10<span class="os-linux">, and on Linux it changes nothing</span>. The
   saved 32 bytes hold neither, so this is checked only by reading it.</li>
 <li>"Does it exist?" uses <code>std::filesystem::exists(path, ec)</code>, the form with a <code>std::error_code</code> that does not throw.</li>
 <li>The cache made from the file is made as <code>Create</code> makes one, <code>device_</code> included. No test saves a loaded cache, so

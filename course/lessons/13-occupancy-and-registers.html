@@ -43,6 +43,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 13 · Part 1 · Chapter 3 · Session 3</span></div>
 <div class="eyebrow">Part 1 · Chapter 3 · Shader</div>
 <h1><span class="emoji">📊</span>Shader: Occupancy and registers</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 11, about fifteen minutes. It is a colleague's sub-allocator: before you open a hint, work out on
 paper what its free list holds after three neighbouring ranges are given back.</p>
@@ -50,7 +51,7 @@ paper what its free list holds after three neighbouring ranges are given back.</
 <p><code>TextureHeap.hpp</code> is a colleague's sub-allocator from an old texture streamer, 41 lines. <code>main.cpp</code> plays a long
 session, compressed: 20,000 tiles of 256 KiB to 1 MiB stream into a 64 MiB heap, the oldest is evicted whenever one
 does not fit, the level ends and every tile is freed, and then the next level asks for one 4 MiB texture. It does not
-fit, though the whole heap is free. Find out why, and fix <code>TextureHeap.hpp</code>.</p><pre><code>Fixit 11a - Fine for two hours, then a 4 MiB texture does not fit
+fit, though the whole heap is free. Find out why, and fix <code>TextureHeap.hpp</code>.</p><div class="os-windows"><pre><code>Fixit 11a - Fine for two hours, then a 4 MiB texture does not fit
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -61,7 +62,18 @@ next level, Allocate(4 MiB): no range fits
 FAIL
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Run it from the course folder: <code>FixIt.bat 11a</code>. The code is in <code>fixit/11a-texture-heap</code>.</p><details><summary>Hint 1: where to look</summary><p>All 64 MiB is free, in 103 pieces. Look at what <code>Free</code> does with a range that touches the one before it or the one
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 11a - Fine for two hours, then a 4 MiB texture does not fit
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+level over: TotalFree 64 MiB, LargestFree 1024 KiB, 103 free ranges
+next level, Allocate(4 MiB): no range fits
+FAIL
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Run it from the course folder: <code>FixIt.bat 11a</code>. The code is in <code>fixit/11a-texture-heap</code>.</p><details><summary>Hint 1: where to look</summary><p>All 64 MiB is free, in 103 pieces. Look at what <code>Free</code> does with a range that touches the one before it or the one
 after it. Lesson 11, Step 4 is about exactly this.</p></details><details><summary>Hint 2: what it means</summary><p><code>TotalFree</code> counts bytes; <code>LargestFree</code> is what one allocation can actually use. The heap is fragmented, and it did
 that to itself: every range given back stays a range of its own, even when it ends exactly where the next free range
 begins. Nothing in <code>Free</code> ever joins two ranges.</p></details><details><summary>Answer</summary><p>Merge the range with its neighbours as it goes back in, as <code>FreeList::Give</code> does (Lesson 11, Step 11): the one after
@@ -834,8 +846,11 @@ made.</p></div>
 <h2 id="sec-going-deeper">Going deeper</h2>
 <details><summary>How the counts in Step 5 were made</summary><p>The five shaders, and <code>ctl32.frag</code> with 0.3 in place of 0.25, were drawn 64 by 64 with <code>shadertool --headless</code>, with
 <code>GALLIVM_DEBUG=asm</code> set, which makes lavapipe print the machine code it makes, on every run: each shader was drawn
-twice, and both runs printed it. Run shadertool from a command prompt: started with no console window, lavapipe
-printed nothing at all (the last line of <a href="renders/13/make.out"><code>renders/make.out</code></a>). For each shader, lavapipe prints several functions. The
+twice, and both runs printed it. <span class="os-windows">Run shadertool from a command prompt: started with no console window, lavapipe
+printed nothing at all (the last line of <a href="renders/13/make.out"><code>renders/make.out</code></a>).</span><span class="os-linux">On Windows, run shadertool from a command prompt: started
+there with no console window, lavapipe printed nothing at all. On Linux both runs in the last line of
+<a href="renders/13/make.out"><code>renders/make.out</code></a> printed the machine code. Mesa keeps compiled shaders on disk there and prints only what it compiles,
+so those runs also had <code>MESA_SHADER_CACHE_DISABLE=true</code> set.</span> For each shader, lavapipe prints several functions. The
 one named <code>fs_variant_whole</code> is the fragment shader for blocks of pixels a triangle covers completely, and the counts
 are of its lines. An instruction is counted as a store to the stack when it moves a <code>%ymm</code> register to a fixed offset
 from <code>%rsp</code>. It is counted as inside the loop when it comes after the function's first <code>jmp</code> and before the backward

@@ -52,13 +52,14 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 152 · Part 6 · Chapter 4 · Session 3</span></div>
 <div class="eyebrow">Part 6 · Chapter 4 · Shader</div>
 <h1><span class="emoji">🎚️</span>Shader: Spatiotemporal filtering</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 151, about ten minutes. A colleague's blur turns a flat grey image dark at its corners. Before
 you open a hint, say what the weights of the taps that exist at a corner add up to.</p>
 <div id="fixit-151a"></div><div class="fixit"><div class="fixit-head"><span class="chip think">Debug</span><strong>Fixit 151a: The corners come out dark</strong><span class="fixit-who">a colleague's blur</span></div>
 <p>A colleague's <code>Blur.hpp</code> is Lesson 151's a-trous pass without guides: the 5 x 5 B3-spline kernel, its taps <code>step</code>
 pixels apart, taps outside the image skipped. <code>main.cpp</code> blurs a flat grey image, 0.5 everywhere, 16 x 16 pixels, with
-gap 1 and with gap 4, and reads five pixels of each. It needs no engine. Fix <code>Blur.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 151a - The corners come out dark
+gap 1 and with gap 4, and reads five pixels of each. It needs no engine. Fix <code>Blur.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 151a - The corners come out dark
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -79,7 +80,28 @@ gap 4
 FAIL: 8 of 10 pixels are not 0.5
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>With gap 1, the centre and the pixel two in from the corner are right; the edge comes out 0.3438, the corner 0.2363
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 151a - The corners come out dark
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+gap 1
+  the centre                   ( 8,  8): 0.5000
+  the middle of the top edge   ( 8,  0): 0.3438  &lt;- wrong
+  a corner                     ( 0,  0): 0.2363  &lt;- wrong
+  one in from the corner       ( 1,  1): 0.4395  &lt;- wrong
+  two in from the corner       ( 2,  2): 0.5000
+gap 4
+  the centre                   ( 8,  8): 0.4395  &lt;- wrong
+  the middle of the top edge   ( 8,  0): 0.3223  &lt;- wrong
+  a corner                     ( 0,  0): 0.2363  &lt;- wrong
+  one in from the corner       ( 1,  1): 0.2363  &lt;- wrong
+  two in from the corner       ( 2,  2): 0.2363  &lt;- wrong
+FAIL: 8 of 10 pixels are not 0.5
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>With gap 1, the centre and the pixel two in from the corner are right; the edge comes out 0.3438, the corner 0.2363
 and the pixel one in from it 0.4395. With gap 4, even the centre is wrong, 0.4395, and every pixel near the corner is 0.2363.</p><p>Run it from the course folder: <code>FixIt.bat 151a</code>. The code is in <code>fixit/151a-the-corners-come-out-dark</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 151, Step 10: the pass ends with <code>sum / weights</code>. What do the weights of the taps actually used add up to at
 a corner?</p></details><details><summary>Hint 2: what it means</summary><p>The 25 weights sum to 1 only when every tap is inside the image. At a corner only the taps at 0, 1 and 2 steps exist in
 each direction, 3/8 + 1/4 + 1/16 = 11/16 of each row and column, (11/16)^2 = 0.4727 in all: 0.5 x 0.4727 is the
@@ -99,7 +121,7 @@ guided passes, 0.094 on average, far too dark: there the depth weights shrink th
 
 
 <h2 id="sec-before-you-start">Before you start</h2>
-<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/152a-step-13.png" width="1280" height="256" alt="App 152a, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/152a-step-13.png" width="1280" height="256" alt="App 152a, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -111,7 +133,19 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
   11 of 11 passing.
 
   All five stages passed for app 152a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><figure class="render"><img src="images/152b-step-19.png" width="768" height="256" alt="App 152b, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+  11 of 11 passing.
+
+  All five stages passed for app 152a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><figure class="render"><img src="images/152b-step-19.png" width="768" height="256" alt="App 152b, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -123,7 +157,19 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
   6 of 6 passing.
 
   All five stages passed for app 152b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+  6 of 6 passing.
+
+  All five stages passed for app 152b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div></div>
 <p>The essentials of SVGF, spatiotemporal variance-guided <span class="no-term">filtering</span>. Each pixel <strong>accumulates</strong> its estimates over
 frames, a running mean and a running mean of the square, so it knows its own <strong>variance</strong>, how noisy it is. Then
 a-trous passes are guided by depth <strong>and by brightness</strong>. A neighbour that differs from this pixel by more than its
@@ -376,7 +422,7 @@ their band's nearer edge. No band's error moves by more than 0.0006. The four ba
 <div class="bite" id="step-4" data-title="Step 4 · Measured: five mistakes">
 <h3><span class="num">Step 4</span>Measured: five mistakes</h3>
 <div class="bite-meta"><span class="chip basics">background</span></div>
-<pre><code>2. the variance guide off
+<div class="os-windows"><pre><code>2. the variance guide off
     A, temporal:    mean 0.2586, spread 0.0883, off exact 0.0438; shadow 0.1496
     B, 3 by depth:  mean 0.2590, spread 0.0741, off exact 0.0101; shadow 0.1584
     C, 3 variance:  mean 0.2590, spread 0.0746, off exact 0.0098; shadow 0.1553
@@ -405,7 +451,36 @@ their band's nearer edge. No band's error moves by more than 0.0006. The four ba
     B, 3 by depth:  mean 0.2590, spread 0.0741, off exact 0.0101; shadow 0.1584
     C, 3 variance:  mean 0.2594, spread 0.0803, off exact 0.0252; shadow 0.1442
     D, 5 variance:  mean 0.2595, spread 0.0796, off exact 0.0257; shadow 0.1485
-    layer: nothing</code></pre>
+    layer: nothing</code></pre></div><div class="os-linux"><pre><code>2. the variance guide off
+    A, temporal:    mean 0.2586, spread 0.0883, off exact 0.0438; shadow 0.1496
+    B, 3 by depth:  mean 0.2590, spread 0.0741, off exact 0.0101; shadow 0.1584
+    C, 3 variance:  mean 0.2590, spread 0.0746, off exact 0.0098; shadow 0.1553
+    D, 5 variance:  mean 0.2582, spread 0.0707, off exact 0.0257; shadow 0.2138
+    layer: nothing
+3. the variance not carried through the passes
+    A, temporal:    mean 0.2586, spread 0.0883, off exact 0.0438; shadow 0.1496
+    B, 3 by depth:  mean 0.2590, spread 0.0741, off exact 0.0101; shadow 0.1584
+    C, 3 variance:  mean 0.2592, spread 0.0745, off exact 0.0095; shadow 0.1547
+    D, 5 variance:  mean 0.2587, spread 0.0703, off exact 0.0252; shadow 0.2133
+    layer: nothing
+4. no accumulation: each frame replaces the last
+    A, temporal:    mean 0.2590, spread 0.1424, off exact 0.1200; shadow 0.1626
+    B, 3 by depth:  mean 0.2601, spread 0.0754, off exact 0.0127; shadow 0.1604
+    C, 3 variance:  mean 0.2594, spread 0.1403, off exact 0.1175; shadow 0.1350
+    D, 5 variance:  mean 0.2601, spread 0.1408, off exact 0.1197; shadow 0.1652
+    layer: nothing
+5. the variance E[x^2] - E[x], a square missing
+    A, temporal:    mean 0.2586, spread 0.0883, off exact 0.0438; shadow 0.1496
+    B, 3 by depth:  mean 0.2590, spread 0.0741, off exact 0.0101; shadow 0.1584
+    C, 3 variance:  mean 0.2588, spread 0.0879, off exact 0.0426; shadow 0.1440
+    D, 5 variance:  mean 0.2590, spread 0.0874, off exact 0.0431; shadow 0.1486
+    layer: nothing
+6. the guide dividing by the variance, not its root
+    A, temporal:    mean 0.2586, spread 0.0883, off exact 0.0438; shadow 0.1496
+    B, 3 by depth:  mean 0.2590, spread 0.0741, off exact 0.0101; shadow 0.1584
+    C, 3 variance:  mean 0.2593, spread 0.0803, off exact 0.0252; shadow 0.1442
+    D, 5 variance:  mean 0.2595, spread 0.0796, off exact 0.0257; shadow 0.1485
+    layer: nothing</code></pre></div>
 <ul>
 <li><strong>The guide off</strong> (case 2): band D's shadow 0.2138, washed out by the lit floor.</li>
 <li><strong>Not carried</strong> (case 3): each iteration must know the noise of the image it reads. The first reads the accumulated
@@ -514,8 +589,9 @@ taught (Steps 5, 13 and 15 there), marks how far the passes would reach with no 
 numbers. Both apps take a <code>--seed</code>. Each finished app was built once against the course's <span class="no-term">reference</span> framework and
 run as <code>RunApps</code> runs it with the seeds 1 to 10, each region check read as <code>RunApps</code> reads it. Every run is in
 <a href="renders/152/seeds.out"><code>renders/seeds.out</code></a>, each value with its check's range:</p>
-<pre><code>152a --seed 1: 11 of 11 passing. regions: spread 0.0225 [0, 0.035], spread 0.0096 [0, 0.013], mean 0.1245 [0.06, 0.18], spread 0.0770 [0, 0.13], mean 0.3590 [0.30, 0.42], mean 0.3899 [0.36, 0.45], spread 0.0097 [0, 0.017], mean 0.1114 [0.05, 0.18], mean 0.4637 [0.40, 0.55], mean 0.3949 [0.30, 0.50], mean 0.7333 [0.725, 0.74]
-152a --seed 2: 11 of 11 passing. regions: spread 0.0225 [0, 0.035], spread 0.0093 [0, 0.013], mean 0.1306 [0.06, 0.18], spread 0.0797 [0, 0.13], mean 0.3589 [0.30, 0.42], mean 0.3917 [0.36, 0.45], spread 0.0116 [0, 0.017], mean 0.1125 [0.05, 0.18], mean 0.4588 [0.40, 0.55], mean 0.3949 [0.30, 0.50], mean 0.7333 [0.725, 0.74]</code></pre>
+<div class="os-windows"><pre><code>152a --seed 1: 11 of 11 passing. regions: spread 0.0225 [0, 0.035], spread 0.0096 [0, 0.013], mean 0.1245 [0.06, 0.18], spread 0.0770 [0, 0.13], mean 0.3590 [0.30, 0.42], mean 0.3899 [0.36, 0.45], spread 0.0097 [0, 0.017], mean 0.1114 [0.05, 0.18], mean 0.4637 [0.40, 0.55], mean 0.3949 [0.30, 0.50], mean 0.7333 [0.725, 0.74]
+152a --seed 2: 11 of 11 passing. regions: spread 0.0225 [0, 0.035], spread 0.0093 [0, 0.013], mean 0.1306 [0.06, 0.18], spread 0.0797 [0, 0.13], mean 0.3589 [0.30, 0.42], mean 0.3917 [0.36, 0.45], spread 0.0116 [0, 0.017], mean 0.1125 [0.05, 0.18], mean 0.4588 [0.40, 0.55], mean 0.3949 [0.30, 0.50], mean 0.7333 [0.725, 0.74]</code></pre></div><div class="os-linux"><pre><code>152a --seed 1: 11 of 11 passing. regions: spread 0.0225 [0, 0.035], spread 0.0096 [0, 0.013], mean 0.1245 [0.06, 0.18], spread 0.0770 [0, 0.13], mean 0.3590 [0.30, 0.42], mean 0.3899 [0.36, 0.45], spread 0.0097 [0, 0.017], mean 0.1114 [0.05, 0.18], mean 0.4637 [0.40, 0.55], mean 0.3949 [0.30, 0.50], mean 0.7333 [0.725, 0.74]
+152a --seed 2: 11 of 11 passing. regions: spread 0.0225 [0, 0.035], spread 0.0092 [0, 0.013], mean 0.1306 [0.06, 0.18], spread 0.0797 [0, 0.13], mean 0.3589 [0.30, 0.42], mean 0.3917 [0.36, 0.45], spread 0.0116 [0, 0.017], mean 0.1125 [0.05, 0.18], mean 0.4588 [0.40, 0.55], mean 0.3949 [0.30, 0.50], mean 0.7333 [0.725, 0.74]</code></pre></div>
 <pre><code>152b --seed 1: 6 of 6 passing. regions: spread 0.0273 [0, 0.032], mean 0.4668 [0.40, 0.55], mean 0.3280 [0.26, 0.42], mean 0.0681 [0, 0.10], mean 0.0451 [0, 0.10]
 152b --seed 2: 6 of 6 passing. regions: spread 0.0280 [0, 0.032], mean 0.4675 [0.40, 0.55], mean 0.3390 [0.26, 0.42], mean 0.0631 [0, 0.10], mean 0.0622 [0, 0.10]</code></pre>
 <p>Over the 10 seeds both apps passed every check, 11 of 11 and 6 of 6. Two of App A's checks came out the same for every
@@ -570,8 +646,8 @@ a By-hand answer of Step 10, 11, 12 or 13. The two boxes below hold the race and
 the lesson it belongs to.</p>
 <details><summary>Deeper: b07&#x27;s race, and the runs stopped at stage 4</summary><p><strong>b07 is a race.</strong> Without the <code>barrier()</code>, an invocation may read a point of the tile that another has not written
 yet: what it reads depends on the order lavapipe runs the 64 invocations in. Run here four times (once in
-<a href="renders/152/appvariants.out"><code>renders/appvariants.out</code></a>, three more times in <a href="renders/152/race.out"><code>renders/race.out</code></a>), it passed 2 of 6 checks twice and 3 of 6 twice.
-The filtered panel's lit floor came out from 0.0029 to 0.3937, where 0.4666 is right:</p><pre><code>== b07, run 1
+<a href="renders/152/appvariants.out"><code>renders/appvariants.out</code></a>, three more times in <a href="renders/152/race.out"><code>renders/race.out</code></a>), it passed 2 of 6 checks <span class="os-windows">twice and 3 of 6 twice</span><span class="os-linux">once and 3 of 6 three times</span>.
+The filtered panel's lit floor came out from <span class="os-windows">0.0029 to 0.3937</span><span class="os-linux">0.0000 to 0.0026</span>, where 0.4666 is right:</p><div class="os-windows"><pre><code>== b07, run 1
   3 of 6 passing.   Add --verbose to see the checks that passed.
 regions: spread 0.1059 [0, 0.032], mean 0.3937 [0.40, 0.55], mean 0.1286 [0.26, 0.42], mean 0.0817 [0, 0.10], mean 0.0250 [0, 0.10]
 == b07, run 2
@@ -579,7 +655,15 @@ regions: spread 0.1059 [0, 0.032], mean 0.3937 [0.40, 0.55], mean 0.1286 [0.26, 
 regions: spread 0.1020 [0, 0.032], mean 0.0029 [0.40, 0.55], mean 0.0000 [0.26, 0.42], mean 0.0258 [0, 0.10], mean 0.0000 [0, 0.10]
 == b07, run 3
   2 of 6 passing.   Add --verbose to see the checks that passed.
-regions: spread 0.1014 [0, 0.032], mean 0.0029 [0.40, 0.55], mean 0.0000 [0.26, 0.42], mean 0.0253 [0, 0.10], mean 0.0000 [0, 0.10]</code></pre><p><strong>a21, b12, b13 and b14</strong> are caught at stage 4, not in the picture. The layer reports the mistake at a dispatch or a
+regions: spread 0.1014 [0, 0.032], mean 0.0029 [0.40, 0.55], mean 0.0000 [0.26, 0.42], mean 0.0253 [0, 0.10], mean 0.0000 [0, 0.10]</code></pre></div><div class="os-linux"><pre><code>== b07, run 1
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+regions: spread 0.0566 [0, 0.032], mean 0.0006 [0.40, 0.55], mean 0.0000 [0.26, 0.42], mean 0.0000 [0, 0.10], mean 0.0082 [0, 0.10]
+== b07, run 2
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+regions: spread 0.0000 [0, 0.032], mean 0.0026 [0.40, 0.55], mean 0.0000 [0.26, 0.42], mean 0.0000 [0, 0.10], mean 0.0067 [0, 0.10]
+== b07, run 3
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+regions: spread 0.0000 [0, 0.032], mean 0.0009 [0.40, 0.55], mean 0.0000 [0.26, 0.42], mean 0.0000 [0, 0.10], mean 0.0047 [0, 0.10]</code></pre></div><p><strong>a21, b12, b13 and b14</strong> are caught at stage 4, not in the picture. The layer reports the mistake at a dispatch or a
 draw, and the framework's messenger lets the call go on. The app runs on, captures its last frame and ends with exit
 code 1 on the count of errors. Every region's value in those four captures is the finished app's: lavapipe runs the
 passes in order and keeps an image's bytes whatever its layout. <strong>a22</strong> is reported at <code>vkQueueSubmit2</code>, inside the
@@ -905,11 +989,15 @@ own and blit it onto the target. Each app also uses older lessons:</p>
 <p><code>RunApps.bat 152</code> runs App A and then App B, each through the five stages of <a href="56-the-dispatch-model.html#step-6">Lesson 56</a>,
 Step 6; <code>RunApps.bat 152a</code> runs only App A. Stage 3 has nothing to check here: neither spec names a shader
 instruction. Run <code>RunApps.bat 152a</code> before writing anything:</p>
-<pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 
-  Apps\152a\Source has no .cpp yet. Read Apps\152a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre>
+  Apps\152a\Source has no .cpp yet. Read Apps\152a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+
+  Apps/152a/Source has no .cpp yet. Read Apps/152a/README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div>
 <p>An "Also required" line names what no run here changed: unless it says otherwise, it is checked only by reading.</p>
 <p>From Step 8 on, "What you see now" shows what <code>RunApps</code> printed, which lists the checks that fail with their values.
 Where a step's text gives the value of a check that passes, it was read from that step's picture as <code>RunApps</code> reads a
@@ -1039,7 +1127,7 @@ private:
 #include "Denoised.hpp"
 
 int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Denoised&gt;(argc, argv); }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-8.png" width="1280" height="256" alt="What the app wrote after step 8"></figure><p><strong>Four stages pass; the image: 6 of 11 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-8.png" width="1280" height="256" alt="What the app wrote after step 8"></figure><p><strong>Four stages pass; the image: 6 of 11 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -1070,7 +1158,38 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
 
   6 of 11 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Averaging over time leaves less grain</span></li><li><span class="no-term">The noise-guided filter smooths the floor</span></li><li><span class="no-term">The noise-guided filter keeps the shadow under the green ball</span></li><li><span class="no-term">A short history is filtered too</span></li><li><span class="no-term">Lesson 151&#x27;s filter smooths the red ball</span></li><li><span class="no-term">Lesson 151&#x27;s filter keeps the floor off the green ball</span></li></ul><p>Every stage runs, and the grey frame is checked: 6 of 11, by accident. A grey has no grain, so the four grain checks pass, and its 0.1020 lies inside the ranges of the two dark regions under the green ball. The floor's brightness, 0.1020, is far below its range.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+<span class="failed">  FAILED   Filtering keeps the floor's brightness</span>
+           region (868, 210) to (928, 250): mean brightness 0.1020, expected
+           between 0.3000 and 0.4200
+
+<span class="failed">  FAILED   Lesson 151's filter, reaching 125 pixels, blurs the green ball's shadow away</span>
+           region (672, 144) to (704, 160): mean brightness 0.1020, expected
+           between 0.3600 and 0.4500
+
+<span class="failed">  FAILED   The history follows the surface: no green trail</span>
+           region (448, 120) to (464, 136): mean brightness 0.1020, expected
+           between 0.4000 and 0.5500
+
+<span class="failed">  FAILED   Floor the red ball uncovered starts a new history</span>
+           region (1120, 88) to (1136, 104): mean brightness 0.1020, expected
+           between 0.3000 and 0.5000
+
+<span class="failed">  FAILED   The floor keeps its history</span>
+           region (1124, 200) to (1204, 240): mean brightness 0.1020,
+           expected between 0.7250 and 0.7400
+
+  6 of 11 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Averaging over time leaves less grain</span></li><li><span class="no-term">The noise-guided filter smooths the floor</span></li><li><span class="no-term">The noise-guided filter keeps the shadow under the green ball</span></li><li><span class="no-term">A short history is filtered too</span></li><li><span class="no-term">Lesson 151&#x27;s filter smooths the red ball</span></li><li><span class="no-term">Lesson 151&#x27;s filter keeps the floor off the green ball</span></li></ul><p>Every stage runs, and the grey frame is checked: 6 of 11, by accident. A grey has no grain, so the four grain checks pass, and its 0.1020 lies inside the ranges of the two dark regions under the green ball. The floor's brightness, 0.1020, is far below its range.</p></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · The scene, the picture, and one sample a pixel</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
@@ -1542,7 +1661,7 @@ void main()
     for (int panel = 0; panel &lt; 5; ++panel)
         Put(pixel + ivec2(panel * size, 0), x);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-9.png" width="1280" height="256" alt="What the app wrote after step 9"></figure><p><strong>Four stages pass; the image: 5 of 11 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-9.png" width="1280" height="256" alt="What the app wrote after step 9"></figure><p><strong>Four stages pass; the image: 5 of 11 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -1577,7 +1696,42 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
 
   5 of 11 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Filtering keeps the floor&#x27;s brightness</span></li><li><span class="no-term">The history follows the surface: no green trail</span></li><li><span class="no-term">Floor the red ball uncovered starts a new history</span></li></ul><p>The scene appears, one sample a pixel, the same in all five panels: grainy everywhere, the near floor's grain 0.0604; the shadows soft and speckled, the sky blue above the far floor. 5 of 11: the floor's brightness, 0.3589, and four regions that one noisy frame happens to fall inside, two of the three history checks among them: those two fail again in Step 10 and are right from Step 11. Every grain check fails, and "The floor keeps its history" waits for Step 10.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+<span class="failed">  FAILED   Averaging over time leaves less grain</span>
+           region (356, 210) to (416, 250): spread 0.0604, expected between
+           0.0000 and 0.0350
+
+<span class="failed">  FAILED   The noise-guided filter smooths the floor</span>
+           region (868, 210) to (928, 250): spread 0.0604, expected between
+           0.0000 and 0.0130
+
+<span class="failed">  FAILED   A short history is filtered too</span>
+           region (922, 150) to (930, 158): spread 0.1969, expected between
+           0.0000 and 0.1300
+
+<span class="failed">  FAILED   Lesson 151's filter, reaching 125 pixels, blurs the green ball's shadow away</span>
+           region (672, 144) to (704, 160): mean brightness 0.2708, expected
+           between 0.3600 and 0.4500
+
+<span class="failed">  FAILED   Lesson 151's filter smooths the red ball</span>
+           region (564, 104) to (580, 120): spread 0.0651, expected between
+           0.0000 and 0.0170
+
+<span class="failed">  FAILED   The floor keeps its history</span>
+           region (1124, 200) to (1204, 240): mean brightness 0.3567,
+           expected between 0.7250 and 0.7400
+
+  5 of 11 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Filtering keeps the floor&#x27;s brightness</span></li><li><span class="no-term">The history follows the surface: no green trail</span></li><li><span class="no-term">Floor the red ball uncovered starts a new history</span></li></ul><p>The scene appears, one sample a pixel, the same in all five panels: grainy everywhere, the near floor's grain 0.0604; the shadows soft and speckled, the sky blue above the far floor. 5 of 11: the floor's brightness, 0.3589, and four regions that one noisy frame happens to fall inside, two of the three history checks among them: those two fail again in Step 10 and are right from Step 11. Every grain check fails, and "The floor keeps its history" waits for Step 10.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · The history: an average, its moments, at the same pixel for now</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
@@ -2211,7 +2365,7 @@ void main()
     imageStore(moments, pixel, vec4(m, 0.0, 0.0));
     imageStore(historyLength, pixel, uvec4(min(length + 1u, 65535u)));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-10.png" width="1280" height="256" alt="What the app wrote after step 10"></figure><p><strong>Four stages pass; the image: 5 of 11 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-10.png" width="1280" height="256" alt="What the app wrote after step 10"></figure><p><strong>Four stages pass; the image: 5 of 11 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -2246,7 +2400,42 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
 
   5 of 11 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Averaging over time leaves less grain</span></li><li><span class="no-term">A short history is filtered too</span></li><li><span class="no-term">The floor keeps its history</span></li></ul><p>Panel 2 is smoother, and smeared: each pixel averages what its own pixel saw while the camera turned, not its own <span class="no-term">surface</span>, so every ball drags a blur behind it, a green trail behind the green ball; and the history panel is gold nearly everywhere, the floor the red ball uncovered too, 0.7333. 5 of 11: the average's grain, 0.0214, passes; the trail's region, 0.5541, and the uncovered floor's history fail.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+<span class="failed">  FAILED   The noise-guided filter smooths the floor</span>
+           region (868, 210) to (928, 250): spread 0.0214, expected between
+           0.0000 and 0.0130
+
+<span class="failed">  FAILED   The noise-guided filter keeps the shadow under the green ball</span>
+           region (936, 144) to (960, 152): mean brightness 0.2274, expected
+           between 0.0600 and 0.1800
+
+<span class="failed">  FAILED   Lesson 151's filter, reaching 125 pixels, blurs the green ball's shadow away</span>
+           region (672, 144) to (704, 160): mean brightness 0.3223, expected
+           between 0.3600 and 0.4500
+
+<span class="failed">  FAILED   Lesson 151's filter smooths the red ball</span>
+           region (564, 104) to (580, 120): spread 0.0246, expected between
+           0.0000 and 0.0170
+
+<span class="failed">  FAILED   The history follows the surface: no green trail</span>
+           region (448, 120) to (464, 136): mean brightness 0.5541, expected
+           between 0.4000 and 0.5500
+
+<span class="failed">  FAILED   Floor the red ball uncovered starts a new history</span>
+           region (1120, 88) to (1136, 104): mean brightness 0.7333, expected
+           between 0.3000 and 0.5000
+
+  5 of 11 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Averaging over time leaves less grain</span></li><li><span class="no-term">A short history is filtered too</span></li><li><span class="no-term">The floor keeps its history</span></li></ul><p>Panel 2 is smoother, and smeared: each pixel averages what its own pixel saw while the camera turned, not its own <span class="no-term">surface</span>, so every ball drags a blur behind it, a green trail behind the green ball; and the history panel is gold nearly everywhere, the floor the red ball uncovered too, 0.7333. 5 of 11: the average's grain, 0.0214, passes; the trail's region, 0.5541, and the uncovered floor's history fail.</p></div>
 <div class="step-next"><a href="#step-11">Next: Step 11 · Reprojection: the same surface, not the same pixel</a><button type="button" data-step="step-10">Mark this step done</button></div>
 </div>
 
@@ -2823,7 +3012,7 @@ void main()
     imageStore(moments, pixel, vec4(m, 0.0, 0.0));
     imageStore(historyLength, pixel, uvec4(min(length + 1u, 65535u)));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-11.png" width="1280" height="256" alt="What the app wrote after step 11"></figure><p><strong>Four stages pass; the image: 7 of 11 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-11.png" width="1280" height="256" alt="What the app wrote after step 11"></figure><p><strong>Four stages pass; the image: 7 of 11 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -2850,7 +3039,34 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
 
   7 of 11 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The noise-guided filter keeps the shadow under the green ball</span></li><li><span class="no-term">The history follows the surface: no green trail</span></li><li><span class="no-term">Floor the red ball uncovered starts a new history</span></li></ul><p>The trails are gone: each pixel's history follows its <span class="no-term">surface</span>, and the history panel shows dark crescents behind each ball, the floor the turn uncovered, 0.3949, and a dark edge where the picture's left side came into <span class="no-term">view</span>. 7 of 11: the history checks pass. The <span class="no-term">filter</span> checks wait for Steps 12 and 13.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+<span class="failed">  FAILED   The noise-guided filter smooths the floor</span>
+           region (868, 210) to (928, 250): spread 0.0222, expected between
+           0.0000 and 0.0130
+
+<span class="failed">  FAILED   A short history is filtered too</span>
+           region (922, 150) to (930, 158): spread 0.1838, expected between
+           0.0000 and 0.1300
+
+<span class="failed">  FAILED   Lesson 151's filter, reaching 125 pixels, blurs the green ball's shadow away</span>
+           region (672, 144) to (704, 160): mean brightness 0.2501, expected
+           between 0.3600 and 0.4500
+
+<span class="failed">  FAILED   Lesson 151's filter smooths the red ball</span>
+           region (564, 104) to (580, 120): spread 0.0255, expected between
+           0.0000 and 0.0170
+
+  7 of 11 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>3 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The noise-guided filter keeps the shadow under the green ball</span></li><li><span class="no-term">The history follows the surface: no green trail</span></li><li><span class="no-term">Floor the red ball uncovered starts a new history</span></li></ul><p>The trails are gone: each pixel's history follows its <span class="no-term">surface</span>, and the history panel shows dark crescents behind each ball, the floor the turn uncovered, 0.3949, and a dark edge where the picture's left side came into <span class="no-term">view</span>. 7 of 11: the history checks pass. The <span class="no-term">filter</span> checks wait for Steps 12 and 13.</p></div>
 <div class="step-next"><a href="#step-12">Next: Step 12 · Lesson 151's filter, as five dispatches</a><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 
@@ -3597,7 +3813,7 @@ void main()
     // The filter's input: the mean; its alpha is for the variance, Step 13's.
     imageStore(plainPing, pixel, vec4(mean, 0.0));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-12.png" width="1280" height="256" alt="What the app wrote after step 12"></figure><p><strong>Four stages pass; the image: 9 of 11 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-12.png" width="1280" height="256" alt="What the app wrote after step 12"></figure><p><strong>Four stages pass; the image: 9 of 11 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -3616,7 +3832,26 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
 
   9 of 11 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Lesson 151&#x27;s filter, reaching 125 pixels, blurs the green ball&#x27;s shadow away</span></li><li><span class="no-term">Lesson 151&#x27;s filter smooths the red ball</span></li></ul><p>Panel 3 is smooth: the red ball's side, 0.0255 in Step 11's panel 3, is 0.0103; the balls' edges sharp, and the shadows washed into the lit floor, the green ball's 0.3890. 9 of 11. Panel 4 still shows the average: its floor's grain, 0.0222, and the short history's, 0.1838, wait for Step 13.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+<span class="failed">  FAILED   The noise-guided filter smooths the floor</span>
+           region (868, 210) to (928, 250): spread 0.0222, expected between
+           0.0000 and 0.0130
+
+<span class="failed">  FAILED   A short history is filtered too</span>
+           region (922, 150) to (930, 158): spread 0.1838, expected between
+           0.0000 and 0.1300
+
+  9 of 11 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">Lesson 151&#x27;s filter, reaching 125 pixels, blurs the green ball&#x27;s shadow away</span></li><li><span class="no-term">Lesson 151&#x27;s filter smooths the red ball</span></li></ul><p>Panel 3 is smooth: the red ball's side, 0.0255 in Step 11's panel 3, is 0.0103; the balls' edges sharp, and the shadows washed into the lit floor, the green ball's 0.3890. 9 of 11. Panel 4 still shows the average: its floor's grain, 0.0222, and the short history's, 0.1838, wait for Step 13.</p></div>
 <div class="step-next"><a href="#step-13">Next: Step 13 · The noise as a guide</a><button type="button" data-step="step-12">Mark this step done</button></div>
 </div>
 
@@ -4415,7 +4650,7 @@ void main()
     imageStore(plainPing, pixel, vec4(mean, variance));
     imageStore(ping, pixel, vec4(mean, variance));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-13.png" width="1280" height="256" alt="What the app wrote after step 13"></figure><p><strong>All five stages pass; 11 of 11 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152a-step-13.png" width="1280" height="256" alt="What the app wrote after step 13"></figure><p><strong>All five stages pass; 11 of 11 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -4427,7 +4662,19 @@ Lesson 152a · Spatiotemporal filtering: the denoised path trace
   11 of 11 passing.
 
   All five stages passed for app 152a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The noise-guided filter smooths the floor</span></li><li><span class="no-term">A short history is filtered too</span></li></ul><p>All five stages pass, 11 of 11: App A is done. Panel 4 keeps the shadow under the green ball dark, 0.1231, where panel 3 washed it out, and its floor's grain is 0.0092, against the average's 0.0222.</p></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152a · Spatiotemporal filtering: the denoised path trace
+
+  11 of 11 passing.
+
+  All five stages passed for app 152a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The noise-guided filter smooths the floor</span></li><li><span class="no-term">A short history is filtered too</span></li></ul><p>All five stages pass, 11 of 11: App A is done. Panel 4 keeps the shadow under the green ball dark, 0.1231, where panel 3 washed it out, and its floor's grain is 0.0092, against the average's 0.0222.</p></div>
 <div class="step-next"><a href="#step-14">Next: Step 14 · App B: the app, its option, and a device</a><button type="button" data-step="step-13">Mark this step done</button></div>
 </div>
 
@@ -4524,7 +4771,7 @@ private:
 #include "Footprints.hpp"
 
 int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Footprints&gt;(argc, argv); }</code></pre></details>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-14.png" width="768" height="256" alt="What the app wrote after step 14"></figure><p><strong>Four stages pass; the image: 1 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-14.png" width="768" height="256" alt="What the app wrote after step 14"></figure><p><strong>Four stages pass; the image: 1 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -4555,7 +4802,38 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
 
   1 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The filter smooths the orange ball&#x27;s shadow</span></li></ul><p>Every stage runs, and the grey frame is checked: 1 of 6, by accident: a grey has no grain.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+<span class="failed">  FAILED   Filtering keeps the lit floor's brightness</span>
+           region (276, 10) to (316, 30): mean brightness 0.1020, expected
+           between 0.4000 and 0.5500
+
+<span class="failed">  FAILED   On the lit floor a spark's footprint reaches 12 pixels</span>
+           region (565, 41) to (572, 48): mean brightness 0.1020, expected
+           between 0.2600 and 0.4200
+
+<span class="failed">  FAILED   The footprint in the shadow stops at the shadow's edge</span>
+           region (609, 172) to (616, 179): mean brightness 0.1020, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The footprint beside the teal ball stays out of the orange ball's shadow</span>
+           region (640, 144) to (648, 152): mean brightness 0.1020, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The rings' edges are smoothed by 4 samples</span>
+           pixel (698, 151) is rgb(26, 26, 26), expected rgb(129, 133, 136)
+           within 12
+
+  1 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The filter smooths the orange ball&#x27;s shadow</span></li></ul><p>Every stage runs, and the grey frame is checked: 1 of 6, by accident: a grey has no grain.</p></div>
 <div class="step-next"><a href="#step-15">Next: Step 15 · The scene, its average, and the guides</a><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 
@@ -5050,7 +5328,7 @@ void main()
     imageStore(normal, pixel, vec4(n, 0.0));
 
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-15.png" width="768" height="256" alt="What the app wrote after step 15"></figure><p><strong>Four stages pass; the image: 1 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-15.png" width="768" height="256" alt="What the app wrote after step 15"></figure><p><strong>Four stages pass; the image: 1 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -5081,7 +5359,38 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
 
   1 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">Filtering keeps the lit floor&#x27;s brightness</span></li></ul><p>The scene appears in all three panels: a floor and two balls from above, the lamp's light at the upper left, the balls' shadows soft and grainy, white dots at the four sparks in the first panel. 1 of 6: the lit floor's brightness, 0.4672. The shadow's grain, 0.0433, waits for the passes.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+<span class="failed">  FAILED   The filter smooths the orange ball's shadow</span>
+           region (336, 160) to (376, 200): spread 0.0433, expected between
+           0.0000 and 0.0320
+
+<span class="failed">  FAILED   On the lit floor a spark's footprint reaches 12 pixels</span>
+           region (565, 41) to (572, 48): mean brightness 0.6623, expected
+           between 0.2600 and 0.4200
+
+<span class="failed">  FAILED   The footprint in the shadow stops at the shadow's edge</span>
+           region (609, 172) to (616, 179): mean brightness 0.1744, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The footprint beside the teal ball stays out of the orange ball's shadow</span>
+           region (640, 144) to (648, 152): mean brightness 0.1362, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The rings' edges are smoothed by 4 samples</span>
+           pixel (698, 151) is rgb(4, 22, 34), expected rgb(129, 133, 136)
+           within 12
+
+  1 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">Filtering keeps the lit floor&#x27;s brightness</span></li></ul><p>The scene appears in all three panels: a floor and two balls from above, the lamp's light at the upper left, the balls' shadows soft and grainy, white dots at the four sparks in the first panel. 1 of 6: the lit floor's brightness, 0.4672. The shadow's grain, 0.0433, waits for the passes.</p></div>
 <div class="step-next"><a href="#step-16">Next: Step 16 · Five passes, from tiles in shared memory</a><button type="button" data-step="step-15">Mark this step done</button></div>
 </div>
 
@@ -6646,7 +6955,7 @@ void main()
     // The filter's input: the average; its alpha is for the variance, Step 18's.
     imageStore(ping, pixel, vec4(m, 0.0));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-16.png" width="768" height="256" alt="What the app wrote after step 16"></figure><p><strong>Four stages pass; the image: 2 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-16.png" width="768" height="256" alt="What the app wrote after step 16"></figure><p><strong>Four stages pass; the image: 2 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -6673,7 +6982,34 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
 
   2 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The filter smooths the orange ball&#x27;s shadow</span></li></ul><p>Panels 2 and 3 are <span class="no-term">filtered</span>: the floor smooth, 0.0235 in the shadow, the balls' edges sharp. 2 of 6. The footprints wait for Step 17.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+<span class="failed">  FAILED   On the lit floor a spark's footprint reaches 12 pixels</span>
+           region (565, 41) to (572, 48): mean brightness 0.6289, expected
+           between 0.2600 and 0.4200
+
+<span class="failed">  FAILED   The footprint in the shadow stops at the shadow's edge</span>
+           region (609, 172) to (616, 179): mean brightness 0.1874, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The footprint beside the teal ball stays out of the orange ball's shadow</span>
+           region (640, 144) to (648, 152): mean brightness 0.1480, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The rings' edges are smoothed by 4 samples</span>
+           pixel (698, 151) is rgb(7, 36, 55), expected rgb(129, 133, 136)
+           within 12
+
+  2 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The filter smooths the orange ball&#x27;s shadow</span></li></ul><p>Panels 2 and 3 are <span class="no-term">filtered</span>: the floor smooth, 0.0235 in the shadow, the balls' edges sharp. 2 of 6. The footprints wait for Step 17.</p></div>
 <div class="step-next"><a href="#step-17">Next: Step 17 · Four sparks, and their footprints</a><button type="button" data-step="step-16">Mark this step done</button></div>
 </div>
 
@@ -7316,7 +7652,7 @@ void main()
             spark = 1.0;
     imageStore(sparkPing, pixel, vec4(spark));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-17.png" width="768" height="256" alt="What the app wrote after step 17"></figure><p><strong>Four stages pass; the image: 3 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-17.png" width="768" height="256" alt="What the app wrote after step 17"></figure><p><strong>Four stages pass; the image: 3 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -7339,7 +7675,30 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
 
   3 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">On the lit floor a spark&#x27;s footprint reaches 12 pixels</span></li></ul><p>Panel 3 shows the footprints: the spark on the orange ball stays on it, the one beside the teal ball stops at the ball's edge, and all spread over the floor, shadow and light alike: the shadow's spark reaches the lit floor, 0.1457. 3 of 6.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+<span class="failed">  FAILED   The footprint in the shadow stops at the shadow's edge</span>
+           region (609, 172) to (616, 179): mean brightness 0.1457, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The footprint beside the teal ball stays out of the orange ball's shadow</span>
+           region (640, 144) to (648, 152): mean brightness 0.1459, expected
+           between 0.0000 and 0.1000
+
+<span class="failed">  FAILED   The rings' edges are smoothed by 4 samples</span>
+           pixel (698, 151) is rgb(2, 11, 16), expected rgb(129, 133, 136)
+           within 12
+
+  3 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">On the lit floor a spark&#x27;s footprint reaches 12 pixels</span></li></ul><p>Panel 3 shows the footprints: the spark on the orange ball stays on it, the one beside the teal ball stops at the ball's edge, and all spread over the floor, shadow and light alike: the shadow's spark reaches the lit floor, 0.1457. 3 of 6.</p></div>
 <div class="step-next"><a href="#step-18">Next: Step 18 · The noise as a guide, and the footprints it draws</a><button type="button" data-step="step-17">Mark this step done</button></div>
 </div>
 
@@ -7645,7 +8004,7 @@ void main()
             spark = 1.0;
     imageStore(sparkPing, pixel, vec4(spark));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-18.png" width="768" height="256" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 5 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-18.png" width="768" height="256" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 5 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -7660,7 +8019,22 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
 
   5 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The footprint in the shadow stops at the shadow&#x27;s edge</span></li><li><span class="no-term">The footprint beside the teal ball stays out of the orange ball&#x27;s shadow</span></li></ul><p>The footprints change shape: the shadow's spark stays in the shadow, 0.0625, the one beside the teal ball keeps out of the orange ball's shadow, 0.0569, and the lit floor's spreads widest. 5 of 6: the rings wait for Step 19.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+<span class="failed">  FAILED   The rings' edges are smoothed by 4 samples</span>
+           pixel (698, 151) is rgb(2, 11, 16), expected rgb(129, 133, 136)
+           within 12
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The footprint in the shadow stops at the shadow&#x27;s edge</span></li><li><span class="no-term">The footprint beside the teal ball stays out of the orange ball&#x27;s shadow</span></li></ul><p>The footprints change shape: the shadow's spark stays in the shadow, 0.0625, the one beside the teal ball keeps out of the orange ball's shadow, 0.0569, and the lit floor's spreads widest. 5 of 6: the rings wait for Step 19.</p></div>
 <div class="step-next"><a href="#step-19">Next: Step 19 · Rings drawn with 4 samples</a><button type="button" data-step="step-18">Mark this step done</button></div>
 </div>
 
@@ -8140,7 +8514,7 @@ void main()
     const vec2 at = centre + r * vec2(cos(angle), sin(angle));
     gl_Position = vec4(at / kPicture * 2.0 - 1.0, 0.0, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-19.png" width="768" height="256" alt="What the app wrote after step 19"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/152b-step-19.png" width="768" height="256" alt="What the app wrote after step 19"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -8152,7 +8526,19 @@ Lesson 152b · Spatiotemporal filtering: filter footprints
   6 of 6 passing.
 
   All five stages passed for app 152b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The rings&#x27; edges are smoothed by 4 samples</span></li></ul><p>All five stages pass, 6 of 6: App B is done, and with it both apps. The rings are round and smooth: the edge pixel (698, 151) is half white, 129, 133, 136.</p></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 152b · Spatiotemporal filtering: filter footprints
+
+  6 of 6 passing.
+
+  All five stages passed for app 152b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The rings&#x27; edges are smoothed by 4 samples</span></li></ul><p>All five stages pass, 6 of 6: App B is done, and with it both apps. The rings are round and smooth: the edge pixel (698, 151) is half white, 129, 133, 136.</p></div>
 <div class="step-next"><a href="#step-20">Next: Step 20 · Run it</a><button type="button" data-step="step-19">Mark this step done</button></div>
 </div>
 

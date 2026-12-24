@@ -53,6 +53,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 68 · Part 3 · Chapter 3 · Session 3</span></div>
 <div class="eyebrow">Part 3 · Chapter 3 · Shader</div>
 <h1><span class="emoji">🚧</span>Shader: Barriers, stages, access masks</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details><details><summary>The compiler's messages quoted here, in GCC's words</summary><table><tr><th>MSVC says</th><th>GCC says</th></tr><tr><td><code>C2338</code> static assertion failed: &#x27;Stroke must be the shader&#x27;s 48-byte std430 struct&#x27;</td><td><code>error: static assertion failed: Stroke must be the shader&#x27;s 48-byte std430 struct</code></td></tr></table></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 67, about ten minutes. A colleague's deferred render pass is refused before Vulkan ever sees it:
 before you open a hint, say at which stage a subpass reads an input attachment.</p>
@@ -63,7 +64,7 @@ pass. They wrote the dependencies by hand. <code>main.cpp</code> makes the rende
 runs both subpasses (they only clear), and copies one pixel of the lit picture out, with the validation layer's
 synchronization checks on. It passes when the render pass is made, the layer reports nothing, and the pixel is blue,
 the lit picture's clear colour. It builds on your Lesson 67, so FixIt runs it only once <code>TestEngine.bat 67</code> has passed.
-Fix <code>Deferred.hpp</code>; leave <code>main.cpp</code> as it is.</p><pre><code>Fixit 67a - The lighting subpass waits at the wrong stage
+Fix <code>Deferred.hpp</code>; leave <code>main.cpp</code> as it is.</p><div class="os-windows"><pre><code>Fixit 67a - The lighting subpass waits at the wrong stage
 
   compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/3] building
@@ -82,7 +83,26 @@ RenderPass::Create refused it: the render pass is not valid:
 FAIL: the render pass was not made
 
 [3/3] judging
-  Not yet. Read the output above against the code, then try again.</code></pre><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p><code>RenderPass::Create</code> refuses it, and Vulkan never sees it: your <code>ValidateRenderPass</code> reports VUID 03089 for the first
+  Not yet. Read the output above against the code, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 67a - The lighting subpass waits at the wrong stage
+
+  compiler: /usr/bin/g++
+[1/3] building
+[2/3] running
+
+11:04:13.309  INFO     Instance          Instance created: Vulkan 1.4, 2 extensions, validation on   Reference.cpp:5575
+11:04:13.310  INFO     Device            Selected llvmpipe (LLVM 23.1.7, 256 bits): cpu, Vulkan 1.4, queue family 0  Reference.cpp:5877
+11:04:13.316  INFO     Device            Device created: llvmpipe (LLVM 23.1.7, 256 bits), 0 extensions, queue family 0  Reference.cpp:5854
+11:04:13.317  INFO     Memory            Memory allocator created: 64 MiB blocks, device addresses off  Reference.cpp:5917
+11:04:13.317  ERROR    RenderPass        InvalidArgument: the render pass is not valid:              Reference.cpp:9051
+                                           dependency 0: a destination access its stages cannot do (VUID-VkSubpassDependency2-dstAccessMask-03089)
+                                           subpass 1 reads attachment 0, which subpass 0 wrote: A dependency between subpasses 0 and 1 must exist but one is not specified  (Reference.cpp:9051)
+RenderPass::Create refused it: the render pass is not valid:
+  dependency 0: a destination access its stages cannot do (VUID-VkSubpassDependency2-dstAccessMask-03089)
+  subpass 1 reads attachment 0, which subpass 0 wrote: A dependency between subpasses 0 and 1 must exist but one is not specified
+FAIL: the render pass was not made
+
+[3/3] judging
+  Not yet. Read the output above against the code, then try again.</code></pre></div><p>Log lines end in the file and line that wrote them. This run used the course's own reference framework, <code>Reference.cpp</code>, as your FRG; on your machine they name your own files and lines.</p><p><code>RenderPass::Create</code> refuses it, and Vulkan never sees it: your <code>ValidateRenderPass</code> reports VUID 03089 for the first
 dependency, and, because of it, that the lighting's read has no dependency at all.</p><p>Run it from the course folder: <code>FixIt.bat 67a</code>. The code is in <code>fixit/67a-the-lighting-subpass-waits-at-the-wrong-stage</code>.</p><details><summary>Hint 1: where to look</summary><p>Lesson 67, Step 3: at which stage does a subpass read an input attachment, and what else happens to the albedo at the
 end of subpass 1?</p></details><details><summary>Hint 2: what it means</summary><p><code>INPUT_ATTACHMENT_READ</code> happens in the fragment shader: a dependency waiting at <code>COLOR_ATTACHMENT_OUTPUT</code> waits for
 something that never reads it. Changing the stage alone is not enough either: subpass 1 is the albedo's last use, so
@@ -96,7 +116,7 @@ the kind of list a function should keep, not a person.</p></details>
 
 
 <h2 id="sec-before-you-start">Before you start</h2>
-<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/68a-step-12.png" width="512" height="512" alt="App 68a, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="box outcome-box"><span class="box-title">What you will have at the end</span><figure class="render"><img src="images/68a-step-12.png" width="512" height="512" alt="App 68a, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\glow.frag
@@ -108,7 +128,19 @@ Lesson 68a · Barriers, stages, access masks: a two-pass glow
   6 of 6 passing.
 
   All five stages passed for app 68a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><figure class="render"><img src="images/68b-step-16.png" width="512" height="512" alt="App 68b, finished"></figure><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68a · Barriers, stages, access masks: a two-pass glow
+
+  6 of 6 passing.
+
+  All five stages passed for app 68a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><figure class="render"><img src="images/68b-step-16.png" width="512" height="512" alt="App 68b, finished"></figure><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -120,7 +152,19 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
   7 of 7 passing.
 
   All five stages passed for app 68b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68b · Barriers, stages, access masks: a painter's pipeline
+
+  7 of 7 passing.
+
+  All five stages passed for app 68b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div></div>
 <p>A barrier's four masks: what each promises, and the stages they name, measured first on two dispatches with the
 validation layer's synchronization checks on. Then two apps of yours, with a barrier between every two kinds of work,
 which <code>RunApps</code> checks at its fourth stage. App A, a neon sign that glows: a compute pass, blits into a mip chain, a
@@ -410,14 +454,21 @@ is <a href="renders/68/appvariants.out"><code>renders/appvariants.out</code></a>
 the app runs to its end and then fails on the count ("The validation layer reported 19 error(s)", run a03). <code>RunApps</code>
 stops at stage 4. Run a03's first reports, as the layer writes them (<code>refimpl.cpp:5467</code> at each line's end is the
 place in the <span class="no-term">reference</span> framework that logs them):</p>
-<pre><code>==== a03-blits-at-copy-stage
+<div class="os-windows"><pre><code>==== a03-blits-at-copy-stage
 Mistake: the blits' side of every barrier at COPY, Lesson 66's copy rows, not BLIT
 Topic: Lesson 68
 [2/5] building the app
 [3/5] checking the shader Shaders/glow.frag
 [4/5] running the app
 15:29:11.829  ERROR    Validation        vkCmdBlitImage(): READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.   refimpl.cpp:5467
-15:29:11.829  ERROR    Validation        vkCmdBlitImage(): WRITE_AFTER_WRITE hazard detected. vkCmdBlitImage writes to VkImage 0x90000000009[chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.   refimpl.cpp:5467</code></pre>
+15:29:11.829  ERROR    Validation        vkCmdBlitImage(): WRITE_AFTER_WRITE hazard detected. vkCmdBlitImage writes to VkImage 0x90000000009[chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.   refimpl.cpp:5467</code></pre></div><div class="os-linux"><pre><code>==== a03-blits-at-copy-stage
+Mistake: the blits' side of every barrier at COPY, Lesson 66's copy rows, not BLIT
+Topic: Lesson 68
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+[4/5] running the app
+11:56:40.267  ERROR    Validation        vkCmdBlitImage(): READ_AFTER_WRITE hazard detected. vkCmdBlitImage reads VkImage 0x90000000009[chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.   refimpl.cpp:5484
+11:56:40.267  ERROR    Validation        vkCmdBlitImage(): WRITE_AFTER_WRITE hazard detected. vkCmdBlitImage writes to VkImage 0x90000000009[chain], which was previously written during an image layout transition initiated by vkCmdPipelineBarrier2.   refimpl.cpp:5484</code></pre></div>
 <p>Every barrier mistake measured here stops at stage 4, so no app picture with one was compared with the reference.
 Step 3 measured, for two dispatches only, that a read after a missing barrier saw the right values on this GPU. No GPU
 that runs work side by side was available to try, and the apps have not been run on one.</p>
@@ -482,11 +533,15 @@ pipeline builder) and <a href="22-primitive-assembly-and-topology.html">Lesson 2
 <code>shader</code> line names: App A's <code>glow.frag</code>; App B's spec names none, and <code>RunApps</code> says so and goes on. Stage 4 is this
 lesson's: <code>RunApps</code> runs each app with the validation layer and its synchronization checks on, and stops on anything
 the layer reports. Run <code>RunApps.bat 68a</code> before writing anything:</p>
-<pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 
-  Apps\68a\Source has no .cpp yet. Read Apps\68a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre>
+  Apps\68a\Source has no .cpp yet. Read Apps\68a\README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+
+  Apps/68a/Source has no .cpp yet. Read Apps/68a/README.md for the assignment: main.cpp, the app's .hpp and its .cpp.</code></pre></div>
 <div class="step-next"><a href="#step-8">Next: Step 8 · App A: the app, and a wall</a><button type="button" data-step="step-7">Mark this step done</button></div>
 </div>
 
@@ -604,12 +659,17 @@ public:
 #include "Glow.hpp"
 
 int main(int argc, char** argv) { return FRG::Framework::Run&lt;Apps::Glow&gt;(argc, argv); }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\glow.frag
 
-  The assignment's shader checks are for Source\Shaders\glow.frag, and Apps\68a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the spec names <code>Shaders/glow.frag</code>, which Step 13 writes.</p></div>
+  The assignment's shader checks are for Source\Shaders\glow.frag, and Apps\68a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+
+  The assignment's shader checks are for Source/Shaders/glow.frag, and Apps/68a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Stopped at stage 3: the spec names <code>Shaders/glow.frag</code>, which Step 13 writes.</p></div>
 <div class="step-next"><a href="#step-9">Next: Step 9 · The chain, and the sampler</a><button type="button" data-step="step-8">Mark this step done</button></div>
 </div>
 
@@ -789,12 +849,17 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\glow.frag
 
-  The assignment's shader checks are for Source\Shaders\glow.frag, and Apps\68a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3. The two new steps of <code>Setup</code> first run at Step 13.</p></div>
+  The assignment's shader checks are for Source\Shaders\glow.frag, and Apps\68a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+
+  The assignment's shader checks are for Source/Shaders/glow.frag, and Apps/68a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3. The two new steps of <code>Setup</code> first run at Step 13.</p></div>
 <div class="step-next"><a href="#step-10">Next: Step 10 · The sign, worked</a><button type="button" data-step="step-9">Mark this step done</button></div>
 </div>
 
@@ -1149,12 +1214,17 @@ void main()
     light += 4.0 * vec3(1.00, 0.10, 0.60) * Tube(Segment(p, vec2(6.0, 40.0), vec2(6.0, 216.0)));   // the edge tube
     imageStore(sign, texel, vec4(light, 1.0));
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><p><strong>RunApps stops at stage 3 of 5.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\glow.frag
 
-  The assignment's shader checks are for Source\Shaders\glow.frag, and Apps\68a has no such file yet.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3: <code>RunApps</code> checks the fragment shader before it runs the app, so the dispatch first runs at Step 13.</p></div>
+  The assignment's shader checks are for Source\Shaders\glow.frag, and Apps\68a has no such file yet.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+
+  The assignment's shader checks are for Source/Shaders/glow.frag, and Apps/68a has no such file yet.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>Still stage 3: <code>RunApps</code> checks the fragment shader before it runs the app, so the dispatch first runs at Step 13.</p></div>
 <div class="step-next"><a href="#step-12">Next: Step 12 · The glow, worked</a><button type="button" data-step="step-11">Mark this step done</button></div>
 </div>
 
@@ -1498,7 +1568,7 @@ void main()
     uv = corners[gl_VertexIndex] * 0.5 + 0.5;
     gl_Position = vec4(corners[gl_VertexIndex], 0.0, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68a-step-11.png" width="512" height="512" alt="What the app wrote after step 13"></figure><p><strong>Four stages pass; the image: 0 of 6 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68a-step-11.png" width="512" height="512" alt="What the app wrote after step 13"></figure><p><strong>Four stages pass; the image: 0 of 6 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\glow.frag
@@ -1532,7 +1602,41 @@ Lesson 68a · Barriers, stages, access masks: a two-pass glow
 
   0 of 6 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The glow reads the levels it chooses</span></li><li><span class="no-term">No level is left to the GPU</span></li></ul><p>The sign, sharp, with no glow, on a wall darker than it will be: every check of the picture fails until Step 14 fills the chain.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68a · Barriers, stages, access masks: a two-pass glow
+
+<span class="failed">  FAILED   The wall far from the sign is dark</span>
+           pixel (490, 30) is rgb(3, 3, 8), expected rgb(18, 15, 42) within 2
+
+<span class="failed">  FAILED   The ring is lit</span>
+           pixel (384, 224) is rgb(117, 247, 250), expected rgb(199, 255,
+           255) within 3
+
+<span class="failed">  FAILED   The tube's edge is smooth</span>
+           pixel (388, 224) is rgb(21, 90, 105), expected rgb(125, 247, 251)
+           within 3
+
+<span class="failed">  FAILED   The glow spreads past the ring</span>
+           pixel (420, 224) is rgb(3, 3, 8), expected rgb(25, 52, 80) within
+           3
+
+<span class="failed">  FAILED   Under the bar, the widest levels glow</span>
+           pixel (256, 470) is rgb(3, 3, 8), expected rgb(67, 41, 46) within
+           3
+
+<span class="failed">  FAILED   The edge tube's glow stays on the left</span>
+           pixel (510, 256) is rgb(3, 3, 8), expected rgb(18, 15, 42) within
+           2
+
+  0 of 6 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>2 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The glow reads the levels it chooses</span></li><li><span class="no-term">No level is left to the GPU</span></li></ul><p>The sign, sharp, with no glow, on a wall darker than it will be: every check of the picture fails until Step 14 fills the chain.</p></div>
 <div class="step-next"><a href="#step-14">Next: Step 14 · The chain: each level from the one before</a><button type="button" data-step="step-13">Mark this step done</button></div>
 </div>
 
@@ -1838,7 +1942,7 @@ Result&lt;void&gt; Glow::ExecuteIteration(Frame&amp; frame)
 }
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68a-step-12.png" width="512" height="512" alt="What the app wrote after step 14"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68a-step-12.png" width="512" height="512" alt="What the app wrote after step 14"></figure><p><strong>All five stages pass; 6 of 6 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shader Shaders\glow.frag
@@ -1850,7 +1954,19 @@ Lesson 68a · Barriers, stages, access masks: a two-pass glow
   6 of 6 passing.
 
   All five stages passed for app 68a.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The wall far from the sign is dark</span></li><li><span class="no-term">The ring is lit</span></li><li><span class="no-term">The tube&#x27;s edge is smooth</span></li><li><span class="no-term">The glow spreads past the ring</span></li><li><span class="no-term">Under the bar, the widest levels glow</span></li><li><span class="no-term">The edge tube&#x27;s glow stays on the left</span></li></ul></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shader Shaders/glow.frag
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68a · Barriers, stages, access masks: a two-pass glow
+
+  6 of 6 passing.
+
+  All five stages passed for app 68a.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The wall far from the sign is dark</span></li><li><span class="no-term">The ring is lit</span></li><li><span class="no-term">The tube&#x27;s edge is smooth</span></li><li><span class="no-term">The glow spreads past the ring</span></li><li><span class="no-term">Under the bar, the widest levels glow</span></li><li><span class="no-term">The edge tube&#x27;s glow stays on the left</span></li></ul></div>
 <div class="step-next"><a href="#step-15">Next: Step 15 · App B: the app, and a canvas</a><button type="button" data-step="step-14">Mark this step done</button></div>
 </div>
 
@@ -1955,7 +2071,7 @@ public:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-13.png" width="512" height="512" alt="What the app wrote after step 15"></figure><p><strong>Four stages pass; the image: 1 of 7 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-13.png" width="512" height="512" alt="What the app wrote after step 15"></figure><p><strong>Four stages pass; the image: 1 of 7 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -1990,7 +2106,42 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
 
   1 of 7 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The canvas is cleared</span></li></ul><p>The canvas alone, and "The canvas is cleared" passing.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68b · Barriers, stages, access masks: a painter's pipeline
+
+<span class="failed">  FAILED   The first stroke is drawn from the buffer</span>
+           pixel (264, 173) is rgb(242, 232, 213), expected rgb(36, 65, 139)
+           within 3
+
+<span class="failed">  FAILED   The second stroke is drawn too</span>
+           pixel (242, 296) is rgb(242, 232, 213), expected rgb(157, 30, 46)
+           within 3
+
+<span class="failed">  FAILED   The ribbon has no gaps</span>
+           pixel (137, 284) is rgb(242, 232, 213), expected rgb(188, 133, 37)
+           within 3
+
+<span class="failed">  FAILED   The last stroke is the thinnest</span>
+           pixel (406, 412) is rgb(242, 232, 213), expected rgb(31, 29, 27)
+           within 3
+
+<span class="failed">  FAILED   A later stroke covers an earlier one</span>
+           pixel (94, 152) is rgb(242, 232, 213), expected rgb(195, 138, 39)
+           within 3
+
+<span class="failed">  FAILED   The green stroke is over the ochre one</span>
+           pixel (242, 416) is rgb(242, 232, 213), expected rgb(43, 130, 103)
+           within 3
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>1 of the assignment's checks (<code>expected.spec</code>) starts passing at this step:</p><ul><li><span class="no-term">The canvas is cleared</span></li></ul><p>The canvas alone, and "The canvas is cleared" passing.</p></div>
 <div class="step-next"><a href="#step-16">Next: Step 16 · The buffers, and the copy</a><button type="button" data-step="step-15">Mark this step done</button></div>
 </div>
 
@@ -2244,7 +2395,7 @@ private:
 };
 
 } // namespace Apps</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-14.png" width="512" height="512" alt="What the app wrote after step 16"></figure><p><strong>Four stages pass; the image: 1 of 7 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-14.png" width="512" height="512" alt="What the app wrote after step 16"></figure><p><strong>Four stages pass; the image: 1 of 7 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -2279,7 +2430,42 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
 
   1 of 7 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>The same canvas. Stage 4 passes: a copy with no reader after it needs no barrier yet.</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68b · Barriers, stages, access masks: a painter's pipeline
+
+<span class="failed">  FAILED   The first stroke is drawn from the buffer</span>
+           pixel (264, 173) is rgb(242, 232, 213), expected rgb(36, 65, 139)
+           within 3
+
+<span class="failed">  FAILED   The second stroke is drawn too</span>
+           pixel (242, 296) is rgb(242, 232, 213), expected rgb(157, 30, 46)
+           within 3
+
+<span class="failed">  FAILED   The ribbon has no gaps</span>
+           pixel (137, 284) is rgb(242, 232, 213), expected rgb(188, 133, 37)
+           within 3
+
+<span class="failed">  FAILED   The last stroke is the thinnest</span>
+           pixel (406, 412) is rgb(242, 232, 213), expected rgb(31, 29, 27)
+           within 3
+
+<span class="failed">  FAILED   A later stroke covers an earlier one</span>
+           pixel (94, 152) is rgb(242, 232, 213), expected rgb(195, 138, 39)
+           within 3
+
+<span class="failed">  FAILED   The green stroke is over the ochre one</span>
+           pixel (242, 416) is rgb(242, 232, 213), expected rgb(43, 130, 103)
+           within 3
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>The same canvas. Stage 4 passes: a copy with no reader after it needs no barrier yet.</p></div>
 <div class="step-next"><a href="#step-17">Next: Step 17 · A ribbon, worked</a><button type="button" data-step="step-16">Mark this step done</button></div>
 </div>
 
@@ -2666,7 +2852,7 @@ void main()
     vertices[first]      = Vertex((middle - across * halfWidth) * 2.0 - 1.0, vec2(u, 1.0), stroke.colour);
     vertices[first + 1u] = Vertex((middle + across * halfWidth) * 2.0 - 1.0, vec2(u, -1.0), stroke.colour);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-15.png" width="512" height="512" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 1 of 7 checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-15.png" width="512" height="512" alt="What the app wrote after step 18"></figure><p><strong>Four stages pass; the image: 1 of 7 checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -2701,7 +2887,42 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
 
   1 of 7 passing.   Add --verbose to see the checks that passed.
 
-  The picture is not what the assignment asked for. Details above.</code></pre><p>None of the assignment's checks starts passing at this step.</p><p>The same canvas, and stage 4 passes: the barrier after the copy is right. Without it, this is where stage 4 would stop (run b01).</p></div>
+  The picture is not what the assignment asked for. Details above.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68b · Barriers, stages, access masks: a painter's pipeline
+
+<span class="failed">  FAILED   The first stroke is drawn from the buffer</span>
+           pixel (264, 173) is rgb(242, 232, 213), expected rgb(36, 65, 139)
+           within 3
+
+<span class="failed">  FAILED   The second stroke is drawn too</span>
+           pixel (242, 296) is rgb(242, 232, 213), expected rgb(157, 30, 46)
+           within 3
+
+<span class="failed">  FAILED   The ribbon has no gaps</span>
+           pixel (137, 284) is rgb(242, 232, 213), expected rgb(188, 133, 37)
+           within 3
+
+<span class="failed">  FAILED   The last stroke is the thinnest</span>
+           pixel (406, 412) is rgb(242, 232, 213), expected rgb(31, 29, 27)
+           within 3
+
+<span class="failed">  FAILED   A later stroke covers an earlier one</span>
+           pixel (94, 152) is rgb(242, 232, 213), expected rgb(195, 138, 39)
+           within 3
+
+<span class="failed">  FAILED   The green stroke is over the ochre one</span>
+           pixel (242, 416) is rgb(242, 232, 213), expected rgb(43, 130, 103)
+           within 3
+
+  1 of 7 passing.   Add --verbose to see the checks that passed.
+
+  The picture is not what the assignment asked for. Details above.</code></pre></div><p>None of the assignment's checks starts passing at this step.</p><p>The same canvas, and stage 4 passes: the barrier after the copy is right. Without it, this is where stage 4 would stop (run b01).</p></div>
 <div class="step-next"><a href="#step-19">Next: Step 19 · The paint, worked</a><button type="button" data-step="step-18">Mark this step done</button></div>
 </div>
 
@@ -3059,7 +3280,7 @@ void main()
     v_colour = colour;
     gl_Position = vec4(position, 0.0, 1.0);
 }</code></pre></div></details></div>
-<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-16.png" width="512" height="512" alt="What the app wrote after step 20"></figure><p><strong>All five stages pass; 7 of 7 image checks.</strong></p><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
+<div class="outcome seen"><span class="box-title">What you see now</span><figure class="render"><img src="images/68b-step-16.png" width="512" height="512" alt="What the app wrote after step 20"></figure><p><strong>All five stages pass; 7 of 7 image checks.</strong></p><div class="os-windows"><pre><code>  compiler: C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64\cl.exe
 [1/5] building the framework
 [2/5] building the app
 [3/5] checking the shaders: this assignment has no shader method checks
@@ -3071,7 +3292,19 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
   7 of 7 passing.
 
   All five stages passed for app 68b.
-  Your framework built it, your app ran it, and the picture is right.</code></pre><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The first stroke is drawn from the buffer</span></li><li><span class="no-term">The second stroke is drawn too</span></li><li><span class="no-term">The ribbon has no gaps</span></li><li><span class="no-term">The last stroke is the thinnest</span></li><li><span class="no-term">A later stroke covers an earlier one</span></li><li><span class="no-term">The green stroke is over the ochre one</span></li></ul></div>
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><div class="os-linux"><pre><code>  compiler: /usr/bin/g++
+[1/5] building the framework
+[2/5] building the app
+[3/5] checking the shaders: this assignment has no shader method checks
+[4/5] running the app
+[5/5] checking what it drew
+
+Lesson 68b · Barriers, stages, access masks: a painter's pipeline
+
+  7 of 7 passing.
+
+  All five stages passed for app 68b.
+  Your framework built it, your app ran it, and the picture is right.</code></pre></div><p>6 of the assignment's checks (<code>expected.spec</code>) start passing at this step:</p><ul><li><span class="no-term">The first stroke is drawn from the buffer</span></li><li><span class="no-term">The second stroke is drawn too</span></li><li><span class="no-term">The ribbon has no gaps</span></li><li><span class="no-term">The last stroke is the thinnest</span></li><li><span class="no-term">A later stroke covers an earlier one</span></li><li><span class="no-term">The green stroke is over the ochre one</span></li></ul></div>
 <div class="step-next"><a href="#step-21">Next: Step 21 · Run it</a><button type="button" data-step="step-20">Mark this step done</button></div>
 </div>
 
@@ -3087,7 +3320,7 @@ Lesson 68b · Barriers, stages, access masks: a painter's pipeline
 builds it with window support and runs it with <code>--window</code>, each frame presented. Both finished apps ran here with
 <code>--window</code>, built with GLFW and the course's <span class="no-term">reference</span> framework, three frames each, each capture checked against
 its <code>expected.spec</code>:</p>
-<pre><code>==== 68a --window --frames 3
+<div class="os-windows"><pre><code>==== 68a --window --frames 3
 exit code 0
 Glow runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, window
 the chain: 256 x 256, 9 levels
@@ -3097,7 +3330,17 @@ validation errors and hazards: 0
 exit code 0
 Painter runs on llvmpipe (LLVM 21.1.7, 256 bits), target 512 x 512, window
 validation errors and hazards: 0
-  7 of 7 passing.</code></pre>
+  7 of 7 passing.</code></pre></div><div class="os-linux"><pre><code>==== 68a --window --frames 3
+exit code 0
+Glow runs on llvmpipe (LLVM 23.1.7, 256 bits), target 512 x 512, window
+the chain: 256 x 256, 9 levels
+validation errors and hazards: 0
+  6 of 6 passing.
+==== 68b --window --frames 3
+exit code 0
+Painter runs on llvmpipe (LLVM 23.1.7, 256 bits), target 512 x 512, window
+validation errors and hazards: 0
+  7 of 7 passing.</code></pre></div>
 <p>Then try each app's options, from the table in its README.</p>
 <div class="box"><span class="box-title">At work</span><p>Synchronization validation is a test instrument: off unless a program asks for it (<code>RunApps</code> does), and it finds what
 the picture does not. Step 4 found its limits: without its setting it sees no shader's accesses, and one shader that

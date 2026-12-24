@@ -44,6 +44,7 @@
 <div class="top-nav"><a href="../START-HERE.html">← Map</a><span>Lesson 20 · Part 1 · Chapter 4 · Session 4</span></div>
 <div class="eyebrow">Part 1 · Chapter 4 · Shader</div>
 <h1><span class="emoji">🔍</span>Shader: Reading shader assembly</h1>
+<div class="box teal os-linux"><span class="box-title">Reading this on Linux</span><p>The commands and outputs below are Linux's. The text quotes the Windows recordings, so a time, a version or a line number in it can differ from the output beside it.</p><details><summary>What recorded them</summary><p>Linux: CachyOS, GCC 16.2, Mesa 26.3 (lavapipe), validation layer 1.4.370. Windows 11: MSVC 19.51, Mesa 25.2.8 (lavapipe), layer 1.4.357. The button at the bottom of the page switches between the two.</p></details></div>
 <h2 id="sec-warm-up">Warm-up</h2>
 <p>One fixit from Lesson 18, about ten minutes. A colleague's split-screen crosshair is right in one viewport and half
 missing in the other: before you open a hint, work out by hand where their shader thinks the right viewport starts.</p>
@@ -52,7 +53,7 @@ missing in the other: before you open a hint, work out by hand where their shade
 Lesson 18. They placed it with <code>gl_FragCoord</code>, minus each viewport's corner, which Lesson 18, Step 4 says works if the
 shader knows where the viewports are. The left crosshair is right. The right one has its crossing line and no upright
 line. The fixit's spec checks both lines of both crosshairs, and that the rest of each viewport keeps its colour. Fix
-<code>crosshair.frag</code>, still with <code>gl_FragCoord</code>.</p><pre><code>Fixit 18a - The right crosshair has lost its line
+<code>crosshair.frag</code>, still with <code>gl_FragCoord</code>.</p><div class="os-windows"><pre><code>Fixit 18a - The right crosshair has lost its line
 
 [1/2] checking crosshair.frag with shadertool
 
@@ -74,7 +75,29 @@ Lesson 18 · The right crosshair has lost its line
   The picture the checks read: fixit\18a-the-right-crosshair-has-lost-its-line\build\picture.png
 
 [2/2] judging
-  Not yet. Read the checks above against the shader, then try again.</code></pre><p>One check fails: pixel (240, 40), on the right crosshair's upright line, is blue, the viewport's colour. The check of
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><div class="os-linux"><pre><code>Fixit 18a - The right crosshair has lost its line
+
+[1/2] checking crosshair.frag with shadertool
+
+
+Lesson 18 · The right crosshair has lost its line
+
+<span class="failed">  FAILED   The right crosshair has its upright line too</span>
+           pixel (240, 40) is rgb(0, 128, 255), expected rgb(255, 255, 255)
+           within 12
+
+           Why this matters
+             The right viewport's centre is at x = 240 in the framebuffer, 80
+             in the viewport's own pixels.
+
+
+  5 of 6 passing.   Add --verbose to see the checks that passed.
+
+
+  The picture the checks read: fixit/18a-the-right-crosshair-has-lost-its-line/build/picture.png
+
+[2/2] judging
+  Not yet. Read the checks above against the shader, then try again.</code></pre></div><p>One check fails: pixel (240, 40), on the right crosshair's upright line, is blue, the viewport's colour. The check of
 its crossing line, at (300, 100), passes: that line is there.</p><p>Run it from the course folder: <code>FixIt.bat 18a</code>. The code is in <code>fixit/18a-the-right-crosshair-has-lost-its-line</code>.</p><details><summary>Hint 1: where to look</summary><p>Work out <code>local.x</code> by hand for a pixel on the right viewport's upright line: the pixel at x = 240, at 320 by 200,
 whose <code>gl_FragCoord.x</code> is 240.5, its centre. Then
 work out where <code>corner</code> says the right viewport starts, and compare it with where it does start (Lesson 18, Step 2's
@@ -101,8 +124,8 @@ instead (Lesson 18, Step 4), the shader would not need to know where any viewpor
   8 of 8 passing.</code></pre></div>
 <p>How to read what a shader became: its SPIR-V, as <code>spirv-dis</code> prints it, and the machine code a driver, here the
 course's software GPU, made of that. One question followed all the way down: what happens to an <code>if</code>. In SPIR-V it is
-a branch between blocks; on the course's GPU it is not a jump, and a branch-free rewrite turns out to be the longer of
-the two. Then the same picture written both ways, and the eight checks in <code>shader-specs/lesson20.spec</code>
+a branch between blocks; on the course's GPU it is not a jump, and a branch-free rewrite <span class="os-windows">turns out to be the longer of
+the two</span><span class="os-linux">is never shorter</span>. Then the same picture written both ways, and the eight checks in <code>shader-specs/lesson20.spec</code>
 passing, and the two of <code>shader-specs/lesson20-size.spec</code>, which draws it at another size.</p>
 <p><strong>Time:</strong> about an hour and a half. Ten minutes of warm-up, forty-five of reading real listings, then six questions
 and one shader of your own, written two ways, with no lines given.</p>
@@ -298,10 +321,7 @@ vector, and <code>OpCompositeConstruct</code> builds a vector from parts. <code>
 <p>The course's GPU, lavapipe, is a Vulkan driver that runs on the CPU, the computer's main processor (Lesson 12, Step 1).
 So its machine code is x86, as Lesson 13, Step 5 found: the instructions of the course machine's CPU.
 Lesson 13, Step 5 also had it print that code, with the environment variable <code>GALLIVM_DEBUG</code> set to <code>asm</code>.</p>
-<p>Mesa is the open-source collection of drivers lavapipe belongs to. The lavapipe on the course's machine keeps no
-shader cache: measured, a second run printed <code>fs_variant_whole</code> again (<code>lessons/renders/20/claims.out</code>, section 3c).
-<code>MESA_SHADER_CACHE_DISABLE=true</code> turns off the cache of a Mesa that keeps one; such a Mesa was not run here, so what it
-prints for a cached shader was not seen.</p>
+<p>Mesa is the open-source collection of drivers lavapipe belongs to. <span class="os-windows">The lavapipe on the course's machine keeps no shader cache: measured, a second run printed <code>fs_variant_whole</code> again (<code>lessons/renders/20/claims.out</code>, section 3c). <code>MESA_SHADER_CACHE_DISABLE=true</code> turns off the cache of a Mesa that keeps one; such a Mesa was not run here, so what it prints for a cached shader was not seen.</span><span class="os-linux">Mesa on Linux keeps the shaders it compiled in a cache on disk, and prints only what it compiles: measured, with a fresh cache folder the first run printed <code>fs_variant_whole</code> and a second run did not (<code>lessons/renders/20/claims.linux.out</code>, section 3c). <code>MESA_SHADER_CACHE_DISABLE=true</code> turns the cache off, so every run prints the listing.</span></p>
 <p>One more variable picks the device. The Vulkan loader is the library that finds the drivers on the machine (Lesson 05,
 Step 1). <code>shadertool</code> prefers a hardware GPU when there is one, so the commands set <code>VK_LOADER_DRIVERS_SELECT</code> to
 <code>*lvp*</code>, which tells the loader to load lavapipe's driver only. The listing is hundreds of lines, so send it to a file.
@@ -312,8 +332,7 @@ set GALLIVM_DEBUG=asm
 shadertool.bat --file yours.frag --headless --size 64 64 &gt; asm.txt 2&gt;&amp;1
 </code></pre>
 <p>The three <code>set</code> lines hold until you close that command prompt, so every <code>shadertool.bat</code> run in it prints its
-listing. Open a new one for other work. lavapipe prints the listing only when <code>shadertool</code> has a console window of its
-own, as it has when started from a command prompt. <code>&gt; asm.txt</code> then sends it to the file (Lesson 13's Going deeper).
+listing. Open a new one for other work. <span class="os-windows">lavapipe prints the listing only when <code>shadertool</code> has a console window of its own, as it has when started from a command prompt. </span><code>&gt; asm.txt</code> then sends it to the file (Lesson 13's Going deeper).
 This works only where lavapipe is the device, as on the course's machine.
 A hardware GPU's driver ignores <code>GALLIVM_DEBUG</code> and has its own tool for this; none was used here. The machine here has
 no GPU, so whether the variable picks lavapipe beside a GPU was not tested. (<code>--headless</code> also writes the picture, to
@@ -332,6 +351,9 @@ order. <code>vsubps %ymm18, %ymm0, %ymm21</code> means <code>ymm21 = ymm0 - ymm1
 shader's own part, so which register holds which constant follows from how each is used.</p>
 <p>Machine code belongs to the versions that made it. Every listing in Steps 4 and 5 is from the course's machine;
 another version of Mesa or of LLVM may make other instructions of the same shader.</p>
+<div class="os-linux"><div class="box"><span class="box-title">These listings are Windows&#x27;</span><p>The registers named below are those of one listing, so everyone sees the same one: Mesa 25.2.8's, made on Windows. Mesa
+26.3.3 on Linux made the same seven instructions for the <code>if</code>, in other registers. For <code>mix</code> it did something else: Step
+5 shows it.</p></div></div>
 <details><summary>Deeper: what made these listings</summary><p>The compiler, the disassembler, the device as <code>shadertool --info</code> reports it, the driver, and the machine:</p><pre><code>Glslang Version: 11:16.4.0
 SPIRV-Tools v2026.3 v2026.3.rc1-0-gb707790a
 device              : llvmpipe (LLVM 21.1.7, 256 bits)
@@ -585,6 +607,11 @@ works out what both sides need (five), makes <code>t</code> and <code>1 - t</cod
 <p>"Branch-free is faster" is a rule about divergence (Lesson 02, Step 5): where the lanes of a subgroup disagree and the
 branch is a jump, the group runs both sides one after the other. Here the <code>if</code> did not jump, so removing it only added
 arithmetic.</p>
+<div class="os-linux"><div class="box"><span class="box-title">Mesa 26.3.3, on Linux</span><p>The newer driver counts seven for all three:</p><pre><code>branch    its own part, after uv and before the stores: 7 instructions
+nobranch  its own part, after uv and before the stores: 7 instructions
+ternary   its own part, after uv and before the stores: 7 instructions</code></pre><p>The seven for <code>mix</code> are the <code>if</code>'s seven, under the same mask: no <code>step</code> value and no blend are left. The driver has turned
+the blend back into a choice. So here the rewrite neither helped nor cost anything, and the reason to write <code>mix</code> is not
+speed.</p></div></div>
 <details><summary>Deeper: the whole function, counted</summary><p>The whole <code>fs_variant_whole</code> function is mostly the driver's code around the shader's own part. It is 142
 instructions in all, the <code>if</code>'s 7 among them. In each count, eight of the <code>vmulps</code> lie outside the shader's own part:</p><pre><code>branch    142 instructions; vmulps 12, vaddps 4, vsubps 1, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 3
 nobranch  152 instructions; vmulps 18, vaddps 7, vsubps 2, vfmadd 0, vcmpltps 1, vblendvps 0; written under a mask: 1
