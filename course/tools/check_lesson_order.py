@@ -83,11 +83,13 @@ def walk(env, work):
         # The Vulkan library, as TestEngine links it: GPU tests call Vulkan, and without it every vkXxx function would count as
         # a learner's function declared nowhere (found 28 September, when Lesson 05's first GPU tests went in).
         log = work / 'link.log'
-        r = subprocess.run([msvc.tool('link'), '/nologo', '/DEBUG:NONE', f'/OUT:{work / "a.exe"}', *base,
-                            *[o for k in lessons if k <= n for o in objects[k]], msvc.vulkan_lib(), *shaderc_lib],
+        objs = [*base, *[o for k in lessons if k <= n for o in objects[k]]]
+        r = subprocess.run([msvc.tool('link'), '/nologo', '/DEBUG:NONE', f'/OUT:{work / "a.exe"}', *objs, msvc.vulkan_lib(), *shaderc_lib] if os.name == 'nt' else
+                           ['g++', '-Wl,--no-demangle', '-o', str(work / 'a.out'), *objs, '-lvulkan', '-lshaderc_shared'],
                            capture_output=True, text=True, errors='replace', env=env)
-        if 'unresolved external symbol' not in r.stdout: continue
-        log.write_text(r.stdout, encoding='utf-8')
+        said = r.stdout if os.name == 'nt' else r.stderr
+        if ('unresolved external symbol' if os.name == 'nt' else 'undefined reference') not in said: continue
+        log.write_text(said, encoding='utf-8')
         out = subprocess.run([str(report), str(log), str(FRG / 'include'), '0', 'x', '--every-lesson'],
                              capture_output=True, text=True, errors='replace').stdout
         for line in out.splitlines():

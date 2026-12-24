@@ -26,13 +26,14 @@ def main():
     try:
         shutil.copytree(COURSE / 'frg', t / 'frg', ignore=lambda d, n: ['build'] if Path(d) == COURSE / 'frg' else [])
         for d in ('lessons', 'testing', 'Apps', 'tools'):
-            subprocess.run(f'mklink /J "{t / d}" "{COURSE / d}"', shell=True, capture_output=True, check=True)
+            if os.name != 'nt': (t / d).symlink_to(COURSE / d, True)
+            else: subprocess.run(f'mklink /J "{t / d}" "{COURSE / d}"', shell=True, capture_output=True, check=True)
             links.append(t / d)
         frg = t / 'frg'
         for f in (frg / 'src').rglob('*.cpp'): f.unlink()
         return check(frg)
     finally:
-        for l in links: os.rmdir(l)          # the junction only, never the course folder it points to
+        for l in links: os.rmdir(l) if os.name == 'nt' else l.unlink()          # the junction only, never the course folder it points to
         shutil.rmtree(t, ignore_errors=True)
 
 

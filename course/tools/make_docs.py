@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / 'docs'
 
 TITLES = {
+    'LINUX-SETUP': 'Setting up on Linux',
     'NOTES': 'How to take notes',
     'QUESTIONS': 'My questions',
     'README': 'Everyday commands',

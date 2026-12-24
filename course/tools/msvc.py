@@ -20,6 +20,7 @@ TEST_FLAGS = ['/nologo', '/std:c++20', '/EHsc', '/bigobj', '/D_CRT_SECURE_NO_WAR
 def env():
     """The environment after FindCompiler.bat, read back with `set`."""
     global _env
+    if os.name != 'nt': return dict(os.environ)   # Linux: maintainer/tools/linux/sitecustomize.py turns cl's command lines into g++'s
     if _env is None:
         system = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')   # Windows' find and where, not Git's
         r = subprocess.run(f'call "{FRG / "FindCompiler.bat"}" >nul 2>&1 && set', shell=True, capture_output=True,

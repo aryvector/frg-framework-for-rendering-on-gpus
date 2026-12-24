@@ -10,16 +10,18 @@ frg\src\         the framework's .cpp files, built into the frg_impl library
 frg\cmake\       frg_add_app() and the files that let other CMake projects find an installed FRG
 third_party\     GLM, GLFW and stb_image, each with its licence
 apps\NAME\       one app each: its Source\ and a CMakeLists.txt
-build.bat        builds all of it
+build.bat        builds all of it on Windows, build.sh on Linux
 ```
 
 ## Build
 
-You need Windows, CMake 3.20 or newer, Visual Studio's C++ tools and the Vulkan SDK (its installer sets `VULKAN_SDK`).
-In a terminal in this folder:
+You need CMake 3.20 or newer, a C++20 compiler and Vulkan: on Windows, Visual Studio's C++ tools and the Vulkan SDK (its
+installer sets `VULKAN_SDK`); on Linux, GCC 13 or newer and your system's Vulkan and shaderc development packages. In a
+terminal in this folder:
 
 ```
-build.bat
+build.bat          on Windows
+./build.sh         on Linux
 ```
 
 It builds FRG and every app in `apps\` (Release), then installs FRG into `install\`. Each app ends up in

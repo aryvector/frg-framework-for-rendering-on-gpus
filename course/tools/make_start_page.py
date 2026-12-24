@@ -159,8 +159,10 @@ def build():
       f'<li><strong>{c["app_dirs"]}</strong> apps to write, two in each of {len(c["apps"])} lessons</li>'
       f'<li><strong>{c["headers"]}</strong> engine headers</li></ul></div>\n\n')
 
-    w('<div class="box"><span class="box-title">Read WINDOWS-SETUP.md first</span>'
-      '<p>The course runs on Windows only. Three installs: Visual Studio Build Tools, CMake, and the Vulkan SDK. You do not need a '
+    w('<div class="box os-linux"><span class="box-title">Read the Linux setup guide first</span>'
+      '<p>One command installs everything: <a href="docs/LINUX-SETUP.html">Setting up on Linux</a>.</p></div>\n')
+    w('<div class="box os-windows"><span class="box-title">Read WINDOWS-SETUP.md first</span>'
+      '<p>Three installs: Visual Studio Build Tools, CMake, and the Vulkan SDK. You do not need a '
       'Developer Command Prompt; the scripts find the compiler themselves. If <code>g++</code> was '
       'not recognised, that file explains why and what to install instead.</p></div>\n\n')
 
@@ -176,7 +178,7 @@ def build():
     w('<div class="box teal"><span class="box-title">Day one — in order</span>\n<ol>\n'
       '<li><strong>Check your machine.</strong> <code>cd frg</code> then <code>CheckSetup.bat</code>. '
       'It reports what is installed and what is missing, and '
-      'says how to fix each. Setup guide: <a href="docs/WINDOWS-SETUP.html">Windows</a>.</li>\n'
+      'says how to fix each. Setup guide: <a href="docs/WINDOWS-SETUP.html">Windows</a>, <a href="docs/LINUX-SETUP.html">Linux</a>.</li>\n'
       '<li><strong>Open the course properly.</strong> <code>OpenCourse.bat</code> '
       'serves it on this machine and brings you back where you left off; lessons then tick themselves '
       'when their checks pass. Open the folder in VS Code too: <strong>Ctrl+Shift+B</strong> runs the '

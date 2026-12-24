@@ -41,7 +41,7 @@ def main():
     if not ok: print("  practice: does not build:\n    " + err[:500]); return 1
 
     def run(exe, *args):
-        return subprocess.run([str(exe), *args], capture_output=True, text=True, env=env, timeout=120)
+        return subprocess.run([f'{exe}.exe', *args], capture_output=True, text=True, env=env, timeout=120)
 
     frames = {}
     for bug in [0, *BUGS]:

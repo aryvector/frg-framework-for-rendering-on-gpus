@@ -81,7 +81,9 @@ log=build/build.log
 objects=build/objects sanitize=()
 echo "building with $FRG_CXX..."
 if [[ $mode == sanitize ]]; then
-    objects=build/objects-sanitize sanitize=(-fsanitize=address,undefined)
+    # GCC 15 and later stop at a bad index inside std::vector by themselves, naming the library's line and not yours:
+    # off here, so the sanitizer reports the access.
+    objects=build/objects-sanitize sanitize=(-fsanitize=address,undefined -D_GLIBCXX_NO_ASSERTIONS)
     # Memory never freed is not reported: a Vulkan driver keeps some until the program ends.
     export ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1
     echo "  building with AddressSanitizer (slower, and far more specific)"

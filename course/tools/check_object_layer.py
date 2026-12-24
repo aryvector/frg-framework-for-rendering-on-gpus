@@ -67,7 +67,10 @@ def called_by_tests():
         return o
     with cf.ThreadPoolExecutor(os.cpu_count() or 8) as ex: objects = list(ex.map(compile_one, tests))
     # dumpbin names each undefined symbol decorated, then readable: "UNDEF ... External | ?X@@... (public: int __cdecl FRG::...(...))"
-    dump = subprocess.run([msvc.tool('dumpbin'), '/nologo', '/symbols', *objects], capture_output=True, text=True, errors='replace', env=env).stdout
+    if os.name == 'nt': dump = subprocess.run([msvc.tool('dumpbin'), '/nologo', '/symbols', *objects], capture_output=True, text=True, errors='replace', env=env).stdout
+    else:   # nm's lines, "U FRG::...(...)", written as dumpbin's
+        dump = subprocess.run(['nm', '-uC', *objects], capture_output=True, text=True, errors='replace').stdout
+        dump = re.sub(r'(?m)^ +U (?=FRG::)', ' UNDEF External __cdecl ', dump.replace('[abi:cxx11]', ''))
     shutil.rmtree(work, ignore_errors=True)
     called = set()
     for line in dump.splitlines():
