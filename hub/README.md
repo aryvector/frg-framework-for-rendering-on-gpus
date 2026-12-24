@@ -1,11 +1,14 @@
 # FRG Hub
 
-FRG Hub is a desktop app for taking the FRG course on Windows. It is one window that shows the course pages, runs the
+FRG Hub is a desktop app for taking the FRG course on Windows and Linux. It is one window that shows the course pages, runs the
 course's checks when you press a button, and shows their output, results and pictures. You still write your code in
 VS Code.
 
 The app is built with Tauri 2. Tauri makes a small Windows program in Rust that shows web pages in WebView2, the web
-view that is part of Windows 11. The hub's own pages are plain HTML, JavaScript and CSS, with no framework.
+view that is part of Windows 11, or in WebKitGTK on Linux. The hub's own pages are plain HTML, JavaScript and CSS, with
+no framework.
+
+The text below is written for Windows. [On Linux](#on-linux) says what is different there.
 
 This file is for two readers: you, the learner, and whoever maintains the app later. You do not need to know Rust to
 build and use it.
@@ -20,6 +23,7 @@ build and use it.
 - [Run the tests](#run-the-tests)
 - [Libraries](#libraries)
 - [Build the installer](#build-the-installer)
+- [On Linux](#on-linux)
 - [Known limits](#known-limits)
 - [Files in hub/](#files-in-hub)
 
@@ -253,7 +257,7 @@ The suites, with what each expects (the numbers are from the runs of 19 December
 
 | Suite | Command | Expected |
 |---|---|---|
-| unit tests | `cd hub/src-tauri && cargo test` | `42 passed; 0 failed`. No window, no port |
+| unit tests | `cd hub/src-tauri && cargo test` | `43 passed; 0 failed`. No window, no port |
 | self-test | `FRG_HUB_SETTINGS="$T\sel\settings.json" FRG_PROGRESS_DIR="$T\sel\progress" "$HUB" --selftest "$T\copy1"` | `102 passed, 0 failed`, exit code 0. Its fixture goes to a new folder in `%TEMP%`. It also runs `frg\TestEngine.bat list` and `frg\CheckSetup.bat` in the copy |
 | reading and the old API (`e2e.mjs`) | `node e2e.mjs --hub "$HUB" --course "$T\copy2" --progress "$T\progress2" --out "$T\out2"` | `44 passed, 0 failed`. The window opens three times |
 | engine checks on Lesson 01 (`e2e-checks.mjs`) | `node e2e-checks.mjs --hub "$HUB" --course "$T\copy3" --progress "$T\progress3" --answer "$REPO\reference\lessons\01\answer" --out "$T\out3"` | `40 passed, 0 failed`, about 3 minutes. It lays Lesson 01's answer over the copy |
@@ -355,6 +359,32 @@ Phase 6 tested all of this on this machine, on 7 December 2026: a silent install
 shortcut, the course folder chosen in the real folder dialog, Lesson 01's **Run tests**, the Setup page, closing the
 window, and a silent uninstall. The scratch course copy and its `progress\` were byte for byte the same before and after
 the uninstall.
+
+## On Linux
+
+There is no installer: you build the program once and start it. You need Rust (rustup.rs) and WebKitGTK 4.1's
+development package: `webkit2gtk-4.1` on Arch, `libwebkit2gtk-4.1-dev` on Ubuntu, `webkit2gtk4.1-devel` on Fedora. Built
+and tested on CachyOS only. From the repo folder:
+
+```
+cd hub/src-tauri
+cargo build --release
+target/release/frg-hub
+```
+
+It asks for the course folder on the first start, as on Windows. What differs:
+
+| | Windows | Linux |
+|---|---|---|
+| The commands it runs | the table above, through `cmd.exe` | the same table with `.sh` for `.bat`, through `bash` |
+| **Stop** | `taskkill /T` | ends the script's process group, so every program it started |
+| Its settings | `%APPDATA%\org.frg.hub\` | `~/.config/org.frg.hub/` (or under `XDG_CONFIG_HOME`) |
+| The web view's own files | `%LOCALAPPDATA%\org.frg.hub\` | `~/.local/share/org.frg.hub/` |
+| An export's build script | `build.bat` | `build.sh` |
+| The window's address | `http://frg.localhost/` | `frg://localhost/` |
+| Window tests | the `e2e*.mjs` files | `node hub/tests/linux.mjs`, through WebKitWebDriver |
+
+To remove it, delete the program and those two folders. Your course folder, progress and projects stay.
 
 ## Known limits
 

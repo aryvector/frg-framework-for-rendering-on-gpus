@@ -148,8 +148,7 @@ try {
   check('the window does not leave the app', (await app.url()).startsWith('frg://localhost/'), await app.url());
 } catch (e) { check('the test ran to its end', false, e.stack); }
 await app.stop();
-await sleep(500);
-check('closing the app leaves no process', spawnSync('pgrep', ['-f', HUB + ' --course ' + COURSE]).status !== 0, 'still running');
+check('closing the app leaves no process', await until(() => spawnSync('pgrep', ['-f', '^' + HUB + ' --course ' + COURSE]).status !== 0), 'still running after 10 s');
 
 // --- the first launch: the course folder is asked for, and saved ------------------------------------------------------
 app = await startApp(HUB, [], ENV);
